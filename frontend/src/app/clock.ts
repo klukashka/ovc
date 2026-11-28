@@ -51,6 +51,36 @@ export function useLocalToday(timeZone: string): LocalDate {
   return useSyncExternalStore(subscribe, snapshot);
 }
 
+const minuteMilliseconds = 60_000;
+
+function currentMinute(scheduler: Scheduler): number {
+  return Math.floor(scheduler.wallClock() / minuteMilliseconds) * minuteMilliseconds;
+}
+
+export function useCurrentMinute(): number {
+  const scheduler = useScheduler();
+  const subscribe = useCallback(
+    (onChange: () => void): (() => void) => {
+      let cancel = (): void => undefined;
+      const arm = (): void => {
+        cancel = scheduler.schedule(currentMinute(scheduler) + minuteMilliseconds - scheduler.wallClock(), () => {
+          onChange();
+          arm();
+        });
+      };
+      const stopWatching = watchPageReturns(onChange);
+      arm();
+      return (): void => {
+        cancel();
+        stopWatching();
+      };
+    },
+    [scheduler],
+  );
+  const snapshot = useCallback(() => currentMinute(scheduler), [scheduler]);
+  return useSyncExternalStore(subscribe, snapshot);
+}
+
 export function useDebouncedValue<Value>(value: Value, milliseconds: number): Value {
   const scheduler = useScheduler();
   const [settled, setSettled] = useState(value);
