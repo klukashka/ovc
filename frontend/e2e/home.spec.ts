@@ -683,6 +683,44 @@ async function holdJoin(page: Page): Promise<{ readonly held: Promise<Route>; re
   };
 }
 
+const identifierPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+function apiPathOf(address: string): string | null {
+  const path = new URL(address).pathname;
+  return path.startsWith('/api/') ? path.replace(identifierPattern, ':id') : null;
+}
+
+function observeApiTraffic(page: Page): string[] {
+  const traffic: string[] = [];
+  page.on('request', (request) => {
+    const path = apiPathOf(request.url());
+    if (path !== null) traffic.push(`> ${request.method()} ${path}`);
+  });
+  page.on('response', (response) => {
+    const path = apiPathOf(response.url());
+    if (path !== null) traffic.push(`< ${String(response.status())} ${response.request().method()} ${path}`);
+  });
+  page.on('requestfailed', (request) => {
+    const path = apiPathOf(request.url());
+    if (path !== null) traffic.push(`x ${request.method()} ${path}`);
+  });
+  return traffic;
+}
+
+async function expectSignInForm(page: Page, traffic: readonly string[]): Promise<void> {
+  try {
+    await expect(page.getByLabel('Email')).toBeVisible();
+  } catch (failure) {
+    const state = {
+      path: new URL(page.url()).pathname.replace(identifierPattern, ':id'),
+      headings: await page.getByRole('heading').allInnerTexts(),
+      pages: page.context().pages().length,
+      traffic: traffic.slice(-60),
+    };
+    throw new Error(`the sign-in form did not appear after signing out: ${JSON.stringify(state)}`, { cause: failure });
+  }
+}
+
 test.describe('Join on Home', () => {
   test.use({
     locale: 'en-GB',
@@ -923,6 +961,7 @@ test.describe('Join on Home', () => {
     await write.held;
     const closed = blank.waitForEvent('close');
     const refused = page.waitForResponse((response) => response.url().endsWith('/join'));
+    const traffic = observeApiTraffic(page);
 
     await page.getByRole('button', { name: /Account menu/ }).click();
     await page.getByRole('button', { name: 'Sign out' }).click();
@@ -930,6 +969,7 @@ test.describe('Join on Home', () => {
     await write.release();
     await refused;
     await diagnostics.finishHttpPhase();
+    await expectSignInForm(page, traffic);
     await page.getByLabel('Email').fill(boris.email);
     await page.getByLabel('Password', { exact: true }).fill(boris.password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
