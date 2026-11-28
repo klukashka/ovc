@@ -45,7 +45,9 @@ function showMoreThatAddsNothing(rows: readonly string[]): void {
   const { rerender } = render(<Rows shown={{ rows, fetching: false, more: true }} />);
   const showMore = screen.getByRole('button', { name: 'Show more' });
   showMore.focus();
-  showMore.click();
+  act(() => {
+    showMore.click();
+  });
   rerender(<Rows shown={{ rows, fetching: true, more: true }} />);
   act(() => {
     rerender(<Rows shown={{ rows, fetching: false, more: false }} />);
