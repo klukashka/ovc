@@ -31,7 +31,7 @@ const minute = 60_000;
 const refetchFailedText = 'The latest data could not be loaded. The page shows what was loaded before.';
 const loadFailedText = 'Something went wrong.';
 const checklistHeading = 'Getting started';
-const lessonsHeading = 'Today’s lessons';
+const lessonsHeading = 'Today';
 const replacedReads = [
   '/api/v1/calendar',
   '/api/v1/students',
@@ -141,6 +141,7 @@ interface TodaySetup {
   readonly joinRequests?: number;
   readonly firstLoadFails?: boolean;
   readonly laterLesson?: boolean;
+  readonly liveLesson?: boolean;
 }
 
 interface ShownToday {
@@ -155,11 +156,12 @@ async function showToday({
   joinRequests = 0,
   firstLoadFails = false,
   laterLesson = false,
+  liveLesson = false,
 }: TodaySetup = {}): Promise<ShownToday> {
   const server = new FakeAuthServer();
   server.addAccount({ id: 'tutor-1', name: 'Maria', email: tutorEmail, password, role: 'tutor', state });
   server.addLesson(lessonDetail, [tutorEmail]);
-  server.addCalendarItem(tutorEmail, lessonItem);
+  server.addCalendarItem(tutorEmail, liveLesson ? { ...lessonItem, status: 'live' } : lessonItem);
   if (laterLesson) {
     server.addCalendarItem(tutorEmail, laterLessonItem);
   }
@@ -206,17 +208,17 @@ async function showToday({
   if (firstLoadFails) {
     await screen.findByText(loadFailedText);
   } else {
-    await screen.findByRole('heading', { name: lessonsHeading });
+    await screen.findByRole('heading', { level: 2, name: lessonsHeading });
   }
   if (!firstLoadFails && state === 'active') {
-    await screen.findByRole('link', { name: 'Anna' });
+    await screen.findByRole('link', { name: /1 work awaits checking/ });
   }
   return { server, queryClient, tabs, scheduler };
 }
 
 function filledJoinRows(): readonly string[] {
   return [...document.querySelectorAll('[data-part="join"][data-emphasis="filled"]')].map(
-    (control) => control.closest('li')?.textContent ?? '',
+    (control) => control.closest('section')?.textContent ?? '',
   );
 }
 
@@ -240,6 +242,14 @@ function checklist(): HTMLElement {
   return section;
 }
 
+function requestList(): HTMLElement {
+  const list = screen.getByRole('region', { name: 'Needs attention' }).querySelector('section');
+  if (list === null) {
+    throw new Error('the attention block has no request section');
+  }
+  return list;
+}
+
 describe('Today on GET /home', () => {
   test('sends one GET /home on load and none of the reads it replaced', async () => {
     const shown = await showToday();
@@ -249,24 +259,32 @@ describe('Today on GET /home', () => {
     expect(shown.server.homeReads()).toBe(1);
     expect(requestedPaths(shown.server).filter((path) => replacedReads.includes(path))).toEqual([]);
     expect(lessonLink).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Anna' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /1 work awaits checking/ })).toBeTruthy();
   });
 
-  test('each section link stands beside its heading, and empty join requests say where requests come from', async () => {
+  test('the attention block combines checking with the invite card in the side column', async () => {
     await showToday();
 
-    const sectionHeads = [
-      { heading: /^Needs checking/, link: 'Open review queue' },
-      { heading: 'Upcoming deadlines', link: 'All issued work' },
-      { heading: 'Unread messages', link: /^All messages/ },
-    ].map(({ heading, link }) => {
-      const head = screen.getByRole('heading', { level: 2, name: heading }).parentElement;
-      return head?.contains(screen.getByRole('link', { name: link })) === true;
-    });
+    const attention = screen.getByRole('region', { name: 'Needs attention' });
 
-    expect(sectionHeads).toEqual([true, true, true]);
-    expect(screen.getByText('No new requests.')).toBeTruthy();
-    expect(screen.getByText('Requests arrive here when a student enters your tutor code.')).toBeTruthy();
+    expect(
+      within(attention)
+        .getByRole('link', { name: /1 work awaits checking/ })
+        .getAttribute('href'),
+    ).toBe('/homework/review');
+    expect(screen.getByRole('region', { name: 'Invite a student' })).toBeTruthy();
+    expect(screen.queryByText('No new requests.')).toBeNull();
+  });
+
+  test('the lead panel shows the live lesson with its minutes left and the only filled button', async () => {
+    await showToday({ liveLesson: true, laterLesson: true, joinRequests: 1 });
+
+    const filled = document.querySelectorAll('main button.bg-accent');
+
+    expect(filled).toHaveLength(1);
+    const lead = screen.getByRole('region', { name: 'Lesson now' });
+    expect(lead.textContent).toContain('65 min left');
+    expect(lead.contains(filled[0] ?? null)).toBe(true);
   });
 
   test('the filled Join moves to the next lesson once the current lesson’s join window ends', async () => {
@@ -290,7 +308,7 @@ describe('Today on GET /home', () => {
     const retry = screen.getByRole('button', { name: 'Try again' });
 
     expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: lessonsHeading })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: lessonsHeading })).toBeNull();
     expect(screen.queryByRole('heading', { name: checklistHeading })).toBeNull();
     expect(retry).toBeTruthy();
   });
@@ -310,7 +328,7 @@ describe('Today on GET /home', () => {
       notices: screen.getAllByText(refetchFailedText).length,
       loadFailures: screen.queryAllByText(loadFailedText).length,
       checklistShown: screen.queryByRole('heading', { name: checklistHeading }) !== null,
-      queueRow: screen.queryByRole('link', { name: 'Anna' }) !== null,
+      queueRow: screen.queryByRole('link', { name: /1 work awaits checking/ }) !== null,
       noticeBeforeChecklist: (notice.compareDocumentPosition(checklist()) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
       focused: document.activeElement,
     };
@@ -328,7 +346,7 @@ describe('Today on GET /home', () => {
     expect(await screen.findByRole('button', { name: 'Open again' })).toBe(pressed);
   });
 
-  test('Dismiss sends one PATCH, hides the checklist and moves focus to the heading of today’s lessons', async () => {
+  test('Dismiss sends one PATCH, hides the checklist and moves focus to the Needs attention heading', async () => {
     const shown = await showToday();
     const dismiss = within(checklist()).getByRole('button', { name: 'Dismiss' });
     dismiss.focus();
@@ -342,7 +360,7 @@ describe('Today on GET /home', () => {
       { onboarding_dismissed: true },
     ]);
     await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole('heading', { name: lessonsHeading }));
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Needs attention' }));
     });
   });
 
@@ -395,14 +413,15 @@ describe('Today on GET /home', () => {
     });
 
     expect(prompts).toEqual({ invite: true, inviteLink: false });
-    expect(screen.queryByRole('heading', { name: /^Needs checking/ })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Upcoming deadlines' })).toBeNull();
+    const attention = screen.getByRole('region', { name: 'Needs attention' });
+    expect(attention.querySelector('[data-row="checking"]')).toBeNull();
+    expect(attention.querySelector('a[href^="/homework/issued/"]')).toBeNull();
     expect(requestedPaths(shown.server).filter((path) => replacedReads.includes(path))).toEqual([]);
   });
 
   test('Show more continues the join requests from the /home cursor and a /home refetch drops the extra rows', async () => {
     const shown = await showToday({ joinRequests: 7 });
-    const region = screen.getByRole('region', { name: 'Join requests' });
+    const region = requestList();
     const firstRows = within(region).getAllByRole('listitem').length;
 
     fireEvent.click(within(region).getByRole('button', { name: 'Show more' }));
@@ -432,7 +451,7 @@ describe('Today on GET /home', () => {
 
   test('Show more during an in-flight /home refetch waits for it, continues from the refreshed rows and focuses the first new row', async () => {
     const shown = await showToday({ joinRequests: 7 });
-    const region = screen.getByRole('region', { name: 'Join requests' });
+    const region = requestList();
     const held = shown.server.pauseHomeReads();
     const refetching = shown.queryClient.invalidateQueries({ queryKey: tutorHomeKey });
     await held.received;
@@ -465,7 +484,7 @@ describe('Today on GET /home', () => {
 
   test('Show more during a burst of frames waits for the coalesced follow-up /home read and continues from its cursor', async () => {
     const shown = await showToday({ joinRequests: 7 });
-    const region = screen.getByRole('region', { name: 'Join requests' });
+    const region = requestList();
     const held = shown.server.pauseHomeReads();
     const firstFrame = shown.queryClient.refetchQueries({ queryKey: tutorHomeKey });
     await held.received;
@@ -494,7 +513,7 @@ describe('Today on GET /home', () => {
 
   test('Show more during an in-flight /home refetch that fails loads nothing and shows the refetch notice', async () => {
     const shown = await showToday({ joinRequests: 7 });
-    const region = screen.getByRole('region', { name: 'Join requests' });
+    const region = requestList();
     const held = shown.server.pauseHomeReads();
     shown.server.failNextHomeRead();
     const refetching = shown.queryClient.invalidateQueries({ queryKey: tutorHomeKey });
@@ -519,7 +538,7 @@ describe('Today on GET /home', () => {
 
   test('Retry of a failed Show more page loads it and focuses the first new row', async () => {
     const shown = await showToday({ joinRequests: 7 });
-    const region = screen.getByRole('region', { name: 'Join requests' });
+    const region = requestList();
     shown.server.failJoinRequestReads(1);
     fireEvent.click(within(region).getByRole('button', { name: 'Show more' }));
     const retry = await within(region).findByRole('button', { name: 'Try again' });

@@ -4,7 +4,7 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { type ActionState, done, refusedBy, showsStaleData, useAction } from '../../components/ui/action.ts';
@@ -39,9 +39,6 @@ type TutorJoinRequest = components['schemas']['TutorJoinRequest'];
 type TutorJoinRequestPage = components['schemas']['TutorJoinRequestPage'];
 
 type Decision = 'accept' | 'decline' | 'block';
-
-const acceptButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-border-strong px-3 text-small font-medium text-text hover:bg-surface aria-disabled:opacity-60 desktop:pointer-fine:min-h-8';
 
 const decisionNotice = {
   accept: 'joinRequests.accepted',
@@ -118,8 +115,8 @@ function RequestRow({
     <li data-row={request.id} className="flex flex-wrap items-center gap-3 border-t border-border py-3">
       <Avatar name={name} avatarId={request.student.avatar_id} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-strong">{name}</span>
-        <span className="truncate text-small text-text-muted">{request.student.email}</span>
+        <bdi className="truncate text-strong">{name}</bdi>
+        <bdi className="truncate text-small text-text-muted">{request.student.email}</bdi>
         <span className="flex flex-wrap items-center gap-x-3">
           <StatusWord tone="accent">{t('joinRequests.wantsToJoin')}</StatusWord>
           <span className="tabular text-small text-text-muted">
@@ -136,7 +133,7 @@ function RequestRow({
           onClick={() => {
             onDecide('accept');
           }}
-          className={acceptButtonClass}
+          className={quietButtonClass}
         >
           {t('joinRequests.accept')}
         </ActionButton>
@@ -188,11 +185,19 @@ interface RequestSource {
   readonly afterDecision: () => Promise<unknown>;
 }
 
+interface EmbeddedRequests {
+  readonly heading: RefObject<HTMLHeadingElement | null>;
+  readonly headingId: string;
+  readonly afterLastRemoved: () => HTMLElement | null;
+}
+
 function JoinRequestList({
+  embedded,
   source,
   hideWhenEmpty,
   children,
 }: {
+  readonly embedded?: EmbeddedRequests;
   readonly source: RequestSource;
   readonly hideWhenEmpty: boolean;
   readonly children?: ReactNode;
@@ -226,8 +231,10 @@ function JoinRequestList({
     listRef,
     requests.map((request) => request.id),
     '[data-first-in-row]',
-    heading,
+    embedded?.heading ?? heading,
     action.busy,
+    false,
+    embedded?.afterLastRemoved,
   );
 
   function decide(id: string, decision: Decision): void {
@@ -285,12 +292,14 @@ function JoinRequestList({
           </FormNotice>
         )}
         {requests.length === 0 ? (
-          <div className="flex flex-col gap-1 text-text-muted">
-            <p>{t('joinRequests.empty')}</p>
-            <p className="text-small">{t('joinRequests.emptyHint')}</p>
-          </div>
+          embedded === undefined ? (
+            <div className="flex flex-col gap-1 text-text-muted">
+              <p>{t('joinRequests.empty')}</p>
+              <p className="text-small">{t('joinRequests.emptyHint')}</p>
+            </div>
+          ) : null
         ) : (
-          <ul ref={listRef} aria-labelledby={headingId} className="border-b border-border">
+          <ul ref={listRef} aria-labelledby={embedded?.headingId ?? headingId} className="border-b border-border">
             {requests.map((request) => (
               <RequestRow
                 key={request.id}
@@ -353,10 +362,12 @@ function JoinRequestList({
     return null;
   }
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
-        {t('joinRequests.title')}
-      </h2>
+    <section aria-labelledby={embedded === undefined ? headingId : undefined} className="flex flex-col gap-3">
+      {embedded === undefined ? (
+        <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
+          {t('joinRequests.title')}
+        </h2>
+      ) : null}
       <ModalDialog
         open={blocking !== null}
         busy={false}
@@ -468,10 +479,12 @@ function uniqueRequests(requests: readonly TutorJoinRequest[]): TutorJoinRequest
 }
 
 export function HomeJoinRequestList({
+  embedded,
   part,
   loadedAt,
   children,
 }: {
+  readonly embedded?: EmbeddedRequests;
   readonly part: HomeJoinRequests | null;
   readonly loadedAt: number;
   readonly children?: ReactNode;
@@ -579,7 +592,7 @@ export function HomeJoinRequestList({
       ]),
   };
   return (
-    <JoinRequestList source={source} hideWhenEmpty={false}>
+    <JoinRequestList source={source} hideWhenEmpty={false} embedded={embedded}>
       {children}
     </JoinRequestList>
   );

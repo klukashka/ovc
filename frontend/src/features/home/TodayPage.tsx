@@ -1,74 +1,101 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useLocalToday } from '../../app/clock.ts';
-import { FormAlert, FormNotice, quietButtonClass } from '../../components/ui/Form.tsx';
+import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
-import { PageColumns } from '../../components/ui/PageColumns.tsx';
+import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
-import { type CopyResult, copyText } from '../../lib/clipboard.ts';
-import type { TutorCode as TutorCodeValue } from '../settings/tutorCode.ts';
+import { type FeatureTexts, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { formatLongDay } from '../schedule/calendarFormat.ts';
-import { HomeJoinRequestList } from '../students/JoinRequests.tsx';
-import { tutorHomeKey, useTutorHome } from './api.ts';
+import { type TutorHome, tutorHomeKey, useTutorHome } from './api.ts';
 import { FirstRunChecklist } from './FirstRunChecklist.tsx';
 import { HomeFirstLoad, HomeRefetchNotice } from './HomeLoadState.tsx';
+import { InviteCard } from './InviteCard.tsx';
+import { LeadLesson, useLeadLesson, useTodayClock } from './LeadLesson.tsx';
+import { NeedsAttention } from './NeedsAttention.tsx';
+import { homeworkPanelTextLoaders } from './panelTexts.ts';
 import { RecentUpdates } from './RecentUpdates.tsx';
+import { recentUpdateTextLoaders } from './recentUpdateTexts.ts';
 import { TodayLessons } from './TodayLessons.tsx';
-import { NeedsCheckingPanel, UpcomingDeadlinesPanel } from './TutorHomeworkPanels.tsx';
-import { UnreadMessages } from './UnreadMessages.tsx';
 
-type CopyNotice = { readonly result: CopyResult; readonly count: number } | null;
+function TextBlock({
+  texts,
+  children,
+}: {
+  readonly texts: readonly FeatureTexts[];
+  readonly children: ReactNode;
+}): ReactElement {
+  const waiting = texts.find((part) => !part.ready);
+  if (waiting === undefined) {
+    return <>{children}</>;
+  }
+  return waiting.failed ? <LoadFailed error={asApiError(undefined)} onRetry={waiting.retry} /> : <DelayedLoading />;
+}
 
-function TutorCode({ code }: { readonly code: TutorCodeValue }): ReactElement {
+function TodayContent({
+  home,
+  query,
+  texts,
+  recentTexts,
+}: {
+  readonly texts: FeatureTexts;
+  readonly recentTexts: FeatureTexts;
+  readonly home: TutorHome;
+  readonly query: ReturnType<typeof useTutorHome>;
+}): ReactElement {
   const { t } = useTranslation();
-  const headingId = useId();
-  const [notice, setNotice] = useState<CopyNotice>(null);
-
-  function copy(value: string): void {
-    function show(result: CopyResult): void {
-      setNotice((previous) => ({ result, count: (previous?.count ?? 0) + 1 }));
+  const me = useSignedInAccount();
+  const queryClient = useQueryClient();
+  const attentionHeading = useRef<HTMLHeadingElement>(null);
+  const [dismissals, setDismissals] = useState(0);
+  const now = useTodayClock(home.today_lessons);
+  const lead = useLeadLesson(home.today_lessons, now);
+  useEffect(() => {
+    if (dismissals > 0) {
+      const target = attentionHeading.current ?? document.querySelector<HTMLElement>('main h1');
+      target?.focus();
     }
-    copyText(navigator.clipboard, value).then(show, () => {
-      show('failed');
-    });
-  }
-
-  function body(): ReactElement {
-    return (
-      <>
-        <p className="font-mono text-heading tracking-wider">{code.code}</p>
-        <p className="text-small text-text-muted">{t(code.active ? 'joinRequests.codeHint' : 'teaching.inactive')}</p>
-        {notice === null ? null : notice.result === 'copied' ? (
-          <FormNotice key={notice.count} takeFocus>
-            {t('teaching.copied')}
-          </FormNotice>
-        ) : (
-          <FormAlert key={notice.count}>{t('teaching.copyFailed')}</FormAlert>
-        )}
-        <p>
-          <button
-            type="button"
-            onClick={() => {
-              copy(code.code);
-            }}
-            className={quietButtonClass}
-          >
-            {t('teaching.copy')}
-          </button>
-        </p>
-      </>
-    );
-  }
-
+  }, [dismissals]);
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2 border-t border-border pt-4">
-      <h3 id={headingId} className="text-strong">
-        {t('joinRequests.code')}
-      </h3>
-      {body()}
-    </section>
+    <div className="flex flex-col gap-10 desktop:grid desktop:grid-cols-[minmax(0,1fr)_var(--container-aside)] desktop:items-start">
+      <div data-column="main" className="flex min-w-0 flex-col gap-8">
+        <HomeRefetchNotice query={query} />
+        {lead === undefined ? null : (
+          <TextBlock texts={[texts]}>
+            <LeadLesson key={lead.id} lesson={lead} me={me} now={now} />
+          </TextBlock>
+        )}
+        <FirstRunChecklist
+          me={me}
+          checklist={home.checklist}
+          onDismissed={() => {
+            setDismissals((count) => count + 1);
+          }}
+        />
+        <TextBlock texts={[texts]}>
+          <NeedsAttention
+            home={home}
+            loadedAt={queryClient.getQueryState(tutorHomeKey)?.dataUpdateCount ?? 0}
+            homeRefetch={{ refetch: query.refetch, loadedAt: query.dataUpdatedAt, failedAt: query.errorUpdatedAt }}
+            heading={attentionHeading}
+            now={now}
+          />
+        </TextBlock>
+      </div>
+      <aside
+        data-column="aside"
+        aria-label={texts.ready ? t('homeworkPanels.todayAside') : undefined}
+        className="flex min-w-0 flex-col gap-8"
+      >
+        <TextBlock texts={[texts, recentTexts]}>
+          <RecentUpdates items={home.recent_updates} me={me} now={now} />
+          <TodayLessons me={me} lessons={home.today_lessons} leadId={lead?.id} />
+          <InviteCard code={home.tutor_code} />
+        </TextBlock>
+      </aside>
+    </div>
   );
 }
 
@@ -77,58 +104,21 @@ export function TodayPage(): ReactElement {
   const me = useSignedInAccount();
   const today = useLocalToday(me.timezone);
   const query = useTutorHome();
-  const queryClient = useQueryClient();
-  const lessonsHeading = useRef<HTMLHeadingElement>(null);
-  const [dismissals, setDismissals] = useState(0);
-  useEffect(() => {
-    if (dismissals > 0) {
-      lessonsHeading.current?.focus();
-    }
-  }, [dismissals]);
+  const texts = useFeatureTexts('homeworkPanels', homeworkPanelTextLoaders);
+  const recentTexts = useFeatureTexts('recentUpdates', recentUpdateTextLoaders);
   const home = query.data;
-  const homeRefetch = {
-    refetch: query.refetch,
-    loadedAt: query.dataUpdatedAt,
-    failedAt: query.errorUpdatedAt,
-  };
   return (
     <Page titleSize="display">
-      <p className="-mt-4 text-text-muted">{formatLongDay(today, me.language)}</p>
+      <p className="-mt-4 text-text-muted">
+        {formatLongDay(today, me.language)}
+        {texts.ready && home !== undefined && home.today_lessons_count > 0 ? (
+          <> · {t('homeworkPanels.lessonsToday', { count: home.today_lessons_count })}</>
+        ) : null}
+      </p>
       {home === undefined ? (
         <HomeFirstLoad query={query} />
       ) : (
-        <PageColumns
-          asideLabel={t('today.aside')}
-          main={
-            <>
-              <HomeRefetchNotice query={query} />
-              <FirstRunChecklist
-                me={me}
-                checklist={home.checklist}
-                onDismissed={() => {
-                  setDismissals((count) => count + 1);
-                }}
-              />
-              <TodayLessons me={me} lessons={home.today_lessons} headingRef={lessonsHeading} />
-              {home.needs_checking === null ? null : <NeedsCheckingPanel part={home.needs_checking} />}
-            </>
-          }
-          aside={
-            <>
-              <HomeJoinRequestList
-                part={home.join_requests}
-                loadedAt={queryClient.getQueryState(tutorHomeKey)?.dataUpdateCount ?? 0}
-              >
-                <TutorCode code={home.tutor_code} />
-              </HomeJoinRequestList>
-              {home.upcoming_deadlines === null ? null : (
-                <UpcomingDeadlinesPanel part={home.upcoming_deadlines} homeRefetch={homeRefetch} />
-              )}
-              <UnreadMessages part={home.unread_channels} />
-              <RecentUpdates items={home.recent_updates} me={me} />
-            </>
-          }
-        />
+        <TodayContent home={home} query={query} texts={texts} recentTexts={recentTexts} />
       )}
     </Page>
   );

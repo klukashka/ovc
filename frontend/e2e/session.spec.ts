@@ -282,9 +282,11 @@ test.describe('from 768 to 1023 px', () => {
 });
 
 async function expectTodayLoaded(page: Page): Promise<void> {
-  const requests = page.getByRole('region', { name: 'Заявки на занятия' });
-  await expect(requests.getByText('Новых заявок нет.')).toBeVisible();
-  await expect(requests.getByText(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/)).toBeVisible();
+  const requests = page.getByRole('region', { name: 'Требует внимания' });
+  await expect(requests.getByText('Ничего не требует вашего внимания')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Пригласить ученика' }).getByText(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/),
+  ).toBeVisible();
 }
 
 async function expectSignedIn(page: Page): Promise<void> {
