@@ -78,7 +78,7 @@ async function showDeadlines(clientAheadBy: number): Promise<ShownDeadlines> {
       </SessionContext>
     </SchedulerContext>,
   );
-  await screen.findByRole('link', { name: 'Эссе о поездке' });
+  await screen.findByRole('link', { name: /Эссе о поездке/ });
   await waitFor(() => {
     expect(scheduler.pendingDelays()).toContain(2 * hour - clientAheadBy + instantMargin);
   });
@@ -100,14 +100,14 @@ async function passBoth(shown: ShownDeadlines, milliseconds: number, expectsRead
 describe('Upcoming deadlines on GET /home', () => {
   test('drops an issue whose deadline passed without a reload and moves focus from it to the next row', async () => {
     const shown = await showDeadlines(0);
-    screen.getByRole('link', { name: 'Эссе о поездке' }).focus();
+    screen.getByRole('link', { name: /Эссе о поездке/ }).focus();
 
     await passBoth(shown, 2 * hour + instantMargin, true);
     await waitFor(() => {
-      expect(screen.queryByRole('link', { name: 'Эссе о поездке' })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Эссе о поездке/ })).toBeNull();
     });
 
-    const next = screen.getByRole('link', { name: 'Грамматика' });
+    const next = screen.getByRole('link', { name: /Грамматика/ });
     await waitFor(() => {
       expect(document.activeElement).toBe(next);
     });
@@ -117,7 +117,7 @@ describe('Upcoming deadlines on GET /home', () => {
     const shown = await showDeadlines(0);
     shown.server.failNextHomeRead();
     await passBoth(shown, 2 * hour + instantMargin, true);
-    await screen.findByRole('link', { name: 'Эссе о поездке' });
+    await screen.findByRole('link', { name: /Эссе о поездке/ });
     await waitFor(() => {
       expect(shown.scheduler.pendingDelays()).toContain(instantMargin);
     });
@@ -125,9 +125,9 @@ describe('Upcoming deadlines on GET /home', () => {
     await passBoth(shown, 30_000, true);
 
     await waitFor(() => {
-      expect(screen.queryByRole('link', { name: 'Эссе о поездке' })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Эссе о поездке/ })).toBeNull();
     });
-    expect(screen.getByRole('link', { name: 'Грамматика' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Грамматика/ })).toBeTruthy();
   });
 
   test('backs off instead of refetching in a loop while the client clock runs ahead of the server', async () => {
@@ -141,8 +141,8 @@ describe('Upcoming deadlines on GET /home', () => {
 
     expect(shown.server.homeReads() - readsBefore).toBeLessThanOrEqual(8);
     await waitFor(() => {
-      expect(screen.queryByRole('link', { name: 'Эссе о поездке' })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Эссе о поездке/ })).toBeNull();
     });
-    expect(screen.getByRole('link', { name: 'Грамматика' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Грамматика/ })).toBeTruthy();
   });
 });

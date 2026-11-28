@@ -569,8 +569,8 @@ test.describe('the review screen', () => {
   });
 });
 
-test.describe('Today’s homework panels', () => {
-  test('Needs checking and Upcoming deadlines list the work with their links', async ({
+test.describe('Today’s attention block', () => {
+  test('the checking aggregate links to the queue and deadlines show submitted progress', async ({
     page,
     deployment,
     control,
@@ -587,37 +587,30 @@ test.describe('Today’s homework panels', () => {
 
     await page.goto('/today');
 
-    const checking = page.getByRole('region', { name: /^Needs checking/ });
-    await expect(checking.getByRole('link', { name: 'Anna' })).toBeVisible();
-    await expect(checking.getByRole('link', { name: 'Open review queue' })).toBeVisible();
-    const deadlines = page.getByRole('region', { name: 'Upcoming deadlines' });
-    await expect(deadlines.getByRole('link', { name: pastSimple.title })).toBeVisible();
-    await expect(deadlines).toContainText('1/1 submitted');
+    const checking = page.getByRole('region', { name: 'Needs attention' });
+    await expect(checking.locator('[data-row="checking"] a')).toContainText('Anna');
+    await expect(checking.locator('[data-row="checking"] a')).toHaveAttribute('href', '/homework/review');
+    const deadlines = page.getByRole('region', { name: 'Needs attention' });
+    await expect(deadlines.getByRole('link', { name: new RegExp(pastSimple.title) })).toBeVisible();
+    await expect(deadlines).toContainText('1 of 1 submitted');
   });
 
-  test('when the focused last Needs checking row goes, focus moves to the panel heading', async ({
-    page,
-    deployment,
-  }) => {
+  test('the checking row leaving moves focus by the block rule', async ({ page, deployment }) => {
     const work = await submittedByAnna(deployment);
     await signInThroughTheApi(page, work.pavel);
     const traffic = trafficAfterReady(page, todayQueryPaths);
     await page.goto('/today');
     await expectSettledAfterTheSocketIsReady(page, traffic);
-    const checking = page.getByRole('region', { name: /^Needs checking/ });
-    await checking.getByRole('link', { name: 'Anna' }).focus();
+    const checking = page.getByRole('region', { name: 'Needs attention' });
+    await checking.locator('[data-row="checking"] a').focus();
 
     await returnFromAnotherTab(deployment, work.pavel, work.submissionId);
 
     await expect(checking.getByRole('heading', { level: 2 })).toBeFocused();
-    await expect(checking.getByText('Nothing to check')).toBeVisible();
+    await expect(checking.getByText('Nothing needs your attention')).toBeVisible();
   });
 
-  test('when a focused Needs checking row that is not the last goes, focus moves to the row that took its place', async ({
-    page,
-    deployment,
-    control,
-  }) => {
+  test('a count change keeps focus on the checking row', async ({ page, deployment, control }) => {
     const work = await submittedByAnna(deployment);
     await control.advance(60);
     await secondStudentSubmits(deployment, work, 'Boris');
@@ -625,14 +618,15 @@ test.describe('Today’s homework panels', () => {
     const traffic = trafficAfterReady(page, todayQueryPaths);
     await page.goto('/today');
     await expectSettledAfterTheSocketIsReady(page, traffic);
-    const checking = page.getByRole('region', { name: /^Needs checking/ });
-    await expect(checking.locator('[data-row-link]')).toHaveText(['Anna', 'Boris']);
-    await checking.getByRole('link', { name: 'Anna' }).focus();
+    const checking = page.getByRole('region', { name: 'Needs attention' });
+    await checking.getByRole('link', { name: /2 works await checking/ }).waitFor();
+    await checking.locator('[data-row="checking"] a').focus();
 
     await returnFromAnotherTab(deployment, work.pavel, work.submissionId);
 
-    await expect(checking.locator('[data-row-link]')).toHaveText(['Boris']);
-    await expect(checking.getByRole('link', { name: 'Boris' })).toBeFocused();
+    await expect(checking.locator('[data-row="checking"] a')).toContainText('1 work awaits checking');
+    await expect(checking.locator('[data-row="checking"] a')).toContainText('Boris');
+    await expect(checking.locator('[data-row="checking"] a')).toBeFocused();
   });
 
   test('when a focused Upcoming deadlines row that is not the last goes, focus moves to the row that took its place', async ({
@@ -646,14 +640,14 @@ test.describe('Today’s homework panels', () => {
     const traffic = trafficAfterReady(page, todayQueryPaths);
     await page.goto('/today');
     await expectSettledAfterTheSocketIsReady(page, traffic);
-    const deadlines = page.getByRole('region', { name: 'Upcoming deadlines' });
-    await expect(deadlines.locator('[data-row-link]')).toHaveText(['Fractions', 'Decimals']);
-    await deadlines.getByRole('link', { name: 'Fractions' }).focus();
+    const deadlines = page.getByRole('region', { name: 'Needs attention' });
+    await expect(deadlines.locator('[data-row-link]')).toContainText(['Fractions', 'Decimals']);
+    await deadlines.getByRole('link', { name: /Fractions/ }).focus();
 
     await withdrawThroughTheApi(deployment, pavel, issues[0] ?? '');
 
-    await expect(deadlines.locator('[data-row-link]')).toHaveText(['Decimals']);
-    await expect(deadlines.getByRole('link', { name: 'Decimals' })).toBeFocused();
+    await expect(deadlines.locator('[data-row-link]')).toContainText(['Decimals']);
+    await expect(deadlines.getByRole('link', { name: /Decimals/ })).toBeFocused();
   });
 
   test('when the focused last Upcoming deadlines row goes, focus moves to the panel heading', async ({
@@ -667,12 +661,12 @@ test.describe('Today’s homework panels', () => {
     const traffic = trafficAfterReady(page, todayQueryPaths);
     await page.goto('/today');
     await expectSettledAfterTheSocketIsReady(page, traffic);
-    const deadlines = page.getByRole('region', { name: 'Upcoming deadlines' });
-    await deadlines.getByRole('link', { name: 'Fractions' }).focus();
+    const deadlines = page.getByRole('region', { name: 'Needs attention' });
+    await deadlines.getByRole('link', { name: /Fractions/ }).focus();
 
     await withdrawThroughTheApi(deployment, pavel, issues[0] ?? '');
 
     await expect(deadlines.locator('[data-row-link]')).toHaveCount(0);
-    await expect(deadlines.getByRole('heading', { level: 2, name: 'Upcoming deadlines' })).toBeFocused();
+    await expect(deadlines.getByRole('heading', { level: 2, name: 'Needs attention' })).toBeFocused();
   });
 });
