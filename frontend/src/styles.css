@@ -91,6 +91,7 @@
   --color-danger: #a3352a;
   --color-info: #3f5e7a;
   --color-live: #b9442f;
+  --color-live-tint: #f8ecea;
   --color-scrim: rgba(36, 34, 29, 0.32);
   --color-mine: #dde0d5;
 
@@ -125,6 +126,7 @@
   --color-danger: #e58a7c;
   --color-info: #93b3d1;
   --color-live: #e8907f;
+  --color-live-tint: #3f3129;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-mine: #333727;
   --color-clay: #c29582;

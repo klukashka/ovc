@@ -9,6 +9,7 @@ import { channelOf } from './messages.ts';
 import { publishReview, saveReviewDraft, scoreFormsIn } from './results.ts';
 import { answerTextAndSubmit } from './review.ts';
 import {
+  addDays,
   cancelThisLesson,
   daytimeZone,
   localClock,
@@ -1125,6 +1126,64 @@ test.describe('the 360 px sweeps of Messages', () => {
   });
 });
 
+interface GridLesson {
+  readonly title: string;
+  readonly start: string;
+  readonly minutes: number;
+  readonly cancelled: boolean;
+}
+
+interface GridWeek {
+  readonly tutor: TestAccount;
+  readonly student: TestAccount;
+  readonly date: string;
+}
+
+async function gridWeek(
+  deployment: Deployment,
+  control: TestControl,
+  lessons: readonly GridLesson[],
+): Promise<GridWeek> {
+  const tutor = await seedVerifiedUser(deployment, 'Grid Tutor', 'ru');
+  const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Grid Student', 'ru');
+  await setTimezone(deployment, tutor, 'Europe/Moscow');
+  await setTimezone(deployment, student, 'Europe/Moscow');
+  const date = addDays(localDate(await control.now(), 'Europe/Moscow'), 8);
+  for (const lesson of lessons) {
+    const [scheduled] = await scheduleLessonsWithIds(deployment, tutor, {
+      relationship_id: cardId,
+      title: lesson.title,
+      date,
+      start: lesson.start,
+      duration_minutes: lesson.minutes,
+    });
+    if (scheduled === undefined) throw new Error('a grid lesson was not scheduled');
+    if (lesson.cancelled) await cancelThisLesson(deployment, tutor, scheduled.id);
+  }
+  return { tutor, student, date };
+}
+
+async function partInsideBlock(page: Page, title: string, part: string): Promise<boolean> {
+  return page
+    .getByRole('main')
+    .locator('a[href^="/lessons/"]')
+    .filter({ hasText: title })
+    .evaluate((block, name) => {
+      const inner = block.querySelector(`[data-part="${name}"]`);
+      if (inner === null) return false;
+      const outer = block.getBoundingClientRect();
+      const box = inner.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height >= inner.scrollHeight - 0.5 &&
+        box.left >= outer.left &&
+        box.right <= outer.right &&
+        box.top >= outer.top &&
+        box.bottom <= outer.bottom
+      );
+    }, part);
+}
+
 test.describe('desktop layout', () => {
   test('Students shows its table columns in one row with the filters above them at 1440 × 900', async ({
     page,
@@ -1295,6 +1354,79 @@ test.describe('desktop layout', () => {
       }),
     ).toBe(true);
   });
+
+  test('45- and 60-minute cancelled lessons show their lines and status inside the block at 1024 px, also in an overlap lane', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { tutor, date } = await gridWeek(deployment, control, [
+      { title: 'Short cancelled', start: '10:00', minutes: 45, cancelled: true },
+      { title: 'Hour cancelled', start: '12:00', minutes: 60, cancelled: true },
+      { title: 'Hour beside', start: '12:00', minutes: 60, cancelled: false },
+    ]);
+    await signInThroughTheApi(page, tutor);
+    await page.setViewportSize(smallComputer);
+
+    await page.goto(`/schedule?view=week&date=${date}`);
+
+    await page.getByRole('main').locator('a[href^="/lessons/"]').filter({ hasText: 'Hour beside' }).waitFor();
+    expect(await partInsideBlock(page, 'Short cancelled', 'status')).toBe(true);
+    expect(await partInsideBlock(page, 'Hour cancelled', 'status')).toBe(true);
+    expect(await partInsideBlock(page, 'Short cancelled', 'time')).toBe(true);
+    for (const part of ['label', 'time', 'title', 'word']) {
+      expect(await partInsideBlock(page, 'Hour cancelled', part)).toBe(true);
+    }
+    await expect(page.getByRole('link', { name: /Short cancelled.*Отменён/ })).toHaveCount(1);
+  });
+
+  for (const role of ['tutor', 'student'] as const) {
+    test(`a ${role}\u2019s one-hour cancelled lesson shows its label, time, title or tutor and status word inside the block at 1280 px`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      const week = await gridWeek(deployment, control, [
+        { title: 'Hour with status', start: '12:00', minutes: 60, cancelled: true },
+      ]);
+      await signInThroughTheApi(page, week[role]);
+      await page.setViewportSize({ width: 1280, height: 800 });
+
+      await page.goto(`/schedule?view=week&date=${week.date}`);
+
+      const block = page.getByRole('main').locator('a[href^="/lessons/"]').filter({ hasText: 'Hour with status' });
+      await expect(block).toHaveAttribute('data-layout', 'fill');
+      const parts =
+        role === 'tutor' ? ['status', 'label', 'time', 'title', 'word'] : ['status', 'label', 'time', 'word'];
+      for (const part of parts) {
+        expect(await partInsideBlock(page, 'Hour with status', part)).toBe(true);
+      }
+      await expect(block.locator('[data-part="word"]')).toHaveText('Отменён');
+    });
+  }
+
+  for (const size of [smallComputer, { width: 1280, height: 800 }]) {
+    test(`the week grid at ${String(size.width)} px does not scroll sideways and a 30-minute lesson keeps its line inside a 24 px block`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      const { tutor, date } = await gridWeek(deployment, control, [
+        { title: 'Half hour', start: '10:00', minutes: 30, cancelled: false },
+      ]);
+      await signInThroughTheApi(page, tutor);
+      await page.setViewportSize(size);
+
+      await page.goto(`/schedule?view=week&date=${date}`);
+
+      const block = page.getByRole('main').locator('a[href^="/lessons/"]').filter({ hasText: 'Half hour' });
+      await block.waitFor();
+      expect(await scrollsSideways(page)).toBe(false);
+      expect((await block.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(24);
+      expect(await partInsideBlock(page, 'Half hour', 'time')).toBe(true);
+      await expect(block).toHaveAttribute('data-layout', 'compact');
+    });
+  }
 
   test('a tutor name with markup is shown as text in My tutors', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, markup, 'en');

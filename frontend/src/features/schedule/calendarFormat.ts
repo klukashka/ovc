@@ -21,6 +21,10 @@ export function formatDay(date: LocalDate, language: Language): string {
   }).format(noonOf(date));
 }
 
+export function formatGridDay(date: LocalDate, language: Language): string {
+  return dateTimeFormat(language, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(noonOf(date));
+}
+
 export function formatLongDay(date: LocalDate, language: Language): string {
   return dateTimeFormat(language, {
     weekday: 'long',
