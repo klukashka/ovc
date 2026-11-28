@@ -758,6 +758,51 @@ func (q *Queries) ListRelationshipChannelsOf(ctx context.Context, arg ListRelati
 	return items, nil
 }
 
+const listRelationshipChatSummaries = `-- name: ListRelationshipChatSummaries :many
+SELECT relationship_id, last_seq, last_activity_at,
+    least(last_seq - last_read_seq, $1::bigint)::bigint AS unread_count
+FROM active_channel_members
+WHERE user_id = $2 AND relationship_id = ANY ($3::uuid[])
+`
+
+type ListRelationshipChatSummariesParams struct {
+	UnreadCap       int64
+	UserID          domain.UserID
+	RelationshipIds []pgtype.UUID
+}
+
+type ListRelationshipChatSummariesRow struct {
+	RelationshipID *domain.RelationshipID
+	LastSeq        int64
+	LastActivityAt time.Time
+	UnreadCount    int64
+}
+
+func (q *Queries) ListRelationshipChatSummaries(ctx context.Context, arg ListRelationshipChatSummariesParams) ([]ListRelationshipChatSummariesRow, error) {
+	rows, err := q.db.Query(ctx, listRelationshipChatSummaries, arg.UnreadCap, arg.UserID, arg.RelationshipIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRelationshipChatSummariesRow
+	for rows.Next() {
+		var i ListRelationshipChatSummariesRow
+		if err := rows.Scan(
+			&i.RelationshipID,
+			&i.LastSeq,
+			&i.LastActivityAt,
+			&i.UnreadCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudentDeletionTutors = `-- name: ListStudentDeletionTutors :many
 SELECT tutor_id FROM relationships WHERE student_id = $1
 UNION

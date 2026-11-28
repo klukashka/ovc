@@ -29,11 +29,44 @@ WHERE relationships.tutor_id = @tutor_id
         OR email::text ILIKE sqlc.narg(pattern)::text ESCAPE '\'
     )
     AND (
+        NOT sqlc.arg(open_work)::boolean
+        OR EXISTS (
+            SELECT 1 FROM submissions
+            JOIN issues ON issues.id = submissions.issue_id
+            WHERE submissions.relationship_id = relationships.id
+                AND submissions.tutor_id = relationships.tutor_id AND issues.tutor_id = relationships.tutor_id
+                AND issues.status = 'active' AND issues.erase_pending_since IS NULL
+                AND submissions.status IN ('not_started', 'draft', 'returned', 'submitted')
+        )
+    )
+    AND (
+        NOT sqlc.arg(no_lesson)::boolean
+        OR (
+            state IN ('active', 'provisional')
+            AND NOT EXISTS (
+                SELECT 1 FROM lessons AS own
+                WHERE own.relationship_id = relationships.id AND own.tutor_id = relationships.tutor_id
+                    AND own.status IN ('scheduled', 'live')
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM group_members
+                JOIN lessons AS shared ON shared.group_id = group_members.group_id
+                WHERE group_members.relationship_id = relationships.id AND group_members.tutor_id = relationships.tutor_id
+                    AND shared.status IN ('scheduled', 'live')
+            )
+        )
+    )
+    AND (
         sqlc.narg(after_created_at)::timestamptz IS NULL
         OR (created_at, id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid)
     )
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: CountTutorRelationshipStates :many
+SELECT state, count(*) AS cards FROM relationships
+WHERE tutor_id = @tutor_id AND state <> 'discarded'
+GROUP BY state;
 
 -- name: RemoveRelationship :one
 UPDATE relationships

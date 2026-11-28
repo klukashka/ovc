@@ -125,6 +125,22 @@ func (s *Service) CardsNextLesson(ctx context.Context, tutor domain.UserID, card
 	return next, err
 }
 
+func (s *Service) CardsCurrentLesson(ctx context.Context, tutor domain.UserID, cards []domain.RelationshipID) (map[domain.RelationshipID]CalendarItem, error) {
+	now, err := s.deps.Clock.Instant(ctx)
+	if err != nil {
+		return nil, err
+	}
+	current := map[domain.RelationshipID]CalendarItem{}
+	err = s.deps.Store.WithReadTx(ctx, func(repos repositories.Repositories) error {
+		rows, err := repos.Lessons.CardsCurrent(ctx, tutor, cards, now)
+		for _, row := range rows {
+			current[row.Card] = tutorItem(row.Lesson, now)
+		}
+		return err
+	})
+	return current, err
+}
+
 func (s *Service) GroupLessons(ctx context.Context, tutor domain.UserID, group domain.GroupID) (GroupLessons, error) {
 	now, err := s.deps.Clock.Instant(ctx)
 	if err != nil {

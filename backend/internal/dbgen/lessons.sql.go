@@ -662,6 +662,102 @@ func (q *Queries) ListCardNextLessons(ctx context.Context, arg ListCardNextLesso
 	return items, nil
 }
 
+const listCardsCurrentLesson = `-- name: ListCardsCurrentLesson :many
+SELECT
+    requested.id AS card_id, lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status,
+    (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone, lessons.moved_at,
+    lessons.relationship_id, lessons.group_id,
+    card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
+    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+FROM relationships AS requested
+JOIN LATERAL (
+    SELECT candidates.id FROM (
+        (SELECT own.id, own.starts_at FROM lessons AS own
+        WHERE own.relationship_id = requested.id AND own.tutor_id = requested.tutor_id
+            AND (own.status = 'live' OR (own.status = 'scheduled' AND own.starts_at <= $1::timestamptz))
+        ORDER BY own.starts_at, own.id
+        LIMIT 1)
+        UNION ALL
+        (SELECT shared.id, shared.starts_at FROM group_members
+        JOIN lessons AS shared ON shared.group_id = group_members.group_id
+        WHERE group_members.relationship_id = requested.id AND group_members.tutor_id = requested.tutor_id
+            AND (shared.status = 'live' OR (shared.status = 'scheduled' AND shared.starts_at <= $1::timestamptz))
+        ORDER BY shared.starts_at, shared.id
+        LIMIT 1)
+    ) AS candidates
+    ORDER BY candidates.starts_at, candidates.id
+    LIMIT 1
+) AS current ON true
+JOIN lessons ON lessons.id = current.id
+LEFT JOIN relationships AS card ON card.id = lessons.relationship_id
+LEFT JOIN groups AS lesson_group ON lesson_group.id = lessons.group_id
+WHERE requested.tutor_id = $2 AND requested.id = ANY ($3::uuid[])
+`
+
+type ListCardsCurrentLessonParams struct {
+	Now     time.Time
+	TutorID domain.UserID
+	Ids     []pgtype.UUID
+}
+
+type ListCardsCurrentLessonRow struct {
+	CardID            domain.RelationshipID
+	ID                domain.LessonID
+	Title             string
+	StartsAt          time.Time
+	DurationMinutes   int16
+	Status            domain.LessonStatus
+	TookPlace         bool
+	Timezone          string
+	MovedAt           *time.Time
+	RelationshipID    *domain.RelationshipID
+	GroupID           *domain.GroupID
+	CardName          *string
+	CardState         string
+	CardDiscardReason *domain.DiscardReason
+	CardColour        *domain.Colour
+	GroupName         *string
+	GroupColour       string
+}
+
+func (q *Queries) ListCardsCurrentLesson(ctx context.Context, arg ListCardsCurrentLessonParams) ([]ListCardsCurrentLessonRow, error) {
+	rows, err := q.db.Query(ctx, listCardsCurrentLesson, arg.Now, arg.TutorID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCardsCurrentLessonRow
+	for rows.Next() {
+		var i ListCardsCurrentLessonRow
+		if err := rows.Scan(
+			&i.CardID,
+			&i.ID,
+			&i.Title,
+			&i.StartsAt,
+			&i.DurationMinutes,
+			&i.Status,
+			&i.TookPlace,
+			&i.Timezone,
+			&i.MovedAt,
+			&i.RelationshipID,
+			&i.GroupID,
+			&i.CardName,
+			&i.CardState,
+			&i.CardDiscardReason,
+			&i.CardColour,
+			&i.GroupName,
+			&i.GroupColour,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCardsNextLesson = `-- name: ListCardsNextLesson :many
 SELECT
     requested.id AS card_id, lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status, lessons.timezone, lessons.moved_at,

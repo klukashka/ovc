@@ -281,6 +281,38 @@ func (r Channels) OfRelationshipsFor(ctx context.Context, user domain.UserID, re
 	return found, nil
 }
 
+type ChatSummary struct {
+	LastMessageAt *time.Time
+	UnreadCount   int64
+}
+
+func (r Channels) SummariesOfRelationshipsFor(
+	ctx context.Context, user domain.UserID, relationships []domain.RelationshipID,
+) (map[domain.RelationshipID]ChatSummary, error) {
+	found := make(map[domain.RelationshipID]ChatSummary, len(relationships))
+	if len(relationships) == 0 {
+		return found, nil
+	}
+	rows, err := r.queries.ListRelationshipChatSummaries(ctx, dbgen.ListRelationshipChatSummariesParams{
+		UserID: user, RelationshipIds: uuids(relationships), UnreadCap: domain.UnreadCountCap,
+	})
+	if err != nil {
+		return nil, done(err, "chat summaries of relationships")
+	}
+	for _, row := range rows {
+		if row.RelationshipID == nil {
+			continue
+		}
+		summary := ChatSummary{UnreadCount: row.UnreadCount}
+		if row.LastSeq > 0 {
+			activity := row.LastActivityAt
+			summary.LastMessageAt = &activity
+		}
+		found[*row.RelationshipID] = summary
+	}
+	return found, nil
+}
+
 func (r Channels) OfGroupFor(ctx context.Context, user domain.UserID, group domain.GroupID) (*domain.ChannelID, error) {
 	channel, err := r.queries.GetGroupChannelOf(ctx, dbgen.GetGroupChannelOfParams{UserID: user, GroupID: &group})
 	channel, err = one(channel, err, "group channel of user")

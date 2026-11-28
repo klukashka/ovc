@@ -40,11 +40,42 @@ type tutorSettingsPatchInput struct {
 }
 
 type studentListInput struct {
-	State  string `query:"state" enum:"active,invited,ended"`
-	Group  string `query:"group" format:"uuid"`
-	Q      string `query:"q" maxLength:"254"`
-	Limit  int32  `query:"limit" default:"30" minimum:"1" maximum:"100"`
-	Cursor string `query:"cursor" maxLength:"128"`
+	State    string `query:"state" enum:"active,invited,ended"`
+	Group    string `query:"group" format:"uuid"`
+	Q        string `query:"q" maxLength:"254"`
+	Limit    int32  `query:"limit" default:"30" minimum:"1" maximum:"100"`
+	Cursor   string `query:"cursor" maxLength:"128"`
+	Summary  string `query:"summary"`
+	OpenWork string `query:"open_work"`
+	NoLesson string `query:"no_lesson"`
+	flags    map[string][]string
+}
+
+const (
+	studentListSummary  = "summary"
+	studentListOpenWork = "open_work"
+	studentListNoLesson = "no_lesson"
+	studentListFlagOn   = "1"
+)
+
+func (i *studentListInput) Resolve(ctx huma.Context) []error {
+	address := ctx.URL()
+	values := address.Query()
+	i.flags = map[string][]string{}
+	for _, name := range []string{studentListSummary, studentListOpenWork, studentListNoLesson} {
+		if present, found := values[name]; found {
+			i.flags[name] = present
+		}
+	}
+	return nil
+}
+
+func (i *studentListInput) flag(name string) (bool, bool) {
+	values, found := i.flags[name]
+	if !found {
+		return false, true
+	}
+	return true, len(values) == 1 && values[0] == studentListFlagOn
 }
 
 type studentListOutput struct {
@@ -311,6 +342,20 @@ func tutorCodeBody(code tutoring.TutorCode) *tutorCodeOutput {
 
 func (r *router) listCards(ctx context.Context, input *studentListInput) (*studentListOutput, error) {
 	query := tutoring.CardQuery{Filter: domain.CardFilter(input.State), Search: input.Q, Cursor: input.Cursor, Limit: input.Limit}
+	for _, flag := range []struct {
+		name   string
+		target *bool
+	}{
+		{studentListSummary, &query.Summary},
+		{studentListOpenWork, &query.OpenWork},
+		{studentListNoLesson, &query.NoLesson},
+	} {
+		on, valid := input.flag(flag.name)
+		if !valid {
+			return nil, validationRefusal(ctx, "query."+flag.name, domain.FieldInvalid)
+		}
+		*flag.target = on
+	}
 	if input.Group != "" {
 		group, valid := domain.ParseUUID[domain.GroupID](input.Group)
 		if !valid {
@@ -332,12 +377,29 @@ func (r *router) listCards(ctx context.Context, input *studentListInput) (*stude
 	if err != nil {
 		return nil, r.scheduleError(ctx, "students.list.failed", err)
 	}
+	current := map[domain.RelationshipID]schedule.CalendarItem{}
+	if query.Summary {
+		current, err = r.schedule.CardsCurrentLesson(ctx, principalFrom(ctx).UserID, ids)
+		if err != nil {
+			return nil, r.scheduleError(ctx, "students.list.failed", err)
+		}
+	}
 	body := schemas.StudentCardPage{Items: make([]schemas.StudentCardSummary, 0, len(page.Items)), NextCursor: page.NextCursor}
+	if page.Counts != nil {
+		body.Counts = &schemas.StudentCardCounts{Active: page.Counts.Active, Invited: page.Counts.Invited, Ended: page.Counts.Ended}
+	}
 	for _, card := range page.Items {
 		summary := schemas.StudentCardSummary{CardFields: cardFieldsBody(card), OpenAssignments: page.OpenAssignments[card.ID]}
 		if lesson, found := next[card.ID]; found {
 			item := calendarItemBody(lesson)
 			summary.NextLesson = &item
+		}
+		if lesson, found := current[card.ID]; found {
+			item := calendarItemBody(lesson)
+			summary.CurrentLesson = &item
+		}
+		if chat, found := page.Chats[card.ID]; found {
+			summary.Chat = &schemas.StudentChatSummary{LastMessageAt: chat.LastMessageAt, UnreadCount: chat.UnreadCount}
 		}
 		body.Items = append(body.Items, summary)
 	}

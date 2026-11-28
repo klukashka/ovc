@@ -90,8 +90,21 @@ type CardFields struct {
 
 type StudentCardSummary struct {
 	CardFields
-	NextLesson      *CalendarItem `json:"next_lesson"`
-	OpenAssignments int64         `json:"open_assignments" minimum:"0"`
+	NextLesson      *CalendarItem       `json:"next_lesson"`
+	OpenAssignments int64               `json:"open_assignments" minimum:"0"`
+	CurrentLesson   *CalendarItem       `json:"current_lesson,omitempty"`
+	Chat            *StudentChatSummary `json:"chat,omitempty"`
+}
+
+type StudentChatSummary struct {
+	LastMessageAt *time.Time `json:"last_message_at" nullable:"true"`
+	UnreadCount   int64      `json:"unread_count" minimum:"0" maximum:"99"`
+}
+
+type StudentCardCounts struct {
+	Active  int64 `json:"active" minimum:"0"`
+	Invited int64 `json:"invited" minimum:"0"`
+	Ended   int64 `json:"ended" minimum:"0"`
 }
 
 func (StudentCardSummary) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -137,6 +150,7 @@ func nullableReferences(schema *huma.Schema, properties ...string) *huma.Schema 
 type StudentCardPage struct {
 	Items      []StudentCardSummary `json:"items" nullable:"false"`
 	NextCursor *string              `json:"next_cursor" nullable:"true"`
+	Counts     *StudentCardCounts   `json:"counts,omitempty"`
 }
 
 type NewStudentCard struct {

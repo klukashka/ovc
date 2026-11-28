@@ -78,6 +78,37 @@ func (q *Queries) ClearPurgedStudentFromRelationships(ctx context.Context, arg C
 	return result.RowsAffected(), nil
 }
 
+const countTutorRelationshipStates = `-- name: CountTutorRelationshipStates :many
+SELECT state, count(*) AS cards FROM relationships
+WHERE tutor_id = $1 AND state <> 'discarded'
+GROUP BY state
+`
+
+type CountTutorRelationshipStatesRow struct {
+	State domain.RelationshipState
+	Cards int64
+}
+
+func (q *Queries) CountTutorRelationshipStates(ctx context.Context, tutorID domain.UserID) ([]CountTutorRelationshipStatesRow, error) {
+	rows, err := q.db.Query(ctx, countTutorRelationshipStates, tutorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountTutorRelationshipStatesRow
+	for rows.Next() {
+		var i CountTutorRelationshipStatesRow
+		if err := rows.Scan(&i.State, &i.Cards); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createRelationship = `-- name: CreateRelationship :exec
 INSERT INTO relationships (
     id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, email_set_at, colour, notes, create_key,
@@ -921,11 +952,39 @@ WHERE relationships.tutor_id = $1
         OR email::text ILIKE $4::text ESCAPE '\'
     )
     AND (
-        $5::timestamptz IS NULL
-        OR (created_at, id) < ($5::timestamptz, $6::uuid)
+        NOT $5::boolean
+        OR EXISTS (
+            SELECT 1 FROM submissions
+            JOIN issues ON issues.id = submissions.issue_id
+            WHERE submissions.relationship_id = relationships.id
+                AND submissions.tutor_id = relationships.tutor_id AND issues.tutor_id = relationships.tutor_id
+                AND issues.status = 'active' AND issues.erase_pending_since IS NULL
+                AND submissions.status IN ('not_started', 'draft', 'returned', 'submitted')
+        )
+    )
+    AND (
+        NOT $6::boolean
+        OR (
+            state IN ('active', 'provisional')
+            AND NOT EXISTS (
+                SELECT 1 FROM lessons AS own
+                WHERE own.relationship_id = relationships.id AND own.tutor_id = relationships.tutor_id
+                    AND own.status IN ('scheduled', 'live')
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM group_members
+                JOIN lessons AS shared ON shared.group_id = group_members.group_id
+                WHERE group_members.relationship_id = relationships.id AND group_members.tutor_id = relationships.tutor_id
+                    AND shared.status IN ('scheduled', 'live')
+            )
+        )
+    )
+    AND (
+        $7::timestamptz IS NULL
+        OR (created_at, id) < ($7::timestamptz, $8::uuid)
     )
 ORDER BY created_at DESC, id DESC
-LIMIT $7
+LIMIT $9
 `
 
 type ListTutorRelationshipsParams struct {
@@ -933,6 +992,8 @@ type ListTutorRelationshipsParams struct {
 	States         []string
 	GroupID        pgtype.UUID
 	Pattern        *string
+	OpenWork       bool
+	NoLesson       bool
 	AfterCreatedAt *time.Time
 	AfterID        pgtype.UUID
 	RowLimit       int32
@@ -944,6 +1005,8 @@ func (q *Queries) ListTutorRelationships(ctx context.Context, arg ListTutorRelat
 		arg.States,
 		arg.GroupID,
 		arg.Pattern,
+		arg.OpenWork,
+		arg.NoLesson,
 		arg.AfterCreatedAt,
 		arg.AfterID,
 		arg.RowLimit,

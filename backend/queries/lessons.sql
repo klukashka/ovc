@@ -420,6 +420,37 @@ LEFT JOIN relationships AS card ON card.id = lessons.relationship_id
 LEFT JOIN groups AS lesson_group ON lesson_group.id = lessons.group_id
 WHERE requested.tutor_id = @tutor_id AND requested.id = ANY (sqlc.arg(ids)::uuid[]);
 
+-- name: ListCardsCurrentLesson :many
+SELECT
+    requested.id AS card_id, lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status,
+    (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone, lessons.moved_at,
+    lessons.relationship_id, lessons.group_id,
+    card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
+    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+FROM relationships AS requested
+JOIN LATERAL (
+    SELECT candidates.id FROM (
+        (SELECT own.id, own.starts_at FROM lessons AS own
+        WHERE own.relationship_id = requested.id AND own.tutor_id = requested.tutor_id
+            AND (own.status = 'live' OR (own.status = 'scheduled' AND own.starts_at <= sqlc.arg(now)::timestamptz))
+        ORDER BY own.starts_at, own.id
+        LIMIT 1)
+        UNION ALL
+        (SELECT shared.id, shared.starts_at FROM group_members
+        JOIN lessons AS shared ON shared.group_id = group_members.group_id
+        WHERE group_members.relationship_id = requested.id AND group_members.tutor_id = requested.tutor_id
+            AND (shared.status = 'live' OR (shared.status = 'scheduled' AND shared.starts_at <= sqlc.arg(now)::timestamptz))
+        ORDER BY shared.starts_at, shared.id
+        LIMIT 1)
+    ) AS candidates
+    ORDER BY candidates.starts_at, candidates.id
+    LIMIT 1
+) AS current ON true
+JOIN lessons ON lessons.id = current.id
+LEFT JOIN relationships AS card ON card.id = lessons.relationship_id
+LEFT JOIN groups AS lesson_group ON lesson_group.id = lessons.group_id
+WHERE requested.tutor_id = @tutor_id AND requested.id = ANY (sqlc.arg(ids)::uuid[]);
+
 -- name: ListGroupNextLessons :many
 SELECT
     lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status, (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone, lessons.moved_at,
