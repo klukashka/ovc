@@ -1,0 +1,48 @@
+# Standing approvals of CI merges and reruns, 2026-11-27
+
+This file records the project owner's answers of 2026-11-27. The amendments of [AGENTS.md](../../AGENTS.md), [ADR-0018](../../docs/decisions/0018-targeted-checks-and-merge-gate.md#ci-as-the-merge-gate) and [ADR-0026](../../docs/decisions/0026-github-hosting-and-ci.md#the-ci-check-budget) cite it.
+
+## Question
+
+The owner wanted fewer questions from the coordinating agent. The coordinator asked which of its recurring questions should become a standing approval, written into the repository's rules as one change with a security-profile reviewer. The owner could choose any of four options:
+
+1. A passing CI gate merges without a question at any execution time, and only a local fallback gate over 600 s still goes to the owner.
+2. A failure that is clearly not the change's gets one rerun without the owner, recorded in the known-limitations file. Examples: a CI or runner defect, a network failure, or the same failure on `main`.
+3. A standard-tier change without the security trigger, inside an already approved slice or redesign plan, starts without its own plan approval.
+4. After a major finding from the last reviewer the agent runs on its own, the coordinator decides on a further reviewer itself.
+
+## Answer
+
+The owner chose options 1 and 2. Options 3 and 4 were not chosen, so plan approval and the further-reviewer question stay with the owner.
+
+## How the rules implement it
+
+- **Option 1.** ADR-0026's CI check budget and ADR-0018's check budget in CI let a passing run merge at any execution time. The merge report lists a run at or above the limit as such. The 90 % consolidation question and the fallback gate's 600 s limit stay.
+- **Option 2.** It became the "defect outside the change" of ADR-0018. To keep it checkable without asking a person, the rule replaces "clearly not the change's" with two recorded facts:
+  - the same entry and match key fail in another change's run on the same base whose diff shares no file with this change; or
+  - a merged commit names that entry and match key as the failure it fixes.
+  A change gets at most one approval-free rerun under this rule and the infrastructure rerun together; the 2026-11-28 answer below adds the diagnosed-and-fixed route beside that cap.
+
+## Context
+
+That day's first full CI runs on Linux runners failed for every candidate, because of defects that `main` itself carried: a Linux-only build error and a documentation check whose browser had no sandbox. Under the earlier rules, every such candidate needed the owner's approval for its rerun.
+
+## Answer of 2026-11-28
+
+The coordinator explained that every rerun except the first infrastructure rerun still needed the owner's approval, and asked whether a new gate should also go ahead without him once a failure's cause is shown and fixed. The owner answered: "хочу" ("I want that"). ADR-0018's rule for a diagnosed and fixed failure records this. It requires:
+
+- the root cause, shown for each failing entry;
+- the fix;
+- green `change` runs of every failed job;
+- a scoped reviewer's confirmation that the fix addresses the root cause.
+
+A failure without a shown cause or a confirmed fix still goes to the owner.
+
+The owner's answer covered any later gate after a failure, a second or later one included. ADR-0018 adds stricter conditions to make the rule checkable, and they come from that day's security review, not from the owner:
+
+- the complete after-fix evidence stays required whenever it can be produced;
+- otherwise the number of green `change` runs (three with a deterministic reproduction, ten without) is fixed before they run, and every run is quoted;
+- the reviewer is fresh;
+- suppressions, looser settings, non-standard before-series counts, and cancelled, timed-out, failing, uncompleted or no-test evidence runs stay with the owner;
+- the three-run count needs a quoted run of the new reproducing test failing without the fix;
+- the row quotes why the evidence could not be produced.
