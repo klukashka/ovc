@@ -1025,7 +1025,9 @@ export function Conversation({
       collapsed={phone}
     />
   );
-  const linkClass = `text-accent-text underline${phone ? ' inline-flex min-h-11 items-center' : ''}`;
+  const linkClass = phone
+    ? 'inline-flex min-h-11 items-center text-accent-text underline'
+    : 'text-accent-text underline';
   const field = (
     <>
       <textarea

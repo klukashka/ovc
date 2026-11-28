@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 
-import { classUses, hasSelector, missingClasses } from './tailwind-classes.ts';
+import { classUses, hasSelector, missingClasses, underlineProblems } from './tailwind-classes.ts';
 
 const fileName = '/fixture/Component.tsx';
 const sharedName = '/fixture/shared.ts';
@@ -116,5 +116,82 @@ describe('Tailwind class check', () => {
     const missing = missingClasses(uses, '.flex{display:flex}');
 
     expect(missing).toEqual([{ token: 'no-such-class', file: 'a.tsx' }]);
+  });
+});
+
+const noRules = { runningText: new Set<string>(), pending: new Set<string>() };
+
+describe('underline rule of the class check', () => {
+  test('an underline class outside the allowlist fails the class check', () => {
+    const uses = [{ token: 'underline', file: 'src/features/a/Page.tsx' }];
+
+    const problems = underlineProblems(uses, noRules);
+
+    expect(problems).toEqual([{ file: 'src/features/a/Page.tsx', token: 'underline', kind: 'underlined' }]);
+  });
+
+  test('an underline class behind a variant other than hover fails the class check', () => {
+    const uses = [{ token: 'focus-visible:underline', file: 'src/features/a/Page.tsx' }];
+
+    const problems = underlineProblems(uses, noRules);
+
+    expect(problems.map((problem) => problem.kind)).toEqual(['underlined']);
+  });
+
+  test('an underline class in a running-text file passes the class check', () => {
+    const uses = [{ token: 'underline', file: 'src/lib/markdown/Markdown.tsx' }];
+
+    const problems = underlineProblems(uses, {
+      runningText: new Set(['src/lib/markdown/Markdown.tsx']),
+      pending: new Set<string>(),
+    });
+
+    expect(problems).toEqual([]);
+  });
+
+  test('a hover underline, an underline offset and no-underline pass the class check', () => {
+    const file = 'src/components/ui/DataTable.tsx';
+    const uses = [
+      { token: 'hover:underline', file },
+      { token: 'underline-offset-2', file },
+      { token: 'aria-disabled:no-underline', file },
+    ];
+
+    const problems = underlineProblems(uses, noRules);
+
+    expect(problems).toEqual([]);
+  });
+
+  test('a pending file that no longer underlines anything is reported as stale', () => {
+    const uses = [{ token: 'hover:underline', file: 'src/features/a/Page.tsx' }];
+
+    const problems = underlineProblems(uses, {
+      runningText: new Set<string>(),
+      pending: new Set(['src/features/a/Page.tsx']),
+    });
+
+    expect(problems).toEqual([{ file: 'src/features/a/Page.tsx', token: 'underline', kind: 'stalePending' }]);
+  });
+
+  test('an arbitrary text decoration fails even in a running-text file', () => {
+    const uses = [{ token: '[text-decoration:underline]', file: 'src/lib/markdown/Markdown.tsx' }];
+
+    const problems = underlineProblems(uses, {
+      runningText: new Set(['src/lib/markdown/Markdown.tsx']),
+      pending: new Set<string>(),
+    });
+
+    expect(problems.map((problem) => problem.kind)).toEqual(['textDecoration']);
+  });
+
+  test('missing classes and underline problems are found independently of each other', () => {
+    const uses = [{ token: 'no-such-class', file: 'src/features/a/Page.tsx' }];
+
+    const checked = {
+      missing: missingClasses(uses, '.flex{display:flex}'),
+      underlines: underlineProblems(uses, noRules),
+    };
+
+    expect(checked).toEqual({ missing: uses, underlines: [] });
   });
 });

@@ -16,6 +16,7 @@ import { DelayedLoading, LoadFailed, RefetchFailed, focusHeadingIfLost } from '.
 import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { type PaletteColour, paletteDotClass } from '../../components/ui/palette.ts';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate, localeOf } from '../../lib/format/dates.ts';
@@ -280,9 +281,7 @@ export function LessonView({
   return (
     <>
       <p>
-        <Link to="/schedule" className={linkClass}>
-          {t('lesson.back')}
-        </Link>
+        <BackLink to="/schedule">{t('lesson.back')}</BackLink>
       </p>
       <PageColumns
         asideLabel={t('lesson.about')}

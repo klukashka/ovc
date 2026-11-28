@@ -18,6 +18,7 @@ import { ErrorSummary, useFieldProblems } from '../../components/ui/FormProblems
 import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type FeatureTexts, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
@@ -566,16 +567,9 @@ function IssueAssignmentContent({ texts }: { readonly texts: FeatureTexts }): Re
   const notFound = texts.ready && (!templateIdValid || templateError?.code === 'not_found');
   const backLink = (
     <p>
-      <Link
-        to={backAddress}
-        onClick={(event) => {
-          event.preventDefault();
-          leave();
-        }}
-        className={linkClass}
-      >
+      <BackLink to={backAddress} onLeave={leave}>
         {t(backLinkKey(backAddress))}
-      </Link>
+      </BackLink>
     </p>
   );
 

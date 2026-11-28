@@ -109,7 +109,7 @@ export function ErrorSummary({
                 event.preventDefault();
                 problem.target()?.focus();
               }}
-              className="text-danger underline"
+              className="text-danger hover:underline"
             >
               {problem.message}
             </a>

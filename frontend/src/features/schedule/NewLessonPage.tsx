@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
 
@@ -13,7 +13,6 @@ import {
   FormAlert,
   fieldClass,
   fieldMessage,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
   stringField,
@@ -24,6 +23,7 @@ import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { Refusal, refusalText } from '../../components/ui/Refusal.tsx';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -679,16 +679,9 @@ export function NewLessonPage(): ReactElement {
   return (
     <Page width="reading">
       <p>
-        <Link
-          to={backAddress}
-          onClick={(event) => {
-            event.preventDefault();
-            leave();
-          }}
-          className={linkClass}
-        >
+        <BackLink to={backAddress} onLeave={leave}>
           {t(backLinkKey(backAddress))}
-        </Link>
+        </BackLink>
       </p>
       {me.state === 'active' ? (
         <NewLessonForm

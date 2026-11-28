@@ -92,7 +92,7 @@ export function CheckEmail({
       {audience.kind === 'email' ? (
         <p className="text-text-muted">
           {t('checkEmail.signInMeanwhile')}{' '}
-          <Link to="/" className={linkClass}>
+          <Link to="/" className={`${linkClass} underline`}>
             {t('checkEmail.signIn')}
           </Link>
         </p>

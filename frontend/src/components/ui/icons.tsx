@@ -141,6 +141,14 @@ export function SidebarIcon(props: IconProps): ReactElement {
   );
 }
 
+export function ArrowLeftIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M13 8H3M7 4L3 8l4 4" />
+    </Outline>
+  );
+}
+
 export function ChevronLeftIcon(props: IconProps): ReactElement {
   return (
     <Outline {...props}>

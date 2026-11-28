@@ -40,6 +40,29 @@ test('after asking for a reset link the notice takes focus', async ({ page }) =>
   await expect(page.getByRole('status')).toBeFocused();
 });
 
+test('the Back link is a named link with a hidden arrow and no underline at rest', async ({ page }) => {
+  await page.goto('/forgot-password');
+  const back = page.getByRole('link', { name: 'Вернуться ко входу' });
+  await expect(back).toBeVisible();
+
+  const drawn = await back.evaluate((link) => ({
+    decoration: getComputedStyle(link).textDecorationLine,
+    iconHidden: link.querySelector('svg')?.getAttribute('aria-hidden') ?? null,
+  }));
+
+  expect(drawn).toEqual({ decoration: 'none', iconHidden: 'true' });
+});
+
+test('a legal link inside the sign-up consent sentence stays underlined', async ({ page }) => {
+  await page.goto('/signup/tutor');
+  const consent = page.getByRole('link', { name: /^обработку моих персональных данных/ });
+  await expect(consent).toBeVisible();
+
+  const decoration = await consent.evaluate((link) => getComputedStyle(link).textDecorationLine);
+
+  expect(decoration).toBe('underline');
+});
+
 test('the skip link is the first stop and moves focus to the main content', async ({ page, browserName }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();

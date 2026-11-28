@@ -25,6 +25,7 @@ import {
 import { DelayedLoading, LoadFailed, RefetchFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -1055,9 +1056,7 @@ function ReviewContent({
           <>
             <GoneNotice />
             <p>
-              <Link to={queueAddress(filter)} className={linkClass}>
-                {t('homework.review.back')}
-              </Link>
+              <BackLink to={queueAddress(filter)}>{t('homework.review.back')}</BackLink>
             </p>
           </>
         ) : null}
@@ -1068,9 +1067,7 @@ function ReviewContent({
   return (
     <Page {...(submission === undefined ? {} : { headingText: submission.title, headingDir: 'auto' as const })}>
       <p>
-        <Link to={queueAddress(filter)} className={linkClass}>
-          {t('homework.review.back')}
-        </Link>
+        <BackLink to={queueAddress(filter)}>{t('homework.review.back')}</BackLink>
       </p>
       {queryError !== null && queryError.status !== 404 && query.data !== undefined ? (
         <RefetchFailed

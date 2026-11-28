@@ -27,6 +27,7 @@ import {
 } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -873,9 +874,7 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
       {...(submission === undefined ? {} : { headingText: submission.title, headingDir: 'auto' as const })}
     >
       <p>
-        <Link to="/homework" className={linkClass}>
-          {t('assignment.list.back')}
-        </Link>
+        <BackLink to="/homework">{t('assignment.list.back')}</BackLink>
       </p>
       {refetchError ? (
         <RefetchFailed

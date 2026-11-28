@@ -15,6 +15,7 @@ import {
   stringField,
 } from '../../components/ui/Form.tsx';
 import { Page } from '../../components/ui/Page.tsx';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession } from '../../lib/api/session.ts';
 import { useAddressToken } from './AddressToken.tsx';
@@ -48,9 +49,7 @@ export function ForgotPasswordPage(): ReactElement {
       <Page width="reading">
         <FormNotice takeFocus>{t('forgotPassword.sent', { email: request.email })}</FormNotice>
         <p className={phoneFullWidthClass}>
-          <Link to="/" className={linkClass}>
-            {t('forgotPassword.backToSignIn')}
-          </Link>
+          <BackLink to="/">{t('forgotPassword.backToSignIn')}</BackLink>
         </p>
       </Page>
     );
@@ -81,9 +80,7 @@ export function ForgotPasswordPage(): ReactElement {
         />
         <SubmitButton busy={request.kind === 'sending'}>{t('forgotPassword.submit')}</SubmitButton>
         <p className={phoneFullWidthClass}>
-          <Link to="/" className={linkClass}>
-            {t('forgotPassword.backToSignIn')}
-          </Link>
+          <BackLink to="/">{t('forgotPassword.backToSignIn')}</BackLink>
         </p>
       </form>
     </Page>
