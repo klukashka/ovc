@@ -7,7 +7,6 @@ import type { Deployment } from './deployment.ts';
 import { storedAnswers, studentWork } from './assignment.ts';
 import { createReadyTemplate, issueThroughTheApi } from './homework.ts';
 import { channelOf } from './messages.ts';
-import { notificationRows, bellIn, panelRowsIn } from './notifications.ts';
 import { addDays, cardLessonStatuses, isoWeekday, localDate, scheduleLessonsWithIds } from './schedule.ts';
 import {
   chooseFromPageMenu,
@@ -223,11 +222,13 @@ test.describe('pilot 4, Maria in Russian and Boris in English', () => {
     expect(await seriesEndDate(deployment, maria, seriesLessonId)).toBe(endedOn);
     expect(await groupMemberNames(deployment, maria, groupId)).toEqual(['Анна']);
     expect(await cardState(deployment, maria, borisCard)).toEqual({ state: 'ended', groups: [] });
-    expect((await notificationRows(deployment, boris)).at(0)).toEqual({
-      event: 'relationship.ended',
-      label: 'Мария',
-      unread: true,
-    });
+    await signInThroughTheApi(page, boris);
+    await page.goto('/home');
+    const endedUpdate = page
+      .getByRole('region', { name: 'Recent updates' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Working together has ended' });
+    await expect(endedUpdate).toContainText('Мария');
   });
 
   test('pilot-4 › step 2 two days later horizon extension creates no lessons for the ended series', async ({
@@ -376,13 +377,21 @@ test.describe('pilot 4, Maria in Russian and Boris in English', () => {
 
     await expect(borisPage).toHaveURL('/tutors');
     await expect(tableRows(borisPage, 'Tutors')).toHaveText([/Мария/]);
-    await bellIn(page, /^Уведомления/).click();
-    const borisAccepted = panelRowsIn(page, 'Уведомления')
+    await borisPage.goto('/home');
+    await expect(
+      borisPage
+        .getByRole('region', { name: 'Recent updates' })
+        .getByRole('listitem')
+        .filter({ hasText: 'Working together has ended' }),
+    ).toContainText('Мария');
+    await page.goto('/today');
+    const borisAccepted = page
+      .getByRole('region', { name: 'Последние события' })
+      .getByRole('listitem')
       .filter({ hasText: 'Boris' })
-      .filter({ hasText: 'Приглашение принято' })
-      .filter({ hasText: 'Не прочитано' });
+      .filter({ hasText: 'Приглашение принято' });
     await expect(borisAccepted).toHaveCount(2);
-    await page.keyboard.press('Escape');
+    await page.goto(`/students/${borisCard}`);
     await pageLoaded(page);
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Boris' })).toBeVisible();

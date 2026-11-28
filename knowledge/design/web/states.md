@@ -53,6 +53,7 @@ While the window is open and the lesson is not yet live, students see "The room 
 | Polite announcement after editing | Lesson changed | Урок изменён |
 | Changed-meanwhile notice | This lesson changed in the meantime. Its current state is shown below. | Этот урок тем временем изменился. Ниже показано его текущее состояние. |
 | Cancelled, with its date | Cancelled {date} | Отменён {date} |
+| `lesson.moved`, the mark of a lesson whose start or duration was changed, shown after its status word until it has ended, on the Schedule's blocks and lists and on Home ([moved mark](pages.md#schedule); from the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates, pending owner review) | Moved | Перенесён |
 | Archive confirmation | {count, plural, one {# future lesson will be cancelled.} other {# future lessons will be cancelled.}} Unarchiving the group restores neither lessons nor series. | {count, plural, one {# будущий урок будет отменён.} few {# будущих урока будут отменены.} many {# будущих уроков будут отменены.} other {# будущего урока будут отменены.}} Возврат группы из архива не восстановит ни уроки, ни серии. |
 | Back link on the lesson page (proposal of 2026-10-28) | Back to the schedule | К расписанию |
 | Side column of the lesson page and its terms (proposal of 2026-10-28) | About the lesson: Date and time, Format, Student, Group, Members, Tutor, Series | Об уроке: Дата и время, Формат, Ученик, Группа, Участники, Репетитор, Серия |
@@ -232,6 +233,13 @@ From slice 10 (pending owner review). Today's checklist and the Students list lo
 | Today's checklist action | Dismiss | Скрыть |
 | Students list column, and the row's value shown under the name below 768 px | Open assignments / Open assignments: {count} | Открытые задания / Открытые задания: {count} |
 
+From the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates (pending owner review). The Students count's accessible names are frame texts in the global language chunk, beside the Homework count's; Home's next seven days mark a cancelled lesson with the existing status word "Cancelled" / "Отменён" from the [lesson table](#lessons), with its title struck through, and a moved lesson with `lesson.moved` from the [schedule and lesson texts](#lessons); the Recent updates texts are in [Recent updates](#recent-updates).
+
+| Key or element | English | Русский |
+|---|---|---|
+| `frame.studentsWithCount`, the Students item's accessible name with a count of pending join requests | Students, {count, plural, one {# pending request} other {# pending requests}} | Ученики, {count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запроса}} |
+| `frame.studentsOverCap`, the same above 99 | Students, more than 99 pending requests | Ученики, больше 99 запросов |
+
 ## Library and builder
 
 From slice 8 (pending owner review). A template's readiness ([validation](../../specs/homework.md#validation)) is the only library state:
@@ -367,47 +375,33 @@ From slice 8 (pending owner review). A template's readiness ([validation](../../
 
 The slice 6 texts are a proposal to confirm when the Messages pages are built (pending owner review).
 
-## Notifications
+## Recent updates
 
-Slice 4. The texts in this section are a proposal to confirm when F2 (notifications) and F3 (settings and unsubscribe) build the screens; the rule that a row shows its label (a name) and its text as separate elements is the contract, so no name stands in a position that needs a grammatical case in Russian; labels are user-written and shown as text only.
+Texts of Today's and Home's Recent updates block ([Today](pages.md#today), [Home](pages.md#home)), written by the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates (pending owner review). They replace the texts of the notification bell, its panel and the `/notifications` page, which that change removed with them: the panel and page heading, "Mark all as read" and its result, "Show all notifications", "No notifications yet", the "New notification" announcement, the bell's counted accessible names, the "Unread" marker and the texts of the events that no longer appear in the app. A row shows its label (a name) and its text as separate elements, so no name stands in a position that needs a grammatical case in Russian; labels are user-written and shown as text only. All of these texts load with the `recentUpdates` feature section ([localisation](#localisation)), which replaces the `notificationEvents` section; until it has loaded, the block shows the delayed loading state, and when it fails, the load failure with "Try again".
 
 | Event | Recipient | English | Русский |
 |---|---|---|---|
 | `invitation.accepted` | tutor | Invitation accepted | Приглашение принято |
-| `join_request.created` | tutor | New request to study with you | Новый запрос на занятия |
 | `join_request.accepted` | student | Your request was accepted | Ваш запрос принят |
 | `join_request.declined` | student | Your request was not accepted | Ваш запрос не принят |
 | `relationship.ended` | tutor or student | Working together has ended | Совместные занятия завершены |
-| `lesson.reminder_1h` (slice 5) | tutor or student | The lesson starts in an hour | Урок начнётся через час |
-| `lesson.moved` (slice 5) | student | The lesson was moved | Урок перенесён |
-| `lesson.cancelled` (slice 5) | student | The lesson was cancelled | Урок отменён |
-| `lesson.series_changed` (slice 5) | student | Lessons of a series changed | Уроки серии изменились |
-| `group.archived` (slice 5) | student | The group was archived | Группа перенесена в архив |
-| `issue.created` (slice 9) | student | New assignment | Новое задание |
-| `issue.withdrawn` (slice 9) | student | An assignment was withdrawn | Задание отозвано |
-| `submission.submitted` (slice 9) | tutor | Work submitted for checking | Работа сдана на проверку |
-| `submission.checked` (slice 9) | student | Your work was checked | Ваша работа проверена |
-| `submission.returned` (slice 9) | student | Your work was returned for revision | Работа возвращена на доработку |
-| `submission.review_updated` (slice 9) | student | Your tutor updated the review | Репетитор обновил проверку |
-| `export.ready` (interface rework stage) | tutor or student | Your data export is ready | Выгрузка ваших данных готова |
-| `export.failed` (interface rework stage) | tutor or student | Your data export could not be completed | Не удалось подготовить выгрузку данных |
+| `group.archived` | student | The group was archived | Группа перенесена в архив |
+| `issue.withdrawn` | student | An assignment was withdrawn | Задание отозвано |
+| `export.ready` | tutor or student | Your data export is ready to download | Выгрузка ваших данных готова к скачиванию |
+| `export.failed` | tutor or student | Your data export could not be prepared | Не удалось подготовить выгрузку ваших данных |
 
-The slice 5 rows are a proposal to confirm when the notification rows of the lesson events are built; their label is the lesson's title, or the group's label from the [label table](../../specs/schedule.md#labels-per-role), shown beside the text as for the slice 4 rows.
-
-The export rows (specified 2026-11-23 by change U1b of the interface rework plan, pending owner review; implemented by changes E1a to E1d and E2, pending owner review) have no label and link to My data; an `export.failed` row adds the reason in a second line while the export exists ("Some data is no longer available", "It took too long", "It grew too large", "Something went wrong"). The slice 9 rows are a proposal to confirm when the notification rows of the homework events are built. A student's label is the assignment's title with the tutor's colour while the student can still read the submission, and is otherwise absent, with no link (a withdrawn assignment's row shows its text alone); the tutor's label is the student card's display name while the card is in scope. They load with the notification panel and page in a lazily loaded `notificationEvents` feature section (named apart from the global `notifications` texts, whose section key a feature section cannot share) when adding them to the global language chunk would leave less than 1 KB of the `pnpm check:bundle` headroom, and in the global chunk otherwise ([localisation](#localisation)). With the six texts in the global chunk the slice 9 issues change measured 0.9 KB of headroom (179.1 KB of 180.0 KB), so they load in the feature section. Each list (the panel's list and the page's table) loads the section once for all its rows. Until it loads, a homework row shows the generic label "Homework" / "Домашнее задание" from the global chunk in place of its text, so its link always has a non-empty accessible name; when the section fails to load, the rows keep that label and the list shows the shared load failure with "Try again" above them, which loads the section again; once the failure is gone, focus moves to the page's heading, or in the panel to the panel's heading, when it was lost (slice 10 change F-a, agent change pending owner review).
+The export rows have no label and link to My data, which shows the reason of a failed export; the row itself shows none. A student's `issue.withdrawn` row has no title and no link. A tutor's label is the student card's display name while the card is in scope; a student's is the tutor's name with its colour, a lesson's or group's label from the [label table](../../specs/schedule.md#labels-per-role), or nothing.
 
 | Element | English | Русский |
 |---|---|---|
-| Panel and page heading | Notifications | Уведомления |
-| Count above 99 | 99+ | 99+ |
-| Mark all as read | Mark all as read | Отметить все как прочитанные |
-| Link from the panel | Show all notifications | Все уведомления |
-| Empty | No notifications yet | Уведомлений пока нет |
-| Polite announcement | New notification | Новое уведомление |
-| Accessible name of the bell above 99 | Notifications, more than 99 unread | Уведомления, больше 99 непрочитанных |
-| Unread row, for screen readers | Unread | Не прочитано |
-| Result of Mark all as read | All notifications are marked as read. | Все уведомления отмечены как прочитанные. |
-| Label of a deleted requester | Deleted account | Удалённый аккаунт |
+| Block heading | Recent updates | Последние события |
+| Empty | No recent updates | Недавних событий нет |
+| Label of a deleted account | Deleted account | Удалённый аккаунт |
+| Label of a group lesson | Group lesson | Групповой урок |
+
+## Notifications
+
+Slice 4. Email notification texts in the app: the email groups, Settings → Notifications, the unsubscribe page and the sign-out messages. The in-app notification texts were replaced by [Recent updates](#recent-updates) (pending owner review).
 
 **Email groups,** in Settings → Notifications and on the unsubscribe page, each with the one-line description Settings shows below its name:
 
@@ -446,7 +440,7 @@ The export rows (specified 2026-11-23 by change U1b of the interface rework plan
 
 ## Phone frame
 
-Texts of the [phone frame](navigation.md#frames) (slice 10 change G0, owner's decisions of 2026-11-21, pending owner review; built in change G1). Every other text of the phone frame and of the phone rules in [pages](pages.md) is an existing text: the bottom bar's other labels are the section names, the Homework count's accessible names are the sidebar's, and the More sheet reuses Notifications, Settings, Sign out, "Signing out…" and the sign-out failure. No page's **Phone** rule adds a text.
+Texts of the [phone frame](navigation.md#frames) (slice 10 change G0, owner's decisions of 2026-11-21, pending owner review; built in change G1). Every other text of the phone frame and of the phone rules in [pages](pages.md) is an existing text: the bottom bar's other labels are the section names, the Homework count's accessible names are the sidebar's, and the More sheet reuses Settings, Sign out, "Signing out…" and the sign-out failure, and for a tutor's Students row the sidebar's Students count names (the Notifications row and its counted names left the sheet with the change that replaces the notification bell, pending owner review). No page's **Phone** rule adds a text.
 
 | Key | English | Russian | Chunk | Added gzip bytes (Russian / English chunk) |
 |---|---|---|---|---|
@@ -490,7 +484,7 @@ The bundled timezone table gives each city in the form the string needs: "Moscow
 
 - **Libraries:** frontend strings live in i18next resource files per language (`ru`, `en`) with ICU message format, including plurals. Russian uses one / few / many / other: "1 урок, 2 урока, 5 уроков".
 - **Loading:** each language's resource file is its own chunk. Before the first render the entry loads only the active language: the stored preference, else the browser's language when it is Russian, else English. A language change loads the other language's chunk and applies only once it has loaded, so no untranslated key ever shows; a later choice overtakes an earlier one that is still loading, and a failed load keeps the current language and logs `language_load_failed` with the error kind. The stored preference is written, and a signed-in person's choice on a public page is saved to the account, only once the switch has applied; the account's language applied at sign-in is stored the same way. The language switch is an exception to the busy-state rule of [shared behavior](pages.md#shared-behavior): because a later choice overtakes an earlier one, its buttons stay available while a language loads and show no busy state, and the pressed button changes when the new language applies. `pnpm check:bundle` counts the largest language chunk in the entry and page budgets.
-- **Feature text sections** (from slice 8 change F3, extended in slice 9 by the owner's decision of 2026-11-11): a page's own texts are a feature section that `featureTexts.ts` adds to the catalogue, in both languages, when the page first loads, through `useFeatureTexts`, so they stay out of the language chunk of the first load. Slice 8 has `library`, `builder` and `assignment`; slice 9 adds `homework` (the tutor's Issue dialog, issued and review pages, and the card, group and lesson parts) and `homeworkPanels` (Today's and Home's homework panels), and extends `assignment` with the student's Homework list, assignment page and results ([homework texts](#homework-texts)). From slice 9 every new page's texts load this way: the global language chunk gains only the Homework counts' accessible names and the section and student tab names (the tutor's tab names and unconfirmed-tutor prompt are in the `homework` section; no score key: the `homework.*` score keys are in the `homework` section), and the homework notification texts unless they need their own `notifications` section; slice 9 adds no API error code and no field code, so refusals specific to these pages are worded in their sections. `pnpm check:bundle` asserts that the review screen's modules and the `homework` texts are absent from the entry and from every student page chunk. The lesson page (`src/features/schedule/LessonPage.tsx`) is shared by both roles and is the one exception: it statically imports the tutor's lesson issue parts, which carry the `homework` texts, and renders them only for tutors, so `check:bundle` checks it separately, failing when it reaches any review module or any `src/features/homework/` module outside its pinned list, and also fails when a checked folder holds no module, so a renamed folder cannot make the student page check pass vacuously (added 2026-11-15 by the slice 9 review backend follow-up, agent change pending owner review). From slice 9 change F3 the account reclaim page's texts are the `reclaim` feature section, moved out of the global language chunk unchanged so the first load keeps room for the tutor's Homework count; the reclaim page shows its choices only once that section has loaded (agent change pending owner review). From change U2 of the interface rework stage the student card's texts are the `studentCard` section and the Groups and group pages' texts the `groups` section, moved out of the global language chunk unchanged so the first load keeps room for the stage's messenger and homework texts (the owner's decision of 2026-11-23); both pages keep their page header and show the delayed loading state inside the page until their section has loaded, so the heading and its focus survive, and the material picker's "Chosen: {count} of {limit}" moved to `newLesson.materialsChosen` (pending owner review).
+- **Feature text sections** (from slice 8 change F3, extended in slice 9 by the owner's decision of 2026-11-11): a page's own texts are a feature section that `featureTexts.ts` adds to the catalogue, in both languages, when the page first loads, through `useFeatureTexts`, so they stay out of the language chunk of the first load. Slice 8 has `library`, `builder` and `assignment`; slice 9 adds `homework` (the tutor's Issue dialog, issued and review pages, and the card, group and lesson parts) and `homeworkPanels` (Today's and Home's homework panels), and extends `assignment` with the student's Homework list, assignment page and results ([homework texts](#homework-texts)). From slice 9 every new page's texts load this way: the global language chunk gains only the Homework counts' accessible names and the section and student tab names (the tutor's tab names and unconfirmed-tutor prompt are in the `homework` section; no score key: the `homework.*` score keys are in the `homework` section), and the homework notification texts unless they need their own `notifications` section; slice 9 adds no API error code and no field code, so refusals specific to these pages are worded in their sections. `pnpm check:bundle` asserts that the review screen's modules and the `homework` texts are absent from the entry and from every student page chunk. The lesson page (`src/features/schedule/LessonPage.tsx`) is shared by both roles and is the one exception: it statically imports the tutor's lesson issue parts, which carry the `homework` texts, and renders them only for tutors, so `check:bundle` checks it separately, failing when it reaches any review module or any `src/features/homework/` module outside its pinned list, and also fails when a checked folder holds no module, so a renamed folder cannot make the student page check pass vacuously (added 2026-11-15 by the slice 9 review backend follow-up, agent change pending owner review). From slice 9 change F3 the account reclaim page's texts are the `reclaim` feature section, moved out of the global language chunk unchanged so the first load keeps room for the tutor's Homework count; the reclaim page shows its choices only once that section has loaded (agent change pending owner review). From change U2 of the interface rework stage the student card's texts are the `studentCard` section and the Groups and group pages' texts the `groups` section, moved out of the global language chunk unchanged so the first load keeps room for the stage's messenger and homework texts (the owner's decision of 2026-11-23); both pages keep their page header and show the delayed loading state inside the page until their section has loaded, so the heading and its focus survive, and the material picker's "Chosen: {count} of {limit}" moved to `newLesson.materialsChosen` (pending owner review). From the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates, Today's and Home's Recent updates block loads its texts as the `recentUpdates` section, which replaces the `notificationEvents` section, and the global language chunk loses the bell's and the panel's texts and gains the Students count's two accessible names and the Moved mark (pending owner review).
 - **API error codes** map to messages in the resource files; an unknown code shows a generic message with the request identifier.
 - **Formats:**
   - dates and times use `Intl.DateTimeFormat` in the user's language and timezone;

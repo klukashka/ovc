@@ -1,6 +1,6 @@
 # Functional requirements
 
-Status: rewritten 2026-10-20 for the tutor-centric product and amended the same day after design review and for the student Home content (FR-15.3); FR-5.4 to FR-5.6, FR-11.2 to FR-11.4 and the recording storage email of FR-13.2 moved after the MVP on 2026-10-22 by the owner's decision; FR-1.1 to FR-1.3, FR-1.7, FR-2.2, FR-2.3, FR-2.7 and FR-13.2 amended and FR-2.8 added on 2026-10-22 by ADR-0014; FR-2.6 amended on 2026-10-25 with an exception for notifications about join requests that never formed a relationship, pending owner review; FR-12.3 and FR-12.4 amended on 2026-10-29 with the owner's decisions on the slice 6 plan (deletes in read-only chats, students' view of other students), pending owner review; FR-1.1 and FR-1.7 given pointers to ADR-0024 on 2026-11-23 and rewritten for it the same day by change L0 of the interface rework plan, pending owner review; FR-7.6, FR-8.5 and FR-18 added and FR-12.2 to FR-12.4, FR-13.2 and FR-13.3 amended on 2026-11-23 by change U1b of the interface rework plan, pending owner review; pending line-by-line owner review.
+Status: rewritten 2026-10-20 for the tutor-centric product and amended the same day after design review and for the student Home content (FR-15.3); FR-5.4 to FR-5.6, FR-11.2 to FR-11.4 and the recording storage email of FR-13.2 moved after the MVP on 2026-10-22 by the owner's decision; FR-1.1 to FR-1.3, FR-1.7, FR-2.2, FR-2.3, FR-2.7 and FR-13.2 amended and FR-2.8 added on 2026-10-22 by ADR-0014; FR-2.6 amended on 2026-10-25 with an exception for notifications about join requests that never formed a relationship, pending owner review; FR-12.3 and FR-12.4 amended on 2026-10-29 with the owner's decisions on the slice 6 plan (deletes in read-only chats, students' view of other students), pending owner review; FR-1.1 and FR-1.7 given pointers to ADR-0024 on 2026-11-23 and rewritten for it the same day by change L0 of the interface rework plan, pending owner review; FR-7.6, FR-8.5 and FR-18 added and FR-12.2 to FR-12.4, FR-13.2 and FR-13.3 amended on 2026-11-23 by change U1b of the interface rework plan, pending owner review; FR-13.1 rewritten and FR-15.1 and FR-15.3 amended on 2026-11-27 by the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates, pending owner review; pending line-by-line owner review.
 
 What OVC must do, numbered so that specifications, tests, pages and plans can cite them. Each section links the specification that defines the exact behavior. Roles are **tutor**, **student** and **operator** (command line only). The [product overview](../product.md) explains the intent; this file is normative.
 
@@ -130,7 +130,7 @@ Specified in [chat](../../knowledge/specs/realtime-and-video.md#chat).
 
 ## FR-13 Notifications
 
-- **FR-13.1** Users see in-app notifications in a list with an unread badge.
+- **FR-13.1** Users see open actions on their Today or Home page and in section counts, the lessons they attend marked when cancelled or moved, and a list of recent updates from the last 14 days (amended 2026-11-27 by the owner's notifications decision, pending owner review).
 - **FR-13.2** Users receive email for:
   - lesson reminders 24 hours and 1 hour before;
   - a lesson moved or cancelled;
@@ -157,9 +157,9 @@ Specified in [files](../../knowledge/specs/files.md).
 
 ## FR-15 Home pages and onboarding
 
-- **FR-15.1** The tutor's Today page shows today's lessons with join buttons, work needing checking, unread chats, upcoming deadlines and pending join requests.
+- **FR-15.1** The tutor's Today page shows today's lessons with join buttons, work needing checking, unread chats, upcoming deadlines, pending join requests and recent updates (recent updates added 2026-11-27, pending owner review).
 - **FR-15.2** A new tutor sees a first-run checklist (profile and timezone, invite a student, schedule a lesson, create an assignment) until it is completed or dismissed.
-- **FR-15.3** The student's Home page shows the next lesson with a join button, assignments to do ordered by deadline, recently checked work with the opening of the overall feedback and whether a corrected file came back, the lessons of the next seven days, and the student's tutors with a way to message them or enter a new tutor code, from all tutors, with a filter by tutor (amended 2026-10-20 by [ADR-0010](../decisions/0010-quiet-visual-language.md), pending owner review).
+- **FR-15.3** The student's Home page shows the next lesson with a join button, assignments to do ordered by deadline, recently checked work with the opening of the overall feedback and whether a corrected file came back, the lessons of the next seven days with cancelled and moved marks, recent updates, and the student's tutors with a way to message them or enter a new tutor code, from all tutors, with a filter by tutor (amended 2026-10-20 by [ADR-0010](../decisions/0010-quiet-visual-language.md), pending owner review; cancelled and moved marks and recent updates added 2026-11-27, pending owner review).
 
 Specified in [pages](../../knowledge/design/web/pages.md).
 

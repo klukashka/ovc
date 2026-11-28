@@ -20,6 +20,8 @@ export const ru = {
     reason: 'Нет соединения',
   },
   frame: {
+    studentsWithCount: 'Ученики, {count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запроса}}',
+    studentsOverCap: 'Ученики, больше 99 запросов',
     homeworkToCheck: 'Задания, ждут проверки: {count}',
     homeworkToCheckOverCap: 'Задания, ждут проверки: больше 99',
     homeworkToDo: 'Задания, нужно сделать: {count}',
@@ -47,9 +49,6 @@ export const ru = {
     studentConfirmationBody:
       'Подтвердите email, чтобы продолжить занятия с репетитором. Мы отправили ссылку на {email}.',
     resendConfirmation: 'Отправить ссылку ещё раз',
-    notificationsWithCount:
-      '{count, plural, =0 {Уведомления} one {Уведомления, # непрочитанное} few {Уведомления, # непрочитанных} many {Уведомления, # непрочитанных} other {Уведомления, # непрочитанного}}',
-    notificationsOverCap: 'Уведомления, больше 99 непрочитанных',
   },
   section: {
     today: 'Сегодня',
@@ -61,7 +60,6 @@ export const ru = {
     messages: 'Сообщения',
     chats: 'Чаты',
     tutors: 'Мои репетиторы',
-    notifications: 'Уведомления',
     settings: 'Настройки',
   },
   today: {
@@ -135,7 +133,6 @@ export const ru = {
     assignment: 'Задание',
     messages: 'Сообщения',
     tutors: 'Мои репетиторы',
-    notifications: 'Уведомления',
     settingsProfile: 'Профиль',
     settingsAccount: 'Аккаунт',
     settingsNotifications: 'Настройки уведомлений',
@@ -408,37 +405,6 @@ export const ru = {
     copyFailed: 'Не удалось скопировать. Выделите код и скопируйте его вручную.',
     inactive: 'Код начнёт работать, когда вы подтвердите email.',
   },
-  notifications: {
-    columns: {
-      event: 'Событие',
-      from: 'От кого',
-      time: 'Время',
-    },
-    heading: 'Уведомления',
-    list: 'Уведомления',
-    markAllRead: 'Отметить все как прочитанные',
-    allMarkedRead: 'Все уведомления отмечены как прочитанные.',
-    showAll: 'Все уведомления',
-    empty: 'Уведомлений пока нет',
-    arrived: 'Новое уведомление',
-    deletedAccount: 'Удалённый аккаунт',
-    groupLesson: 'Групповой урок',
-    unread: 'Не прочитано',
-    showMore: 'Показать ещё',
-    event: {
-      invitationAccepted: 'Приглашение принято',
-      joinRequestCreated: 'Новый запрос на занятия',
-      joinRequestAccepted: 'Ваш запрос принят',
-      joinRequestDeclined: 'Ваш запрос не принят',
-      relationshipEnded: 'Совместные занятия завершены',
-      lessonReminder1h: 'Урок начнётся через час',
-      lessonMoved: 'Урок перенесён',
-      lessonCancelled: 'Урок отменён',
-      lessonSeriesChanged: 'Уроки серии изменились',
-      groupArchived: 'Группа перенесена в архив',
-      homework: 'Домашнее задание',
-    },
-  },
   lessons: {
     nextLesson: 'Следующий урок',
     noNextLesson: 'Урок не запланирован',
@@ -451,6 +417,7 @@ export const ru = {
     openSchedule: 'Открыть расписание',
   },
   lesson: {
+    moved: 'Перенесён',
     individual: 'Индивидуальный урок',
     group: 'Групповой урок',
     removed_student: 'Удалённый ученик',

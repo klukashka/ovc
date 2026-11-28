@@ -155,7 +155,7 @@ test.describe('My data in English on a computer', () => {
     await expect(exportSection(page).getByText(shownAfterRequest)).toBeVisible();
   });
 
-  test('a requested export becomes ready after a worker tick and the notification opens My data', async ({
+  test('a requested export becomes ready after a worker tick and Recent updates opens My data', async ({
     page,
     deployment,
     control,
@@ -168,12 +168,9 @@ test.describe('My data in English on a computer', () => {
     await expect(exportSection(page).getByText('Your export is ready.')).toBeVisible({ timeout: exportReadyTimeout });
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Profile' }).click();
     await expect(page).toHaveURL('/settings/profile');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: /^Notifications/ })
-      .click();
+    await page.goto('/today');
     const readyRow = page
-      .getByRole('region', { name: 'Notifications' })
+      .getByRole('region', { name: 'Recent updates' })
       .getByRole('link', { name: /Your data export is ready to download/ });
     await expect(readyRow).toBeVisible();
 

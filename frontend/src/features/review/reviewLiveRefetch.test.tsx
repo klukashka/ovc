@@ -6,7 +6,6 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { SchedulerContext } from '../../app/clock.ts';
 import { liveRefetch } from '../../app/liveRefetch.ts';
-import { NotificationArrivals } from '../../app/notificationArrivals.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { pastSimpleReview } from '../../lib/api/fakeSubmissions.ts';
 import { FakeAuthServer, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
@@ -38,7 +37,7 @@ async function showReview(): Promise<ShownReview> {
   const session = new Session({ origin, transport: server.transport(), locks: memoryLocks(), scheduler });
   await session.signIn(tutor.email, tutor.password);
   const queryClient = new QueryClient();
-  const refetch = liveRefetch(queryClient, new NotificationArrivals(), scheduler);
+  const refetch = liveRefetch(queryClient, scheduler);
   const router = createMemoryRouter(
     [
       {

@@ -14,6 +14,7 @@ import { HomeJoinRequestList } from '../students/JoinRequests.tsx';
 import { tutorHomeKey, useTutorHome } from './api.ts';
 import { FirstRunChecklist } from './FirstRunChecklist.tsx';
 import { HomeFirstLoad, HomeRefetchNotice } from './HomeLoadState.tsx';
+import { RecentUpdates } from './RecentUpdates.tsx';
 import { TodayLessons } from './TodayLessons.tsx';
 import { NeedsCheckingPanel, UpcomingDeadlinesPanel } from './TutorHomeworkPanels.tsx';
 import { UnreadMessages } from './UnreadMessages.tsx';
@@ -124,6 +125,7 @@ export function TodayPage(): ReactElement {
                 <UpcomingDeadlinesPanel part={home.upcoming_deadlines} homeRefetch={homeRefetch} />
               )}
               <UnreadMessages part={home.unread_channels} />
+              <RecentUpdates items={home.recent_updates} me={me} />
             </>
           }
         />

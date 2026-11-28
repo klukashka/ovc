@@ -35,7 +35,7 @@ import {
 } from '../e2e/request-failures.ts';
 import { measurementScope, recordMeasurement } from './slice6-measurement-support.ts';
 
-const notificationsPath = '/api/v1/notifications';
+const reviewQueuePath = '/api/v1/review-queue';
 const calendarPath = '/api/v1/calendar';
 const pageEvents = [
   'request',
@@ -240,8 +240,8 @@ function observeFailureProvenance(context: BrowserContext, engine: string, origi
   const failed = (request: Request): void => {
     requestFrame(request);
     const address = new URL(request.url());
-    if (address.origin === origin && address.pathname === notificationsPath)
-      record({ producer: 'notifications_request_failed' });
+    if (address.origin === origin && address.pathname === reviewQueuePath)
+      record({ producer: 'review_queue_request_failed' });
   };
   const socketClosers = new Map<WebSocket, () => void>();
   const opened = (socket: WebSocket): void => {
@@ -506,7 +506,7 @@ async function hardNavigationAndSpa(page: Page, origin: string, engine: string):
     const traffic = trafficAfterReady(page, todayQueryPaths);
     await traffic.initialize();
     cleanup(() => traffic.dispose());
-    const old = await holdOneGet(page, origin, notificationsPath);
+    const old = await holdOneGet(page, origin, reviewQueuePath);
     holds.push(old);
     cleanup(() => old.releaseAndJoin());
 

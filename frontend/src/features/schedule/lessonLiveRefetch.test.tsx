@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { SchedulerContext } from '../../app/clock.ts';
 import { MediaQueriesContext, fixedMediaQueries } from '../../app/context.ts';
 import { liveRefetch } from '../../app/liveRefetch.ts';
-import { NotificationArrivals } from '../../app/notificationArrivals.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { FakeAuthServer, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
@@ -67,7 +66,7 @@ async function showLesson(): Promise<ShownLesson> {
   const client = createApiClient(origin, session.authorizedFetch);
   const i18n = await createI18n('ru');
   const queryClient = new QueryClient();
-  const refetch = liveRefetch(queryClient, new NotificationArrivals(), scheduler);
+  const refetch = liveRefetch(queryClient, scheduler);
   const router = createMemoryRouter(
     [
       {

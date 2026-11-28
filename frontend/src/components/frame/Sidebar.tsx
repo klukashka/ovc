@@ -12,7 +12,6 @@ import { ActionButton } from '../ui/Form.tsx';
 interface SidebarProps {
   readonly me: Me;
   readonly counts: SectionCounts;
-  readonly bell: ReactNode;
   readonly headerAction: ReactNode;
   readonly onNavigate: () => void;
 }
@@ -22,6 +21,10 @@ export function homeworkCountName(t: TFunction, section: Section, count: number)
   return count > 99
     ? t(toCheck ? 'frame.homeworkToCheckOverCap' : 'frame.homeworkToDoOverCap')
     : t(toCheck ? 'frame.homeworkToCheck' : 'frame.homeworkToDo', { count });
+}
+
+export function studentCountName(t: TFunction, count: number): string {
+  return count > 99 ? t('frame.studentsOverCap') : t('frame.studentsWithCount', { count });
 }
 
 function SidebarItem({
@@ -52,7 +55,9 @@ function SidebarItem({
                 : t('frame.messagesWithCount', { count })
               : section.key === 'homework'
                 ? homeworkCountName(t, section, count)
-                : undefined
+                : section.key === 'students'
+                  ? studentCountName(t, count)
+                  : undefined
         }
         data-sidebar-item=""
         className={`flex min-h-11 items-center gap-2.5 rounded-sm px-2.5 text-small transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text desktop:pointer-fine:min-h-8 ${current ? 'bg-hover font-medium text-text' : 'text-text-muted'}`}
@@ -188,7 +193,7 @@ function AccountMenu({ me }: { readonly me: Me }): ReactElement {
   );
 }
 
-export function Sidebar({ me, counts, bell, headerAction, onNavigate }: SidebarProps): ReactElement {
+export function Sidebar({ me, counts, headerAction, onNavigate }: SidebarProps): ReactElement {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const linked = provisionallyLinked(useProvisionalLink(me));
@@ -215,19 +220,15 @@ export function Sidebar({ me, counts, bell, headerAction, onNavigate }: SidebarP
         <ul className="mt-4 flex flex-col gap-0.5 border-t border-border pt-4">
           {trailingSections
             .filter((section) => reachable(me, section.to))
-            .map((section) =>
-              section.key === 'notifications' && bell !== null ? (
-                <li key={section.key}>{bell}</li>
-              ) : (
-                <SidebarItem
-                  key={section.key}
-                  section={section}
-                  count={counts[section.key] ?? 0}
-                  current={isCurrent(section, pathname)}
-                  onNavigate={onNavigate}
-                />
-              ),
-            )}
+            .map((section) => (
+              <SidebarItem
+                key={section.key}
+                section={section}
+                count={counts[section.key] ?? 0}
+                current={isCurrent(section, pathname)}
+                onNavigate={onNavigate}
+              />
+            ))}
         </ul>
       </nav>
     </div>

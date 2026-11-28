@@ -8,6 +8,7 @@ import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { type ActionState, done, refusedBy, showsStaleData, useAction } from '../../components/ui/action.ts';
+import { joinRequestCountKey } from '../../app/joinRequestCount.ts';
 import { followUpQueuedFor } from '../../app/queryClient.ts';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
@@ -433,6 +434,7 @@ export function JoinRequests({
         queryClient.invalidateQueries({ queryKey: joinRequestsKey }),
         queryClient.invalidateQueries({ queryKey: studentsKey }),
         queryClient.invalidateQueries({ queryKey: homeKey }),
+        queryClient.invalidateQueries({ queryKey: joinRequestCountKey }),
       ]),
   };
   return (
@@ -573,6 +575,7 @@ export function HomeJoinRequestList({
         queryClient.invalidateQueries({ queryKey: homeKey }),
         queryClient.invalidateQueries({ queryKey: joinRequestsKey }),
         queryClient.invalidateQueries({ queryKey: studentsKey }),
+        queryClient.invalidateQueries({ queryKey: joinRequestCountKey }),
       ]),
   };
   return (

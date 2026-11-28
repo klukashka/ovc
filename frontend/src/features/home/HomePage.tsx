@@ -22,6 +22,7 @@ import { NextLesson, NextSevenDays } from './HomeLessons.tsx';
 import { HomeFirstLoad, HomeRefetchNotice } from './HomeLoadState.tsx';
 import { TodoPanel } from './TodoPanel.tsx';
 import { TutorFilter } from './TutorFilter.tsx';
+import { RecentUpdates } from './RecentUpdates.tsx';
 import { UnconfirmedSections } from './UnconfirmedSections.tsx';
 
 function asMyTutor(tutor: StudentHomeTutor): MyTutor {
@@ -210,6 +211,7 @@ export function HomePage(): ReactElement {
                 <NextSevenDays me={me} items={home.next_seven_days} scheduleAddress={scheduleAddress} />
               )}
               <StudentTutors tutors={tutors} />
+              <RecentUpdates items={home.recent_updates} me={me} />
             </>
           }
         />

@@ -6,12 +6,11 @@ import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 import { useUnreadChannels } from '../../features/messages/unread.ts';
 import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
 
-import { NotificationAnnouncer, NotificationsBell, useUnreadCount } from '../../features/notifications/Bell.tsx';
-
 import { phoneLayoutQuery, useMediaQuery, usePreferences, wideLayoutQuery } from '../../app/context.ts';
 import { preferenceKeys } from '../../lib/preferences/store.ts';
 import { useRouteTitle } from '../../app/handles.ts';
 import { type SectionCounts, hasNews } from '../../app/sections.ts';
+import { useJoinRequestCount } from '../../app/joinRequestCount.ts';
 import { useHomeworkCount } from '../../app/homeworkCount.ts';
 import { type Me, type SignOut, useSignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
@@ -65,14 +64,12 @@ function NarrowTopBar({
   news,
   overlayOpen,
   onShow,
-  withBell,
 }: {
   readonly title: ParseKeys | undefined;
   readonly showButton: RefObject<HTMLButtonElement | null>;
   readonly news: boolean;
   readonly overlayOpen: boolean;
   readonly onShow: () => void;
-  readonly withBell: boolean;
 }): ReactElement {
   const { t } = useTranslation();
   const routeTitle = useRouteTitle();
@@ -80,7 +77,6 @@ function NarrowTopBar({
     <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-bg px-2 py-1">
       <ShowSidebarButton buttonRef={showButton} news={news} expanded={overlayOpen} onClick={onShow} />
       <p className="flex-1 truncate text-strong">{t(title ?? routeTitle)}</p>
-      {withBell ? <NotificationsBell placement="topBar" /> : null}
     </header>
   );
 }
@@ -105,7 +101,7 @@ function ConfirmationBanner({ me }: { readonly me: Me }): ReactElement {
   );
 }
 
-type FocusedPart = 'frameOnly' | 'bell' | 'page';
+type FocusedPart = 'frameOnly' | 'page';
 
 function focusedPart(target: EventTarget | null): FocusedPart {
   if (!(target instanceof Element)) {
@@ -114,10 +110,7 @@ function focusedPart(target: EventTarget | null): FocusedPart {
   if (target.closest('[data-frame-only]') !== null) {
     return 'frameOnly';
   }
-  if (target.closest('[data-frame-bell] > button') !== null) {
-    return 'bell';
-  }
-  return target.closest('[data-frame-bell]') === null ? 'page' : 'frameOnly';
+  return 'page';
 }
 
 function useFrameSwitchFocus(phone: boolean): void {
@@ -146,9 +139,7 @@ function useFrameSwitchFocus(phone: boolean): void {
     if (lastFocused.current === 'page') {
       return;
     }
-    const bell =
-      lastFocused.current === 'bell' ? document.querySelector<HTMLElement>('[data-frame-bell] > button') : null;
-    (bell ?? document.querySelector<HTMLElement>('main h1'))?.focus();
+    document.querySelector<HTMLElement>('main h1')?.focus();
   }, [phone]);
 }
 
@@ -217,8 +208,7 @@ export function SignedInFrame({
   useFrameSwitchFocus(phone);
   const showButton = useRef<HTMLButtonElement>(null);
   const hideButtonRef = useRef<HTMLButtonElement>(null);
-  const withBell = reachable(me, '/notifications');
-  const unread = useUnreadCount(withBell);
+  const students = useJoinRequestCount(me);
   const linked = provisionallyLinked(useProvisionalLink(me));
   const chatUnread = useUnreadChannels(reachable(me, '/messages', linked));
   const homework = useHomeworkCount(
@@ -226,7 +216,7 @@ export function SignedInFrame({
     me.role === 'tutor' ? me.email_verified : reachable(me, '/homework', linked),
   );
   const counts: SectionCounts = {
-    notifications: withBell ? unread : 0,
+    students,
     messages: chatUnread,
     homework,
   };
@@ -267,13 +257,6 @@ export function SignedInFrame({
     <Sidebar
       me={me}
       counts={counts}
-      bell={
-        !withBell ? null : wide ? (
-          <NotificationsBell placement="sidebar" />
-        ) : (
-          <NotificationsBell key={overlayOpen ? 'overlayOpen' : 'overlayClosed'} placement="overlay" />
-        )
-      }
       headerAction={hideButton}
       onNavigate={() => {
         setOverlayOpen(false);
@@ -284,7 +267,6 @@ export function SignedInFrame({
   return (
     <div className="min-h-dvh bg-bg text-text">
       <SkipLink />
-      {withBell ? <NotificationAnnouncer /> : null}
       {wide && sidebarShown ? (
         <aside data-frame-only="" className="fixed inset-y-0 left-0 z-20 w-sidebar border-r border-border">
           {sidebar}
@@ -313,7 +295,6 @@ export function SignedInFrame({
             onShow={() => {
               setOverlayOpen(true);
             }}
-            withBell={withBell}
           />
           <FrameDialog
             open={overlayOpen}
@@ -326,7 +307,7 @@ export function SignedInFrame({
           </FrameDialog>
         </>
       )}
-      {phoneBars ? <PhoneTopBar me={me} withBell={withBell} /> : null}
+      {phoneBars ? <PhoneTopBar me={me} /> : null}
       <div className={wide && sidebarShown ? 'pl-(--container-sidebar)' : ''}>
         <OfflineBanner />
         {me.state === 'unverified' ? <ConfirmationBanner me={me} /> : null}

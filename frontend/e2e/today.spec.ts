@@ -311,7 +311,7 @@ test.describe('Today', () => {
       [
         '/api/v1/channels/unread',
         '/api/v1/home',
-        '/api/v1/notifications',
+        '/api/v1/join-requests/count',
         '/api/v1/review-queue',
         '/api/v1/users/me',
       ].sort(),
@@ -414,6 +414,7 @@ test.describe('Today', () => {
     await expect(page.getByRole('region', { name: /^Needs checking/ }).getByRole('listitem')).toContainText(markup);
     await expect(page.getByRole('region', { name: 'Upcoming deadlines' }).getByRole('listitem')).toContainText(markup);
     await expect(page.getByRole('region', { name: 'Join requests' }).getByRole('listitem')).toContainText(markup);
+    await expect(page.getByRole('region', { name: 'Recent updates' }).getByRole('listitem')).toContainText(markup);
     await expect(page.getByRole('main').locator('img, b')).toHaveCount(0);
     await expect(page).toHaveTitle('Today · OVC');
   });
@@ -815,5 +816,90 @@ test.describe('Dismiss on a phone', () => {
 
     await expect(page.getByRole('heading', { name: 'Today’s lessons' })).toBeFocused();
     await expect(checklist(page)).toHaveCount(0);
+  });
+});
+
+test.describe('Recent updates and Students count', () => {
+  test.use({ locale: 'en-GB', viewport: { width: 1280, height: 900 } });
+
+  test('Today keeps an empty Recent updates block without notification controls', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/today');
+
+    await expect(page.getByRole('region', { name: 'Recent updates' }).getByText('No recent updates')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Notifications/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Notifications/ })).toHaveCount(0);
+  });
+
+  test('an invitation update opens its student card without a read action', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Invited student', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const update = page
+      .getByRole('region', { name: 'Recent updates' })
+      .getByRole('link', { name: /Invited student.*Invitation accepted/ });
+    await update.waitFor();
+
+    await update.click();
+
+    await expect(page).toHaveURL(`/students/${cardId}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Invited student' })).toBeFocused();
+  });
+
+  test('a surviving Recent updates link retains focus after a live refetch', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    await seedActiveStudent(deployment, tutor, 'First student', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const link = page.getByRole('region', { name: 'Recent updates' }).getByRole('link', { name: /First student/ });
+    await link.focus();
+    await waitForSockets(deployment, await accountId(deployment, tutor), 1);
+
+    await seedActiveStudent(deployment, tutor, 'Second student', 'en');
+
+    await expect(page.getByRole('region', { name: 'Recent updates' }).getByRole('listitem')).toHaveCount(2);
+    await expect(link).toBeFocused();
+  });
+
+  test('an eleventh newer update moves focus from the oldest link to the previous row', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    for (let index = 0; index < 10; index += 1) {
+      await seedActiveStudent(deployment, tutor, `Student ${String(index)}`, 'en');
+      await control.advance(1);
+    }
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const updates = page.getByRole('region', { name: 'Recent updates' });
+    const oldest = updates.getByRole('link', { name: /Student 0 / });
+    await oldest.focus();
+    await waitForSockets(deployment, await accountId(deployment, tutor), 1);
+
+    await seedActiveStudent(deployment, tutor, 'Newest student', 'en');
+
+    await expect(oldest).toHaveCount(0);
+    await expect(updates.getByRole('listitem')).toHaveCount(10);
+    await expect(updates.getByRole('link', { name: /Student 1 / })).toBeFocused();
+  });
+
+  test('a Students count update keeps focus on its navigation link', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const students = page.getByRole('navigation').getByRole('link', { name: /^Students/ });
+    await students.focus();
+    await waitForSockets(deployment, await accountId(deployment, tutor), 1);
+
+    await seedJoinRequests(deployment, tutor, 1);
+
+    await expect(students).toHaveAccessibleName('Students, 1 pending request');
+    await expect(students).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Join requests' }).getByRole('listitem')).toHaveCount(1);
   });
 });

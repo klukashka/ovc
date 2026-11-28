@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -58,6 +58,7 @@ async function renderFrame(
   title?: 'page.notFound',
   connection = new ConnectionState(manualScheduler()),
   chatUnread = false,
+  joinRequests = 0,
 ): Promise<FakeAuthServer> {
   const i18n = await createI18n(language);
   const { session, me, server } = await signedInSession(seed);
@@ -98,6 +99,18 @@ async function renderFrame(
       reactions: [],
       version: 1,
       senderId: 'tutor-a',
+    });
+  }
+  for (let index = 0; index < joinRequests; index += 1) {
+    server.addJoinRequest(seed.email, {
+      id: `request-${String(index)}`,
+      created_at: new Date(server.serverNow()).toISOString(),
+      expires_at: new Date(server.serverNow() + 86_400_000).toISOString(),
+      student: {
+        name: `Student ${String(index)}`,
+        email: `student-${String(index)}@example.org`,
+        avatar_id: null,
+      },
     });
   }
   const router = createMemoryRouter(
@@ -165,7 +178,7 @@ describe('the signed-in frame of a student', () => {
       .getAllByRole('link')
       .map((link) => link.textContent);
     expect(labels).toEqual(['Home', 'Schedule', 'Homework', 'Messages', 'My tutors', 'Settings']);
-    expect(within(navigation).getByRole('button', { name: 'Notifications' })).toBeDefined();
+    expect(within(navigation).queryByRole('button', { name: 'Notifications' })).toBeNull();
     expect(screen.getByRole('button', { name: 'A student of languages, Account menu' })).toBeDefined();
   });
 
@@ -180,19 +193,14 @@ describe('the signed-in frame of a student', () => {
     expect(within(screen.getByRole('navigation')).queryByRole('link', { name: 'Ученики' })).toBeNull();
   });
 
-  test('below 1024 px the notifications page keeps the student frame, the top bar keeps the bell and the overlay offers the panel', async () => {
-    await renderFrame(account('student'), '/notifications', false);
+  test('below 1024 px the frame and overlay have no bell', async () => {
+    await renderFrame(account('student'), '/schedule', false);
 
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Уведомления' });
-
-    expect(heading).toBeDefined();
-    expect(within(topBar()).getByRole('button', { name: 'Уведомления' })).toBeDefined();
     const overlay = screen.getByRole('dialog', { hidden: true });
-    const overlayItem = within(overlay).getByRole('button', { name: 'Уведомления', hidden: true });
-    expect(overlayItem.getAttribute('aria-expanded')).toBe('false');
-    expect(within(overlay).queryByRole('link', { name: 'Уведомления', hidden: true })).toBeNull();
+
+    expect(within(topBar()).queryByRole('button', { name: 'Уведомления' })).toBeNull();
+    expect(within(overlay).queryByRole('button', { name: 'Уведомления', hidden: true })).toBeNull();
     expect(within(overlay).getByRole('link', { name: 'Мои репетиторы', hidden: true })).toBeDefined();
-    expect(within(overlay).queryByRole('link', { name: 'Ученики', hidden: true })).toBeNull();
   });
 
   test('below 1024 px a title override replaces the route title in the top bar', async () => {
@@ -263,50 +271,6 @@ describe('the confirmation banner', () => {
     const banner = screen.queryByRole('region', { name: 'Подтверждение email' });
 
     expect(banner).toBeNull();
-  });
-});
-
-async function openedPanelHeading(bell: HTMLElement): Promise<HTMLElement> {
-  await click(bell);
-  const heading = await screen.findByRole('heading', { level: 2, name: 'Уведомления' });
-  await waitFor(() => {
-    expect(document.activeElement).toBe(heading);
-  });
-  return heading;
-}
-
-async function nextFrame(): Promise<void> {
-  await new Promise((resolve) => requestAnimationFrame(resolve));
-}
-
-describe('the notifications bell', () => {
-  test('a click outside the panel closes it and returns focus to the bell', async () => {
-    await renderFrame(account('tutor'), '/schedule', true);
-    const bell = within(screen.getByRole('navigation')).getByRole('button', { name: 'Уведомления' });
-    await openedPanelHeading(bell);
-
-    await act(async () => {
-      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      await nextFrame();
-    });
-
-    expect(screen.queryByRole('region', { name: 'Уведомления' })).toBeNull();
-    expect(bell.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(bell);
-  });
-
-  test('below 1024 px the top bar bell opens the panel on its heading and Escape returns focus to the bell', async () => {
-    await renderFrame(account('student'), '/homework', false);
-    const bell = within(topBar()).getByRole('button', { name: 'Уведомления' });
-    const heading = await openedPanelHeading(bell);
-
-    await act(async () => {
-      heading.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await Promise.resolve();
-    });
-
-    expect(screen.queryByRole('region', { name: 'Уведомления' })).toBeNull();
-    expect(document.activeElement).toBe(bell);
   });
 });
 
@@ -403,7 +367,7 @@ describe('the phone frame', () => {
 
     expect(linkLabels(bar)).toEqual(['Today', 'Schedule', 'Homework', 'Chats']);
     expect(within(bar).getByRole('link', { name: 'Homework' }).getAttribute('aria-label')).toBeNull();
-    expect(linkLabels(sheet())).toEqual(['Students', 'Groups', 'Notifications', 'Settings']);
+    expect(linkLabels(sheet())).toEqual(['Students', 'Groups', 'Settings']);
   });
 
   test('a page the sheet lists marks its sheet row current and no bar link', async () => {
@@ -428,4 +392,30 @@ describe('the phone frame', () => {
     expect(alert.textContent).toBe('Could not sign out. Check your connection and try again.');
     expect(document.activeElement).toBe(within(bottomBar()).getByRole('button', { name: 'More' }));
   });
+});
+
+for (const layout of [true, 'phone'] as const) {
+  for (const count of [1, 100]) {
+    test(`Students shows ${String(count)} pending requests in the ${String(layout)} frame`, async () => {
+      const seed = account('tutor');
+
+      await renderFrame(seed, '/schedule', layout, 'en', undefined, undefined, false, count);
+
+      const label = count === 1 ? 'Students, 1 pending request' : 'Students, more than 99 pending requests';
+      const students = await screen.findByRole('link', { name: label, hidden: layout === 'phone' });
+      expect(within(students).getByText(count === 1 ? '1' : '99+')).toBeDefined();
+      expect(students.getAttribute('href')).toBe('/students');
+    });
+  }
+}
+
+test('an unconfirmed tutor does not request the Students count', async () => {
+  const reads: string[] = [];
+  const seed = account('tutor', 'unverified');
+
+  const server = await renderFrame(seed, '/schedule', true, 'en', undefined, undefined, false, 1);
+  reads.push(...server.sentAddresses.map((address) => address.pathname));
+
+  expect(screen.getByRole('link', { name: 'Students' }).getAttribute('aria-label')).toBeNull();
+  expect(reads).not.toContain('/api/v1/join-requests/count');
 });

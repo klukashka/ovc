@@ -113,14 +113,6 @@ export function TutorIcon(props: IconProps): ReactElement {
   );
 }
 
-export function BellIcon(props: IconProps): ReactElement {
-  return (
-    <Outline {...props}>
-      <path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8ZM6.5 14a1.6 1.6 0 0 0 3 0" />
-    </Outline>
-  );
-}
-
 export function SettingsIcon(props: IconProps): ReactElement {
   return (
     <Outline {...props}>

@@ -74,7 +74,6 @@ const issuesPath = '/api/v1/issues';
 const templatePathPrefix = '/api/v1/library/templates/';
 const lessonPathPrefix = '/api/v1/lessons/';
 const joinRequestsPath = '/api/v1/join-requests';
-const notificationsPath = '/api/v1/notifications';
 const tutorSettingsPath = '/api/v1/tutor/settings';
 const tutorCodePath = '/api/v1/tutor/code';
 const homePath = '/api/v1/home';
@@ -160,7 +159,6 @@ const homeworkUploadContexts: ReadonlySet<string> = new Set(['answer', 'correcte
 const defaultPageLimit = 30;
 const maximumPageLimit = 100;
 const maximumStudentSearchLength = 254;
-const unreadCountCap = 100;
 const cursorPrefix = 'fake-cursor-';
 const supportedStudentListParameters: ReadonlySet<string> = new Set(['limit', 'cursor', 'state', 'q']);
 const studentListStates: Readonly<Record<string, ReadonlySet<StudentCard['state']>>> = {
@@ -434,11 +432,7 @@ function fakeAudienceRefusal(method: string, path: string, caller: Me): Response
     path === tutorSettingsPath ||
     (path.startsWith(submissionPathPrefix) && caller.role === 'student') ||
     (method === 'GET' &&
-      (path === notificationsPath ||
-        path === calendarPath ||
-        path === '/api/v1/tutors' ||
-        path === homePath ||
-        path === tutorCodePath)) ||
+      (path === calendarPath || path === '/api/v1/tutors' || path === homePath || path === tutorCodePath)) ||
     path.startsWith('/api/v1/library') ||
     (method === 'GET' &&
       (path === '/api/v1/channels' ||
@@ -689,7 +683,6 @@ export class FakeAuthServer {
   private joinRequestReadGate: Promise<void> | null = null;
   private joinRequestReadReceived: () => void = () => undefined;
   private failingJoinRequestReads = 0;
-  private notificationReadsFailing = false;
   private readonly notifications = new Map<string, Notification[]>();
   private failingCalendarReads = 0;
   private failingStudentListReads = 0;
@@ -1080,10 +1073,6 @@ export class FakeAuthServer {
 
   failJoinRequestReads(count: number): void {
     this.failingJoinRequestReads += count;
-  }
-
-  failNotificationReads(failing: boolean): void {
-    this.notificationReadsFailing = failing;
   }
 
   failNextCalendarRead(): void {
@@ -1645,9 +1634,6 @@ export class FakeAuthServer {
     }
     if (request.method === 'GET' && path === joinRequestsPath) {
       return this.readJoinRequests(token, address.searchParams);
-    }
-    if (request.method === 'GET' && path === notificationsPath) {
-      return this.readNotifications(token, address.searchParams);
     }
     if (request.method === 'GET' && path === calendarPath) {
       return this.readCalendar(token, address.searchParams);
@@ -2277,23 +2263,6 @@ export class FakeAuthServer {
       media_type: file.type,
       size_bytes: file.size,
     });
-  }
-
-  private readNotifications(token: string, query: URLSearchParams): Response {
-    const refused = this.refusedToken(token);
-    if (refused !== null) {
-      return refused;
-    }
-    if (this.notificationReadsFailing) {
-      return refusal(503, 'service_unavailable');
-    }
-    const rows = this.notifications.get(this.sessionOf(token)?.accountId ?? '') ?? [];
-    const page = pageOf(rows, query);
-    if (page === null) {
-      return refusal(422, 'validation_failed');
-    }
-    const unread = rows.filter((row) => row.read_at === null).length;
-    return json(200, { ...page, unread_count: Math.min(unread, unreadCountCap) });
   }
 
   private async answerPreferences(request: Request, token: string): Promise<Response> {

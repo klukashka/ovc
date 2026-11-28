@@ -6,7 +6,7 @@ import type { homeworkPanelTexts } from '../../features/home/panelTexts.en.ts';
 import type { homeworkTexts } from '../../features/homework/texts.en.ts';
 import type { libraryTexts } from '../../features/library/texts.en.ts';
 import type { groupsTexts } from '../../features/groups/texts.en.ts';
-import type { notificationEventTexts } from '../../features/notifications/texts.en.ts';
+import type { recentUpdateTexts } from '../../features/home/recentUpdateTexts.en.ts';
 import type { newLessonFormTexts } from '../../features/schedule/newLessonTexts.en.ts';
 import type { emailSettingsTexts } from '../../features/settings/emailSettingsTexts.en.ts';
 import type { myDataTexts } from '../../features/settings/myDataTexts.en.ts';
@@ -26,7 +26,7 @@ export interface FeatureSections {
   readonly library: Shape<typeof libraryTexts>;
   readonly builder: Shape<typeof builderTexts>;
   readonly assignment: Shape<typeof assignmentTexts>;
-  readonly notificationEvents: Shape<typeof notificationEventTexts>;
+  readonly recentUpdates: Shape<typeof recentUpdateTexts>;
   readonly homework: Shape<typeof homeworkTexts>;
   readonly homeworkPanels: Shape<typeof homeworkPanelTexts>;
   readonly reclaim: Shape<typeof reclaimTexts>;

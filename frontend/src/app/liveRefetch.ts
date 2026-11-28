@@ -10,7 +10,6 @@ import { assignmentsKey } from '../features/assignment/keys.ts';
 import { groupsKey, memberChoiceKey } from '../features/groups/api.ts';
 import { homeKey, tutorHomeKey } from '../features/home/api.ts';
 import { issuesKey } from '../features/homework/api.ts';
-import { notificationsKey } from '../features/notifications/api.ts';
 import { currentExportKey } from '../features/settings/exportApi.ts';
 import { reviewKey } from '../features/review/keys.ts';
 import { calendarKey, lessonKey, lessonsKey } from '../features/schedule/keys.ts';
@@ -18,16 +17,16 @@ import { joinRequestsKey, studentCardKey, studentCardsKey, studentListsKey } fro
 import { myTutorsKey, sentRequestsKey } from '../features/tutors/api.ts';
 import type { RealtimeEvent } from '../lib/realtime/client.ts';
 import type { EntityKind } from '../lib/realtime/frames.ts';
-import type { NotificationArrivals } from './notificationArrivals.ts';
+import { joinRequestCountKey } from './joinRequestCount.ts';
 
 function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
   switch (entity) {
     case 'relationship':
       return [studentListsKey, studentCardKey(id), groupsKey, memberChoiceKey, myTutorsKey, calendarKey, homeKey];
     case 'join_request':
-      return [joinRequestsKey, sentRequestsKey, tutorHomeKey];
+      return [joinRequestsKey, sentRequestsKey, tutorHomeKey, joinRequestCountKey];
     case 'notification':
-      return [notificationsKey];
+      return [];
     case 'lesson':
       return [calendarKey, lessonKey(id), studentListsKey, studentCardsKey, groupsKey, homeKey];
     case 'channel':
@@ -66,7 +65,6 @@ function homeworkQuery(event: HomeworkEvent, key: QueryKey): boolean {
 
 export function liveRefetch(
   queryClient: QueryClient,
-  arrivals: Pick<NotificationArrivals, 'arrived'>,
   scheduler: Scheduler = browserScheduler,
 ): ((event: RealtimeEvent) => void) & {
   readonly cancel: () => void;
@@ -87,8 +85,7 @@ export function liveRefetch(
         });
         return;
       case 'notification':
-        arrivals.arrived();
-        void queryClient.invalidateQueries({ queryKey: notificationsKey });
+        void queryClient.invalidateQueries({ queryKey: homeKey });
         void queryClient.invalidateQueries({ queryKey: currentExportKey });
         return;
       case 'message':
