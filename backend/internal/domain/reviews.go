@@ -105,9 +105,9 @@ func visibleItems(review VisibleReview) map[string]visibleItem {
 }
 
 func SubmissionReturnedKey(submission SubmissionID, revision int32) string {
-	return fmt.Sprintf("%s:%s:%d", NotificationSubmissionReturned, hex.EncodeToString(submission[:]), revision)
+	return fmt.Sprintf("%s:%s:%d", EventSubmissionReturned, hex.EncodeToString(submission[:]), revision)
 }
 
 func ReviewUpdatedKey(submission SubmissionID, revision int32) string {
-	return fmt.Sprintf("%s:%s:%d", NotificationReviewUpdated, hex.EncodeToString(submission[:]), revision)
+	return fmt.Sprintf("%s:%s:%d", EventReviewUpdated, hex.EncodeToString(submission[:]), revision)
 }

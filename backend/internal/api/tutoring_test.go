@@ -447,17 +447,16 @@ var denialCases = map[string]denialCase{
 }
 
 var bodyIdentifierDenialCases = map[string]denialCase{
-	"POST /api/v1/notifications/read": anotherAccountsNotification,
-	"POST /api/v1/lessons":            anotherTutorsLessonAudience,
-	"POST /api/v1/library/folders":    anotherTutorsParentFolder,
-	"POST /api/v1/library/materials":  anotherTutorsLibraryUpload,
-	"GET /api/v1/library":             anotherTutorsListedFolder,
-	"POST /api/v1/library/templates":  anotherTutorsTemplateFolder,
-	"POST /api/v1/issues":             anotherTutorsIssueTemplate,
-	"GET /api/v1/issues":              anotherTutorsIssueFilter,
-	"GET /api/v1/assignments":         anotherStudentsTutorFilter,
-	"GET /api/v1/home":                anotherStudentsHomeFilter,
-	"GET /api/v1/review-queue":        anotherTutorsQueueFilter,
+	"POST /api/v1/lessons":           anotherTutorsLessonAudience,
+	"POST /api/v1/library/folders":   anotherTutorsParentFolder,
+	"POST /api/v1/library/materials": anotherTutorsLibraryUpload,
+	"GET /api/v1/library":            anotherTutorsListedFolder,
+	"POST /api/v1/library/templates": anotherTutorsTemplateFolder,
+	"POST /api/v1/issues":            anotherTutorsIssueTemplate,
+	"GET /api/v1/issues":             anotherTutorsIssueFilter,
+	"GET /api/v1/assignments":        anotherStudentsTutorFilter,
+	"GET /api/v1/home":               anotherStudentsHomeFilter,
+	"GET /api/v1/review-queue":       anotherTutorsQueueFilter,
 }
 
 var denialStatuses = map[string]int{

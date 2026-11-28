@@ -313,7 +313,7 @@ func TestNoFrameReachesAnotherTutorSharingTheStudent(t *testing.T) {
 	if received := acting.expect(t, domain.FrameEntityChanged); !sentinelPayload(t, received, mustEntity(t, parties.card.ID)) {
 		t.Fatalf("the acting tutor's socket received %s first", received.Payload)
 	}
-	if !hasFrame(frames, parties.tutor, domain.EntityJoinRequest, request.String()) || notificationFrames(frames, parties.tutor) != 1 {
+	if !hasFrame(frames, parties.tutor, domain.EntityJoinRequest, request.String()) || notificationFrames(frames, parties.tutor) != 0 {
 		t.Fatalf("the acting tutor was sent %v", framesTo(frames, parties.tutor))
 	}
 }

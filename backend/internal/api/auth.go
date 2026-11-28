@@ -256,7 +256,6 @@ func (r *router) registerAuth() {
 	r.registerProfileRoutes()
 	r.registerReclaimRoutes()
 	r.registerPreferenceRoutes()
-	r.registerNotificationRoutes()
 }
 
 func (r *router) recordClientAddress(ctx huma.Context, next func(huma.Context)) {

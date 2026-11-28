@@ -36,9 +36,6 @@ func (s *Service) announceCreated(
 		}
 		emails = append(emails, repositories.QueuedOutboxRow{ID: id, Payload: payload, IdempotencyKey: domain.IssueCreatedKey(submission.ID)})
 	}
-	if err := s.notifyStudents(ctx, repos, tutor, domain.NotificationIssueCreated, recipients, now); err != nil {
-		return err
-	}
 	if _, err := repos.Outbox.InsertAll(ctx, repositories.NewOutboxRows{
 		Lane: domain.LaneEmail, Priority: domain.PriorityNormal, Kind: domain.EventIssueCreated, NextAttemptAt: now, CreatedAt: now, Rows: emails,
 	}); err != nil {

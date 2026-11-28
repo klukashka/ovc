@@ -24,21 +24,17 @@ func TestRemindersAreQueuedOncePerRevisionInTheirWindows(t *testing.T) {
 	h.tick(t)
 	h.tickAt(t, dayBeforeFirst.Add(time.Minute))
 	dayBefore := h.outboxOf(t, domain.EventLessonReminder24h, "done:sent")
-	rowsAfterTheDayBefore := h.countRows(t, "SELECT count(id) FROM notifications WHERE event = $1", string(domain.NotificationLessonReminder1h))
 	h.tickAt(t, hourBeforeFirst)
 	h.tickAt(t, hourBeforeFirst.Add(time.Minute))
 
-	if beforeTheWindow != 0 || dayBefore != 2 || rowsAfterTheDayBefore != 0 {
-		t.Fatalf("before the window %d, the day before %d emails and %d rows", beforeTheWindow, dayBefore, rowsAfterTheDayBefore)
+	if beforeTheWindow != 0 || dayBefore != 2 {
+		t.Fatalf("before the window %d, the day before %d emails", beforeTheWindow, dayBefore)
 	}
 	if hourBefore := h.outboxOf(t, domain.EventLessonReminder1h, "done:sent"); hourBefore != 2 {
 		t.Fatalf("%d one-hour reminders were sent", hourBefore)
 	}
 	if len(h.remindersFor(t, tutorEmail, domain.EventLessonReminder24h)) != 1 || len(h.remindersFor(t, "member-10@example.org", domain.EventLessonReminder1h)) != 1 {
 		t.Fatalf("the sink holds %v and %v", h.mailTo(t, tutorEmail), h.mailTo(t, "member-10@example.org"))
-	}
-	if rows := h.countRows(t, "SELECT count(id) FROM notifications WHERE event = $1", string(domain.NotificationLessonReminder1h)); rows != 2 {
-		t.Fatalf("%d one-hour rows were written", rows)
 	}
 	if h.countLogs(`"msg":"lesson.reminders_queued"`, `"lessons":1`, `"recipients":2`) != 2 {
 		t.Fatalf("the reminder job reported:\n%s", h.logs.String())
@@ -126,30 +122,23 @@ func TestAReminderLaterThanFifteenMinutesIsObsolete(t *testing.T) {
 	}
 }
 
-func TestOneHourReminderCreatesAnInAppRow(t *testing.T) {
+func TestOneHourReminderQueuesOnlyTheEmail(t *testing.T) {
 	t.Parallel()
 	h := newAuthHarness(t)
 	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
 	group := h.newGroup(t, token, "Evening club", h.activeCards(t, tutor, 11, 2))
 	h.linkedCard(t, tutor, 13, domain.RelationshipActive)
-	lesson := h.scheduled(t, token, groupLessonFor(group.ID, firstLessonDate, firstLessonLocal)).Lessons[0].ID
+	h.scheduled(t, token, groupLessonFor(group.ID, firstLessonDate, firstLessonLocal))
 
 	h.tickAt(t, hourBeforeFirst)
 
-	member := h.notificationsOf(t, h.studentToken(t, 11))
-	own := h.notificationsOf(t, accessToken(t, h.login(t, tutorEmail, accountPassword)))
-	if len(member) != 1 || member[0].Event != "lesson.reminder_1h" || member[0].Label == nil || *member[0].Label != lessonTitle ||
-		member[0].Colour == nil || member[0].Link == nil || member[0].Link.Kind != "lesson" || member[0].Link.ID != lesson {
-		t.Fatalf("the member's rows are %+v", member)
+	for _, email := range []string{tutorEmail, memberEmail(11), memberEmail(12)} {
+		if sent := h.remindersFor(t, email, domain.EventLessonReminder1h); len(sent) != 1 {
+			t.Fatalf("%s got %d one-hour reminders", email, len(sent))
+		}
 	}
-	if len(own) != 1 || own[0].Label == nil || *own[0].Label != lessonTitle || own[0].Colour != nil || own[0].Link == nil || own[0].Link.ID != lesson {
-		t.Fatalf("the tutor's rows are %+v", own)
-	}
-	if outsider := h.notificationsOf(t, h.studentToken(t, 13)); len(outsider) != 0 {
-		t.Fatalf("a student outside the group got %+v", outsider)
-	}
-	if h.countLogs(`"msg":"notification.created"`, `"event":"lesson.reminder_1h"`) != 3 {
-		t.Fatalf("the rows were reported as:\n%s", h.logs.String())
+	if len(h.mailTo(t, memberEmail(13))) != 0 || h.countLogs(`"msg":"notification.created"`, `"event":"lesson.reminder_1h"`) != 0 {
+		t.Fatal("the reminder notified an outsider or logged an in-app row")
 	}
 }
 

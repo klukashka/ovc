@@ -27,17 +27,6 @@ func (h *authHarness) visibleLessons(t *testing.T, token string, lessons []strin
 	return visible
 }
 
-func (h *authHarness) labelledLessonRows(t *testing.T, token string) int {
-	t.Helper()
-	labelled := 0
-	for _, row := range h.notificationsOf(t, token) {
-		if row.Link != nil && row.Link.Kind == "lesson" && row.Label != nil {
-			labelled++
-		}
-	}
-	return labelled
-}
-
 func TestArchivingWhoseMembersChangeTwiceAnswersConflictAndChangesNothing(t *testing.T) {
 	t.Parallel()
 	h := newAuthHarness(t)
@@ -87,7 +76,7 @@ func TestAFormerMembersArchivedNoticeCarriesTheNeutralLabel(t *testing.T) {
 	}
 
 	h.tick(t)
-	rows := h.notificationsOf(t, parties.studentToken)
+	rows := h.recentUpdatesOf(t, parties.studentToken)
 
 	emails := h.emailsWithSubject(t, memberEmail(10), "Group archived: Group lesson")
 	if len(emails) != 1 || strings.Contains(emails[0].Text, groupName) || strings.Contains(emails[0].HTML, groupName) || len(listedLessons(emails[0])) != 1 {
@@ -158,7 +147,6 @@ func TestAReclaimPendingLinksLessonsAreHiddenUntilTheOwnerKeepsIt(t *testing.T) 
 			lessons := []string{cancelled, ended, scheduled}
 			owner := h.reclaimed(t, memberEmail(provisionalStudent))
 			pending := h.visibleLessons(t, owner, lessons)
-			labelled := h.labelledLessonRows(t, owner)
 			choice := reclaimChoice{DropLinks: []string{link.card}}
 			if keep {
 				choice = reclaimChoice{KeepLinks: []string{link.card}}
@@ -167,8 +155,8 @@ func TestAReclaimPendingLinksLessonsAreHiddenUntilTheOwnerKeepsIt(t *testing.T) 
 			decided := h.decideReclaim(t, owner, choice)
 			after := h.visibleLessons(t, owner, lessons)
 
-			if decided.status != http.StatusOK || len(pending) != 0 || labelled != 0 {
-				t.Fatalf("while pending the account saw %v and %d labelled rows; the choice answered %d %s", pending, labelled, decided.status, decided.body)
+			if decided.status != http.StatusOK || len(pending) != 0 {
+				t.Fatalf("while pending the account saw %v; the choice answered %d %s", pending, decided.status, decided.body)
 			}
 			if keep && !slices.Equal(after, lessons) {
 				t.Fatalf("after the keep the account sees %v", after)

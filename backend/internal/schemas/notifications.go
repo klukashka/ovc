@@ -13,37 +13,6 @@ type NotificationLink struct {
 	ID   string                      `json:"id" format:"uuid"`
 }
 
-type Notification struct {
-	ID           string                   `json:"id" format:"uuid"`
-	Event        domain.NotificationEvent `json:"event" enum:"invitation.accepted,join_request.created,join_request.accepted,join_request.declined,relationship.ended,lesson.reminder_1h,lesson.moved,lesson.cancelled,lesson.series_changed,group.archived,issue.created,issue.withdrawn,submission.submitted,submission.checked,submission.returned,submission.review_updated,export.ready,export.failed"`
-	CreatedAt    time.Time                `json:"created_at"`
-	ReadAt       *time.Time               `json:"read_at" nullable:"true"`
-	Label        *string                  `json:"label" nullable:"true"`
-	LabelDeleted bool                     `json:"label_deleted"`
-	LabelKind    *domain.LabelKind        `json:"label_kind" enum:"group,removed_student,former_student" nullable:"true"`
-	Colour       *domain.Colour           `json:"colour" enum:"clay,slate,moss,plum,ochre,teal,rust,ink" nullable:"true"`
-	Link         *NotificationLink        `json:"link"`
-}
-
-func (Notification) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	return nullableReferences(schema, "link")
-}
-
-type NotificationPage struct {
-	Items       []Notification `json:"items" nullable:"false"`
-	NextCursor  *string        `json:"next_cursor" nullable:"true"`
-	UnreadCount int64          `json:"unread_count"`
-}
-
-type NotificationRead struct {
-	IDs     []string `json:"ids,omitempty" maxItems:"100" required:"false"`
-	Through *string  `json:"through,omitempty" required:"false"`
-}
-
-type NotificationUnread struct {
-	UnreadCount int64 `json:"unread_count"`
-}
-
 type TutorRecentUpdate struct {
 	ID           string                   `json:"id" format:"uuid"`
 	Event        domain.NotificationEvent `json:"event" enum:"invitation.accepted,relationship.ended,export.ready,export.failed"`

@@ -187,10 +187,6 @@ func TestSubmitRetryAfterSuccess(t *testing.T) {
 		t.Fatalf("the retried submit answered %+v after %+v", retried, first)
 	}
 	h.mustAnswer(t, stale, http.StatusOK)
-	if submitted := eventsNamed(h.notificationsOf(t, parties.tutorToken), string(domain.NotificationSubmitted)); len(submitted) != 1 ||
-		submitted[0].Link == nil || submitted[0].Link.Kind != "review" || submitted[0].Label == nil || *submitted[0].Label != cardName {
-		t.Fatalf("the tutor got the rows %+v", submitted)
-	}
 	if mail := h.mailTo(t, tutorEmail); len(mail) != 1 || !strings.Contains(mail[0].Text, "/homework/review/"+parties.submission) {
 		t.Fatalf("the tutor got the emails %v", subjects(mail))
 	}
@@ -208,14 +204,7 @@ func TestSubmitWithoutManualQuestionsChecks(t *testing.T) {
 	if checked.Status != string(domain.SubmissionChecked) || h.submissionField(t, parties.submission, "checked_at") == "" {
 		t.Fatalf("fully automatic work answered %+v", checked)
 	}
-	rows := eventsNamed(h.notificationsOf(t, parties.studentToken), string(domain.NotificationSubmissionChecked))
-	if len(rows) != 1 || rows[0].Label == nil || *rows[0].Label != "Trip to Paris" || rows[0].Link == nil || rows[0].Link.Kind != "assignment" {
-		t.Fatalf("the student got the rows %+v", rows)
-	}
-	if h.countRows(t, "SELECT count(id) FROM notifications WHERE idempotency_key = 'submission.checked:' || replace($1, '-', '') || ':0'", parties.submission) != 1 {
-		t.Fatal("the checked row is not keyed by revision 0")
-	}
-	if len(eventsNamed(h.notificationsOf(t, parties.tutorToken), string(domain.NotificationSubmitted))) != 0 || len(h.mailTo(t, tutorEmail)) != 0 {
+	if len(h.mailTo(t, tutorEmail)) != 0 {
 		t.Fatal("the tutor was told about work that needs no checking")
 	}
 	if mail := h.mailTo(t, studentEmail); len(eventsWithSubject(mail, "Assignment checked")) != 1 {

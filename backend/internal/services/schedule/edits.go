@@ -72,7 +72,6 @@ type writeOutcome struct {
 	fields    []domain.LessonField
 	split     *domain.SeriesID
 	count     int
-	rows      []queuedNotification
 	original  *domain.SeriesID
 	materials *int
 }
@@ -356,14 +355,6 @@ func (s *Service) logEdit(ctx context.Context, tutor domain.UserID, id domain.Le
 		s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "lesson.materials.changed", tutorAttribute(tutor), slog.String("series_id", outcome.split.String()),
 			slog.Int("count", *outcome.materials), slog.String("scope", string(scope)))
 	}
-	s.logRows(ctx, outcome.rows)
-}
-
-func (s *Service) logRows(ctx context.Context, rows []queuedNotification) {
-	for _, row := range rows {
-		s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "notification.created", slog.String("event", string(row.event)),
-			slog.String("target_user_id", row.recipient.String()), slog.String("notification_id", row.id.String()))
-	}
 }
 
 func (s *Service) edit(
@@ -447,49 +438,28 @@ func (s *Service) editThis(
 		return writeOutcome{}, err
 	}
 	if planned.values.Moved {
-		rows, err := s.queueMoved(ctx, repos, write, revision, now)
-		if err != nil {
+		if err := s.queueMoved(ctx, repos, write, revision, now); err != nil {
 			return writeOutcome{}, err
 		}
-		outcome.rows = rows
 	}
 	outcome.result.Lessons, err = s.tutorViews(ctx, repos, write.account, []domain.LessonID{write.selected.ID})
 	return outcome, err
 }
 
-func (s *Service) queueMoved(ctx context.Context, repos repositories.Repositories, write lessonWrite, revision int32, now time.Time) ([]queuedNotification, error) {
-	var rows []queuedNotification
-	for _, target := range studentTargets(write.audience) {
-		key := domain.LessonReminderKey(domain.EventLessonMoved, write.selected.ID, target.user, revision)
-		payload, err := encodeJSON(domain.LessonReminderPayload{Lesson: hexID(write.selected.ID), Recipient: hexID(target.user), Revision: revision})
+func (s *Service) queueMoved(ctx context.Context, repos repositories.Repositories, write lessonWrite, revision int32, now time.Time) error {
+	for _, target := range write.audience.students() {
+		key := domain.LessonReminderKey(domain.EventLessonMoved, write.selected.ID, target, revision)
+		payload, err := encodeJSON(domain.LessonReminderPayload{Lesson: hexID(write.selected.ID), Recipient: hexID(target), Revision: revision})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err := s.queueLessonEmail(ctx, repos, lessonEmail{
 			kind: domain.EventLessonMoved, priority: domain.PriorityNormal, payload: payload, key: key, now: now,
 		}); err != nil {
-			return nil, err
-		}
-		row, err := s.insertLessonRow(ctx, repos, lessonRow{
-			event: domain.NotificationLessonMoved, tutor: write.account.ID, subject: write.selected.ID, target: target, key: key, now: now,
-		})
-		if err != nil {
-			return nil, err
-		}
-		if row != nil {
-			rows = append(rows, *row)
+			return err
 		}
 	}
-	return rows, nil
-}
-
-func studentTargets(audience jobAudience) []notificationTarget {
-	targets := make([]notificationTarget, 0, len(audience.members))
-	for _, member := range audience.members {
-		student, relationship := member.student, member.relationship
-		targets = append(targets, notificationTarget{user: student, student: &student, relationship: &relationship})
-	}
-	return targets
+	return nil
 }
 
 type followingEdit struct {
@@ -625,8 +595,7 @@ func (s *Service) editFollowing(
 	if err := s.signalCovered(ctx, repos, write); err != nil {
 		return writeOutcome{}, err
 	}
-	rows, err := s.queueSeriesChanged(ctx, repos, write, write.audience, notified, now)
-	if err != nil {
+	if err := s.queueSeriesChanged(ctx, repos, write, write.audience, notified, now); err != nil {
 		return writeOutcome{}, err
 	}
 	views, err := s.tutorViews(ctx, repos, write.account, write.coveredIDs())
@@ -634,7 +603,7 @@ func (s *Service) editFollowing(
 		return writeOutcome{}, err
 	}
 	outcome := writeOutcome{
-		changed: true, fields: fields, split: &created.ID, original: &original.ID, count: len(changed), rows: rows,
+		changed: true, fields: fields, split: &created.ID, original: &original.ID, count: len(changed),
 		result: Created{Series: seriesView(created), Lessons: views},
 	}
 	if following.materialsDiffer() || len(materialLessons) > 0 {
@@ -764,43 +733,33 @@ func (s *Service) checkSplitOverlap(
 
 func (s *Service) queueSeriesChanged(
 	ctx context.Context, repos repositories.Repositories, write lessonWrite, audience jobAudience, affected []domain.LessonID, now time.Time,
-) ([]queuedNotification, error) {
+) error {
 	if len(affected) == 0 {
-		return nil, nil
+		return nil
 	}
 	operation, err := core.NewID[domain.OperationID](s.deps.Random)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	listed := make([]string, 0, min(len(affected), domain.SeriesChangeLessonLimit))
 	for _, lesson := range affected[:min(len(affected), domain.SeriesChangeLessonLimit)] {
 		listed = append(listed, hexID(lesson))
 	}
-	var rows []queuedNotification
-	for _, target := range studentTargets(audience) {
-		key := domain.SeriesChangedKey(operation, target.user)
+	for _, target := range audience.students() {
+		key := domain.SeriesChangedKey(operation, target)
 		payload, err := encodeJSON(domain.SeriesChangedPayload{
-			Operation: hexID(operation), Tutor: hexID(write.account.ID), Subject: hexID(write.selected.ID), Lessons: listed, Recipient: hexID(target.user),
+			Operation: hexID(operation), Tutor: hexID(write.account.ID), Subject: hexID(write.selected.ID), Lessons: listed, Recipient: hexID(target),
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err := s.queueLessonEmail(ctx, repos, lessonEmail{
 			kind: domain.EventLessonSeriesChanged, priority: domain.PriorityNormal, payload: payload, key: key, now: now,
 		}); err != nil {
-			return nil, err
-		}
-		row, err := s.insertLessonRow(ctx, repos, lessonRow{
-			event: domain.NotificationSeriesChanged, tutor: write.account.ID, subject: write.selected.ID, target: target, key: key, now: now,
-		})
-		if err != nil {
-			return nil, err
-		}
-		if row != nil {
-			rows = append(rows, *row)
+			return err
 		}
 	}
-	return rows, nil
+	return nil
 }
 
 func (s *Service) signalCovered(ctx context.Context, repos repositories.Repositories, write lessonWrite) error {

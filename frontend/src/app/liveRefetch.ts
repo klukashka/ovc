@@ -25,8 +25,6 @@ function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
       return [studentListsKey, studentCardKey(id), groupsKey, memberChoiceKey, myTutorsKey, calendarKey, homeKey];
     case 'join_request':
       return [joinRequestsKey, sentRequestsKey, tutorHomeKey, joinRequestCountKey];
-    case 'notification':
-      return [];
     case 'lesson':
       return [calendarKey, lessonKey(id), studentListsKey, studentCardsKey, groupsKey, homeKey];
     case 'channel':
