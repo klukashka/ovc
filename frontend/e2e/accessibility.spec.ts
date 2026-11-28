@@ -320,7 +320,7 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test.describe('the chat filters at the narrowest list', () => {
+test.describe('the chat filters at 1280 px', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test('opening Messages on the Unread filter shows the pressed Unread tab on one line', async ({
