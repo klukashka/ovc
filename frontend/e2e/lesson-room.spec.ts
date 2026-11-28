@@ -159,6 +159,54 @@ async function joinThroughTheApi(deployment: Deployment, seed: LessonSeed): Prom
   }
 }
 
+interface RoomObservation {
+  readonly restartStatuses: number[];
+  readonly lessonReads: string[];
+}
+
+function lessonReadState(body: unknown): string {
+  if (typeof body !== 'object' || body === null || !('status' in body) || !('room_open' in body)) {
+    return 'unexpected';
+  }
+  return `${String(body.status)}/${String(body.room_open)}`;
+}
+
+function observeRoom(page: Page, lessonId: string): RoomObservation {
+  const observation: RoomObservation = { restartStatuses: [], lessonReads: [] };
+  page.on('response', (response) => {
+    const path = new URL(response.url()).pathname;
+    if (path === `/api/v1/lessons/${lessonId}/restart-room`) {
+      observation.restartStatuses.push(response.status());
+    }
+    if (path === `/api/v1/lessons/${lessonId}` && response.request().method() === 'GET') {
+      void response.json().then(
+        (body: unknown) => {
+          observation.lessonReads.push(lessonReadState(body));
+        },
+        () => {
+          observation.lessonReads.push('unread');
+        },
+      );
+    }
+  });
+  return observation;
+}
+
+async function expectOpenInAnotherTab(page: Page, observation: RoomObservation): Promise<void> {
+  try {
+    await expect(page.getByText(inAnotherTab)).toBeVisible();
+  } catch (failure) {
+    const state = {
+      ...observation,
+      dialogs: await page.getByRole('dialog').count(),
+      room: await page.getByRole('region', { name: 'Видеокомната' }).innerText(),
+    };
+    throw new Error(`the room does not show that it is open in another tab: ${JSON.stringify(state)}`, {
+      cause: failure,
+    });
+  }
+}
+
 async function setFakeAvailability(deployment: Deployment, available: boolean): Promise<void> {
   const response = await fetch(`${deployment.apiUrl}/__test__/fake-provider/availability`, {
     signal: AbortSignal.timeout(10_000),
@@ -612,32 +660,35 @@ test.describe('ending the lesson and restarting the room', () => {
     await expect(roomButton(page, 'Перезапустить комнату')).toHaveCount(0);
   });
 
-  test('lesson room › a join refusal left in the room disappears once Restart enters the room', async ({
-    page,
-    deployment,
-    control,
-    diagnostics,
-  }) => {
-    const seed = await liveLesson(page, deployment, control);
-    await setFakeAvailability(deployment, false);
-    diagnostics.expectFailure({ method: 'POST', path: `/api/v1/lessons/${seed.lessonId}/join`, status: 503 });
-    const refused = page.context().waitForEvent('page');
-    await roomButton(page, 'Подключиться снова').click();
-    await diagnostics.watch(await refused);
-    await expect(page.getByRole('region', { name: 'Видеокомната' }).getByRole('alert')).toHaveText(unavailableText);
-    await setFakeAvailability(deployment, true);
-    await chooseLiveAction(page, 'Перезапустить комнату');
-    const opened = page.context().waitForEvent('page');
+  for (const round of Array.from({ length: 24 }, (_, index) => index + 1)) {
+    test(`lesson room › a join refusal left in the room disappears once Restart enters the room, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }) => {
+      const seed = await liveLesson(page, deployment, control);
+      const observation = observeRoom(page, seed.lessonId);
+      await setFakeAvailability(deployment, false);
+      diagnostics.expectFailure({ method: 'POST', path: `/api/v1/lessons/${seed.lessonId}/join`, status: 503 });
+      const refused = page.context().waitForEvent('page');
+      await roomButton(page, 'Подключиться снова').click();
+      await diagnostics.watch(await refused);
+      await expect(page.getByRole('region', { name: 'Видеокомната' }).getByRole('alert')).toHaveText(unavailableText);
+      await setFakeAvailability(deployment, true);
+      await chooseLiveAction(page, 'Перезапустить комнату');
+      const opened = page.context().waitForEvent('page');
 
-    await page
-      .getByRole('dialog', { name: 'Перезапустить комнату?' })
-      .getByRole('button', { name: 'Перезапустить комнату', exact: true })
-      .click();
-    await diagnostics.watch(await opened);
+      await page
+        .getByRole('dialog', { name: 'Перезапустить комнату?' })
+        .getByRole('button', { name: 'Перезапустить комнату', exact: true })
+        .click();
+      await diagnostics.watch(await opened);
 
-    await expect(page.getByText(inAnotherTab)).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Видеокомната' }).getByRole('alert')).toHaveCount(0);
-  });
+      await expectOpenInAnotherTab(page, observation);
+      await expect(page.getByRole('region', { name: 'Видеокомната' }).getByRole('alert')).toHaveCount(0);
+    });
+  }
 
   test('lesson room › while a join is pending Lesson actions is unavailable and opens no dialog', async ({
     page,
