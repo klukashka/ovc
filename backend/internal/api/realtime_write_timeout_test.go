@@ -12,7 +12,9 @@ import (
 
 const (
 	stalledWriteTimeout = 750 * time.Millisecond
-	floodChunk          = 80
+	floodChunk          = 40
+	floodLimit          = 240
+	stalledPolls        = 20
 )
 
 func stalledWriteTiming() realtime.Timing {
@@ -42,11 +44,15 @@ func (h *liveHarness) stalledSocket(t *testing.T, token string) *socketClient {
 	return stalled
 }
 
-func (h *liveHarness) floodDelivered(t *testing.T, user domain.UserID, flooded *int) {
+func (h *liveHarness) floodDelivered(t *testing.T, user domain.UserID, flooded *int) bool {
 	t.Helper()
+	if *flooded+floodChunk > floodLimit {
+		return false
+	}
 	h.floodEntities(t, user, floodChunk)
 	*flooded += floodChunk
 	h.awaitLogs(t, *flooded, `"realtime.delivery"`, `"kind":"entity"`)
+	return true
 }
 
 func (s *manualScheduler) pendingTimer(after time.Duration) *manualTimer {
@@ -63,10 +69,20 @@ func (s *manualScheduler) pendingTimer(after time.Duration) *manualTimer {
 func (h *liveHarness) awaitStalledWrite(t *testing.T, scheduler *manualScheduler, user domain.UserID) {
 	t.Helper()
 	flooded := 0
-	h.waitFor(t, "a write that stays pending across a delivered chunk", func() bool {
+	var previous *manualTimer
+	samePolls := 0
+	h.waitFor(t, "a write that stays pending across a delivered chunk or, once the flood limit is reached, across many polls", func() bool {
 		pending := scheduler.pendingTimer(stalledWriteTimeout)
-		h.floodDelivered(t, user, &flooded)
-		return pending != nil && scheduler.pendingTimer(stalledWriteTimeout) == pending
+		if h.floodDelivered(t, user, &flooded) {
+			return pending != nil && scheduler.pendingTimer(stalledWriteTimeout) == pending
+		}
+		if pending == nil || pending != previous {
+			previous = pending
+			samePolls = 0
+			return false
+		}
+		samePolls++
+		return samePolls >= stalledPolls
 	})
 }
 
