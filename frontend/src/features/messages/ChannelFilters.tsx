@@ -52,7 +52,7 @@ export function ChannelFilters({
       ref={row}
       role="group"
       aria-label={texts.filters}
-      className="relative flex min-w-0 max-w-full flex-nowrap gap-1 overflow-x-auto [scrollbar-width:none] after:block after:w-px after:shrink-0 after:content-['']"
+      className="flex min-w-0 max-w-full flex-nowrap gap-1 overflow-x-auto [scrollbar-width:none] after:block after:w-px after:shrink-0 after:content-['']"
     >
       {(['all', 'direct', 'group', 'unread'] as const).map((value) => (
         <button
