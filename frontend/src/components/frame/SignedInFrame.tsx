@@ -15,6 +15,7 @@ import { type SectionCounts, hasNews } from '../../app/sections.ts';
 import { useHomeworkCount } from '../../app/homeworkCount.ts';
 import { type Me, type SignOut, useSignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
+import { linkClass } from '../ui/Form.tsx';
 import { SidebarIcon } from '../ui/icons.tsx';
 import { FrameDialog } from './FrameDialog.tsx';
 import { OfflineBanner } from './OfflineBanner.tsx';
@@ -94,7 +95,7 @@ function ConfirmationBanner({ me }: { readonly me: Me }): ReactElement {
         ) : (
           <>
             <p>{t('frame.confirmationBody', { email: me.email })}</p>
-            <Link to="/verify-email" className="inline-flex min-h-11 items-center text-accent-text underline">
+            <Link to="/verify-email" className={linkClass}>
               {t('frame.confirmationAction')}
             </Link>
           </>

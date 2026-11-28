@@ -39,6 +39,7 @@ import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
 import { useStoredValue, valueAccess } from '../../components/ui/serverValue.ts';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
@@ -618,9 +619,7 @@ function CardSummary({ card }: { readonly card: StudentCard }): ReactElement {
   return (
     <>
       <p>
-        <Link to="/students" className={linkClass}>
-          {t('studentCard.back')}
-        </Link>
+        <BackLink to="/students">{t('studentCard.back')}</BackLink>
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Avatar name={card.display_name} avatarId={card.account?.avatar_id ?? null} size="large" />
@@ -1270,9 +1269,7 @@ export function StudentCardPage(): ReactElement {
         <>
           <FocusedNotice message={t('studentCard.gone')} whenFocusIsLost />
           <p>
-            <Link to="/students" className={linkClass}>
-              {t('studentCard.back')}
-            </Link>
+            <BackLink to="/students">{t('studentCard.back')}</BackLink>
           </p>
         </>
       );

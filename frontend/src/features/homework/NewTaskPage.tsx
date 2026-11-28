@@ -19,6 +19,7 @@ import { useLeaveFormRoute } from '../../components/ui/formRoute.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiClient, type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFileDropGuard } from '../../lib/files/dropGuard.ts';
@@ -278,9 +279,7 @@ function NoticeView({
       return (
         <div className="flex flex-col items-start gap-1">
           <FormAlert>{t('homework.refusals.notFound')}</FormAlert>
-          <Link to="/homework/library" className={linkClass}>
-            {t('homework.newTask.back')}
-          </Link>
+          <BackLink to="/homework/library">{t('homework.newTask.back')}</BackLink>
         </div>
       );
     case 'heldBack':
@@ -861,16 +860,9 @@ function NewTaskContent(): ReactElement {
   return (
     <Page width="reading">
       <p>
-        <Link
-          to={backAddress}
-          onClick={(event) => {
-            event.preventDefault();
-            leave();
-          }}
-          className={linkClass}
-        >
+        <BackLink to={backAddress} onLeave={leave}>
           {t('homework.newTask.back')}
-        </Link>
+        </BackLink>
       </p>
       {me.email_verified ? (
         <NewTaskForm

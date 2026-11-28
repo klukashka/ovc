@@ -35,6 +35,7 @@ import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
 import { type FeatureTexts, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -866,9 +867,7 @@ function IssueContent({
         <>
           <FocusedNotice message={t('homework.gone')} whenFocusIsLost />
           <p>
-            <Link to="/homework/issued" className={linkClass}>
-              {t('homework.issuePage.back')}
-            </Link>
+            <BackLink to="/homework/issued">{t('homework.issuePage.back')}</BackLink>
           </p>
         </>
       );
@@ -917,9 +916,7 @@ function IssueContent({
       }
     >
       <p>
-        <Link to="/homework/issued" className={linkClass}>
-          {t('homework.issuePage.back')}
-        </Link>
+        <BackLink to="/homework/issued">{t('homework.issuePage.back')}</BackLink>
       </p>
       {notice === null || gone ? null : notice.kind === 'hasSubmissions' ? (
         <FocusedAlert

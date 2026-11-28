@@ -127,3 +127,55 @@ export function missingClasses(uses: readonly ClassUse[], css: string): ClassUse
     return true;
   });
 }
+
+export interface UnderlineRules {
+  readonly runningText: ReadonlySet<string>;
+  readonly pending: ReadonlySet<string>;
+}
+
+export type UnderlineProblemKind = 'underlined' | 'textDecoration' | 'stalePending';
+
+export interface UnderlineProblem {
+  readonly file: string;
+  readonly token: string;
+  readonly kind: UnderlineProblemKind;
+}
+
+const hoverOnlyUnderline = 'hover:underline';
+
+function underlinedAtRest(token: string): boolean {
+  return token !== hoverOnlyUnderline && (token === 'underline' || token.endsWith(':underline'));
+}
+
+function arbitraryTextDecoration(token: string): boolean {
+  return token.includes('text-decoration');
+}
+
+export function underlineProblems(uses: readonly ClassUse[], rules: UnderlineRules): UnderlineProblem[] {
+  const problems: UnderlineProblem[] = [];
+  const seen = new Set<string>();
+  const underlinedFiles = new Set<string>();
+  const report = (problem: UnderlineProblem): void => {
+    const key = `${problem.file}\u0000${problem.token}\u0000${problem.kind}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      problems.push(problem);
+    }
+  };
+  for (const use of uses) {
+    if (arbitraryTextDecoration(use.token)) {
+      report({ file: use.file, token: use.token, kind: 'textDecoration' });
+    } else if (underlinedAtRest(use.token)) {
+      underlinedFiles.add(use.file);
+      if (!rules.runningText.has(use.file) && !rules.pending.has(use.file)) {
+        report({ file: use.file, token: use.token, kind: 'underlined' });
+      }
+    }
+  }
+  for (const file of rules.pending) {
+    if (!underlinedFiles.has(file)) {
+      report({ file, token: 'underline', kind: 'stalePending' });
+    }
+  }
+  return problems;
+}

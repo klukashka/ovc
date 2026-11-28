@@ -41,6 +41,7 @@ import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { Refusal, refusalText } from '../../components/ui/Refusal.tsx';
 import { hasUnknownOutcome, settledRequest } from '../../components/ui/settled.ts';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
+import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
@@ -1025,9 +1026,7 @@ function GroupView({
   return (
     <>
       <p>
-        <Link to="/groups" className={linkClass}>
-          {t('groups.back')}
-        </Link>
+        <BackLink to="/groups">{t('groups.back')}</BackLink>
       </p>
       <p className="flex items-center gap-2 text-text-muted">
         <GroupDot colour={group.colour} />
