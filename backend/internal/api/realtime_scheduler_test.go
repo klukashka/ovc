@@ -129,10 +129,18 @@ func (h *liveHarness) awaitTickers(t *testing.T, scheduler *manualScheduler, eve
 
 func newScheduledHarness(t *testing.T, timing realtime.Timing) (*liveHarness, *manualScheduler) {
 	t.Helper()
+	return scheduledHarness(t, timing, false)
+}
+
+func scheduledHarness(t *testing.T, timing realtime.Timing, smallSendBuffer bool) (*liveHarness, *manualScheduler) {
+	t.Helper()
 	scheduler := &manualScheduler{}
-	h := newLiveHarness(t, liveTuning{gateway: func(deps *realtime.Dependencies) {
-		deps.Scheduler = scheduler
-		deps.Timing = timing
-	}})
+	h := newLiveHarness(t, liveTuning{
+		gateway: func(deps *realtime.Dependencies) {
+			deps.Scheduler = scheduler
+			deps.Timing = timing
+		},
+		smallSendBuffer: smallSendBuffer,
+	})
 	return h, scheduler
 }
