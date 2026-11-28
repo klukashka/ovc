@@ -1,14 +1,14 @@
 import { type ReactElement, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useScheduler } from '../../app/clock.ts';
+import { useCurrentMinute, useScheduler } from '../../app/clock.ts';
 
 import type { Language } from '../../lib/i18n/resources.ts';
 import type { CalendarItem } from './api.ts';
-import { formatDay, formatLongDay } from './calendarFormat.ts';
+import { formatGridDay, formatLongDay } from './calendarFormat.ts';
 import { type LocalDate, localDateOf, localMinutesOf, localTimeOf } from '../../lib/time/localDates.ts';
 import { type CalendarRange, dayMinutes, daySegments } from './calendarTime.ts';
-import { LessonBlock } from './LessonParts.tsx';
+import { type BlockLayout, LessonBlock } from './LessonParts.tsx';
 
 export type SlotChosen = (date: LocalDate, start: string) => void;
 
@@ -17,9 +17,12 @@ const hours = Array.from({ length: 24 }, (_, hour) => hour);
 const slots = Array.from({ length: dayMinutes / slotMinutes }, (_, index) => index * slotMinutes);
 const firstShownHour = 8;
 const openingLeadHours = 1;
-const fullBlockMinutes = 45;
+const shortBlockMinutes = 45;
+const fullBlockMinutes = 60;
 const minimumBlockMinutes = 30;
 const minimumLanePixels = 64;
+const hourPixels = 84;
+const minutePixels = hourPixels / 60;
 
 export function openingHour(
   range: CalendarRange,
@@ -27,6 +30,9 @@ export function openingHour(
   timeZone: string,
   now: number,
 ): number {
+  if (range.days.includes(localDateOf(now, timeZone))) {
+    return Math.max(0, localMinutesOf(now, timeZone) / 60 - openingLeadHours);
+  }
   const ordered = [...items].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
   const target = ordered.find((item) => Date.parse(item.ends_at) > now) ?? ordered[0];
   if (target === undefined) {
@@ -39,8 +45,46 @@ export function openingHour(
   return Math.max(0, localMinutesOf(startsAt, timeZone) / 60 - openingLeadHours);
 }
 
+function blockLayoutOf(minutes: number): BlockLayout {
+  if (minutes < shortBlockMinutes) {
+    return 'compact';
+  }
+  return minutes < fullBlockMinutes ? 'short' : 'fill';
+}
+
 function percent(minutes: number): string {
   return `${String((minutes / dayMinutes) * 100)}%`;
+}
+
+function NowLine({
+  days,
+  timeZone,
+}: {
+  readonly days: readonly LocalDate[];
+  readonly timeZone: string;
+}): ReactElement | null {
+  const now = useCurrentMinute();
+  const column = days.indexOf(localDateOf(now, timeZone));
+  if (column === -1) {
+    return null;
+  }
+  const minutes = localMinutesOf(now, timeZone);
+  return (
+    <div
+      aria-hidden="true"
+      data-part="now-line"
+      className="pointer-events-none absolute inset-x-0 z-10 flex -translate-y-1/2 items-center"
+      style={{ top: `${String(minutes * minutePixels)}px` }}
+    >
+      <span className="w-12 pr-1 text-right text-label font-medium text-live">{localTimeOf(minutes)}</span>
+      <span data-part="now-bar" className="relative h-0.5 flex-1 bg-live">
+        <span
+          className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-live"
+          style={{ left: `${String((column / days.length) * 100)}%` }}
+        />
+      </span>
+    </div>
+  );
 }
 
 function DayColumn({
@@ -59,7 +103,7 @@ function DayColumn({
   const segments = daySegments(items, day, timeZone, minimumBlockMinutes);
   const lanes = Math.max(1, ...segments.map((segment) => segment.lanes));
   return (
-    <div data-day={day} className="relative h-[72rem] overflow-x-auto overflow-y-hidden border-l border-border">
+    <div data-day={day} className="relative h-[126rem] overflow-x-auto overflow-y-hidden border-l border-border">
       <h3 className="sr-only">{formatLongDay(day, language)}</h3>
       <div className="relative h-full" style={{ minWidth: `${String(lanes * minimumLanePixels)}px` }}>
         {onSlot === null
@@ -74,7 +118,7 @@ function DayColumn({
                 onClick={() => {
                   onSlot(day, localTimeOf(minutes));
                 }}
-                className="block h-6 w-full border-b border-border/50 hover:bg-surface"
+                className="block h-10.5 w-full border-b border-border/50 hover:bg-surface"
               />
             ))}
         {segments.map((segment) => (
@@ -93,7 +137,7 @@ function DayColumn({
               item={segment.item}
               language={language}
               timeZone={timeZone}
-              layout={segment.bottom - segment.top < fullBlockMinutes ? 'compact' : 'fill'}
+              layout={blockLayoutOf(segment.bottom - segment.top)}
             />
           </div>
         ))}
@@ -141,9 +185,9 @@ export function WeekGrid({
           <li
             key={day}
             aria-current={day === today ? 'date' : undefined}
-            className={`px-1 py-2 text-center text-small ${day === today ? 'text-strong text-accent-text' : 'text-text-muted'}`}
+            className={`truncate px-1 py-2 text-center text-small ${day === today ? 'text-strong text-accent-text' : 'text-text-muted'}`}
           >
-            {formatDay(day, language)}
+            {formatGridDay(day, language)}
           </li>
         ))}
       </ol>
@@ -152,10 +196,11 @@ export function WeekGrid({
         data-part="hours"
         className="max-h-[36rem] overflow-y-auto desktop:max-h-[calc(100dvh-(--spacing(70)))]"
       >
-        <div className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))]">
+        <div className="relative grid grid-cols-[3rem_repeat(7,minmax(0,1fr))]">
+          <NowLine days={range.days} timeZone={timeZone} />
           <div aria-hidden="true" className="flex flex-col">
             {hours.map((hour) => (
-              <span key={hour} className="h-12 pr-2 text-right text-label font-medium text-text-muted">
+              <span key={hour} className="h-21 pr-2 text-right text-label font-medium text-text-muted">
                 {localTimeOf(hour * 60)}
               </span>
             ))}
