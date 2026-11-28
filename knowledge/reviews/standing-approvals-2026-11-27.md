@@ -60,3 +60,21 @@ A gate of R4a failed only on one lint finding while every test passed, the third
 ADR-0018's rule for a check-only failure records this. It applies when only lint, type or documentation checks failed (the owner's question also named format checks, which the rule excludes) and every test passed, and the fix changes only the named lines. It never covers changes to a rule's configuration, an ignore list or a directive.
 
 The owner's answer covered the exception and a rule for such cases. That day's security review added the stricter conditions, which did not come from the owner: format checks are excluded; files that meet the security trigger are excluded; tests may not be deleted, skipped or loosened, nor unsafe type escapes added; and the row names the rule. The coordinator chose to exempt the rule from the one approval-free rerun and to send a second check-only failure to the owner.
+
+## Answer of 2026-11-28: check-only failures together with outside flaky tests
+
+Gates of N3 and R5a each failed on lint lines in the change together with a recurring flaky backend test outside it. No rule covered that combination, so each needed an owner exception. The coordinator asked whether to grant the exception and also extend the check-only rule. The owner chose "Исключение и правило" ("exception and rule").
+
+The check-only rule now also admits a run whose only other failures are tests outside the change, as the flaky-test rule defines them, each recorded as a suspected flaky test; with outside tests it is admitted only while the change's one approval-free rerun is unused, which it then uses up.
+
+## Answer of 2026-11-28: format checks
+
+A gate of R5a failed only on `pnpm format:check` for one file. The coordinator asked whether to grant an exception and add format checks to the check-only rule, where the fix is exactly the formatter's own write output on the named files. The owner chose "Исключение и правило" ("exception and rule"). This lifts the exclusion of format checks recorded in the check-only section above. The security review then pinned the formatter, defined the files for `gofmt -l`, whose gate entry prints no list, and required the diff to be reproducible.
+
+## Answer of 2026-11-29: the class check
+
+A gate of R5a failed on `pnpm check:classes`, which reported two status words taken for classes, together with a known outside flaky test. The coordinator asked whether to grant an exception and add the class check to the check-only rule. The owner chose "Исключение и правило" ("exception and rule"). A class-check finding names a file and a class, so the fix changes only the lines that hold that class, never the check or its configuration.
+
+## Answer of 2026-11-29: the class check, not adopted as a rule
+
+A gate of R5a failed on `pnpm check:classes`, which took status words in a condition for classes. The coordinator asked whether to grant an exception and add the class check to the check-only rule. The owner chose "Исключение и правило" ("exception and rule"), and the exception was granted. The security review of the drafted rule found that a class-check finding names no line, and that a fix inside the named line can hide a real finding or change what a page renders without a rendered-screen review. So the class check stays outside the check-only rule, and its failures still go to the owner. A rule for it needs its own design: removal of a dead class only, or a rendered review for any replacement.
