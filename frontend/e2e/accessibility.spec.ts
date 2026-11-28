@@ -374,3 +374,31 @@ test.describe('the chat filters at 1280 px', () => {
     ).toBe(1);
   });
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the schedule toolbar names its views group of three pressed-state buttons and its period heading in the ${theme} theme`, async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор расписания', 'ru');
+    const saved = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', '/users/me', { theme });
+    if (saved.status !== 200) throw new Error('schedule theme was not saved');
+
+    await signedInAt(page, tutor, '/schedule?view=list');
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const toolbar = page.getByRole('group', { name: 'Расписание: вид и период', exact: true });
+    const views = toolbar.getByRole('group', { name: 'Вид календаря', exact: true });
+    expect(
+      await views
+        .getByRole('button')
+        .evaluateAll((buttons) => buttons.map((button) => [button.textContent, button.getAttribute('aria-pressed')])),
+    ).toEqual([
+      ['Неделя', 'false'],
+      ['Месяц', 'false'],
+      ['Список', 'true'],
+    ]);
+    await expect(toolbar.getByRole('heading', { level: 2 })).toHaveCount(1);
+    await expect(page.getByRole('main').getByText('В этом периоде нет уроков', { exact: true })).toBeVisible();
+  });
+}

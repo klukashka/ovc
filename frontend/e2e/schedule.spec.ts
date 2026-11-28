@@ -2,7 +2,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test';
 
 import type { ObservedBrowser } from './browser-diagnostics.ts';
 
-import { type TestAccount, newTestAccount, signInThroughTheApi } from './accounts.ts';
+import { type TestAccount, newTestAccount, seedAccount, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import {
   type TestControl,
@@ -32,6 +32,8 @@ import {
 } from './schedule.ts';
 import {
   acceptSignedIn,
+  accessToken,
+  callApi,
   createCard,
   createGroup,
   seedActiveStudent,
@@ -108,10 +110,11 @@ async function fillOneOffLesson(
   await dialog.getByLabel('Время начала').fill(start);
 }
 
-const pagingControls: readonly { readonly view: 'week' | 'month'; readonly control: string }[] = [
+const pagingControls: readonly { readonly view: 'week' | 'month' | 'list'; readonly control: string }[] = [
   { view: 'week', control: 'Следующая неделя' },
   { view: 'week', control: 'Предыдущая неделя' },
   { view: 'month', control: 'Следующий месяц' },
+  { view: 'list', control: 'Следующая неделя' },
 ];
 
 async function scheduleConversation(
@@ -202,10 +205,14 @@ interface NightWeek {
 const nightTitle = 'Ночной урок';
 const afternoonTitle = 'Дневной урок';
 
-async function weekWithANightLesson(deployment: Deployment, control: TestControl): Promise<NightWeek> {
+async function weekWithANightLesson(
+  deployment: Deployment,
+  control: TestControl,
+  daysAfterTomorrow = 0,
+): Promise<NightWeek> {
   const { maria, cardId } = await tutorWithStudent(deployment);
   await setTimezone(deployment, maria, moscow);
-  const date = await moscowTomorrow(control.now);
+  const date = addDays(await moscowTomorrow(control.now), daysAfterTomorrow);
   for (const [title, start] of [
     [nightTitle, '00:35'],
     [afternoonTitle, '15:00'],
@@ -223,6 +230,61 @@ async function shownInTheHoursArea(lesson: Locator): Promise<boolean> {
     const block = link.getBoundingClientRect();
     return block.top >= pane.top && block.bottom <= pane.bottom;
   });
+}
+
+
+const listAgenda = 'section[aria-label="Уроки по дням"]';
+
+async function weekWithLessonsOnTwoDays(deployment: Deployment, control: TestControl): Promise<NightWeek> {
+  const { maria, cardId } = await tutorWithStudent(deployment);
+  const date = await moscowDayWhoseNextDayIsInTheSameWeek(control.now);
+  for (const [day, title] of [
+    [date, 'Урок первого дня'],
+    [addDays(date, 1), 'Урок второго дня'],
+  ] as const) {
+    await scheduleLessons(deployment, maria, {
+      relationship_id: cardId,
+      title,
+      date: day,
+      start: '12:00',
+      duration_minutes: 60,
+    });
+  }
+  return { maria, date };
+}
+
+async function toolbarOrder(page: Page): Promise<string[]> {
+  return page
+    .getByRole('group', { name: 'Расписание: вид и период' })
+    .evaluate((toolbar) =>
+      [...toolbar.querySelectorAll('button, h2')].map((element) =>
+        element.tagName === 'H2' ? 'heading' : (element.getAttribute('aria-label') ?? element.textContent ?? ''),
+      ),
+    );
+}
+
+async function clockAtMoscowMinute(control: TestControl, date: LocalDate, clock: string): Promise<number> {
+  const target = moscowInstant(date, clock);
+  await control.advance(Math.ceil((target - (await control.now())) / 1000));
+  return target;
+}
+
+async function lessonStartingSoon(
+  deployment: Deployment,
+  control: TestControl,
+  title: string,
+): Promise<{ readonly maria: TestAccount; readonly lessonId: string; readonly date: LocalDate }> {
+  const { maria, cardId } = await tutorWithStudent(deployment);
+  const start = (await control.now()) + 5 * 60_000;
+  const [lesson] = await scheduleLessonsWithIds(deployment, maria, {
+    relationship_id: cardId,
+    title,
+    date: localDate(start, moscow),
+    start: localClock(start, moscow),
+    duration_minutes: 60,
+  });
+  if (lesson === undefined) throw new Error('the lesson was not scheduled');
+  return { maria, lessonId: lesson.id, date: localDate(start, moscow) };
 }
 
 test.describe('schedule for a tutor in Russian', () => {
@@ -243,7 +305,7 @@ test.describe('schedule for a tutor in Russian', () => {
   });
 
   for (const { view, control: name } of pagingControls) {
-    test(`schedule › previous and next keep focus on the pressed button (${name})`, async ({
+    test(`schedule › previous and next keep focus on the pressed button (${view}, ${name})`, async ({
       page,
       deployment,
       control,
@@ -305,13 +367,13 @@ test.describe('schedule for a tutor in Russian', () => {
     expect(await shownRegion(page)).toEqual({ busy: true, replaced: false });
   });
 
-  test('schedule › at 1440 × 900 the week opens at its only lesson at 20:30 without scrolling', async ({
+  test('schedule › at 1440 × 900 a later week opens at its only lesson at 20:30 without scrolling', async ({
     page,
     deployment,
     control,
   }) => {
     const { maria, cardId } = await tutorWithStudent(deployment);
-    const date = await moscowTomorrow(control.now);
+    const date = addDays(await moscowTomorrow(control.now), 7);
     await scheduleLessons(deployment, maria, {
       relationship_id: cardId,
       title: 'Вечерний урок',
@@ -340,12 +402,12 @@ test.describe('schedule for a tutor in Russian', () => {
     await expect(page.getByRole('main').getByText('Запланирован', { exact: true })).toBeVisible();
   });
 
-  test('schedule › a week whose 00:35 lesson has not ended opens at 00:00 with the lesson in view', async ({
+  test('schedule › a later week whose first lesson is at 00:35 opens at 00:00 with the lesson in view', async ({
     page,
     deployment,
     control,
   }) => {
-    const { maria, date } = await weekWithANightLesson(deployment, control);
+    const { maria, date } = await weekWithANightLesson(deployment, control, 7);
     await page.clock.install({ time: await control.now() });
     await signInThroughTheApi(page, maria);
 
@@ -357,13 +419,13 @@ test.describe('schedule for a tutor in Russian', () => {
     expect(await shownInTheHoursArea(night)).toBe(true);
   });
 
-  test('schedule › a week whose 00:35 lesson has ended opens before its next lesson, above which the 00:35 lesson sits', async ({
+  test('schedule › at 16:00 the week of today opens an hour earlier, at its 15:00 lesson, above which the 00:35 lesson sits', async ({
     page,
     deployment,
     control,
   }) => {
     const { maria, date } = await weekWithANightLesson(deployment, control);
-    await control.advance(Math.ceil((moscowInstant(date, '02:00') - (await control.now())) / 1000));
+    await control.advance(Math.ceil((moscowInstant(date, '16:00') - (await control.now())) / 1000));
     await page.clock.install({ time: await control.now() });
     await signInThroughTheApi(page, maria);
 
@@ -376,13 +438,13 @@ test.describe('schedule for a tutor in Russian', () => {
     expect(await shownInTheHoursArea(night)).toBe(false);
   });
 
-  test('schedule › in a week whose 00:35 lesson has ended, scrolling the hours up to 00:00 reaches the 00:35 lesson', async ({
+  test('schedule › in the week of today opened at 16:00, scrolling the hours up to 00:00 reaches the 00:35 lesson', async ({
     page,
     deployment,
     control,
   }) => {
     const { maria, date } = await weekWithANightLesson(deployment, control);
-    await control.advance(Math.ceil((moscowInstant(date, '02:00') - (await control.now())) / 1000));
+    await control.advance(Math.ceil((moscowInstant(date, '16:00') - (await control.now())) / 1000));
     await page.clock.install({ time: await control.now() });
     await signInThroughTheApi(page, maria);
     await page.goto(weekAddress(date));
@@ -693,13 +755,13 @@ test.describe('schedule for a tutor in Russian', () => {
     expect(scheduledBox?.height ?? 0).toBeGreaterThanOrEqual(24);
     expect(isInside(scheduledTimeBox, scheduledBox)).toBe(true);
     await expect(scheduled.locator('[data-part="status"]')).toHaveCount(0);
-    await expect(scheduled).toHaveAttribute('title', /Короткий урок в 10:00$/);
+    await expect(scheduled).toHaveAttribute('title', /· \u2068Короткий урок в 10:00\u2069 · \u2068Анна\u2069$/);
     expect(struckBox?.height ?? 0).toBeGreaterThanOrEqual(24);
     for (const part of [struckTimeBox, struckStatusBox]) {
       expect(part).not.toBeNull();
       expect(isInside(part, struckBox)).toBe(true);
     }
-    await expect(struck).toHaveAttribute('title', /Отменённый урок · Отменён/);
+    await expect(struck).toHaveAttribute('title', /\u2068Отменённый урок\u2069 · \u2068Анна\u2069 · Отменён$/);
   });
 
   test('schedule › a focused lesson keeps focus when the week switches between the grid and the list', async ({
@@ -899,6 +961,324 @@ test.describe('schedule for a tutor in Russian', () => {
     });
 
     await expect(lessonLinks(page).filter({ hasText: 'Урок из другой вкладки' })).toHaveCount(1);
+  });
+
+  test('schedule › the toolbar reads Today, previous, next, the period heading and Week Month List in order', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    await signInThroughTheApi(page, maria);
+
+    await page.goto(weekAddress(await moscowTomorrow(control.now)));
+
+    expect(await toolbarOrder(page)).toEqual([
+      'Сегодня',
+      'Предыдущая неделя',
+      'Следующая неделя',
+      'heading',
+      'Неделя',
+      'Месяц',
+      'Список',
+    ]);
+    await expect(page.getByRole('group', { name: 'Вид календаря' }).getByRole('button')).toHaveCount(3);
+  });
+
+  test('schedule › the phone toolbar reads the views first, then Today, previous and next', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await signInThroughTheApi(page, maria);
+
+    await page.goto(weekAddress(await moscowTomorrow(control.now)));
+
+    expect(await toolbarOrder(page)).toEqual([
+      'Неделя',
+      'Месяц',
+      'Список',
+      'Сегодня',
+      'Предыдущая неделя',
+      'Следующая неделя',
+      'heading',
+    ]);
+  });
+
+  test('schedule › a focused toolbar control keeps focus when the window crosses 768 px', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    await page.setViewportSize({ width: 800, height: 800 });
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(await moscowTomorrow(control.now)));
+    const next = page.getByRole('button', { name: 'Следующая неделя' });
+    await next.focus();
+
+    await page.setViewportSize({ width: 360, height: 780 });
+
+    await expect(page.getByRole('group', { name: 'Вид календаря' })).toBeInViewport();
+    await expect(next).toBeFocused();
+  });
+
+  test('schedule › choosing List on a loaded week shows the lessons by day and keeps the address and focus', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria, date } = await weekWithLessonsOnTwoDays(deployment, control);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(date));
+    await expect(page.getByRole('region', { name: 'Уроки недели' })).toBeVisible();
+    const list = page.getByRole('button', { name: 'Список', exact: true });
+
+    await list.click();
+
+    await expect(page).toHaveURL(/view=list/);
+    await expect(page.getByRole('region', { name: 'Уроки недели' })).toHaveCount(0);
+    await expect(page.locator(listAgenda).getByRole('heading', { level: 3 })).toHaveCount(2);
+    await expect(lessonLinks(page)).toHaveCount(2);
+    await expect(list).toBeFocused();
+    await expect(list).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('schedule › List of an empty week says there are no lessons in this period', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    await signInThroughTheApi(page, maria);
+
+    await page.goto(`/schedule?view=list&date=${await moscowTomorrow(control.now)}`);
+
+    await expect(page.getByRole('main').getByText('В этом периоде нет уроков', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Уроки недели' })).toHaveCount(0);
+  });
+
+  test('schedule › switching from List to Month while the month loads keeps the List shown and busy', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria, date } = await weekWithLessonsOnTwoDays(deployment, control);
+    await signInThroughTheApi(page, maria);
+    await page.goto(`/schedule?view=list&date=${date}`);
+    await expect(lessonLinks(page)).toHaveCount(2);
+    let releaseMonth = (): void => undefined;
+    const monthReleased = new Promise<void>((resolve) => {
+      releaseMonth = resolve;
+    });
+    await page.route('**/api/v1/calendar?**', async (route) => {
+      await monthReleased;
+      await route.continue();
+    });
+
+    await page.getByRole('button', { name: 'Месяц', exact: true }).click();
+
+    await expect(page.locator(`[aria-busy="true"]:has(${listAgenda})`)).toBeVisible();
+    await expect(page.locator(listAgenda).getByRole('heading', { level: 3 })).toHaveCount(2);
+    releaseMonth();
+  });
+
+  test('schedule › List and its date survive a resize from 1280 to 800 px', async ({ page, deployment, control }) => {
+    const { maria, date } = await weekWithLessonsOnTwoDays(deployment, control);
+    await signInThroughTheApi(page, maria);
+    await page.goto(`/schedule?view=list&date=${date}`);
+    await expect(lessonLinks(page)).toHaveCount(2);
+
+    await page.setViewportSize({ width: 800, height: 800 });
+
+    await expect(page).toHaveURL(new RegExp(`view=list&date=${date}`));
+    await expect(page.getByRole('button', { name: 'Список', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(lessonLinks(page)).toHaveCount(2);
+  });
+
+  test('schedule › the now-line sits at the current minute in the week of today', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    const target = await clockAtMoscowMinute(control, date, '18:26');
+    await signInThroughTheApi(page, maria);
+    await page.clock.install({ time: target });
+
+    await page.goto(weekAddress(date));
+
+    const line = page.locator('[data-part="now-line"]');
+    await expect(line).toHaveText('18:26');
+    await expect(line).toHaveAttribute('aria-hidden', 'true');
+    const offset = await line.evaluate((element) => {
+      const bar = element.querySelector('[data-part="now-bar"]');
+      const grid = element.parentElement;
+      if (bar === null || grid === null) throw new Error('the now-line has no bar');
+      const box = bar.getBoundingClientRect();
+      return box.top + box.height / 2 - grid.getBoundingClientRect().top;
+    });
+    expect(Math.abs(offset - (18 * 84 + 26 * 1.4))).toBeLessThanOrEqual(1);
+  });
+
+  test('schedule › a live lesson keeps its audience edge and gains the live tint', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria, lessonId, date } = await lessonStartingSoon(deployment, control, 'Идущий урок');
+    const joined = await callApi(deployment, await accessToken(deployment, maria), 'POST', `/lessons/${lessonId}/join`);
+    if (joined.status !== 200) throw new Error('the tutor could not join through the API');
+    await signInThroughTheApi(page, maria);
+    await page.clock.install({ time: await control.now() });
+
+    await page.goto(weekAddress(date));
+
+    const live = lessonLinks(page).filter({ hasText: 'Идущий урок' });
+    await expect(live).toHaveAttribute('data-status', 'live');
+    await expect(live).toContainText('Идёт сейчас');
+    await expect(live).toHaveCSS('background-color', 'rgb(248, 236, 234)');
+    await expect(live).not.toHaveCSS('border-left-color', 'rgb(185, 68, 47)');
+  });
+
+  test('schedule › a scheduled lesson spanning the current minute has no live marker', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria, date } = await lessonStartingSoon(deployment, control, 'Обычный урок');
+    await control.advance(15 * 60);
+    await signInThroughTheApi(page, maria);
+    await page.clock.install({ time: await control.now() });
+
+    await page.goto(weekAddress(date));
+
+    const lesson = lessonLinks(page).filter({ hasText: 'Обычный урок' });
+    await expect(lesson).toHaveAttribute('data-status', 'scheduled');
+    await expect(lesson).not.toContainText('Идёт сейчас');
+    await expect(lesson).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  });
+
+  test('schedule › a title with bidirectional controls stays verbatim on the block and isolated in its tooltip', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria, cardId } = await tutorWithStudent(deployment);
+    const date = addDays(await moscowTomorrow(control.now), 7);
+    const title = 'x\u2069\u202eкоротко';
+    await scheduleLessons(deployment, maria, {
+      relationship_id: cardId,
+      title,
+      date,
+      start: '09:00',
+      duration_minutes: 15,
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signInThroughTheApi(page, maria);
+
+    await page.goto(weekAddress(date));
+
+    const block = lessonLinks(page).filter({ hasText: 'коротко' });
+    await expect(block).toHaveAttribute('data-layout', 'compact');
+    await expect(block).toHaveAttribute('title', '09:00–09:15 · \u2068xкоротко\u2069 · \u2068Анна\u2069');
+    await expect(block.locator('[data-part="label"]')).toHaveAttribute('dir', 'auto');
+  });
+
+  test('schedule › a title with markup is shown as text in List', async ({ page, deployment, control }) => {
+    const { maria, cardId } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    const title = '<img src=x onerror=alert(1)><b>Разметка</b>';
+    await scheduleLessons(deployment, maria, {
+      relationship_id: cardId,
+      title,
+      date,
+      start: '17:00',
+      duration_minutes: 60,
+    });
+    await signInThroughTheApi(page, maria);
+
+    await page.goto(`/schedule?view=list&date=${date}`);
+
+    await expect(lessonLinks(page).getByText(title, { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').locator('img, b')).toHaveCount(0);
+  });
+});
+
+interface StudentWeek {
+  readonly student: TestAccount;
+  readonly date: LocalDate;
+}
+
+const secretCardName = 'Секретная карточка';
+
+async function studentWithNormalAndCompactLessons(deployment: Deployment, control: TestControl): Promise<StudentWeek> {
+  const maria = await seedVerifiedUser(deployment, 'Мария');
+  const student = await seedAccount(deployment, 'Аня Студентка', 'student', 'ru');
+  const card = await createCard(deployment, maria, secretCardName, student.email);
+  await acceptSignedIn(deployment, student, card.link);
+  const date = addDays(await moscowTomorrow(control.now), 7);
+  for (const [start, duration] of [
+    ['10:00', 60],
+    ['12:00', 15],
+  ] as const) {
+    await scheduleLessons(deployment, maria, {
+      relationship_id: card.id,
+      title: 'Урок',
+      date,
+      start,
+      duration_minutes: duration,
+    });
+  }
+  return { student, date };
+}
+
+async function shownNamesOf(page: Page): Promise<string> {
+  return page.getByRole('main').evaluate((main) =>
+    [
+      main.textContent ?? '',
+      ...[...main.querySelectorAll('[title], [aria-label]')].flatMap((element) => [
+        element.getAttribute('title') ?? '',
+        element.getAttribute('aria-label') ?? '',
+      ]),
+    ].join('\n'),
+  );
+}
+
+test.describe('schedule for a student in Russian', () => {
+  test.use({ locale: 'ru-RU', timezoneId: moscow, viewport: { width: 1280, height: 800 } });
+
+  test('student schedule › the week never shows the card name, in blocks, tooltips or names', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { student, date } = await studentWithNormalAndCompactLessons(deployment, control);
+    await signInThroughTheApi(page, student);
+
+    await page.goto(weekAddress(date));
+
+    await expect(lessonLinks(page)).toHaveCount(2);
+    await expect(page.getByRole('main').locator('a[data-layout="compact"]')).toHaveCount(1);
+    expect(await shownNamesOf(page)).not.toContain(secretCardName);
+  });
+
+  test('student schedule › List never shows the card name and keeps the view in the address', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { student, date } = await studentWithNormalAndCompactLessons(deployment, control);
+    await signInThroughTheApi(page, student);
+
+    await page.goto(`/schedule?view=list&date=${date}`);
+
+    await expect(lessonLinks(page)).toHaveCount(2);
+    await expect(page).toHaveURL(/view=list/);
+    expect(await shownNamesOf(page)).not.toContain(secretCardName);
   });
 });
 

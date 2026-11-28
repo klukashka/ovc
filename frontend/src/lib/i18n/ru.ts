@@ -523,6 +523,7 @@ export const ru = {
     views: 'Вид календаря',
     week: 'Неделя',
     month: 'Месяц',
+    list: 'Список',
     today: 'Сегодня',
     previousWeek: 'Предыдущая неделя',
     nextWeek: 'Следующая неделя',

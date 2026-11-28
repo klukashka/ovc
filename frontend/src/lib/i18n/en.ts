@@ -511,6 +511,7 @@ export const en: Resources = {
     views: 'Calendar view',
     week: 'Week',
     month: 'Month',
+    list: 'List',
     today: 'Today',
     previousWeek: 'Previous week',
     nextWeek: 'Next week',
