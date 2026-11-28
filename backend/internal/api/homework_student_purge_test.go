@@ -121,7 +121,7 @@ func TestUnverifiedDeletionBatchBudgetIsRetryable(t *testing.T) {
 	h.setRelationshipState(t, f.card, domain.RelationshipDiscarded)
 	f.unverify(t)
 	if _, err := h.database.Pool.Exec(t.Context(), `INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
- SELECT gen_random_uuid(), $1, $2, $1, 'issue.created', $3::uuid, $4::uuid, 'purge-budget:' || n, $5 FROM generate_series(1,10001) AS n`, f.student, f.tutor, f.submission, f.card, h.now(t)); err != nil {
+ SELECT gen_random_uuid(), $1, $2, $1, 'issue.withdrawn', $3::uuid, $4::uuid, 'purge-budget:' || n, $5 FROM generate_series(1,10001) AS n`, f.student, f.tutor, f.submission, f.card, h.now(t)); err != nil {
 		t.Fatal(err)
 	}
 

@@ -13,15 +13,14 @@ import (
 )
 
 type reviewEvent struct {
-	notification domain.NotificationEvent
-	outbox       domain.OutboxKind
-	idempotency  func(domain.SubmissionID, int32) string
+	outbox      domain.OutboxKind
+	idempotency func(domain.SubmissionID, int32) string
 }
 
 var (
-	checkedEvent  = reviewEvent{domain.NotificationSubmissionChecked, domain.EventSubmissionChecked, domain.SubmissionCheckedKey}
-	returnedEvent = reviewEvent{domain.NotificationSubmissionReturned, domain.EventSubmissionReturned, domain.SubmissionReturnedKey}
-	updatedEvent  = reviewEvent{domain.NotificationReviewUpdated, domain.EventReviewUpdated, domain.ReviewUpdatedKey}
+	checkedEvent  = reviewEvent{domain.EventSubmissionChecked, domain.SubmissionCheckedKey}
+	returnedEvent = reviewEvent{domain.EventSubmissionReturned, domain.SubmissionReturnedKey}
+	updatedEvent  = reviewEvent{domain.EventReviewUpdated, domain.ReviewUpdatedKey}
 )
 
 type publishOutcome struct {
@@ -211,7 +210,7 @@ func (s *Service) announcePublished(
 	ctx context.Context, repos repositories.Repositories, locked tutorLocks, event reviewEvent, revision int32, visible bool,
 ) error {
 	id := locked.parties.ID
-	tutor, student, relationship := locked.tutor, locked.parties.StudentID, locked.parties.RelationshipID
+	tutor, student := locked.tutor, locked.parties.StudentID
 	readable := domain.ReadableStudentSubmission(locked.issue.Status, locked.issue.MarkedForErasure, locked.relationship)
 	var reader *domain.UserID
 	if visible && readable {
@@ -221,9 +220,6 @@ func (s *Service) announcePublished(
 			return fmt.Errorf("encode the review payload: %w", err)
 		}
 		idempotency := event.idempotency(id, revision)
-		if err := s.notify(ctx, repos, student, tutor, student, event.notification, id, relationship, idempotency, locked.now); err != nil {
-			return err
-		}
 		if err := s.queueEmail(ctx, repos, event.outbox, payload, idempotency, locked.now); err != nil {
 			return err
 		}

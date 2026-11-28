@@ -71,15 +71,14 @@ function fakeSubject(): RealtimeContractSubject {
       await Promise.resolve();
       return (): void => undefined;
     },
-    notify: async (): Promise<void> => {
-      gateway.changed(tutor.id, 'join_request', 'request-1');
-      gateway.notify(tutor.id, 'notification-1');
-      await Promise.resolve();
-    },
-    readNotifications: async (): Promise<void> => {
-      gateway.changed(tutor.id, 'notification', 'notification-1');
-      await Promise.resolve();
-    },
+    notificationStudent: async () => ({
+      token: await tokenOf(server, other),
+      accept: async (): Promise<void> => {
+        gateway.changed(other.id, 'join_request', 'request-1');
+        gateway.notify(other.id, 'notification-1');
+        await Promise.resolve();
+      },
+    }),
   };
 }
 

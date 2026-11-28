@@ -164,7 +164,7 @@ type IssueCreatedPayload struct {
 }
 
 func IssueCreatedKey(submission SubmissionID) string {
-	return fmt.Sprintf("%s:%s", NotificationIssueCreated, hex.EncodeToString(submission[:]))
+	return fmt.Sprintf("%s:%s", EventIssueCreated, hex.EncodeToString(submission[:]))
 }
 
 func IssueWithdrawnKey(submission SubmissionID) string {

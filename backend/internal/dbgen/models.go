@@ -501,7 +501,6 @@ type Notification struct {
 	RelationshipID *domain.RelationshipID
 	IdempotencyKey string
 	CreatedAt      time.Time
-	ReadAt         *time.Time
 }
 
 type Outbox struct {

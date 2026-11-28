@@ -332,13 +332,6 @@ func (j *Jobs) endLesson(ctx context.Context, id domain.LessonID, endedBefore ti
 type reminderTally struct {
 	lessons    int64
 	recipients int64
-	created    []queuedNotification
-}
-
-type queuedNotification struct {
-	id        domain.NotificationID
-	recipient domain.UserID
-	event     domain.NotificationEvent
 }
 
 func (j *Jobs) QueueReminders(ctx context.Context, now time.Time) (int64, error) {
@@ -379,10 +372,6 @@ func (j *Jobs) queueReminders(ctx context.Context, kind domain.ReminderKind, now
 			break
 		}
 		after = batch[len(batch)-1]
-	}
-	for _, created := range tally.created {
-		j.service.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "notification.created", slog.String("event", string(domain.NotificationLessonReminder1h)),
-			slog.String("target_user_id", created.recipient.String()), slog.String("notification_id", created.id.String()))
 	}
 	j.service.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "lesson.reminders_queued", slog.String("reminder", string(kind.Event)),
 		slog.Int64("lessons", tally.lessons), slog.Int64("recipients", tally.recipients))
@@ -432,7 +421,6 @@ func (j *Jobs) remind(
 	}
 	tally.lessons += queued.lessons
 	tally.recipients += queued.recipients
-	tally.created = append(tally.created, queued.created...)
 	return nil
 }
 
@@ -458,39 +446,15 @@ func (s *Service) queueReminderRows(
 	ctx context.Context, repos repositories.Repositories, reminder reminderRows, audience jobAudience, queued *reminderTally,
 ) error {
 	lesson := reminder.lesson
-	var oneToOneStudent *domain.UserID
-	if lesson.RelationshipID != nil && len(audience.members) == 1 {
-		oneToOneStudent = &audience.members[0].student
-	}
-	recipients := []notificationTarget{{user: lesson.TutorID, student: oneToOneStudent}}
-	for _, member := range audience.members {
-		student, relationship := member.student, member.relationship
-		recipients = append(recipients, notificationTarget{user: student, student: &student, relationship: &relationship})
-	}
+	recipients := append([]domain.UserID{lesson.TutorID}, audience.students()...)
 	for _, recipient := range recipients {
-		if err := s.queueReminderEmail(ctx, repos, reminder, recipient.user); err != nil {
+		if err := s.queueReminderEmail(ctx, repos, reminder, recipient); err != nil {
 			return err
-		}
-		if !reminder.kind.InApp {
-			continue
-		}
-		created, err := s.insertReminderRow(ctx, repos, reminder, recipient)
-		if err != nil {
-			return err
-		}
-		if created != nil {
-			queued.created = append(queued.created, *created)
 		}
 	}
 	queued.lessons++
 	queued.recipients += int64(len(recipients))
 	return nil
-}
-
-type notificationTarget struct {
-	user         domain.UserID
-	student      *domain.UserID
-	relationship *domain.RelationshipID
 }
 
 func (s *Service) queueReminderEmail(ctx context.Context, repos repositories.Repositories, reminder reminderRows, recipient domain.UserID) error {
@@ -524,40 +488,4 @@ func (s *Service) queueLessonEmail(ctx context.Context, repos repositories.Repos
 		IdempotencyKey: email.key, NextAttemptAt: email.now, CreatedAt: email.now,
 	})
 	return err
-}
-
-func (s *Service) insertReminderRow(
-	ctx context.Context, repos repositories.Repositories, reminder reminderRows, target notificationTarget,
-) (*queuedNotification, error) {
-	return s.insertLessonRow(ctx, repos, lessonRow{
-		event: domain.NotificationLessonReminder1h, tutor: reminder.lesson.TutorID, subject: reminder.lesson.ID, target: target,
-		key: domain.LessonReminderKey(reminder.kind.Event, reminder.lesson.ID, target.user, reminder.revision), now: reminder.now,
-	})
-}
-
-type lessonRow struct {
-	event   domain.NotificationEvent
-	tutor   domain.UserID
-	subject domain.LessonID
-	target  notificationTarget
-	key     string
-	now     time.Time
-}
-
-func (s *Service) insertLessonRow(ctx context.Context, repos repositories.Repositories, row lessonRow) (*queuedNotification, error) {
-	id, err := core.NewID[domain.NotificationID](s.deps.Random)
-	if err != nil {
-		return nil, err
-	}
-	inserted, err := repos.Notifications.Insert(ctx, repositories.NewNotification{
-		ID: id, UserID: row.target.user, TutorID: &row.tutor, StudentID: row.target.student, Event: row.event,
-		SubjectID: domain.EntityID(row.subject), RelationshipID: row.target.relationship, IdempotencyKey: row.key, CreatedAt: row.now,
-	})
-	if err != nil || !inserted {
-		return nil, err
-	}
-	if err := repos.Signals.Notification(ctx, row.target.user, id); err != nil {
-		return nil, err
-	}
-	return &queuedNotification{id: id, recipient: row.target.user, event: row.event}, nil
 }

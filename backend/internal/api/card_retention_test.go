@@ -332,7 +332,7 @@ func TestWithdrawAndMergeEraseCardData(t *testing.T) {
 		t.Fatalf("the surviving card is %+v", row)
 	}
 	labels := map[string]bool{}
-	for _, item := range h.notificationsOf(t, token) {
+	for _, item := range h.recentUpdatesOf(t, token) {
 		if item.Event == "invitation.accepted" && item.Label != nil {
 			labels[*item.Label] = true
 		}
@@ -472,14 +472,14 @@ func TestErasedNameLabels(t *testing.T) {
 	h.mustAnswer(t, h.removeStudent(t, token, card.ID), http.StatusOK)
 	h.tickAt(t, h.now(t).Add(24*time.Hour))
 	token = h.relogin(t, tutorEmail)
-	notifications := h.send(t, http.MethodGet, notificationsPath+"?limit=100", "", jsonCall(token))
+	notifications := h.send(t, http.MethodGet, "/api/v1/home", "", jsonCall(token))
 	lessonAnswer := h.send(t, http.MethodGet, lessonsRoute+"/"+lesson, "", jsonCall(token))
 	channels, page := h.channelList(t, token, "")
 	searched, found := h.channelList(t, token, "?q=Maria")
 	detail, _ := h.channelCall(t, token, *channel.ChannelID)
 
 	var accepted []notificationItem
-	for _, item := range h.notificationsOf(t, token) {
+	for _, item := range h.recentUpdatesOf(t, token) {
 		if item.Event == "invitation.accepted" {
 			accepted = append(accepted, item)
 		}

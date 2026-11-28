@@ -69,7 +69,6 @@ const (
 type releasedRequest struct {
 	request    repositories.JoinRequest
 	suppressed domain.Suppression
-	notified   *createdNotification
 }
 
 type reclaimDecision struct {

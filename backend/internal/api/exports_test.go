@@ -125,7 +125,7 @@ func TestExportNotificationLinksToMyData(t *testing.T) {
 	_, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 1, studentEmail)
 	h.readyExport(t, token)
 
-	listed := h.send(t, http.MethodGet, "/api/v1/notifications", "", jsonCall(token))
+	listed := h.send(t, http.MethodGet, "/api/v1/home", "", jsonCall(token))
 
 	if listed.status != http.StatusOK || !strings.Contains(listed.body, `"event":"export.ready"`) || !strings.Contains(listed.body, `"kind":"my_data"`) {
 		t.Fatalf("the notifications read %d %s", listed.status, listed.body)
