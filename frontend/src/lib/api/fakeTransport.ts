@@ -48,7 +48,10 @@ type EmailGroup = components['schemas']['EmailPreference']['group'];
 type EmailPreference = components['schemas']['EmailPreference'];
 type CalendarItem = components['schemas']['CalendarItem'];
 type LessonDetail = components['schemas']['LessonDetail'];
-type Notification = components['schemas']['Notification'];
+type Notification = Omit<components['schemas']['TutorRecentUpdate'], 'event'> & {
+  readonly event:
+    components['schemas']['TutorRecentUpdate']['event'] | components['schemas']['StudentRecentUpdate']['event'];
+};
 type StudentCardSummary = components['schemas']['StudentCardSummary'];
 type IssueItem = components['schemas']['IssueItem'];
 type MyTutor = components['schemas']['MyTutor'];
@@ -379,7 +382,7 @@ const minuteMilliseconds = 60 * 1_000;
 const recentUpdateWindowMilliseconds = 14 * 24 * 60 * minuteMilliseconds;
 const recentUpdateLimit = 10;
 
-function recentUpdateFields(row: Notification): Omit<Notification, 'event' | 'read_at'> {
+function recentUpdateFields(row: Notification): Omit<Notification, 'event'> {
   return {
     id: row.id,
     created_at: row.created_at,

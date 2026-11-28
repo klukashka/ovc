@@ -15,8 +15,7 @@ export interface RealtimeContractSubject {
   readonly exchangeMessage: () => Promise<void>;
   readonly readChannel: () => Promise<void>;
   readonly memberConnectsAndTypes: () => Promise<() => void>;
-  readonly notify: () => Promise<void>;
-  readonly readNotifications: () => Promise<void>;
+  readonly notificationStudent: () => Promise<{ readonly token: string; readonly accept: () => Promise<void> }>;
 }
 
 export type RealtimeContractScenario = (subject: RealtimeContractSubject) => Promise<void>;
@@ -439,21 +438,12 @@ export const realtimeContract: Readonly<Record<string, RealtimeContractScenario>
     }),
   'an inserted notification arrives as notification.new': (subject) =>
     withConnection(subject, async (connection) => {
-      await connection.authenticated(await subject.token());
+      const student = await subject.notificationStudent();
+      await connection.authenticated(student.token);
 
-      await subject.notify();
+      await student.accept();
 
       const frame = await connection.frameOfType('notification.new');
       check(frame.type === 'notification.new' && frame.id !== '', 'expected a notification identifier');
-    }),
-  'marking notifications read arrives as entity.changed of kind notification': (subject) =>
-    withConnection(subject, async (connection) => {
-      await subject.notify();
-      await connection.authenticated(await subject.token());
-
-      await subject.readNotifications();
-
-      const frame = await connection.frameOfType('entity.changed');
-      check(frame.type === 'entity.changed' && frame.kind === 'notification', 'expected a notification change');
     }),
 };

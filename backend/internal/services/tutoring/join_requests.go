@@ -95,9 +95,8 @@ const (
 )
 
 type unsuppressedRequest struct {
-	tutor    domain.UserID
-	request  repositories.UnsuppressedRequest
-	notified *createdNotification
+	tutor   domain.UserID
+	request repositories.UnsuppressedRequest
 }
 
 type codeEntry struct {
@@ -106,7 +105,6 @@ type codeEntry struct {
 	reopened     *requestVisibility
 	kept         *releasedRequest
 	unsuppressed []unsuppressedRequest
-	notified     *createdNotification
 }
 
 func (s *Service) PrecheckCode(ctx context.Context, text string) (accounts.CodeCheck, error) {
@@ -282,7 +280,7 @@ func (s *Service) enter(ctx context.Context, repos repositories.Repositories, pr
 	}
 	entry.request, entry.created = sentView(request, now), &visibility
 	if visibility == visibilityVisible {
-		entry.notified, err = s.requestVisible(ctx, repos, request.ID, tutor, student, now)
+		err = requestChanged(ctx, repos, request.ID, tutor)
 	}
 	return entry, err
 }
@@ -306,7 +304,7 @@ func (s *Service) reopen(ctx context.Context, repos repositories.Repositories, c
 	if suppressed != domain.SuppressionNone {
 		visibility = visibilitySuppressed
 	} else {
-		entry.notified, err = s.requestVisible(ctx, repos, closed.ID, closed.TutorID, closed.StudentID, now)
+		err = requestChanged(ctx, repos, closed.ID, closed.TutorID)
 	}
 	entry.reopened = &visibility
 	return entry, err
@@ -412,7 +410,6 @@ func (s *Service) announceEntry(ctx context.Context, student domain.UserID, tuto
 		s.logReleased(ctx, student, *entry.kept)
 	}
 	s.logUnsuppressed(ctx, entry.unsuppressed)
-	s.logNotified(ctx, entry.notified)
 }
 
 func (s *Service) logCreated(ctx context.Context, tutor domain.UserID, student domain.UserID, id domain.JoinRequestID, visibility requestVisibility) {
@@ -427,14 +424,12 @@ func (s *Service) logReleased(ctx context.Context, student domain.UserID, releas
 	}
 	s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "join_request.released", slog.String("tutor_id", released.request.TutorID.String()),
 		slog.String("user_id", student.String()), slog.String("visibility", string(visibility)))
-	s.logNotified(ctx, released.notified)
 }
 
 func (s *Service) logUnsuppressed(ctx context.Context, requests []unsuppressedRequest) {
 	for _, freed := range requests {
 		s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "join_request.unsuppressed", slog.String("tutor_id", freed.tutor.String()),
 			slog.String("user_id", freed.request.StudentID.String()), slog.String("join_request_id", freed.request.ID.String()))
-		s.logNotified(ctx, freed.notified)
 	}
 }
 
@@ -462,7 +457,7 @@ func (s *Service) releaseHeld(
 	}
 	kept := &releasedRequest{request: request, suppressed: suppressed}
 	if suppressed == domain.SuppressionNone {
-		kept.notified, err = s.requestVisible(ctx, repos, request.ID, request.TutorID, request.StudentID, now)
+		err = requestChanged(ctx, repos, request.ID, request.TutorID)
 	}
 	return domain.LinkOutcomeRequestSent, kept, err
 }
@@ -502,11 +497,10 @@ func (s *Service) unsuppress(ctx context.Context, repos repositories.Repositorie
 	}
 	freed := make([]unsuppressedRequest, 0, len(rows))
 	for _, row := range rows {
-		notified, err := s.requestVisible(ctx, repos, row.ID, tutor, row.StudentID, now)
-		if err != nil {
+		if err := requestChanged(ctx, repos, row.ID, tutor); err != nil {
 			return nil, err
 		}
-		freed = append(freed, unsuppressedRequest{tutor: tutor, request: row, notified: notified})
+		freed = append(freed, unsuppressedRequest{tutor: tutor, request: row})
 	}
 	return freed, nil
 }

@@ -18,24 +18,22 @@ const (
 )
 
 const (
-	LessonEndGrace         = 30 * time.Minute
-	ReminderLateness       = 15 * time.Minute
-	LessonEmailsPerDay     = 20
-	LessonEmailWindow      = 24 * time.Hour
-	PurposeLessonEmails    = RateLimitPurpose("lesson_emails")
-	NotificationLessonLink = NotificationLinkKind("lesson")
+	LessonEndGrace      = 30 * time.Minute
+	ReminderLateness    = 15 * time.Minute
+	LessonEmailsPerDay  = 20
+	LessonEmailWindow   = 24 * time.Hour
+	PurposeLessonEmails = RateLimitPurpose("lesson_emails")
 )
 
 type ReminderKind struct {
 	Event     OutboxKind
 	Offset    time.Duration
 	DayBefore bool
-	InApp     bool
 }
 
 func ReminderKinds() []ReminderKind {
 	return []ReminderKind{
-		{Event: EventLessonReminder1h, Offset: time.Hour, InApp: true},
+		{Event: EventLessonReminder1h, Offset: time.Hour},
 		{Event: EventLessonReminder24h, Offset: 24 * time.Hour, DayBefore: true},
 	}
 }

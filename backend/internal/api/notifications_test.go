@@ -74,13 +74,13 @@ func TestInvitationAcceptanceNotifiesTheTutorWithTheCardName(t *testing.T) {
 			_, tutorToken := h.numberedTutor(t, accounts)
 
 			kept := path.accept(t, h, accounts, tutorToken)
-			listed := h.notificationsOf(t, tutorToken)
+			listed := h.recentUpdatesOf(t, tutorToken)
 
 			if len(listed) == 0 || listed[0].Event != string(domain.NotificationInvitationAccepted) {
 				t.Fatalf("the tutor's newest notifications are %v", eventsOf(listed))
 			}
 			newest := listed[0]
-			if newest.Label == nil || *newest.Label != keptCardName || newest.Colour != nil || newest.ReadAt != nil {
+			if newest.Label == nil || *newest.Label != keptCardName || newest.Colour != nil {
 				t.Fatalf("the accepted invitation shows %+v", newest)
 			}
 			if newest.Link == nil || newest.Link.Kind != string(domain.LinkStudentCard) || newest.Link.ID != kept {
@@ -88,11 +88,6 @@ func TestInvitationAcceptanceNotifiesTheTutorWithTheCardName(t *testing.T) {
 			}
 		})
 	}
-}
-
-func (h *authHarness) createdRowsFor(t *testing.T, request domain.JoinRequestID) int64 {
-	t.Helper()
-	return h.countRows(t, "SELECT count(id) FROM notifications WHERE event = 'join_request.created' AND subject_id = $1::uuid", request.String())
 }
 
 type visibleRequestPath func(t *testing.T, h *authHarness, tutor domain.UserID, tutorToken string) (domain.JoinRequestID, func(t *testing.T))
@@ -139,9 +134,6 @@ func visibleRequestPaths() map[string]visibleRequestPath {
 			t.Helper()
 			student, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
 			closed := h.closedByUnblock(t, tutor, tutorToken, student, token)
-			if h.createdRowsFor(t, closed) != 0 {
-				t.Fatal("the suppressed request produced a row before it was reopened")
-			}
 			if reopened := h.enteredRequest(t, token, h.storedCode(t, tutor).Display()); reopened != closed {
 				t.Fatalf("the code entry created %s instead of reopening %s", reopened, closed)
 			}
@@ -153,25 +145,21 @@ func visibleRequestPaths() map[string]visibleRequestPath {
 	}
 }
 
-func TestARequestBecomingVisibleNotifiesTheTutorOnce(t *testing.T) {
+func TestARequestBecomingVisibleSignalsTheTutorWithoutARow(t *testing.T) {
 	t.Parallel()
 	for name, path := range visibleRequestPaths() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h := newFlowHarness(t)
 			tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+			log := h.recordFrames(t)
 			request, repeat := path(t, h, tutor, tutorToken)
-			before := h.createdRowsFor(t, request)
 
 			repeat(t)
-			after := h.createdRowsFor(t, request)
-			listed := h.notificationsOf(t, h.relogin(t, tutorEmail))
+			frames := log.settle(t, h)
 
-			if before != 1 || after != 1 {
-				t.Fatalf("the request has %d rows when it became visible and %d after the repeat", before, after)
-			}
-			if !slices.ContainsFunc(listed, linksTo(domain.NotificationJoinRequestCreated, domain.LinkJoinRequests, request.String())) {
-				t.Fatalf("no row links the tutor to the visible request: %+v", listed)
+			if !hasFrame(frames, tutor, domain.EntityJoinRequest, request.String()) || notificationFrames(frames, tutor) != 0 {
+				t.Fatalf("the visible request sent the tutor %+v", framesTo(frames, tutor))
 			}
 		})
 	}
@@ -244,7 +232,7 @@ func TestBlockStateNeverReachesTheStudent(t *testing.T) {
 		h.mustAnswer(t, h.declineRequest(t, tutorToken, plain, false), http.StatusOK)
 		h.mustAnswer(t, h.declineRequest(t, tutorToken, withBlock, true), http.StatusOK)
 		decisions := log.settle(t, h)
-		declinedViews, blockedViews := viewsOf(h.notificationsOf(t, declinedToken)), viewsOf(h.notificationsOf(t, blockedToken))
+		declinedViews, blockedViews := viewsOf(h.recentUpdatesOf(t, declinedToken)), viewsOf(h.recentUpdatesOf(t, blockedToken))
 		suppressed := requestText(h.enteredRequest(t, blockedToken, code))
 		entry := log.settle(t, h)
 		h.mustAnswer(t, h.unblock(t, tutorToken, blocked), http.StatusNoContent)
@@ -286,7 +274,7 @@ func TestBlockStateNeverReachesTheStudent(t *testing.T) {
 		if got := framesTo(frames, student); len(got) != 0 {
 			t.Fatalf("the un-suppression sent the student %v", got)
 		}
-		if !hasFrame(frames, tutor, domain.EntityJoinRequest, waiting.String()) || notificationFrames(frames, tutor) != 1 {
+		if !hasFrame(frames, tutor, domain.EntityJoinRequest, waiting.String()) || notificationFrames(frames, tutor) != 0 {
 			t.Fatalf("the un-suppression sent the tutor %v", framesTo(frames, tutor))
 		}
 	})
@@ -307,7 +295,6 @@ func TestBlockStateNeverReachesTheStudent(t *testing.T) {
 		whileBlocked := log.settle(t, h)
 		stateWhileBlocked := h.storedRequest(t, blockedRequest)
 		visibleWhileBlocked := h.tutorRequests(t, tutorToken)
-		rowsWhileBlocked := h.notificationsOf(t, tutorToken)
 		if _, err := h.operators().Unblock(context.Background(), studentEmail); err != nil {
 			t.Fatal(err)
 		}
@@ -315,17 +302,13 @@ func TestBlockStateNeverReachesTheStudent(t *testing.T) {
 		stateAfterUnblock := h.storedRequest(t, blockedRequest)
 		h.mustAnswer(t, h.declineRequest(t, tutorToken, h.oldestFiller(t, tutor, "filler-"), false), http.StatusOK)
 		freed := log.settle(t, h)
-		rowsAfterFreedSlot := h.notificationsOf(t, tutorToken)
 
 		if stateWhileBlocked.Suppressed != "limit" || h.storedRequest(t, otherRequest).Suppressed != "none" {
 			t.Fatalf("while blocked the requester's request is %+v and the next one %+v", stateWhileBlocked, h.storedRequest(t, otherRequest))
 		}
-		if hasFrame(whileBlocked, tutor, domain.EntityJoinRequest, blockedRequest.String()) || notificationFrames(whileBlocked, tutor) != 1 ||
+		if hasFrame(whileBlocked, tutor, domain.EntityJoinRequest, blockedRequest.String()) || notificationFrames(whileBlocked, tutor) != 0 ||
 			!hasFrame(whileBlocked, tutor, domain.EntityJoinRequest, otherRequest.String()) {
 			t.Fatalf("the freed slot sent the tutor %v", framesTo(whileBlocked, tutor))
-		}
-		if countLinksTo(rowsWhileBlocked, blockedRequest) != 0 || countLinksTo(rowsWhileBlocked, otherRequest) != 1 {
-			t.Fatalf("while blocked the tutor has the notification rows %+v", rowsWhileBlocked)
 		}
 		if len(visibleWhileBlocked) != domain.VisiblePendingRequestCap || listsRequest(visibleWhileBlocked, blockedRequest) {
 			t.Fatalf("while blocked the tutor sees %d requests", len(visibleWhileBlocked))
@@ -333,24 +316,14 @@ func TestBlockStateNeverReachesTheStudent(t *testing.T) {
 		if stateAfterUnblock.Suppressed != "limit" || len(framesTo(unblocked, tutor)) != 0 {
 			t.Fatalf("the unblock left the request %+v and sent the tutor %v", stateAfterUnblock, framesTo(unblocked, tutor))
 		}
-		if h.storedRequest(t, blockedRequest).Suppressed != "none" || countLinksTo(rowsAfterFreedSlot, blockedRequest) != 1 ||
-			!hasFrame(freed, tutor, domain.EntityJoinRequest, blockedRequest.String()) || notificationFrames(freed, tutor) != 1 {
+		if h.storedRequest(t, blockedRequest).Suppressed != "none" ||
+			!hasFrame(freed, tutor, domain.EntityJoinRequest, blockedRequest.String()) || notificationFrames(freed, tutor) != 0 {
 			t.Fatalf("the slot freed after the unblock sent the tutor %v", framesTo(freed, tutor))
 		}
 		if got := framesTo(slices.Concat(whileBlocked, unblocked, freed), blockedStudent); len(got) != 0 {
 			t.Fatalf("the student was sent %v", got)
 		}
 	})
-}
-
-func countLinksTo(items []notificationItem, request domain.JoinRequestID) int {
-	count := 0
-	for _, item := range items {
-		if linksTo(domain.NotificationJoinRequestCreated, domain.LinkJoinRequests, request.String())(item) {
-			count++
-		}
-	}
-	return count
 }
 
 func listsRequest(requests []tutorRequest, request domain.JoinRequestID) bool {
@@ -445,8 +418,8 @@ func TestAcceptAndDeclineNotifyTheStudent(t *testing.T) {
 	card := decodeCard(t, h.acceptRequest(t, tutorToken, toAccept.String()))
 	h.mustAnswer(t, h.declineRequest(t, tutorToken, toDecline.String(), false), http.StatusOK)
 	frames := log.settle(t, h)
-	acceptedRows := h.notificationsOf(t, acceptedToken)
-	declinedRows := h.notificationsOf(t, declinedToken)
+	acceptedRows := h.recentUpdatesOf(t, acceptedToken)
+	declinedRows := h.recentUpdatesOf(t, declinedToken)
 
 	if len(acceptedRows) != 1 || acceptedRows[0].Event != string(domain.NotificationJoinRequestAccepted) ||
 		acceptedRows[0].Label == nil || *acceptedRows[0].Label != endingTutorAccountName || acceptedRows[0].Colour == nil ||
@@ -480,7 +453,7 @@ func TestEndingNotifiesTheOtherPartyInApp(t *testing.T) {
 
 		h.mustAnswer(t, h.endAsTutor(t, parties.tutorToken, parties.card.ID), http.StatusOK)
 		h.mustAnswer(t, h.endAsTutor(t, parties.tutorToken, parties.card.ID), http.StatusOK)
-		listed := h.notificationsOf(t, parties.studentToken)
+		listed := h.recentUpdatesOf(t, parties.studentToken)
 
 		if h.endedRows(t, parties.student) != 1 || h.endedRows(t, parties.tutor) != 0 {
 			t.Fatal("ending twice gave other than one row to the student and none to the tutor")
@@ -497,7 +470,7 @@ func TestEndingNotifiesTheOtherPartyInApp(t *testing.T) {
 
 		h.mustAnswer(t, h.stopStudying(t, parties.studentToken, parties.card.ID), http.StatusOK)
 		h.mustAnswer(t, h.stopStudying(t, parties.studentToken, parties.card.ID), http.StatusOK)
-		listed := h.notificationsOf(t, parties.tutorToken)
+		listed := h.recentUpdatesOf(t, parties.tutorToken)
 
 		if h.endedRows(t, parties.tutor) != 1 || h.endedRows(t, parties.student) != 0 {
 			t.Fatal("stopping twice gave other than one row to the tutor and none to the student")
@@ -534,223 +507,36 @@ func TestDeletionEndingsCreateNoNotificationRows(t *testing.T) {
 
 func TestNotificationNewIsSignalledOnlyWhenARowWasInserted(t *testing.T) {
 	t.Parallel()
-	h := newFlowHarness(t)
-	tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	_, conflicting := h.signedInAs(t, domain.RoleStudent, domain.AccountUnverified, 2, studentEmail)
-	_, fresh := h.signedInAs(t, domain.RoleStudent, domain.AccountUnverified, 3, newcomerEmail)
-	code := h.storedCode(t, tutor).Display()
-	taken := h.enteredRequest(t, conflicting, code)
-	h.enteredRequest(t, fresh, code)
-	h.seedNotificationKeyed(t, tutor, domain.JoinRequestCreatedKey(taken, tutor))
-	log := h.recordFrames(t)
+	for _, conflict := range []bool{false, true} {
+		t.Run(fmt.Sprint(conflict), func(t *testing.T) {
+			t.Parallel()
+			h := newFlowHarness(t)
+			tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+			student, studentToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
+			request := h.enteredRequest(t, studentToken, h.storedCode(t, tutor).Display())
+			if conflict {
+				if _, err := h.database.Pool.Exec(t.Context(), `INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, idempotency_key, created_at)
+    VALUES (gen_random_uuid(), $1, $2, $1, 'join_request.declined', $3, $4, $5)`, student, tutor, request, domain.JoinRequestDeclinedKey(request, student), authStart); err != nil {
+					t.Fatal(err)
+				}
+			}
+			log := h.recordFrames(t)
 
-	h.confirmInOwnBrowser(t, studentEmail, conflicting)
-	conflicted := log.settle(t, h)
-	h.confirmInOwnBrowser(t, newcomerEmail, fresh)
-	inserted := log.settle(t, h)
+			answer := h.declineRequest(t, tutorToken, request.String(), false)
 
-	if notificationFrames(conflicted, tutor) != 0 || !hasFrame(conflicted, tutor, domain.EntityJoinRequest, taken.String()) {
-		t.Fatalf("a release whose row already existed sent the tutor %v", framesTo(conflicted, tutor))
-	}
-	if notificationFrames(inserted, tutor) != 1 {
-		t.Fatalf("a release that inserted a row sent the tutor %v", framesTo(inserted, tutor))
-	}
-	if h.notificationRows(t, tutor) != 2 {
-		t.Fatalf("the tutor has %d rows instead of the seeded and the inserted one", h.notificationRows(t, tutor))
-	}
-}
-
-func (h *authHarness) seedNotificationKeyed(t *testing.T, recipient domain.UserID, key string) {
-	t.Helper()
-	_, err := h.database.Pool.Exec(context.Background(), `INSERT INTO notifications (id, user_id, tutor_id, event, subject_id, idempotency_key, created_at)
-		VALUES (gen_random_uuid(), $1, $1, 'join_request.created', gen_random_uuid(), $2, $3)`, recipient, key, authStart)
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestNotificationsAreScopedToTheCaller(t *testing.T) {
-	t.Parallel()
-	h := newFlowHarness(t)
-	tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	owner, ownerToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
-	other, otherToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 3, newcomerEmail)
-	own := h.seedNotifications(t, owner, tutor, 2, authStart)
-	foreign := h.seedNotifications(t, other, tutor, 1, authStart)
-
-	listed := h.notificationsOf(t, ownerToken)
-	byIDs := h.markRead(t, ownerToken, fmt.Sprintf(`{"ids":[%q,%q]}`, own[0], foreign[0]))
-	through := h.markRead(t, ownerToken, fmt.Sprintf(`{"through":%q}`, foreign[0]))
-	both := h.markRead(t, ownerToken, fmt.Sprintf(`{"ids":[%q],"through":%q}`, own[0], foreign[0]))
-	random := h.markRead(t, ownerToken, `{"ids":["00000000-0000-4000-8000-000000000000"]}`)
-
-	if len(listed) != 2 || slices.ContainsFunc(listed, func(item notificationItem) bool { return item.ID == foreign[0] }) {
-		t.Fatalf("the caller lists %v", listed)
-	}
-	for name, refused := range map[string]response{"ids": byIDs, "through": through, "both fields": both} {
-		if refused.status != http.StatusNotFound || refusal(t, refused) != refusal(t, random) {
-			t.Fatalf("marking another account's row through %s answered %d %s", name, refused.status, refused.body)
-		}
-	}
-	if unread := h.notificationsOf(t, otherToken); unread[0].ReadAt != nil {
-		t.Fatal("another account's row was marked read")
-	}
-	if own := h.notificationsOf(t, ownerToken); own[0].ReadAt != nil || own[1].ReadAt != nil {
-		t.Fatal("a refused request marked the caller's rows read")
-	}
-}
-
-func anotherAccountsNotification(t *testing.T, h *authHarness) (response, response) {
-	t.Helper()
-	tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	_, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
-	other, _ := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 3, newcomerEmail)
-	foreign := h.seedNotifications(t, other, tutor, 1, authStart)
-	outOfScope := h.markRead(t, token, fmt.Sprintf(`{"ids":[%q]}`, foreign[0]))
-	random := h.markRead(t, token, `{"ids":["00000000-0000-4000-8000-000000000000"]}`)
-	return outOfScope, random
-}
-
-func TestNotificationListPagesNewestFirstWithoutGapsOrRepeats(t *testing.T) {
-	t.Parallel()
-	h := newFlowHarness(t)
-	tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	student, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
-	seeded := h.seedNotifications(t, student, tutor, 23, authStart)
-	if _, err := h.database.Pool.Exec(context.Background(), "UPDATE notifications SET created_at = $1 WHERE user_id = $2 AND id < $3::uuid",
-		authStart, student, seeded[11]); err != nil {
-		t.Fatal(err)
-	}
-
-	var walked []string
-	var statuses []int
-	cursor := ""
-	pages := 0
-	for pages < 10 {
-		result, page := h.notificationPage(t, token, "?limit=5"+cursor)
-		statuses = append(statuses, result.status)
-		pages++
-		for _, item := range page.Items {
-			walked = append(walked, item.ID)
-		}
-		if page.NextCursor == nil {
-			break
-		}
-		cursor = "&cursor=" + *page.NextCursor
-	}
-	badCursor, _ := h.notificationPage(t, token, "?cursor=not-a-cursor")
-	tooMany, _ := h.notificationPage(t, token, "?limit=101")
-	none, _ := h.notificationPage(t, token, "?limit=0")
-	defaulted, firstPage := h.notificationPage(t, token, "")
-
-	expected := h.newestFirst(t, student)
-	if slices.ContainsFunc(statuses, func(status int) bool { return status != http.StatusOK }) {
-		t.Fatalf("the pages answered %v", statuses)
-	}
-	if !slices.Equal(walked, expected) || pages != 5 {
-		t.Fatalf("walking %d pages gave %v, want %v", pages, walked, expected)
-	}
-	for name, refused := range map[string]response{"a bad cursor": badCursor, "a limit above 100": tooMany, "a limit of 0": none} {
-		if refused.status != http.StatusUnprocessableEntity {
-			t.Fatalf("%s answered %d %s", name, refused.status, refused.body)
-		}
-	}
-	if len(firstPage.Items) != 23 || defaulted.headers.Get("Cache-Control") != "no-store" {
-		t.Fatalf("the default page holds %d rows with Cache-Control %q", len(firstPage.Items), defaulted.headers.Get("Cache-Control"))
-	}
-}
-
-func (h *authHarness) newestFirst(t *testing.T, user domain.UserID) []string {
-	t.Helper()
-	rows, err := h.database.Pool.Query(context.Background(),
-		"SELECT id::text FROM notifications WHERE user_id = $1 ORDER BY created_at DESC, id DESC", user)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return ids
-}
-
-func TestUnreadCountStopsAt100(t *testing.T) {
-	t.Parallel()
-	h := newFlowHarness(t)
-	tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	student, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
-	seeded := h.seedNotifications(t, student, tutor, 110, authStart)
-
-	_, full := h.notificationPage(t, token, "?limit=1")
-	marked := h.markRead(t, token, fmt.Sprintf(`{"ids":[%s]}`, quotedList(seeded[:15])))
-	_, after := h.notificationPage(t, token, "?limit=1")
-
-	if full.UnreadCount != 100 {
-		t.Fatalf("110 unread rows count as %d", full.UnreadCount)
-	}
-	if marked.status != http.StatusOK || !strings.Contains(marked.body, `"unread_count":95`) || after.UnreadCount != 95 {
-		t.Fatalf("marking 15 rows answered %d %s and then counted %d", marked.status, marked.body, after.UnreadCount)
-	}
-}
-
-func quotedList(ids []string) string {
-	quoted := make([]string, 0, len(ids))
-	for _, id := range ids {
-		quoted = append(quoted, fmt.Sprintf("%q", id))
-	}
-	return strings.Join(quoted, ",")
-}
-
-func TestMarkingReadThroughARowLeavesNewerRowsUnread(t *testing.T) {
-	t.Parallel()
-	h := newFlowHarness(t)
-	tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	student, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
-	seeded := h.seedNotifications(t, student, tutor, 5, authStart)
-	log := h.recordFrames(t)
-
-	marked := h.markRead(t, token, fmt.Sprintf(`{"through":%q}`, seeded[2]))
-	repeated := h.markRead(t, token, fmt.Sprintf(`{"through":%q}`, seeded[2]))
-	frames := log.settle(t, h)
-	neither := h.markRead(t, token, `{}`)
-	both := h.markRead(t, token, fmt.Sprintf(`{"ids":[%q],"through":%q}`, seeded[0], seeded[1]))
-	emptyBesideThrough := h.markRead(t, token, fmt.Sprintf(`{"ids":[],"through":%q}`, seeded[1]))
-	empty := h.markRead(t, token, `{"ids":[]}`)
-	listed := h.notificationsOf(t, token)
-
-	if marked.status != http.StatusOK || !strings.Contains(marked.body, `"unread_count":2`) || repeated.status != http.StatusOK ||
-		marked.headers.Get("Cache-Control") != "no-store" {
-		t.Fatalf("marking through a row answered %d %s, then %d %s", marked.status, marked.body, repeated.status, repeated.body)
-	}
-	for index, item := range listed {
-		if read := item.ReadAt != nil; read != (index >= 2) {
-			t.Fatalf("row %d of the newest-first list is read %t", index, read)
-		}
-	}
-	if !slices.Equal(framesTo(frames, student), []sentFrame{{kind: string(domain.EntityNotification), id: seeded[2]}}) {
-		t.Fatalf("marking read sent the caller %v", framesTo(frames, student))
-	}
-	refusals := map[string]struct {
-		answer response
-		field  string
-	}{
-		"neither field":                {neither, "body.ids:required"},
-		"both fields":                  {both, "body.through:not_allowed"},
-		"an empty list beside through": {emptyBesideThrough, "body.through:not_allowed"},
-		"an empty list":                {empty, "body.ids:invalid"},
-	}
-	for name, refused := range refusals {
-		if refused.answer.status != http.StatusUnprocessableEntity || !slices.Equal(fields(t, refused.answer), []string{refused.field}) {
-			t.Fatalf("%s answered %d %s", name, refused.answer.status, refused.answer.body)
-		}
+			h.mustAnswer(t, answer, http.StatusOK)
+			frames := log.settle(t, h)
+			want := 1
+			if conflict {
+				want = 0
+			}
+			if notificationFrames(frames, student) != want || !hasFrame(frames, student, domain.EntityJoinRequest, request.String()) {
+				t.Fatalf("the decline sent %+v", framesTo(frames, student))
+			}
+			if h.notificationEventRows(t, student, domain.NotificationJoinRequestDeclined) != 1 {
+				t.Fatal("the decline did not retain exactly one row")
+			}
+		})
 	}
 }
 
@@ -759,106 +545,6 @@ func (h *authHarness) requestingStudent(t *testing.T, id byte, email string, nam
 	student, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, id, email)
 	h.setAccount(t, student, name, domain.LanguageEnglish)
 	return student, token
-}
-
-func createdRowFor(items []notificationItem, rows map[string]string, request domain.JoinRequestID) notificationItem {
-	for _, item := range items {
-		if rows[item.ID] == request.String() {
-			return item
-		}
-	}
-	return notificationItem{}
-}
-
-func (h *authHarness) createdRowSubjects(t *testing.T, tutor domain.UserID) map[string]string {
-	t.Helper()
-	rows, err := h.database.Pool.Query(context.Background(),
-		"SELECT id::text, subject_id::text FROM notifications WHERE user_id = $1 AND event = 'join_request.created'", tutor)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	subjects := map[string]string{}
-	for rows.Next() {
-		var id, subject string
-		if err := rows.Scan(&id, &subject); err != nil {
-			t.Fatal(err)
-		}
-		subjects[id] = subject
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return subjects
-}
-
-func TestLabelsHideADeletedStudentsAccount(t *testing.T) {
-	t.Parallel()
-	h := newFlowHarness(t)
-	tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	_, acceptedToken := h.requestingStudent(t, 2, studentEmail, requestingName)
-	_, expiredToken := h.requestingStudent(t, 3, newcomerEmail, endingStudentName)
-	_, declinedToken := h.requestingStudent(t, 4, otherEmail, squatterChosenName)
-	_, blockedToken := h.requestingStudent(t, 5, "blocked-requester@example.org", keptCardName)
-	code := h.storedCode(t, tutor).Display()
-	accepted := h.enteredRequest(t, acceptedToken, code)
-	expired := h.enteredRequest(t, expiredToken, code)
-	declined := h.enteredRequest(t, declinedToken, code)
-	blocked := h.enteredRequest(t, blockedToken, code)
-	h.mustAnswer(t, h.acceptRequest(t, tutorToken, accepted.String()), http.StatusOK)
-	h.mustAnswer(t, h.declineRequest(t, tutorToken, declined.String(), false), http.StatusOK)
-
-	for _, token := range []string{acceptedToken, expiredToken, declinedToken} {
-		h.mustAnswer(t, h.deleteMe(t, token, accountPassword), http.StatusNoContent)
-	}
-	_, blockErr := h.operators().Block(context.Background(), "blocked-requester@example.org")
-	listed := h.notificationsOf(t, tutorToken)
-	raw := h.send(t, http.MethodGet, notificationsPath, "", jsonCall(tutorToken))
-	subjects := h.createdRowSubjects(t, tutor)
-
-	if blockErr != nil {
-		t.Fatal(blockErr)
-	}
-	if shown := createdRowFor(listed, subjects, accepted); shown.ID == "" || shown.Label != nil || !shown.LabelDeleted || shown.Link != nil {
-		t.Fatalf("the accepted request of a deleted account shows %+v", shown)
-	}
-	for name, request := range map[string]domain.JoinRequestID{"expired at the deletion": expired, "declined": declined, "operator-blocked": blocked} {
-		if shown := createdRowFor(listed, subjects, request); shown.ID == "" || shown.Label != nil || shown.LabelDeleted || shown.Link != nil {
-			t.Fatalf("the %s request shows %+v", name, shown)
-		}
-	}
-	for _, private := range []string{requestingName, endingStudentName, squatterChosenName, keptCardName, studentEmail, newcomerEmail, otherEmail} {
-		if strings.Contains(raw.body, private) {
-			t.Fatalf("the list still shows %q", private)
-		}
-	}
-}
-
-func TestAcceptedRequestLabelsShowTheTutorsCardName(t *testing.T) {
-	t.Parallel()
-	h := newFlowHarness(t)
-	tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	student, token := h.requestingStudent(t, 2, studentEmail, requestingName)
-	request := h.enteredRequest(t, token, h.storedCode(t, tutor).Display())
-	card := decodeCard(t, h.acceptRequest(t, tutorToken, request.String()))
-	h.mustAnswer(t, h.cardCall(t, tutorToken, http.MethodPatch, card.ID, "", fmt.Sprintf(`{"display_name":%q}`, keptCardName)), http.StatusOK)
-
-	h.setAccount(t, student, squatterChosenName, domain.LanguageEnglish)
-	beforeEnding := createdRowFor(h.notificationsOf(t, tutorToken), h.createdRowSubjects(t, tutor), request)
-	h.mustAnswer(t, h.endAsTutor(t, tutorToken, card.ID), http.StatusOK)
-	afterEnding := createdRowFor(h.notificationsOf(t, tutorToken), h.createdRowSubjects(t, tutor), request)
-	raw := h.send(t, http.MethodGet, notificationsPath, "", jsonCall(tutorToken))
-
-	for name, shown := range map[string]notificationItem{"while active": beforeEnding, "after the ending": afterEnding} {
-		if shown.Label == nil || *shown.Label != keptCardName || shown.LabelDeleted || shown.Link != nil {
-			t.Fatalf("the accepted request %s shows %+v", name, shown)
-		}
-	}
-	for _, private := range []string{requestingName, squatterChosenName} {
-		if strings.Contains(raw.body, private) {
-			t.Fatalf("the list shows the account name %q", private)
-		}
-	}
 }
 
 func linked(items []notificationItem) int {
@@ -879,18 +565,17 @@ func TestLinksAreNullOutsideTheCallersScope(t *testing.T) {
 	provisional := h.newCard(t, tutorToken, keptCardName, newcomerEmail)
 	h.mustAnswer(t, h.acceptInvitation(t, linkToken(t, provisional.Invitation), newcomerEmail), http.StatusAccepted)
 	request := h.enteredRequest(t, studentToken, h.storedCode(t, tutor).Display())
-	before := h.notificationsOf(t, tutorToken)
+	before := h.recentUpdatesOf(t, tutorToken)
 
 	h.mustAnswer(t, h.removeStudent(t, tutorToken, provisional.ID), http.StatusOK)
 	h.mustAnswer(t, h.declineRequest(t, tutorToken, request.String(), false), http.StatusOK)
-	after := h.notificationsOf(t, tutorToken)
-	declined := h.notificationsOf(t, studentToken)
+	after := h.recentUpdatesOf(t, tutorToken)
+	declined := h.recentUpdatesOf(t, studentToken)
 
-	if len(before) != 2 || !slices.ContainsFunc(before, linksTo(domain.NotificationInvitationAccepted, domain.LinkStudentCard, provisional.ID)) ||
-		!slices.ContainsFunc(before, linksTo(domain.NotificationJoinRequestCreated, domain.LinkJoinRequests, request.String())) {
+	if len(before) != 1 || !slices.ContainsFunc(before, linksTo(domain.NotificationInvitationAccepted, domain.LinkStudentCard, provisional.ID)) {
 		t.Fatalf("before the scope changes the rows are %+v", before)
 	}
-	if len(after) != 2 || linked(after) != 0 {
+	if len(after) != 1 || linked(after) != 0 {
 		t.Fatalf("after the removal and the decline the rows are %+v", after)
 	}
 	if len(declined) != 1 || !slices.ContainsFunc(declined, linksTo(domain.NotificationJoinRequestDeclined, domain.LinkMyTutors, request.String())) {
@@ -905,6 +590,7 @@ func TestPurgeDeletesNotificationsNamingThePurgedAccount(t *testing.T) {
 	afterRetention := func(h *authHarness, after time.Duration) func(t *testing.T) {
 		return func(t *testing.T) {
 			t.Helper()
+			h.exec(t, "UPDATE notifications SET created_at = $1::timestamptz", h.now(t).Add(after-time.Hour).Format(time.RFC3339Nano))
 			h.at(t, h.now(t).Add(after))
 			h.tick(t)
 		}
@@ -1005,7 +691,7 @@ func TestNoNotificationNamesAPurgedAccountAfterAConcurrentProducer(t *testing.T)
 	}
 }
 
-func TestNotificationsOlderThan90DaysAreDeleted(t *testing.T) {
+func TestNotificationsOlderThan14DaysAreDeleted(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
 	tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
@@ -1013,7 +699,7 @@ func TestNotificationsOlderThan90DaysAreDeleted(t *testing.T) {
 	h.seedNotifications(t, student, tutor, 3, authStart)
 	kept := h.seedNotifications(t, tutor, tutor, 2, authStart.Add(24*time.Hour))
 
-	h.at(t, authStart.Add(domain.NotificationRetention+time.Hour))
+	h.at(t, authStart.Add(14*24*time.Hour+time.Hour))
 	h.tick(t)
 
 	if h.notificationRows(t, student) != 0 || h.notificationRows(t, tutor) != int64(len(kept)) {
@@ -1034,10 +720,8 @@ func TestNotificationRecordsCarryNoNamesOrEmails(t *testing.T) {
 
 	h.mustAnswer(t, h.decline(t, parties.tutorToken, h.enteredRequest(t, requester, code)), http.StatusOK)
 	h.mustAnswer(t, h.endAsTutor(t, parties.tutorToken, parties.card.ID), http.StatusOK)
-	h.mustAnswer(t, h.markRead(t, parties.studentToken, fmt.Sprintf(`{"through":%q}`, h.notificationsOf(t, parties.studentToken)[0].ID)),
-		http.StatusOK)
 
-	if h.countLogs(`"msg":"notification.created"`) < 4 {
+	if h.countLogs(`"msg":"notification.created"`) < 3 {
 		t.Fatalf("too few notification.created records: %s", h.logs.String())
 	}
 	for _, line := range strings.Split(h.logs.String(), "\n") {
@@ -1055,4 +739,33 @@ func TestNotificationRecordsCarryNoNamesOrEmails(t *testing.T) {
 func (h *authHarness) decline(t *testing.T, token string, request domain.JoinRequestID) response {
 	t.Helper()
 	return h.declineRequest(t, token, request.String(), false)
+}
+
+func TestTheNotificationRoutesAreGone(t *testing.T) {
+	t.Parallel()
+	for _, route := range []struct {
+		name     string
+		method   string
+		path     string
+		signedIn bool
+	}{
+		{"signed-in GET", http.MethodGet, notificationsPath, true},
+		{"signed-in POST", http.MethodPost, notificationsPath + "/read", true},
+		{"unauthenticated GET", http.MethodGet, notificationsPath, false},
+		{"unauthenticated POST", http.MethodPost, notificationsPath + "/read", false},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			t.Parallel()
+			h := newAuthHarness(t)
+			headers := map[string]string{"Content-Type": "application/json"}
+			if route.signedIn {
+				_, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
+				headers = jsonCall(token)
+			}
+
+			answer := h.send(t, route.method, route.path, "", headers)
+
+			assertRefused(t, "removed notification route", answer, http.StatusNotFound, "not_found")
+		})
+	}
 }

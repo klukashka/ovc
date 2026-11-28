@@ -405,7 +405,7 @@ Texts of Today's and Home's Recent updates block ([Today](pages.md#today), [Home
 | `export.ready` | tutor or student | Your data export is ready to download | Выгрузка ваших данных готова к скачиванию |
 | `export.failed` | tutor or student | Your data export could not be prepared | Не удалось подготовить выгрузку ваших данных |
 
-The export rows have no label and link to My data, which shows the reason of a failed export; the row itself shows none. A student's `issue.withdrawn` row has no title and no link. A tutor's label is the student card's display name while the card is in scope; a student's is the tutor's name with its colour, a lesson's or group's label from the [label table](../../specs/schedule.md#labels-per-role), or nothing.
+The export rows have no label and link to My data, which shows the reason of a failed export; the row itself shows none. A student's `issue.withdrawn` row has no title and no link. A tutor's label is the student card's display name while the card is in scope; a student's is the tutor's name with its colour, a group's label from the [label table](../../specs/schedule.md#labels-per-role), or nothing. Since the change that removes the notification list routes and in-app action rows, the API keeps rows only for the events of the table above, so no row of another event reaches the block, and "Label of a deleted account" is kept for the API's `label_deleted` field, which no remaining event sets (pending owner review).
 
 | Element | English | Русский |
 |---|---|---|

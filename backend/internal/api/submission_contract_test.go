@@ -29,9 +29,8 @@ var (
 		"submission_id", "title", "tutor", "status", "late", "issued_before_reclaim", "deadline_at", "issued_at", "submitted_at", "checked_at",
 		"feedback_excerpt", "has_corrected_files", "feedback_new",
 	}
-	tutorRefKeys     = []string{"relationship_id", "name", "colour"}
-	notificationKeys = []string{"id", "event", "created_at", "read_at", "label", "label_deleted", "label_kind", "colour", "link"}
-	blockKeysByType  = map[string][]string{
+	tutorRefKeys    = []string{"relationship_id", "name", "colour"}
+	blockKeysByType = map[string][]string{
 		"instruction": {"id", "type", "text"}, "material": {"id", "type", "material"},
 		"single_choice": {"id", "type", "prompt", "images", "options"}, "multiple_choice": {"id", "type", "prompt", "images", "options"},
 		"short_text": {"id", "type", "prompt", "images"}, "short_number": {"id", "type", "prompt", "images"},
@@ -469,24 +468,6 @@ func TestAnswerKeyContract(t *testing.T) {
 			t.Errorf("the lesson detail's linked work never showed the status %s: %v", status, seen)
 		}
 	}
-	result, page := h.notificationPage(t, parties.studentToken, "?limit=100")
-	h.mustAnswer(t, result, http.StatusOK)
-	if len(page.Items) == 0 {
-		t.Fatal("the student got no notification rows")
-	}
-	var rows struct {
-		Items []json.RawMessage `json:"items"`
-	}
-	if err := json.Unmarshal([]byte(result.body), &rows); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range rows.Items {
-		fields := check.object("notification row", row, notificationKeys)
-		if string(fields["link"]) != "null" {
-			check.object("notification link", fields["link"], []string{"kind", "id"})
-		}
-	}
-	check.noSentinel("notification rows", []byte(result.body))
 	recentHome := h.homeAnswer(t, parties.studentToken, "")
 	h.mustAnswer(t, recentHome, http.StatusOK)
 	check.studentHome("home recent updates", []byte(recentHome.body))

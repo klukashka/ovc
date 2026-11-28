@@ -212,11 +212,11 @@ type SubmissionCheckedPayload struct {
 }
 
 func SubmittedKey(submission SubmissionID, submittedAt time.Time) string {
-	return fmt.Sprintf("%s:%s:%d", NotificationSubmitted, hex.EncodeToString(submission[:]), submittedAt.UnixMicro())
+	return fmt.Sprintf("%s:%s:%d", EventSubmissionSubmitted, hex.EncodeToString(submission[:]), submittedAt.UnixMicro())
 }
 
 func SubmissionCheckedKey(submission SubmissionID, revision int32) string {
-	return fmt.Sprintf("%s:%s:%d", NotificationSubmissionChecked, hex.EncodeToString(submission[:]), revision)
+	return fmt.Sprintf("%s:%s:%d", EventSubmissionChecked, hex.EncodeToString(submission[:]), revision)
 }
 
 type HomeworkCleanupCounts struct {

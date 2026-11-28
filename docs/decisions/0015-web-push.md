@@ -1,6 +1,6 @@
 # ADR-0015: Web push from an installable web app
 
-- Status: accepted, 2026-10-26; not enabled for any user until the legal assessment and the decision record on minors below are recorded
+- Status: accepted, 2026-10-26; not enabled for any user until the legal assessment and the decision record on minors below are recorded; amended 2026-11-27 by the change that removes the notification list routes and in-app action rows, in the payload identifier's wording and the iOS consequence only ([amendment](#amendment-of-2026-11-27), pending owner review)
 - Reviewed: decided by the project owner on 2026-10-25 (web push in slice 10, a messenger bot later) and on 2026-10-26 (the legal assessment before the pilot, the functional requirement written with the slice 10 plan); the pushed kinds, the minors gate and the payload, lifecycle, outbound, key and service worker rules are drafted for the owner's review; wording pending owner review, line by line
 - Deciders: project owner
 - Amends: [ADR-0008](0008-hosting-and-data-residency.md), with one exception to its rule that third-party services outside Russia receive no personal data; [ADR-0006](0006-background-worker-and-email.md), in its rule that email is the only external notification channel in the MVP
@@ -27,7 +27,7 @@ On iOS and iPadOS a web app receives push only after the user adds it to the Hom
 - **Gate.** Push is off unless a setting enables it, and the setting defaults to off in every deployment. It stays off in every production deployment until the legal assessment that the roadmap requires before the pilot is recorded, and until the decision record on minors is recorded; once both are recorded, push is enabled only for the whole deployment, unless the minors record gives OVC a way to tell which accounts belong to minors and decides for them. That assessment answers, as questions and not as conclusions taken here, whether the metadata listed above is personal data under Federal Law 152-FZ, whether sending it to foreign push services is a cross-border transfer and what it requires (including any notification of the data-protection authority), and what the privacy policy must say.
 - **Exception to ADR-0008.** Once the gate opens, the vendors' push services receive only the metadata listed in the context and an encrypted payload that follows the payload rules below. No other data reaches them, and no other foreign service is admitted by this record.
 - **Payload rules.**
-  - The payload holds only the notification kind, a value of one enum, and one opaque identifier: the in-app notification row's, or for a kind without an in-app row, such as the 24-hour lesson reminder, the lesson's, which the REST API resolves within the caller's scope. It holds no names, lesson times, subjects, message text, addresses, counts or scores.
+  - The payload holds only the notification kind, a value of one enum, and one opaque identifier: the in-app notification row's, or for a kind without an in-app row, such as the 24-hour lesson reminder, the lesson's, which the REST API resolves within the caller's scope (since 2026-11-27 no lesson kind has an in-app row, so a lesson push carries the lesson's identifier; [amendment](#amendment-of-2026-11-27), pending owner review). It holds no names, lesson times, subjects, message text, addresses, counts or scores.
   - The service worker shows a fixed text per kind in the user's language ("A lesson reminder from OVC"), never text from the payload, so a locked screen on a shared phone shows nothing personal.
   - The notification's `tag` and `data` and the push headers (`Topic`, `Urgency`) carry no identifiers or data beyond the payload's kind and identifier.
   - On a click the service worker opens only an OVC route on the same origin built from the kind and the identifier, never an address taken from the payload ([T-28](../threat-model.md#threats-and-controls)).
@@ -54,9 +54,16 @@ On iOS and iPadOS a web app receives push only after the user adds it to the Hom
 ## Consequences
 
 - The vendors' push services learn that a device's user uses OVC and when their notifications arrive. The owner chose web push on 2026-10-25 knowing this metadata; the risk stays subject to the legal assessment and recorded under [T-46](../threat-model.md#threats-and-controls).
-- On iOS and iPadOS push depends on installation and may stop silently, so reminders that matter stay in email and in the notifications panel.
+- On iOS and iPadOS push depends on installation and may stop silently, so reminders that matter stay in email and in the notifications panel (since 2026-11-27 in email and in the app's own lesson views, as the [amendment](#amendment-of-2026-11-27) says, pending owner review).
 - New secret and new stored data: the private signing key, and subscription rows whose keys are treated like credentials. The rows also persist in the 30-day database backups after deletion, and anyone who reads the database or a backup and also holds the private signing key can push to every subscribed device, limited by the fixed text per kind and the same-origin click; whether the slice 10 plan also encrypts the subscription keys with the field encryption key is left to it. Rotating the signing key invalidates every subscription.
 - Slice 10 grows by about half a slice, and its functional requirement is written with the slice 10 plan.
+
+## Amendment of 2026-11-27
+
+Pending owner review. The change that removes the notification list routes and in-app action rows changed two things this record names, without changing its decision; push remains unimplemented and off.
+
+- **No in-app row for lesson kinds.** The lesson reminders and lesson changes (`lesson.reminder_1h`, `lesson.moved`, `lesson.cancelled`, `lesson.series_changed`) no longer write in-app notification rows; they remain emails and `entity.changed lesson` frames. A push of a lesson kind, the only kinds this record admits in the MVP, therefore always carries the lesson's identifier, which the REST API resolves within the caller's scope, as the payload rule already provides for a kind without an in-app row. The rule for any later kind stays as written.
+- **No notifications panel.** The notification bell, its panel and the `/notifications` page are gone, with the routes that listed notification rows and marked them read. In the app, a lesson change shows as the lesson's Cancelled or Moved mark on Home and in the schedule, and upcoming lessons show on Today and Home; the Recent updates block of Today and Home holds only informational events (an accepted invitation, a decided join request, an ended relationship, an archived group, a withdrawn assignment and the outcome of a data export) from the last 14 days. Reminders that matter therefore stay in email and in these lesson views ([notifications specification](../../knowledge/specs/notifications.md#recent-updates)).
 
 ## Where it is applied
 
