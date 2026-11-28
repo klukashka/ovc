@@ -46,3 +46,9 @@ The owner's answer covered any later gate after a failure, a second or later one
 - suppressions, looser settings, non-standard before-series counts, and cancelled, timed-out, failing, uncompleted or no-test evidence runs stay with the owner;
 - the three-run count needs a quoted run of the new reproducing test failing without the fix;
 - the row quotes why the evidence could not be produced.
+
+## Answer of 2026-11-28: flaky tests outside the change
+
+A gate of the Messages follow-ups failed on one Firefox test of the settings page, outside the change's files. The coordinator asked whether to rerun, and whether to rerun such cases without asking in future. The owner chose "Да, и впредь без вопроса" ("yes, and from now on without asking").
+
+ADR-0018's rule for a flaky test outside the change records this. It applies to tests, never to check entries. It decides "outside" by whether the diff touches the failing spec file or Go package, and it shares the one approval-free rerun per change. That day's security review added three stricter conditions, which did not come from the owner: the files of the failure location and of any race report or panic stack must be untouched; failures not tied to one named end-to-end or Go test are not admitted; and every other job must have passed.
