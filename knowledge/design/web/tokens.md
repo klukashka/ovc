@@ -67,6 +67,7 @@ Times, dates and counts use tabular figures (`font-variant-numeric: tabular-nums
 | `danger` | `#A3352A` | `#E58A7C` | Errors, destructive actions, wrong answers, cancelled |
 | `info` | `#3F5E7A` | `#93B3D1` | Submitted, informational |
 | `live` | `#B9442F` | `#E8907F` | Lesson live now, recording (always with its word and the live dot); as text only on `bg` and `surface` |
+| `live-tint` | `#F8ECEA` | `#3F3129` | Background of a live lesson's block in Schedule, beside its audience edge; its status word is in `text` beside the live dot (redesign R5a of the [visual redesign plan](../../plans/redesign.md), pending owner review) |
 | `scrim` | `rgba(36,34,29,.32)` | `rgba(0,0,0,.5)` | The dimmed page behind a modal overlay (decorative) |
 | `mine` | `#DDE0D5` | `#333727` | The bubble of the caller's own messages in Messages; others' bubbles use `surface` (interface rework stage, specified 2026-11-23 by change U1b from the prototype the owner approved, pending owner review; built by M1 on 2026-11-24) |
 
@@ -84,6 +85,8 @@ Measured contrast:
 | `success` / `warning` / `info` on `bg` / `surface` / `sidebar` (lowest) | 5.2 / 4.8 / 5.6 | 8.4 / 7.8 / 7.8 |
 | `danger` on `bg` / `surface` / `field` / `sidebar` / `hover` | 6.0 / 6.8 / 6.8 / 5.5 / 5.3 | 6.9 / 6.3 / 5.9 / 6.7 / 5.5 |
 | `live` on `bg` / `surface` | 4.7 / 5.3 | 7.3 / 6.7 |
+| `text` / `text-muted` on `live-tint` (redesign R5a, computed 2026-11-27, pending owner review) | 13.8 / 5.1 | 10.3 / 5.1 |
+| the `live` dot on `live-tint`, a graphic at least 3:1 | 4.6 | 5.2 |
 | `icon` on `bg` / `surface` / `field` / `sidebar` / `hover` / `mine` | 4.6 / 5.2 / 5.2 / 4.3 / 4.1 / 3.9 | 5.9 / 5.4 / 5.0 / 5.7 / 4.7 / 4.1 |
 | `border-strong` on `bg` / `surface` / `field` / `sidebar` / `hover` | 3.7 / 4.1 / 4.1 / 3.4 / 3.2 | 3.9 / 3.6 / 3.3 / 3.8 / 3.1 |
 | `focus` on `bg` / `surface` / `field` / `sidebar` / `hover` / `mine` | 5.8 / 6.5 / 6.5 / 5.3 / 5.1 / 4.9 | 7.9 / 7.2 / 6.7 / 7.6 / 6.3 / 5.5 |
