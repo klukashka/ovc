@@ -121,7 +121,6 @@ async function tutorWithStudentInGroup(
 const tutorPages = [
   { path: '/students', table: 'Active' },
   { path: '/groups', table: 'Groups' },
-  { path: '/notifications', table: 'Notifications' },
 ] as const;
 
 async function firstRowOf(page: Page, table: string): Promise<{ readonly text: string; readonly injected: number }> {
@@ -355,7 +354,7 @@ async function studentWithCancelledGroupLesson(deployment: Deployment, control: 
 }
 
 test.describe('the 360 px sweeps', () => {
-  test('the tutor’s frame group: Notifications does not scroll sideways and shows a name with markup as text', async ({
+  test('the tutor’s frame group: Recent updates does not scroll sideways and shows a name with markup as text', async ({
     page,
     deployment,
   }) => {
@@ -363,12 +362,17 @@ test.describe('the 360 px sweeps', () => {
     await seedActiveStudent(deployment, tutor, markup, 'en');
     await signInThroughTheApi(page, tutor);
 
-    const sideways = await pagesScrollingSideways(page, [{ path: '/notifications', ready: firstTableRow }]);
+    const sideways = await pagesScrollingSideways(page, [
+      {
+        path: '/today',
+        ready: (page): Locator => page.getByRole('region', { name: 'Recent updates' }).getByRole('listitem').first(),
+      },
+    ]);
 
     expect(sideways).toEqual([]);
-    const table = page.getByRole('table', { name: 'Notifications' });
+    const table = page.getByRole('region', { name: 'Recent updates' });
     await expect(table).toContainText(markup);
-    await expect(table.locator('tbody > tr').filter({ hasText: markup })).not.toHaveCount(0);
+    await expect(table.getByRole('listitem').filter({ hasText: markup })).not.toHaveCount(0);
     await expect(table.locator('img, b')).toHaveCount(0);
     await expect(page).not.toHaveTitle('1');
   });
@@ -406,7 +410,7 @@ test.describe('the 360 px sweeps', () => {
     await expect(page).not.toHaveTitle('1');
   });
 
-  test('the student’s frame group: Notifications does not scroll sideways with a long lesson title in a row', async ({
+  test('the student’s frame group: Home does not scroll sideways with a long cancelled lesson title', async ({
     page,
     deployment,
     control,
@@ -414,10 +418,15 @@ test.describe('the 360 px sweeps', () => {
     const student = await studentWithCancelledGroupLesson(deployment, control);
     await signInThroughTheApi(page, student);
 
-    const sideways = await pagesScrollingSideways(page, [{ path: '/notifications', ready: firstTableRow }]);
+    const sideways = await pagesScrollingSideways(page, [
+      {
+        path: '/home',
+        ready: (page): Locator => page.getByRole('region', { name: 'Next seven days' }).getByRole('listitem').first(),
+      },
+    ]);
 
     expect(sideways).toEqual([]);
-    await expect(firstTableRow(page)).toContainText(longWord);
+    await expect(page.getByRole('region', { name: 'Next seven days' })).toContainText(longWord);
   });
 
   test('the student’s pages group: Home, Schedule, My tutors, Keep or drop and Settings do not scroll sideways and keep their phone layout', async ({

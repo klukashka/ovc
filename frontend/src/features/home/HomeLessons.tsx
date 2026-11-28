@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { type ReactElement, useId } from 'react';
+import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -22,7 +22,7 @@ import { type HomeRefetch, useRefetchAt } from './refetchAt.ts';
 const weekMilliseconds = 7 * 24 * 60 * 60 * 1000;
 
 function upcoming(items: readonly CalendarItem[], now: number): CalendarItem[] {
-  return items.filter((item) => item.status !== 'cancelled' && Date.parse(item.ends_at) > now);
+  return items.filter((item) => Date.parse(item.status === 'cancelled' ? item.starts_at : item.ends_at) > now);
 }
 
 function NextLessonJoin({ item, me }: { readonly item: CalendarItem; readonly me: Me }): ReactElement {
@@ -103,7 +103,7 @@ export function NextLesson({
 }): ReactElement {
   const { t } = useTranslation();
   const headingId = useId();
-  const next = item === null || item.status === 'cancelled' ? undefined : item;
+  const next = item ?? undefined;
   useRefetchAt(next?.ends_at ?? null, homeRefetch);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -135,6 +135,7 @@ export function NextSevenDays({
 }): ReactElement {
   const { t } = useTranslation();
   const headingId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const scheduler = useScheduler();
   const now = scheduler.wallClock();
   const week = upcoming(items, now).filter((item) => Date.parse(item.starts_at) < now + weekMilliseconds);
@@ -143,13 +144,18 @@ export function NextSevenDays({
       <SectionHead
         headingId={headingId}
         title={t('home.nextSevenDays')}
+        heading={heading}
         action={<ScheduleLink address={scheduleAddress} />}
       />
-      {week.length === 0 ? (
-        <p className="text-text-muted">{t('home.noLessonsThisWeek')}</p>
-      ) : (
-        <LessonList items={week} label={t('home.nextSevenDays')} me={me} showAudience={false} showTutor />
-      )}
+      {week.length === 0 ? <p className="text-text-muted">{t('home.noLessonsThisWeek')}</p> : null}
+      <LessonList
+        heading={heading}
+        items={week}
+        label={t('home.nextSevenDays')}
+        me={me}
+        showAudience={false}
+        showTutor
+      />
     </section>
   );
 }

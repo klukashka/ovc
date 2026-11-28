@@ -1,6 +1,6 @@
 # Rethinking in-app notifications
 
-Status: agent analysis, written 2026-11-27, pending owner review. It informs the owner's decision and decides nothing. The current behaviour is specified in the [notifications specification](../specs/notifications.md), the [notifications page](../design/web/pages.md#notifications), the [navigation](../design/web/navigation.md) and FR-13 of the [functional requirements](../../docs/requirements/functional.md#fr-13-notifications). Code was read at `main` `41af16b` (read only; no checks were run). External facts were checked on 2026-11-27.
+Status: agent analysis, written 2026-11-27, pending owner review. It informs the owner's decision and decides nothing. The current behaviour is specified in the [notifications specification](../specs/notifications.md), the notifications page of pages.md (removed on 2026-11-27 by the change that carried out this decision), the [navigation](../design/web/navigation.md) and FR-13 of the [functional requirements](../../docs/requirements/functional.md#fr-13-notifications). Code was read at `main` `41af16b` (read only; no checks were run). External facts were checked on 2026-11-27.
 
 ## Summary
 

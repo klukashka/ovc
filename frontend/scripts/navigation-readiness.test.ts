@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 
 import { AccountSwitchBoundary, NavigationReadiness, ownedApiPath } from '../e2e/navigation-readiness.ts';
 
-const requiredQuery = '/api/v1/notifications';
+const requiredQuery = '/api/v1/review-queue';
 
 function openDocument(state: NavigationReadiness, navigation: number, socket: number): void {
   state.navigate(navigation, null);
@@ -208,10 +208,10 @@ test('idempotent disposal releases pending references and refuses further enroll
 });
 
 test.each([
-  ['https://foreign.example/api/v1/notifications', true],
-  ['https://ovc.example/api/v1/notifications', false],
-  ['https://ovc.example:444/api/v1/notifications', true],
-  ['http://ovc.example/api/v1/notifications', true],
+  ['https://foreign.example/api/v1/review-queue', true],
+  ['https://ovc.example/api/v1/review-queue', false],
+  ['https://ovc.example:444/api/v1/review-queue', true],
+  ['http://ovc.example/api/v1/review-queue', true],
 ] as const)('a foreign scope cannot enroll a readiness query: %s main=%s', (address, mainDocument) => {
   const state = new NavigationReadiness([requiredQuery]);
   openDocument(state, 1, 2);
@@ -230,7 +230,7 @@ test('a same-origin main-document read retains its exact internal path', () => {
   const state = new NavigationReadiness([requiredQuery]);
   openDocument(state, 1, 2);
 
-  const path = ownedApiPath('https://ovc.example/api/v1/notifications', 'https://ovc.example/today', true);
+  const path = ownedApiPath('https://ovc.example/api/v1/review-queue', 'https://ovc.example/today', true);
   if (path !== null) state.requestStarted(3, path);
   state.response(3, 200);
   state.requestFinished(3);

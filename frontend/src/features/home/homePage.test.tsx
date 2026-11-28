@@ -38,9 +38,9 @@ const refetchFailedText = 'The latest data could not be loaded. The page shows w
 const unavailableText = 'This tutor is not available.';
 const unconfirmedHeading = 'After you confirm your email';
 const withoutLinkText =
-  'Schedule, homework, messages and notifications appear here after you confirm your email. Until then you can enter a tutor code, see your tutors and change your settings.';
+  'Schedule, homework and messages appear here after you confirm your email. Until then you can enter a tutor code, see your tutors and change your settings.';
 const withLinkText =
-  'After you confirm your email in this browser, you also get notifications, group lessons and chats, and file answers.';
+  'After you confirm your email in this browser, you also get group lessons and chats, and file answers.';
 
 const liveLesson: LessonDetail = {
   id: '00000000-0000-4000-8000-000000000021',
@@ -555,12 +555,10 @@ describe("an unconfirmed student's Home says which sections arrive after confirm
   test('every section the sentence without a link names is unreachable and every section it offers is reachable', () => {
     const me = unconfirmedStudent();
 
-    const named = ['/schedule', '/homework', '/messages', '/notifications'].map((path) => reachable(me, path, false));
+    const named = ['/schedule', '/homework', '/messages'].map((path) => reachable(me, path, false));
     const offered = ['/tutors', '/settings'].map((path) => reachable(me, path, false));
-    const notificationsWithLink = reachable(me, '/notifications', true);
 
-    expect(named).toEqual([false, false, false, false]);
+    expect(named).toEqual([false, false, false]);
     expect(offered).toEqual([true, true]);
-    expect(notificationsWithLink).toBe(false);
   });
 });

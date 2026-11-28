@@ -5,7 +5,7 @@ import { createApiClient } from '../lib/api/client.ts';
 import { fetchChannels, markRead } from '../features/messages/api.ts';
 import { scheduleChatReads } from '../features/messages/refetch.ts';
 import { unreadChannelsKey } from '../features/messages/keys.ts';
-import { latestNotificationsKey } from '../features/notifications/api.ts';
+import { tutorHomeKey } from '../features/home/api.ts';
 import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } from '../lib/api/fakeTransport.ts';
 import { Session } from '../lib/api/session.ts';
 import { eventually } from '../lib/eventually.ts';
@@ -105,7 +105,7 @@ async function connectedPage(): Promise<WiredPage> {
 async function pageWithOneFailedRead(page: WiredPage): Promise<{ readonly reads: () => number }> {
   let reads = 0;
   const observer = new QueryObserver(page.queryClient, {
-    queryKey: latestNotificationsKey,
+    queryKey: tutorHomeKey,
     queryFn: (): Promise<number> => {
       reads += 1;
       return reads === 1 ? Promise.reject(new Error('the first read fails')) : Promise.resolve(reads);

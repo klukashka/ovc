@@ -2,7 +2,6 @@ import type { Locator, Page, Response } from '@playwright/test';
 
 import { newTestAccount, pageLoaded, pageSettled, registerTutor, signInThroughTheApi } from './accounts.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, type PageDiagnostics } from './fixtures.ts';
-import { bellIn } from './notifications.ts';
 import {
   accessTokenExpiredWithinSocketGrace,
   expectRefetchedAfterTheSocketIsReady,
@@ -193,18 +192,15 @@ test('a page counts as loaded only once the texts of a section shown without its
   await expect(sections).toHaveAttribute('aria-busy', 'false');
 });
 
-test('a page counts as loaded only once the event texts of the open notifications panel have loaded', async ({
-  page,
-  deployment,
-}) => {
+test('a page counts as loaded only once the Recent updates texts have loaded', async ({ page, deployment }) => {
   const maria = await seedVerifiedUser(deployment, 'Мария');
   await seedActiveStudent(deployment, maria, 'Анна', 'ru');
   await signInThroughTheApi(page, maria);
   await page.goto('/students');
   await pageSettled(page);
-  const eventTexts = await holdThePageModule(page, 'texts.en');
-  await bellIn(page, /^Уведомления/).click();
-  const rows = page.getByRole('region', { name: 'Уведомления' }).getByRole('list', { name: 'Уведомления' });
+  const eventTexts = await holdThePageModule(page, 'recentUpdateTexts.en');
+  await page.goto('/today', { waitUntil: 'commit' });
+  const rows = page.locator('main section[aria-busy]');
 
   const order = await heldUntilLoaded(page, eventTexts, rows);
 

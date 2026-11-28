@@ -8,13 +8,12 @@ import { channelPageKey, channelKey, unreadChannelsKey, messagesKey } from '../f
 import { queuePanelKey, reviewSubmissionKey } from '../features/review/keys.ts';
 import { lessonKey } from '../features/schedule/keys.ts';
 import { manualScheduler } from '../lib/api/fakeTransport.ts';
-import { latestNotificationsKey } from '../features/notifications/api.ts';
 import { eventually } from '../lib/eventually.ts';
 import { channelScopeRevision } from '../features/messages/cache.ts';
 import { type HistoryIntent, chatRefetch } from '../features/messages/refetch.ts';
+import { joinRequestCountKey } from './joinRequestCount.ts';
 import { liveRefetch } from './liveRefetch.ts';
 import { FollowingQueryClient } from './queryClient.ts';
-import { NotificationArrivals } from './notificationArrivals.ts';
 
 function countFailingFirst(fetches: { count: number }): () => Promise<number> {
   return () => {
@@ -28,7 +27,7 @@ describe('the live refetch after a reconnect', () => {
     const queryClient = new QueryClient();
     const fetches = { count: 0 };
     const observer = new QueryObserver(queryClient, {
-      queryKey: latestNotificationsKey,
+      queryKey: tutorHomeKey,
       queryFn: countFailingFirst(fetches),
       retry: false,
     });
@@ -36,7 +35,7 @@ describe('the live refetch after a reconnect', () => {
     await eventually(() => {
       expect(observer.getCurrentResult().status).toBe('error');
     });
-    const onEvent = liveRefetch(queryClient, new NotificationArrivals());
+    const onEvent = liveRefetch(queryClient);
 
     onEvent({ kind: 'connected', reconnect: true });
 
@@ -44,7 +43,7 @@ describe('the live refetch after a reconnect', () => {
       expect(observer.getCurrentResult().status).toBe('success');
     });
     expect(fetches.count).toBe(2);
-    expect(queryClient.getQueryData(latestNotificationsKey)).toBe(2);
+    expect(queryClient.getQueryData(tutorHomeKey)).toBe(2);
     unsubscribe();
   });
 
@@ -52,7 +51,7 @@ describe('the live refetch after a reconnect', () => {
     const queryClient = new QueryClient();
     const fetches = { count: 0 };
     const observer = new QueryObserver(queryClient, {
-      queryKey: latestNotificationsKey,
+      queryKey: tutorHomeKey,
       queryFn: countFailingFirst(fetches),
       retry: false,
     });
@@ -60,11 +59,11 @@ describe('the live refetch after a reconnect', () => {
     await eventually(() => {
       expect(observer.getCurrentResult().status).toBe('error');
     });
-    const onEvent = liveRefetch(queryClient, new NotificationArrivals());
+    const onEvent = liveRefetch(queryClient);
 
     onEvent({ kind: 'connected', reconnect: false });
 
-    const state = queryClient.getQueryState(latestNotificationsKey);
+    const state = queryClient.getQueryState(tutorHomeKey);
     expect(state?.fetchStatus).toBe('idle');
     expect(fetches.count).toBe(1);
     unsubscribe();
@@ -107,7 +106,7 @@ describe('chat event refetches', () => {
         'success',
       ]);
     });
-    const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+    const onEvent = liveRefetch(client, scheduler);
 
     onEvent({ kind: 'message', change: 'new', channelId: 'a', messageId: 'one', seq: 1 });
     onEvent({ kind: 'message', change: 'deleted', channelId: 'a', messageId: 'two' });
@@ -131,7 +130,7 @@ describe('chat event refetches', () => {
     const client = new QueryClient();
     const scheduler = manualScheduler();
     client.setQueryData(channelKey('g'), { kind: 'group' });
-    const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+    const onEvent = liveRefetch(client, scheduler);
 
     onEvent({ kind: 'read', channelId: 'g' });
 
@@ -159,7 +158,7 @@ describe('chat event refetches', () => {
     await eventually(() => {
       expect(observers.map((observer) => observer.getCurrentResult().status)).toEqual(['success', 'success']);
     });
-    const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+    const onEvent = liveRefetch(client, scheduler);
 
     onEvent({ kind: 'read', channelId: 'a' });
 
@@ -174,7 +173,7 @@ describe('chat event refetches', () => {
     const client = new QueryClient();
     const scheduler = manualScheduler();
     client.setQueryData(unreadChannelsKey, 1);
-    const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+    const onEvent = liveRefetch(client, scheduler);
 
     onEvent({ kind: 'entity', entity: 'channel', id: 'a' });
     onEvent.cancel();
@@ -255,7 +254,7 @@ describe('pin change refetches', () => {
     const scheduler = manualScheduler();
     const client = new FollowingQueryClient({ defaultOptions: { queries: { retry: false } } });
     const queries = await watchPinQueries(client, scheduler);
-    const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+    const onEvent = liveRefetch(client, scheduler);
 
     onEvent({ kind: 'entity', entity: 'channel_pin', id: 'a' });
     scheduler.pass(1000);
@@ -282,7 +281,7 @@ describe('pin change refetches', () => {
     const client = new FollowingQueryClient();
     client.setQueryData(channelKey('a'), { id: 'a' });
     client.setQueryData(unreadChannelsKey, 1);
-    const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+    const onEvent = liveRefetch(client, scheduler);
 
     onEvent({ kind: 'entity', entity: 'channel_pin', id: 'a' });
     scheduler.pass(999);
@@ -298,7 +297,7 @@ describe('pin change refetches', () => {
     const scheduler = manualScheduler();
     const client = new FollowingQueryClient();
     client.setQueryData(channelKey('a'), { id: 'a' });
-    const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+    const onEvent = liveRefetch(client, scheduler);
     onEvent.suspend();
 
     onEvent({ kind: 'entity', entity: 'channel_pin', id: 'a' });
@@ -334,7 +333,7 @@ test('channel changes evict inactive private data and previews from every cached
   const laterKey = channelPageKey('', 'all', 0, 'later');
   client.setQueryData(firstKey, { items: [channel], next_cursor: 'later', unread_channels: 0 });
   client.setQueryData(laterKey, { items: [channel, { ...channel, id: 'b' }], next_cursor: null, unread_channels: 0 });
-  const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+  const onEvent = liveRefetch(client, scheduler);
 
   onEvent({ kind: 'entity', entity: 'channel', id: 'a' });
 
@@ -406,7 +405,7 @@ describe('homework frame refetches', () => {
   test('a student submission frame refetches the lists and only its own assignment page and lessons', async () => {
     const client = new QueryClient();
     const queries = await watchAll(client);
-    const onEvent = liveRefetch(client, new NotificationArrivals());
+    const onEvent = liveRefetch(client);
 
     onEvent({ kind: 'entity', entity: 'submission', id: 'submission-a', lessonIds: ['lesson-a'] });
 
@@ -427,7 +426,7 @@ describe('homework frame refetches', () => {
   test('a tutor submission frame refetches its issue but no other issue page and no lesson it does not name', async () => {
     const client = new QueryClient();
     const queries = await watchAll(client);
-    const onEvent = liveRefetch(client, new NotificationArrivals());
+    const onEvent = liveRefetch(client);
 
     onEvent({ kind: 'entity', entity: 'submission', id: 'submission-b', issueId: 'issue-a' });
 
@@ -449,7 +448,7 @@ describe('homework frame refetches', () => {
   test('an issue frame refetches the issue lists, its own page and the lessons it names', async () => {
     const client = new QueryClient();
     const queries = await watchAll(client);
-    const onEvent = liveRefetch(client, new NotificationArrivals());
+    const onEvent = liveRefetch(client);
 
     onEvent({ kind: 'entity', entity: 'issue', id: 'issue-b', lessonIds: ['lesson-a', 'lesson-b'] });
 
@@ -472,7 +471,7 @@ function homeInvalidations(event: Parameters<ReturnType<typeof liveRefetch>>[0])
   const scheduler = manualScheduler();
   client.setQueryData(tutorHomeKey, 'tutor home');
   client.setQueryData(studentHomeKey(null), 'student home');
-  const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+  const onEvent = liveRefetch(client, scheduler);
   onEvent(event);
   scheduler.pass(1_000);
   const invalidated = {
@@ -509,7 +508,7 @@ describe('the /home live refetch rows', () => {
       relationship: both,
       joinRequest: tutorOnly,
       notification: neither,
-      notificationNew: neither,
+      notificationNew: both,
       channel: both,
       channelPin: tutorOnly,
       lesson: both,
@@ -539,7 +538,7 @@ describe('the /home live refetch rows', () => {
     await eventually(() => {
       expect(observer.getCurrentResult().status).toBe('success');
     });
-    const onEvent = liveRefetch(client, new NotificationArrivals(), manualScheduler());
+    const onEvent = liveRefetch(client, manualScheduler());
     const lesson = (id: string): EntityEvent => ({ kind: 'entity', entity: 'lesson', id });
 
     onEvent(lesson('a'));
@@ -562,4 +561,16 @@ describe('the /home live refetch rows', () => {
     unsubscribe();
     client.clear();
   });
+});
+
+test('a join request change invalidates the Students count', () => {
+  const client = new QueryClient();
+  client.setQueryData(joinRequestCountKey, 0);
+  const receive = liveRefetch(client);
+
+  receive({ kind: 'entity', entity: 'join_request', id: 'request' });
+
+  expect(client.getQueryState(joinRequestCountKey)?.isInvalidated).toBe(true);
+  receive.cancel();
+  client.clear();
 });

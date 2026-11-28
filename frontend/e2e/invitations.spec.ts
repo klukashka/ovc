@@ -4,7 +4,6 @@ import type { ObservedBrowser } from './browser-diagnostics.ts';
 
 import { type TestAccount, emailedLinkTo, newTestAccount, pageLoaded, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
-import { bellIn, panelRowsIn } from './notifications.ts';
 import {
   type Diagnostics,
   chooseFromPageMenu,
@@ -222,14 +221,12 @@ test.describe('Anna in Russian on a phone', () => {
     const mariaCardActions = await openPageMenu(mariaPage, 'Действия с карточкой');
     await expect(mariaCardActions.getByRole('button', { name: 'Завершить занятия' })).toBeVisible();
     await mariaPage.keyboard.press('Escape');
-    const mariaBell = bellIn(mariaPage, /^Уведомления/);
-    await expect(mariaBell).toHaveAccessibleName('Уведомления, 1 непрочитанное');
-    await mariaBell.click();
-    const mariaRows = panelRowsIn(mariaPage, 'Уведомления');
+    await mariaPage.goto('/today');
+    const mariaRows = mariaPage.getByRole('region', { name: 'Последние события' }).getByRole('listitem');
     await expect(mariaRows).toHaveCount(1);
     await expect(mariaRows.first()).toContainText('Анна');
     await expect(mariaRows.first()).toContainText('Приглашение принято');
-    await mariaPage.keyboard.press('Escape');
+    await mariaPage.goto(`/students/${card.id}`);
 
     await control.tick();
     await page.goto(emailedLinkTo(await control.mail(anna.email), '/verify-email'));
@@ -244,7 +241,6 @@ test.describe('Anna in Russian on a phone', () => {
     await pageLoaded(mariaPage);
     await mariaPage.reload();
     await expect(mariaPage.getByRole('heading', { level: 1, name: 'Анна' })).toBeVisible();
-    await expect(mariaBell).toHaveAccessibleName('Уведомления, 1 непрочитанное');
     await expect(mariaPage.getByRole('heading', { level: 2, name: 'Аккаунт ученика' })).toBeVisible();
     await expect(mariaPage.getByRole('main').getByText(anna.name, { exact: true }).last()).toBeVisible();
     for (const word of ['Email не подтверждён', 'Ждём ответа ученика', 'Приглашение отправлено', 'Занятия завершены']) {
@@ -253,6 +249,8 @@ test.describe('Anna in Russian on a phone', () => {
     await pageLoaded(mariaPage);
     await mariaPage.goto('/students?state=active');
     await expect(tableRows(mariaPage, 'Действующие').getByRole('link', { name: /Анна/ })).toBeVisible();
+    await mariaPage.goto('/today');
+    await expect(mariaPage.getByRole('region', { name: 'Последние события' }).getByRole('listitem')).toHaveCount(1);
     expect(addresses.at(-1)).not.toContain(token);
     expect(addressesAfterRemoval(addresses, token).filter((address) => address.includes(token))).toEqual([]);
     await expectTokenNowhere(page, token);

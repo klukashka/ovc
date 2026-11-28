@@ -133,6 +133,24 @@ describe('week grid', () => {
     expect(link.textContent).not.toContain('Запланирован');
   });
 
+  test('a moved 15-minute lesson names the mark without a status icon', async () => {
+    const short = { ...lesson('m', 'Перенесённый урок', '2026-10-21T07:00:00Z', '2026-10-21T07:15:00Z'), moved: true };
+
+    await showWeek([short]);
+
+    const link = within(blockOf('Перенесённый урок')).getByRole('link', { name: /Перенесённый урок.*Перенесён/ });
+    expect(link.getAttribute('title')).toBe('09:00–09:15 Перенесённый урок · Перенесён');
+    expect(link.querySelector('[data-part="status"]')).toBeNull();
+  });
+
+  test('a moved lesson names the mark in its block', async () => {
+    const moved = { ...lesson('n', 'Длинный урок', '2026-10-21T07:00:00Z', '2026-10-21T08:00:00Z'), moved: true };
+
+    await showWeek([moved]);
+
+    expect(within(blockOf('Длинный урок')).getByRole('link', { name: /Длинный урок.*Перенесён/ })).toBeDefined();
+  });
+
   test('a 15-minute lesson keeps a 24 px link with its time and status icon that never covers the next lesson', async () => {
     const short = {
       ...lesson('c', 'Короткий урок', '2026-10-21T07:00:00Z', '2026-10-21T07:15:00Z'),

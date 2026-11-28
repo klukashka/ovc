@@ -115,7 +115,7 @@ async function fixture(count = 50, all = false, suspended = false): Promise<Hist
   const unsubscribe = observer.subscribe(() => undefined);
   if (suspended) chatRefetch(cache, clock).suspend();
   const unmount = chatRefetch(cache, clock).mount(channelId, owner);
-  const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+  const receive = liveRefetch(cache, clock);
   await eventually(() => {
     expect(observer.getCurrentResult().isSuccess).toBe(true);
   });

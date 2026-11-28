@@ -1338,7 +1338,7 @@ filterTest.describe('chat list filters and rows', () => {
       [
         'GET /api/v1/channels',
         'GET /api/v1/channels/unread',
-        'GET /api/v1/notifications',
+        'GET /api/v1/join-requests/count',
         'GET /api/v1/review-queue',
         'GET /api/v1/users/me',
       ].sort(),

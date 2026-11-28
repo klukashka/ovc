@@ -8,7 +8,14 @@ import { issueThroughTheApi } from './homework.ts';
 import { accountId, expectReadyForNavigation, trafficAfterReady, waitForSockets } from './realtime.ts';
 import { publishReview } from './results.ts';
 import { answerTextAndSubmit } from './review.ts';
-import { addDays, cancelThisLesson, localClock, localDate, scheduleLessonsWithIds } from './schedule.ts';
+import {
+  addDays,
+  cancelThisLesson,
+  editThisLesson,
+  localClock,
+  localDate,
+  scheduleLessonsWithIds,
+} from './schedule.ts';
 import {
   acceptSignedIn,
   accessToken,
@@ -17,6 +24,7 @@ import {
   createGroup,
   registerStudentWithCode,
   seedActiveStudent,
+  seedStudentThroughCode,
   signUpOnInvitation,
   tutorCode,
 } from './tutoring.ts';
@@ -25,9 +33,9 @@ const markup = '<img src=x onerror="document.title=1"><b>Bold</b>';
 const homeQueryPaths = ['/api/v1/home'];
 const unconfirmedSectionName = 'After you confirm your email';
 const withoutLinkSentence =
-  'Schedule, homework, messages and notifications appear here after you confirm your email. Until then you can enter a tutor code, see your tutors and change your settings.';
+  'Schedule, homework and messages appear here after you confirm your email. Until then you can enter a tutor code, see your tutors and change your settings.';
 const withLinkSentence =
-  'After you confirm your email in this browser, you also get notifications, group lessons and chats, and file answers.';
+  'After you confirm your email in this browser, you also get group lessons and chats, and file answers.';
 
 interface TwoTutors {
   readonly maria: TestAccount;
@@ -236,7 +244,7 @@ test.describe('Home', () => {
     await expect(page.getByRole('main').getByRole('link', { name: 'All tutors' })).toHaveAttribute('href', '/home');
   });
 
-  test('a cancelled lesson is left out of the next seven days and the next lesson', async ({
+  test('cancelled lessons remain in the seven-day list with a mark while the next lesson skips them', async ({
     page,
     deployment,
     control,
@@ -258,8 +266,11 @@ test.describe('Home', () => {
 
     await openHome(page, now);
 
-    await expect(weekRows(page)).toHaveCount(2);
-    await expect(page.getByRole('main')).not.toContainText('Cancelled lesson');
+    await expect(weekRows(page)).toHaveCount(3);
+    await expect(
+      region(page, 'Next seven days').getByRole('link', { name: /Cancelled lesson.*Cancelled/ }),
+    ).toBeVisible();
+    await expect(region(page, 'Next lesson')).not.toContainText('Cancelled lesson');
     await expect(region(page, 'Next lesson').getByRole('link')).toContainText('Maria lesson');
   });
 
@@ -352,7 +363,7 @@ test.describe('Home', () => {
     expect(removed.status).toBe(200);
     await expect(region(page, 'Next seven days').getByText('No lessons in the next seven days')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-same-document', 'yes');
-    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeFocused();
+    await expect(region(page, 'Next seven days').getByRole('heading', { name: 'Next seven days' })).toBeFocused();
   });
 
   test('focus moves to the lesson that takes the place of a cancelled focused next lesson', async ({
@@ -510,13 +521,7 @@ test.describe('Home', () => {
     await expect(region(page, unconfirmedSectionName)).toHaveCount(0);
     const paths = requested.map((read) => new URL(read, 'https://ovc.invalid').pathname);
     expect([...new Set(paths)].sort()).toEqual(
-      [
-        '/api/v1/assignments',
-        '/api/v1/channels/unread',
-        '/api/v1/home',
-        '/api/v1/notifications',
-        '/api/v1/users/me',
-      ].sort(),
+      ['/api/v1/assignments', '/api/v1/channels/unread', '/api/v1/home', '/api/v1/users/me'].sort(),
     );
     expect(requested.filter((read) => read.startsWith('/api/v1/assignments'))).toEqual(
       requested.filter((read) => read === '/api/v1/assignments?status=todo&limit=1'),
@@ -559,7 +564,7 @@ test.describe('Home', () => {
     expect(withLink.assignmentReads).toEqual(
       withLink.assignmentReads.filter((read) => read === '/api/v1/assignments?status=todo&limit=1'),
     );
-    expect([...withoutLink.paths, ...withLink.paths]).not.toContain('/api/v1/notifications');
+    expect([...withoutLink.paths, ...withLink.paths]).not.toContain('/api/v1/join-requests/count');
   });
 
   test('a lesson title, group name, tutor name, assignment titles and feedback with markup show as text on Home', async ({
@@ -848,7 +853,7 @@ test.describe('Join on Home', () => {
       {},
     );
     expect(ended.status).toBe(200);
-    await expect(page.getByRole('main')).not.toContainText('Future lesson');
+    await expect(weekRows(page).filter({ hasText: 'Future lesson' })).toContainText('Cancelled');
     diagnostics.expectFailure({ method: 'POST', path: `/api/v1/lessons/${lessonId}/join`, status: 404 });
     const opened = page.context().waitForEvent('page');
 
@@ -1011,5 +1016,49 @@ test.describe('Home on a phone', () => {
     await expect(page.getByRole('main').locator('img, b')).toHaveCount(0);
     await expect(page.getByRole('main')).not.toContainText(/\d+\s*(points?|pts)\b/);
     await expect(page).toHaveTitle('Home · OVC');
+  });
+});
+
+test.describe('Recent updates and moved lessons on Home', () => {
+  test.use({ locale: 'en-GB', viewport: { width: 1280, height: 900 } });
+
+  test('an accepted request appears in Recent updates and opens My tutors', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { student } = await seedStudentThroughCode(deployment, tutor, 'Student', 'en');
+    await signInThroughTheApi(page, student);
+    await page.goto('/home');
+    const update = page
+      .getByRole('region', { name: 'Recent updates' })
+      .getByRole('link', { name: /Your request was accepted/ });
+    await update.waitFor();
+
+    await update.click();
+
+    await expect(page).toHaveURL('/tutors');
+    await expect(page.getByRole('heading', { level: 1, name: 'My tutors' })).toBeFocused();
+  });
+
+  test('a moved lesson is marked in the next lesson and seven-day accessible names', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Student', 'en');
+    const [lesson] = await scheduleLessonsWithIds(deployment, tutor, {
+      relationship_id: cardId,
+      title: 'Moved practice',
+      date: addDays(localDate(await control.now(), 'Europe/Moscow'), 1),
+      start: '10:00',
+      duration_minutes: 60,
+    });
+    if (lesson === undefined) throw new Error('no lesson was scheduled');
+    await editThisLesson(deployment, tutor, lesson.id, { start: '11:00' });
+    await signInThroughTheApi(page, student);
+
+    await page.goto('/home');
+
+    await expect(region(page, 'Next lesson').getByRole('link', { name: /Moved practice.*Moved/ })).toBeVisible();
+    await expect(region(page, 'Next seven days').getByRole('link', { name: /Moved practice.*Moved/ })).toBeVisible();
   });
 });

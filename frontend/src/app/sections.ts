@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 
 import {
   type IconProps,
-  BellIcon,
   CalendarIcon,
   ChatIcon,
   GroupIcon,
@@ -17,16 +16,7 @@ import {
 export type Role = 'tutor' | 'student';
 
 export type SectionKey =
-  | 'today'
-  | 'home'
-  | 'schedule'
-  | 'students'
-  | 'groups'
-  | 'homework'
-  | 'messages'
-  | 'tutors'
-  | 'notifications'
-  | 'settings';
+  'today' | 'home' | 'schedule' | 'students' | 'groups' | 'homework' | 'messages' | 'tutors' | 'settings';
 
 export interface Section {
   readonly key: SectionKey;
@@ -35,12 +25,6 @@ export interface Section {
   readonly Icon: (props: IconProps) => ReactElement;
 }
 
-const notifications: Section = {
-  key: 'notifications',
-  to: '/notifications',
-  matches: ['/notifications'],
-  Icon: BellIcon,
-};
 const settings: Section = { key: 'settings', to: '/settings/profile', matches: ['/settings'], Icon: SettingsIcon };
 
 export const roleSections: Readonly<Record<Role, readonly Section[]>> = {
@@ -61,7 +45,7 @@ export const roleSections: Readonly<Record<Role, readonly Section[]>> = {
   ],
 };
 
-export const trailingSections: readonly Section[] = [notifications, settings];
+export const trailingSections: readonly Section[] = [settings];
 
 export function isCurrent(section: Section, pathname: string): boolean {
   return section.matches.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

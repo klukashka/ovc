@@ -9,7 +9,7 @@ import type { Me } from '../../lib/api/session.ts';
 import { localDateOf } from '../../lib/time/localDates.ts';
 import type { CalendarItem } from './api.ts';
 import { formatClock, formatDay } from './calendarFormat.ts';
-import { LessonStatusWord, LessonTitle, TutorLabel, audienceLabel } from './LessonParts.tsx';
+import { LessonMovedWord, LessonStatusWord, LessonTitle, TutorLabel, audienceLabel } from './LessonParts.tsx';
 
 export function lessonWhen(t: TFunction, item: CalendarItem, me: Me): string {
   const day = formatDay(localDateOf(Date.parse(item.starts_at), me.timezone), me.language);
@@ -41,6 +41,7 @@ export function LessonList({
   showTutor = false,
   listRef,
   rowAction,
+  heading,
 }: {
   readonly items: readonly CalendarItem[];
   readonly label: string;
@@ -48,6 +49,7 @@ export function LessonList({
   readonly showAudience: boolean;
   readonly showTutor?: boolean;
   readonly listRef?: RefObject<HTMLUListElement | null>;
+  readonly heading?: RefObject<HTMLHeadingElement | null>;
   readonly rowAction?: (item: CalendarItem) => ReactNode;
 }): ReactElement {
   const { t } = useTranslation();
@@ -57,6 +59,7 @@ export function LessonList({
     list,
     items.map((item) => item.id),
     ':scope > a',
+    heading ?? null,
   );
   return (
     <ul ref={list} aria-label={label} className="flex flex-col gap-2">
@@ -79,6 +82,7 @@ export function LessonList({
               ) : null}
               {showTutor ? <TutorLabel item={item} /> : null}
               <LessonStatusWord lesson={item} />
+              <LessonMovedWord moved={item.moved} />
             </Link>
             {rowAction?.(item)}
           </li>

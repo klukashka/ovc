@@ -103,6 +103,11 @@ export function LessonStatusWord({ lesson }: { readonly lesson: LessonState }): 
   );
 }
 
+export function LessonMovedWord({ moved }: { readonly moved: boolean }): ReactElement | null {
+  const { t } = useTranslation();
+  return moved ? <span className="text-small text-text-muted">{t('lesson.moved')}</span> : null;
+}
+
 const statusText: Readonly<Record<LessonStatus, string>> = {
   scheduled: 'text-text',
   live: 'text-text',
@@ -137,7 +142,8 @@ function CompactBlock({
 }): ReactElement {
   const { t } = useTranslation();
   const edge = item.audience.colour === null ? 'border-l-border-strong' : paletteEdgeClass[item.audience.colour];
-  const status = shownStatusWord(t, item);
+  const statusWord = shownStatusWord(t, item);
+  const status = [statusWord, item.moved ? t('lesson.moved') : null].filter(Boolean).join(' · ') || null;
   const focused = useContext(LessonFocusContext);
   return (
     <Link
@@ -153,7 +159,7 @@ function CompactBlock({
       <span aria-hidden="true" data-part="time" className={compactTime[item.status]}>
         {start}
       </span>
-      {status === null ? null : (
+      {statusWord === null ? null : (
         <span
           aria-hidden="true"
           data-part="status"
@@ -162,9 +168,15 @@ function CompactBlock({
           <StatusIcon status={item.status} took_place={item.took_place} />
         </span>
       )}
+      {item.moved ? (
+        <span aria-hidden="true" className="text-small text-text-muted">
+          {t('lesson.moved')}
+        </span>
+      ) : null}
       <span className="sr-only">
         {times} <LessonTitle title={item.title} cancelled={item.status === 'cancelled'} />{' '}
-        {audienceLabel(t, item.audience)} {item.tutor?.name ?? ''} {status ?? ''}
+        {audienceLabel(t, item.audience)} {item.tutor?.name ?? ''} {statusWord ?? ''}{' '}
+        {item.moved ? t('lesson.moved') : ''}
       </span>
     </Link>
   );
@@ -209,6 +221,7 @@ export function LessonBlock({
       </span>
       <TutorLabel item={item} />
       <LessonStatusWord lesson={item} />
+      <LessonMovedWord moved={item.moved} />
     </Link>
   );
 }

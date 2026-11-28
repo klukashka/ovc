@@ -31,6 +31,8 @@ import { studentListTexts as studentListEnglish } from '../../features/students/
 import { studentListTexts as studentListRussian } from '../../features/students/listTexts.ru.ts';
 import { myTutorsTexts as myTutorsEnglish } from '../../features/tutors/texts.en.ts';
 import { myTutorsTexts as myTutorsRussian } from '../../features/tutors/texts.ru.ts';
+import { recentUpdateTexts as recentUpdatesEnglish } from '../../features/home/recentUpdateTexts.en.ts';
+import { recentUpdateTexts as recentUpdatesRussian } from '../../features/home/recentUpdateTexts.ru.ts';
 import { en } from './en.ts';
 import { ru } from './ru.ts';
 
@@ -62,6 +64,7 @@ const catalogues = {
     myData: myDataRussian,
     myTutors: myTutorsRussian,
     homeworkPanels: homeworkPanelsRussian,
+    recentUpdates: recentUpdatesRussian,
     invitationPage: invitationPageRussian,
     settings: settingsRussian,
     emailSettings: emailSettingsRussian,
@@ -80,6 +83,7 @@ const catalogues = {
     myData: myDataEnglish,
     myTutors: myTutorsEnglish,
     homeworkPanels: homeworkPanelsEnglish,
+    recentUpdates: recentUpdatesEnglish,
     invitationPage: invitationPageEnglish,
     settings: settingsEnglish,
     emailSettings: emailSettingsEnglish,
@@ -118,15 +122,10 @@ describe('translation resources', () => {
   });
 
   test('Russian plurals use the few and many forms', () => {
-    const format = new IntlMessageFormat(ru.frame.notificationsWithCount, 'ru');
+    const format = new IntlMessageFormat(ru.frame.studentsWithCount, 'ru');
 
     const outputs = [1, 3, 5, 21].map((count) => format.format({ count }));
 
-    expect(outputs).toEqual([
-      'Уведомления, 1 непрочитанное',
-      'Уведомления, 3 непрочитанных',
-      'Уведомления, 5 непрочитанных',
-      'Уведомления, 21 непрочитанное',
-    ]);
+    expect(outputs).toEqual(['Ученики, 1 запрос', 'Ученики, 3 запроса', 'Ученики, 5 запросов', 'Ученики, 21 запрос']);
   });
 });

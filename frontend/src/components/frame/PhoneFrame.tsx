@@ -2,7 +2,6 @@ import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef } 
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 
-import { NotificationsBell } from '../../features/notifications/Bell.tsx';
 import {
   type Section,
   type SectionCounts,
@@ -16,7 +15,7 @@ import { reachable } from '../../routes/access.ts';
 import { ActionButton } from '../ui/Form.tsx';
 import { CrossIcon, DoorIcon, MoreIcon } from '../ui/icons.tsx';
 import { FrameDialog } from './FrameDialog.tsx';
-import { homeworkCountName } from './Sidebar.tsx';
+import { homeworkCountName, studentCountName } from './Sidebar.tsx';
 
 const homePages: Readonly<Record<Me['role'], string>> = { tutor: '/today', student: '/home' };
 
@@ -24,7 +23,7 @@ function capped(count: number): string {
   return count > 99 ? '99+' : String(count);
 }
 
-export function PhoneTopBar({ me, withBell }: { readonly me: Me; readonly withBell: boolean }): ReactElement {
+export function PhoneTopBar({ me }: { readonly me: Me }): ReactElement {
   const { t } = useTranslation();
   return (
     <header className="flex h-12 items-center justify-between border-b border-border bg-bg px-2">
@@ -35,7 +34,6 @@ export function PhoneTopBar({ me, withBell }: { readonly me: Me; readonly withBe
       >
         {t('app.name')}
       </Link>
-      {withBell ? <NotificationsBell placement="phoneTopBar" /> : null}
     </header>
   );
 }
@@ -92,7 +90,9 @@ function BarItem({
           : t('frame.chatsWithCount', { count })
         : section.key === 'homework'
           ? homeworkCountName(t, section, count)
-          : undefined;
+          : section.key === 'students'
+            ? studentCountName(t, count)
+            : undefined;
   return (
     <li className="flex w-1/5">
       <Link
@@ -299,7 +299,7 @@ export function MoreSheet({
         <ul>
           {sheetRows(me, linked).map((section) => {
             const current = isCurrent(section, pathname);
-            const count = section.key === 'notifications' ? (counts.notifications ?? 0) : 0;
+            const count = counts[section.key] ?? 0;
             const { Icon } = section;
             return (
               <li key={section.key}>
@@ -309,9 +309,9 @@ export function MoreSheet({
                   aria-current={current ? 'page' : undefined}
                   aria-label={
                     count > 0
-                      ? count > 99
-                        ? t('frame.notificationsOverCap')
-                        : t('frame.notificationsWithCount', { count })
+                      ? section.key === 'students'
+                        ? studentCountName(t, count)
+                        : homeworkCountName(t, section, count)
                       : undefined
                   }
                   className={`${sheetRow} ${current ? 'bg-hover font-medium' : ''}`}

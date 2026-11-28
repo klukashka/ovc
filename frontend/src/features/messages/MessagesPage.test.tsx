@@ -521,7 +521,7 @@ describe('Messages', () => {
     await screen.findByText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'check');
     server.chat.memberReact('message-1', 'student-1', 'check');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
     act(() => {
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });
       clock.pass(1000);
@@ -537,7 +537,7 @@ describe('Messages', () => {
     const { server, cache, clock } = await fixture();
     await screen.findByText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'sad');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
     act(() => {
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });
       clock.pass(1000);
@@ -561,7 +561,7 @@ describe('Messages', () => {
     const { server, cache, clock } = await fixture();
     await screen.findByText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'heart');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
     act(() => {
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });
       clock.pass(1000);
@@ -582,7 +582,7 @@ describe('Messages', () => {
     await screen.findByText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'heart');
     server.chat.memberReact('message-1', 'student-1', 'heart');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
     act(() => {
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });
       clock.pass(1000);
@@ -647,7 +647,7 @@ describe('Messages', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /^Jump to latest/ })).toBeNull();
     });
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
     act(() => {
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-20' });
       clock.pass(1000);
@@ -668,7 +668,7 @@ describe('Messages', () => {
     await screen.findByText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'joy');
     server.chat.memberReact('message-1', 'former-student', 'joy');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
 
     act(() => {
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });
@@ -685,7 +685,8 @@ describe('Messages', () => {
     await screen.findByText('Message 1');
     server.chat.memberReact('message-1', 'student-1', 'joy');
     server.chat.setWritable(channel.id, false);
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
+
     act(() => {
       receive({ kind: 'entity', entity: 'channel', id: channel.id });
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });
@@ -705,7 +706,7 @@ describe('Messages', () => {
     await screen.findByText('Message 1');
     server.chat.memberReact('message-1', 'tutor-1', 'wow');
     server.chat.memberReact('message-1', 'student-1', 'wow');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
 
     act(() => {
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });
@@ -942,7 +943,7 @@ describe('Messages', () => {
     const { server, cache, clock } = await fixture(2);
     await screen.findByText('Message 2');
     const sentBefore = screen.getAllByText('Sent').length;
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
 
     server.chat.memberRead(channel.id, 'student-1', 1);
     act(() => {
@@ -1691,7 +1692,7 @@ describe('Messages', () => {
     const pause = server.chat.pauseNextChannelListResponse();
     fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
     await pause.answered;
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
 
     server.chat.removeMember('c-40', tutor.id);
     act(() => {
@@ -1896,7 +1897,7 @@ test('history reconciliation retains draft read marker and focus', async () => {
   const field = await screen.findByRole('textbox', { name: 'Message' });
   fireEvent.change(field, { target: { value: 'An unsent draft' } });
   field.focus();
-  const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+  const receive = liveRefetch(cache, clock);
   server.chat.addMessage(channel.id, { ...message(4), senderId: 'student-1' });
 
   act(() => {
@@ -1915,7 +1916,7 @@ test('history reconciliation retains draft read marker and focus', async () => {
 test('reopening the same channel rejects a withheld old-generation incremental response', async () => {
   const { server, api, cache, clock, router } = await fixture();
   await screen.findByText('Message 1');
-  const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+  const receive = liveRefetch(cache, clock);
   server.chat.addMessage(channel.id, message(2));
   const pause = server.chat.pauseNextHistoryResponse();
   act(() => {
@@ -1954,7 +1955,7 @@ test('conflict adoption requires fresh authoritative history after incremental w
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.change(field, { target: { value: 'Retained conflict draft' } });
   await editMessage(api, message(1), 'Incrementally observed text');
-  const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+  const receive = liveRefetch(cache, clock);
   act(() => {
     receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });
     clock.pass(1000);
@@ -2310,7 +2311,7 @@ describe('replies and the pinned message', () => {
   test('a reply whose message was deleted meanwhile drops the bar with its notice', async () => {
     const { api, cache, clock } = await fixture(2);
     await screen.findByText('Message 1');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
     fireEvent.click(within(rowOf('Message 1')).getByRole('button', { name: 'Message actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
 
@@ -2377,7 +2378,7 @@ describe('replies and the pinned message', () => {
       seeds: [{ ...message(61), body: 'Reply far back', replyTo: 'message-1' }],
     });
     await screen.findByText('Reply far back');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
 
     fireEvent.click(within(rowOf('Reply far back')).getByRole('button', { name: /Message 1$/ }));
     await waitFor(() => {
@@ -2418,7 +2419,7 @@ describe('replies and the pinned message', () => {
       seeds: [{ ...message(61), body: 'Reply far back', replyTo: 'message-1' }],
     });
     await screen.findByText('Reply far back');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
     fireEvent.click(within(rowOf('Reply far back')).getByRole('button', { name: /Message 1$/ }));
     await waitFor(() => {
       expect(document.activeElement?.getAttribute('data-row')).toBe('message-1');
@@ -2547,7 +2548,7 @@ describe('replies and the pinned message', () => {
     const firstKey = channelPageKey('', 'all', 0, null);
     const readsBefore = cache.getQueryState(firstKey)?.dataUpdateCount ?? 0;
     const scopeBefore = channelScopeRevision(cache);
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
 
     act(() => {
       receive({ kind: 'entity', entity: 'channel_pin', id: channel.id });
@@ -2674,7 +2675,7 @@ describe('chat list filters and rows', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
     await screen.findByText('Chat 60');
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
 
     server.chat.addMessage('pagination-61', message(2));
     act(() => {
@@ -2935,7 +2936,7 @@ describe('message actions', () => {
     await screen.findByText('Message 1');
     server.chat.memberReact('message-1', 'student-1', 'joy');
     server.chat.setWritable(channel.id, false);
-    const receive = liveRefetch(cache, { arrived: (): void => undefined }, clock);
+    const receive = liveRefetch(cache, clock);
     act(() => {
       receive({ kind: 'entity', entity: 'channel', id: channel.id });
       receive({ kind: 'message', change: 'updated', channelId: channel.id, messageId: 'message-1' });

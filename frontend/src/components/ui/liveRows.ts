@@ -8,6 +8,7 @@ interface FocusedRow {
   readonly key: string;
   readonly keys: readonly string[];
   readonly element: Element;
+  readonly target: Element | null;
   readonly inDialog: boolean;
 }
 
@@ -42,6 +43,7 @@ export function useFocusAfterRemovedRow(
   focusSelector: string | null,
   heading: RefObject<HTMLElement | null> | null = null,
   paused = false,
+  keepPlainRowFocus = false,
 ): void {
   const focused = useRef<FocusedRow | null>(null);
   const currentKeys = useRef<readonly string[]>([]);
@@ -52,7 +54,13 @@ export function useFocusAfterRemovedRow(
       const row = rowOf(event.target, listRef.current);
       const key = row?.getAttribute(rowKeyAttribute) ?? null;
       if (row !== null && key !== null) {
-        focused.current = { key, keys: currentKeys.current, element: row, inDialog: false };
+        focused.current = {
+          key,
+          keys: currentKeys.current,
+          element: row,
+          target: event.target instanceof Element ? event.target : null,
+          inDialog: false,
+        };
         return;
       }
       const origin = focused.current;
@@ -82,6 +90,10 @@ export function useFocusAfterRemovedRow(
     }
     if (present.includes(row.key)) {
       focused.current = { ...row, keys: present };
+      if (keepPlainRowFocus && !paused && row.target?.isConnected === false && focusIsLost()) {
+        const rows = listRef.current?.querySelectorAll<HTMLElement>(`:scope > [${rowKeyAttribute}]`);
+        rows?.[present.indexOf(row.key)]?.focus();
+      }
       return;
     }
     focused.current = null;
@@ -94,7 +106,7 @@ export function useFocusAfterRemovedRow(
       const replacement = rows?.[before] ?? rows?.[before - 1] ?? null;
       const inRow =
         focusSelector === null ? replacement : (replacement?.querySelector<HTMLElement>(focusSelector) ?? null);
-      return inRow ?? heading?.current ?? null;
+      return inRow ?? (keepPlainRowFocus ? replacement : null) ?? heading?.current ?? null;
     };
     if (row.inDialog && document.querySelector('dialog[open]') !== null) {
       replacementsOfRemovedRows.set(row.element, replacementInList);
@@ -105,5 +117,5 @@ export function useFocusAfterRemovedRow(
     }
     const target = replacementInList() ?? pageHeading();
     target?.focus();
-  }, [joinedKeys, listRef, focusSelector, heading, paused]);
+  });
 }

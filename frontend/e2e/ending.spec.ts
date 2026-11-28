@@ -7,7 +7,6 @@ import type { Deployment } from './deployment.ts';
 import { storedAnswers, studentWork } from './assignment.ts';
 import { createReadyTemplate, issueThroughTheApi } from './homework.ts';
 import { channelOf } from './messages.ts';
-import { notificationRows, bellIn, panelRowsIn } from './notifications.ts';
 import { addDays, cardLessonStatuses, isoWeekday, localDate, scheduleLessonsWithIds } from './schedule.ts';
 import {
   chooseFromPageMenu,
@@ -223,11 +222,13 @@ test.describe('pilot 4, Maria in Russian and Boris in English', () => {
     expect(await seriesEndDate(deployment, maria, seriesLessonId)).toBe(endedOn);
     expect(await groupMemberNames(deployment, maria, groupId)).toEqual(['Анна']);
     expect(await cardState(deployment, maria, borisCard)).toEqual({ state: 'ended', groups: [] });
-    expect((await notificationRows(deployment, boris)).at(0)).toEqual({
-      event: 'relationship.ended',
-      label: 'Мария',
-      unread: true,
-    });
+    await signInThroughTheApi(page, boris);
+    await page.goto('/home');
+    const endedUpdate = page
+      .getByRole('region', { name: 'Recent updates' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Working together has ended' });
+    await expect(endedUpdate).toContainText('Мария');
   });
 
   test('pilot-4 › step 2 two days later horizon extension creates no lessons for the ended series', async ({
@@ -376,13 +377,28 @@ test.describe('pilot 4, Maria in Russian and Boris in English', () => {
 
     await expect(borisPage).toHaveURL('/tutors');
     await expect(tableRows(borisPage, 'Tutors')).toHaveText([/Мария/]);
-    await bellIn(page, /^Уведомления/).click();
-    const borisAccepted = panelRowsIn(page, 'Уведомления')
+    await borisPage
+      .getByRole('navigation', { name: 'Main navigation', exact: true })
+      .getByRole('link', { name: 'Home', exact: true })
+      .click();
+    await expect(
+      borisPage
+        .getByRole('region', { name: 'Recent updates' })
+        .getByRole('listitem')
+        .filter({ hasText: 'Working together has ended' }),
+    ).toContainText('Мария');
+    await page
+      .getByRole('navigation', { name: 'Основная навигация', exact: true })
+      .getByRole('link', { name: 'Сегодня', exact: true })
+      .click();
+    const borisAccepted = page
+      .getByRole('region', { name: 'Последние события' })
+      .getByRole('listitem')
       .filter({ hasText: 'Boris' })
-      .filter({ hasText: 'Приглашение принято' })
-      .filter({ hasText: 'Не прочитано' });
+      .filter({ hasText: 'Приглашение принято' });
     await expect(borisAccepted).toHaveCount(2);
-    await page.keyboard.press('Escape');
+    await page.goBack();
+    await expect(page).toHaveURL(`/students/${borisCard}`);
     await pageLoaded(page);
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Boris' })).toBeVisible();
@@ -394,6 +410,7 @@ test.describe('pilot 4, Maria in Russian and Boris in English', () => {
     expect(await cardState(deployment, maria, borisCard)).toEqual({ state: 'active', groups: [] });
     expect(await groupMemberNames(deployment, maria, groupId)).toEqual(['Анна']);
     const channel = await channelOf(deployment, maria, `/students/${borisCard}`);
+    await pageLoaded(borisPage);
     await borisPage.goto(`/messages/${channel}`);
     await expect(borisPage.getByRole('textbox', { name: 'Message', exact: true })).not.toHaveAttribute('readonly', '');
     await expect(borisPage.getByRole('button', { name: 'Send', exact: true })).toHaveAttribute(

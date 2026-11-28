@@ -2,7 +2,6 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, test } from 'vitest';
 
 import { liveRefetch } from '../../app/liveRefetch.ts';
-import { NotificationArrivals } from '../../app/notificationArrivals.ts';
 import { submissionKey } from '../../features/assignment/keys.ts';
 import { lessonKey } from '../../features/schedule/keys.ts';
 import { studentsKey } from '../../features/students/api.ts';
@@ -218,7 +217,7 @@ describe('realtime client', () => {
       expect(counts.map((count) => count.value)).toEqual([1, 1, 1, 1]);
     });
     const events: RealtimeEvent[] = [];
-    const refetch = liveRefetch(queryClient, new NotificationArrivals());
+    const refetch = liveRefetch(queryClient);
     const rig = await connectedRig((event) => {
       events.push(event);
       refetch(event);
@@ -290,7 +289,7 @@ describe('realtime client', () => {
       },
     });
     const unsubscribe = observer.subscribe(() => undefined);
-    const rig = await connectedRig(liveRefetch(queryClient, new NotificationArrivals()));
+    const rig = await connectedRig(liveRefetch(queryClient));
     await eventually(() => {
       expect(fetches).toBe(2);
     });

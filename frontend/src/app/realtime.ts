@@ -6,7 +6,6 @@ import { RealtimeClient, connectWhileSignedIn } from '../lib/realtime/client.ts'
 import { type SocketFactory, browserSocketFactory } from '../lib/realtime/socket.ts';
 import type { ConnectionState } from './connectionState.ts';
 import { liveRefetch } from './liveRefetch.ts';
-import { notificationArrivals } from './notificationArrivals.ts';
 import type { DocumentLifecycle } from './documentLifecycle.ts';
 
 export { resumeAfterBeforeUnloadMilliseconds } from './documentLifecycle.ts';
@@ -32,7 +31,7 @@ export function wireRealtime({
   onFailure,
   signals = chatSignals,
 }: RealtimeWiring): () => void {
-  const onEvent = liveRefetch(queryClient, notificationArrivals, scheduler);
+  const onEvent = liveRefetch(queryClient, scheduler);
   let epoch = session.currentEpoch();
   const unsubscribeSession = session.subscribe(() => {
     const nextEpoch = session.currentEpoch();

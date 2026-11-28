@@ -74,7 +74,7 @@ test('the tutor frame shows the tutor sections without a server status block, wi
   for (const label of ['Сегодня', 'Расписание', 'Ученики', 'Группы', 'Задания', 'Сообщения', 'Настройки']) {
     await expect(navigation.getByRole('link', { name: label })).toBeVisible();
   }
-  await expect(navigation.getByRole('button', { name: /^Уведомления/ })).toBeVisible();
+  await expect(navigation.getByRole('button', { name: /^Уведомления/ })).toHaveCount(0);
   await expect(navigation.getByRole('link', { name: 'Сегодня' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('region', { name: 'Состояние сервера' })).toHaveCount(0);
   expect(readinessRequests).toEqual([]);
@@ -133,13 +133,15 @@ test('showing the sidebar again is remembered', async ({ signedInPage: page }) =
 test.describe('from 768 to 1023 px', () => {
   test.use({ viewport: { width: 800, height: 1000 } });
 
-  test('the top bar shows the page title, the bell and touch-sized targets', async ({ signedInPage: page }) => {
+  test('the top bar shows the page title and a touch-sized sidebar control without a bell', async ({
+    signedInPage: page,
+  }) => {
     await page.goto('/today');
 
     const showButton = page.getByRole('button', { name: 'Показать боковую панель' });
-    const bell = page.getByRole('banner').getByRole('button', { name: /^Уведомления/ });
     await expect(page.getByRole('banner').getByText('Сегодня')).toBeVisible();
-    for (const target of [showButton, bell]) {
+    await expect(page.getByRole('banner').getByRole('button', { name: /^Уведомления/ })).toHaveCount(0);
+    for (const target of [showButton]) {
       const box = await target.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -450,22 +452,6 @@ test.describe('below 768 px', () => {
     await expect(search).toHaveValue('Вера');
   });
 
-  test('crossing 768 px with the notifications panel open closes it and moves focus to the page heading', async ({
-    signedInPage: page,
-  }) => {
-    await openSettledToday(page);
-    await page
-      .getByRole('banner')
-      .getByRole('button', { name: /^Уведомления/ })
-      .click();
-    await expect(page.getByRole('region', { name: 'Уведомления' }).getByRole('heading')).toBeFocused();
-
-    await page.setViewportSize({ width: 800, height: 1000 });
-
-    await expect(page.getByRole('region', { name: 'Уведомления' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeFocused();
-  });
-
   test('the sheet shows an account name with markup as text', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, phoneMarkup);
     await signInThroughTheApi(page, tutor);
@@ -602,70 +588,17 @@ test.describe('at 900 px', () => {
     await expect(page.getByRole('dialog')).toBeHidden();
   });
 
-  test('the overlay’s Notifications item opens the notifications panel on its heading', async ({
-    signedInPage: page,
-  }) => {
+  test('the overlay has no notification controls or reserved slot', async ({ signedInPage: page }) => {
     await page.goto('/today');
+
     await page.getByRole('button', { name: 'Показать боковую панель' }).click();
+
     const overlay = page.getByRole('dialog', { name: 'Боковая панель' });
-    const item = overlay.getByRole('button', { name: /^Уведомления/ });
-
-    await item.click();
-
-    await expect(overlay.getByRole('region', { name: 'Уведомления' }).getByRole('heading')).toBeFocused();
-    await expect(item).toHaveAttribute('aria-expanded', 'true');
+    await expect(overlay.getByRole('button', { name: /^Уведомления/ })).toHaveCount(0);
     await expect(overlay.getByRole('link', { name: 'Уведомления', exact: true })).toHaveCount(0);
-    await expect(page).toHaveURL('/today');
-  });
-
-  test('Escape closes the overlay’s notifications panel with focus on its item and keeps the overlay open', async ({
-    signedInPage: page,
-  }) => {
-    const { overlay, item } = await openOverlayNotifications(page);
-
-    await page.keyboard.press('Escape');
-
-    await expect(item).toBeFocused();
-    await expect(item).toHaveAttribute('aria-expanded', 'false');
-    await expect(overlay).toHaveJSProperty('open', true);
-  });
-
-  test('a second Escape after the notifications panel closed closes the overlay and returns focus to the show button', async ({
-    signedInPage: page,
-  }) => {
-    const { overlay } = await openOverlayNotifications(page);
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(
-      () =>
-        document.activeElement instanceof HTMLButtonElement &&
-        document.activeElement.closest('dialog') !== null &&
-        document.activeElement.getAttribute('aria-expanded') === 'false',
-    );
-
-    await page.keyboard.press('Escape');
-
-    await expect(overlay).toBeHidden();
-    await expect(page.getByRole('region', { name: 'Уведомления' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Показать боковую панель' })).toBeFocused();
+    await expect(overlay.getByRole('link', { name: 'Настройки' })).toBeVisible();
   });
 });
-
-interface OverlayNotifications {
-  readonly overlay: Locator;
-  readonly item: Locator;
-}
-
-async function openOverlayNotifications(page: Page): Promise<OverlayNotifications> {
-  await page.goto('/today');
-  await page.getByRole('button', { name: 'Показать боковую панель' }).click();
-  const overlay = page.getByRole('dialog', { name: 'Боковая панель' });
-  const item = overlay.getByRole('button', { name: /^Уведомления/ });
-  await item.click();
-  await page.waitForFunction(
-    () => document.activeElement instanceof HTMLHeadingElement && document.activeElement.closest('dialog') !== null,
-  );
-  return { overlay, item };
-}
 
 interface HoldingServer {
   readonly origin: string;

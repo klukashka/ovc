@@ -50,9 +50,6 @@ const accountSettingsPage = lazyPage(
   async () => (await import('../features/settings/AccountSettingsPage.tsx')).AccountSettingsPage,
 );
 const myDataPage = lazyPage(async () => (await import('../features/settings/MyDataPage.tsx')).MyDataPage);
-const notificationsPage = lazyPage(
-  async () => (await import('../features/notifications/NotificationsPage.tsx')).NotificationsPage,
-);
 const notificationSettingsPage = lazyPage(
   async () => (await import('../features/settings/NotificationSettingsPage.tsx')).NotificationSettingsPage,
 );
@@ -104,7 +101,6 @@ export const sharedPages: RouteObject[] = [
   page('/lessons/:lessonId', 'page.lesson', lessonPage),
   page('/messages', 'page.messages', messagesPage),
   page('/messages/:channelId', 'page.messages', messagesPage),
-  page('/notifications', 'page.notifications', notificationsPage),
   page('/settings/profile', 'page.settingsProfile', profileSettingsPage),
   page('/settings/account', 'page.settingsAccount', accountSettingsPage),
   page('/settings/notifications', 'page.settingsNotifications', notificationSettingsPage),

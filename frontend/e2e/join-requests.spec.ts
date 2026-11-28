@@ -4,7 +4,6 @@ import type { ObservedBrowser } from './browser-diagnostics.ts';
 
 import { type TestAccount, emailedLinkTo, newTestAccount, pageLoaded, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
-import { bellIn, panelRowsIn } from './notifications.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, signUpAndConfirmTutor, tableRows } from './fixtures.ts';
 import { busyControls, offsetsBelowHeading, recordBusyControls, recordFirstOffsets } from './observers.ts';
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
@@ -101,8 +100,8 @@ test.describe('Boris in English', () => {
     await mariaPage.goto('/today');
     await expect(joinRequests(mariaPage).getByText('Новых заявок нет.')).toBeVisible();
     expect(await visibleJoinRequests(deployment, maria)).toBe(0);
-    const mariaBell = bellIn(mariaPage, /^Уведомления/);
-    await expect(mariaBell).toHaveAccessibleName('Уведомления');
+    const students = mariaPage.getByRole('navigation').getByRole('link', { name: /^Ученики/ });
+    await expect(students).toHaveAccessibleName('Ученики');
 
     await control.tick();
     await page.goto(emailedLinkTo(await control.mail(boris.email), '/verify-email'));
@@ -116,13 +115,7 @@ test.describe('Boris in English', () => {
     const row = joinRequests(mariaPage).getByRole('listitem').filter({ hasText: boris.email });
     await expect(row).toContainText('Boris');
     await expect(row).toContainText('Хочет заниматься');
-    await expect(mariaBell).toHaveAccessibleName('Уведомления, 1 непрочитанное');
-    await mariaBell.click();
-    const mariaRows = panelRowsIn(mariaPage, 'Уведомления');
-    await expect(mariaRows).toHaveCount(1);
-    await expect(mariaRows.first()).toContainText('Boris');
-    await expect(mariaRows.first()).toContainText('Новый запрос на занятия');
-    await mariaPage.keyboard.press('Escape');
+    await expect(students).toHaveAccessibleName('Ученики, 1 запрос');
     await expect(joinRequests(mariaPage).getByText(codePattern)).toHaveText(code);
     await row.getByRole('button', { name: 'Принять: Boris' }).click();
 
@@ -135,10 +128,7 @@ test.describe('Boris in English', () => {
     await mariaPage.goto('/students');
     await expect(tableRows(mariaPage, 'Действующие').getByRole('link', { name: /Boris/ })).toBeVisible();
     await expect(page.getByRole('list', { name: 'Tutors' }).getByRole('listitem')).toHaveText([/Мария/]);
-    const borisBell = bellIn(page, /^Notifications/);
-    await expect(borisBell).toHaveAccessibleName('Notifications, 1 unread');
-    await borisBell.click();
-    const borisRows = panelRowsIn(page, 'Notifications');
+    const borisRows = page.getByRole('region', { name: 'Recent updates' }).getByRole('listitem');
     await expect(borisRows).toHaveCount(1);
     await expect(borisRows.first()).toContainText('Мария');
     await expect(borisRows.first()).toContainText('Your request was accepted');

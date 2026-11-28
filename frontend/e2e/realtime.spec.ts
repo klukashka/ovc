@@ -103,7 +103,7 @@ test('realtime › the socket address carries no token and no CSP violation occu
 });
 
 const studentsQueryPaths = [
-  '/api/v1/notifications',
+  '/api/v1/join-requests/count',
   '/api/v1/join-requests',
   '/api/v1/groups',
   '/api/v1/students',
