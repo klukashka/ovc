@@ -9,9 +9,17 @@ import {
   utcNoon,
 } from '../../lib/time/localDates.ts';
 
-export type CalendarView = 'week' | 'month';
+export type CalendarView = 'week' | 'month' | 'list';
 
-export const calendarViews: readonly CalendarView[] = ['week', 'month'];
+export const calendarViews: readonly CalendarView[] = ['week', 'month', 'list'];
+
+export function calendarViewOf(value: string | null): CalendarView {
+  return calendarViews.find((view) => view === value) ?? 'week';
+}
+
+export function weekLong(view: CalendarView): boolean {
+  return view !== 'month';
+}
 
 export interface CalendarRange {
   readonly view: CalendarView;
@@ -40,8 +48,8 @@ function addMonths(date: LocalDate, months: number): LocalDate {
 }
 
 export function rangeOf(view: CalendarView, anchor: LocalDate, timeZone: string): CalendarRange {
-  const first = view === 'week' ? weekStart(anchor) : weekStart(monthStart(anchor));
-  const length = view === 'week' ? daysPerWeek : monthGridDays;
+  const first = weekLong(view) ? weekStart(anchor) : weekStart(monthStart(anchor));
+  const length = weekLong(view) ? daysPerWeek : monthGridDays;
   const days = Array.from({ length }, (_, index) => addDays(first, index));
   return {
     view,
@@ -53,7 +61,7 @@ export function rangeOf(view: CalendarView, anchor: LocalDate, timeZone: string)
 }
 
 export function shifted(view: CalendarView, anchor: LocalDate, direction: -1 | 1): LocalDate {
-  return view === 'week' ? addDays(weekStart(anchor), direction * daysPerWeek) : addMonths(anchor, direction);
+  return weekLong(view) ? addDays(weekStart(anchor), direction * daysPerWeek) : addMonths(anchor, direction);
 }
 
 export interface Timed {

@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import type { FocusEvent, ReactElement, ReactNode } from 'react';
 import { Link } from 'react-router';
 
 const tabClass = 'inline-flex min-h-11 items-center border-b-2 px-1 text-small';
@@ -65,12 +65,14 @@ export function SegmentedControl<V extends string>({
   chosen,
   fill = false,
   onChoose,
+  onSegmentFocus,
 }: {
   readonly name: SegmentedLabel;
   readonly segments: readonly Segment<V>[];
   readonly chosen: V;
   readonly fill?: boolean;
   readonly onChoose: (value: V) => void;
+  readonly onSegmentFocus?: (event: FocusEvent<HTMLButtonElement>) => void;
 }): ReactElement {
   return (
     <div
@@ -86,6 +88,7 @@ export function SegmentedControl<V extends string>({
           onClick={() => {
             onChoose(segment.value);
           }}
+          onFocus={onSegmentFocus}
           className={fill ? fillingSegmentClass : segmentClass}
         >
           {segment.label}
