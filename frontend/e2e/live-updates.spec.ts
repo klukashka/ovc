@@ -17,7 +17,7 @@ import {
 } from './tutoring.ts';
 
 function joinRequests(page: Page): Locator {
-  return page.getByRole('region', { name: 'Заявки на занятия' });
+  return page.getByRole('region', { name: 'Требует внимания' });
 }
 
 function acceptButton(page: Page, name: string): Locator {
@@ -87,8 +87,8 @@ test('live updates › removing the focused request row moves focus to the list 
 
   await decideJoinRequest(deployment, maria, shownAt(shown, 0).email, 'block');
 
-  await expect(joinRequests(page).getByRole('heading', { name: 'Заявки на занятия' })).toBeFocused();
-  await expect(joinRequests(page).getByText('Новых заявок нет.')).toBeVisible();
+  await expect(joinRequests(page).getByRole('heading', { name: 'Требует внимания' })).toBeFocused();
+  await expect(joinRequests(page).getByText('Ничего не требует вашего внимания')).toBeVisible();
 });
 
 test('live updates › a dialog whose student was removed closes onto the notice', async ({

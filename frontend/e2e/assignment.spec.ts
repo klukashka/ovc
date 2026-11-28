@@ -1545,10 +1545,8 @@ test.describe('pilot 2, group homework from the library', () => {
     await installPageClock(page, { pageClock: true });
     await signInThroughTheApi(page, seed.maria);
     await page.goto('/today');
-    await page
-      .getByRole('region', { name: /^На проверке/ })
-      .getByRole('link', { name: 'Анна' })
-      .click();
+    await page.getByRole('region', { name: 'Требует внимания' }).locator('[data-row="checking"] a').click();
+    await page.getByRole('link', { name: 'Анна', exact: true }).click();
     await page.getByRole('heading', { level: 1, name: pastSimple.title }).waitFor();
     const chooser = page.waitForEvent('filechooser');
     await fileQuestion.getByRole('button', { name: 'Прикрепить исправленный файл' }).click();
