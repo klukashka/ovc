@@ -683,6 +683,63 @@ async function holdJoin(page: Page): Promise<{ readonly held: Promise<Route>; re
   };
 }
 
+const identifierPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+function apiPathOf(address: string): string | null {
+  const path = new URL(address).pathname;
+  return path.startsWith('/api/') ? path.replace(identifierPattern, ':id') : null;
+}
+
+interface ApiTraffic {
+  readonly startedAt: number;
+  readonly lines: string[];
+}
+
+function observeApiTraffic(page: Page): ApiTraffic {
+  const traffic: ApiTraffic = { startedAt: performance.now(), lines: [] };
+  const note = (line: string): void => {
+    traffic.lines.push(`${String(Math.round(performance.now() - traffic.startedAt))} ms ${line}`);
+  };
+  page.on('request', (request) => {
+    const path = apiPathOf(request.url());
+    if (path !== null) note(`> ${request.method()} ${path}`);
+  });
+  page.on('response', (response) => {
+    const path = apiPathOf(response.url());
+    if (path !== null) note(`< ${String(response.status())} ${response.request().method()} ${path}`);
+  });
+  page.on('requestfailed', (request) => {
+    const path = apiPathOf(request.url());
+    if (path !== null) note(`x ${request.method()} ${path}`);
+  });
+  return traffic;
+}
+
+async function headingsOf(page: Page): Promise<readonly string[]> {
+  try {
+    return await page.getByRole('heading').allInnerTexts();
+  } catch {
+    return ['unread'];
+  }
+}
+
+async function expectSignInForm(page: Page, traffic: ApiTraffic): Promise<void> {
+  try {
+    await expect(page.getByLabel('Email')).toBeVisible();
+  } catch (failure) {
+    const state = {
+      elapsed: Math.round(performance.now() - traffic.startedAt),
+      path: new URL(page.url()).pathname.replace(identifierPattern, ':id'),
+      pages: page.context().pages().length,
+      traffic: traffic.lines.slice(-60),
+    };
+    const headings = await headingsOf(page);
+    throw new Error(`the sign-in form did not appear after signing out: ${JSON.stringify({ ...state, headings })}`, {
+      cause: failure,
+    });
+  }
+}
+
 test.describe('Join on Home', () => {
   test.use({
     locale: 'en-GB',
@@ -914,6 +971,7 @@ test.describe('Join on Home', () => {
     await tutorJoins(deployment, maria, lessonId);
     await signInThroughTheApi(page, anna);
     await openHome(page, now);
+    const traffic = observeApiTraffic(page);
     diagnostics.expectFailure({ method: 'POST', path: `/api/v1/lessons/${lessonId}/join`, status: 401 });
     const write = await holdJoin(page);
     const opened = page.context().waitForEvent('page');
@@ -930,6 +988,7 @@ test.describe('Join on Home', () => {
     await write.release();
     await refused;
     await diagnostics.finishHttpPhase();
+    await expectSignInForm(page, traffic);
     await page.getByLabel('Email').fill(boris.email);
     await page.getByLabel('Password', { exact: true }).fill(boris.password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
