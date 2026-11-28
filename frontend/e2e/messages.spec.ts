@@ -1408,8 +1408,14 @@ test.describe('chat list filters over their own chats', () => {
     const actors = await seedFilterActors(deployment);
     await page.setViewportSize({ width: 360, height: 780 });
     await openFilterList(page, actors.tutor, '?filter=group');
+    const read = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/api/v1/channels/${actors.groups[0] ?? ''}/read`,
+    );
     await channelRows(page).first().click();
     await page.getByRole('heading', { level: 2, name: 'Filter group 1', exact: true }).waitFor();
+    await read;
 
     await page.getByRole('link', { name: 'Back to the list', exact: true }).click();
 
