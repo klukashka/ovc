@@ -21,6 +21,11 @@ func stalledWriteTiming() realtime.Timing {
 	return timing
 }
 
+func newStalledHarness(t *testing.T) (*liveHarness, *manualScheduler) {
+	t.Helper()
+	return scheduledHarness(t, stalledWriteTiming(), true)
+}
+
 func (h *liveHarness) stalledSocket(t *testing.T, token string) *socketClient {
 	t.Helper()
 	conn, _, err := h.dial(t, originHeader(), smallReceiveBuffer())
@@ -83,7 +88,7 @@ func (h *liveHarness) fireWriteTimersUntilClosed(t *testing.T, scheduler *manual
 
 func TestAStalledWriteClosesWith4429WhenItsTimerFires(t *testing.T) {
 	t.Parallel()
-	h, scheduler := newScheduledHarness(t, stalledWriteTiming())
+	h, scheduler := newStalledHarness(t)
 	user, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
 	h.stalledSocket(t, token)
 
@@ -102,7 +107,7 @@ func TestAStalledWriteClosesWith4429WhenItsTimerFires(t *testing.T) {
 
 func TestAListenerLossDuringAStalledWriteStillSends1012(t *testing.T) {
 	t.Parallel()
-	h, scheduler := newScheduledHarness(t, stalledWriteTiming())
+	h, scheduler := newStalledHarness(t)
 	user, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
 	stalled := h.stalledSocket(t, token)
 	h.awaitStalledWrite(t, scheduler, user)
@@ -115,7 +120,7 @@ func TestAListenerLossDuringAStalledWriteStillSends1012(t *testing.T) {
 
 func TestAStalledSocketClosedByAListenerLossIsDroppedWithoutReading(t *testing.T) {
 	t.Parallel()
-	h, scheduler := newScheduledHarness(t, stalledWriteTiming())
+	h, scheduler := newStalledHarness(t)
 	user, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
 	h.stalledSocket(t, token)
 	h.awaitStalledWrite(t, scheduler, user)
