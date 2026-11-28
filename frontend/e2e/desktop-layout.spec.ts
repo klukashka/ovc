@@ -1256,6 +1256,35 @@ test.describe('desktop layout', () => {
     });
   }
 
+  test('a long conversation keeps the page within the window and Send in view at 800 × 800', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tablet Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Tablet Student', 'en');
+    const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+    const tutorToken = await accessToken(deployment, tutor);
+    const lines = Array.from({ length: 4 }, (_, line) => `Line ${String(line + 1)} of a long message`).join('\n');
+    for (let index = 1; index <= 12; index += 1) {
+      await postMessage(deployment, tutorToken, channel, `${lines}\nTablet message ${String(index)}`);
+    }
+    await signInThroughTheApi(page, tutor);
+
+    await page.setViewportSize({ width: 800, height: 800 });
+    await page.goto(`/messages/${channel}`);
+
+    await expect(page.getByText('Tablet message 12', { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.getByRole('list', { name: 'Messages' }).evaluate((list) => {
+        let scroller = list.parentElement;
+        while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement;
+        return scroller !== null && scroller.scrollHeight > scroller.clientHeight;
+      }),
+    ).toBe(true);
+  });
+
   test('a tutor name with markup is shown as text in My tutors', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, markup, 'en');
     const { student } = await seedActiveStudent(deployment, tutor, 'Vera Student', 'en');
