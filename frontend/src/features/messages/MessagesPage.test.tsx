@@ -843,6 +843,39 @@ describe('Messages', () => {
     });
   });
 
+  test.each([
+    { sender: 'Mary Tutor', preview: 'Mary Tutor: Tomorrow is a test' },
+    { sender: 'Kate', preview: 'Mary Tutor · Kate: Tomorrow is a test' },
+  ])('a student\u2019s group row names the tutor once when $sender wrote last', async ({ sender, preview }) => {
+    const { server, cache } = await fixture(0, '/messages', true, { role: 'student' });
+    server.chat.addChannel({
+      channel: {
+        ...channel,
+        id: 'group-1',
+        kind: 'group',
+        label: 'Exam group',
+        tutor: { name: 'Mary Tutor', colour: null },
+      },
+      members: [{ accountId: tutor.id }],
+    });
+    server.chat.addMessage('group-1', {
+      ...message(1),
+      id: 'group-message-1',
+      own: false,
+      senderId: 'sender-1',
+      sender_label: sender,
+      body: 'Tomorrow is a test',
+    });
+
+    await act(async () => {
+      await cache.invalidateQueries({ queryKey: channelsKey });
+    });
+
+    const row = await screen.findByRole('link', { name: /Exam group/ });
+    expect(row.textContent).toContain(preview);
+    expect(row.textContent.split('Mary Tutor').length).toBe(2);
+  });
+
   test('search filters labels and a narrow conversation has a back link', async () => {
     const { clock, router } = await fixture(1, '/messages', false);
     const search = await screen.findByRole('searchbox', { name: 'Search chats' });
