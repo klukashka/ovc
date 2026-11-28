@@ -98,6 +98,13 @@ async function studentContext(browser: ObservedBrowser, deployment: Deployment):
   });
 }
 
+function readSequenceOf(request: Request): number {
+  const body: unknown = request.postDataJSON();
+  if (typeof body !== 'object' || body === null || !('seq' in body) || typeof body.seq !== 'number')
+    throw new Error('a read write carries no sequence');
+  return body.seq;
+}
+
 test.describe('text messages', () => {
   test.use({ locale: 'en-GB', timezoneId: 'Europe/Moscow', viewport: { width: 1280, height: 800 } });
 
@@ -139,8 +146,19 @@ test.describe('text messages', () => {
     const openingFocus = await page
       .getByRole('heading', { level: 2, name: 'Anna', exact: true })
       .evaluate((element) => element === document.activeElement);
+    const questionSeq = await messages(studentPage)
+      .filter({ hasText: 'A question before our lesson' })
+      .getAttribute('data-seq');
+    if (questionSeq === null) throw new Error('the question row has no sequence');
+    const studentReadOfTheReply = studentPage.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/api/v1/channels/${channel}/read` &&
+        readSequenceOf(response.request()) > Number(questionSeq),
+    );
     await send(page, 'Let us discuss it together');
     await messages(studentPage).filter({ hasText: 'Let us discuss it together' }).waitFor();
+    await studentReadOfTheReply;
     const frameInConversation = await studentPage.locator('[data-frame-only]').count();
     const back = studentPage.getByRole('link', { name: 'Back to the list', exact: true });
     const backShown = await back.isVisible();
@@ -1408,8 +1426,14 @@ test.describe('chat list filters over their own chats', () => {
     const actors = await seedFilterActors(deployment);
     await page.setViewportSize({ width: 360, height: 780 });
     await openFilterList(page, actors.tutor, '?filter=group');
+    const read = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/api/v1/channels/${actors.groups[0] ?? ''}/read`,
+    );
     await channelRows(page).first().click();
     await page.getByRole('heading', { level: 2, name: 'Filter group 1', exact: true }).waitFor();
+    await read;
 
     await page.getByRole('link', { name: 'Back to the list', exact: true }).click();
 
