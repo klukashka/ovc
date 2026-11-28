@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,30 +44,43 @@ func (h *authHarness) cycleTutorBlock(t *testing.T) {
 	}
 }
 
+var tutorWorkTables = []string{
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM relationships r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM invitations r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM groups r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY group_id, relationship_id) FROM group_members r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM join_requests r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM lessons r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM channels r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY channel_id, user_id) FROM channel_members r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM messages r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM outbox r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY user_id) FROM tutor_profiles r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY tutor_id, student_id) FROM blocked_requesters r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM attachments r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY tutor_id, attachment_id) FROM quota_charges r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY attachment_id, ref_kind, ref_id, question_id) FROM attachment_references r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM notifications r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY user_id) FROM digest_pending r)",
+	"(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM lesson_series r)",
+}
+
+const rateLimitCountersTable = "(SELECT jsonb_agg(to_jsonb(r) ORDER BY purpose, subject, window_start) FROM rate_limit_counters r)"
+
 func (h *authHarness) tutorBusinessSnapshot(t *testing.T) string {
 	t.Helper()
+	return h.tablesSnapshot(t, append(slices.Clone(tutorWorkTables), rateLimitCountersTable))
+}
+
+func (h *authHarness) tutorWorkSnapshot(t *testing.T) string {
+	t.Helper()
+	return h.tablesSnapshot(t, tutorWorkTables)
+}
+
+func (h *authHarness) tablesSnapshot(t *testing.T, tables []string) string {
+	t.Helper()
 	var snapshot string
-	err := h.database.Pool.QueryRow(context.Background(), `SELECT jsonb_build_array(
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM relationships r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM invitations r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM groups r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY group_id, relationship_id) FROM group_members r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM join_requests r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM lessons r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM channels r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY channel_id, user_id) FROM channel_members r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM messages r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM outbox r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY user_id) FROM tutor_profiles r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY purpose, subject, window_start) FROM rate_limit_counters r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY tutor_id, student_id) FROM blocked_requesters r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM attachments r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY tutor_id, attachment_id) FROM quota_charges r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY attachment_id, ref_kind, ref_id, question_id) FROM attachment_references r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM notifications r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY user_id) FROM digest_pending r),
- (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM lesson_series r)
- )::text`).Scan(&snapshot)
+	err := h.database.Pool.QueryRow(context.Background(), "SELECT jsonb_build_array(\n"+strings.Join(tables, ",\n")+"\n)::text").Scan(&snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,29 +436,24 @@ func TestTutorLessonExecutionRechecksSessionAndRetainsCommittedAdmission(t *test
 				}
 			}
 			attempts := h.countRows(t, "SELECT coalesce(sum(count),0) FROM rate_limit_counters WHERE purpose=$1", string(domain.PurposeLessonWrites))
-			release := h.holdTutorProfile(t, tutor)
+			release := h.holdRow(t, "SELECT "+lockedRowPosition+" FROM rate_limit_counters WHERE purpose=$1 FOR NO KEY UPDATE", string(domain.PurposeLessonWrites))
 			done := make(chan error, 1)
 			go func() { done <- mutate() }()
 			h.waitForLockWaiters(t, 1)
-			between := h.queueRowHolder(t, "SELECT "+lockedRowPosition+" FROM tutor_profiles WHERE user_id=$1::uuid FOR NO KEY UPDATE", tutor.String())
-			h.waitForLockWaiters(t, 2)
-			release()
-			h.awaitHolder(t, between)
-			h.waitForLockWaiters(t, 1)
-			before := h.tutorBusinessSnapshot(t)
-			admitted := h.countRows(t, "SELECT coalesce(sum(count),0) FROM rate_limit_counters WHERE purpose=$1", string(domain.PurposeLessonWrites))
+			before := h.tutorWorkSnapshot(t)
 
 			if err := h.accounts.Logout(context.Background(), principal); err != nil {
 				t.Fatal(err)
 			}
-			h.commitHolderAfter(t, between, "SELECT $1::text", tutor.String())
+			release()
 			var refused error
 			select {
 			case refused = <-done:
 			case <-time.After(pauseDeadline):
 				t.Fatal("lesson execution did not finish")
 			}
-			after := h.tutorBusinessSnapshot(t)
+			after := h.tutorWorkSnapshot(t)
+			admitted := h.countRows(t, "SELECT coalesce(sum(count),0) FROM rate_limit_counters WHERE purpose=$1", string(domain.PurposeLessonWrites))
 
 			if !errors.Is(refused, schedule.ErrUnauthenticated) {
 				t.Fatalf("execution after logout returned %v", refused)
