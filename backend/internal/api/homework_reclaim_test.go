@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -75,17 +74,11 @@ func TestReclaimPendingHidesWork(t *testing.T) {
 	reviewSubmission := h.submittedByCard(t, parties.tutorToken, card.ID, squatter, domain.AnswerPolicyNever)
 	h.reviewSaved(t, parties.tutorToken, reviewSubmission, reviewJSON(t, 1, 0, saveID(20), "Hidden feedback", fullyScored("Hidden")...))
 	submission := h.submissionsOf(t, issue.ID)[0].id
-	before := h.notificationsOf(t, squatter)
-	h.mustAnswer(t, h.markRead(t, squatter, fmt.Sprintf(`{"ids":[%q]}`, before[0].ID)), http.StatusOK)
-	before = h.notificationsOf(t, squatter)
 	owner := h.reclaimed(t, newcomerEmail)
 	student := h.userID(t, newcomerEmail)
 	frames := h.recordFrames(t)
 	mails := len(h.mailTo(t, newcomerEmail))
 
-	hiddenRead := h.markRead(t, owner, fmt.Sprintf(`{"ids":[%q]}`, before[0].ID))
-	hiddenThrough := h.markRead(t, owner, fmt.Sprintf(`{"through":%q}`, before[0].ID))
-	hiddenAnswer, hidden := h.notificationPage(t, owner, "?limit=1")
 	inaccessible := h.submissionAnswer(t, owner, submission)
 	assignments := h.assignments(t, owner, nil)
 	deniedWrites := []response{
@@ -98,20 +91,16 @@ func TestReclaimPendingHidesWork(t *testing.T) {
 	h.published(t, parties.tutorToken, reviewSubmission, domain.ReviewCheck, 1)
 	h.tick(t)
 	hiddenFrames := frames.settle(t, h)
-	checkStudentHomeworkFrames(t, hiddenFrames, student)
 	hiddenMails := len(h.mailTo(t, newcomerEmail))
 	keepFrames := h.recordFrames(t)
 	h.mustAnswer(t, h.decideReclaim(t, owner, reclaimChoice{KeepLinks: []string{card.ID}}), http.StatusOK)
-	restored := h.notificationsOf(t, owner)
 	restoredFrames := keepFrames.settle(t, h)
 	h.mustAnswer(t, h.withdrawIssue(t, parties.tutorToken, issue.ID), http.StatusOK)
-	withdrawn := h.notificationsOf(t, owner)
+	withdrawn := h.recentUpdatesOf(t, owner)
 
-	assertRefused(t, "hidden notification read", hiddenRead, http.StatusNotFound, "not_found")
-	assertRefused(t, "hidden notification read through", hiddenThrough, http.StatusNotFound, "not_found")
-	h.mustAnswer(t, hiddenAnswer, http.StatusOK)
-	if len(hidden.Items) != 0 || hidden.UnreadCount != 0 || hidden.NextCursor != nil || len(assignments.Items) != 0 {
-		t.Fatalf("hidden work leaked: %+v", hidden)
+	checkStudentHomeworkFrames(t, hiddenFrames, student)
+	if len(assignments.Items) != 0 {
+		t.Fatalf("hidden assignments leaked: %+v", assignments)
 	}
 	assertRefused(t, "reclaimed submission", inaccessible, http.StatusNotFound, "not_found")
 	for _, answer := range deniedWrites {
@@ -119,9 +108,6 @@ func TestReclaimPendingHidesWork(t *testing.T) {
 	}
 	if hasFrame(hiddenFrames, student, domain.EntitySubmission, reviewSubmission) || notificationFrames(hiddenFrames, student) != 0 || hiddenMails != mails || notificationFrames(restoredFrames, student) != 0 {
 		t.Fatal("hidden work reached the student or keep replayed its notifications")
-	}
-	if len(before) != len(restored) || len(restored) == 0 || before[0].ID != restored[0].ID || before[0].ReadAt == nil || restored[0].ReadAt == nil || !before[0].ReadAt.Equal(*restored[0].ReadAt) {
-		t.Fatal("keep did not restore stored notification state")
 	}
 	found := false
 	for _, item := range withdrawn {

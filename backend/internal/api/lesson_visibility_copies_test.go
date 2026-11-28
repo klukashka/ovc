@@ -84,18 +84,6 @@ func (c visibilityCase) want() visibilityCopies {
 	}
 }
 
-func (h *authHarness) lessonRowFor(t *testing.T, testCase visibilityCase) {
-	t.Helper()
-	recipient := testCase.account.id
-	_, err := h.database.Pool.Exec(context.Background(), `
-INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
-VALUES (gen_random_uuid(), $1, $2, $1, 'lesson.reminder_1h', $3::uuid, $4::uuid, $5, $6)`,
-		recipient, testCase.lesson.tutor, testCase.lesson.id, testCase.card, testCase.lesson.id+":"+recipient.String(), authStart)
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 func identifierBytes(t *testing.T, text string) [16]byte {
 	t.Helper()
 	var id [16]byte
@@ -291,10 +279,15 @@ func (h *authHarness) tutorToken(t *testing.T) string {
 	return accessToken(t, h.login(t, tutorEmail, accountPassword))
 }
 
-func (h *authHarness) labelledInNotifications(t *testing.T, token string, lesson string) bool {
+func (h *authHarness) labelledInNotifications(t *testing.T, user domain.UserID, lesson string) bool {
 	t.Helper()
-	for _, row := range h.notificationsOf(t, token) {
-		if row.Link != nil && row.Link.ID == lesson && row.Label != nil && *row.Label == lessonTitle {
+	id := domain.LessonID(identifierBytes(t, lesson))
+	rows, err := h.store.Repositories().Lessons.StudentNotificationLessons(t.Context(), user, []domain.LessonID{id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.ID == id && row.Title == lessonTitle {
 			return true
 		}
 	}
@@ -335,7 +328,6 @@ func TestTheStudentVisibilityCopiesAgree(t *testing.T) {
 	attachments := h.attachVisibilityMaterials(t, world)
 	emails := make([]domain.OutboxID, 0, len(world.cases))
 	for _, testCase := range world.cases {
-		h.lessonRowFor(t, testCase)
 		emails = append(emails, h.queueLessonEmail(t, testCase))
 	}
 
@@ -354,7 +346,7 @@ func TestTheStudentVisibilityCopiesAgree(t *testing.T) {
 			mint:         minted.status == http.StatusOK,
 			calendar:     slices.Contains(calendarIDs(h.calendarOf(t, student, calendarFrom, calendarTo)), testCase.lesson.id),
 			page:         page.status == http.StatusOK,
-			notification: h.labelledInNotifications(t, student, testCase.lesson.id),
+			notification: h.labelledInNotifications(t, testCase.account.id, testCase.lesson.id),
 			email:        reasons[emails[index]] == domain.DoneSent,
 		}
 		if page.status == http.StatusOK {

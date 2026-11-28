@@ -78,7 +78,6 @@ func TestRecentUpdatesListOnlyInformationalKindsOfTheLast14Days(t *testing.T) {
 						Event: event, SubjectID: submission, CreatedAt: now.Add(-age)})
 				}
 			}
-			h.exec(t, "UPDATE notifications SET read_at = created_at WHERE user_id = $1::uuid", user.String())
 
 			result := h.homeAnswer(t, token, "")
 

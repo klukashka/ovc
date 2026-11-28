@@ -244,7 +244,7 @@ func TestArchivingCancelsAndEndsAndSendsOneEmailPerMember(t *testing.T) {
 			t.Fatalf("member %d's email reads:\n%s\n%s", member, emails[0].Text, emails[0].HTML)
 		}
 		var rows []notificationItem
-		for _, row := range h.notificationsOf(t, h.studentToken(t, member)) {
+		for _, row := range h.recentUpdatesOf(t, h.studentToken(t, member)) {
 			if row.Event == "group.archived" {
 				rows = append(rows, row)
 			}

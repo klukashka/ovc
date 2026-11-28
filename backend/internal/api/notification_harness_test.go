@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -227,7 +226,6 @@ type notificationItem struct {
 	ID           string            `json:"id"`
 	Event        string            `json:"event"`
 	CreatedAt    time.Time         `json:"created_at"`
-	ReadAt       *time.Time        `json:"read_at"`
 	Label        *string           `json:"label"`
 	LabelDeleted bool              `json:"label_deleted"`
 	LabelKind    *string           `json:"label_kind"`
@@ -235,36 +233,22 @@ type notificationItem struct {
 	Link         *notificationLink `json:"link"`
 }
 
-type notificationPage struct {
-	Items       []notificationItem `json:"items"`
-	NextCursor  *string            `json:"next_cursor"`
-	UnreadCount int64              `json:"unread_count"`
+func (h *authHarness) recentUpdatesOf(t *testing.T, token string) []notificationItem {
+	t.Helper()
+	return recentUpdates(t, h.homeAnswer(t, token, ""))
 }
 
-func (h *authHarness) notificationPage(t *testing.T, token string, query string) (response, notificationPage) {
+func (h *authHarness) notificationEventRows(t *testing.T, user domain.UserID, events ...domain.NotificationEvent) int64 {
 	t.Helper()
-	result := h.send(t, http.MethodGet, notificationsPath+query, "", jsonCall(token))
-	var page notificationPage
-	if result.status == http.StatusOK {
-		if err := json.Unmarshal([]byte(result.body), &page); err != nil {
-			t.Fatalf("not a notification page: %s", result.body)
-		}
+	kinds := make([]string, 0, len(events))
+	for _, event := range events {
+		kinds = append(kinds, string(event))
 	}
-	return result, page
-}
-
-func (h *authHarness) notificationsOf(t *testing.T, token string) []notificationItem {
-	t.Helper()
-	result, page := h.notificationPage(t, token, "?limit=100")
-	if result.status != http.StatusOK {
-		t.Fatalf("the notification list answered %d %s", result.status, result.body)
+	var count int64
+	if err := h.database.Pool.QueryRow(t.Context(), "SELECT count(*) FROM notifications WHERE user_id = $1 AND event = ANY($2::text[])", user, kinds).Scan(&count); err != nil {
+		t.Fatal(err)
 	}
-	return page.Items
-}
-
-func (h *authHarness) markRead(t *testing.T, token string, body string) response {
-	t.Helper()
-	return h.send(t, http.MethodPost, notificationsPath+"/read", body, jsonCall(token))
+	return count
 }
 
 func eventsOf(items []notificationItem) []string {

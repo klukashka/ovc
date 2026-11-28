@@ -1,12 +1,15 @@
 package api_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/repositories"
 )
 
 type closingResults struct {
@@ -152,45 +155,53 @@ func TestResultsReadableUntilAccountClosedUntil(t *testing.T) {
 	}
 }
 
-type closingRows struct {
-	ended   []notificationItem
-	checked []notificationItem
-}
-
-func (h *authHarness) closingRowsOf(t *testing.T) closingRows {
-	t.Helper()
-	items := h.notificationsOf(t, h.studentToken(t, 10))
-	return closingRows{
-		ended:   eventsNamed(items, string(domain.NotificationRelationshipEnded)),
-		checked: eventsNamed(items, string(domain.NotificationSubmissionChecked)),
-	}
-}
-
-func labelled(item notificationItem) bool {
-	return item.Label != nil && item.Link != nil
-}
-
-func TestNotificationsOfADeletedTutorLoseNamesAtAccountClosedUntil(t *testing.T) {
+func TestNotificationsOfADeletedTutorArePurgedBeyondTheRecentWindow(t *testing.T) {
 	t.Parallel()
 	h := newUploadHarness(t)
 	results := h.checkedResultsOfADeletedTutor(t, true)
-	h.tick(t)
-
-	h.at(t, results.closesAt.Add(-time.Minute))
-	before := h.closingRowsOf(t)
+	student, tutor := domain.UserID{10}, domain.UserID{1}
+	h.exec2(t, "UPDATE notifications SET created_at = $1::timestamptz WHERE tutor_id = $2::uuid",
+		results.closesAt.Add(-time.Hour).Format(time.RFC3339Nano), tutor.String())
+	before := h.notificationEventRows(t, student, domain.NotificationRelationshipEnded)
 	h.at(t, results.closesAt)
-	atClosure := h.closingRowsOf(t)
-	h.tick(t)
-	afterPurge := h.closingRowsOf(t)
 
-	if len(before.ended) != 1 || !labelled(before.ended[0]) || before.ended[0].Colour == nil || len(before.checked) != 1 || !labelled(before.checked[0]) {
-		t.Fatalf("a minute before account_closed_until the rows are %+v", before)
+	h.tick(t)
+
+	if before != 1 || h.rowsNaming(t, tutor) != 0 {
+		t.Fatalf("the purge started with %d ending rows and retained %d rows naming the tutor", before, h.rowsNaming(t, tutor))
 	}
-	if len(atClosure.ended) != 1 || atClosure.ended[0].Label != nil || atClosure.ended[0].Colour != nil || atClosure.ended[0].Link != nil ||
-		len(atClosure.checked) != 1 || atClosure.checked[0].Label != nil || atClosure.checked[0].Link != nil || atClosure.checked[0].Colour != nil {
-		t.Fatalf("at account_closed_until the rows are %+v", atClosure)
-	}
-	if len(afterPurge.ended) != 0 || len(afterPurge.checked) != 0 {
-		t.Fatalf("after the purge job the rows are %+v", afterPurge)
+}
+
+func TestRecentUpdatesOfADeletedTutorLoseNamesAtAccountClosedUntil(t *testing.T) {
+	t.Parallel()
+	for _, closed := range []bool{false, true} {
+		t.Run(fmt.Sprint(closed), func(t *testing.T) {
+			t.Parallel()
+			h := newUploadHarness(t)
+			results := h.checkedResultsOfADeletedTutor(t, true)
+			h.exec2(t, "UPDATE notifications SET created_at = $1::timestamptz WHERE tutor_id = $2::uuid",
+				results.closesAt.Add(-time.Hour).Format(time.RFC3339Nano), (domain.UserID{1}).String())
+			now := results.closesAt.Add(-time.Minute)
+			if closed {
+				now = results.closesAt
+			}
+			h.at(t, now)
+			positive := h.seedRecentUpdate(t, repositories.NewNotification{UserID: domain.UserID{10}, Event: domain.NotificationExportReady, CreatedAt: now})
+			token := h.studentToken(t, 10)
+
+			items := h.recentUpdatesOf(t, token)
+
+			ended := eventsNamed(items, string(domain.NotificationRelationshipEnded))
+			if len(ended) != 1 || !slices.ContainsFunc(items, func(item notificationItem) bool { return item.ID == positive }) {
+				t.Fatalf("the recent ending or positive control is missing: %+v", items)
+			}
+			row := ended[0]
+			if closed && (row.Label != nil || row.Link != nil || row.Colour != nil) {
+				t.Fatalf("the closed tutor remains labelled: %+v", row)
+			}
+			if !closed && (row.Label == nil || row.Link == nil || row.Colour == nil) {
+				t.Fatalf("the readable tutor lost its label: %+v", row)
+			}
+		})
 	}
 }

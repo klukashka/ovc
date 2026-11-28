@@ -208,16 +208,12 @@ func (s *Service) announceSubmitted(
 	next domain.SubmissionStatus,
 ) error {
 	tutor := locked.parties.TutorID
-	relationship := locked.parties.RelationshipID
 	if next == domain.SubmissionChecked {
 		payload, err := json.Marshal(domain.SubmissionCheckedPayload{Submission: hex.EncodeToString(id[:]), Revision: domain.AutomaticReviewRevision})
 		if err != nil {
 			return fmt.Errorf("encode the submission checked payload: %w", err)
 		}
 		key := domain.SubmissionCheckedKey(id, domain.AutomaticReviewRevision)
-		if err := s.notify(ctx, repos, student, tutor, student, domain.NotificationSubmissionChecked, id, relationship, key, locked.now); err != nil {
-			return err
-		}
 		if err := s.queueEmail(ctx, repos, domain.EventSubmissionChecked, payload, key, locked.now); err != nil {
 			return err
 		}
@@ -228,33 +224,11 @@ func (s *Service) announceSubmitted(
 			return fmt.Errorf("encode the submission submitted payload: %w", err)
 		}
 		key := domain.SubmittedKey(id, submitted)
-		if err := s.notify(ctx, repos, tutor, tutor, student, domain.NotificationSubmitted, id, relationship, key, locked.now); err != nil {
-			return err
-		}
 		if err := s.queueEmail(ctx, repos, domain.EventSubmissionSubmitted, payload, key, locked.now); err != nil {
 			return err
 		}
 	}
 	return signalSubmission(ctx, repos, tutor, locked.parties.IssueID, locked.issue.LessonID, id, &student)
-}
-
-func (s *Service) notify(
-	ctx context.Context, repos repositories.Repositories, user domain.UserID, tutor domain.UserID, student domain.UserID,
-	event domain.NotificationEvent, submission domain.SubmissionID, relationship domain.RelationshipID, key string, now time.Time,
-) error {
-	id, err := core.NewID[domain.NotificationID](s.deps.Random)
-	if err != nil {
-		return err
-	}
-	inserted, err := repos.Notifications.Insert(ctx, repositories.NewNotification{
-		ID: id, UserID: user, TutorID: &tutor, StudentID: &student, Event: event, SubjectID: domain.EntityID(submission),
-		RelationshipID: &relationship, IdempotencyKey: key, CreatedAt: now,
-	})
-	if err != nil || !inserted {
-		return err
-	}
-	s.logNotificationAfterCommit(ctx, repos, event, user, id)
-	return repos.Signals.Notification(ctx, user, id)
 }
 
 func (s *Service) logNotificationAfterCommit(

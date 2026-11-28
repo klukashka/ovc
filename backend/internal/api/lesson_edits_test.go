@@ -229,10 +229,6 @@ func TestMovingSendsLessonMovedAndOtherEditsSendNothing(t *testing.T) {
 		if len(moved) != 1 || !strings.Contains(moved[0].Text, "Tuesday, 12 March 2030, 19:30") {
 			t.Fatalf("member %d got %d lesson.moved emails: %+v", member, len(moved), moved)
 		}
-		rows := h.notificationsOf(t, h.studentToken(t, member))
-		if len(rows) != 1 || rows[0].Event != "lesson.moved" || rows[0].Link == nil || rows[0].Link.ID != lesson {
-			t.Fatalf("member %d has the rows %+v", member, rows)
-		}
 	}
 	if len(h.changeEmailsTo(t, tutorEmail, "Lesson moved")) != 0 || h.outboxOf(t, domain.EventLessonMoved, "done:sent") != 2 {
 		t.Fatal("the lesson.moved emails did not reach exactly the two members")
@@ -264,9 +260,6 @@ func TestCancellingThisLessonKeepsTheRowWithItsCauseAndDate(t *testing.T) {
 	}
 	if emails := h.changeEmailsTo(t, memberEmail(10), "Lesson cancelled: "+lessonTitle); len(emails) != 1 {
 		t.Fatalf("the student got %d cancellation emails", len(emails))
-	}
-	if rows := h.notificationsOf(t, h.studentToken(t, 10)); len(rows) != 1 || rows[0].Event != "lesson.cancelled" {
-		t.Fatalf("the student has the rows %+v", rows)
 	}
 	if !slices.Contains(calendarIDs(h.calendarOf(t, token, calendarFrom, calendarTo)), lesson) {
 		t.Fatal("the cancelled lesson left the tutor's calendar")
@@ -331,10 +324,6 @@ func TestSeriesOperationsSendOneAggregatedEmailPerRecipient(t *testing.T) {
 		if moves != 5 || cancellations != 2 {
 			t.Fatalf("member %d's emails list %d lessons, %d cancelled:\n%s\n%s", member, moves, cancellations, changed[0].Text, changed[1].Text)
 		}
-		rows := h.notificationsOf(t, h.studentToken(t, member))
-		if len(rows) != 2 || rows[0].Event != "lesson.series_changed" || rows[1].Link == nil || rows[1].Link.ID != series.Lessons[1].ID {
-			t.Fatalf("member %d has the rows %+v", member, rows)
-		}
 	}
 	listed := h.changeEmailsTo(t, memberEmail(10), "Lessons changed: ")
 	if len(listed) != 1 || strings.Count(listed[0].Text, "\n- ") != 20 || !strings.Contains(listed[0].Text, "and 5 more") {
@@ -343,46 +332,6 @@ func TestSeriesOperationsSendOneAggregatedEmailPerRecipient(t *testing.T) {
 	if h.outboxKeysOf(t, domain.EventLessonMoved)+h.outboxKeysOf(t, domain.EventLessonCancelled) != 0 ||
 		h.outboxKeysOf(t, domain.EventLessonSeriesChanged) != 5 {
 		t.Fatal("the series operations queued per-lesson emails or more than one email per recipient and operation")
-	}
-}
-
-func TestLessonChangeRowsAreScopedToTheCaller(t *testing.T) {
-	t.Parallel()
-	h := newAuthHarness(t)
-	parties := h.visibilityParties(t)
-	second, secondToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 2, secondTutorEmail)
-	h.shareStudentWith(t, second, parties.student)
-	cancelled := h.scheduled(t, parties.tutorToken, groupLessonFor(parties.group, "2030-03-12", "18:00")).Lessons[0].ID
-	moved := h.scheduled(t, parties.tutorToken, groupLessonFor(parties.group, "2030-03-13", "18:00")).Lessons[0].ID
-	h.cancelCall(t, parties.tutorToken, cancelled, "this", 1)
-	h.editLesson(t, parties.tutorToken, moved, thisLesson(1).startingAt("19:00"))
-	h.groupCall(t, parties.tutorToken, http.MethodPatch, parties.group, "", `{"remove":["`+parties.other+`"]}`)
-
-	member := h.notificationsOf(t, parties.studentToken)
-	former := h.notificationsOf(t, h.studentToken(t, 11))
-	secondTutor := h.notificationsOf(t, secondToken)
-	ownTutor := h.notificationsOf(t, parties.tutorToken)
-
-	if len(member) != 2 {
-		t.Fatalf("the member has the rows %+v", member)
-	}
-	for _, row := range member {
-		if row.Label == nil || *row.Label != lessonTitle || row.Colour == nil || row.Link == nil || row.Link.Kind != "lesson" {
-			t.Fatalf("the member sees the row %+v", row)
-		}
-	}
-	byEvent := map[string]notificationItem{}
-	for _, row := range former {
-		byEvent[row.Event] = row
-	}
-	if row := byEvent["lesson.cancelled"]; len(former) != 2 || row.Label == nil || row.Link == nil || row.Link.ID != cancelled {
-		t.Fatalf("the former member sees the cancellation as %+v", row)
-	}
-	if row := byEvent["lesson.moved"]; row.Label != nil || row.Link != nil {
-		t.Fatalf("the former member sees the moved lesson as %+v", row)
-	}
-	if len(secondTutor) != 0 || len(ownTutor) != 0 {
-		t.Fatalf("the tutors have the rows %+v and %+v", secondTutor, ownTutor)
 	}
 }
 
@@ -567,8 +516,8 @@ func TestLessonChangeEmailsShareTheDailyCapWithReminders(t *testing.T) {
 	h.cancelCall(t, token, below, "this", 1)
 	h.tick(t)
 
-	if len(h.changeEmailsTo(t, memberEmail(10), "Lesson moved")) != 0 || len(h.notificationsOf(t, h.studentToken(t, 10))) != 1 {
-		t.Fatal("the capped student got the email or lost the in-app row")
+	if len(h.changeEmailsTo(t, memberEmail(10), "Lesson moved")) != 0 {
+		t.Fatal("the capped student got the email")
 	}
 	if len(h.changeEmailsTo(t, memberEmail(11), "Lesson cancelled")) != 1 || h.lessonEmailSlots(t, domain.UserID{11}) != domain.LessonEmailsPerDay {
 		t.Fatalf("the student below the cap has %d slots", h.lessonEmailSlots(t, domain.UserID{11}))
@@ -599,7 +548,7 @@ func TestLessonEditRecordsCarryNoTitlesOrPersonalData(t *testing.T) {
 	if h.countLogs(`"msg":"lesson.edited"`, `"scope":"this"`, `"fields":"start,title"`) != 1 ||
 		h.countLogs(`"msg":"lesson.edited"`, `"scope":"following"`) != 1 || h.countLogs(`"msg":"series.split"`) != 1 ||
 		h.countLogs(`"msg":"lesson.cancelled"`, `"scope":"this"`, `"cause":"tutor"`, `"count":1`) != 1 ||
-		h.countLogs(`"msg":"notification.created"`, `"event":"lesson.series_changed"`) != 2 {
+		h.countLogs(`"msg":"notification.created"`, `"event":"lesson.series_changed"`) != 0 {
 		t.Fatalf("the records are:\n%s", logs)
 	}
 }

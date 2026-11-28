@@ -41,18 +41,6 @@ func (h *authHarness) returnRace(t *testing.T, returnFirst bool) returnRace {
 	return race
 }
 
-func (r returnRace) studentHomeworkEvents(t *testing.T) []string {
-	t.Helper()
-	var events []string
-	for _, item := range r.h.notificationsOf(t, r.parties.studentToken) {
-		if item.Event == string(domain.NotificationSubmissionReturned) || item.Event == string(domain.NotificationSubmissionChecked) ||
-			item.Event == string(domain.NotificationReviewUpdated) {
-			events = append(events, item.Event)
-		}
-	}
-	return events
-}
-
 func (r returnRace) frozenAnswers(t *testing.T) int64 {
 	t.Helper()
 	return r.h.countRows(t, "SELECT count(*) FROM answers WHERE submission_id = $1::uuid AND frozen_at IS NOT NULL", r.parties.submission)
@@ -70,12 +58,11 @@ func TestReturnRacesEnding(t *testing.T) {
 		h.mustAnswer(t, returned, http.StatusOK)
 		h.mustAnswer(t, ended, http.StatusOK)
 		work := h.reviewedWork(t, race.parties.tutorToken, race.parties.submission)
-		events := race.studentHomeworkEvents(t)
 		if work.Status != string(domain.SubmissionClosed) || len(work.Revisions) != 1 || work.Revisions[0].State != string(domain.ReviewPublished) {
 			t.Fatalf("after the return and the ending the work is %s with %+v", work.Status, work.Revisions)
 		}
-		if len(events) != 1 || events[0] != string(domain.NotificationSubmissionReturned) || race.frozenAnswers(t) != 4 {
-			t.Fatalf("the student got %v and %d answers are frozen", events, race.frozenAnswers(t))
+		if race.frozenAnswers(t) != 4 {
+			t.Fatalf("%d answers are frozen", race.frozenAnswers(t))
 		}
 	})
 	t.Run("ending first", func(t *testing.T) {
@@ -91,8 +78,8 @@ func TestReturnRacesEnding(t *testing.T) {
 		if work.Status != string(domain.SubmissionSubmitted) || len(work.Revisions) != 1 || work.Revisions[0].State != string(domain.ReviewDraft) {
 			t.Fatalf("after the ending and the refused return the work is %s with %+v", work.Status, work.Revisions)
 		}
-		if events := race.studentHomeworkEvents(t); len(events) != 0 || race.frozenAnswers(t) != 4 {
-			t.Fatalf("the student got %v and %d answers are frozen", events, race.frozenAnswers(t))
+		if race.frozenAnswers(t) != 4 {
+			t.Fatalf("%d answers are frozen", race.frozenAnswers(t))
 		}
 	})
 }

@@ -490,7 +490,6 @@ describe('the /home live refetch rows', () => {
     const answers = {
       relationship: homeInvalidations(entity('relationship')),
       joinRequest: homeInvalidations(entity('join_request')),
-      notification: homeInvalidations(entity('notification')),
       notificationNew: homeInvalidations({ kind: 'notification', id: 'x' }),
       channel: homeInvalidations(entity('channel')),
       channelPin: homeInvalidations(entity('channel_pin')),
@@ -507,7 +506,6 @@ describe('the /home live refetch rows', () => {
     expect(answers).toEqual({
       relationship: both,
       joinRequest: tutorOnly,
-      notification: neither,
       notificationNew: both,
       channel: both,
       channelPin: tutorOnly,
