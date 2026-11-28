@@ -1,0 +1,182 @@
+import { useQuery } from '@tanstack/react-query';
+import { Fragment, type ReactElement, type RefObject, useId, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+
+import { linkClass } from '../../components/ui/Form.tsx';
+import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
+import { useApiClient } from '../../lib/api/client.ts';
+import { useSignedInAccount } from '../../lib/api/session.ts';
+import { formatDateTime, localeOf } from '../../lib/format/dates.ts';
+import { relativeHint } from '../../lib/format/relative.ts';
+import { localDateOf } from '../../lib/time/localDates.ts';
+import { fetchGroups, groupsKey } from '../groups/api.ts';
+import { issueAddress } from '../homework/api.ts';
+import { AudienceLabel } from '../homework/IssueParts.tsx';
+import { channelFilterSearch } from '../messages/filters.ts';
+import { HomeJoinRequestList } from '../students/JoinRequests.tsx';
+import { type TutorHome, shownCount } from './api.ts';
+import { type HomeRefetch, useRefetchAt } from './refetchAt.ts';
+import { earliestDeadline } from './TutorHomeworkPanels.tsx';
+import { unreadChannelLabel } from './UnreadMessages.tsx';
+
+function Names({ names, more }: { readonly names: readonly string[]; readonly more: boolean }): ReactElement {
+  const { t } = useTranslation();
+  const distinct = [...new Set(names)];
+  return (
+    <span className="text-small text-text-muted">
+      {t('homeworkPanels.from')}{' '}
+      {distinct.slice(0, 2).map((name, index) => (
+        <Fragment key={name}>
+          {index === 0 ? null : ', '}
+          <bdi>{name}</bdi>
+        </Fragment>
+      ))}
+      {distinct.length > 2 || more ? ', …' : null}
+    </span>
+  );
+}
+
+export function NeedsAttention({
+  home,
+  loadedAt,
+  homeRefetch,
+  heading,
+  now,
+}: {
+  readonly home: TutorHome;
+  readonly loadedAt: number;
+  readonly homeRefetch: HomeRefetch;
+  readonly heading: RefObject<HTMLHeadingElement | null>;
+  readonly now: number;
+}): ReactElement {
+  const { t } = useTranslation();
+  const client = useApiClient();
+  const me = useSignedInAccount();
+  const headingId = useId();
+  const block = useRef<HTMLElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const checking = home.needs_checking;
+  const unread = home.unread_channels;
+  const deadlines = home.upcoming_deadlines?.items ?? [];
+  const hasChecking = checking !== null && checking.count > 0;
+  const hasUnread = unread.unread_total > 0;
+  const keys = [
+    ...(hasChecking ? ['checking'] : []),
+    ...(hasUnread ? ['unread'] : []),
+    ...deadlines.map((item) => item.id),
+  ];
+  useRefetchAt(earliestDeadline(deadlines), homeRefetch);
+  const groups = useQuery({
+    queryKey: groupsKey,
+    queryFn: () => fetchGroups(client),
+    enabled: deadlines.some((item) => item.audience.group_id !== undefined),
+    retry: false,
+  });
+  useFocusAfterRemovedRow(
+    list,
+    keys,
+    '[data-row-link]',
+    heading,
+    false,
+    false,
+    () => block.current?.querySelector<HTMLElement>('section li:last-child [data-first-in-row]') ?? null,
+  );
+  const rowClass = 'flex min-h-11 flex-col gap-1 rounded-sm py-3 hover:bg-hover [overflow-wrap:anywhere]';
+  const oldest = checking?.items[0]?.first_submitted_at;
+  const today = Date.parse(localDateOf(now, me.timezone));
+  const relativeDay = new Intl.RelativeTimeFormat(localeOf(me.language), { numeric: 'auto' });
+  return (
+    <section ref={block} aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
+        {t('homeworkPanels.attention')}
+      </h2>
+      <HomeJoinRequestList
+        part={home.join_requests}
+        loadedAt={loadedAt}
+        embedded={{
+          heading,
+          headingId,
+          afterLastRemoved: () => list.current?.querySelector<HTMLElement>('[data-row-link]') ?? null,
+        }}
+      />
+      <ul ref={list} aria-labelledby={headingId} className="divide-y divide-border">
+        {hasChecking ? (
+          <li data-row="checking">
+            <Link data-row-link="" to="/homework/review" className={rowClass}>
+              <span className="text-strong">
+                {t('homeworkPanels.worksAwaiting', { count: checking.count, shown: shownCount(checking.count) })}
+              </span>
+              <Names
+                names={checking.items.map((item) => item.student.display_name)}
+                more={checking.count > checking.items.length}
+              />
+              {oldest === null || oldest === undefined ? null : (
+                <span className="text-small text-text-muted">
+                  {t('homeworkPanels.oldest', { time: relativeHint(oldest, me.language, now) })}
+                </span>
+              )}
+            </Link>
+          </li>
+        ) : null}
+        {hasUnread ? (
+          <li data-row="unread">
+            <Link data-row-link="" to={`/messages${channelFilterSearch('unread')}`} className={rowClass}>
+              <span className="text-strong">
+                {t('homeworkPanels.unreadChats', {
+                  count: unread.unread_total,
+                  shown: shownCount(unread.unread_total),
+                })}
+              </span>
+              <Names
+                names={unread.items.map((channel) => unreadChannelLabel(t, channel))}
+                more={unread.unread_total > unread.items.length}
+              />
+            </Link>
+          </li>
+        ) : null}
+        {deadlines.map((item) => {
+          const day =
+            item.deadline_at === null
+              ? ''
+              : relativeDay.format(
+                  (Date.parse(localDateOf(Date.parse(item.deadline_at), me.timezone)) - today) / 86_400_000,
+                  'day',
+                );
+          return (
+            <li key={item.id} data-row={item.id}>
+              <Link data-row-link="" to={issueAddress(item.id)} className={rowClass}>
+                <span className="text-strong">
+                  {item.deadline_at === null ? null : <>{t('homeworkPanels.due', { day })} </>}
+                  <bdi>{item.title}</bdi>
+                </span>
+                <bdi className="text-small">
+                  <AudienceLabel audience={item.audience} groups={groups.data ?? []} />
+                </bdi>
+                {item.deadline_at === null ? null : (
+                  <span className="text-small text-text-muted">
+                    {formatDateTime(item.deadline_at, me.language, me.timezone)}
+                  </span>
+                )}
+                <span className="text-small text-text-muted">
+                  {t('homeworkPanels.submittedProgress', {
+                    submitted: item.progress.submitted,
+                    total: item.progress.students,
+                  })}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {(home.upcoming_deadlines?.count ?? 0) > deadlines.length ? (
+        <Link to="/homework/issued" className={linkClass}>
+          {t('homeworkPanels.allIssued')}
+        </Link>
+      ) : null}
+      {keys.length === 0 && (home.join_requests?.items.length ?? 0) === 0 ? (
+        <p className="text-text-muted">{t('homeworkPanels.nothingNeedsAttention')}</p>
+      ) : null}
+    </section>
+  );
+}

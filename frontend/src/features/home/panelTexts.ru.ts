@@ -1,6 +1,26 @@
 import type { HomeworkPanelTexts } from './panelTexts.ts';
 
 export const homeworkPanelTexts: HomeworkPanelTexts = {
+  todayAside: 'Последние события, уроки и приглашения',
+  attention: 'Требует внимания',
+  nothingNeedsAttention: 'Ничего не требует вашего внимания',
+  lessonNow: 'Урок сейчас',
+  nextLesson: 'Следующий урок',
+  minutesLeft:
+    '{count, plural, one {Осталась # минута} few {Осталось # минуты} many {Осталось # минут} other {Осталось # минуты}}',
+  startsAt: 'Начнётся в {time}',
+  startedAt: 'Начался в {time}',
+  duration: '{count} мин',
+  inviteStudent: 'Пригласить ученика',
+  worksAwaiting:
+    '{count, plural, one {{shown} работа ждёт проверки} few {{shown} работы ждут проверки} many {{shown} работ ждут проверки} other {{shown} работы ждут проверки}}',
+  unreadChats:
+    '{count, plural, one {{shown} непрочитанный чат} few {{shown} непрочитанных чата} many {{shown} непрочитанных чатов} other {{shown} непрочитанного чата}}',
+  from: 'от',
+  oldest: 'самая давняя — {time}',
+  due: 'Срок {day}:',
+  lessonsToday:
+    '{count, plural, one {сегодня # урок} few {сегодня # урока} many {сегодня # уроков} other {сегодня # урока}}',
   todo: 'Нужно сделать',
   nothingToDo: 'Делать нечего',
   nothingToDoSentence: 'Здесь появятся новые задания от ваших репетиторов.',
@@ -8,15 +28,8 @@ export const homeworkPanelTexts: HomeworkPanelTexts = {
   continue: 'Продолжить',
   allHomework: 'Все задания, нужно сделать: {count}',
   noDeadline: 'Без срока',
-  needsChecking: 'На проверке',
-  openQueue: 'Открыть очередь проверки',
-  nothingToCheck: 'Проверять нечего',
-  late: 'С опозданием',
-  reviewInProgress: 'Проверка начата',
-  deadlines: 'Ближайшие сроки',
   submittedProgress: 'Сдали {submitted} из {total}',
   allIssued: 'Все выданные задания',
-  noDeadlines: 'В ближайшие 3 дня сроков нет',
   cue: 'Выдано до восстановления аккаунта',
   recentlyChecked: 'Недавно проверенные',
   nothingChecked: 'Проверенных работ пока нет',

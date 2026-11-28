@@ -212,17 +212,32 @@ From slice 9. Each table names the text section it belongs to: the global langua
 | Closed work | This assignment is closed and can no longer be submitted. | Задание закрыто, сдать его больше нельзя. |
 | Gone submission | This assignment is no longer available. | Это задание больше недоступно. |
 
-**`homeworkPanels` section** (Today's Needs checking and Upcoming deadlines, Home's To do and Recently checked):
+**`homeworkPanels` section** (Today's lead lesson and Needs attention, Home's To do and Recently checked; Today redesign, 2026-11-28, pending owner review):
 
 | Element | English | Русский |
 |---|---|---|
-| Today's panels | Needs checking / Open review queue / Nothing to check / Upcoming deadlines / All issued work / No deadlines in the next 3 days / {submitted}/{total} submitted | На проверке / Открыть очередь проверки / Проверять нечего / Ближайшие сроки / Все выданные задания / В ближайшие 3 дня сроков нет / Сдали {submitted} из {total} |
-| Today's row words (agent addition pending owner review) | Late / Review in progress / Issued before the account was reclaimed | С опозданием / Проверка начата / Выдано до восстановления аккаунта |
 | Home's panels | To do / Recently checked / Nothing to do / Nothing checked yet / A corrected file came back | Нужно сделать / Недавно проверенные / Делать нечего / Проверенных работ пока нет / Есть исправленный файл |
 | Recently checked row date (agent addition pending owner review) | Checked {date} | Проверено {date} |
 | Recently checked badge for new feedback, and its accessible name (from slice 10, pending owner review) | New / New feedback | Новое / Новый отзыв |
 | Row actions, with the assignment's title as hidden text for screen readers | Start / Continue | Начать / Продолжить |
 | Link to the list; `{count}` is the number, or "99+" above 99 | All homework, {count} to do | Все задания, нужно сделать: {count} |
+
+**Today redesign texts** (2026-11-28, pending owner review). These replace the separate checking, deadlines and unread-panel headings and empty sentences on Today. All new keys load in `homeworkPanels`; counts use the existing ICU plural formatter. Visible names and titles are isolated elements, never string interpolation. Existing shared request texts and accessible-name templates remain unchanged.
+
+| Element | English | Русский |
+|---|---|---|
+| Attention heading / empty | Needs attention / Nothing needs your attention | Требует внимания / Ничего не требует вашего внимания |
+| Lead heading | Lesson now / Next lesson | Урок сейчас / Следующий урок |
+| Lead state | {count} min left / Starts at {time} / Started at {time} / Live now | Осталась {count} минута / Осталось {count} минуты / Осталось {count} минут; Начнётся в {time} / Начался в {time} / Идёт сейчас |
+| Checking count, shown as 99+ above 99 | {shown} work awaits checking / {shown} works await checking | {shown} работа ждёт проверки / {shown} работы ждут проверки / {shown} работ ждут проверки |
+| Unread channel count, shown as 99+ above 99 | {shown} unread chat / {shown} unread chats | {shown} непрочитанный чат / {shown} непрочитанных чата / {shown} непрочитанных чатов |
+| Name-list prefix and truncation | from / , … | от / , … |
+| Oldest submission | oldest {time} | самая давняя — {time} |
+| Deadline prefix before isolated title | Due {day}: | Срок {day}: |
+| Submission progress | {submitted} of {total} submitted | Сдали {submitted} из {total} |
+| Lesson count under date | {count} lesson today / {count} lessons today | сегодня {count} урок / сегодня {count} урока / сегодня {count} уроков |
+| Duration | {count} min | {count} мин |
+| Invite card | Invite a student | Пригласить ученика |
 
 ## Home pages and the Students list
 

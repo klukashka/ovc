@@ -10,14 +10,11 @@ import { asApiError } from '../../lib/api/client.ts';
 import type { components } from '../../lib/api/schema.ts';
 import type { Me } from '../../lib/api/session.ts';
 import { formatDateTime } from '../../lib/format/dates.ts';
-import { type TextLoaders, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { relativeHint } from '../../lib/format/relative.ts';
+import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { recentUpdateTextLoaders } from './recentUpdateTexts.ts';
 
 export type RecentUpdate = components['schemas']['TutorRecentUpdate'] | components['schemas']['StudentRecentUpdate'];
-
-const textLoaders: TextLoaders<'recentUpdates'> = {
-  en: async () => (await import('./recentUpdateTexts.en.ts')).recentUpdateTexts,
-  ru: async () => (await import('./recentUpdateTexts.ru.ts')).recentUpdateTexts,
-};
 
 const eventTexts = {
   'invitation.accepted': 'recentUpdates.invitationAccepted',
@@ -49,7 +46,15 @@ function linkAddress(link: NonNullable<RecentUpdate['link']>): string {
   }
 }
 
-function RowContent({ item, me }: { readonly item: RecentUpdate; readonly me: Me }): ReactElement {
+function RowContent({
+  item,
+  me,
+  now,
+}: {
+  readonly item: RecentUpdate;
+  readonly me: Me;
+  readonly now?: number | undefined;
+}): ReactElement {
   const { t } = useTranslation();
   const label = item.label_deleted
     ? t('recentUpdates.deletedAccount')
@@ -61,19 +66,19 @@ function RowContent({ item, me }: { readonly item: RecentUpdate; readonly me: Me
           : t(`lesson.${item.label_kind}`)));
   return (
     <>
+      <span className="text-small text-text-muted">{t(eventTexts[item.event])}</span>
       {label === null ? null : (
         <span className="flex min-w-0 items-center gap-1.5 text-strong">
           {item.colour === null || item.label_deleted ? null : (
             <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[item.colour]}`} />
           )}
-          <span dir="auto" className="min-w-0 break-words">
-            {label}
-          </span>
+          <bdi className="min-w-0 break-words">{label}</bdi>
         </span>
       )}
-      <span>{t(eventTexts[item.event])}</span>
       <time dateTime={item.created_at} className="tabular text-small text-text-muted">
-        {formatDateTime(item.created_at, me.language, me.timezone)}
+        {now === undefined
+          ? formatDateTime(item.created_at, me.language, me.timezone)
+          : relativeHint(item.created_at, me.language, now)}
       </time>
     </>
   );
@@ -82,12 +87,14 @@ function RowContent({ item, me }: { readonly item: RecentUpdate; readonly me: Me
 export function RecentUpdates({
   items,
   me,
+  now,
 }: {
+  readonly now?: number | undefined;
   readonly items: readonly RecentUpdate[];
   readonly me: Me;
 }): ReactElement {
   const { t } = useTranslation();
-  const texts = useFeatureTexts('recentUpdates', textLoaders);
+  const texts = useFeatureTexts('recentUpdates', recentUpdateTextLoaders);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -126,11 +133,11 @@ export function RecentUpdates({
             >
               {item.link === null ? (
                 <div className={rowClass}>
-                  <RowContent item={item} me={me} />
+                  <RowContent item={item} me={me} now={now} />
                 </div>
               ) : (
                 <Link to={linkAddress(item.link)} className={`${rowClass} hover:bg-hover focus-visible:bg-hover`}>
-                  <RowContent item={item} me={me} />
+                  <RowContent item={item} me={me} now={now} />
                 </Link>
               )}
             </li>
