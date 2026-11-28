@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 
 import { signInThroughTheApi } from './accounts.ts';
 import type { TestAccount } from './accounts.ts';
@@ -27,6 +27,22 @@ async function regenerateThroughTheDialog(page: Page): Promise<void> {
     .getByRole('dialog', { name: codeDialogName })
     .getByRole('button', { name: 'Обновить код', exact: true })
     .click();
+}
+
+const blockedRequesters = '**/api/v1/tutor/blocked-requesters**';
+
+function isUnblockAnswer(response: Response): boolean {
+  return response.request().method() === 'DELETE' && response.url().includes('/api/v1/tutor/blocked-requesters/');
+}
+
+async function holdBlockedListReadsUntilTheNextUnblockAnswers(page: Page): Promise<void> {
+  const answered = page.waitForResponse(isUnblockAnswer);
+  await page.route(blockedRequesters, async (route) => {
+    if (route.request().method() === 'GET') {
+      await answered;
+    }
+    await route.continue();
+  });
 }
 
 async function unblockThroughTheApi(deployment: Deployment, tutor: TestAccount, name: string): Promise<string> {
@@ -133,6 +149,7 @@ test('teaching settings › an unblock of a student unblocked meanwhile is refus
   const section = page.getByRole('region', { name: 'Заблокированные ученики' });
   await expect(section.getByRole('button', { name: /^Разблокировать: / })).toHaveCount(2);
   await expectRefetchedAfterTheSocketIsReady(traffic);
+  await holdBlockedListReadsUntilTheNextUnblockAnswers(page);
   const firstId = await unblockThroughTheApi(deployment, maria, first.name);
   diagnostics.expectFailure({ method: 'DELETE', path: `/api/v1/tutor/blocked-requesters/${firstId}`, status: 404 });
 
@@ -159,10 +176,12 @@ test('teaching settings › a second refused unblock while the alert shows takes
   const alert = section.getByRole('alert');
   await expect(section.getByRole('button', { name: /^Разблокировать: / })).toHaveCount(2);
   await expectRefetchedAfterTheSocketIsReady(traffic);
+  await holdBlockedListReadsUntilTheNextUnblockAnswers(page);
   const firstId = await unblockThroughTheApi(deployment, maria, first.name);
   diagnostics.expectFailure({ method: 'DELETE', path: `/api/v1/tutor/blocked-requesters/${firstId}`, status: 404 });
   await section.getByRole('button', { name: `Разблокировать: ${first.name}` }).click();
   await expect(section.getByRole('button', { name: /^Разблокировать: / })).toHaveCount(1);
+  await holdBlockedListReadsUntilTheNextUnblockAnswers(page);
   const secondId = await unblockThroughTheApi(deployment, maria, second.name);
   diagnostics.expectFailure({ method: 'DELETE', path: `/api/v1/tutor/blocked-requesters/${secondId}`, status: 404 });
 
