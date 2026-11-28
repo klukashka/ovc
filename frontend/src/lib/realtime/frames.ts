@@ -1,7 +1,6 @@
 export const entityKinds = [
   'relationship',
   'join_request',
-  'notification',
   'lesson',
   'channel',
   'channel_pin',

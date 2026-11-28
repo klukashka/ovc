@@ -4,7 +4,15 @@ import type { TestAccount } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import { expect, seedVerifiedUser, test } from './fixtures.ts';
 import { accountId, closeSockets, nodeSocketFactory } from './realtime.ts';
-import { accessToken, callApi, createCard, createGroup, seedActiveStudent, seedJoinRequests } from './tutoring.ts';
+import {
+  accessToken,
+  callApi,
+  createCard,
+  createGroup,
+  decideJoinRequest,
+  seedActiveStudent,
+  seedJoinRequests,
+} from './tutoring.ts';
 
 function textField(answer: { readonly body: unknown }, name: string): string {
   const body = answer.body;
@@ -181,19 +189,18 @@ function realSubject(deployment: Deployment, tutor: TestAccount): RealtimeContra
       const channel = textField(await callApi(deployment, token, 'GET', `/students/${cardId}`), 'channel_id');
       return connectAndType(deployment, await accessToken(deployment, student), channel);
     },
-    notify: async (): Promise<void> => {
-      await seedJoinRequests(deployment, tutor, 1);
-    },
-    readNotifications: async (): Promise<void> => {
-      const token = await accessToken(deployment, tutor);
-      const listed = await callApi(deployment, token, 'GET', '/notifications');
-      const body = listed.body;
-      const items = typeof body === 'object' && body !== null && 'items' in body ? body.items : undefined;
-      const first: unknown = Array.isArray(items) ? items[0] : undefined;
-      const id = typeof first === 'object' && first !== null && 'id' in first ? first.id : undefined;
-      expect(typeof id).toBe('string');
-      const read = await callApi(deployment, token, 'POST', '/notifications/read', { through: id });
-      expect(read.status).toBe(200);
+    notificationStudent: async (): Promise<{ readonly token: string; readonly accept: () => Promise<void> }> => {
+      const students = await seedJoinRequests(deployment, tutor, 1);
+      const student = students[0];
+      if (student === undefined) {
+        throw new Error('the notification scenario created no requester');
+      }
+      return {
+        token: await accessToken(deployment, student),
+        accept: async (): Promise<void> => {
+          await decideJoinRequest(deployment, tutor, student.email, 'accept');
+        },
+      };
     },
   };
 }

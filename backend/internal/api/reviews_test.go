@@ -112,9 +112,6 @@ func TestReturnReopensManualOnly(t *testing.T) {
 	if view.Review == nil || view.Review.Feedback != "Try again" || len(view.Review.Items) != 1 || view.Review.Items[0].Comment != "Too short" {
 		t.Fatalf("the student sees the review %+v", view.Review)
 	}
-	if rows := eventsNamed(h.notificationsOf(t, parties.studentToken), string(domain.NotificationSubmissionReturned)); len(rows) != 1 || rows[0].Label == nil {
-		t.Fatalf("the student's returned rows are %+v", rows)
-	}
 	if mails := h.mailTo(t, studentEmail); !slices.ContainsFunc(mails, func(message mail.SinkMessage) bool { return strings.Contains(message.Subject, "Assignment returned") }) {
 		t.Fatal("the student got no returned email")
 	}
@@ -163,12 +160,11 @@ func TestResubmissionReturnsToQueue(t *testing.T) {
 
 	work := h.reviewedWork(t, parties.tutorToken, parties.submission)
 	queue := h.reviewQueue(t, parties.tutorToken, nil)
-	submittedRows := eventsNamed(h.notificationsOf(t, parties.tutorToken), string(domain.NotificationSubmitted))
 	if work.Status != string(domain.SubmissionSubmitted) || len(queue.Items) != 1 || queue.Items[0].SubmissionID != parties.submission {
 		t.Fatalf("the resubmitted work is %s and the queue %+v", work.Status, queue)
 	}
-	if len(submittedRows) != 2 || work.FinalPoints == nil || *work.FinalPoints != 2+4+3 {
-		t.Fatalf("the tutor got %d submitted rows and the final points %v", len(submittedRows), work.FinalPoints)
+	if work.FinalPoints == nil || *work.FinalPoints != 2+4+3 {
+		t.Fatalf("the final points are %v", work.FinalPoints)
 	}
 }
 
@@ -191,7 +187,7 @@ func TestPointsOnlyRevisionInvisible(t *testing.T) {
 	homeBefore := string(h.home(t, parties.studentToken, "")["recently_checked"])
 	versionBefore := decodeLibrary[studentSubmissionBody](t, h.submissionAnswer(t, parties.studentToken, parties.submission)).Version
 	automaticVersion := decodeLibrary[studentSubmissionBody](t, h.submissionAnswer(t, parties.studentToken, automatic[0].id)).Version
-	rows, mails := len(h.notificationsOf(t, parties.studentToken)), len(h.mailTo(t, studentEmail))
+	rows, mails := h.notificationRows(t, parties.student), len(h.mailTo(t, studentEmail))
 	frames := h.recordFrames(t)
 	changedPoints := []reviewItemJSON{commented(scored(workQuestion(5), 1), "Nice"), commented(scored(workQuestion(6), 5), "", corrected, later)}
 	draftOnly := h.correctedFile(t, parties.tutorToken, parties.submission, workQuestion(6), "draft-only.pdf", 70)
@@ -217,7 +213,7 @@ func TestPointsOnlyRevisionInvisible(t *testing.T) {
 	if containsAny(after, "Draft comment sentinel", "Draft feedback sentinel", "draft-only.pdf") {
 		t.Fatalf("the later draft reached the student: %s", after)
 	}
-	if len(quiet) != 0 || len(h.notificationsOf(t, parties.studentToken)) != rows || len(h.mailTo(t, studentEmail)) != mails {
+	if len(quiet) != 0 || h.notificationRows(t, parties.student) != rows || len(h.mailTo(t, studentEmail)) != mails {
 		t.Fatalf("a points-only publication reached the student: %+v", quiet)
 	}
 	var keptOrder int64
@@ -255,10 +251,9 @@ func TestVisibleRevisionSendsReviewUpdated(t *testing.T) {
 	h.published(t, parties.tutorToken, parties.submission, domain.ReviewCheck, 2)
 	h.tick(t)
 
-	updated := eventsNamed(h.notificationsOf(t, parties.studentToken), string(domain.NotificationReviewUpdated))
 	sent := h.mailTo(t, studentEmail)
-	if len(updated) != 1 || len(framesTo(frames.settle(t, h), parties.student)) == 0 || len(sent) != mails+1 {
-		t.Fatalf("a visible revision sent %d updated rows and %d new emails", len(updated), len(sent)-mails)
+	if len(framesTo(frames.settle(t, h), parties.student)) == 0 || len(sent) != mails+1 {
+		t.Fatalf("a visible revision sent no student frames or an unexpected %d new emails", len(sent)-mails)
 	}
 	latest := sent[len(sent)-1]
 	if !strings.Contains(latest.Subject, "Review updated") || containsAny(latest.Text+latest.HTML, "Even better", "Nice", "points") {
@@ -389,9 +384,6 @@ func TestSubmissionEmailDailyCap(t *testing.T) {
 
 	if len(h.mailTo(t, tutorEmail)) != 0 || !strings.Contains(h.logs.String(), `"reason":"daily_cap"`) {
 		t.Fatal("the 51st submissions email of the day was not dropped as daily_cap")
-	}
-	if rows := eventsNamed(h.notificationsOf(t, parties.tutorToken), string(domain.NotificationSubmitted)); len(rows) != 1 {
-		t.Fatalf("the capped tutor's rows are %+v", rows)
 	}
 }
 

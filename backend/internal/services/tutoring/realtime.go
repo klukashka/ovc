@@ -66,18 +66,6 @@ func (s *Service) invitationAccepted(
 	}, now)
 }
 
-func (s *Service) requestVisible(
-	ctx context.Context, repos repositories.Repositories, id domain.JoinRequestID, tutor domain.UserID, student domain.UserID, now time.Time,
-) (*createdNotification, error) {
-	if err := requestChanged(ctx, repos, id, tutor); err != nil {
-		return nil, err
-	}
-	return s.notify(ctx, repos, notificationRow{
-		event: domain.NotificationJoinRequestCreated, recipient: tutor, tutor: tutor, student: student,
-		subject: domain.EntityID(id), key: domain.JoinRequestCreatedKey(id, tutor),
-	}, now)
-}
-
 func relationshipChanged(ctx context.Context, repos repositories.Repositories, link repositories.Relationship, studentSees bool) error {
 	recipients := []domain.UserID{link.TutorID}
 	if studentSees && link.StudentID != nil {

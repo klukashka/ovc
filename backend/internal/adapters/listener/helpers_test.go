@@ -246,7 +246,7 @@ func (f *fixture) sentinel(t *testing.T) []event {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.store.Repositories().Signals.Entity(context.Background(), []domain.UserID{{0xff}}, domain.EntityNotification, id); err != nil {
+	if err := f.store.Repositories().Signals.Entity(context.Background(), []domain.UserID{{0xff}}, domain.EntityRelationship, id); err != nil {
 		t.Fatal(err)
 	}
 	isSentinel := func(entry event) bool {

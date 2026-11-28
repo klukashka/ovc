@@ -26,7 +26,6 @@ func (s *Service) CancelLesson(ctx context.Context, actor domain.TutorActor, id 
 	if outcome.changed {
 		s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "lesson.cancelled", tutorAttribute(tutor), lessonAttributes(id),
 			slog.String("scope", string(cancellation.Scope)), slog.String("cause", string(domain.CancelByTutor)), slog.Int("count", outcome.count))
-		s.logRows(ctx, outcome.rows)
 	}
 	return outcome.result, nil
 }
@@ -96,9 +95,9 @@ func (s *Service) cancel(
 		if err := s.retireSeriesMaterials(ctx, repos, write.account.ID, write.series.ID, now); err != nil {
 			return writeOutcome{}, err
 		}
-		outcome.rows, err = s.queueSeriesChanged(ctx, repos, write, write.audience, orderedCancelled(write, cancelled), now)
+		err = s.queueSeriesChanged(ctx, repos, write, write.audience, orderedCancelled(write, cancelled), now)
 	} else {
-		outcome.rows, err = s.queueCancelled(ctx, repos, write, now)
+		err = s.queueCancelled(ctx, repos, write, now)
 	}
 	if err != nil {
 		return writeOutcome{}, err
@@ -138,28 +137,18 @@ func (s *Service) cancelledState(ctx context.Context, repos repositories.Reposit
 	return Created{Series: seriesView(series[0]), Lessons: lessons}, nil
 }
 
-func (s *Service) queueCancelled(ctx context.Context, repos repositories.Repositories, write lessonWrite, now time.Time) ([]queuedNotification, error) {
-	var rows []queuedNotification
-	for _, target := range studentTargets(write.audience) {
-		key := domain.LessonCancelledKey(write.selected.ID, target.user)
-		payload, err := encodeJSON(domain.LessonCancelledPayload{Lesson: hexID(write.selected.ID), Recipient: hexID(target.user)})
+func (s *Service) queueCancelled(ctx context.Context, repos repositories.Repositories, write lessonWrite, now time.Time) error {
+	for _, target := range write.audience.students() {
+		key := domain.LessonCancelledKey(write.selected.ID, target)
+		payload, err := encodeJSON(domain.LessonCancelledPayload{Lesson: hexID(write.selected.ID), Recipient: hexID(target)})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err := s.queueLessonEmail(ctx, repos, lessonEmail{
 			kind: domain.EventLessonCancelled, priority: domain.PriorityNormal, payload: payload, key: key, now: now,
 		}); err != nil {
-			return nil, err
-		}
-		row, err := s.insertLessonRow(ctx, repos, lessonRow{
-			event: domain.NotificationLessonCancelled, tutor: write.account.ID, subject: write.selected.ID, target: target, key: key, now: now,
-		})
-		if err != nil {
-			return nil, err
-		}
-		if row != nil {
-			rows = append(rows, *row)
+			return err
 		}
 	}
-	return rows, nil
+	return nil
 }

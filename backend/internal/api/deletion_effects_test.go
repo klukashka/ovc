@@ -383,6 +383,8 @@ func TestPurgeOfTutorDeletesCardsNotesInvitationsRequestsAndGroupsInBatches(t *t
 	h.blockRequester(t, parties.tutor, parties.student)
 	before := h.tutorRows(t, parties.tutor)
 	h.deleteMe(t, parties.tutorToken, accountPassword)
+	h.exec(t, "UPDATE notifications SET created_at = $1::timestamptz",
+		h.now(t).Add(domain.DeletedAccountRetention-2*time.Hour).Format(time.RFC3339Nano))
 
 	h.at(t, h.now(t).Add(domain.DeletedAccountRetention-time.Hour))
 	h.tick(t)

@@ -258,8 +258,6 @@ func (h *authHarness) readabilityAgreement(t *testing.T, cases []readabilityCase
 		emailWant := domain.ReadableStudentSubmission(testCase.issue, testCase.marked, testCase.relationship)
 		work := works[index]
 		token := h.studentToken(t, testCase.student)
-		created := eventsNamed(h.notificationsOf(t, token), string(domain.NotificationIssueCreated))
-		labelled := len(created) == 1 && created[0].Label != nil && created[0].Link != nil
 		emailed := issueCreatedEmails(h.mailTo(t, memberEmail(testCase.student))) == 1
 		read := h.submissionAnswer(t, token, work.submission).status == http.StatusOK
 		listed := h.assignments(t, token, nil).Counts.Todo == 1
@@ -268,11 +266,11 @@ func (h *authHarness) readabilityAgreement(t *testing.T, cases []readabilityCase
 		snapshot, answer, corrected := h.mintsAs(t, token, work)
 		marked := h.markFeedbackSeen(t, token, work.submission, h.storedVersionOr(t, work.submission, 1)).status == http.StatusNoContent
 		correctedWant := want && work.revision != ""
-		if labelled != want || emailed != emailWant || read != want || listed != want || homed != want || linked != want || snapshot != want ||
+		if emailed != emailWant || read != want || listed != want || homed != want || linked != want || snapshot != want ||
 			answer != want || corrected != correctedWant || marked != want {
-			agreement.wrong = append(agreement.wrong, fmt.Sprintf("%+v: the predicate says %v, the row label %v, the email %v, the read %v, the list %v, "+
+			agreement.wrong = append(agreement.wrong, fmt.Sprintf("%+v: the predicate says %v, the email %v, the read %v, the list %v, "+
 				"Home's to-do %v, the lesson's linked work %v, the snapshot mint %v, the answer mint %v, the corrected file mint %v, "+
-				"the feedback-seen mark %v", testCase, want, labelled, emailed, read, listed, homed, linked, snapshot, answer, corrected, marked))
+				"the feedback-seen mark %v", testCase, want, emailed, read, listed, homed, linked, snapshot, answer, corrected, marked))
 		}
 		if (work.revision == "") != (testCase.issue == domain.IssueWithdrawn) {
 			agreement.wrong = append(agreement.wrong, fmt.Sprintf("%+v: a reviewed revision exists %v", testCase, work.revision != ""))

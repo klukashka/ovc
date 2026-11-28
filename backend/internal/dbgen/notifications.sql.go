@@ -13,60 +13,6 @@ import (
 	"ovc/backend/internal/domain"
 )
 
-const countOwnNotifications = `-- name: CountOwnNotifications :one
-SELECT count(*) FROM notifications WHERE user_id = $1 AND (
-    notifications.user_id IS DISTINCT FROM notifications.student_id
-    OR notifications.event NOT IN ('issue.created', 'issue.withdrawn', 'submission.submitted', 'submission.checked', 'submission.returned', 'submission.review_updated')
-    OR EXISTS (
-        SELECT 1 FROM submissions
-        JOIN issues ON issues.id = submissions.issue_id
-        JOIN relationships ON relationships.id = submissions.relationship_id
-        WHERE submissions.id = notifications.subject_id AND submissions.student_id = notifications.user_id
-            AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
-    )
-) AND notifications.id = ANY ($2::uuid[])
-`
-
-type CountOwnNotificationsParams struct {
-	UserID domain.UserID
-	Ids    []pgtype.UUID
-}
-
-func (q *Queries) CountOwnNotifications(ctx context.Context, arg CountOwnNotificationsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countOwnNotifications, arg.UserID, arg.Ids)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countUnreadNotifications = `-- name: CountUnreadNotifications :one
-SELECT count(*) FROM (
-    SELECT 1 FROM notifications WHERE user_id = $1 AND (
-    notifications.user_id IS DISTINCT FROM notifications.student_id
-    OR notifications.event NOT IN ('issue.created', 'issue.withdrawn', 'submission.submitted', 'submission.checked', 'submission.returned', 'submission.review_updated')
-    OR EXISTS (
-        SELECT 1 FROM submissions
-        JOIN issues ON issues.id = submissions.issue_id
-        JOIN relationships ON relationships.id = submissions.relationship_id
-        WHERE submissions.id = notifications.subject_id AND submissions.student_id = notifications.user_id
-            AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
-    )
-) AND read_at IS NULL LIMIT $2::int
-) AS unread
-`
-
-type CountUnreadNotificationsParams struct {
-	UserID domain.UserID
-	Cap    int32
-}
-
-func (q *Queries) CountUnreadNotifications(ctx context.Context, arg CountUnreadNotificationsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUnreadNotifications, arg.UserID, arg.Cap)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteNotificationsBefore = `-- name: DeleteNotificationsBefore :many
 DELETE FROM notifications
 WHERE id IN (
@@ -135,37 +81,6 @@ func (q *Queries) DeleteNotificationsNamingBatch(ctx context.Context, arg Delete
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const getOwnNotification = `-- name: GetOwnNotification :one
-SELECT notifications.id, notifications.created_at FROM notifications WHERE user_id = $1 AND (
-    notifications.user_id IS DISTINCT FROM notifications.student_id
-    OR notifications.event NOT IN ('issue.created', 'issue.withdrawn', 'submission.submitted', 'submission.checked', 'submission.returned', 'submission.review_updated')
-    OR EXISTS (
-        SELECT 1 FROM submissions
-        JOIN issues ON issues.id = submissions.issue_id
-        JOIN relationships ON relationships.id = submissions.relationship_id
-        WHERE submissions.id = notifications.subject_id AND submissions.student_id = notifications.user_id
-            AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
-    )
-) AND notifications.id = $2
-`
-
-type GetOwnNotificationParams struct {
-	UserID domain.UserID
-	ID     domain.NotificationID
-}
-
-type GetOwnNotificationRow struct {
-	ID        domain.NotificationID
-	CreatedAt time.Time
-}
-
-func (q *Queries) GetOwnNotification(ctx context.Context, arg GetOwnNotificationParams) (GetOwnNotificationRow, error) {
-	row := q.db.QueryRow(ctx, getOwnNotification, arg.UserID, arg.ID)
-	var i GetOwnNotificationRow
-	err := row.Scan(&i.ID, &i.CreatedAt)
-	return i, err
 }
 
 const insertNotification = `-- name: InsertNotification :execrows
@@ -308,78 +223,6 @@ func (q *Queries) ListNotificationRelationships(ctx context.Context, ids []pgtyp
 	return items, nil
 }
 
-const listNotifications = `-- name: ListNotifications :many
-SELECT id, event, tutor_id, student_id, subject_id, relationship_id, created_at, read_at
-FROM notifications
-WHERE user_id = $1 AND (
-    notifications.user_id IS DISTINCT FROM notifications.student_id
-    OR notifications.event NOT IN ('issue.created', 'issue.withdrawn', 'submission.submitted', 'submission.checked', 'submission.returned', 'submission.review_updated')
-    OR EXISTS (
-        SELECT 1 FROM submissions
-        JOIN issues ON issues.id = submissions.issue_id
-        JOIN relationships ON relationships.id = submissions.relationship_id
-        WHERE submissions.id = notifications.subject_id AND submissions.student_id = notifications.user_id
-            AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
-    )
-)
-    AND ($2::timestamptz IS NULL
-        OR (created_at, id) < ($2::timestamptz, $3::uuid))
-ORDER BY created_at DESC, id DESC
-LIMIT $4::int
-`
-
-type ListNotificationsParams struct {
-	UserID         domain.UserID
-	AfterCreatedAt *time.Time
-	AfterID        pgtype.UUID
-	RowLimit       int32
-}
-
-type ListNotificationsRow struct {
-	ID             domain.NotificationID
-	Event          domain.NotificationEvent
-	TutorID        *domain.UserID
-	StudentID      *domain.UserID
-	SubjectID      domain.EntityID
-	RelationshipID *domain.RelationshipID
-	CreatedAt      time.Time
-	ReadAt         *time.Time
-}
-
-func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
-	rows, err := q.db.Query(ctx, listNotifications,
-		arg.UserID,
-		arg.AfterCreatedAt,
-		arg.AfterID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListNotificationsRow
-	for rows.Next() {
-		var i ListNotificationsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Event,
-			&i.TutorID,
-			&i.StudentID,
-			&i.SubjectID,
-			&i.RelationshipID,
-			&i.CreatedAt,
-			&i.ReadAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listRecentNotifications = `-- name: ListRecentNotifications :many
 SELECT id, event, tutor_id, student_id, subject_id, relationship_id, created_at
 FROM notifications
@@ -448,69 +291,4 @@ func (q *Queries) ListRecentNotifications(ctx context.Context, arg ListRecentNot
 		return nil, err
 	}
 	return items, nil
-}
-
-const markNotificationsRead = `-- name: MarkNotificationsRead :execrows
-UPDATE notifications SET read_at = $1::timestamptz
-WHERE user_id = $2 AND (
-    notifications.user_id IS DISTINCT FROM notifications.student_id
-    OR notifications.event NOT IN ('issue.created', 'issue.withdrawn', 'submission.submitted', 'submission.checked', 'submission.returned', 'submission.review_updated')
-    OR EXISTS (
-        SELECT 1 FROM submissions
-        JOIN issues ON issues.id = submissions.issue_id
-        JOIN relationships ON relationships.id = submissions.relationship_id
-        WHERE submissions.id = notifications.subject_id AND submissions.student_id = notifications.user_id
-            AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
-    )
-) AND notifications.id = ANY ($3::uuid[]) AND read_at IS NULL
-`
-
-type MarkNotificationsReadParams struct {
-	Now    time.Time
-	UserID domain.UserID
-	Ids    []pgtype.UUID
-}
-
-func (q *Queries) MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markNotificationsRead, arg.Now, arg.UserID, arg.Ids)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const markNotificationsReadThrough = `-- name: MarkNotificationsReadThrough :execrows
-UPDATE notifications SET read_at = $1::timestamptz
-WHERE user_id = $2 AND (
-    notifications.user_id IS DISTINCT FROM notifications.student_id
-    OR notifications.event NOT IN ('issue.created', 'issue.withdrawn', 'submission.submitted', 'submission.checked', 'submission.returned', 'submission.review_updated')
-    OR EXISTS (
-        SELECT 1 FROM submissions
-        JOIN issues ON issues.id = submissions.issue_id
-        JOIN relationships ON relationships.id = submissions.relationship_id
-        WHERE submissions.id = notifications.subject_id AND submissions.student_id = notifications.user_id
-            AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
-    )
-) AND read_at IS NULL
-    AND (created_at, id) <= ($3::timestamptz, $4::uuid)
-`
-
-type MarkNotificationsReadThroughParams struct {
-	Now              time.Time
-	UserID           domain.UserID
-	ThroughCreatedAt time.Time
-	ThroughID        pgtype.UUID
-}
-
-func (q *Queries) MarkNotificationsReadThrough(ctx context.Context, arg MarkNotificationsReadThroughParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markNotificationsReadThrough,
-		arg.Now,
-		arg.UserID,
-		arg.ThroughCreatedAt,
-		arg.ThroughID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }

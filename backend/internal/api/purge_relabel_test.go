@@ -94,7 +94,7 @@ func (h *authHarness) purgedTutorView(t *testing.T, token string, world purgedSt
 		lesson:        h.send(t, http.MethodGet, lessonsRoute+"/"+world.lesson, "", jsonCall(token)),
 		issues:        h.issuesPage(t, token, url.Values{}),
 		issue:         h.issueDetail(t, token, world.issue),
-		notifications: h.send(t, http.MethodGet, notificationsPath+"?limit=100", "", jsonCall(token)),
+		notifications: h.send(t, http.MethodGet, "/api/v1/home", "", jsonCall(token)),
 		messages:      h.messagesOf(t, token, world.channel),
 		issuesRaw:     h.issuesAnswer(t, token, url.Values{}),
 		issueRaw:      h.issueDetailAnswer(t, token, world.issue),
@@ -139,15 +139,24 @@ func TestStudentPurgeRelabelsEveryRelationshipRow(t *testing.T) {
 	h := newAuthHarness(t)
 	world := h.purgedStudentWorld(t)
 	replacement := h.onlyNewCard(t, world.reclaimTutor)
+	student := h.userID(t, newcomerEmail)
+	if h.rowsNaming(t, student) == 0 {
+		t.Fatal("the fixture has no notification rows naming the student")
+	}
+	h.exec2(t, "UPDATE notifications SET created_at = $1::timestamptz WHERE user_id = $2::uuid OR tutor_id = $2::uuid OR student_id = $2::uuid",
+		h.now(t).Add(domain.DeletedAccountRetention-time.Hour).Format(time.RFC3339Nano), student.String())
 	mailBeforePurge, mailBeforePurgeB := len(h.mailTo(t, tutorEmail)), len(h.mailTo(t, secondTutorEmail))
 
 	h.tickAt(t, h.now(t).Add(domain.DeletedAccountRetention))
 	tokenA, tokenB := h.relogin(t, tutorEmail), h.relogin(t, secondTutorEmail)
 	view := h.purgedTutorView(t, tokenA, world)
-	endedTutorNotifications := h.send(t, http.MethodGet, notificationsPath+"?limit=100", "", jsonCall(tokenB))
+	endedTutorNotifications := h.send(t, http.MethodGet, "/api/v1/home", "", jsonCall(tokenB))
 	var home purgedHome
 	homeErr := json.Unmarshal([]byte(view.home.body), &home)
 
+	if h.rowsNaming(t, student) != 0 {
+		t.Fatal("the purge retained notification rows naming the student")
+	}
 	if h.userExists(t, newcomerEmail) {
 		t.Fatal("the student account was not purged")
 	}

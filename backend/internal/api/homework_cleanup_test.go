@@ -63,11 +63,9 @@ func TestHomeworkCleanupDeletesNotificationSubjects(t *testing.T) {
 	f := newErasureFixture(t)
 	h := f.h
 	for _, recipient := range []domain.UserID{f.tutor, f.student} {
-		for _, event := range []string{"issue.created", "issue.withdrawn", "submission.submitted", "submission.checked", "submission.returned", "submission.review_updated"} {
-			if _, err := h.database.Pool.Exec(t.Context(), `INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
-    VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::uuid, $6::uuid, $7, $8)`, recipient, f.tutor, f.student, event, f.submission, f.card, "cleanup:"+recipient.String()+event, h.now(t)); err != nil {
-				t.Fatal(err)
-			}
+		if _, err := h.database.Pool.Exec(t.Context(), `INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::uuid, $6::uuid, $7, $8)`, recipient, f.tutor, f.student, domain.NotificationIssueWithdrawn, f.submission, f.card, "cleanup:"+recipient.String()+string(domain.NotificationIssueWithdrawn), h.now(t)); err != nil {
+			t.Fatal(err)
 		}
 	}
 	beforeUnrelated := h.countRows(t, "SELECT count(*) FROM notifications WHERE subject_id <> $1::uuid", f.submission)

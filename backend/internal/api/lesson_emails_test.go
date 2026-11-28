@@ -105,9 +105,6 @@ func TestATurnedOffGroupDropsTheEmailAtDispatch(t *testing.T) {
 	if h.countLogs(`"msg":"email.dropped"`, `"reason":"preference"`, `"group":"lesson_reminders"`, `"event":"lesson.reminder_1h"`) != 1 {
 		t.Fatalf("the drop was reported as:\n%s", h.logs.String())
 	}
-	if rows := h.notificationsOf(t, h.studentToken(t, 10)); len(rows) != 1 || rows[0].Event != "lesson.reminder_1h" {
-		t.Fatalf("the in-app rows are %+v", rows)
-	}
 }
 
 func TestRequiredEmailsIgnorePreferences(t *testing.T) {
@@ -369,9 +366,6 @@ func TestLessonEmailsStopAtTheDailyCapWhileRowsArrive(t *testing.T) {
 	}
 	if h.countLogs(`"msg":"email.dropped"`, `"reason":"daily_cap"`, `"group":"lesson_reminders"`) != 2 {
 		t.Fatalf("the cap drops were reported as:\n%s", h.logs.String())
-	}
-	if rows := h.notificationsOf(t, h.studentToken(t, 10)); len(rows) != 6 {
-		t.Fatalf("the student has %d one-hour rows instead of one per lesson", len(rows))
 	}
 }
 

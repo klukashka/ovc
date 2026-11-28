@@ -51,13 +51,8 @@ func TestIssueFramesRecipients(t *testing.T) {
 			t.Fatalf("%s got frames %v", name, got)
 		}
 	}
-	created := eventsNamed(h.notificationsOf(t, h.studentToken(t, 10)), string(domain.NotificationIssueCreated))
-	if len(created) != 1 || created[0].Label == nil || *created[0].Label != issueTitle || created[0].Link == nil ||
-		created[0].Link.Kind != "assignment" || created[0].Colour == nil || notificationFrames(sent, first) != 1 {
-		t.Fatalf("the student's issue.created rows are %+v", created)
-	}
-	if rows := h.notificationsOf(t, h.studentToken(t, 12)); len(rows) != 0 {
-		t.Fatalf("the removed member got rows %+v", rows)
+	if notificationFrames(sent, first) != 0 {
+		t.Fatal("the first student got a notification frame")
 	}
 }
 
@@ -96,12 +91,12 @@ func TestWithdrawNotifiesReadableStudents(t *testing.T) {
 	if got := framesTo(sent, hidden); len(got) != 0 {
 		t.Fatalf("the reclaim-pending student got frames %v", got)
 	}
-	rows := h.notificationsOf(t, h.studentToken(t, 10))
-	withdrawnRows, createdRows := eventsNamed(rows, string(domain.NotificationIssueWithdrawn)), eventsNamed(rows, string(domain.NotificationIssueCreated))
-	if len(withdrawnRows) != 1 || withdrawnRows[0].Label != nil || withdrawnRows[0].Link != nil || len(createdRows) != 1 || createdRows[0].Label != nil {
+	rows := h.recentUpdatesOf(t, h.studentToken(t, 10))
+	withdrawnRows := eventsNamed(rows, string(domain.NotificationIssueWithdrawn))
+	if len(withdrawnRows) != 1 || withdrawnRows[0].Label != nil || withdrawnRows[0].Link != nil {
 		t.Fatalf("the readable student's rows after the withdrawal are %+v", rows)
 	}
-	if got := eventsNamed(h.notificationsOf(t, h.studentToken(t, 12)), string(domain.NotificationIssueWithdrawn)); len(got) != 0 {
+	if got := h.notificationEventRows(t, hidden, domain.NotificationIssueWithdrawn); got != 0 {
 		t.Fatalf("the reclaim-pending student got %+v", got)
 	}
 	listed := h.issuesPage(t, parties.tutorToken, map[string][]string{"status": {"withdrawn"}})
@@ -168,9 +163,6 @@ func TestIssueCreatedEmails(t *testing.T) {
 	}
 	if !strings.Contains(h.logs.String(), `"reason":"daily_cap"`) {
 		t.Fatal("the capped email was not dropped as daily_cap")
-	}
-	if rows := eventsNamed(h.notificationsOf(t, h.studentToken(t, 13)), string(domain.NotificationIssueCreated)); len(rows) != 1 {
-		t.Fatalf("the capped student's row is missing: %+v", rows)
 	}
 }
 

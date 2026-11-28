@@ -244,7 +244,7 @@ func TestArchivingCancelsAndEndsAndSendsOneEmailPerMember(t *testing.T) {
 			t.Fatalf("member %d's email reads:\n%s\n%s", member, emails[0].Text, emails[0].HTML)
 		}
 		var rows []notificationItem
-		for _, row := range h.notificationsOf(t, h.studentToken(t, member)) {
+		for _, row := range h.recentUpdatesOf(t, h.studentToken(t, member)) {
 			if row.Event == "group.archived" {
 				rows = append(rows, row)
 			}
@@ -451,15 +451,19 @@ func TestPurgeDeletesLessonNotificationRows(t *testing.T) {
 	h.archive(t, parties.tutorToken, parties.group)
 	seeded := [2]int64{h.rowsNaming(t, parties.student), h.rowsNaming(t, parties.otherStudent)}
 	h.deleteMe(t, parties.studentToken, accountPassword)
+	h.exec(t, "UPDATE notifications SET created_at = $1::timestamptz",
+		h.now(t).Add(domain.DeletedAccountRetention-time.Hour).Format(time.RFC3339Nano))
 	h.at(t, h.now(t).Add(domain.DeletedAccountRetention))
 	h.tick(t)
 	afterStudent := [2]int64{h.rowsNaming(t, parties.student), h.rowsNaming(t, parties.otherStudent)}
 	h.deleteMe(t, accessToken(t, h.login(t, tutorEmail, accountPassword)), accountPassword)
+	h.exec(t, "UPDATE notifications SET created_at = $1::timestamptz",
+		h.now(t).Add(domain.DeletedAccountRetention-time.Hour).Format(time.RFC3339Nano))
 
 	h.at(t, h.now(t).Add(domain.DeletedAccountRetention))
 	h.tick(t)
 
-	if seeded != [2]int64{2, 1} || afterStudent != [2]int64{0, 1} {
+	if seeded != [2]int64{1, 1} || afterStudent != [2]int64{0, 1} {
 		t.Fatalf("the rows naming the students were %v and then %v", seeded, afterStudent)
 	}
 	if h.userExists(t, tutorEmail) || h.rowsNaming(t, parties.tutor) != 0 || h.rowsNaming(t, parties.otherStudent) != 0 {
