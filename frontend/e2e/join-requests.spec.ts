@@ -45,7 +45,9 @@ async function tutorContext(browser: ObservedBrowser, deployment: Deployment): P
 }
 
 function joinRequests(page: Page): Locator {
-  return page.getByRole('region', { name: 'Заявки на занятия' });
+  return page.getByRole('region', {
+    name: new URL(page.url()).pathname === '/today' ? 'Требует внимания' : 'Заявки на занятия',
+  });
 }
 
 function sentRequests(page: Page, name: string): Locator {
@@ -98,7 +100,7 @@ test.describe('Boris in English', () => {
     await expect(page.getByRole('region', { name: 'Email confirmation' })).toBeVisible();
     await expect(page.getByText('Request sent. Waiting for the tutor.')).toBeVisible();
     await mariaPage.goto('/today');
-    await expect(joinRequests(mariaPage).getByText('Новых заявок нет.')).toBeVisible();
+    await expect(joinRequests(mariaPage).getByText('Ничего не требует вашего внимания')).toBeVisible();
     expect(await visibleJoinRequests(deployment, maria)).toBe(0);
     const students = mariaPage.getByRole('navigation').getByRole('link', { name: /^Ученики/ });
     await expect(students).toHaveAccessibleName('Ученики');
@@ -116,14 +118,14 @@ test.describe('Boris in English', () => {
     await expect(row).toContainText('Boris');
     await expect(row).toContainText('Хочет заниматься');
     await expect(students).toHaveAccessibleName('Ученики, 1 запрос');
-    await expect(joinRequests(mariaPage).getByText(codePattern)).toHaveText(code);
+    await expect(mariaPage.getByRole('region', { name: 'Пригласить ученика' }).getByText(codePattern)).toHaveText(code);
     await row.getByRole('button', { name: 'Принять: Boris' }).click();
 
     const accepted = joinRequests(mariaPage).getByRole('status');
     await expect(accepted).toHaveText('Заявка принята. Ученик теперь в разделе «Ученики».');
     await expect(accepted).toBeFocused();
     await expect(joinRequests(mariaPage).getByRole('listitem')).toHaveCount(0);
-    await expect(joinRequests(mariaPage).getByText('Новых заявок нет.')).toBeVisible();
+    await expect(joinRequests(mariaPage).getByText('Ничего не требует вашего внимания')).toBeVisible();
     await pageLoaded(mariaPage);
     await mariaPage.goto('/students');
     await expect(tableRows(mariaPage, 'Действующие').getByRole('link', { name: /Boris/ })).toBeVisible();
@@ -492,7 +494,7 @@ test.describe('in Russian', () => {
   });
 
   test('join requests › arriving requests do not move the Today code', async ({ page, deployment }) => {
-    const todayParts = ['main h3'];
+    const todayParts = ['main aside section:last-child h2'];
     const maria = await seedVerifiedUser(deployment, 'Мария');
     await seedJoinRequests(deployment, maria, 1);
     await recordFirstOffsets(page, todayParts);
@@ -501,7 +503,7 @@ test.describe('in Russian', () => {
     await page.goto('/today');
 
     await expect(joinRequests(page).getByRole('listitem')).toHaveCount(1);
-    await expect(page.locator('main h3')).toBeVisible();
+    await expect(page.locator('main aside section:last-child h2')).toBeVisible();
     const onToday = await offsetsBelowHeading(page, todayParts);
     expect(Object.keys(onToday.first).sort()).toEqual([...todayParts].sort());
     expect(onToday.now).toEqual(onToday.first);

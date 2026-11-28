@@ -74,7 +74,7 @@ for (const code of [4429, 1012] as const) {
     await signInThroughTheApi(page, maria);
     const record = recordSocketsAndHomeReads(page);
     await page.goto('/today');
-    await expect(page.getByRole('region', { name: 'Заявки на занятия' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Требует внимания' })).toBeVisible();
     await waitForSockets(deployment, user, 1);
 
     const closed = await closeSockets(deployment, user, code);
@@ -144,13 +144,16 @@ test("realtime › a tutor's Students page and Today show a join request without
   await page.goto('/students');
   const today = await page.context().newPage();
   await today.goto('/today');
-  await expect(today.getByRole('region', { name: 'Заявки на занятия' })).toBeVisible();
+  await expect(today.getByRole('region', { name: 'Требует внимания' })).toBeVisible();
   await waitForSockets(deployment, user, 2);
 
   await seedJoinRequests(deployment, maria, 1);
 
   for (const shown of [page, today]) {
-    await expect(shown.getByRole('region', { name: 'Заявки на занятия' }).getByRole('listitem')).toHaveCount(1);
+    const region = shown.getByRole('region', {
+      name: shown === today ? 'Требует внимания' : 'Заявки на занятия',
+    });
+    await expect(region.getByRole('listitem')).toHaveCount(1);
   }
 });
 

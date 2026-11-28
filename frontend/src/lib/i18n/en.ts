@@ -58,15 +58,9 @@ export const en: Resources = {
     settings: 'Settings',
   },
   today: {
-    aside: 'Join requests and messages',
-    lessons: 'Today’s lessons',
     noLessons: 'No lessons today',
     openSchedule: 'Open the schedule',
-    unread: 'Unread messages',
-    noUnread: 'No unread messages',
     deletedUser: 'Deleted user',
-    unreadCount: '{count, plural, one {# unread message} other {# unread messages}}',
-    allMessages: '{count, plural, =0 {All messages} other {All messages, # unread}}',
     checklistHeading: 'Getting started',
     checklistProfile: 'Fill in your profile',
     checklistInvite: 'Invite a student',
@@ -285,7 +279,6 @@ export const en: Resources = {
     blocked: 'Request declined. Requests from this student no longer reach you.',
     changed: 'This request is no longer open. The list is up to date.',
     showMore: 'Show more',
-    code: 'Your tutor code',
     codeHint: 'Students enter this code to send you a join request.',
   },
   legal: {

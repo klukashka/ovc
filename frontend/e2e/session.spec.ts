@@ -200,12 +200,12 @@ test('a page counts as loaded only once the Recent updates texts have loaded', a
   await pageSettled(page);
   const eventTexts = await holdThePageModule(page, 'recentUpdateTexts.en');
   await page.goto('/today', { waitUntil: 'commit' });
-  const rows = page.locator('main section[aria-busy]');
+  const sideColumn = page.locator('main [data-column="aside"] > [aria-busy]');
 
-  const order = await heldUntilLoaded(page, eventTexts, rows);
+  const order = await heldUntilLoaded(page, eventTexts, sideColumn);
 
   expect(order).toEqual(['released', 'loaded']);
-  await expect(rows).toHaveAttribute('aria-busy', 'false');
+  await expect(sideColumn).toHaveAttribute('aria-busy', 'false');
 });
 
 test('a next address on another origin is ignored after sign-in', async ({ page, tutor }) => {
@@ -282,9 +282,11 @@ test.describe('from 768 to 1023 px', () => {
 });
 
 async function expectTodayLoaded(page: Page): Promise<void> {
-  const requests = page.getByRole('region', { name: 'Заявки на занятия' });
-  await expect(requests.getByText('Новых заявок нет.')).toBeVisible();
-  await expect(requests.getByText(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/)).toBeVisible();
+  const requests = page.getByRole('region', { name: 'Требует внимания' });
+  await expect(requests.getByText('Ничего не требует вашего внимания')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Пригласить ученика' }).getByText(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/),
+  ).toBeVisible();
 }
 
 async function expectSignedIn(page: Page): Promise<void> {

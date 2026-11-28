@@ -44,6 +44,7 @@ export function useFocusAfterRemovedRow(
   heading: RefObject<HTMLElement | null> | null = null,
   paused = false,
   keepPlainRowFocus = false,
+  afterLastRemoved?: () => HTMLElement | null,
 ): void {
   const focused = useRef<FocusedRow | null>(null);
   const currentKeys = useRef<readonly string[]>([]);
@@ -106,7 +107,7 @@ export function useFocusAfterRemovedRow(
       const replacement = rows?.[before] ?? rows?.[before - 1] ?? null;
       const inRow =
         focusSelector === null ? replacement : (replacement?.querySelector<HTMLElement>(focusSelector) ?? null);
-      return inRow ?? (keepPlainRowFocus ? replacement : null) ?? heading?.current ?? null;
+      return inRow ?? (keepPlainRowFocus ? replacement : null) ?? afterLastRemoved?.() ?? heading?.current ?? null;
     };
     if (row.inDialog && document.querySelector('dialog[open]') !== null) {
       replacementsOfRemovedRows.set(row.element, replacementInList);
