@@ -132,14 +132,14 @@ function MessagesContent({ texts }: { readonly texts: ChatTexts }): ReactElement
     <div
       className={
         wide
-          ? 'grid grid-cols-2 gap-6 desktop:h-[calc(100dvh-(--spacing(24)))] desktop:grid-cols-[var(--container-aside)_minmax(0,1fr)] desktop:gap-0'
+          ? 'grid grid-cols-2 gap-6 tablet:h-[calc(100dvh-(--spacing(45)))] desktop:h-[calc(100dvh-(--spacing(24)))] desktop:grid-cols-[var(--container-aside)_minmax(0,1fr)] desktop:gap-0'
           : channelId === undefined
             ? 'flex flex-col gap-3'
             : 'flex h-[calc(100dvh-(--spacing(4)))] flex-col'
       }
     >
       {wide || channelId === undefined ? (
-        <div className="min-w-0 desktop:min-h-0 desktop:overflow-y-auto desktop:border-r desktop:border-border desktop:pr-4">
+        <div className="min-w-0 tablet:min-h-0 tablet:overflow-y-auto desktop:border-r desktop:border-border desktop:pr-4">
           <ChannelList texts={texts} />
         </div>
       ) : null}

@@ -1142,7 +1142,7 @@ export function Conversation({
     </ModalDialog>
   );
   return (
-    <section className={`flex min-w-0 flex-col gap-3 desktop:h-full desktop:min-h-0${phone ? ' min-h-0 flex-1' : ''}`}>
+    <section className={`flex min-w-0 flex-col gap-3 tablet:h-full tablet:min-h-0${phone ? ' min-h-0 flex-1' : ''}`}>
       {deleteDialog}
       <div className={phone ? 'flex items-center gap-1' : 'contents'}>
         {back}
@@ -1220,12 +1220,12 @@ export function Conversation({
       <p aria-live="polite" className={channel.writable ? 'sr-only' : 'text-text-muted'}>
         {channel.writable ? '' : texts.readonly}
       </p>
-      <div className={`relative flex min-w-0 flex-col desktop:min-h-0 desktop:flex-1${phone ? ' min-h-0 flex-1' : ''}`}>
+      <div className={`relative flex min-w-0 flex-col tablet:min-h-0 tablet:flex-1${phone ? ' min-h-0 flex-1' : ''}`}>
         <div
           ref={historyPane}
           data-history-pane=""
           onScroll={rememberBottom}
-          className={`relative flex min-w-0 flex-col desktop:min-h-0 desktop:flex-1 desktop:overflow-y-auto${phone ? ' min-h-0 flex-1 overflow-y-auto' : ''}`}
+          className={`relative flex min-w-0 flex-col tablet:min-h-0 tablet:flex-1 tablet:overflow-y-auto${phone ? ' min-h-0 flex-1 overflow-y-auto' : ''}`}
         >
           <div ref={historyContent} className="flex min-w-0 shrink-0 flex-col gap-3">
             {query.isPending ? <DelayedLoading /> : null}
