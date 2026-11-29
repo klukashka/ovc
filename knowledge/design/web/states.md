@@ -468,6 +468,15 @@ Texts of the [phone frame](navigation.md#frames) (slice 10 change G0, owner's de
 
 The counted names of Chats begin with its visible label, as WCAG 2.5.3 requires; the Homework item keeps the sidebar's names, which already begin with "Homework" / "Задания". The five keys add 61 bytes to the gzip size of the Russian chunk, the largest language chunk that `pnpm check:bundle` counts in the entry, measured on the build of `main` at `ef9a98d` by inserting them into the built chunk; the entry then had 629 bytes of headroom ([phone design record](../../reviews/slice-10-phone-design.md)). They are frame texts needed on every page, so they belong to the global chunk (K21 of the [slice 10 plan](../../plans/slice-10.md)).
 
+## Sidebar rail
+
+Texts of the [icon rail](navigation.md#frames) (change R1a of the [visual redesign plan](../../plans/redesign.md), owner's decisions of 2026-11-27). The rail's items and tooltips reuse the section names, the counted names and the account menu's name; the interim frame keeps "Show sidebar" and "Show sidebar, new items".
+
+| Key | English | Russian | Chunk |
+|---|---|---|---|
+| `frame.collapseSidebar` (replaces `frame.hideSidebar`, "Hide sidebar" / «Скрыть боковую панель») | Collapse sidebar | Свернуть боковую панель | global language chunk |
+| `frame.expandSidebar` | Expand sidebar | Развернуть боковую панель | global language chunk |
+
 ## Tutor labels
 
 In every student view, items carry their tutor's label: an 8 px dot in the relationship colour plus the tutor's name (or initials in narrow layouts). The filter "All tutors / {name}" sits at the top of Home, Schedule and Homework.
