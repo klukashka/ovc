@@ -402,4 +402,31 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(toolbar.getByRole('heading', { level: 2 })).toHaveCount(1);
     await expect(page.getByRole('main').getByText('В этом периоде нет уроков', { exact: true })).toBeVisible();
   });
+
+  test(`the student list filters are a named group of pressed-state buttons beside a labelled group choice in the ${theme} theme`, async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор фильтров', 'ru');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Ученик фильтров', 'ru');
+    await createGroup(deployment, tutor, 'Вечерняя группа', [cardId]);
+    const saved = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', '/users/me', { theme });
+    if (saved.status !== 200) throw new Error('student list theme was not saved');
+
+    await signedInAt(page, tutor, '/students');
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const filters = page.getByRole('group', { name: 'Фильтры', exact: true });
+    await expect(filters.getByRole('button')).toHaveText(['Есть открытые задания', 'Нет урока']);
+    expect(
+      await filters
+        .getByRole('button')
+        .evaluateAll((buttons) => buttons.map((button) => [button.textContent, button.getAttribute('aria-pressed')])),
+    ).toEqual([
+      ['Есть открытые задания', 'false'],
+      ['Нет урока', 'false'],
+    ]);
+    await expect(page.getByRole('combobox', { name: 'Группа', exact: true })).toHaveValue('');
+    await expect(page.getByRole('main').getByRole('status').first()).toBeAttached();
+  });
 }
