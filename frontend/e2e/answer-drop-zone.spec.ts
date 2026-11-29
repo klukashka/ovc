@@ -8,7 +8,7 @@ import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { issueThroughTheApi } from './homework.ts';
 import { scoreFormsIn } from './results.ts';
-import { installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import { editInItsOwnSaveWindow, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
 import { accessToken, callApi, seedActiveStudent } from './tutoring.ts';
 
 const title = 'Reading, unit 7';
@@ -104,7 +104,9 @@ test.describe('the answer drop zone', () => {
     const work = await issueMixedTask(deployment, ['images']);
     await openWork(page, work);
     await question(page, 1).getByRole('radio', { name: 'Transport helps' }).check();
-    await question(page, 2).getByRole('textbox', { name: 'Your answer' }).fill('The author thinks cars matter.');
+    await editInItsOwnSaveWindow(control, () =>
+      question(page, 2).getByRole('textbox', { name: 'Your answer' }).fill('The author thinks cars matter.'),
+    );
 
     await dropPicture(dropZone(page, 3), 'exercise 6.png');
     await question(page, 3).getByRole('button', { name: 'Remove exercise 6.png' }).waitFor();

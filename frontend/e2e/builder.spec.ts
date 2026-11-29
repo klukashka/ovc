@@ -18,7 +18,7 @@ import {
   seedVerifiedUser,
   signUpAndConfirmTutor,
 } from './fixtures.ts';
-import { type PageClockOption, installPageClock, skipSaveDelay } from './save-delay.ts';
+import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipSaveDelay } from './save-delay.ts';
 import { accessToken, callApi, inSeedBatches } from './tutoring.ts';
 
 const documentBytes = Buffer.from(
@@ -366,6 +366,7 @@ test.describe('builder blocks', () => {
   test('every block type is built through the page, saved, and shown as ready to issue', async ({
     page,
     deployment,
+    control,
   }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const folderId = await createFolder(deployment, tutor, 'Grammar');
@@ -373,46 +374,90 @@ test.describe('builder blocks', () => {
     const template = await createTemplate(deployment, tutor, 'New assignment');
     await openBuilder(page, tutor, template.id, { pageClock: true });
 
-    await titleField(page).fill('Past simple');
-    await addBlock(page, 'Instruction');
-    await block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true }).fill('Read the **rules**.');
-    await addBlock(page, 'Single choice');
+    await editInItsOwnSaveWindow(control, () => titleField(page).fill('Past simple'));
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Instruction'));
+    await editInItsOwnSaveWindow(control, () =>
+      block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true }).fill('Read the **rules**.'),
+    );
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Single choice'));
     const single = block(page, '2. Single choice');
-    await single.getByRole('textbox', { name: 'Question', exact: true }).fill('Past of go?');
-    await single.getByRole('textbox', { name: 'Option 1', exact: true }).fill('goed');
-    await single.getByRole('textbox', { name: 'Option 2', exact: true }).fill('went');
-    await single.getByRole('radio', { name: 'Correct: option 2', exact: true }).check();
-    await addBlock(page, 'Multiple choice');
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('textbox', { name: 'Question', exact: true }).fill('Past of go?'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('textbox', { name: 'Option 1', exact: true }).fill('goed'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('textbox', { name: 'Option 2', exact: true }).fill('went'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('radio', { name: 'Correct: option 2', exact: true }).check(),
+    );
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Multiple choice'));
     const multiple = block(page, '3. Multiple choice');
-    await multiple.getByRole('textbox', { name: 'Question', exact: true }).fill('Irregular verbs?');
-    await multiple.getByRole('textbox', { name: 'Option 1', exact: true }).fill('go');
-    await multiple.getByRole('textbox', { name: 'Option 2', exact: true }).fill('walk');
-    await multiple.getByRole('checkbox', { name: 'Correct: option 1', exact: true }).check();
-    await multiple.getByRole('radio', { name: 'Partial credit', exact: true }).check();
-    await addBlock(page, 'Short text');
+    await editInItsOwnSaveWindow(control, () =>
+      multiple.getByRole('textbox', { name: 'Question', exact: true }).fill('Irregular verbs?'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      multiple.getByRole('textbox', { name: 'Option 1', exact: true }).fill('go'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      multiple.getByRole('textbox', { name: 'Option 2', exact: true }).fill('walk'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      multiple.getByRole('checkbox', { name: 'Correct: option 1', exact: true }).check(),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      multiple.getByRole('radio', { name: 'Partial credit', exact: true }).check(),
+    );
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Short text'));
     const short = block(page, '4. Short text');
-    await short.getByRole('textbox', { name: 'Question', exact: true }).fill('Past of see?');
-    await short.getByRole('textbox', { name: 'New accepted answer', exact: true }).fill('saw');
-    await short.getByRole('textbox', { name: 'New accepted answer', exact: true }).press('Enter');
-    await addBlock(page, 'Number');
+    await editInItsOwnSaveWindow(control, () =>
+      short.getByRole('textbox', { name: 'Question', exact: true }).fill('Past of see?'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      short.getByRole('textbox', { name: 'New accepted answer', exact: true }).fill('saw'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      short.getByRole('textbox', { name: 'New accepted answer', exact: true }).press('Enter'),
+    );
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Number'));
     const number = block(page, '5. Number');
-    await number.getByRole('textbox', { name: 'Question', exact: true }).fill('Half of seven?');
-    await number.getByRole('textbox', { name: 'Correct value', exact: true }).fill('3.5');
-    await number.getByRole('textbox', { name: 'Tolerance', exact: true }).fill('0.1');
-    await addBlock(page, 'Long text');
+    await editInItsOwnSaveWindow(control, () =>
+      number.getByRole('textbox', { name: 'Question', exact: true }).fill('Half of seven?'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      number.getByRole('textbox', { name: 'Correct value', exact: true }).fill('3.5'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      number.getByRole('textbox', { name: 'Tolerance', exact: true }).fill('0.1'),
+    );
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Long text'));
     const long = block(page, '6. Long text');
-    await long.getByRole('textbox', { name: 'Question', exact: true }).fill('Describe your weekend.');
-    await long.getByRole('textbox', { name: 'Maximum length in characters', exact: true }).fill('300');
-    await addBlock(page, 'File');
+    await editInItsOwnSaveWindow(control, () =>
+      long.getByRole('textbox', { name: 'Question', exact: true }).fill('Describe your weekend.'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      long.getByRole('textbox', { name: 'Maximum length in characters', exact: true }).fill('300'),
+    );
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'File'));
     const file = block(page, '7. File');
-    await file.getByRole('textbox', { name: 'Question', exact: true }).fill('Record yourself.');
-    await file.getByRole('checkbox', { name: 'Audio', exact: true }).check();
-    await file.getByRole('textbox', { name: 'Maximum number of files', exact: true }).fill('2');
-    await addBlock(page, 'Material');
-    await dialog(page).getByRole('button', { name: 'Grammar', exact: true }).click();
-    await dialog(page)
-      .getByRole('button', { name: /^Irregular verbs/ })
-      .click();
+    await editInItsOwnSaveWindow(control, () =>
+      file.getByRole('textbox', { name: 'Question', exact: true }).fill('Record yourself.'),
+    );
+    await editInItsOwnSaveWindow(control, () => file.getByRole('checkbox', { name: 'Audio', exact: true }).check());
+    await editInItsOwnSaveWindow(control, () =>
+      file.getByRole('textbox', { name: 'Maximum number of files', exact: true }).fill('2'),
+    );
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Material'));
+    await editInItsOwnSaveWindow(control, () =>
+      dialog(page).getByRole('button', { name: 'Grammar', exact: true }).click(),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      dialog(page)
+        .getByRole('button', { name: /^Irregular verbs/ })
+        .click(),
+    );
     await skipSaveDelay(page);
     await page.getByText('Ready to issue', { exact: true }).waitFor();
     await page
@@ -1097,6 +1142,7 @@ test.describe('Maria in Russian', () => {
   test('pilot-2 › step 5 Maria builds Past simple, week 1 from the library and previews it without keys', async ({
     page,
     deployment,
+    control,
   }) => {
     const maria = await signUpAndConfirmTutor(deployment, 'Мария', 'ru');
     await installPageClock(page, { pageClock: true });
@@ -1122,43 +1168,71 @@ test.describe('Maria in Russian', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Конструктор задания' })).toBeFocused();
 
     const title = page.getByRole('textbox', { name: 'Название', exact: true });
-    await title.fill('Past simple, week 1');
-    await addBlock(page, 'Инструкция', 'Добавить блок');
-    await block(page, '1. Инструкция')
-      .getByRole('textbox', { name: 'Текст', exact: true })
-      .fill('Повторите таблицу и ответьте на вопросы.');
-    await addBlock(page, 'Материал', 'Добавить блок');
-    await dialog(page).getByRole('searchbox', { name: 'Поиск по библиотеке' }).fill('Irregular');
-    await dialog(page)
-      .getByRole('button', { name: /^Irregular verbs/ })
-      .click();
+    await editInItsOwnSaveWindow(control, () => title.fill('Past simple, week 1'));
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Инструкция', 'Добавить блок'));
+    await editInItsOwnSaveWindow(control, () =>
+      block(page, '1. Инструкция')
+        .getByRole('textbox', { name: 'Текст', exact: true })
+        .fill('Повторите таблицу и ответьте на вопросы.'),
+    );
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Материал', 'Добавить блок'));
+    await editInItsOwnSaveWindow(control, () =>
+      dialog(page).getByRole('searchbox', { name: 'Поиск по библиотеке' }).fill('Irregular'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      dialog(page)
+        .getByRole('button', { name: /^Irregular verbs/ })
+        .click(),
+    );
     await expect(block(page, '2. Материал').getByRole('button', { name: 'Заменить материал' })).toBeFocused();
 
-    await addBlock(page, 'Один вариант', 'Добавить блок');
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Один вариант', 'Добавить блок'));
     const single = block(page, '3. Один вариант');
-    await single.getByRole('textbox', { name: 'Вопрос', exact: true }).fill('Прошедшее время от go?');
-    await single.getByRole('textbox', { name: 'Вариант 1', exact: true }).fill('goed');
-    await single.getByRole('textbox', { name: 'Вариант 2', exact: true }).fill('went');
-    await single.getByRole('radio', { name: 'Верный: вариант 2', exact: true }).check();
-    await single.getByRole('textbox', { name: 'Баллы', exact: true }).fill('2');
-    await single.getByRole('button', { name: 'Пояснение', exact: true }).click();
-    await single.getByRole('textbox', { name: 'Пояснение', exact: true }).fill('Неправильный глагол go: went.');
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('textbox', { name: 'Вопрос', exact: true }).fill('Прошедшее время от go?'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('textbox', { name: 'Вариант 1', exact: true }).fill('goed'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('textbox', { name: 'Вариант 2', exact: true }).fill('went'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('radio', { name: 'Верный: вариант 2', exact: true }).check(),
+    );
+    await editInItsOwnSaveWindow(control, () => single.getByRole('textbox', { name: 'Баллы', exact: true }).fill('2'));
+    await editInItsOwnSaveWindow(control, () => single.getByRole('button', { name: 'Пояснение', exact: true }).click());
+    await editInItsOwnSaveWindow(control, () =>
+      single.getByRole('textbox', { name: 'Пояснение', exact: true }).fill('Неправильный глагол go: went.'),
+    );
 
-    await addBlock(page, 'Короткий ответ', 'Добавить блок');
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Короткий ответ', 'Добавить блок'));
     const short = block(page, '4. Короткий ответ');
-    await short.getByRole('textbox', { name: 'Вопрос', exact: true }).fill('Напишите прошедшее время от go.');
-    await short.getByRole('textbox', { name: 'Новый правильный ответ', exact: true }).fill('went');
-    await short.getByRole('button', { name: 'Добавить ответ', exact: true }).click();
-    await short.getByRole('textbox', { name: 'Баллы', exact: true }).fill('2');
-    await short.getByRole('button', { name: 'Пояснение', exact: true }).click();
-    await short.getByRole('textbox', { name: 'Пояснение', exact: true }).fill('Форма went не образуется по правилу.');
+    await editInItsOwnSaveWindow(control, () =>
+      short.getByRole('textbox', { name: 'Вопрос', exact: true }).fill('Напишите прошедшее время от go.'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      short.getByRole('textbox', { name: 'Новый правильный ответ', exact: true }).fill('went'),
+    );
+    await editInItsOwnSaveWindow(control, () =>
+      short.getByRole('button', { name: 'Добавить ответ', exact: true }).click(),
+    );
+    await editInItsOwnSaveWindow(control, () => short.getByRole('textbox', { name: 'Баллы', exact: true }).fill('2'));
+    await editInItsOwnSaveWindow(control, () => short.getByRole('button', { name: 'Пояснение', exact: true }).click());
+    await editInItsOwnSaveWindow(control, () =>
+      short.getByRole('textbox', { name: 'Пояснение', exact: true }).fill('Форма went не образуется по правилу.'),
+    );
 
-    await addBlock(page, 'Файл', 'Добавить блок');
+    await editInItsOwnSaveWindow(control, () => addBlock(page, 'Файл', 'Добавить блок'));
     const file = block(page, '5. Файл');
-    await file.getByRole('textbox', { name: 'Вопрос', exact: true }).fill('Пришлите фото упражнения 3.');
-    await file.getByRole('textbox', { name: 'Баллы', exact: true }).fill('6');
-    await file.getByRole('button', { name: 'Пояснение', exact: true }).click();
-    await file.getByRole('textbox', { name: 'Пояснение', exact: true }).fill('Проверьте порядок слов.');
+    await editInItsOwnSaveWindow(control, () =>
+      file.getByRole('textbox', { name: 'Вопрос', exact: true }).fill('Пришлите фото упражнения 3.'),
+    );
+    await editInItsOwnSaveWindow(control, () => file.getByRole('textbox', { name: 'Баллы', exact: true }).fill('6'));
+    await editInItsOwnSaveWindow(control, () => file.getByRole('button', { name: 'Пояснение', exact: true }).click());
+    await editInItsOwnSaveWindow(control, () =>
+      file.getByRole('textbox', { name: 'Пояснение', exact: true }).fill('Проверьте порядок слов.'),
+    );
     await skipSaveDelay(page);
 
     await expect(page.getByText('Готово к выдаче', { exact: true })).toBeVisible();
