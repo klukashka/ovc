@@ -1100,7 +1100,9 @@ test.describe('in English, the student list', () => {
     await seedActiveStudent(deployment, pavel, 'Boris');
     const groupId = await createGroup(deployment, pavel, 'Evening algebra', [anna.cardId]);
     await signInThroughTheApi(page, pavel);
+    const traffic = trafficAfterReady(page, studentListQueryPaths);
     await page.goto('/students');
+    await expectSettledAfterTheSocketIsReady(page, traffic);
     const rows = tableRows(page, 'Active');
     await expectRowsNamed(rows, ['Anna', 'Boris']);
     await page.getByLabel('Group', { exact: true }).selectOption({ label: 'Evening algebra' });
