@@ -134,6 +134,22 @@ test('signing in follows next, signing out returns to sign-in that a reload keep
   }
 });
 
+test('panel preferences contain no account data', async ({ page, tutor }) => {
+  await signInThroughTheApi(page, tutor);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+  await page.getByRole('button', { name: 'Развернуть боковую панель' }).waitFor();
+
+  await signOutThroughTheMenu(page);
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
+  const storage = await browserStorage(page);
+  expect(knownPreferenceKeys).toEqual(expect.arrayContaining(storage.local));
+  expect(await page.evaluate(() => globalThis.localStorage.getItem('ovc.sidebar'))).toBe('hidden');
+  expect(storage.session).toBe(0);
+  expect(storage.cookie).toBe('');
+});
+
 test('a page counts as settled only once its page module has loaded, not while its loading heading shows', async ({
   page,
 }) => {
