@@ -229,7 +229,12 @@ export function observeBrowserContext(
       record('http_error', page, { method: request.method(), path: response.url(), status: response.status() });
       return;
     }
-    if (!entry.phase.response(entry.id, response.status(), response.statusText())) return;
+    const answer = entry.phase.response(entry.id, response.status(), response.statusText());
+    if (answer === 'undeclared') {
+      record('http_error', page, { method: request.method(), path: response.url(), status: response.status() });
+      return;
+    }
+    if (answer === 'fault') return;
     const outstanding = pending.get(page) ?? new Set<Promise<void>>();
     pending.set(page, outstanding);
     const completion = response

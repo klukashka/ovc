@@ -14,6 +14,7 @@ interface HttpObserved {
   declared: boolean;
   consumed: boolean;
 }
+export type HttpNegativeAnswer = 'declared' | 'undeclared' | 'fault';
 export class HttpNegativePhase {
   private readonly grants: { readonly expected: HttpNegative; used: boolean }[] = [];
   private readonly requests = new Map<number, HttpObserved>();
@@ -49,11 +50,14 @@ export class HttpNegativePhase {
       consumed: false,
     });
   }
-  response(id: number, status: number, statusText: string): boolean {
+  response(id: number, status: number, statusText: string): HttpNegativeAnswer {
     const request = this.requests.get(id);
-    if (this.closed || request?.status !== null) {
+    if (this.closed || (request !== undefined && request.status !== null)) {
       this.faults += 1;
-      return false;
+      return 'fault';
+    }
+    if (request === undefined) {
+      return 'undeclared';
     }
     request.status = status;
     const grant = this.grants.find(
@@ -64,13 +68,12 @@ export class HttpNegativePhase {
         entry.expected.status === status,
     );
     if (grant === undefined) {
-      this.faults += 1;
-      return false;
+      return 'undeclared';
     }
     grant.used = true;
     request.declared = true;
     request.text = `Failed to load resource: the server responded with a status of ${String(status)} (${statusText})`;
-    return true;
+    return 'declared';
   }
   complete(id: number, succeeded: boolean): void {
     const request = this.requests.get(id);

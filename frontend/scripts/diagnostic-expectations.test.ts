@@ -42,7 +42,6 @@ test.each([
   'duplicate',
   'location',
   'ambiguous',
-  'extra_response',
 ] as const)('finite HTTP ownership rejects %s without broad status matching', (failure) => {
   const phase = negative();
   if (failure === 'ambiguous') phase.add({ method: 'POST', address: `${origin}/api/v1/auth/refresh`, status: 401 });
@@ -69,15 +68,50 @@ test.each([
       phase.response(2, 401, 'Unauthorized');
       phase.complete(2, true);
     }
-    if (failure === 'extra_response') {
-      phase.start(2, 'POST', address);
-      phase.response(2, 401, 'Unauthorized');
-      phase.complete(2, true);
-    }
   }
   const result = phase.finish();
 
   expect(result.httpFailures + result.consoleFailures).toBeGreaterThan(0);
+});
+
+test('a declared refusal of a declared request is declared', () => {
+  const phase = negative();
+  phase.start(1, 'POST', address);
+
+  const answer = phase.response(1, 401, 'Unauthorized');
+
+  expect(answer).toBe('declared');
+});
+
+test('a further refusal of a declared address is undeclared and counts no fault', () => {
+  const phase = negative();
+  phase.start(1, 'POST', address);
+  phase.response(1, 401, 'Unauthorized');
+  phase.complete(1, true);
+  phase.start(2, 'POST', address);
+
+  const answer = phase.response(2, 401, 'Unauthorized');
+
+  expect([answer, phase.evidence().faults]).toEqual(['undeclared', 0]);
+});
+
+test('a refusal of a request to an undeclared address is undeclared and counts no fault', () => {
+  const phase = negative();
+  phase.start(1, 'GET', `${origin}/api/v1/students`);
+
+  const answer = phase.response(1, 404, 'Not Found');
+
+  expect([answer, phase.evidence().faults]).toEqual(['undeclared', 0]);
+});
+
+test('a second answer to the same request is a fault', () => {
+  const phase = negative();
+  phase.start(1, 'POST', address);
+  phase.response(1, 401, 'Unauthorized');
+
+  const answer = phase.response(1, 401, 'Unauthorized');
+
+  expect([answer, phase.evidence().faults]).toEqual(['fault', 1]);
 });
 
 test('ending an HTTP phase revokes all remaining grants and candidates', () => {
