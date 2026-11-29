@@ -15,6 +15,7 @@ import {
   settledComposer,
 } from './messages.ts';
 import { backgroundOf, transparent } from './dangerActions.ts';
+import { expectFocusedWithProbe, installFocusProbe } from './focus-probe.ts';
 import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import {
   accessToken,
@@ -184,69 +185,74 @@ test.describe('text messages', () => {
     await diagnostics.closeContext(context);
   });
 
-  test('messages › editing and deleting own messages, and the tutor deleting a member’s message', async ({
-    page,
-    observedBrowser: browser,
-    deployment,
-    diagnostics,
-  }) => {
-    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
-    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Anna');
-    const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
-    const context = await studentContext(browser, deployment);
-    const studentPage = await context.newPage();
-    await diagnostics.watch(studentPage);
-    await signInThroughTheApi(page, tutor);
-    await signInThroughTheApi(studentPage, student);
-    await openSettledConversation(page, channel, 'with the chat list');
-    await openSettledConversation(studentPage, channel, 'conversation only');
-    await send(studentPage, 'Please correct this');
-    await send(page, 'First version');
-    const own = messages(page).filter({ hasText: 'First version' });
-    const member = messages(page).filter({ hasText: 'Please correct this' });
+  for (const round of Array.from({ length: 30 }, (_, index) => index + 1)) {
+    test(`messages › editing and deleting own messages, and the tutor deleting a member’s message, round ${String(round)}`, async ({
+      page,
+      observedBrowser: browser,
+      deployment,
+      diagnostics,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'webkit', 'the focus probe runs in WebKit only');
+      await installFocusProbe(page);
+      const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+      const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Anna');
+      const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+      const context = await studentContext(browser, deployment);
+      const studentPage = await context.newPage();
+      await diagnostics.watch(studentPage);
+      await signInThroughTheApi(page, tutor);
+      await signInThroughTheApi(studentPage, student);
+      await openSettledConversation(page, channel, 'with the chat list');
+      await openSettledConversation(studentPage, channel, 'conversation only');
+      await send(studentPage, 'Please correct this');
+      await send(page, 'First version');
+      const own = messages(page).filter({ hasText: 'First version' });
+      const member = messages(page).filter({ hasText: 'Please correct this' });
 
-    await own.getByRole('button', { name: 'Message actions', exact: true }).click();
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    const editFocus = await page
-      .getByRole('textbox', { name: 'Message', exact: true })
-      .evaluate((element) => element === document.activeElement);
-    await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Corrected version');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    const corrected = messages(page).filter({ hasText: 'Corrected version' });
-    await corrected.waitFor();
-    await settledComposer(page);
-    const savedFocus = await corrected.evaluate((element) => element === document.activeElement);
-    const ownId = await corrected.getAttribute('data-row');
-    await corrected.getByRole('button', { name: 'Message actions', exact: true }).click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await page
-      .getByRole('dialog', { name: 'Delete this message?' })
-      .getByRole('button', { name: 'Delete message', exact: true })
-      .click();
-    await page
-      .locator(`[data-row="${ownId ?? ''}"]`)
-      .getByText('Message deleted', { exact: true })
-      .waitFor();
-    await settledComposer(page);
-    const deletedFocus = await page
-      .locator(`[data-row="${ownId ?? ''}"]`)
-      .evaluate((element) => element === document.activeElement);
-    const memberId = await member.getAttribute('data-row');
-    await member.getByRole('button', { name: 'Message actions', exact: true }).click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await page
-      .getByRole('dialog', { name: 'Delete this message?' })
-      .getByRole('button', { name: 'Delete message', exact: true })
-      .click();
+      await own.getByRole('button', { name: 'Message actions', exact: true }).click();
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      const editFocus = await page
+        .getByRole('textbox', { name: 'Message', exact: true })
+        .evaluate((element) => element === document.activeElement);
+      await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Corrected version');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const corrected = messages(page).filter({ hasText: 'Corrected version' });
+      await corrected.waitFor();
+      await settledComposer(page);
+      const savedFocus = await corrected.evaluate((element) => element === document.activeElement);
+      const ownId = await corrected.getAttribute('data-row');
+      await corrected.getByRole('button', { name: 'Message actions', exact: true }).click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: 'Delete this message?' })
+        .getByRole('button', { name: 'Delete message', exact: true })
+        .click();
+      await page
+        .locator(`[data-row="${ownId ?? ''}"]`)
+        .getByText('Message deleted', { exact: true })
+        .waitFor();
+      await settledComposer(page);
+      const deletedFocus = await page
+        .locator(`[data-row="${ownId ?? ''}"]`)
+        .evaluate((element) => element === document.activeElement);
+      const memberId = await member.getAttribute('data-row');
+      await member.getByRole('button', { name: 'Message actions', exact: true }).click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: 'Delete this message?' })
+        .getByRole('button', { name: 'Delete message', exact: true })
+        .click();
 
-    expect(editFocus).toBe(true);
-    expect(savedFocus).toBe(true);
-    expect(deletedFocus).toBe(true);
-    await expect(page.locator(`[data-row="${memberId ?? ''}"]`)).toBeFocused();
-    await expect(messages(page).filter({ hasText: 'Message deleted' })).toHaveCount(2);
-    await expect(messages(studentPage).filter({ hasText: 'Message deleted' })).toHaveCount(2);
-    await diagnostics.closeContext(context);
-  });
+      expect(editFocus).toBe(true);
+      expect(savedFocus).toBe(true);
+      expect(deletedFocus).toBe(true);
+      await expectFocusedWithProbe(page, page.locator(`[data-row="${memberId ?? ''}"]`), 'the member row');
+      await expect(messages(page).filter({ hasText: 'Message deleted' })).toHaveCount(2);
+      await expect(messages(studentPage).filter({ hasText: 'Message deleted' })).toHaveCount(2);
+      await diagnostics.closeContext(context);
+    });
+  }
 
   test('messages › Delete is the last item of the message menu after a separator and asks first, opening on Cancel', async ({
     page,
