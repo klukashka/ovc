@@ -10,6 +10,7 @@ import {
   PreferencesContext,
   fixedMediaQueries,
   phoneLayoutQuery,
+  savedSidebarLayoutQuery,
   wideLayoutQuery,
 } from '../../app/context.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
@@ -17,7 +18,7 @@ import { type FakeAccountSeed, FakeAuthServer, manualScheduler, memoryLocks } fr
 import { type Me, Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
-import { memoryPreferenceStore } from '../../lib/preferences/store.ts';
+import { type PreferenceKey, memoryPreferenceStore } from '../../lib/preferences/store.ts';
 import { sharedPages, studentPages } from '../../routes/router.tsx';
 import { RouteFocus } from './RouteFocus.tsx';
 import { SignedInFrame } from './SignedInFrame.tsx';
@@ -50,15 +51,26 @@ async function signedInSession(seed: FakeAccountSeed): Promise<{ session: Sessio
   return { session, me: state.me, server };
 }
 
+function mediaQueriesFor(wide: boolean | 'phone' | 'rail'): string[] {
+  if (wide === 'phone') {
+    return [phoneLayoutQuery];
+  }
+  if (wide === 'rail') {
+    return [wideLayoutQuery];
+  }
+  return wide ? [wideLayoutQuery, savedSidebarLayoutQuery] : [];
+}
+
 async function renderFrame(
   seed: FakeAccountSeed,
   address: string,
-  wide: boolean | 'phone',
+  wide: boolean | 'phone' | 'rail',
   language: Language = 'ru',
   title?: 'page.notFound',
   connection = new ConnectionState(manualScheduler()),
   chatUnread = false,
   joinRequests = 0,
+  stored: Partial<Record<PreferenceKey, string>> = {},
 ): Promise<FakeAuthServer> {
   const i18n = await createI18n(language);
   const { session, me, server } = await signedInSession(seed);
@@ -129,10 +141,8 @@ async function renderFrame(
   );
   render(
     <ConnectionContext value={connection}>
-      <MediaQueriesContext
-        value={fixedMediaQueries(wide === 'phone' ? [phoneLayoutQuery] : wide ? [wideLayoutQuery] : [])}
-      >
-        <PreferencesContext value={memoryPreferenceStore()}>
+      <MediaQueriesContext value={fixedMediaQueries(mediaQueriesFor(wide))}>
+        <PreferencesContext value={memoryPreferenceStore(stored)}>
           <SessionContext value={session}>
             <ApiClientContext value={createApiClient('https://ovc.example', session.authorizedFetch)}>
               <QueryClientProvider client={new QueryClient()}>
@@ -317,6 +327,61 @@ test('the Messages unread channel count also marks the hidden sidebar', async ()
   expect(within(messages).getByText('1')).toBeDefined();
 });
 
+function frameRail(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('aside[data-frame-rail]');
+}
+
+test('the Messages unread channel count shows as a badge on the rail', async () => {
+  await renderFrame(
+    account('student'),
+    '/homework',
+    true,
+    'en',
+    undefined,
+    new ConnectionState(manualScheduler()),
+    true,
+    0,
+    { 'ovc.sidebar': 'hidden' },
+  );
+
+  const messages = await screen.findByRole('link', { name: /Messages, 1 unread/i });
+
+  expect(messages.closest('aside[data-frame-rail]')).not.toBeNull();
+  expect(within(messages).getByText('1')).toBeDefined();
+});
+
+test('an unknown stored sidebar value shows the expanded sidebar', async () => {
+  await renderFrame(account('student'), '/homework', true, 'en', undefined, undefined, false, 0, {
+    'ovc.sidebar': 'sideways',
+  });
+
+  const collapse = await screen.findByRole('button', { name: 'Collapse sidebar' });
+
+  expect(collapse.closest('aside')).not.toBeNull();
+  expect(frameRail()).toBeNull();
+});
+
+test('a stored hidden value shows the rail at 1280 px and above', async () => {
+  await renderFrame(account('student'), '/homework', true, 'en', undefined, undefined, false, 0, {
+    'ovc.sidebar': 'hidden',
+  });
+
+  const expand = await screen.findByRole('button', { name: 'Expand sidebar' });
+
+  expect(expand.closest('aside[data-frame-rail]')).not.toBeNull();
+  expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull();
+});
+
+test('below 1280 px the sidebar is a rail whatever is stored', async () => {
+  await renderFrame(account('student'), '/homework', 'rail', 'en', undefined, undefined, false, 0, {
+    'ovc.sidebar': 'shown',
+  });
+
+  const expand = await screen.findByRole('button', { name: 'Expand sidebar' });
+
+  expect(expand.closest('aside[data-frame-rail]')).not.toBeNull();
+});
+
 function bottomBar(): HTMLElement {
   return screen.getByRole('navigation', { name: /Main navigation|Основная навигация/ });
 }
@@ -394,7 +459,7 @@ describe('the phone frame', () => {
   });
 });
 
-for (const layout of [true, 'phone'] as const) {
+for (const layout of [true, 'rail', 'phone'] as const) {
   for (const count of [1, 100]) {
     test(`Students shows ${String(count)} pending requests in the ${String(layout)} frame`, async () => {
       const seed = account('tutor');
