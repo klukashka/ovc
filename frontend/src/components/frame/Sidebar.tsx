@@ -10,6 +10,8 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useScheduler } from '../../app/clock.ts';
+import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { type Section, type SectionCounts, isCurrent, roleSections, trailingSections } from '../../app/sections.ts';
@@ -151,9 +153,14 @@ function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | 
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const signing = useSignOut(() => {
-    void navigate('/', { replace: true });
-  });
+  const scheduler = useScheduler();
+  const signing = useSignOut(
+    () => {
+      void navigate('/', { replace: true });
+    },
+    undefined,
+    () => signInPageReadyOrLimit(scheduler),
+  );
   const menuId = useId();
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);

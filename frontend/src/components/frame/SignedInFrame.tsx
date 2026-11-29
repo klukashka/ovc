@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useScheduler } from '../../app/clock.ts';
 import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 
 import { useUnreadChannels } from '../../features/messages/unread.ts';
@@ -29,6 +30,7 @@ import { useJoinRequestCount } from '../../app/joinRequestCount.ts';
 import { useHomeworkCount } from '../../app/homeworkCount.ts';
 import { type Me, type SignOut, useSignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
+import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
 import { linkClass } from '../ui/Form.tsx';
 import { SidebarIcon } from '../ui/icons.tsx';
 import { FrameDialog } from './FrameDialog.tsx';
@@ -245,6 +247,7 @@ export function SignedInFrame({
   const sheetShown = useRef(sheetOpen);
   const moreButton = useRef<HTMLButtonElement>(null);
   const [signOutFailedAbovePage, setSignOutFailedAbovePage] = useState(false);
+  const scheduler = useScheduler();
   const signing = useSignOut(
     () => {
       void navigate('/', { replace: true });
@@ -255,6 +258,7 @@ export function SignedInFrame({
         moreButton.current?.focus();
       }
     },
+    () => signInPageReadyOrLimit(scheduler),
   );
   const sheetSigning: SignOut = {
     state: signing.state,

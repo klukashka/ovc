@@ -673,7 +673,11 @@ export interface SignOut {
   readonly signOut: () => void;
 }
 
-export function useSignOut(onSignedOut: () => void, onFailed: () => void = () => undefined): SignOut {
+export function useSignOut(
+  onSignedOut: () => void,
+  onFailed: () => void = () => undefined,
+  prepare: () => Promise<void> = () => Promise.resolve(),
+): SignOut {
   const session = useSession();
   const [state, setState] = useState<SignOutState>('idle');
   return {
@@ -683,10 +687,12 @@ export function useSignOut(onSignedOut: () => void, onFailed: () => void = () =>
         return;
       }
       setState('busy');
-      session.signOut().then(onSignedOut, () => {
-        setState('failed');
-        onFailed();
-      });
+      void prepare()
+        .then(() => session.signOut())
+        .then(onSignedOut, () => {
+          setState('failed');
+          onFailed();
+        });
     },
   };
 }
