@@ -47,12 +47,14 @@ type RelationshipCursor struct {
 }
 
 type StudentListQuery struct {
-	Tutor  domain.UserID
-	States []domain.RelationshipState
-	Group  *domain.GroupID
-	Search *string
-	After  *RelationshipCursor
-	Limit  int32
+	Tutor    domain.UserID
+	States   []domain.RelationshipState
+	Group    *domain.GroupID
+	Search   *string
+	OpenWork bool
+	NoLesson bool
+	After    *RelationshipCursor
+	Limit    int32
 }
 
 type Relationships struct {
@@ -70,7 +72,9 @@ func (r Relationships) ForTutor(ctx context.Context, tutor domain.UserID, id dom
 }
 
 func (r Relationships) ListForTutor(ctx context.Context, query StudentListQuery) ([]Relationship, error) {
-	params := dbgen.ListTutorRelationshipsParams{TutorID: query.Tutor, RowLimit: query.Limit}
+	params := dbgen.ListTutorRelationshipsParams{
+		TutorID: query.Tutor, RowLimit: query.Limit, OpenWork: query.OpenWork, NoLesson: query.NoLesson,
+	}
 	for _, state := range query.States {
 		if state == domain.RelationshipDiscarded {
 			return nil, ErrDiscardedStateListed
@@ -90,6 +94,18 @@ func (r Relationships) ListForTutor(ctx context.Context, query StudentListQuery)
 	}
 	relationships, err := r.queries.ListTutorRelationships(ctx, params)
 	return one(relationships, err, "list relationships of a tutor")
+}
+
+func (r Relationships) CountStates(ctx context.Context, tutor domain.UserID) (map[domain.RelationshipState]int64, error) {
+	rows, err := r.queries.CountTutorRelationshipStates(ctx, tutor)
+	if err != nil {
+		return nil, done(err, "count relationship states of a tutor")
+	}
+	counts := make(map[domain.RelationshipState]int64, len(rows))
+	for _, row := range rows {
+		counts[row.State] = row.Cards
+	}
+	return counts, nil
 }
 
 func escapeLikePattern(text string) string {

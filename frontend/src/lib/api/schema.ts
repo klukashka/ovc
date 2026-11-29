@@ -2659,6 +2659,14 @@ export interface components {
             /** @enum {string} */
             state: "invited" | "provisional" | "reclaim_pending" | "active" | "ended";
         };
+        StudentCardCounts: {
+            /** Format: int64 */
+            active: number;
+            /** Format: int64 */
+            ended: number;
+            /** Format: int64 */
+            invited: number;
+        };
         StudentCardDetail: {
             account: components["schemas"]["CardAccount"] | null;
             /** Format: uuid */
@@ -2684,6 +2692,7 @@ export interface components {
             state: "invited" | "provisional" | "reclaim_pending" | "active" | "ended";
         };
         StudentCardPage: {
+            counts?: components["schemas"]["StudentCardCounts"];
             items: components["schemas"]["StudentCardSummary"][];
             next_cursor: string | null;
         };
@@ -2694,8 +2703,10 @@ export interface components {
         };
         StudentCardSummary: {
             account: components["schemas"]["CardAccount"] | null;
+            chat?: components["schemas"]["StudentChatSummary"];
             /** Format: date-time */
             created_at: string;
+            current_lesson?: components["schemas"]["CalendarItem"];
             display_name: string;
             email: string | null;
             email_erased: boolean;
@@ -2713,6 +2724,12 @@ export interface components {
             open_assignments: number;
             /** @enum {string} */
             state: "invited" | "provisional" | "reclaim_pending" | "active" | "ended";
+        };
+        StudentChatSummary: {
+            /** Format: date-time */
+            last_message_at: string | null;
+            /** Format: int64 */
+            unread_count: number;
         };
         StudentFeedbackSeen: {
             /** Format: int64 */
@@ -10944,6 +10961,9 @@ export interface operations {
                 q?: string;
                 limit?: number;
                 cursor?: string;
+                summary?: string;
+                open_work?: string;
+                no_lesson?: string;
             };
             header?: never;
             path?: never;

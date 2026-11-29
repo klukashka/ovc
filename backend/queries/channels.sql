@@ -235,6 +235,12 @@ ORDER BY relationships.display_name, members.user_id;
 SELECT relationship_id, channel_id FROM active_channel_members
 WHERE user_id = @user_id AND relationship_id = ANY (sqlc.arg(relationship_ids)::uuid[]);
 
+-- name: ListRelationshipChatSummaries :many
+SELECT relationship_id, last_seq, last_activity_at,
+    least(last_seq - last_read_seq, sqlc.arg(unread_cap)::bigint)::bigint AS unread_count
+FROM active_channel_members
+WHERE user_id = @user_id AND relationship_id = ANY (sqlc.arg(relationship_ids)::uuid[]);
+
 -- name: GetGroupChannelOf :one
 SELECT channel_id FROM active_channel_members WHERE user_id = @user_id AND group_id = @group_id;
 

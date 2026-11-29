@@ -103,17 +103,28 @@ type Card struct {
 }
 
 type CardQuery struct {
-	Filter domain.CardFilter
-	Group  *domain.GroupID
-	Search string
-	Cursor string
-	Limit  int32
+	Filter   domain.CardFilter
+	Group    *domain.GroupID
+	Search   string
+	Cursor   string
+	Limit    int32
+	OpenWork bool
+	NoLesson bool
+	Summary  bool
+}
+
+type CardCounts struct {
+	Active  int64
+	Invited int64
+	Ended   int64
 }
 
 type CardPage struct {
 	Items           []Card
 	NextCursor      *string
 	OpenAssignments map[domain.RelationshipID]int64
+	Chats           map[domain.RelationshipID]repositories.ChatSummary
+	Counts          *CardCounts
 }
 
 type NewCard struct {
@@ -187,7 +198,9 @@ func cardListing(tutor domain.UserID, query CardQuery) (repositories.StudentList
 	if !known {
 		return repositories.StudentListQuery{}, &ValidationError{Fields: []FieldProblem{{Path: "query.state", Code: domain.FieldInvalid}}}
 	}
-	listing := repositories.StudentListQuery{Tutor: tutor, States: states, Group: query.Group, Limit: query.Limit + 1}
+	listing := repositories.StudentListQuery{
+		Tutor: tutor, States: states, Group: query.Group, Limit: query.Limit + 1, OpenWork: query.OpenWork, NoLesson: query.NoLesson,
+	}
 	if query.Search != "" {
 		listing.Search = &query.Search
 	}
@@ -232,7 +245,41 @@ func (s *Service) listCards(
 	if err != nil {
 		return CardPage{}, err
 	}
+	if !query.Summary {
+		return page, nil
+	}
+	page.Chats, err = repos.Channels.SummariesOfRelationshipsFor(ctx, tutor, ids)
+	if err != nil {
+		return CardPage{}, err
+	}
+	if query.Cursor == "" {
+		page.Counts, err = cardCounts(ctx, repos, tutor)
+		if err != nil {
+			return CardPage{}, err
+		}
+	}
 	return page, nil
+}
+
+func cardCounts(ctx context.Context, repos repositories.Repositories, tutor domain.UserID) (*CardCounts, error) {
+	byState, err := repos.Relationships.CountStates(ctx, tutor)
+	if err != nil {
+		return nil, err
+	}
+	return &CardCounts{
+		Active:  filterTotal(byState, domain.CardFilterActive),
+		Invited: filterTotal(byState, domain.CardFilterInvited),
+		Ended:   filterTotal(byState, domain.CardFilterEnded),
+	}, nil
+}
+
+func filterTotal(byState map[domain.RelationshipState]int64, filter domain.CardFilter) int64 {
+	states, _ := filter.States()
+	total := int64(0)
+	for _, state := range states {
+		total += byState[state]
+	}
+	return total
 }
 
 func formatCursor(cursor repositories.RelationshipCursor) string {
