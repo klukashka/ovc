@@ -478,7 +478,7 @@ test.describe('in Russian', () => {
   });
 
   test('join requests › arriving requests do not move the Students controls', async ({ page, deployment }) => {
-    const studentsControls = ['main nav', 'main form[role="search"]'];
+    const studentsControls = ['main nav', 'main [role="search"]'];
     const maria = await seedVerifiedUser(deployment, 'Мария');
     await seedJoinRequests(deployment, maria, 1);
     await recordFirstOffsets(page, studentsControls);
