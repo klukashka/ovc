@@ -798,7 +798,7 @@ function headingNamed(name: string): (page: Page) => Locator {
 }
 
 test.describe('the 360 px sweeps of the homework pages', () => {
-  test('the tutor’s homework group: Library, Builder, Issued work, the issue page, the review queue and the review keep two columns at most, do not scroll sideways and show a title with markup as text', async ({
+  test('the tutor’s homework group: Library, Builder, Issued, the issue page, the review queue and the review keep two columns at most, do not scroll sideways and show a title with markup as text', async ({
     page,
     deployment,
   }) => {

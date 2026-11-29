@@ -5,7 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 import { type TestAccount, newTestAccount, registerTutor, signInThroughTheApi } from './accounts.ts';
 import { pictureFile } from './assignment.ts';
 import type { Deployment } from './deployment.ts';
-import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
+import { chooseFromPageMenu, diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { accessToken, callApi, endRelationship, seedActiveStudent } from './tutoring.ts';
 
 interface UploadFile {
@@ -56,12 +56,30 @@ function main(page: Page): Locator {
   return page.getByRole('main');
 }
 
-async function openNewTask(page: Page, tutor: TestAccount): Promise<void> {
+type CreateEntry = 'Task with questions' | 'Simple task';
+
+async function openLibrary(page: Page, tutor: TestAccount): Promise<void> {
   await signInThroughTheApi(page, tutor);
   await page.goto('/homework/library');
   await page.getByRole('heading', { level: 1, name: 'Library' }).waitFor();
-  await main(page).getByRole('button', { name: 'New task', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: 'New task' }).waitFor();
+}
+
+async function chooseCreateEntry(page: Page, entry: CreateEntry): Promise<void> {
+  await chooseFromPageMenu(page, 'Create', entry);
+  await newTaskHeading(page).waitFor();
+}
+
+async function openNewTask(page: Page, tutor: TestAccount, entry: CreateEntry = 'Task with questions'): Promise<void> {
+  await openLibrary(page, tutor);
+  await chooseCreateEntry(page, entry);
+}
+
+function newTaskHeading(page: Page): Locator {
+  return page.getByRole('heading', { level: 1, name: 'New task' });
+}
+
+function questionHeadings(page: Page): Locator {
+  return main(page).getByRole('heading', { level: 3 });
 }
 
 async function writeTask(page: Page, title: string): Promise<void> {
@@ -222,7 +240,9 @@ async function answerAndSubmit(deployment: Deployment, student: TestAccount, sub
   expect([after.status, results.status, checked.status]).toEqual([200, 200, 200]);
   const listed = [...listField(results.body, 'items'), ...listField(checked.body, 'items')];
   expect(listed.map((item) => textField(item, 'submission_id'))).toEqual([submissionId]);
-  return [submitted.body, after.body, results.body, checked.body].map((body) => JSON.stringify(body));
+  return [read.body, before.body, submitted.body, after.body, results.body, checked.body].map((body) =>
+    JSON.stringify(body),
+  );
 }
 
 function expectNoKeysOrPoints(texts: readonly string[]): void {
@@ -562,6 +582,60 @@ test.describe('new task', () => {
     await expect(heldBack).toContainText(noManualHint);
     await expect(heldBack).toBeFocused();
     expect(issueRequests).toEqual([]);
+  });
+
+  test('Simple task opens the new task with one hand-checked answer question and After checking', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    await openLibrary(page, tutor);
+
+    await chooseCreateEntry(page, 'Simple task');
+
+    await expect(questionHeadings(page)).toHaveText(['Question 1 · Text answer']);
+    await expect(question(page, 1).getByLabel('Question', { exact: true })).toHaveValue('');
+    await expect(question(page, 1).getByLabel('Points', { exact: true })).toHaveValue('10');
+    await expect(main(page).getByText(/^1 · automatically/)).toHaveText('1 · automatically 0 · you check 1');
+    await expect(policyToggle(page)).toHaveText('Answer visibility: After checking');
+  });
+
+  test('a Simple task issued to a student waits in the review queue and reveals no key or points', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Anna');
+    await openNewTask(page, tutor, 'Simple task');
+    await writeTask(page, 'Travel essay');
+    await question(page, 1).getByLabel('Question', { exact: true }).fill('Describe your last trip');
+    await chooseStudent(page, 'Anna');
+
+    await issue(page);
+    await issuedNotice(page).waitFor();
+    const submissionId = await onlyStudentSubmission(deployment, student);
+    const studentBodies = await answerAndSubmit(deployment, student, submissionId);
+
+    await expect(issuedNotice(page)).toBeFocused();
+    const issues = listField(await tutorGet(deployment, tutor, `/issues?status=active&student=${cardId}`), 'items');
+    expect(issues.map((item) => field(item, 'answer_policy'))).toEqual(['after_check']);
+    expectNoKeysOrPoints(studentBodies);
+    for (const body of studentBodies) {
+      expect(body).not.toMatch(/:10[,}\]]/);
+    }
+    expect(await reviewQueueSubmissions(deployment, tutor)).toEqual([submissionId]);
+  });
+
+  test('a reload of a Simple task opens the new task with no question', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    await openNewTask(page, tutor, 'Simple task');
+    await question(page, 1).waitFor();
+
+    await page.reload();
+    await newTaskHeading(page).waitFor();
+
+    await expect(main(page).getByText('No questions yet.', { exact: true })).toBeVisible();
+    await expect(questionHeadings(page)).toHaveCount(0);
   });
 
   test('an unconfirmed tutor sees the confirmation notice instead of the page', async ({ page, deployment }) => {
