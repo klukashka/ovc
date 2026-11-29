@@ -68,11 +68,11 @@ describe('the open assignments column of the Students list', () => {
   test('shows each row’s open assignments as a plain number, 0 included, and under the name for phones', async () => {
     await showStudents();
 
-    const header = screen.getByRole('columnheader', { name: 'Open assignments' });
+    const header = screen.getByRole('columnheader', { name: 'Open work' });
 
     expect(header).toBeTruthy();
-    expect(within(rowOf('Vera')).getAllByRole('cell').at(-1)?.textContent).toBe('3');
-    expect(within(rowOf('Oleg')).getAllByRole('cell').at(-1)?.textContent).toBe('0');
+    expect(within(rowOf('Vera')).getAllByRole('cell').at(1)?.textContent).toBe('3');
+    expect(within(rowOf('Oleg')).getAllByRole('cell').at(1)?.textContent).toBe('0');
     expect(within(rowOf('Vera')).getByText('Open assignments: 3')).toBeTruthy();
     expect(within(rowOf('Vera')).queryAllByRole('link')).toHaveLength(1);
   });
