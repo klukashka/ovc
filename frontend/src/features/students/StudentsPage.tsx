@@ -212,7 +212,7 @@ function SearchField({
   }, [settled]);
 
   return (
-    <div className="flex w-full flex-col gap-1 tablet:w-auto tablet:min-w-60 tablet:flex-1">
+    <div className="flex w-full flex-col gap-1 tablet:w-auto tablet:min-w-60 tablet:flex-1 desktop:min-w-40">
       <label htmlFor={inputId} className="text-label">
         {t('studentList.searchLabel')}
       </label>
