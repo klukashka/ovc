@@ -1091,27 +1091,31 @@ test.describe('in English', () => {
 test.describe('in English, the student list', () => {
   test.use({ locale: 'en-GB', colorScheme: 'light' });
 
-  test('students › the group filter lives in the address and lists only the group’s students', async ({
-    page,
-    deployment,
-  }) => {
-    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
-    const anna = await seedActiveStudent(deployment, pavel, 'Anna');
-    await seedActiveStudent(deployment, pavel, 'Boris');
-    const groupId = await createGroup(deployment, pavel, 'Evening algebra', [anna.cardId]);
-    await signInThroughTheApi(page, pavel);
-    await page.goto('/students');
-    const rows = tableRows(page, 'Active');
-    await expectRowsNamed(rows, ['Anna', 'Boris']);
-    await page.getByLabel('Group', { exact: true }).selectOption({ label: 'Evening algebra' });
-    await expect(page).toHaveURL(`/students?state=active&group=${groupId}`);
-    await expectRowsNamed(rows, ['Anna']);
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`students › the group filter lives in the address and lists only the group’s students, round ${String(round)}`, async ({
+      page,
+      deployment,
+    }) => {
+      const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+      const anna = await seedActiveStudent(deployment, pavel, 'Anna');
+      await seedActiveStudent(deployment, pavel, 'Boris');
+      const groupId = await createGroup(deployment, pavel, 'Evening algebra', [anna.cardId]);
+      await signInThroughTheApi(page, pavel);
+      const traffic = trafficAfterReady(page, studentListQueryPaths);
+      await page.goto('/students');
+      await expectSettledAfterTheSocketIsReady(page, traffic);
+      const rows = tableRows(page, 'Active');
+      await expectRowsNamed(rows, ['Anna', 'Boris']);
+      await page.getByLabel('Group', { exact: true }).selectOption({ label: 'Evening algebra' });
+      await expect(page).toHaveURL(`/students?state=active&group=${groupId}`);
+      await expectRowsNamed(rows, ['Anna']);
 
-    await page.reload();
+      await page.reload();
 
-    await expectRowsNamed(rows, ['Anna']);
-    await expect(page.getByLabel('Group', { exact: true })).toHaveValue(groupId);
-  });
+      await expectRowsNamed(rows, ['Anna']);
+      await expect(page.getByLabel('Group', { exact: true })).toHaveValue(groupId);
+    });
+  }
 });
 
 test.describe('in English, refusals', () => {
