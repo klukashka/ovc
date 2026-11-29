@@ -2,6 +2,7 @@ import type { BrowserContext, Locator, Page, Request, Response } from '@playwrig
 
 import { type TestAccount, newTestAccount, pageLoaded, registerTutor, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
+import { redactPath } from './diagnostic-redaction.ts';
 import {
   chooseFromPageMenu,
   diagnosedTest as test,
@@ -238,6 +239,19 @@ async function expectNothingStoredContaining(page: Page, text: string): Promise<
   expect(stored.session).toBe(0);
   expect(stored.historyState).not.toContain(text);
   expect(decodeURIComponent(stored.address)).not.toContain(text);
+}
+
+function refusedApiReads(page: Page): string[] {
+  const refused: string[] = [];
+  page.on('response', (response) => {
+    const address = new URL(response.url());
+    if (response.status() < 400 || !address.pathname.startsWith('/api/')) return;
+    const cursor = address.searchParams.has('cursor') ? '?cursor' : '';
+    refused.push(
+      `${response.request().method()} ${String(response.status())} ${redactPath(address.pathname)}${cursor}`,
+    );
+  });
+  return refused;
 }
 
 test.describe('in Russian', () => {
@@ -994,6 +1008,7 @@ test.describe('in English with the dark theme', () => {
     diagnostics.expectFailure({ method: 'GET', path: `/api/v1/students/${card.id}`, status: 404 });
     await socketSlots.keepPageSocketsOff(pavel);
     await signInThroughTheApi(page, pavel);
+    const refusedReads = refusedApiReads(page);
     await page.goto(`/students/${card.id}?tab=lessons`);
     const showMore = page.getByRole('button', { name: 'Show more' });
     await showMore.waitFor();
@@ -1005,6 +1020,11 @@ test.describe('in English with the dark theme', () => {
     await expect(page.getByRole('main').getByRole('link', { name: 'All students' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Lessons', exact: true })).toHaveCount(0);
+    expect
+      .soft([...refusedReads].sort())
+      .toEqual([`GET 404 /api/v1/students/${card.id}`, `GET 404 /api/v1/students/${card.id}/lessons?cursor`].sort());
+    await socketSlots.expectPageSocketsRefused();
+    await diagnostics.finishHttpPhase();
   });
 
   test('student card › the only next lesson cancelled elsewhere while focused moves focus to the page heading', async ({
