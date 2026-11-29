@@ -605,7 +605,7 @@ test.describe('Maria and her student Anna, shared by the tests below', () => {
     await page.goto('/students');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Страница не найдена' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Заявки на занятия' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: /^(Заявки на занятия|Новые заявки)/ })).toHaveCount(0);
   });
 
   test('the deletion dialog names the consequences for a tutor and for a student', async ({

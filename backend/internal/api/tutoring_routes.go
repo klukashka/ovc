@@ -427,17 +427,23 @@ func (r *router) card(ctx context.Context, input *cardInput) (*cardDetailOutput,
 		return nil, NewError(ctx, domain.ErrorNotFound)
 	}
 	tutor := principalFrom(ctx).UserID
-	card, err := r.tutoring.Card(ctx, tutor, id)
+	card, work, err := r.tutoring.CardWithWork(ctx, tutor, id)
 	if err != nil {
 		return nil, r.tutoringError(ctx, "students.get.failed", err)
 	}
-	next, err := r.schedule.CardNextLessons(ctx, tutor, id)
+	lessons, err := r.schedule.CardNextLessons(ctx, tutor, id)
 	if err != nil {
 		return nil, r.scheduleError(ctx, "students.get.failed", err)
 	}
-	return &cardDetailOutput{CacheControl: noStore, Body: schemas.StudentCardDetail{
-		StudentCard: cardBody(card), NextLessons: calendarItemsBody(next), ChannelID: optionalChannel(card.ChannelID),
-	}}, nil
+	body := schemas.StudentCardDetail{
+		StudentCard: cardBody(card), NextLessons: calendarItemsBody(lessons.Next), ChannelID: optionalChannel(card.ChannelID),
+		OpenAssignments: work.Open, AwaitingReview: work.Awaiting,
+	}
+	if lessons.Current != nil {
+		current := calendarItemBody(*lessons.Current)
+		body.CurrentLesson = &current
+	}
+	return &cardDetailOutput{CacheControl: noStore, Body: body}, nil
 }
 
 func (r *router) cardLessons(ctx context.Context, input *cardLessonsInput) (*cardLessonsOutput, error) {
