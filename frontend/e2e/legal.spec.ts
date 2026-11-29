@@ -135,8 +135,8 @@ test.describe('legal documents in Russian', () => {
     expect(shown.map((form) => form.lineBelowButton)).toEqual([true, true]);
     expect(shown.map((form) => form.links)).toEqual([expectedLegalLinks, expectedLegalLinks]);
     expect(shown.map((form) => form.targets)).toEqual([
-      ['/consent', '/terms', '/'],
-      ['/consent', '/terms', '/'],
+      ['/consent', '/terms', '/login'],
+      ['/consent', '/terms', '/login'],
     ]);
     expect(shown.every((form) => !legalWording.test(form.outside))).toBe(true);
     expect(

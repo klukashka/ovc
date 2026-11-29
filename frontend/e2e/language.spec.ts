@@ -140,7 +140,7 @@ async function accountLanguage(deployment: Deployment, account: TestAccount): Pr
 test.describe('language', () => {
   test('switching the language loads the other texts before they show', async ({ page }) => {
     const languageChunks = await routeLanguageChunks(page, otherLanguage, 'hold');
-    await page.goto('/');
+    await page.goto('/login');
     await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
     const chunksOfTheFirstLoad = [...languageChunks.requested];
 

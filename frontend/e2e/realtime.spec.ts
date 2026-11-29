@@ -122,7 +122,7 @@ test('realtime › signing out everywhere in another browser signs this tab out 
 
   expect(signedOut.status).toBe(204);
   await expect(page.getByRole('status')).toHaveText('Вы вышли из аккаунта на этом устройстве');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/login');
   await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
   await waitForSockets(deployment, user, 0);
 });

@@ -1,6 +1,7 @@
 import { type ReactElement, type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useScheduler } from '../../app/clock.ts';
+import { signInAddress } from '../../routes/access.ts';
 import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
 import { Link, Outlet, useNavigate } from 'react-router';
 
@@ -20,7 +21,7 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
   const scheduler = useScheduler();
   const signing = useSignOut(
     () => {
-      void navigate('/', { replace: true });
+      void navigate(signInAddress, { replace: true });
     },
     undefined,
     () => signInPageReadyOrLimit(scheduler),
@@ -90,7 +91,10 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
         ) : null}
         {signedIn ? null : (
           <nav aria-label={t('frame.navigation')} className="flex items-center gap-1">
-            <Link to="/" className="inline-flex min-h-11 items-center px-2 text-small text-accent-text hover:underline">
+            <Link
+              to={signInAddress}
+              className="inline-flex min-h-11 items-center px-2 text-small text-accent-text hover:underline"
+            >
               {t('public.signIn')}
             </Link>
             <Link

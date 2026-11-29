@@ -13,6 +13,7 @@ import {
   retryMinutes,
 } from '../../components/ui/Form.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
+import { signInAddress } from '../../routes/access.ts';
 import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 
 const resendCooldownSeconds = 60;
@@ -92,7 +93,7 @@ export function CheckEmail({
       {audience.kind === 'email' ? (
         <p className="text-text-muted">
           {t('checkEmail.signInMeanwhile')}{' '}
-          <Link to="/" className={`${linkClass} underline`}>
+          <Link to={signInAddress} className={`${linkClass} underline`}>
             {t('checkEmail.signIn')}
           </Link>
         </p>

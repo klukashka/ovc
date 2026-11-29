@@ -581,7 +581,7 @@ test.describe('the 360 px sweeps', () => {
     expect(aside.top).toBeGreaterThanOrEqual(main.bottom);
   });
 
-  test('the public pages group: Sign in, Sign up and the token pages do not scroll sideways and keep their phone layout', async ({
+  test('the public pages group: Welcome, Sign in, Sign up and the token pages do not scroll sideways and keep their phone layout', async ({
     page,
   }) => {
     const heading = (shown: Page): Locator => shown.locator('main article h1');
@@ -592,6 +592,15 @@ test.describe('the 360 px sweeps', () => {
       [
         {
           path: '/',
+          ready: heading,
+          measure: async (shown: Page): Promise<LayoutFacts> => ({
+            'Welcome: Create an account is 44 px high': await allAtLeast44High(
+              shown.getByRole('link', { name: 'Create an account', exact: true }),
+            ),
+          }),
+        },
+        {
+          path: '/login',
           ready: heading,
           measure: async (shown: Page): Promise<LayoutFacts> => ({
             'Sign in: Sign in is at the full width': await atFullWidth(
@@ -676,7 +685,7 @@ test.describe('the 360 px sweeps', () => {
 
     expect(sideways).toEqual([]);
     expect(measured).toEqual(allTrue(measured));
-    expect(Object.keys(measured)).toHaveLength(12);
+    expect(Object.keys(measured)).toHaveLength(13);
   });
 });
 

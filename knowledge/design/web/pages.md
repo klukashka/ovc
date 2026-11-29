@@ -8,7 +8,22 @@ Recordings (FR-5.4 to FR-5.6) and analytics (FR-11.2 to FR-11.4) come [after the
 
 The legal documents, the consent link, the acceptance line and the invitation page's policy link below follow [ADR-0024](../../../docs/decisions/0024-legal-documents-and-student-data.md), as specified by change L0 of the [interface rework plan](../../plans/ui-rework.md) on 2026-11-23 (pending owner review): the documents, the consent link and the acceptance line are implemented by L1, and the invitation page's policy link by L2. The interface carries no legal wording beyond the consent checkbox's label and the acceptance line; explanations, warranties and disclosures live in the documents.
 
+### Welcome
+
+Covers no functional requirement. Implements the owner's redesign decision 11 of 2026-11-27 ([visual redesign plan, section 3](../../plans/redesign.md#3-owners-decisions-of-2026-11-27)); redesign R10, pending owner review.
+
+- At `/`, an anonymous visitor sees a lazy page in the public frame. Signed-in visitors go to `/reclaim` while a choice waits, otherwise to `/today` or `/home`; there is no signed-in Welcome or About link.
+- One `Page` heading and document title, an introduction and one filled "Create an account" / «Создать аккаунт» link to `/signup`. The header's Sign in links to `/login`, and Sign up stays a quiet text link.
+- A synthetic text-only lesson card has a label, title, fixed weekday and time, duration and a role word, with no account data or controls. Capabilities, three numbered starting steps and questions use semantic headings and plain catalogue text; the [Welcome texts](states.md#welcome) define both languages.
+- The page's own footer links `/privacy`, `/consent` and `/terms` with the existing document titles. There is no frame footer, closing action, anchor navigation, external asset, price, trial, recordings promise, residency assurance, operator placeholder or contact.
+- The heading survives lazy text loading and failure: `DelayedLoading` and `LoadFailed` with Retry render inside `Page`. First load does not move focus. Route changes focus the destination heading; changing language keeps focus on its button.
+- On phones the page is one column, reflows at 320 px and at 200 % text, and links have at least 44 px targets. Light and dark themes use shared tokens.
+
+All wording in this subsection is pending owner review.
+
 ### Sign in
+
+Address: `/login` (redesign R10, pending owner review). Only this exact pathname honors `next`; every other address ignores it.
 
 FR-1.4, FR-1.8, FR-17.1.
 

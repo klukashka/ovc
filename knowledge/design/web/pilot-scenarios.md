@@ -125,7 +125,7 @@ Seed:
 | 5 | Boris | Homework | `GET /assignments?status=closed`, `GET /submissions/{id}`, `POST /submissions/{id}/submit` (active from slice 9) | The Closed tab shows the group assignment, which cannot be submitted: the page is read-only with no Submit, and the API answers `409 not_editable` |
 | 6 | Boris | Accept invitation | Opens the copied link from the seed again | "This invitation is no longer valid" |
 | 7 | Maria | Student card (Ended) | "Invite again", `POST /students/{id}/invitation`; Boris accepts the new link | The relationship is active again with its history; the chat is writable; Boris is not back in the group; Maria's Today lists two "Invitation accepted" rows naming the card under Recent updates, the seed's and this one, and Boris's Home still lists "Working together has ended" from step 1 (from the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates, pending owner review) |
-| 8 | Anonymous | Any private page | Any private operation | Redirect to `/?next=…`; the API returns 401 |
+| 8 | Anonymous | Any private page | Any private operation | Redirect to `/login?next=…`; the API returns 401 (redesign R10, pending owner review) |
 
 ## Supplementary suites
 

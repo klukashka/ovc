@@ -1,0 +1,288 @@
+import type { Page } from '@playwright/test';
+
+import {
+  confirmationToken,
+  confirmFromAnotherBrowser,
+  newTestAccount,
+  pageSettled,
+  seedAccount,
+  signInThroughTheApi,
+} from './accounts.ts';
+import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
+import { type HeldPageModule, holdThePageModule } from './held-module.ts';
+import { createCard, signUpOnInvitation } from './tutoring.ts';
+
+test.use({ locale: 'ru-RU' });
+
+const russianHeading = 'Уроки, задания и общение в одном месте';
+const englishHeading = 'Lessons, homework and messages in one place';
+const approvedCopy = {
+  ru: [
+    'Рабочее место для частных репетиторов, которые занимаются со взрослыми.',
+    'Создать аккаунт',
+    'Возможности',
+    'Видеоуроки в браузере, с презентацией урока.',
+    'Личные и групповые чаты с файлами.',
+    'Разовые уроки и еженедельные серии, напоминания ученикам на почту.',
+    'Тесты, которые проверяются сами, и задания на проверку.',
+    'Ученики и группы; ученик может заниматься у нескольких репетиторов.',
+    'Выгрузка своих данных одним архивом.',
+    'Как начать',
+    'Создайте аккаунт репетитора.',
+    'Пригласите ученика по ссылке или дайте ему код.',
+    'Назначьте урок и проведите его в браузере.',
+    'Вопросы',
+    'Кому подходит OVC?',
+    'Частным репетиторам, которые занимаются со взрослыми учениками.',
+    'Как ученику присоединиться?',
+    'По приглашению репетитора или с его кодом при регистрации.',
+    'Где прочитать документы сервиса?',
+    'Ссылки на них — внизу страницы.',
+    'Пример урока',
+    'Разговорная практика',
+    'Среда, 18:00',
+    '60 минут',
+    'Ученик',
+  ],
+  en: [
+    'A workspace for private tutors who teach adults.',
+    'Create an account',
+    'Capabilities',
+    'Video lessons in the browser, with the lesson presentation.',
+    'Direct and group chats with files.',
+    'One-off lessons and weekly series, with email reminders to students.',
+    'Self-checking tests and tasks you review.',
+    'Students and groups; a student can study with several tutors.',
+    'Export your own data as one archive.',
+    'How to start',
+    'Create a tutor account.',
+    'Invite a student by link or give them your code.',
+    'Schedule a lesson and teach it in the browser.',
+    'Questions',
+    'Who is OVC for?',
+    'Private tutors who teach adult students.',
+    'How does a student join?',
+    "Through the tutor's invitation, or with the tutor's code at sign-up.",
+    "Where are the service's documents?",
+    'Their links are at the bottom of the page.',
+    'Example lesson',
+    'Conversation practice',
+    'Wednesday, 18:00',
+    '60 minutes',
+    'Student',
+  ],
+};
+
+async function releaseAndSettle(page: Page, held: HeldPageModule): Promise<void> {
+  held.release();
+  await pageSettled(page);
+}
+
+async function openWelcome(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.getByRole('heading', { level: 2, name: 'Как начать', exact: true }).waitFor();
+  await pageSettled(page);
+}
+
+for (const language of ['ru', 'en'] as const) {
+  test.describe(language, (): void => {
+    test.use({ locale: language === 'ru' ? 'ru-RU' : 'en-US' });
+
+    test('welcome legal links and safe claims', async ({ page, deployment }): Promise<void> => {
+      const otherOrigins: string[] = [];
+      page.on('request', (request): void => {
+        const address = new URL(request.url());
+        if (address.origin !== deployment.origin) {
+          otherOrigins.push(address.origin);
+        }
+      });
+
+      await page.goto('/');
+      await page
+        .getByRole('heading', { level: 2, name: language === 'ru' ? 'Как начать' : 'How to start', exact: true })
+        .waitFor();
+      await pageSettled(page);
+
+      const main = page.getByRole('main');
+      for (const text of approvedCopy[language]) {
+        await expect(main.getByText(text, { exact: true })).toBeVisible();
+      }
+      await expect(
+        main.getByRole('navigation', { name: language === 'ru' ? 'Документы' : 'Documents', exact: true }),
+      ).toBeVisible();
+      await expect(page).toHaveTitle(`${language === 'ru' ? russianHeading : englishHeading} · OVC`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        language === 'ru' ? russianHeading : englishHeading,
+      );
+      const primary = page.getByRole('link', {
+        name: language === 'ru' ? 'Создать аккаунт' : 'Create an account',
+        exact: true,
+      });
+      await expect(primary).toHaveAttribute('href', '/signup');
+      await expect(page.locator('a.bg-accent')).toHaveCount(1);
+      expect(
+        await main
+          .locator('footer a')
+          .evaluateAll((links): (string | null)[] => links.map((link): string | null => link.getAttribute('href'))),
+      ).toEqual(['/privacy', '/consent', '/terms']);
+      await expect(page.locator('a[href^="http"], a[href^="//"], a[href^="mailto:"]')).toHaveCount(0);
+      const visibleCopy = await page.evaluate((): string =>
+        [
+          document.body.innerText,
+          document.title,
+          ...Array.from(document.querySelectorAll('[aria-label], [title], [alt]')).flatMap((element): string[] =>
+            ['aria-label', 'title', 'alt'].map((attribute): string => element.getAttribute(attribute) ?? ''),
+          ),
+        ].join('\n'),
+      );
+      expect(visibleCopy).not.toMatch(
+        /бесплатн|free|₽|тариф|пробн|trial|запис|record|Росси|Russia|\[|оператор|operator/i,
+      );
+      expect(otherOrigins).toEqual([]);
+    });
+  });
+}
+
+test('welcome Create an account opens the account choice and focuses its heading', async ({ page }): Promise<void> => {
+  await openWelcome(page);
+
+  await page.getByRole('link', { name: 'Создать аккаунт', exact: true }).click();
+
+  await expect(page).toHaveURL('/signup');
+  await expect(page.getByRole('heading', { level: 1, name: 'Регистрация', exact: true })).toBeFocused();
+});
+
+test('welcome Sign in opens /login and focuses its heading', async ({ page }): Promise<void> => {
+  await openWelcome(page);
+
+  await page.getByRole('banner').getByRole('link', { name: 'Войти', exact: true }).click();
+
+  await expect(page).toHaveURL('/login');
+  await expect(page.getByRole('heading', { level: 1, name: 'Вход', exact: true })).toBeFocused();
+});
+
+for (const legalPage of [
+  { path: '/privacy', heading: 'Политика конфиденциальности' },
+  { path: '/consent', heading: 'Согласие на обработку персональных данных' },
+  { path: '/terms', heading: 'Пользовательское соглашение' },
+]) {
+  test(`welcome footer link opens ${legalPage.path} and focuses its heading`, async ({ page }): Promise<void> => {
+    await openWelcome(page);
+
+    await page.locator(`main footer a[href="${legalPage.path}"]`).click();
+
+    await expect(page).toHaveURL(legalPage.path);
+    await expect(page.getByRole('heading', { level: 1, name: legalPage.heading, exact: true })).toBeFocused();
+  });
+}
+
+for (const role of ['tutor', 'student'] as const) {
+  const home = role === 'tutor' ? '/today' : '/home';
+  test(`welcome redirects a signed-in ${role} to ${home}`, async ({ page, deployment }): Promise<void> => {
+    const account = await seedAccount(deployment, 'Посетитель', role, 'ru');
+    await signInThroughTheApi(page, account);
+
+    await page.goto('/');
+
+    await expect(page).toHaveURL(home);
+  });
+}
+
+test('welcome redirects a signed-in reclaim-pending account to /reclaim', async ({
+  page,
+  deployment,
+  control,
+}): Promise<void> => {
+  const tutor = await seedVerifiedUser(deployment, 'Мария');
+  const owner = newTestAccount('Ученик', 'student');
+  const card = await createCard(deployment, tutor, 'Ученик', owner.email);
+  await signUpOnInvitation(deployment, card.link, owner, 'ru');
+  await control.tick();
+  await confirmFromAnotherBrowser(deployment, owner, confirmationToken(await control.mail(owner.email)));
+  await signInThroughTheApi(page, owner);
+
+  await page.goto('/');
+
+  await expect(page).toHaveURL('/reclaim');
+});
+
+for (const next of [
+  { name: 'local', value: '/schedule?week=3', destination: '/schedule?week=3' },
+  { name: 'protocol relative', value: '//evil.example', destination: '/today' },
+  { name: 'backslash', value: '/\\evil.example', destination: '/today' },
+  { name: 'absolute', value: 'https://evil.example', destination: '/today' },
+  { name: 'control character', value: '/schedule\t', destination: '/today' },
+]) {
+  test(`welcome preserves authentication routes: ${next.name}`, async ({ page, tutor }): Promise<void> => {
+    await page.goto(`/login?${new URLSearchParams({ next: next.value }).toString()}`);
+    await page.getByLabel('Email').fill(tutor.email);
+    await page.getByLabel('Пароль', { exact: true }).fill(tutor.password);
+
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+
+    await expect(page).toHaveURL(next.destination);
+  });
+}
+
+test('a root next is ignored for an anonymous visitor', async ({ page }): Promise<void> => {
+  const address = '/?next=%2Fschedule';
+
+  await page.goto(address);
+  await page.getByRole('heading', { level: 2, name: 'Как начать', exact: true }).waitFor();
+  await pageSettled(page);
+
+  await expect(page).toHaveURL(address);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(russianHeading);
+});
+
+test('a root next is ignored for a signed-in tutor', async ({ page, tutor }): Promise<void> => {
+  await signInThroughTheApi(page, tutor);
+
+  await page.goto('/?next=%2Fschedule');
+
+  await expect(page).toHaveURL('/today');
+});
+
+test('welcome language change keeps focus on the language button', async ({ page }): Promise<void> => {
+  await openWelcome(page);
+  const english = page.getByRole('button', { name: 'English', exact: true });
+  await english.focus();
+
+  await english.press('Enter');
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(englishHeading);
+  await expect(page.getByRole('heading', { level: 2, name: 'How to start', exact: true })).toBeVisible();
+  await expect(english).toBeFocused();
+  await expect(english).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('welcome at 320 px has no sideways scroll and 44 px targets', async ({ page }): Promise<void> => {
+  await page.setViewportSize({ width: 320, height: 800 });
+
+  await openWelcome(page);
+
+  const dimensions = await page.evaluate((): { scroll: number; client: number } => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client);
+  const heights = await page
+    .locator('header a, main a')
+    .evaluateAll((links): number[] => links.map((link): number => link.getBoundingClientRect().height));
+  expect(heights.length).toBeGreaterThanOrEqual(7);
+  for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+});
+
+test('welcome keeps its heading while its texts load', async ({ page }): Promise<void> => {
+  const held = await holdThePageModule(page, 'welcomeTexts.ru');
+
+  try {
+    await page.goto('/');
+    await held.requested;
+
+    await expect(page.getByRole('heading', { level: 1, name: russianHeading, exact: true })).toBeVisible();
+    await expect(page.locator('main [aria-busy="true"]')).toHaveCount(1);
+  } finally {
+    await releaseAndSettle(page, held);
+  }
+});

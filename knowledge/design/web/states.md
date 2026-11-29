@@ -4,6 +4,40 @@ One vocabulary for every status in OVC. Each state has exactly one colour token 
 
 Recording states apply once recordings land [after the MVP](../../../docs/roadmap.md#after-the-mvp) (owner's decision of 2026-10-22).
 
+## Welcome
+
+Redesign R10, pending owner review. The heading is the global `page.welcome` text; every other row belongs to the lazy `welcome` section. The footer uses the existing legal page titles. The video wording has unverified live conferencing checks until tested against a real BigBlueButton server.
+
+| Key | English | Русский |
+|---|---|---|
+| `page.welcome` | Lessons, homework and messages in one place | Уроки, задания и общение в одном месте |
+| `welcome.intro` | A workspace for private tutors who teach adults. | Рабочее место для частных репетиторов, которые занимаются со взрослыми. |
+| `welcome.primary` | Create an account | Создать аккаунт |
+| `welcome.capabilities` | Capabilities | Возможности |
+| `welcome.video` | Video lessons in the browser, with the lesson presentation. | Видеоуроки в браузере, с презентацией урока. |
+| `welcome.chats` | Direct and group chats with files. | Личные и групповые чаты с файлами. |
+| `welcome.schedule` | One-off lessons and weekly series, with email reminders to students. | Разовые уроки и еженедельные серии, напоминания ученикам на почту. |
+| `welcome.homework` | Self-checking tests and tasks you review. | Тесты, которые проверяются сами, и задания на проверку. |
+| `welcome.students` | Students and groups; a student can study with several tutors. | Ученики и группы; ученик может заниматься у нескольких репетиторов. |
+| `welcome.data` | Export your own data as one archive. | Выгрузка своих данных одним архивом. |
+| `welcome.steps` | How to start | Как начать |
+| `welcome.step1` | Create a tutor account. | Создайте аккаунт репетитора. |
+| `welcome.step2` | Invite a student by link or give them your code. | Пригласите ученика по ссылке или дайте ему код. |
+| `welcome.step3` | Schedule a lesson and teach it in the browser. | Назначьте урок и проведите его в браузере. |
+| `welcome.questions` | Questions | Вопросы |
+| `welcome.question1` | Who is OVC for? | Кому подходит OVC? |
+| `welcome.answer1` | Private tutors who teach adult students. | Частным репетиторам, которые занимаются со взрослыми учениками. |
+| `welcome.question2` | How does a student join? | Как ученику присоединиться? |
+| `welcome.answer2` | Through the tutor's invitation, or with the tutor's code at sign-up. | По приглашению репетитора или с его кодом при регистрации. |
+| `welcome.question3` | Where are the service's documents? | Где прочитать документы сервиса? |
+| `welcome.answer3` | Their links are at the bottom of the page. | Ссылки на них — внизу страницы. |
+| `welcome.example` | Example lesson | Пример урока |
+| `welcome.exampleTitle` | Conversation practice | Разговорная практика |
+| `welcome.exampleTime` | Wednesday, 18:00 | Среда, 18:00 |
+| `welcome.exampleDuration` | 60 minutes | 60 минут |
+| `welcome.exampleParticipant` | Student | Ученик |
+| `welcome.documents` | Documents | Документы |
+
 ## Lessons
 
 | State | When | Token | Icon | English | Русский |

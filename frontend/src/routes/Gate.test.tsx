@@ -13,6 +13,7 @@ import { Session, SessionContext } from '../lib/api/session.ts';
 import { createI18n } from '../lib/i18n/i18n.ts';
 import { memoryPreferenceStore } from '../lib/preferences/store.ts';
 import { PlaceholderPage } from '../components/ui/Page.tsx';
+import { signInAddress } from './access.ts';
 import { Gate } from './Gate.tsx';
 import { lazyPage } from './LazyPage.tsx';
 import { routes } from './router.tsx';
@@ -115,7 +116,7 @@ afterEach(() => {
 
 describe('the start-up session check', () => {
   test('moves focus to the page heading once a retry reaches the server', async () => {
-    await renderUnavailableStart('/');
+    await renderUnavailableStart(signInAddress);
 
     await pressRetry();
 
@@ -141,7 +142,7 @@ describe('the access rule before lazily loaded pages', () => {
     const outcome = await pageLoadsAfterStart(unavailable);
 
     expect(outcome.loads).toBe(0);
-    expect(outcome.address).toBe('/');
+    expect(outcome.address).toBe(signInAddress);
   });
 });
 
@@ -183,7 +184,7 @@ test.each([
     const router = createMemoryRouter(
       [
         { element: <Gate audience="tutor" />, children: [{ path: '/today', element: <h1>Private owner view</h1> }] },
-        { path: '/', element: <h1>Signed out view</h1> },
+        { path: signInAddress, element: <h1>Signed out view</h1> },
       ],
       { initialEntries: ['/today'] },
     );

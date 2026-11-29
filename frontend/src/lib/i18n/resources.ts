@@ -16,6 +16,7 @@ import type { unsubscribeTexts } from '../../features/settings/unsubscribeTexts.
 import type { studentCardTexts } from '../../features/students/cardTexts.en.ts';
 import type { studentListTexts } from '../../features/students/listTexts.en.ts';
 import type { myTutorsTexts } from '../../features/tutors/texts.en.ts';
+import type { welcomeTexts } from '../../features/welcome/welcomeTexts.en.ts';
 import type { ru } from './ru.ts';
 
 export type Shape<Tree> = { readonly [Key in keyof Tree]: Tree[Key] extends string ? string : Shape<Tree[Key]> };
@@ -23,6 +24,7 @@ export type Shape<Tree> = { readonly [Key in keyof Tree]: Tree[Key] extends stri
 export type Resources = Shape<typeof ru>;
 
 export interface FeatureSections {
+  readonly welcome: Shape<typeof welcomeTexts>;
   readonly library: Shape<typeof libraryTexts>;
   readonly builder: Shape<typeof builderTexts>;
   readonly assignment: Shape<typeof assignmentTexts>;

@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useScheduler } from '../../app/clock.ts';
+import { signInAddress } from '../../routes/access.ts';
 import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -156,7 +157,7 @@ function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | 
   const scheduler = useScheduler();
   const signing = useSignOut(
     () => {
-      void navigate('/', { replace: true });
+      void navigate(signInAddress, { replace: true });
     },
     undefined,
     () => signInPageReadyOrLimit(scheduler),

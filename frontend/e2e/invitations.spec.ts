@@ -352,7 +352,7 @@ test.describe('in English', () => {
     await expect(page).toHaveURL('/invite');
     await expect(page.getByRole('heading', { level: 2, name: 'Maria' })).toBeVisible();
     await expectTokenNowhere(page, token);
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/');
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
     await page.getByRole('button', { name: 'Sign in to accept' }).click();
     const signIn = page.getByRole('form', { name: 'Sign in to accept' });
     await signIn.getByLabel('Email').fill(student.email);

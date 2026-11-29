@@ -10,6 +10,7 @@ import {
   trafficAfterReady,
 } from './realtime.ts';
 import { seedActiveStudent } from './tutoring.ts';
+import { holdThePageModule, type HeldPageModule } from './held-module.ts';
 
 test.use({ locale: 'ru-RU' });
 
@@ -50,35 +51,13 @@ async function browserStorage(page: Page): Promise<{ local: string[]; session: n
   }));
 }
 
-interface HeldPageModule {
-  readonly requested: Promise<void>;
-  readonly release: () => void;
-}
-
-async function holdThePageModule(page: Page, chunk: string): Promise<HeldPageModule> {
-  let release: () => void = () => undefined;
-  const resumed = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let markRequested: () => void = () => undefined;
-  const requested = new Promise<void>((resolve) => {
-    markRequested = resolve;
-  });
-  await page.route(`**/assets/${chunk}-*.js`, async (route) => {
-    markRequested();
-    await resumed;
-    await route.continue();
-  });
-  return { requested, release };
-}
-
 test('a blocked account is signed out and told it is blocked when it signs in again', async ({
   page,
   deployment,
   diagnostics,
 }) => {
   const blocked = await seedVerifiedUser(deployment, 'Заблокированный репетитор');
-  await page.goto('/');
+  await page.goto('/login');
   const ready = trafficAfterReady(page, todayQueryPaths);
   await ready.initialize();
   await signInThroughTheForm(page, blocked.email, blocked.password);
@@ -87,14 +66,14 @@ test('a blocked account is signed out and told it is blocked when it signs in ag
   diagnostics.expectFailure({ method: 'POST', path: '/api/v1/auth/refresh', status: 401 });
   deployment.administer(['users', 'block', blocked.email]);
   await expect(page.getByRole('status')).toHaveText('Вы вышли из аккаунта на этом устройстве');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/login');
   await diagnostics.finishHttpPhase();
   diagnostics.expectFailure({ method: 'POST', path: '/api/v1/auth/login', status: 403 });
 
   await signInThroughTheForm(page, blocked.email, blocked.password);
 
   await expect(page.getByText('Этот аккаунт заблокирован.')).toBeVisible();
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/login');
   await diagnostics.finishHttpPhase();
 });
 
@@ -103,7 +82,7 @@ test('pilot-4 › step 8 anonymous redirect', async ({ page, request }) => {
 
   const me = await request.get('/api/v1/users/me');
 
-  await expect(page).toHaveURL('/?next=%2Fschedule%3Fweek%3D3');
+  await expect(page).toHaveURL('/login?next=%2Fschedule%3Fweek%3D3');
   await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
   expect(me.status()).toBe(401);
   expect(await me.json()).toMatchObject({ error: { code: 'unauthenticated' } });
@@ -119,7 +98,7 @@ test('signing in follows next, signing out returns to sign-in that a reload keep
   const signedInUrl = page.url();
   const signedInStorage = await browserStorage(page);
   await signOutThroughTheMenu(page);
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/login');
   await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
   await pageSettled(page);
 
@@ -154,7 +133,7 @@ test('a page counts as settled only once its page module has loaded, not while i
   page,
 }) => {
   const signInModule = await holdThePageModule(page, 'SignInPage');
-  await page.goto('/');
+  await page.goto('/login');
   await signInModule.requested;
   await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
   const order: string[] = [];
@@ -225,7 +204,7 @@ test('a page counts as loaded only once the Recent updates texts have loaded', a
 });
 
 test('a next address on another origin is ignored after sign-in', async ({ page, tutor }) => {
-  await page.goto('/?next=%2F%2Fevil.example%2Ftoday');
+  await page.goto('/login?next=%2F%2Fevil.example%2Ftoday');
 
   await signInThroughTheForm(page, tutor.email, tutor.password);
 
@@ -243,18 +222,18 @@ async function refusalOf(page: Page, diagnostics: PageDiagnostics, email: string
 }
 
 test('a wrong password and an unknown email show the same message', async ({ page, tutor, diagnostics }) => {
-  await page.goto('/');
+  await page.goto('/login');
 
   const wrongPassword = await refusalOf(page, diagnostics, tutor.email, 'not the right password');
   const unknownEmail = await refusalOf(page, diagnostics, newTestAccount('Nobody').email, tutor.password);
 
   expect([wrongPassword, unknownEmail]).toEqual(['Неверный email или пароль.', 'Неверный email или пароль.']);
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/login');
 });
 
 test('the sixth failed sign-in within 15 minutes says when to try again', async ({ page, diagnostics }) => {
   const stranger = newTestAccount('Stranger');
-  await page.goto('/');
+  await page.goto('/login');
   for (let attempt = 0; attempt < 5; attempt += 1) {
     diagnostics.expectFailure({ method: 'POST', path: '/api/v1/auth/login', status: 401 });
     await signInThroughTheForm(page, stranger.email, stranger.password);
@@ -271,7 +250,7 @@ test('the sixth failed sign-in within 15 minutes says when to try again', async 
 });
 
 test('a signed-in tutor opening sign-in is sent to Today', async ({ signedInPage: page }) => {
-  await page.goto('/');
+  await page.goto('/login');
 
   await expect(page).toHaveURL('/today');
   await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible();
@@ -363,7 +342,7 @@ test('an expired access token is refreshed once and the request is retried', asy
   diagnostics.expectFailure({ method: 'POST', path: '/api/v1/auth/logout', status: 401 });
   await signOutThroughTheMenu(page);
 
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/login');
   expect(summary(responses)).toEqual([
     '/api/v1/auth/logout 401',
     '/api/v1/auth/refresh 200',
@@ -394,7 +373,7 @@ test('an unverified tutor signs in to the account language and sees the confirma
 }) => {
   const account = newTestAccount('A tutor who reads English');
   await registerTutor(deployment, account, 'en');
-  await page.goto('/');
+  await page.goto('/login');
 
   await signInThroughTheForm(page, account.email, account.password);
 
@@ -430,7 +409,7 @@ test.describe('below 768 px', () => {
 
     await page.getByRole('dialog', { name: 'Ещё' }).getByRole('button', { name: 'Выйти' }).click();
 
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL('/login');
     await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
     expect(bearers.size).toBeGreaterThanOrEqual(1);
     for (const bearer of bearers) {

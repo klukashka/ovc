@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import type { Me, SessionState } from '../lib/api/session.ts';
-import { type Access, type Address, type Audience, reachable, routeAccess } from './access.ts';
+import { type Access, type Address, type Audience, reachable, routeAccess, signInAddress } from './access.ts';
 
 const origin = 'https://ovc.example';
 
@@ -29,6 +29,13 @@ function at(pathname: string, search = ''): Address {
   return { pathname, search };
 }
 
+function redirectTarget(access: Access): string {
+  if (access.kind !== 'redirect') {
+    throw new Error(`expected a redirect, got ${access.kind}`);
+  }
+  return access.to;
+}
+
 describe('route access before the session is known', () => {
   test.each<[SessionState, string]>([
     [{ kind: 'unknown' }, 'pending'],
@@ -48,17 +55,18 @@ describe('route access for anonymous visitors', () => {
   test.each<Audience>(['tutor', 'student', 'shared'])('a private %s address redirects with next', (audience) => {
     const access = routeAccess(anonymous, audience, at('/schedule', '?week=3&view=list'), origin);
 
-    expect(access).toEqual({ kind: 'redirect', to: '/?next=%2Fschedule%3Fweek%3D3%26view%3Dlist' });
+    expect(access).toEqual({ kind: 'redirect', to: `${signInAddress}?next=%2Fschedule%3Fweek%3D3%26view%3Dlist` });
   });
 
   test.each<SessionState>([
     { kind: 'signedOut', reason: 'signedOut' },
     { kind: 'signedOut', reason: 'blocked' },
+    { kind: 'signedOut', reason: 'sessionEnded' },
     { kind: 'signedOut', reason: 'accountDeleted' },
   ])('a private address after an ended session redirects to sign-in without next', (state) => {
     const access = routeAccess(state, 'tutor', at('/today'), origin);
 
-    expect(access).toEqual({ kind: 'redirect', to: '/' });
+    expect(access).toEqual({ kind: 'redirect', to: signInAddress });
   });
 
   test.each<Audience>(['guest', 'public'])('a %s address is shown', (audience) => {
@@ -81,7 +89,7 @@ describe('route access for signed-in accounts', () => {
     ['student', 'active', '/home'],
     ['student', 'unverified', '/home'],
   ])('a %s (%s) at sign-in goes home to %s', (role, state, home) => {
-    const access = routeAccess(signedIn(role, state), 'guest', at('/'), origin);
+    const access = routeAccess(signedIn(role, state), 'guest', at(signInAddress), origin);
 
     expect(access).toEqual({ kind: 'redirect', to: home });
   });
@@ -92,7 +100,7 @@ describe('route access for signed-in accounts', () => {
     ['?next=https%3A%2F%2Fevil.example%2Ftoday', '/today'],
     ['?next=%2F%5Cevil.example', '/today'],
   ])('sign-in with %s continues to %s', (search, expected) => {
-    const access = routeAccess(signedIn('tutor'), 'guest', at('/', search), origin);
+    const access = routeAccess(signedIn('tutor'), 'guest', at(signInAddress, search), origin);
 
     expect(access).toEqual({ kind: 'redirect', to: expected });
   });
@@ -245,7 +253,7 @@ describe('route access while a reclaim choice is pending', () => {
     ['', '/reclaim'],
     ['?next=%2Fschedule', '/reclaim'],
   ])('sign-in with %j lands on the choice page', (search, expected) => {
-    const access = routeAccess(signedIn('student', 'active', true), 'guest', at('/', search), origin);
+    const access = routeAccess(signedIn('student', 'active', true), 'guest', at(signInAddress, search), origin);
 
     expect(access).toEqual({ kind: 'redirect', to: expected });
   });
@@ -289,6 +297,54 @@ describe('route access while a reclaim choice is pending', () => {
   test('an anonymous visitor of the choice page is sent to sign in with next', () => {
     const access = routeAccess({ kind: 'signedOut', reason: 'anonymous' }, 'reclaim', at('/reclaim'), origin);
 
-    expect(access).toEqual({ kind: 'redirect', to: '/?next=%2Freclaim' });
+    expect(access).toEqual({ kind: 'redirect', to: `${signInAddress}?next=%2Freclaim` });
   });
 });
+
+test('next is ignored at the welcome address', (): void => {
+  const state = signedIn('tutor');
+
+  const access = routeAccess(state, 'guest', at('/', '?next=%2Fschedule'), origin);
+
+  expect(access).toEqual({ kind: 'redirect', to: '/today' });
+});
+
+test.each([`${signInAddress}/`, signInAddress.toUpperCase()])(
+  'next is ignored at addresses that only resemble the sign-in address: %s',
+  (pathname): void => {
+    const state = signedIn('tutor');
+
+    const access = routeAccess(state, 'guest', at(pathname, '?next=%2Fschedule'), origin);
+
+    expect(access).toEqual({ kind: 'redirect', to: '/today' });
+  },
+);
+
+test('the anonymous redirect continues to the original address after sign-in', (): void => {
+  const anonymous: SessionState = { kind: 'signedOut', reason: 'anonymous' };
+  const target = redirectTarget(routeAccess(anonymous, 'tutor', at('/schedule', '?week=3&view=list'), origin));
+  const address = new URL(target, origin);
+
+  const access = routeAccess(signedIn('tutor'), 'guest', address, origin);
+
+  expect(access).toEqual({ kind: 'redirect', to: '/schedule?week=3&view=list' });
+});
+
+test('welcome sends a reclaim-pending account to its choice', (): void => {
+  const state = signedIn('student', 'active', true);
+
+  const access = routeAccess(state, 'guest', at('/'), origin);
+
+  expect(access).toEqual({ kind: 'redirect', to: '/reclaim' });
+});
+
+test.each<Audience>(['guest', 'public'])(
+  'the sign-in address stays public for anonymous %s visitors',
+  (audience): void => {
+    const anonymous: SessionState = { kind: 'signedOut', reason: 'anonymous' };
+
+    const access = routeAccess(anonymous, audience, at(signInAddress), origin);
+
+    expect(access).toEqual({ kind: 'public' });
+  },
+);

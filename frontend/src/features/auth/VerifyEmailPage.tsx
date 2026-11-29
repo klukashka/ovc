@@ -19,7 +19,7 @@ import { Page } from '../../components/ui/Page.tsx';
 import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { type SessionState, useSession, useSessionState } from '../../lib/api/session.ts';
-import { reclaimAddress } from '../../routes/access.ts';
+import { reclaimAddress, signInAddress } from '../../routes/access.ts';
 import { CheckEmail } from './CheckEmail.tsx';
 import { useAddressToken } from './AddressToken.tsx';
 
@@ -73,7 +73,7 @@ function NoToken({ state }: { readonly state: SessionState }): ReactElement {
     <Page width="reading">
       <p>{t('verifyEmail.openLinkAgain')}</p>
       <p className={phoneFullWidthClass}>
-        <Link to="/" className={linkClass}>
+        <Link to={signInAddress} className={linkClass}>
           {t('verifyEmail.signIn')}
         </Link>
       </p>
@@ -147,7 +147,7 @@ export function VerifyEmailPage(): ReactElement {
       );
     case 'confirmed':
       if (confirmation.outcome === null) {
-        return <Navigate to="/" replace />;
+        return <Navigate to={signInAddress} replace />;
       }
       if (confirmation.outcome === 'choice_required') {
         return <Navigate to={reclaimAddress} replace />;
@@ -156,7 +156,7 @@ export function VerifyEmailPage(): ReactElement {
         <Page width="reading">
           <FormNotice takeFocus>{t(`outcome.${confirmation.outcome}`)}</FormNotice>
           <p className={phoneFullWidthClass}>
-            <Link to="/" className={linkClass}>
+            <Link to={signInAddress} className={linkClass}>
               {t('verifyEmail.continue')}
             </Link>
           </p>
@@ -167,7 +167,7 @@ export function VerifyEmailPage(): ReactElement {
         <Page width="reading">
           <FormAlert>{t('errors.token_invalid')}</FormAlert>
           <p className={phoneFullWidthClass}>
-            <Link to="/" className={linkClass}>
+            <Link to={signInAddress} className={linkClass}>
               {t('verifyEmail.signIn')}
             </Link>
           </p>

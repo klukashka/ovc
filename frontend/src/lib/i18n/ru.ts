@@ -96,6 +96,7 @@ export const ru = {
     openSchedule: 'Открыть расписание',
   },
   page: {
+    welcome: 'Уроки, задания и общение в одном месте',
     signIn: 'Вход',
     signUp: 'Регистрация',
     signUpTutor: 'Регистрация репетитора',

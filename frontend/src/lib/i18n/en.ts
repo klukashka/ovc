@@ -90,6 +90,7 @@ export const en: Resources = {
     openSchedule: 'Open the schedule',
   },
   page: {
+    welcome: 'Lessons, homework and messages in one place',
     signIn: 'Sign in',
     signUp: 'Sign up',
     signUpTutor: 'Tutor sign-up',

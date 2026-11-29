@@ -16,6 +16,7 @@ import {
   stringField,
 } from '../../components/ui/Form.tsx';
 import { Page } from '../../components/ui/Page.tsx';
+import { signInAddress } from '../../routes/access.ts';
 import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type Language, isLanguage, languages } from '../../lib/i18n/resources.ts';
 import { CheckEmail } from './CheckEmail.tsx';
@@ -38,7 +39,7 @@ export function SignUpChoicePage(): ReactElement {
         </Link>
       </nav>
       <p>
-        <Link to="/" className={linkClass}>
+        <Link to={signInAddress} className={linkClass}>
           {t('signUp.haveAccount')}
         </Link>
       </p>
@@ -257,7 +258,7 @@ function SignUpPage({ accountRole }: { readonly accountRole: SignUpRole }): Reac
         <SubmitButton busy={state.kind === 'sending'}>{t('signUp.submit')}</SubmitButton>
         <AcceptanceLine />
         <p>
-          <Link to="/" className={linkClass}>
+          <Link to={signInAddress} className={linkClass}>
             {t('signUp.haveAccount')}
           </Link>
         </p>

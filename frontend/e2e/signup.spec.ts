@@ -785,7 +785,7 @@ test('reset refusal holds reject a real wrong-method request and preserve a borr
   deployment,
 }) => {
   const startup = page.waitForResponse(`${deployment.origin}/api/v1/auth/refresh`);
-  await page.goto('/');
+  await page.goto('/login');
   expect(await (await startup).finished()).toBeNull();
   const address = `${deployment.origin}/api/v1/auth/refresh`;
   let borrowed = 0;

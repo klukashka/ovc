@@ -6,6 +6,7 @@ import { PlaceholderPage } from '../components/ui/Page.tsx';
 import { AddressTokenHolder } from '../features/auth/AddressToken.tsx';
 import { InvitationTokenHolder } from '../features/auth/InvitationToken.tsx';
 import type { RouteHandle } from '../app/handles.ts';
+import { signInAddress } from './access.ts';
 import { Gate } from './Gate.tsx';
 import { lazyPage } from './LazyPage.tsx';
 import { NotFoundPage } from './NotFoundPage.tsx';
@@ -57,6 +58,7 @@ const notificationSettingsPage = lazyPage(
 const unsubscribePage = lazyPage(
   async () => (await import('../features/settings/UnsubscribePage.tsx')).UnsubscribePage,
 );
+const welcomePage = lazyPage(async () => (await import('../features/welcome/WelcomePage.tsx')).WelcomePage);
 const signInPage = lazyPage(loadSignInPage);
 const signUpChoicePage = lazyPage(async () => (await import('../features/auth/SignUpPages.tsx')).SignUpChoicePage);
 const tutorSignUpPage = lazyPage(async () => (await import('../features/auth/SignUpPages.tsx')).TutorSignUpPage);
@@ -112,7 +114,8 @@ const frames: RouteObject[] = [
   {
     element: <Gate audience="guest" />,
     children: [
-      page('/', 'page.signIn', signInPage),
+      page('/', 'page.welcome', welcomePage),
+      page(signInAddress, 'page.signIn', signInPage),
       page('/signup', 'page.signUp', signUpChoicePage),
       page('/signup/tutor', 'page.signUpTutor', tutorSignUpPage),
       page('/signup/student', 'page.signUpStudent', studentSignUpPage),

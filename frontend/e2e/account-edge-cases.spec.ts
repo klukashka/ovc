@@ -509,7 +509,7 @@ test.describe('account edge cases', () => {
 
     await confirmDeletion(page, account.password);
 
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL('/login');
     await expect(page.getByRole('status')).toHaveText('Аккаунт удалён.');
     expect(await apiSignIn(page, account, account.password)).toBe(401);
     await diagnostics.finishHttpPhase();

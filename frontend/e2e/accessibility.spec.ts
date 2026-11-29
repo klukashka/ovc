@@ -64,7 +64,7 @@ test('a legal link inside the sign-up consent sentence stays underlined', async 
 });
 
 test('the skip link is the first stop and moves focus to the main content', async ({ page, browserName }) => {
-  await page.goto('/');
+  await page.goto('/login');
   await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
 
   await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
@@ -86,7 +86,7 @@ test('signing out from an unknown address returns to sign-in', async ({ page, tu
   await page.getByRole('button', { name: /Меню аккаунта/ }).click();
   await page.getByRole('button', { name: 'Выйти' }).click();
 
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/login');
   await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
 });
 

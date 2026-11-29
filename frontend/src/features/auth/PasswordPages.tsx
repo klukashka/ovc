@@ -15,6 +15,7 @@ import {
   stringField,
 } from '../../components/ui/Form.tsx';
 import { Page } from '../../components/ui/Page.tsx';
+import { signInAddress } from '../../routes/access.ts';
 import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession } from '../../lib/api/session.ts';
@@ -49,7 +50,7 @@ export function ForgotPasswordPage(): ReactElement {
       <Page width="reading">
         <FormNotice takeFocus>{t('forgotPassword.sent', { email: request.email })}</FormNotice>
         <p className={phoneFullWidthClass}>
-          <BackLink to="/">{t('forgotPassword.backToSignIn')}</BackLink>
+          <BackLink to={signInAddress}>{t('forgotPassword.backToSignIn')}</BackLink>
         </p>
       </Page>
     );
@@ -80,7 +81,7 @@ export function ForgotPasswordPage(): ReactElement {
         />
         <SubmitButton busy={request.kind === 'sending'}>{t('forgotPassword.submit')}</SubmitButton>
         <p className={phoneFullWidthClass}>
-          <BackLink to="/">{t('forgotPassword.backToSignIn')}</BackLink>
+          <BackLink to={signInAddress}>{t('forgotPassword.backToSignIn')}</BackLink>
         </p>
       </form>
     </Page>
@@ -142,7 +143,7 @@ export function ResetPasswordPage(): ReactElement {
         )}
         {reset.kind === 'done' && reset.choiceRequired ? <p>{t('resetPassword.choiceAfterSignIn')}</p> : null}
         <p className={phoneFullWidthClass}>
-          <Link to={reset.kind === 'done' ? '/' : '/forgot-password'} className={linkClass}>
+          <Link to={reset.kind === 'done' ? signInAddress : '/forgot-password'} className={linkClass}>
             {reset.kind === 'done' ? t('resetPassword.signIn') : t('resetPassword.requestAgain')}
           </Link>
         </p>

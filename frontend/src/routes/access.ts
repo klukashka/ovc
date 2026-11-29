@@ -17,6 +17,7 @@ export type Access =
   | { readonly kind: 'redirect'; readonly to: string };
 
 const confirmationAddress = '/verify-email';
+export const signInAddress = '/login';
 export const reclaimAddress = '/reclaim';
 const unconfirmedStudentSections: readonly string[] = ['/home', '/tutors', '/settings'];
 const provisionalLessonSections: readonly string[] = ['/schedule', '/lessons', '/messages', '/homework'];
@@ -48,14 +49,15 @@ export function reachable(me: Me, pathname: string, provisionalLink = false): bo
 }
 
 function anonymousRedirect(address: Address): string {
-  return `/?${new URLSearchParams({ next: `${address.pathname}${address.search}` }).toString()}`;
+  return `${signInAddress}?${new URLSearchParams({ next: `${address.pathname}${address.search}` }).toString()}`;
 }
 
 function afterSignIn(me: Me, address: Address, origin: string): string {
   if (me.reclaim_pending) {
     return reclaimAddress;
   }
-  const requested = address.pathname === '/' ? safeNext(new URLSearchParams(address.search).get('next'), origin) : null;
+  const requested =
+    address.pathname === signInAddress ? safeNext(new URLSearchParams(address.search).get('next'), origin) : null;
   return requested ?? homeOf(me);
 }
 
@@ -110,7 +112,7 @@ export function routeAccess(
       if (audience === 'unmatched') {
         return { kind: 'notFound', me: null };
       }
-      return { kind: 'redirect', to: state.reason === 'anonymous' ? anonymousRedirect(address) : '/' };
+      return { kind: 'redirect', to: state.reason === 'anonymous' ? anonymousRedirect(address) : signInAddress };
     case 'signedIn':
       return signedInAccess(state.me, audience, address, origin, provisionalLink);
   }

@@ -25,7 +25,7 @@ async function recordThemeAtFirstBody(page: Page): Promise<void> {
 test.use({ locale: 'ru-RU' });
 
 async function chooseEnglish(page: Page): Promise<void> {
-  await page.goto('/');
+  await page.goto('/login');
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 }
@@ -45,7 +45,7 @@ async function openOverlay(page: Page): Promise<void> {
 }
 
 test('the public frame follows the browser language', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/login');
 
   await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
@@ -554,7 +554,7 @@ test('expanding the rail moves focus to Collapse sidebar', async ({ signedInPage
 });
 
 test('the public frame’s controls on a computer follow the token sizes', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/login');
 
   const languageButtons = await boxSizes([page.getByRole('button', { name: 'Русский' })]);
   const logo = await boxSizes([page.getByRole('link', { name: 'OVC' })]);
@@ -609,7 +609,7 @@ test.describe('at 900 px', () => {
   test.use({ viewport: { width: 900, height: 800 } });
 
   test('every public frame target is at least 44 px', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/login');
 
     const publicTargets = await boxSizes([
       page.getByRole('button', { name: 'Русский' }),

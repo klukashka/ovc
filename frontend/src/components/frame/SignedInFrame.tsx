@@ -29,7 +29,7 @@ import { type SectionCounts, hasNews } from '../../app/sections.ts';
 import { useJoinRequestCount } from '../../app/joinRequestCount.ts';
 import { useHomeworkCount } from '../../app/homeworkCount.ts';
 import { type Me, type SignOut, useSignOut } from '../../lib/api/session.ts';
-import { reachable } from '../../routes/access.ts';
+import { reachable, signInAddress } from '../../routes/access.ts';
 import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
 import { linkClass } from '../ui/Form.tsx';
 import { SidebarIcon } from '../ui/icons.tsx';
@@ -250,7 +250,7 @@ export function SignedInFrame({
   const scheduler = useScheduler();
   const signing = useSignOut(
     () => {
-      void navigate('/', { replace: true });
+      void navigate(signInAddress, { replace: true });
     },
     () => {
       if (!sheetShown.current) {

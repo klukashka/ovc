@@ -156,7 +156,7 @@ test('upload transport › the production browser XHR and fake share multipart, 
   const channel = await channelOf(deployment, tutor, `/groups/${group}`);
   const outside = await channelOf(deployment, other, `/groups/${otherGroup}`);
   const token = await accessToken(deployment, tutor);
-  await page.goto('/');
+  await page.goto('/login');
   const subject = browserSubject(page, await uploadModulePath(), token, channel, outside);
   diagnostics.expectFailure({
     method: 'POST',
