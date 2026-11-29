@@ -15,7 +15,12 @@ import {
 import { busyControls, recordBusyControls } from './observers.ts';
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
 import { channelOf } from './messages.ts';
-import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
+import {
+  expectRefetchedAfterTheSocketIsReady,
+  expectSettledAfterTheSocketIsReady,
+  studentsQueryPaths,
+  trafficAfterReady,
+} from './realtime.ts';
 import {
   addDays,
   cancelThisLesson,
@@ -323,8 +328,9 @@ test.describe('in English', () => {
       release = resolve;
     });
     await signInThroughTheApi(page, pavel);
+    const traffic = trafficAfterReady(page, studentsQueryPaths);
     await page.goto('/students');
-    await page.getByRole('heading', { level: 1, name: 'Students' }).waitFor();
+    await expectSettledAfterTheSocketIsReady(page, traffic);
     const held = page.waitForRequest(/\/assets\/texts\.(en|ru)-[^/]+\.js$/);
     await page.route(/\/assets\/texts\.(en|ru)-[^/]+\.js$/, async (route) => {
       await released;
