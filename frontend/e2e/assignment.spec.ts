@@ -30,6 +30,7 @@ import {
 } from './fixtures.ts';
 import { localDate } from './schedule.ts';
 import { type AnswerPolicy, issueManyThroughTheApi, issueThroughTheApi, withdrawThroughTheApi } from './homework.ts';
+import { expectSettledAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import {
   type ReviewItemSeed,
   expectAssignmentListKeys,
@@ -103,8 +104,10 @@ async function openAssignment(
 ): Promise<void> {
   await installPageClock(page, option);
   await signInThroughTheApi(page, student);
+  const traffic = trafficAfterReady(page, [`/api/v1/submissions/${submissionId}`]);
   await page.goto(`/homework/${submissionId}`);
   await page.getByRole('heading', { level: 1, name: pastSimple.title }).waitFor();
+  await expectSettledAfterTheSocketIsReady(page, traffic);
 }
 
 function question(page: Page, number: number): Locator {
