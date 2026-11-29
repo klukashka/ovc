@@ -155,30 +155,34 @@ test.describe('My data in English on a computer', () => {
     await expect(exportSection(page).getByText(shownAfterRequest)).toBeVisible();
   });
 
-  test('a requested export becomes ready after a worker tick and Recent updates opens My data', async ({
-    page,
-    deployment,
-    control,
-  }) => {
-    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
-    await openMyData(page, control, tutor);
-    await requestThroughThePage(page, tutor.password);
-    await expect(exportSection(page).getByText(shownAfterRequest)).toBeVisible();
-    await control.tick();
-    await expect(exportSection(page).getByText('Your export is ready.')).toBeVisible({ timeout: exportReadyTimeout });
-    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Profile' }).click();
-    await expect(page).toHaveURL('/settings/profile');
-    await page.goto('/today');
-    const readyRow = page
-      .getByRole('region', { name: 'Recent updates' })
-      .getByRole('link', { name: /Your data export is ready to download/ });
-    await expect(readyRow).toBeVisible();
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`a requested export becomes ready after a worker tick and Recent updates opens My data, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      test.skip(!test.info().project.name.startsWith('firefox'), 'probe of Firefox');
+      const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+      await openMyData(page, control, tutor);
+      await requestThroughThePage(page, tutor.password);
+      await expect(exportSection(page).getByText(shownAfterRequest)).toBeVisible();
+      await control.tick();
+      await expect(exportSection(page).getByText('Your export is ready.')).toBeVisible({ timeout: exportReadyTimeout });
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Profile' }).click();
+      await expect(page).toHaveURL('/settings/profile');
+      await page.getByLabel('Subjects', { exact: true }).waitFor();
+      await page.goto('/today');
+      const readyRow = page
+        .getByRole('region', { name: 'Recent updates' })
+        .getByRole('link', { name: /Your data export is ready to download/ });
+      await expect(readyRow).toBeVisible();
 
-    await readyRow.click();
+      await readyRow.click();
 
-    await expect(page).toHaveURL('/settings/data');
-    await expect(exportSection(page).getByText('Your export is ready.')).toBeVisible();
-  });
+      await expect(page).toHaveURL('/settings/data');
+      await expect(exportSection(page).getByText('Your export is ready.')).toBeVisible();
+    });
+  }
 
   test('Download yields the ZIP without keeping the address', async ({ page, deployment, control }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
