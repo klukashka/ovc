@@ -1098,7 +1098,6 @@ test.describe('in English, the student list', () => {
     const rows = tableRows(page, 'Active');
     await expectRowsNamed(rows, ['Anna', 'Boris']);
     await page.getByLabel('Group', { exact: true }).selectOption({ label: 'Evening algebra' });
-    await page.getByRole('search', { name: 'Search students' }).getByRole('button', { name: 'Search' }).click();
     await expect(page).toHaveURL(`/students?state=active&group=${groupId}`);
     await expectRowsNamed(rows, ['Anna']);
 
@@ -1172,7 +1171,7 @@ test.describe('in English, refusals', () => {
     const olga = await seedVerifiedUser(deployment, 'Olga', 'en');
     diagnostics.expectFailure({
       method: 'GET',
-      path: `/api/v1/students?state=active&group=${unknownGroupId}`,
+      path: `/api/v1/students?state=active&summary=1&group=${unknownGroupId}`,
       status: 404,
     });
     await signInThroughTheApi(page, olga);

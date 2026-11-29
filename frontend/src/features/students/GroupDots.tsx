@@ -12,7 +12,9 @@ export function GroupDots({ groups }: { readonly groups: StudentCard['groups'] }
       {groups.map((group) => (
         <li key={group.id} className="inline-flex min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[group.colour]}`} />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{group.name}</span>
+          <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+            {group.name}
+          </span>
         </li>
       ))}
     </ul>
