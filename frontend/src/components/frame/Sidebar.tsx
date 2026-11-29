@@ -1,5 +1,14 @@
 import type { TFunction } from 'i18next';
-import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type FocusEvent as ReactFocusEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -13,7 +22,65 @@ interface SidebarProps {
   readonly me: Me;
   readonly counts: SectionCounts;
   readonly headerAction: ReactNode;
+  readonly footerAction?: ReactNode;
+  readonly rail?: boolean;
   readonly onNavigate: () => void;
+}
+
+interface RailTip {
+  readonly label: string;
+  readonly top: number;
+}
+
+interface RailTips {
+  readonly show: (label: string, control: HTMLElement) => void;
+  readonly hide: (event: ReactPointerEvent<HTMLElement> | ReactFocusEvent<HTMLElement>) => void;
+  readonly clear: () => void;
+}
+
+interface RailTipProps {
+  readonly onPointerEnter?: (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly onPointerLeave?: (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly onFocus?: (event: ReactFocusEvent<HTMLElement>) => void;
+  readonly onBlur?: (event: ReactFocusEvent<HTMLElement>) => void;
+}
+
+const tipId = 'frame-rail-tip';
+
+function expanded(control: HTMLElement): boolean {
+  return control.getAttribute('aria-expanded') === 'true';
+}
+
+function railTipHandlers(tips: RailTips | null, label: string): RailTipProps {
+  if (tips === null) {
+    return {};
+  }
+  return {
+    onPointerEnter: (event: ReactPointerEvent<HTMLElement>): void => {
+      if (event.pointerType === 'mouse' && !expanded(event.currentTarget)) {
+        tips.show(label, event.currentTarget);
+      }
+    },
+    onPointerLeave: tips.hide,
+    onFocus: (event: ReactFocusEvent<HTMLElement>): void => {
+      if (!expanded(event.currentTarget)) {
+        tips.show(label, event.currentTarget);
+      }
+    },
+    onBlur: tips.hide,
+  };
+}
+
+function railItemClass(rail: boolean, current: boolean): string {
+  const state = current ? 'bg-hover font-medium text-text' : 'text-text-muted';
+  const shape = rail ? 'relative size-11 justify-center' : 'min-h-11 gap-2.5 px-2.5 desktop:pointer-fine:min-h-8';
+  return `flex items-center rounded-sm text-small transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text ${shape} ${state}`;
+}
+
+function railBadgeClass(rail: boolean): string {
+  return rail
+    ? 'absolute top-0.5 right-0.5 min-w-4 rounded-full bg-sidebar px-1 text-center tabular text-label font-medium text-text'
+    : 'tabular text-label font-medium text-text-muted';
 }
 
 export function homeworkCountName(t: TFunction, section: Section, count: number): string {
@@ -32,19 +99,24 @@ function SidebarItem({
   count,
   current,
   onNavigate,
+  tips,
 }: {
   readonly section: Section;
   readonly count: number;
   readonly current: boolean;
   readonly onNavigate: () => void;
+  readonly tips: RailTips | null;
 }): ReactElement {
   const { t } = useTranslation();
   const { Icon } = section;
+  const rail = tips !== null;
+  const label = t(`section.${section.key}`);
   return (
     <li>
       <Link
         to={section.to}
         onClick={onNavigate}
+        {...railTipHandlers(tips, label)}
         aria-current={current ? 'page' : undefined}
         aria-label={
           count <= 0
@@ -60,21 +132,20 @@ function SidebarItem({
                   : undefined
         }
         data-sidebar-item=""
-        className={`flex min-h-11 items-center gap-2.5 rounded-sm px-2.5 text-small transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text desktop:pointer-fine:min-h-8 ${current ? 'bg-hover font-medium text-text' : 'text-text-muted'}`}
+        data-frame-control={`section:${section.key}`}
+        className={railItemClass(rail, current)}
       >
         <span className="text-icon">
           <Icon />
         </span>
-        <span className="flex-1">{t(`section.${section.key}`)}</span>
-        {count > 0 ? (
-          <span className="tabular text-label font-medium text-text-muted">{count > 99 ? '99+' : count}</span>
-        ) : null}
+        <span className={rail ? 'sr-only' : 'flex-1'}>{label}</span>
+        {count > 0 ? <span className={railBadgeClass(rail)}>{count > 99 ? '99+' : count}</span> : null}
       </Link>
     </li>
   );
 }
 
-function AccountMenu({ me }: { readonly me: Me }): ReactElement {
+function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | null }): ReactElement {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -85,6 +156,8 @@ function AccountMenu({ me }: { readonly me: Me }): ReactElement {
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const initial = Array.from(me.name.trim()).at(0) ?? '';
+  const rail = tips !== null;
+  const [menuTop, setMenuTop] = useState(0);
 
   useEffect(() => {
     if (!open) {
@@ -141,17 +214,24 @@ function AccountMenu({ me }: { readonly me: Me }): ReactElement {
   }, [open]);
 
   return (
-    <div ref={container} className="relative min-w-0 flex-1">
+    <div ref={container} className={rail ? 'relative' : 'relative min-w-0 flex-1'}>
       <button
         ref={button}
         type="button"
         aria-expanded={open}
         aria-controls={menuId}
         aria-label={`${me.name}, ${t('frame.accountMenu')}`}
-        onClick={() => {
+        data-frame-control="account"
+        {...railTipHandlers(tips, me.name)}
+        onClick={(event) => {
+          setMenuTop(event.currentTarget.getBoundingClientRect().bottom);
           setOpen((value) => !value);
         }}
-        className="flex min-h-11 w-full items-center gap-2.5 rounded-sm px-2 text-left hover:bg-hover desktop:pointer-fine:min-h-8"
+        className={
+          rail
+            ? 'flex size-11 items-center justify-center rounded-sm hover:bg-hover'
+            : 'flex min-h-11 w-full items-center gap-2.5 rounded-sm px-2 text-left hover:bg-hover desktop:pointer-fine:min-h-8'
+        }
       >
         <span
           aria-hidden="true"
@@ -159,12 +239,14 @@ function AccountMenu({ me }: { readonly me: Me }): ReactElement {
         >
           {initial}
         </span>
-        <span className="truncate text-strong">{me.name}</span>
+        {rail ? null : <span className="truncate text-strong">{me.name}</span>}
       </button>
       {open ? (
         <div
           id={menuId}
-          className="absolute top-full left-0 z-20 mt-1 w-56 rounded-lg border border-border bg-surface p-1 shadow-raised dark:shadow-none dark:border-border-strong"
+          data-account-menu=""
+          style={rail ? { top: menuTop } : undefined}
+          className={`${rail ? 'fixed left-(--container-rail) ml-2' : 'absolute top-full left-0'} z-20 mt-1 w-56 rounded-lg border border-border bg-surface p-1 shadow-raised dark:shadow-none dark:border-border-strong`}
         >
           <Link
             to="/settings/profile"
@@ -193,15 +275,73 @@ function AccountMenu({ me }: { readonly me: Me }): ReactElement {
   );
 }
 
-export function Sidebar({ me, counts, headerAction, onNavigate }: SidebarProps): ReactElement {
+function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly tip: RailTip | null } {
+  const [tip, setTip] = useState<RailTip | null>(null);
+  if (!rail && tip !== null) {
+    setTip(null);
+  }
+  useEffect(() => {
+    if (tip === null) {
+      return undefined;
+    }
+    function dismiss(event: KeyboardEvent): void {
+      if (event.key === 'Escape') {
+        setTip(null);
+      }
+    }
+    function hideOnResize(): void {
+      setTip(null);
+    }
+    document.addEventListener('keydown', dismiss, true);
+    window.addEventListener('resize', hideOnResize);
+    return (): void => {
+      document.removeEventListener('keydown', dismiss, true);
+      window.removeEventListener('resize', hideOnResize);
+    };
+  }, [tip]);
+  if (!rail) {
+    return { tips: null, tip: null };
+  }
+  return {
+    tip,
+    tips: {
+      show: (label, control): void => {
+        const box = control.getBoundingClientRect();
+        setTip({ label, top: box.top + box.height / 2 });
+      },
+      hide: (event): void => {
+        if (event.relatedTarget instanceof Element && event.relatedTarget.closest(`#${tipId}`) !== null) {
+          return;
+        }
+        setTip(null);
+      },
+      clear: (): void => {
+        setTip(null);
+      },
+    },
+  };
+}
+
+export function Sidebar({
+  me,
+  counts,
+  headerAction,
+  footerAction,
+  rail = false,
+  onNavigate,
+}: SidebarProps): ReactElement {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const linked = provisionallyLinked(useProvisionalLink(me));
+  const { tips, tip } = useRailTips(rail);
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto bg-sidebar px-3 py-3">
+    <div
+      onScroll={tips?.clear}
+      className={`flex h-full flex-col gap-4 overflow-y-auto bg-sidebar py-3 ${rail ? 'items-center px-2.5' : 'px-3'}`}
+    >
       <div className="flex items-center gap-1">
-        <AccountMenu me={me} />
-        {headerAction}
+        <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} tips={tips} />
+        {rail ? null : headerAction}
       </div>
       <nav aria-label={t('frame.navigation')}>
         <ul className="flex flex-col gap-0.5">
@@ -214,6 +354,7 @@ export function Sidebar({ me, counts, headerAction, onNavigate }: SidebarProps):
                 count={counts[section.key] ?? 0}
                 current={isCurrent(section, pathname)}
                 onNavigate={onNavigate}
+                tips={tips}
               />
             ))}
         </ul>
@@ -227,10 +368,28 @@ export function Sidebar({ me, counts, headerAction, onNavigate }: SidebarProps):
                 count={counts[section.key] ?? 0}
                 current={isCurrent(section, pathname)}
                 onNavigate={onNavigate}
+                tips={tips}
               />
             ))}
         </ul>
       </nav>
+      {rail && footerAction !== undefined ? (
+        <div className="mt-auto" {...railTipHandlers(tips, t('frame.expandSidebar'))}>
+          {footerAction}
+        </div>
+      ) : null}
+      {tip === null ? null : (
+        <span
+          id={tipId}
+          aria-hidden="true"
+          data-rail-tip=""
+          style={{ top: tip.top }}
+          onPointerLeave={tips?.clear}
+          className="fixed left-(--container-rail) z-30 ml-2 -translate-y-1/2 rounded-sm bg-text px-2 py-1 text-small whitespace-nowrap text-bg before:absolute before:inset-y-0 before:right-full before:w-5"
+        >
+          {tip.label}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Locator, Page, Request } from '@playwright/test';
 
-import { type TestAccount, pageLoaded, signInThroughTheApi } from './accounts.ts';
+import { type TestAccount, pageLoaded, pageSettled, signInThroughTheApi } from './accounts.ts';
 import { createPastSimpleTemplate, pastSimple, questionIds, studentWork } from './assignment.ts';
 import type { Deployment } from './deployment.ts';
 import { redactPath } from './diagnostic-redaction.ts';
@@ -1445,5 +1445,308 @@ test.describe('desktop layout', () => {
     expect(shown.text).toContain(markup);
     expect(shown.injected).toBe(0);
     await expect(page).toHaveTitle('My tutors · OVC');
+  });
+});
+
+const railWindow = { width: 1100, height: 800 } as const;
+const interimWindow = { width: 800, height: 1000 } as const;
+const savedWindow = { width: 1280, height: 800 } as const;
+
+async function openWithStoredSidebar(
+  page: Page,
+  account: TestAccount,
+  stored: 'shown' | 'hidden',
+  address = '/today',
+): Promise<void> {
+  await signInThroughTheApi(page, account);
+  await page.goto(address);
+  await pageSettled(page);
+  await page.evaluate((value) => {
+    globalThis.localStorage.setItem('ovc.sidebar', value);
+  }, stored);
+  await page.reload();
+  await pageSettled(page);
+}
+
+async function storedSidebar(page: Page): Promise<string | null> {
+  return page.evaluate(() => globalThis.localStorage.getItem('ovc.sidebar'));
+}
+
+function mainNavigation(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Основная навигация' });
+}
+
+function railOverlay(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Боковая панель' });
+}
+
+test.describe('rail reflow preserves focus', () => {
+  test.use({ locale: 'ru-RU' });
+
+  test('the collapsed rail is 64 px, shows every section with its count badge, and the page gets the freed width', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор со значком');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Ученик со значком');
+    const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+    await postMessage(deployment, await accessToken(deployment, student), channel, 'Непрочитанное сообщение');
+    await page.setViewportSize(computer);
+    await openWithStoredSidebar(page, tutor, 'shown');
+
+    await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+
+    await expect.poll(async () => (await page.locator('aside[data-frame-only]').boundingBox())?.width).toBe(64);
+    for (const name of ['Сегодня', 'Расписание', 'Ученики', 'Группы', 'Задания']) {
+      await expect(mainNavigation(page).getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    const messages = mainNavigation(page).getByRole('link', { name: 'Сообщения, непрочитанных чатов: 1', exact: true });
+    await expect(messages.locator('span').last()).toHaveText('1');
+    await expect(messages.locator('span').last()).toBeVisible();
+    const expected = await page.evaluate(() => Math.min(document.documentElement.clientWidth - 64, 1400));
+    await expect.poll(async () => (await page.locator('main').boundingBox())?.width).toBe(expected);
+  });
+
+  for (const width of [1024, 1279]) {
+    test(`at ${String(width)} px the sidebar is a rail whatever ovc.sidebar holds, and the value is unchanged`, async ({
+      page,
+      tutor,
+    }) => {
+      await page.setViewportSize(savedWindow);
+      await openWithStoredSidebar(page, tutor, 'shown');
+
+      await page.setViewportSize({ width, height: 800 });
+
+      await expect(page.locator('aside[data-frame-rail]')).toBeVisible();
+      expect(await storedSidebar(page)).toBe('shown');
+    });
+  }
+
+  test('widening across 1280 px restores the saved sidebar and keeps focus on the section item', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await mainNavigation(page).getByRole('link', { name: 'Расписание' }).focus();
+
+    await page.setViewportSize(savedWindow);
+
+    await expect(page.getByRole('button', { name: 'Свернуть боковую панель' })).toBeVisible();
+    await expect(mainNavigation(page).getByRole('link', { name: 'Расписание' })).toBeFocused();
+    await expect.poll(async () => (await page.locator('aside[data-frame-only]').boundingBox())?.width).toBe(232);
+  });
+
+  test('widening across 1280 px with the sidebar saved moves focus from Expand sidebar to Collapse sidebar', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).focus();
+
+    await page.setViewportSize(savedWindow);
+
+    await expect(page.getByRole('button', { name: 'Свернуть боковую панель' })).toBeFocused();
+  });
+
+  test('narrowing across 1280 px keeps focus on the account menu button in the rail', async ({ page, tutor }) => {
+    await page.setViewportSize(savedWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page
+      .locator('aside')
+      .getByRole('button', { name: /Меню аккаунта/ })
+      .focus();
+
+    await page.setViewportSize(railWindow);
+
+    await expect(page.locator('aside[data-frame-rail]')).toBeVisible();
+    await expect(page.locator('aside').getByRole('button', { name: /Меню аккаунта/ })).toBeFocused();
+  });
+
+  test('narrowing across 1280 px moves focus from Collapse sidebar to Expand sidebar', async ({ page, tutor }) => {
+    await page.setViewportSize(savedWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Свернуть боковую панель' }).focus();
+
+    await page.setViewportSize(railWindow);
+
+    await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+  });
+
+  test('narrowing from 1024 to 800 px moves focus from a rail section to the page heading', async ({ page, tutor }) => {
+    await page.setViewportSize(smallComputer);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await mainNavigation(page).getByRole('link', { name: 'Расписание' }).focus();
+
+    await page.setViewportSize(interimWindow);
+
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeFocused();
+  });
+  test('narrowing from 1024 to 800 px moves focus from Expand sidebar to Show sidebar', async ({ page, tutor }) => {
+    await page.setViewportSize(smallComputer);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).focus();
+
+    await page.setViewportSize(interimWindow);
+
+    await expect(page.getByRole('button', { name: 'Показать боковую панель' })).toBeFocused();
+    expect(
+      await page.evaluate(() => {
+        const content = document.querySelector('[data-frame-content]');
+        return content === null ? null : getComputedStyle(content).paddingInlineStart;
+      }),
+    ).toBe('0px');
+  });
+
+  test('widening from 800 to 1024 px moves focus from Show sidebar to Expand sidebar', async ({ page, tutor }) => {
+    await page.setViewportSize(interimWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Показать боковую панель' }).focus();
+
+    await page.setViewportSize(smallComputer);
+
+    await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+  });
+
+  test('widening from 800 to 1280 px with the sidebar saved moves focus from Show sidebar to Collapse sidebar', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(interimWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Показать боковую панель' }).focus();
+
+    await page.setViewportSize(savedWindow);
+
+    await expect(page.getByRole('button', { name: 'Свернуть боковую панель' })).toBeFocused();
+  });
+
+  test('opening the automatic-rail overlay writes nothing and focuses the current item', async ({ page, tutor }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+
+    await expect(railOverlay(page).getByRole('link', { name: 'Сегодня' })).toBeFocused();
+    await expect(railOverlay(page).getByRole('button', { name: 'Свернуть боковую панель' })).toHaveCount(0);
+    expect(await storedSidebar(page)).toBe('shown');
+  });
+
+  test('Escape in the automatic-rail overlay returns focus to Expand sidebar', async ({ page, tutor }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+    await railOverlay(page).getByRole('link', { name: 'Сегодня' }).waitFor();
+
+    await page.keyboard.press('Escape');
+
+    await expect(railOverlay(page)).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+  });
+
+  test('a click outside the automatic-rail overlay closes it and returns focus to Expand sidebar', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+    await railOverlay(page).getByRole('link', { name: 'Сегодня' }).waitFor();
+
+    await page.mouse.click(railWindow.width - 100, railWindow.height / 2);
+
+    await expect(railOverlay(page)).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+  });
+
+  test('widening across 1280 px with the automatic-rail overlay open closes it and keeps focus on the same item', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+    await railOverlay(page).getByRole('link', { name: 'Расписание' }).focus();
+
+    await page.setViewportSize(savedWindow);
+
+    await expect(railOverlay(page)).toHaveCount(0);
+    await expect(mainNavigation(page).getByRole('link', { name: 'Расписание' })).toBeFocused();
+  });
+
+  test('narrowing below 1024 px with the automatic-rail overlay open closes it and moves focus to the page heading', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+    await railOverlay(page).getByRole('link', { name: 'Расписание' }).focus();
+
+    await page.setViewportSize(interimWindow);
+
+    await expect(railOverlay(page)).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeFocused();
+  });
+
+  test('widening to 1280 px with the automatic-rail overlay open and the rail saved closes it and keeps focus on the same item', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'hidden');
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+    await railOverlay(page).getByRole('link', { name: 'Расписание' }).focus();
+
+    await page.setViewportSize(savedWindow);
+
+    await expect(railOverlay(page)).toHaveCount(0);
+    await expect(page.locator('aside[data-frame-rail]')).toBeVisible();
+    await expect(mainNavigation(page).getByRole('link', { name: 'Расписание' })).toBeFocused();
+  });
+
+  test('widening from 800 to 1024 px with the interim overlay open closes it and keeps focus on the same item in the rail', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(interimWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Показать боковую панель' }).click();
+    await page.getByRole('dialog').getByRole('link', { name: 'Расписание' }).focus();
+
+    await page.setViewportSize(smallComputer);
+
+    await expect(page.locator('aside[data-frame-rail]')).toBeVisible();
+    await expect(mainNavigation(page).getByRole('link', { name: 'Расписание' })).toBeFocused();
+  });
+
+  test('crossing 1024 px keeps a value typed in the page', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор с рейлом');
+    await seedActiveStudent(deployment, tutor, 'Вера Ученица');
+    await page.setViewportSize(savedWindow);
+    await openWithStoredSidebar(page, tutor, 'shown', '/students');
+    const search = page.getByRole('main').getByRole('searchbox');
+    await search.fill('Вера');
+    await page.setViewportSize(railWindow);
+    await page.locator('aside[data-frame-rail]').waitFor();
+
+    await page.setViewportSize(interimWindow);
+
+    await expect(page.getByRole('button', { name: 'Показать боковую панель' })).toBeVisible();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('Вера');
+  });
+
+  test('the rail’s account menu opens fully beside the rail', async ({ page, tutor }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+
+    await page.getByRole('button', { name: /Меню аккаунта/ }).click();
+
+    const menu = await page.locator('[data-account-menu]').boundingBox();
+    expect(menu?.x).toBeGreaterThanOrEqual(64);
+    expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(railWindow.width);
+    await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
   });
 });

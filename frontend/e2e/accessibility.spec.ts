@@ -457,3 +457,119 @@ for (const theme of ['light', 'dark'] as const) {
     ).toHaveText(['Сообщения', 'Выдать задание', 'Имя и email…', 'Завершить занятия']);
   });
 }
+
+async function openCollapsedRail(page: Page, account: TestAccount, address = '/today'): Promise<void> {
+  await signInThroughTheApi(page, account);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(address);
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+  await page.getByRole('button', { name: 'Развернуть боковую панель' }).waitFor();
+}
+
+function railTip(page: Page): ReturnType<Page['locator']> {
+  return page.locator('[data-rail-tip]');
+}
+
+test('a rail item’s tooltip shows its label on hover', async ({ page, tutor }) => {
+  await openCollapsedRail(page, tutor);
+
+  await page.getByRole('navigation').getByRole('link', { name: 'Расписание' }).hover();
+
+  await expect(railTip(page)).toHaveText('Расписание');
+});
+
+test('a rail item’s tooltip stays visible while the pointer moves onto it', async ({ page, tutor }) => {
+  await openCollapsedRail(page, tutor);
+  const item = page.getByRole('navigation').getByRole('link', { name: 'Расписание' });
+  await item.hover();
+  await railTip(page).waitFor();
+  const itemBox = await item.boundingBox();
+  const tipBox = await railTip(page).boundingBox();
+  if (itemBox === null || tipBox === null) throw new Error('the rail item or its tooltip has no box');
+
+  await page.mouse.move(tipBox.x + tipBox.width / 2, tipBox.y + tipBox.height / 2, { steps: 12 });
+
+  await expect(railTip(page)).toBeVisible();
+  await expect(railTip(page)).toHaveText('Расписание');
+  expect(itemBox.x + itemBox.width).toBeLessThan(tipBox.x);
+});
+
+test('a rail item’s tooltip shows its label on keyboard focus', async ({ page, tutor }) => {
+  await openCollapsedRail(page, tutor);
+
+  await page.getByRole('navigation').getByRole('link', { name: 'Расписание' }).focus();
+
+  await expect(railTip(page)).toHaveText('Расписание');
+});
+
+test('Escape dismisses a rail tooltip without moving focus', async ({ page, tutor }) => {
+  await openCollapsedRail(page, tutor);
+  const item = page.getByRole('navigation').getByRole('link', { name: 'Расписание' });
+  await item.focus();
+  await railTip(page).waitFor();
+
+  await page.keyboard.press('Escape');
+
+  await expect(railTip(page)).toHaveCount(0);
+  await expect(item).toBeFocused();
+});
+
+test('the account tooltip shows a name with markup as literal text', async ({ page, deployment }) => {
+  const name = '<b>Bold</b> Репетитор';
+  const account = await seedVerifiedUser(deployment, name);
+  await openCollapsedRail(page, account);
+
+  await page.getByRole('button', { name: /Меню аккаунта/ }).focus();
+
+  await expect(railTip(page)).toHaveText(name);
+  await expect(railTip(page).locator('b')).toHaveCount(0);
+});
+
+test('under reduced motion collapsing the sidebar has no transition', async ({ page, tutor }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signInThroughTheApi(page, tutor);
+  await page.goto('/today');
+
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+
+  await page.getByRole('button', { name: 'Развернуть боковую панель' }).waitFor();
+  const durations = await page.evaluate(() =>
+    ['aside[data-frame-only]', '[data-frame-content]', 'main'].map((selector) => {
+      const element = document.querySelector(selector);
+      return element === null ? null : getComputedStyle(element).transitionDuration;
+    }),
+  );
+  expect(durations).toEqual(['0s', '0s', '0s']);
+});
+
+test('collapsing the sidebar keeps the Messages draft and the conversation’s scroll position', async ({
+  page,
+  deployment,
+}) => {
+  const tutor = await seedVerifiedUser(deployment, 'Репетитор с черновиком');
+  const { cardId } = await seedActiveStudent(deployment, tutor, 'Ученик с перепиской');
+  const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+  const tutorToken = await accessToken(deployment, tutor);
+  const lines = Array.from({ length: 5 }, (_, line) => `Строка ${String(line + 1)} длинного сообщения`).join('\n');
+  for (let index = 1; index <= 12; index += 1) {
+    const sent = await callApi(deployment, tutorToken, 'POST', `/channels/${channel}/messages`, {
+      body: `${lines}\nСообщение истории ${String(index)}`,
+      attachment_ids: [],
+    });
+    expect(sent.status).toBe(201);
+  }
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/messages/${channel}`);
+  const composer = page.locator('textarea');
+  await page.waitForFunction(() => document.querySelector('textarea')?.readOnly === false);
+  await page.waitForFunction(() => (document.querySelector('[data-history-pane]')?.scrollTop ?? 0) > 0);
+  await composer.fill('Черновик до сворачивания');
+  const before = await page.evaluate(() => document.querySelector('[data-history-pane]')?.scrollTop ?? null);
+
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+
+  await page.getByRole('button', { name: 'Развернуть боковую панель' }).waitFor();
+  await expect(composer).toHaveValue('Черновик до сворачивания');
+  expect(await page.evaluate(() => document.querySelector('[data-history-pane]')?.scrollTop ?? null)).toBe(before);
+});
