@@ -329,17 +329,39 @@ func (s *Service) Card(ctx context.Context, tutor domain.UserID, id domain.Relat
 	}
 	var card Card
 	err = s.deps.Store.WithReadTx(ctx, func(repos repositories.Repositories) error {
-		row, err := repos.Relationships.ForTutor(ctx, tutor, id)
-		if errors.Is(err, repositories.ErrNotFound) {
-			return ErrCardNotFound
-		}
-		if err != nil {
-			return err
-		}
-		card, err = s.fullCard(ctx, repos, tutor, row, now, true)
+		card, err = s.readCard(ctx, repos, tutor, id, now)
 		return err
 	})
 	return card, err
+}
+
+func (s *Service) CardWithWork(ctx context.Context, tutor domain.UserID, id domain.RelationshipID) (Card, repositories.CardWork, error) {
+	now, err := s.deps.Clock.Instant(ctx)
+	if err != nil {
+		return Card{}, repositories.CardWork{}, err
+	}
+	var card Card
+	var work repositories.CardWork
+	err = s.deps.Store.WithReadTx(ctx, func(repos repositories.Repositories) error {
+		card, err = s.readCard(ctx, repos, tutor, id, now)
+		if err != nil {
+			return err
+		}
+		work, err = repos.Homework.CardWorkCounts(ctx, tutor, id)
+		return err
+	})
+	return card, work, err
+}
+
+func (s *Service) readCard(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, id domain.RelationshipID, now time.Time) (Card, error) {
+	row, err := repos.Relationships.ForTutor(ctx, tutor, id)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return Card{}, ErrCardNotFound
+	}
+	if err != nil {
+		return Card{}, err
+	}
+	return s.fullCard(ctx, repos, tutor, row, now, true)
 }
 
 func (s *Service) CreateCard(ctx context.Context, actor domain.TutorActor, request NewCard) (Card, error) {
