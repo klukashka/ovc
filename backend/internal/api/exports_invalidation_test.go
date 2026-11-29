@@ -160,7 +160,9 @@ func TestSevenDayCleanupBatchesWithdrawTheTutorsExportBeforeTheFinalTransaction(
 	}
 	hold := h.database.HoldRow(t, "SELECT "+lockedRowPosition+" FROM messages WHERE id = $1::uuid FOR UPDATE", lastMessage)
 	logger := slog.New(slog.NewJSONHandler(h.logs, nil))
-	batches := tutoring.New(tutoring.Dependencies{Store: h.store, Clock: h.clock, Random: randomPerTest(t), Logger: logger, Exports: h.effects, PurgeBatchRows: 1})
+	batches := tutoring.New(tutoring.Dependencies{
+		Store: h.store, Clock: h.clock, Random: randomPerTest(t), Keys: h.keys, Cipher: h.cipher, Logger: logger, Exports: h.effects, PurgeBatchRows: 1,
+	})
 	purger := accounts.NewPurger(h.store, h.files, batches, h.effects, logger)
 
 	cleaning := make(chan error, 1)
