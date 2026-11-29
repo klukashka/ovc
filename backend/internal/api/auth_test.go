@@ -120,6 +120,7 @@ type authHarness struct {
 	contested *contestedRow
 	links     core.UnsubscribeTokens
 	keys      core.Keys
+	cipher    core.FieldCipher
 	mailer    *testmail.Sender
 	schedule  *schedule.Service
 	jobs      *lessonJobs
@@ -391,7 +392,7 @@ func newAuthHarnessTimed(
 	return &authHarness{
 		server: server, store: store, clock: shared, authenticationClock: authenticationClock, hasher: hasher, logs: logs,
 		database: database, sink: sink, worker: background, objects: objects, storage: local.Settings, links: links,
-		accounts: options.Auth.Accounts, tutoring: options.Tutoring, chat: options.Chat, reads: reads, keys: keys, mailer: mailer, schedule: scheduleService, jobs: jobs, files: fileService, purger: purger,
+		accounts: options.Auth.Accounts, tutoring: options.Tutoring, chat: options.Chat, reads: reads, keys: keys, cipher: cipher, mailer: mailer, schedule: scheduleService, jobs: jobs, files: fileService, purger: purger,
 		logger: logger, options: options, provider: provider, lifecycle: lifecycle, random: random, createGate: createGate, linkGate: linkGate,
 		exports: options.Exports, effects: effects, wall: wall,
 	}
