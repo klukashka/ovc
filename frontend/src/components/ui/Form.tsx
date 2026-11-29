@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, type Ref, useEffect, useId, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, type Ref, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 
 import type { ApiError } from '../../lib/api/client.ts';
@@ -128,12 +128,15 @@ const triggerControls = 'button, input[type="file"]';
 
 export function FormNotice({
   takeFocus = false,
+  ref,
   children,
 }: {
   readonly takeFocus?: boolean;
+  readonly ref?: RefObject<HTMLParagraphElement | null>;
   readonly children: ReactNode;
 }): ReactElement {
-  const element = useRef<HTMLParagraphElement>(null);
+  const ownElement = useRef<HTMLParagraphElement>(null);
+  const element = ref ?? ownElement;
 
   useEffect(() => {
     const notice = element.current;
@@ -147,7 +150,7 @@ export function FormNotice({
     if (focusLost || focusOnTrigger) {
       notice.focus();
     }
-  }, [takeFocus]);
+  }, [takeFocus, element]);
 
   return (
     <p ref={element} role="status" tabIndex={takeFocus ? -1 : undefined} className="text-text outline-none">

@@ -216,6 +216,8 @@ function JoinRequestList({
   const blockConsequenceId = useId();
   const blockMenuButton = useRef<HTMLElement | null>(null);
   const keepRequest = useRef<HTMLButtonElement>(null);
+  const decisionNoticeElement = useRef<HTMLParagraphElement>(null);
+  const decisionNoticeIsNew = useRef(false);
   const action = useAction();
   const { requests } = source;
   if (blocking !== null && !action.busy && !requests.some((request) => request.id === blocking.id)) {
@@ -234,8 +236,11 @@ function JoinRequestList({
     embedded?.heading ?? heading,
     action.busy,
     false,
-    embedded?.afterLastRemoved,
+    () => (decisionNoticeIsNew.current ? decisionNoticeElement.current : null) ?? embedded?.afterLastRemoved() ?? null,
   );
+  useEffect(() => {
+    decisionNoticeIsNew.current = false;
+  }, [decided]);
 
   function decide(id: string, decision: Decision): void {
     if (action.busy) {
@@ -248,6 +253,7 @@ function JoinRequestList({
       const settled = await sendDecision(client, id, decision);
       if (settled.kind === 'done') {
         setDecided((previous) => ({ decision, count: (previous?.count ?? 0) + 1 }));
+        decisionNoticeIsNew.current = true;
       } else {
         setRefusals((count) => count + 1);
       }
@@ -287,7 +293,7 @@ function JoinRequestList({
       <>
         {refusal()}
         {decided === null ? null : (
-          <FormNotice key={decided.count} takeFocus>
+          <FormNotice key={decided.count} ref={decisionNoticeElement} takeFocus>
             {t(decisionNotice[decided.decision])}
           </FormNotice>
         )}

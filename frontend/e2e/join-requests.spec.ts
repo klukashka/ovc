@@ -321,6 +321,31 @@ test.describe('Olga in Russian', () => {
     await expect(joinRequests(page).getByRole('listitem')).toHaveCount(0);
     expect(await busyControls(page)).toEqual([['Другие действия: Анна']]);
   });
+
+  test('join requests › the last request decided elsewhere after a decision moves focus to the heading, not to the old notice', async ({
+    page,
+    deployment,
+  }) => {
+    const { anna, olga } = await seedRequestToOlga(deployment);
+    const boris = await seedSecondRequestToOlga(deployment, olga);
+    await signInThroughTheApi(page, olga);
+    const traffic = trafficAfterReady(page, ['/api/v1/join-requests']);
+    await page.goto('/students');
+    await expectSettledAfterTheSocketIsReady(page, traffic);
+    const annaRequest = joinRequests(page).getByRole('listitem').filter({ hasText: anna.email });
+    await annaRequest.getByRole('button', { name: 'Отклонить: Анна' }).click();
+    await annaRequest.waitFor({ state: 'detached' });
+    await joinRequests(page)
+      .getByRole('listitem')
+      .filter({ hasText: boris.email })
+      .getByRole('button', { name: 'Принять: Борис' })
+      .focus();
+
+    await decideJoinRequest(deployment, olga, boris.email, 'decline');
+
+    await expect(joinRequests(page).getByRole('heading', { level: 2, name: 'Заявки на занятия' })).toBeFocused();
+    await expect(joinRequests(page).getByRole('listitem')).toHaveCount(0);
+  });
   test('join requests › Decline and block is the dangerous item of the request menu and asks first, opening on Cancel', async ({
     page,
     deployment,
@@ -590,6 +615,14 @@ async function seedRequestToOlga(
   await endRelationship(deployment, maria, cardId);
   await enterTutorCode(deployment, anna, await tutorCode(deployment, olga));
   return { anna, olga };
+}
+
+async function seedSecondRequestToOlga(deployment: Deployment, olga: TestAccount): Promise<TestAccount> {
+  const maria = await seedVerifiedUser(deployment, 'Мария');
+  const { student: boris, cardId } = await seedActiveStudent(deployment, maria, 'Борис', 'ru');
+  await endRelationship(deployment, maria, cardId);
+  await enterTutorCode(deployment, boris, await tutorCode(deployment, olga));
+  return boris;
 }
 
 async function seedRequestBlockedByOlga(
