@@ -20,7 +20,7 @@ import {
   recordBusyControls,
   recordHeadingsAtPopstate,
 } from './observers.ts';
-import { createPastSimpleTemplate } from './assignment.ts';
+import { createPastSimpleTemplate, onlySubmission, submitThroughTheApi } from './assignment.ts';
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
 import { issueThroughTheApi } from './homework.ts';
 import { channelOf, postMessage } from './messages.ts';
@@ -36,6 +36,7 @@ import {
   removeStudent,
   seedActiveStudent,
   seedInvitedCards,
+  seedJoinRequests,
   signUpOnInvitation,
 } from './tutoring.ts';
 
@@ -1653,4 +1654,127 @@ test.describe('the redesigned Students list', () => {
       expect(inside).toEqual({ '1440': true, '1024': true, '800': true, '360': true });
     });
   }
+});
+
+test.describe('the redesigned student card', () => {
+  test.use({ locale: 'en-GB', viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
+
+  test('student card › the lesson tile reads Live now with its time during a live lesson', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Live Student', 'en');
+    await joinedLessonOf(deployment, tutor, cardId, await control.now(), 'Live lesson');
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto(`/students/${cardId}`);
+
+    const tile = page.getByRole('region', { name: 'Lesson' });
+    await expect(tile).toContainText('Live now');
+    await expect(tile).toContainText(/\d{2}:\d{2}–\d{2}:\d{2}/);
+  });
+
+  test('student card › Open lesson goes to the lesson page without a join request', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Live Student', 'en');
+    const lessonId = await joinedLessonOf(deployment, tutor, cardId, await control.now(), 'Live lesson');
+    await signInThroughTheApi(page, tutor);
+    await page.goto(`/students/${cardId}`);
+    const open = page.getByRole('region', { name: 'Lesson' }).getByRole('link', { name: 'Open lesson' });
+    await open.waitFor();
+    const joins: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/join')) joins.push(request.url());
+    });
+
+    await open.click();
+
+    await expect(page).toHaveURL(`/lessons/${lessonId}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(joins).toEqual([]);
+  });
+
+  test('student card › the work tile counts open work and work needing checking', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Busy Student', 'en');
+    const template = await createPastSimpleTemplate(deployment, tutor);
+    await issueThroughTheApi(deployment, tutor, template, { relationship_id: cardId });
+    await submitThroughTheApi(deployment, student, await onlySubmission(deployment, student));
+    await issueThroughTheApi(deployment, tutor, template, { relationship_id: cardId });
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto(`/students/${cardId}`);
+
+    await expect(page.getByRole('region', { name: 'Assignments' })).toContainText('Open: 2, needs checking: 1');
+  });
+
+  test('student card › at 360 px coming back from Issue assignment without saving focuses Card actions', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Phone Student', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto(`/students/${cardId}`);
+    await page.getByRole('button', { name: 'Card actions' }).click();
+    await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+    await page.getByRole('heading', { level: 1, name: 'Issue assignment' }).waitFor();
+
+    await page.getByRole('main').getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    await expect(page).toHaveURL(`/students/${cardId}`);
+    await expect(page.getByRole('button', { name: 'Card actions' })).toBeFocused();
+  });
+
+  test('student card › at 360 px Messages from Card actions opens the chat', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Chat Student', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto(`/students/${cardId}`);
+    await page.getByRole('button', { name: 'Card actions' }).click();
+
+    await page.getByRole('button', { name: 'Messages', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/messages\/[0-9a-f-]+$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'Chat Student', exact: true })).toBeVisible();
+  });
+
+  test('student card › browser Back from a chat opened from Card actions focuses the card heading', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Chat Student', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto(`/students/${cardId}`);
+    await page.getByRole('button', { name: 'Card actions' }).click();
+    await page.getByRole('button', { name: 'Messages', exact: true }).click();
+    await page.waitForURL(/\/messages\//);
+
+    await page.goBack();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Chat Student' })).toBeFocused();
+  });
+
+  test('student card › the Students page requests block reads New requests with its count', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    await seedJoinRequests(deployment, tutor, 2);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/students');
+
+    await expect(page.getByRole('heading', { level: 2, name: 'New requests · 2' })).toBeVisible();
+  });
 });

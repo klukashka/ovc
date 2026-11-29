@@ -7,6 +7,7 @@ import { issueKey, issueListKey } from '../features/homework/api.ts';
 import { channelPageKey, channelKey, unreadChannelsKey, messagesKey } from '../features/messages/keys.ts';
 import { queuePanelKey, reviewSubmissionKey } from '../features/review/keys.ts';
 import { lessonKey } from '../features/schedule/keys.ts';
+import { studentCardKey } from '../features/students/api.ts';
 import { manualScheduler } from '../lib/api/fakeTransport.ts';
 import { eventually } from '../lib/eventually.ts';
 import { channelScopeRevision } from '../features/messages/cache.ts';
@@ -482,6 +483,31 @@ function homeInvalidations(event: Parameters<ReturnType<typeof liveRefetch>>[0])
   client.clear();
   return invalidated;
 }
+
+function cardInvalidated(event: Parameters<ReturnType<typeof liveRefetch>>[0]): boolean {
+  const client = new QueryClient();
+  const scheduler = manualScheduler();
+  client.setQueryData(studentCardKey('card-a'), 'card');
+  const onEvent = liveRefetch(client, new NotificationArrivals(), scheduler);
+  onEvent(event);
+  scheduler.pass(1_000);
+  const invalidated = client.getQueryState(studentCardKey('card-a'))?.isInvalidated === true;
+  onEvent.cancel();
+  client.clear();
+  return invalidated;
+}
+
+describe('the student card live refetch', () => {
+  test('issue and submission frames refetch an open student card, so its work tile follows, and a read frame does not', () => {
+    const answers = {
+      issue: cardInvalidated({ kind: 'entity', entity: 'issue', id: 'issue-a' }),
+      submission: cardInvalidated({ kind: 'entity', entity: 'submission', id: 'submission-a', issueId: 'issue-a' }),
+      read: cardInvalidated({ kind: 'read', channelId: 'a' }),
+    };
+
+    expect(answers).toEqual({ issue: true, submission: true, read: false });
+  });
+});
 
 describe('the /home live refetch rows', () => {
   test('each frame kind invalidates the home read of the roles the mapping lists', () => {

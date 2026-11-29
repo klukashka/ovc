@@ -49,18 +49,20 @@ async function showFailingJoinRequests(address: string): Promise<FakeAuthServer>
   );
   render(page);
   await waitFor(() => {
-    expect(screen.getByRole('region', { name: 'Join requests' }).querySelector('[role="alert"]')).not.toBeNull();
+    expect(
+      screen.getByRole('region', { name: /^(Join requests|New requests)/ }).querySelector('[role="alert"]'),
+    ).not.toBeNull();
   });
   return server;
 }
 
 function sectionHiddenWhileWaiting(): void {
-  expect(screen.queryByRole('region', { name: 'Join requests' })).toBeNull();
+  expect(screen.queryByRole('region', { name: /^(Join requests|New requests)/ })).toBeNull();
 }
 
 async function retryJoinRequestsWhileItWaits(server: FakeAuthServer, waiting: () => void): Promise<() => void> {
   const paused = server.pauseJoinRequestReads();
-  const section = screen.getByRole('region', { name: 'Join requests' });
+  const section = screen.getByRole('region', { name: /^(Join requests|New requests)/ });
   const [retry] = [...section.querySelectorAll('button')].filter((button) => button.textContent === 'Try again');
   await act(async () => {
     retry?.click();

@@ -123,8 +123,11 @@ func (StudentCard) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.S
 
 type StudentCardDetail struct {
 	StudentCard
-	NextLessons []CalendarItem `json:"next_lessons" nullable:"false"`
-	ChannelID   *string        `json:"channel_id" format:"uuid" nullable:"true"`
+	NextLessons     []CalendarItem `json:"next_lessons" nullable:"false"`
+	ChannelID       *string        `json:"channel_id" format:"uuid" nullable:"true"`
+	CurrentLesson   *CalendarItem  `json:"current_lesson,omitempty"`
+	OpenAssignments int64          `json:"open_assignments" minimum:"0"`
+	AwaitingReview  int64          `json:"awaiting_review" minimum:"0"`
 }
 
 func (StudentCardDetail) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

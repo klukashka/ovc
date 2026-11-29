@@ -46,7 +46,7 @@ async function tutorContext(browser: ObservedBrowser, deployment: Deployment): P
 
 function joinRequests(page: Page): Locator {
   return page.getByRole('region', {
-    name: new URL(page.url()).pathname === '/today' ? 'Требует внимания' : 'Заявки на занятия',
+    name: new URL(page.url()).pathname === '/today' ? 'Требует внимания' : /^(Заявки на занятия|Новые заявки)/,
   });
 }
 

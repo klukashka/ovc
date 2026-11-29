@@ -227,6 +227,26 @@ func (r Homework) OpenAssignments(
 	return counts, nil
 }
 
+type CardWork struct {
+	Open     int64
+	Awaiting int64
+}
+
+func (r Homework) CardWorkCounts(ctx context.Context, tutor domain.UserID, relationship domain.RelationshipID) (CardWork, error) {
+	rows, err := r.queries.CountOpenAssignments(ctx, dbgen.CountOpenAssignmentsParams{
+		TutorID: tutor, RelationshipIds: uuids([]domain.RelationshipID{relationship}),
+	})
+	if _, err := one(rows, err, "the work counts of a card"); err != nil {
+		return CardWork{}, err
+	}
+	for _, row := range rows {
+		if row.RelationshipID == relationship {
+			return CardWork{Open: row.OpenAssignments, Awaiting: row.AwaitingReview}, nil
+		}
+	}
+	return CardWork{}, nil
+}
+
 func (r Homework) RelationshipSubmissions(
 	ctx context.Context, tutor domain.UserID, relationship domain.RelationshipID, issues []domain.IssueID,
 ) ([]RelationshipSubmission, error) {

@@ -2669,10 +2669,13 @@ export interface components {
         };
         StudentCardDetail: {
             account: components["schemas"]["CardAccount"] | null;
+            /** Format: int64 */
+            awaiting_review: number;
             /** Format: uuid */
             channel_id: string | null;
             /** Format: date-time */
             created_at: string;
+            current_lesson?: components["schemas"]["CalendarItem"];
             display_name: string;
             email: string | null;
             email_erased: boolean;
@@ -2688,6 +2691,8 @@ export interface components {
             linked_at: string | null;
             next_lessons: components["schemas"]["CalendarItem"][];
             notes: string;
+            /** Format: int64 */
+            open_assignments: number;
             /** @enum {string} */
             state: "invited" | "provisional" | "reclaim_pending" | "active" | "ended";
         };
