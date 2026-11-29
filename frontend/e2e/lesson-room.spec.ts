@@ -1,4 +1,4 @@
-import type { BrowserContext, Page, Route } from '@playwright/test';
+import type { BrowserContext, Page, Route, TestInfo } from '@playwright/test';
 
 import { type TestAccount, pageSettled, seedAccount, signInThroughTheApi } from './accounts.ts';
 import type { ObservedBrowser } from './browser-diagnostics.ts';
@@ -21,6 +21,8 @@ import {
   waitForSockets,
 } from './realtime.ts';
 import { localClock, localDate, readLesson, scheduleLessonsWithIds } from './schedule.ts';
+import { type RoomRecord, installRoomRecord } from './room-record.ts';
+import { redactPath } from './diagnostic-redaction.ts';
 import { expectDangerConfirmation } from './dangerActions.ts';
 import { accessToken, callApi, createCard, acceptSignedIn, createGroup } from './tutoring.ts';
 
@@ -33,6 +35,20 @@ const tutorName = 'Мария Тьютор';
 const studentName = 'Анна Ученица';
 const waitingText = 'Комната откроется, когда подключится преподаватель';
 const inAnotherTab = 'Урок открыт в другой вкладке';
+
+let currentRoomRecord: RoomRecord | null = null;
+
+function reportRoomRecordOnFailure({ page }: { readonly page: Page }, testInfo: TestInfo): void {
+  if (currentRoomRecord !== null && testInfo.status !== testInfo.expectedStatus) {
+    const path = redactPath(new URL(page.url()).pathname);
+    console.log(`room-record ${testInfo.title} at ${path}: ${currentRoomRecord.report()}`);
+  }
+  currentRoomRecord = null;
+}
+
+test.afterEach(({ page }, testInfo) => {
+  reportRoomRecordOnFailure({ page }, testInfo);
+});
 const unavailableText = 'Видеосвязь недоступна, попробуйте ещё раз';
 
 interface LessonSeed {
@@ -748,6 +764,7 @@ test.describe('ending the lesson and restarting the room', () => {
     control,
     diagnostics,
   }) => {
+    currentRoomRecord = await installRoomRecord(page, inAnotherTab);
     await liveLesson(page, deployment, control);
     const oldRoom = await joinInNewTab(page, 'Подключиться снова', diagnostics);
     await chooseLiveAction(page, 'Перезапустить комнату');
@@ -1089,6 +1106,7 @@ test.describe('the embedded room under the test override', () => {
     deployment,
     control,
   }) => {
+    currentRoomRecord = await installRoomRecord(page, inAnotherTab);
     await embeddedRoom(page, deployment, control);
     const oldAddress = await frameOf(page).getAttribute('src');
     await leaveTheFrame(page);
