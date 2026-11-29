@@ -1,6 +1,11 @@
 import type { NewLessonFormTexts } from './newLessonTexts.ts';
 
 export const newLessonFormTexts: NewLessonFormTexts = {
+  quick: {
+    moreOptions: 'Ещё параметры',
+    close: 'Закрыть создание урока',
+    slot: '{date}, {time}',
+  },
   back: {
     schedule: 'Назад к расписанию',
     today: 'Назад к странице «Сегодня»',

@@ -1,18 +1,15 @@
-import { useQueryClient } from '@tanstack/react-query';
-import type { TFunction } from 'i18next';
 import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
 
-import { type Action, type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
+import { type Action, useAction } from '../../components/ui/action.ts';
 import {
   ActionButton,
   FormActions,
   FormAlert,
   fieldClass,
-  fieldMessage,
   primaryButtonClass,
   quietButtonClass,
   stringField,
@@ -22,16 +19,25 @@ import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
-import { Refusal, refusalText } from '../../components/ui/Refusal.tsx';
+import { Refusal } from '../../components/ui/Refusal.tsx';
 import { BackLink } from '../../components/ui/BackLink.tsx';
-import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
+import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { isLocalDate } from '../../lib/time/localDates.ts';
-import { type NewLesson, lessonDurationLimits, seriesCountLimit } from './api.ts';
+import { lessonDurationLimits, seriesCountLimit } from './api.ts';
 import { type Audience, AudiencePicker, audienceOf } from './AudiencePicker.tsx';
 import { formatWeekdayName } from './calendarFormat.ts';
-import { calendarKey } from './keys.ts';
+import {
+  defaultDurationMinutes,
+  durationPresets,
+  defaultTitle,
+  isLessonDuration,
+  lessonBody,
+  lessonRefusal,
+  serverFields,
+  useLessonCreation,
+} from './lessonCreate.ts';
 import { InputField, descriptionLimit, titleLimit } from './LessonFields.tsx';
 import { useMaterialTexts } from './materialTexts.ts';
 import { MaterialsField } from './MaterialPicker.tsx';
@@ -40,34 +46,9 @@ import { type LessonPrefill, nextFullHour } from './newLesson.ts';
 import { newLessonFormTextLoaders } from './newLessonTexts.ts';
 import { OverlapWarning } from './OverlapWarning.tsx';
 
-const defaultDurationMinutes = 60;
-const durationPresets = [45, 60, 90] as const;
 const weekdays = [1, 2, 3, 4, 5, 6, 7];
 
 type SeriesEnd = 'date' | 'count';
-
-function defaultTitle(t: TFunction, audience: Audience | null): string {
-  return audience?.kind === 'group'
-    ? t('newLessonForm.defaultGroupTitle', { group: audience.name })
-    : t('newLessonForm.defaultTitle');
-}
-
-function lessonRefusal(t: TFunction, state: ActionState, materialGone: string | null): string | null {
-  if (state.kind !== 'refused' || state.error.code === 'lesson_overlap' || state.error.code === 'email_not_verified') {
-    return null;
-  }
-  const error = state.error;
-  if (error.fieldCode('body') === 'too_many') {
-    return t('newLesson.tooMany');
-  }
-  if (error.code === 'not_found' && materialGone !== null) {
-    return materialGone;
-  }
-  if (error.code === 'audience_not_active' || error.code === 'not_found') {
-    return t('newLessonForm.audienceChanged');
-  }
-  return refusalText(t, error, state.retryAfter, undefined);
-}
 
 function SeriesFields({
   message,
@@ -264,56 +245,9 @@ function DescriptionField({ error }: { readonly error: string | undefined }): Re
   );
 }
 
-function lessonBody(
-  data: FormData,
-  audience: Audience,
-  title: string,
-  repeat: boolean,
-  materials: readonly PickedMaterial[],
-): NewLesson {
-  const description = data.has('description') ? stringField(data, 'description') : '';
-  const target = audience.kind === 'group' ? { group_id: audience.id } : { relationship_id: audience.id };
-  const lesson: NewLesson = {
-    ...target,
-    title,
-    date: stringField(data, 'date'),
-    start: stringField(data, 'start'),
-    duration_minutes: Number(stringField(data, 'duration_minutes')),
-    ...(description === '' ? {} : { description }),
-    ...(materials.length === 0 ? {} : { material_ids: idsOf(materials) }),
-  };
-  if (!repeat) {
-    return lesson;
-  }
-  const chosenDays = data.getAll('weekday').flatMap((value) => (typeof value === 'string' ? [Number(value)] : []));
-  const end =
-    stringField(data, 'series_end') === 'date'
-      ? { end_date: stringField(data, 'end_date') }
-      : { count: Number(stringField(data, 'count')) };
-  return { ...lesson, weekdays: chosenDays, ...end };
-}
-
-const serverFields = [
-  'title',
-  'date',
-  'start',
-  'duration_minutes',
-  'weekdays',
-  'count',
-  'end_date',
-  'description',
-] as const;
-
 const problemOrder: readonly string[] = ['audience', ...serverFields];
 
 const inputProblemField: Readonly<Record<string, string>> = { weekday: 'weekdays', series_end: 'end_date' };
-
-function serverProblems(t: TFunction, error: ApiError): readonly FieldProblem[] {
-  return serverFields.flatMap((field) => {
-    const message = fieldMessage(t, error, field);
-    return message === undefined ? [] : [{ field, message, source: 'server' as const }];
-  });
-}
 
 function NewLessonForm({
   prefill,
@@ -326,8 +260,6 @@ function NewLessonForm({
 }): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
-  const client = useApiClient();
-  const queryClient = useQueryClient();
   const formId = useId();
   const titleId = useId();
   const titleHintId = useId();
@@ -336,19 +268,16 @@ function NewLessonForm({
   const searchField = useRef<HTMLInputElement>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const durationField = useRef<HTMLInputElement>(null);
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const preselected = prefill.audience ?? null;
   const [audience, setAudience] = useState<Audience | null>(preselected);
-  const [title, setTitle] = useState(() => defaultTitle(t, preselected));
-  const [titleEdited, setTitleEdited] = useState(false);
+  const [title, setTitle] = useState((): string => prefill.title ?? defaultTitle(t, preselected));
+  const [titleEdited, setTitleEdited] = useState(prefill.title !== undefined);
   const [repeat, setRepeat] = useState(prefill.weekdays !== undefined);
   const [materials, setMaterials] = useState<readonly PickedMaterial[]>([]);
-  const [refusals, setRefusals] = useState(0);
-  const [lastOverlap, setLastOverlap] = useState<ApiError | null>(null);
-  const [startedBy, setStartedBy] = useState<'submit' | 'anyway'>('submit');
   const problems = useFieldProblems();
+  const creation = useLessonCreation(action, problems.refuse);
+  const { refusals, overlap, startedBy } = creation;
   const error = action.state.kind === 'refused' ? action.state.error : null;
-  const overlap = error?.code === 'lesson_overlap' ? error : action.busy && startedBy === 'anyway' ? lastOverlap : null;
   const materialTexts = useMaterialTexts();
   const refusal = lessonRefusal(t, action.state, materials.length > 0 ? materialTexts.materialGone : null);
   const titleError = problems.message('title');
@@ -384,32 +313,7 @@ function NewLessonForm({
       return;
     }
     problems.cleared();
-    setStartedBy(allowOverlap ? 'anyway' : 'submit');
-    const body: NewLesson = {
-      ...lessonBody(data, audience, title, repeat, materials),
-      ...(allowOverlap ? { allow_overlap: true } : {}),
-    };
-    action.run(async (): Promise<ActionState> => {
-      const {
-        data: created,
-        error: problem,
-        response,
-      } = await client.POST('/api/v1/lessons', {
-        params: { header: { 'Idempotency-Key': idempotencyKey } },
-        body,
-      });
-      await queryClient.invalidateQueries({ queryKey: calendarKey });
-      if (created === undefined) {
-        const refused = refusedBy(response, problem);
-        setRefusals((count) => count + 1);
-        setLastOverlap(refused.kind === 'refused' && refused.error.code === 'lesson_overlap' ? refused.error : null);
-        if (refused.kind === 'refused') {
-          problems.refuse(serverProblems(t, refused.error));
-        }
-        return refused;
-      }
-      return done;
-    });
+    creation.send(lessonBody(data, audience, title, repeat, idsOf(materials)), allowOverlap);
   }
 
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>): void {
@@ -617,12 +521,21 @@ export function lessonPrefillOf(preset: unknown, queryDate: string | null, fallb
       : fallback.start;
   const audience = 'audience' in preset ? audienceOf(preset.audience) : undefined;
   const duration =
-    'durationMinutes' in preset && typeof preset.durationMinutes === 'number' ? preset.durationMinutes : undefined;
+    'durationMinutes' in preset &&
+    typeof preset.durationMinutes === 'number' &&
+    isLessonDuration(preset.durationMinutes)
+      ? preset.durationMinutes
+      : undefined;
+  const title =
+    'title' in preset && typeof preset.title === 'string' && preset.title.length <= titleLimit
+      ? preset.title
+      : undefined;
   const chosenWeekdays = 'weekdays' in preset ? weekdaysOf(preset.weekdays) : undefined;
   return {
     date: presetDate,
     start,
     ...(audience === undefined ? {} : { audience }),
+    ...(title === undefined ? {} : { title }),
     ...(duration === undefined ? {} : { durationMinutes: duration }),
     ...(chosenWeekdays === undefined ? {} : { weekdays: chosenWeekdays }),
   };

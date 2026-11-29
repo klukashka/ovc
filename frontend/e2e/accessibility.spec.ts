@@ -6,8 +6,45 @@ import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { trafficAfterReady, expectRefetchedAfterTheSocketIsReady } from './realtime.ts';
 import { channelOf, postMessage } from './messages.ts';
 import { accessToken, callApi, createGroup, seedActiveStudent } from './tutoring.ts';
+import { addDays, localDate, setTimezone, slotTextPattern } from './schedule.ts';
 
 test.use({ locale: 'ru-RU' });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the quick create dialog is a named modal dialog with its slot in text and the page’s New lesson button inert in the ${theme} theme`, async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const tutor = await seedVerifiedUser(deployment, 'Мария');
+    await seedActiveStudent(deployment, tutor, 'Анна', 'ru');
+    await setTimezone(deployment, tutor, 'Europe/Moscow');
+    const saved = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', '/users/me', { theme });
+    if (saved.status !== 200) throw new Error('schedule theme was not saved');
+    const date = addDays(localDate(await control.now(), 'Europe/Moscow'), 1);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await signInThroughTheApi(page, tutor);
+    await page.goto(`/schedule?view=week&date=${date}`);
+
+    await page.locator(`[data-slot="${date}T14:30"]`).click();
+    const dialog = page.getByRole('dialog', { name: 'Новый урок', exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAccessibleDescription(slotTextPattern(date, '14:30'));
+    expect(await dialog.evaluate((element): boolean => element.matches(':modal'))).toBe(true);
+    await expect(dialog.getByRole('searchbox')).toBeFocused();
+    const headerKeptOutOfFocus = await page.locator('main button').evaluateAll((buttons): boolean => {
+      const header = buttons.find(
+        (button): boolean => button.closest('dialog') === null && button.textContent === 'Новый урок',
+      );
+      if (!(header instanceof HTMLButtonElement)) throw new Error('New lesson button is absent');
+      const focused = document.activeElement;
+      header.focus();
+      return document.activeElement === focused;
+    });
+    expect(headerKeptOutOfFocus).toBe(true);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  });
+}
 
 const heldRequests: (() => Promise<void>)[] = [];
 

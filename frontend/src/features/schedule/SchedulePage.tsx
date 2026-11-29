@@ -44,11 +44,13 @@ import {
   shifted,
   weekLong,
 } from './calendarTime.ts';
+import { defaultDurationMinutes } from './lessonCreate.ts';
 import { LessonFocusContext } from './LessonParts.tsx';
 import { MonthGrid } from './MonthGrid.tsx';
 import { type LessonPrefill, newLessonAddress, nextFullHour } from './newLesson.ts';
+import { QuickCreateLesson, QuickCreateTexts } from './QuickCreateLesson.tsx';
 import { useLessonScheduled } from './ScheduleLessonAction.tsx';
-import { type SlotChosen, WeekGrid } from './WeekGrid.tsx';
+import { type SelectedSlot, type SlotChosen, WeekGrid } from './WeekGrid.tsx';
 
 const tabletQuery = '(min-width: 768px)';
 const timeGridQuery = '(min-width: 1024px) and (pointer: fine)';
@@ -196,12 +198,14 @@ export function CalendarBody({
   me,
   today,
   onSlot,
+  selected,
 }: {
   readonly calendar: Calendar;
   readonly range: CalendarRange;
   readonly me: Me;
   readonly today: LocalDate;
   readonly onSlot: SlotChosen | null;
+  readonly selected?: SelectedSlot | undefined;
 }): ReactElement {
   const { t } = useTranslation();
   const wide = useMediaQuery(tabletQuery);
@@ -230,7 +234,7 @@ export function CalendarBody({
       <div ref={container} className="flex flex-col gap-6">
         {calendar.truncated ? <p className="text-small text-text-muted">{t('schedule.truncated')}</p> : null}
         {layout === 'grid' ? (
-          <WeekGrid {...shared} onSlot={onSlot} />
+          <WeekGrid {...shared} onSlot={onSlot} selected={selected} />
         ) : layout === 'month' ? (
           <MonthGrid {...shared} />
         ) : (
@@ -259,7 +263,10 @@ export function SchedulePage(): ReactElement {
   const scheduler = useScheduler();
   const [params, setParams] = useSearchParams();
   const openNewLesson = useOpenFormRoute(me.id);
-  const announcement = useLessonScheduled();
+  const scheduled = useLessonScheduled();
+  const [announcement, setAnnouncement] = useState(scheduled !== null);
+  const [textsReady, setTextsReady] = useState(false);
+  const [quick, setQuick] = useState<{ readonly slot: SelectedSlot; readonly element: HTMLElement } | null>(null);
   const newLessonButton = useRef<HTMLButtonElement>(null);
   const today = useLocalToday(me.timezone);
   const requestedDate = params.get('date');
@@ -315,6 +322,30 @@ export function SchedulePage(): ReactElement {
 
   return (
     <Page action={newLesson}>
+      {tutorCanSchedule ? <QuickCreateTexts onReady={setTextsReady} /> : null}
+      {quick === null ? null : (
+        <QuickCreateLesson
+          slot={quick.slot}
+          anchor={quick.element}
+          returnFocus={newLessonButton}
+          onClose={(): void => {
+            setQuick(null);
+          }}
+          onCreated={(): void => {
+            setQuick(null);
+            setAnnouncement(true);
+          }}
+          onMoreOptions={(prefill): void => {
+            setQuick(null);
+            openDialog(prefill);
+          }}
+          onDuration={(durationMinutes): void => {
+            setQuick((current): typeof current =>
+              current === null ? null : { ...current, slot: { ...current.slot, durationMinutes } },
+            );
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <Toolbar
           range={range}
@@ -338,7 +369,7 @@ export function SchedulePage(): ReactElement {
           <ConfirmationPrompt reason="schedule" />
         )}
       </div>
-      <LiveNotice message={announcement} />
+      <LiveNotice message={announcement ? t('schedule.scheduled') : null} />
       {query.data === undefined ? null : query.isError ? (
         <RefetchFailed
           error={asApiError(query.error)}
@@ -365,10 +396,12 @@ export function SchedulePage(): ReactElement {
               range={shownRange(range, query.data.range)}
               me={me}
               today={today}
+              selected={quick?.slot}
               onSlot={
-                tutorCanSchedule
-                  ? (date, start): void => {
-                      openDialog({ date, start });
+                tutorCanSchedule && textsReady
+                  ? (date, start, element): void => {
+                      setAnnouncement(false);
+                      setQuick({ slot: { date, start, durationMinutes: defaultDurationMinutes }, element });
                     }
                   : null
               }

@@ -41,6 +41,11 @@ export function addDays(date: LocalDate, days: number): LocalDate {
   return new Date(noon(date) + days * dayMilliseconds).toISOString().slice(0, 10);
 }
 
+export function slotTextPattern(date: LocalDate, start: string): RegExp {
+  const dayOfMonth = Number(date.slice(8, 10));
+  return new RegExp(`(^|\\D)${String(dayOfMonth)}\\D[^,]*, ${start}(\\D|$)`);
+}
+
 export function isoWeekday(date: LocalDate): number {
   const weekday = new Date(noon(date)).getUTCDay();
   return weekday === 0 ? 7 : weekday;

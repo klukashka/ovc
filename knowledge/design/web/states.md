@@ -84,6 +84,9 @@ While the window is open and the lesson is not yet live, students see "The room 
 | After ending (slice 7, pending owner review) | Lesson ended | Урок завершён |
 | Restart confirmation (slice 7, pending owner review) | Restart the room; The room closes for everyone and a new one opens. Everyone must rejoin, and earlier links stop working. | Перезапустить комнату; Комната закроется для всех, и откроется новая. Всем нужно будет подключиться снова, а прежние ссылки перестанут работать. |
 | Polite announcement after creating | Lesson scheduled | Урок запланирован |
+| `newLessonForm.quick.moreOptions` (schedule quick create, pending owner review) | More options | Ещё параметры |
+| `newLessonForm.quick.close` (schedule quick create, pending owner review) | Close new lesson | Закрыть создание урока |
+| `newLessonForm.quick.slot` (profile-local slot, pending owner review) | {date}, {time} | {date}, {time} |
 | Polite announcement after editing | Lesson changed | Урок изменён |
 | Changed-meanwhile notice | This lesson changed in the meantime. Its current state is shown below. | Этот урок тем временем изменился. Ниже показано его текущее состояние. |
 | Cancelled, with its date | Cancelled {date} | Отменён {date} |

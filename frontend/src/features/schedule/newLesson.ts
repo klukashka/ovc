@@ -4,6 +4,7 @@ import type { Audience } from './AudiencePicker.tsx';
 export interface LessonPrefill {
   readonly date: LocalDate;
   readonly start: string;
+  readonly title?: string;
   readonly audience?: Audience;
   readonly durationMinutes?: number;
   readonly weekdays?: readonly number[];

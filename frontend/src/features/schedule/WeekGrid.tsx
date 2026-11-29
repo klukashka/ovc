@@ -10,7 +10,18 @@ import { type LocalDate, localDateOf, localMinutesOf, localTimeOf } from '../../
 import { type CalendarRange, dayMinutes, daySegments } from './calendarTime.ts';
 import { type BlockLayout, LessonBlock } from './LessonParts.tsx';
 
-export type SlotChosen = (date: LocalDate, start: string) => void;
+export type SlotChosen = (date: LocalDate, start: string, element: HTMLElement) => void;
+
+export interface SelectedSlot {
+  readonly date: LocalDate;
+  readonly start: string;
+  readonly durationMinutes: number;
+}
+
+function minutesOf(start: string): number {
+  const [hourPart = '0', minutePart = '0'] = start.split(':');
+  return Number(hourPart) * 60 + Number(minutePart);
+}
 
 const slotMinutes = 30;
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
@@ -93,12 +104,14 @@ function DayColumn({
   timeZone,
   language,
   onSlot,
+  selected,
 }: {
   readonly day: LocalDate;
   readonly items: readonly CalendarItem[];
   readonly timeZone: string;
   readonly language: Language;
   readonly onSlot: SlotChosen | null;
+  readonly selected: SelectedSlot | undefined;
 }): ReactElement {
   const segments = daySegments(items, day, timeZone, minimumBlockMinutes);
   const lanes = Math.max(1, ...segments.map((segment) => segment.lanes));
@@ -115,12 +128,25 @@ function DayColumn({
                 tabIndex={-1}
                 aria-hidden="true"
                 data-slot={`${day}T${localTimeOf(minutes)}`}
-                onClick={() => {
-                  onSlot(day, localTimeOf(minutes));
+                onClick={(event): void => {
+                  onSlot(day, localTimeOf(minutes), event.currentTarget);
                 }}
                 className="block h-10.5 w-full border-b border-border/50 hover:bg-surface"
               />
             ))}
+        {selected?.date === day ? (
+          <div
+            aria-hidden="true"
+            data-part="selected-slot"
+            className="pointer-events-none absolute inset-x-0 rounded-md border-2 border-dashed border-accent bg-accent/10 px-1 text-small text-accent-text"
+            style={{
+              top: percent(minutesOf(selected.start)),
+              height: percent(Math.min(selected.durationMinutes, dayMinutes - minutesOf(selected.start))),
+            }}
+          >
+            {selected.start}–{localTimeOf((minutesOf(selected.start) + selected.durationMinutes) % dayMinutes)}
+          </div>
+        ) : null}
         {segments.map((segment) => (
           <div
             key={segment.item.id}
@@ -153,6 +179,7 @@ export function WeekGrid({
   language,
   today,
   onSlot,
+  selected,
 }: {
   readonly range: CalendarRange;
   readonly items: readonly CalendarItem[];
@@ -160,6 +187,7 @@ export function WeekGrid({
   readonly language: Language;
   readonly today: LocalDate;
   readonly onSlot: SlotChosen | null;
+  readonly selected?: SelectedSlot | undefined;
 }): ReactElement {
   const { t } = useTranslation();
   const scheduler = useScheduler();
@@ -206,7 +234,15 @@ export function WeekGrid({
             ))}
           </div>
           {range.days.map((day) => (
-            <DayColumn key={day} day={day} items={items} timeZone={timeZone} language={language} onSlot={onSlot} />
+            <DayColumn
+              key={day}
+              day={day}
+              items={items}
+              timeZone={timeZone}
+              language={language}
+              onSlot={onSlot}
+              selected={selected}
+            />
           ))}
         </div>
       </div>

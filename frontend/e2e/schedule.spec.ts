@@ -1,8 +1,11 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+import { buildManifestPath, parseManifest } from '../scripts/bundle-budget.ts';
 
 import type { ObservedBrowser } from './browser-diagnostics.ts';
 
-import { type TestAccount, newTestAccount, seedAccount, signInThroughTheApi } from './accounts.ts';
+import { type TestAccount, newTestAccount, pageSettled, seedAccount, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import {
   type TestControl,
@@ -29,6 +32,7 @@ import {
   scheduleLessonsWithIds,
   seriesDates,
   setTimezone,
+  slotTextPattern,
 } from './schedule.ts';
 import {
   acceptSignedIn,
@@ -36,6 +40,7 @@ import {
   callApi,
   createCard,
   createGroup,
+  endRelationship,
   seedActiveStudent,
   signUpActiveStudentOnInvitation,
   signUpOnInvitation,
@@ -202,6 +207,112 @@ interface NightWeek {
   readonly date: LocalDate;
 }
 
+function scheduledNotice(page: Page): Locator {
+  return page.getByRole('main').getByRole('status').filter({ hasText: 'Урок запланирован' });
+}
+
+function quickDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Новый урок', exact: true });
+}
+
+async function openQuick(page: Page, date: LocalDate, start = '14:30'): Promise<Locator> {
+  await page.locator(`[data-slot="${date}T${start}"]`).click();
+  const dialog = quickDialog(page);
+  await dialog.getByRole('searchbox').waitFor();
+  return dialog;
+}
+
+interface QuickFixture extends TutorWithStudent {
+  readonly date: LocalDate;
+  readonly dialog: Locator;
+}
+
+async function prepareQuick(page: Page, deployment: Deployment, control: TestControl): Promise<QuickFixture> {
+  const tutor = await tutorWithStudent(deployment);
+  const date = await moscowTomorrow(control.now);
+  await signInThroughTheApi(page, tutor.maria);
+  await page.goto(weekAddress(date));
+  const dialog = await openQuick(page, date);
+  return { ...tutor, date, dialog };
+}
+
+async function calendarLessons(
+  deployment: Deployment,
+  account: TestAccount,
+  date: LocalDate,
+): Promise<readonly unknown[]> {
+  const query = new URLSearchParams({
+    from: new Date(moscowInstant(date, '00:00')).toISOString(),
+    to: new Date(moscowInstant(addDays(date, 2), '00:00')).toISOString(),
+  });
+  const answer = await callApi(
+    deployment,
+    await accessToken(deployment, account),
+    'GET',
+    `/calendar?${query.toString()}`,
+  );
+  if (answer.status !== 200) {
+    throw new Error('calendar did not return lesson items');
+  }
+  return lessonItemsOf(answer.body);
+}
+
+function lessonItemsOf(body: unknown): readonly unknown[] {
+  if (typeof body !== 'object' || body === null || !('items' in body)) {
+    throw new Error('calendar did not return lesson items');
+  }
+  const items: unknown = body.items;
+  if (!Array.isArray(items)) {
+    throw new Error('calendar items are not a list');
+  }
+  return items;
+}
+
+async function onlyLesson(deployment: Deployment, account: TestAccount, date: LocalDate): Promise<unknown> {
+  const lessons = await calendarLessons(deployment, account, date);
+  expect(lessons).toHaveLength(1);
+  const lesson = lessons[0];
+  if (typeof lesson !== 'object' || lesson === null || !('id' in lesson) || typeof lesson.id !== 'string') {
+    throw new Error('calendar lesson has no identifier');
+  }
+  const answer = await callApi(deployment, await accessToken(deployment, account), 'GET', `/lessons/${lesson.id}`);
+  expect(answer.status).toBe(200);
+  return answer.body;
+}
+
+async function outsidePoint(dialog: Locator): Promise<{ readonly x: number; readonly y: number }> {
+  const box = await dialog.boundingBox();
+  if (box === null) throw new Error('quick create has no border box');
+  return { x: Math.max(1, box.x - 8), y: Math.max(1, box.y - 8) };
+}
+
+interface HeldLesson {
+  readonly arrived: Promise<void>;
+  readonly release: () => void;
+  readonly requests: () => number;
+}
+
+async function holdLesson(page: Page): Promise<HeldLesson> {
+  let release = (): void => undefined;
+  let markArrived = (): void => undefined;
+  let posts = 0;
+  const arrived = new Promise<void>((resolve): void => {
+    markArrived = resolve;
+  });
+  const released = new Promise<void>((resolve): void => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/lessons', async (route): Promise<void> => {
+    if (route.request().method() === 'POST') {
+      posts += 1;
+      markArrived();
+      await released;
+    }
+    await route.continue();
+  });
+  return { arrived, release, requests: (): number => posts };
+}
+
 const nightTitle = 'Ночной урок';
 const afternoonTitle = 'Дневной урок';
 
@@ -288,6 +399,633 @@ async function lessonStartingSoon(
 
 test.describe('schedule for a tutor in Russian', () => {
   test.use({ locale: 'ru-RU', timezoneId: moscow, viewport: { width: 1280, height: 800 } });
+
+  test.describe('quick create', (): void => {
+    test.use({ viewport: { width: 1280, height: 720 } });
+
+    test('schedule › More options carries the audience, edited title, duration, date and start into New lesson and focuses its heading', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { date, dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      await dialog.getByLabel('Название').fill('Особый урок');
+      await dialog.getByLabel('Длительность, минут').fill('90');
+
+      await dialog.getByRole('button', { name: 'Ещё параметры' }).click();
+
+      await expect(newLessonHeading(page)).toBeFocused();
+      const form = page.getByRole('main');
+      await expect(form.getByText('Анна', { exact: true })).toBeVisible();
+      await expect(form.getByLabel('Название')).toHaveValue('Особый урок');
+      await expect(form.getByLabel('Длительность, минут')).toHaveValue('90');
+      await expect(form.getByLabel('Дата', { exact: true })).toHaveValue(date);
+      await expect(form.getByLabel('Время начала')).toHaveValue('14:30');
+      expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(`/schedule/new?date=${date}`);
+      const stored = await page.evaluate((): string => {
+        const state: unknown = history.state;
+        return JSON.stringify({
+          address: location.href,
+          history: state,
+          local: Object.entries(localStorage),
+          session: Object.entries(sessionStorage),
+        });
+      });
+      expect(stored).not.toContain('Особый урок');
+      expect(stored).not.toContain('Анна');
+    });
+
+    test('schedule › More options keeps an untouched title as the default', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria, cardId } = await tutorWithStudent(deployment);
+      await createGroup(deployment, maria, 'Разговорная группа', [cardId]);
+      await createGroup(deployment, maria, 'Другая группа', [cardId]);
+      const date = await moscowTomorrow(control.now);
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+      const dialog = await openQuick(page, date);
+      await dialog.getByRole('button', { name: 'Разговорная группа', exact: true }).click();
+
+      await dialog.getByRole('button', { name: 'Ещё параметры' }).click();
+
+      await expect(page.getByLabel('Название')).toHaveValue('Урок Разговорная группа');
+    });
+
+    test('schedule › an untouched title carried by More options follows a new audience on New lesson', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria, cardId } = await tutorWithStudent(deployment);
+      await createGroup(deployment, maria, 'Разговорная группа', [cardId]);
+      await createGroup(deployment, maria, 'Другая группа', [cardId]);
+      const date = await moscowTomorrow(control.now);
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+      const dialog = await openQuick(page, date);
+      await dialog.getByRole('button', { name: 'Разговорная группа', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Ещё параметры' }).click();
+      await newLessonHeading(page).waitFor();
+      await page.getByRole('button', { name: 'Изменить', exact: true }).click();
+
+      await page.getByRole('button', { name: 'Другая группа', exact: true }).click();
+
+      await expect(page.getByLabel('Название')).toHaveValue('Урок Другая группа');
+    });
+
+    test('schedule › reloading New lesson opened by More options keeps only the date', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { date, dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      await dialog.getByLabel('Название').fill('Особый урок');
+      await dialog.getByLabel('Длительность, минут').fill('90');
+      await dialog.getByRole('button', { name: 'Ещё параметры' }).click();
+      await newLessonHeading(page).waitFor();
+      await pageSettled(page);
+
+      await page.reload();
+
+      await expect(page.getByRole('searchbox')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Изменить', exact: true })).toHaveCount(0);
+      await expect(page.getByLabel('Название')).toHaveValue('Урок');
+      await expect(page.getByLabel('Дата', { exact: true })).toHaveValue(date);
+      await expect(page.getByLabel('Длительность, минут')).toHaveValue('60');
+    });
+
+    test('schedule › every session signed out while quick create is open leaves through sign-in and creates nothing', async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }): Promise<void> => {
+      const { maria, date } = await prepareQuick(page, deployment, control);
+      let posts = 0;
+      page.on('request', (request): void => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/lessons') posts += 1;
+      });
+      diagnostics.expectFailure({ method: 'POST', path: '/api/v1/auth/refresh', status: 401 });
+      const token = await accessToken(deployment, maria);
+
+      const signedOut = await callApi(deployment, token, 'POST', '/auth/logout-all');
+
+      expect(signedOut.status).toBe(204);
+      await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(posts).toBe(0);
+      expect(await calendarLessons(deployment, maria, date)).toEqual([]);
+    });
+
+    test('schedule › a group name with markup prefills the quick create title as literal text', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria, cardId } = await tutorWithStudent(deployment);
+      const name = '<b>Разговорная</b> группа';
+      await createGroup(deployment, maria, name, [cardId]);
+      const date = await moscowTomorrow(control.now);
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+      const dialog = await openQuick(page, date);
+
+      await dialog.getByRole('button', { name, exact: true }).click();
+
+      await expect(dialog.getByLabel('Название')).toHaveValue(`Урок ${name}`);
+      await expect(dialog.locator('b')).toHaveCount(0);
+      await expect(dialog.getByText(name, { exact: true })).toHaveAttribute('dir', 'auto');
+    });
+
+    test('schedule › choosing a student in quick create keeps the title Урок and saves no part of the card’s name', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const maria = await seedVerifiedUser(deployment, 'Мария');
+      await seedActiveStudent(deployment, maria, 'Анна Петрова', 'ru');
+      const date = await moscowTomorrow(control.now);
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+      const dialog = await openQuick(page, date);
+      await dialog.getByRole('button', { name: 'Анна Петрова', exact: true }).click();
+
+      await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
+
+      await expect(dialog).toBeHidden();
+      const saved = await onlyLesson(deployment, maria, date);
+      expect(saved).toHaveProperty('title', 'Урок');
+      if (typeof saved !== 'object' || saved === null || !('title' in saved)) throw new Error('lesson has no title');
+      expect(saved.title).not.toContain('Анна');
+      expect(saved.title).not.toContain('Петрова');
+    });
+
+    test('schedule › choosing a student in quick create keeps the title field at Урок', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { dialog } = await prepareQuick(page, deployment, control);
+
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+
+      await expect(dialog.getByLabel('Название')).toHaveValue('Урок');
+    });
+
+    test('schedule › choosing a student in quick create collapses the picker and focuses Change', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { dialog } = await prepareQuick(page, deployment, control);
+
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+
+      await expect(dialog.getByRole('button', { name: 'Изменить', exact: true })).toBeFocused();
+      await expect(dialog.getByText('Анна', { exact: true })).toBeVisible();
+      await expect(dialog.getByRole('searchbox')).toHaveCount(0);
+    });
+
+    test('schedule › a chosen long card name keeps quick create from overflowing sideways and Change inside it', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const maria = await seedVerifiedUser(deployment, 'Мария');
+      const name = 'Олег Смирнов-Длиннофамильный, подготовка к собеседованию по английскому';
+      await seedActiveStudent(deployment, maria, name, 'ru');
+      const date = await moscowTomorrow(control.now);
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+      const dialog = await openQuick(page, date);
+
+      await dialog.getByRole('button', { name, exact: true }).click();
+
+      const change = dialog.getByRole('button', { name: 'Изменить', exact: true });
+      await expect(change).toBeFocused();
+      const overflow = await dialog.evaluate((element): number => element.scrollWidth - element.clientWidth);
+      expect(overflow).toBe(0);
+      expect(isInside(await change.boundingBox(), await dialog.boundingBox())).toBe(true);
+    });
+
+    test('schedule › quick create opened with a long card name in scope does not overflow sideways', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const maria = await seedVerifiedUser(deployment, 'Мария');
+      const name = 'Олег Смирнов-Длиннофамильный, подготовка к собеседованию по английскому';
+      await seedActiveStudent(deployment, maria, name, 'ru');
+      const date = await moscowTomorrow(control.now);
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+
+      const dialog = await openQuick(page, date);
+
+      await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible();
+      const overflow = await dialog.evaluate((element): number => element.scrollWidth - element.clientWidth);
+      expect(overflow).toBe(0);
+      expect(isInside(await dialog.getByRole('searchbox').boundingBox(), await dialog.boundingBox())).toBe(true);
+    });
+
+    test('schedule › a card ended while quick create is open is refused inside it', async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }): Promise<void> => {
+      const { maria, cardId, date, dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      await endRelationship(deployment, maria, cardId);
+      diagnostics.expectFailure({ method: 'POST', path: '/api/v1/lessons', status: 409 });
+
+      await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
+
+      await expect(dialog.getByRole('alert')).toBeFocused();
+      await expect(dialog.getByRole('alert')).toHaveText(
+        'Этот ученик или группа больше недоступны для уроков. Выберите другого.',
+      );
+      await expect(dialog).toBeVisible();
+      expect(await calendarLessons(deployment, maria, date)).toEqual([]);
+    });
+
+    test('schedule › quick create keeps its values and focus when the window narrows to 800 px', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { date, dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      await dialog.getByLabel('Название').fill('Сохранённый черновик');
+      await dialog.getByLabel('Длительность, минут').fill('90');
+      await dialog.getByLabel('Длительность, минут').focus();
+
+      await page.setViewportSize({ width: 800, height: 900 });
+
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByLabel('Длительность, минут')).toBeFocused();
+      await expect(dialog.getByLabel('Длительность, минут')).toHaveValue('90');
+      await expect(dialog.getByLabel('Название')).toHaveValue('Сохранённый черновик');
+      await expect(dialog.getByText('Анна', { exact: true })).toBeVisible();
+      await expect
+        .poll(async (): Promise<number> => {
+          const box = await dialog.boundingBox();
+          if (box === null) throw new Error('dialog has no border box');
+          return Math.abs(box.x + box.width / 2 - 400);
+        })
+        .toBeLessThanOrEqual(1);
+      expect(new URL(page.url()).search).toBe(`?view=week&date=${date}`);
+    });
+
+    test('schedule › while quick create’s texts load, the week grid offers no free slot', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const manifest = parseManifest(JSON.parse(await readFile(buildManifestPath, 'utf8')));
+      const chunk = manifest.get('src/features/schedule/newLessonTexts.ru.ts');
+      if (chunk === undefined) throw new Error('the manifest has no Russian new lesson texts');
+      let release = (): void => undefined;
+      let markArrived = (): void => undefined;
+      const arrived = new Promise<void>((resolve): void => {
+        markArrived = resolve;
+      });
+      const released = new Promise<void>((resolve): void => {
+        release = resolve;
+      });
+      await page.route(
+        (address): boolean => address.pathname === `/${chunk.file}`,
+        async (route): Promise<void> => {
+          markArrived();
+          await released;
+          await route.continue();
+        },
+      );
+      const { maria } = await tutorWithStudent(deployment);
+      const date = await moscowTomorrow(control.now);
+      await signInThroughTheApi(page, maria);
+
+      try {
+        await page.goto(weekAddress(date), { waitUntil: 'domcontentloaded' });
+        await arrived;
+
+        await expect(page.getByRole('region', { name: 'Уроки недели' })).toBeVisible();
+        await expect(page.locator('[data-slot]')).toHaveCount(0);
+      } finally {
+        release();
+        await page.locator('[data-slot]').first().waitFor({ state: 'attached' });
+      }
+    });
+
+    test('schedule › a second quick create announces Lesson scheduled again', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { date, dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
+      const notice = scheduledNotice(page);
+      await notice.waitFor();
+      const second = await openQuick(page, date, '17:00');
+      await notice.waitFor({ state: 'detached' });
+      await second.getByRole('button', { name: 'Анна', exact: true }).click();
+
+      await second.getByRole('button', { name: 'Создать урок', exact: true }).click();
+
+      await expect(second).toBeHidden();
+      await expect(notice).toHaveText('Урок запланирован');
+    });
+
+    const dismissalTitles = {
+      Escape: 'schedule › Escape closes quick create and focuses New lesson',
+      'the close button': 'schedule › the close button closes quick create and focuses New lesson',
+      'a click outside': 'schedule › a click outside quick create closes it and focuses New lesson',
+    } as const;
+    for (const dismissal of ['Escape', 'the close button', 'a click outside'] as const) {
+      test(dismissalTitles[dismissal], async ({ page, deployment, control }): Promise<void> => {
+        const { maria, date, dialog } = await prepareQuick(page, deployment, control);
+        const point = await outsidePoint(dialog);
+
+        if (dismissal === 'Escape') {
+          await page.keyboard.press('Escape');
+        } else if (dismissal === 'the close button') {
+          await dialog.getByRole('button', { name: 'Закрыть создание урока' }).click();
+        } else {
+          await page.mouse.click(point.x, point.y);
+        }
+
+        await expect(dialog).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Новый урок', exact: true })).toBeFocused();
+        expect(await calendarLessons(deployment, maria, date)).toEqual([]);
+      });
+    }
+
+    for (const edge of ['Sunday', '23:30'] as const) {
+      test(`schedule › quick create opened on ${edge === 'Sunday' ? 'a Sunday' : 'the 23:30'} slot stays inside the viewport`, async ({
+        page,
+        deployment,
+        control,
+      }): Promise<void> => {
+        const { maria } = await tutorWithStudent(deployment);
+        const tomorrow = await moscowTomorrow(control.now);
+        const date = edge === 'Sunday' ? nextWeekday(tomorrow, [7]) : tomorrow;
+        await signInThroughTheApi(page, maria);
+        await page.goto(weekAddress(date));
+
+        await page.locator(`[data-slot="${date}T${edge === 'Sunday' ? '14:30' : '23:30'}"]`).click();
+
+        const dialog = quickDialog(page);
+        await expect(dialog.getByRole('searchbox')).toBeFocused();
+        await expect
+          .poll(async (): Promise<boolean> => {
+            const box = await dialog.boundingBox();
+            const viewport = page.viewportSize();
+            return (
+              box !== null &&
+              viewport !== null &&
+              box.x >= 16 &&
+              box.y >= 16 &&
+              box.x + box.width <= viewport.width - 16 &&
+              box.y + box.height <= viewport.height - 16
+            );
+          })
+          .toBe(true);
+      });
+    }
+
+    test('schedule › pressing in the quick create title and releasing outside keeps it open', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      const title = dialog.getByLabel('Название');
+      const box = await title.boundingBox();
+      if (box === null) throw new Error('title has no border box');
+      const point = await outsidePoint(dialog);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+      await page.mouse.down();
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.up();
+
+      await expect(dialog).toBeVisible();
+      await expect(title).toBeFocused();
+    });
+
+    test('schedule › a click on quick create’s padding keeps it open', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { dialog } = await prepareQuick(page, deployment, control);
+      const box = await dialog.boundingBox();
+      if (box === null) throw new Error('dialog has no border box');
+
+      await page.mouse.click(box.x + 5, box.y + 5);
+
+      await expect(dialog).toBeVisible();
+    });
+
+    test('schedule › after a right click outside quick create, Enter in its title creates the lesson', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria, date, dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      const point = await outsidePoint(dialog);
+      await page.mouse.click(point.x, point.y, { button: 'right' });
+      const title = dialog.getByLabel('Название');
+      await title.focus();
+
+      await title.press('Enter');
+
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Новый урок', exact: true })).toBeFocused();
+      expect(await calendarLessons(deployment, maria, date)).toHaveLength(1);
+    });
+
+    test('schedule › quick create saves a lesson, closes, announces it and focuses New lesson', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria, cardId, date, dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      await dialog.getByLabel('Название').fill('Разговорная практика');
+      await dialog.getByRole('button', { name: '45 мин', exact: true }).click();
+
+      await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
+
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Новый урок', exact: true })).toBeFocused();
+      await expect(scheduledNotice(page)).toHaveText('Урок запланирован');
+      await expect(lessonLinks(page)).toContainText('Разговорная практика');
+      expect(await onlyLesson(deployment, maria, date)).toMatchObject({
+        title: 'Разговорная практика',
+        starts_at: new Date(moscowInstant(date, '14:30')).toISOString().replace('.000Z', 'Z'),
+        duration_minutes: 45,
+        audience: { relationship_id: cardId },
+      });
+    });
+
+    test('schedule › quick create without an audience shows its message under the search and focuses the search', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { dialog } = await prepareQuick(page, deployment, control);
+      const requests: string[] = [];
+      page.on('request', (request): void => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/lessons')
+          requests.push(request.url());
+      });
+
+      await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
+
+      await expect(dialog.getByRole('searchbox')).toBeFocused();
+      await expect(dialog.getByRole('searchbox')).toHaveAccessibleDescription('Выберите ученика или группу.');
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      expect(requests).toEqual([]);
+    });
+
+    test('schedule › quick create shows a server title refusal under the title and keeps the dialog open', async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }): Promise<void> => {
+      const { maria, date, dialog } = await prepareQuick(page, deployment, control);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      await dialog.getByLabel('Название').fill('');
+      diagnostics.expectFailure({ method: 'POST', path: '/api/v1/lessons', status: 422 });
+
+      await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
+
+      await expect(dialog.getByLabel('Название')).toBeFocused();
+      await expect(dialog.getByLabel('Название')).toHaveAttribute('aria-invalid', 'true');
+      await expect(dialog.getByLabel('Название')).toHaveAccessibleDescription(/Проверьте значение/);
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await expect(dialog.getByText('Проверьте выделенные поля.')).toHaveCount(0);
+      expect(await calendarLessons(deployment, maria, date)).toEqual([]);
+    });
+
+    test('schedule › quick create on today’s 09:00 slot at 16:00 shows the past-lesson refusal inside it', async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }): Promise<void> => {
+      const { maria } = await tutorWithStudent(deployment);
+      const date = nextWeekday(await moscowTomorrow(control.now), [1, 2, 3, 4, 5]);
+      await control.advance(Math.ceil((moscowInstant(date, '16:00') - (await control.now())) / 1000));
+      await page.clock.install({ time: await control.now() });
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+      const dialog = await openQuick(page, date, '09:00');
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      diagnostics.expectFailure({ method: 'POST', path: '/api/v1/lessons', status: 422 });
+
+      await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
+
+      await expect(dialog.getByRole('alert')).toBeFocused();
+      await expect(dialog.getByRole('alert')).toHaveText('Время урока уже прошло.');
+      await expect(dialog).toBeVisible();
+      expect(await calendarLessons(deployment, maria, date)).toEqual([]);
+    });
+
+    for (const confirm of [false, true]) {
+      test(
+        confirm
+          ? 'schedule › Schedule anyway in quick create saves exactly one lesson'
+          : 'schedule › quick create shows the overlap warning with focus',
+        async ({ page, deployment, control, diagnostics }): Promise<void> => {
+          const { maria, cardId } = await tutorWithStudent(deployment);
+          const date = await moscowTomorrow(control.now);
+          await scheduleConversation(deployment, maria, cardId, date);
+          await signInThroughTheApi(page, maria);
+          await page.goto(weekAddress(date));
+          const dialog = await openQuick(page, date, '14:30');
+          await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+          diagnostics.expectFailure({ method: 'POST', path: '/api/v1/lessons', status: 409 });
+          if (confirm) {
+            await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
+            await dialog.getByRole('alert').waitFor();
+          }
+
+          await dialog
+            .getByRole('button', { name: confirm ? 'Всё равно запланировать' : 'Создать урок', exact: true })
+            .click();
+
+          if (confirm) {
+            await expect(dialog).toBeHidden();
+            expect(await calendarLessons(deployment, maria, date)).toHaveLength(2);
+            await expect(lessonLinks(page).filter({ hasText: '14:30–15:30' })).toHaveCount(1);
+          } else {
+            await expect(dialog.getByRole('alert')).toBeFocused();
+            await expect(dialog.getByRole('alert')).toContainText(conversationTitle);
+            await expect(dialog.getByRole('alert')).toContainText('15:00–16:00');
+            await expect(dialog.locator('b')).toHaveCount(0);
+          }
+        },
+      );
+    }
+
+    for (const dismissal of ['Escape', 'a click outside'] as const) {
+      test(`schedule › while quick create saves, ${dismissal} keeps it open`, async ({
+        page,
+        deployment,
+        control,
+      }): Promise<void> => {
+        const { dialog } = await prepareQuick(page, deployment, control);
+        await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+        await dialog.getByLabel('Название').fill('Занятие');
+        await dialog.getByLabel('Длительность, минут').fill('90');
+        const held = await holdLesson(page);
+        const submit = dialog.getByRole('button', { name: 'Создать урок', exact: true });
+        const answered = page.waitForResponse(
+          (response): boolean =>
+            response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/lessons',
+        );
+        await submit.focus();
+        await submit.press('Enter');
+        await held.arrived;
+        const point = await outsidePoint(dialog);
+
+        try {
+          if (dismissal === 'Escape') {
+            await page.keyboard.press('Escape');
+          } else {
+            await page.mouse.click(point.x, point.y);
+          }
+
+          await expect(dialog).toBeVisible();
+          await expect(dialog.getByRole('button', { name: 'Закрыть создание урока' })).toHaveAttribute(
+            'aria-disabled',
+            'true',
+          );
+          await expect(dialog.getByRole('button', { name: 'Ещё параметры' })).toHaveAttribute('aria-disabled', 'true');
+          await expect(submit).toHaveAttribute('aria-busy', 'true');
+          if (dismissal === 'Escape') await expect(submit).toBeFocused();
+          await expect(dialog.getByText('Анна', { exact: true })).toBeVisible();
+          await expect(dialog.getByLabel('Название')).toHaveValue('Занятие');
+          await expect(dialog.getByLabel('Длительность, минут')).toHaveValue('90');
+          expect(held.requests()).toBe(1);
+        } finally {
+          held.release();
+          await answered;
+        }
+      });
+    }
+  });
 
   test('schedule › New lesson opens as a page with focus on its heading', async ({ page, deployment, control }) => {
     const { maria } = await tutorWithStudent(deployment);
@@ -474,7 +1212,12 @@ test.describe('schedule for a tutor in Russian', () => {
     await expect(dialog.getByLabel('Дата окончания')).toHaveValue(laterDate);
   });
 
-  test('schedule › a free slot prefills New lesson', async ({ page, deployment, control }) => {
+  test('schedule › a free slot opens quick create beside it with the slot’s date and time and focus on the audience search', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    await page.setViewportSize({ width: 1280, height: 720 });
     const { maria } = await tutorWithStudent(deployment);
     const date = await moscowTomorrow(control.now);
     await signInThroughTheApi(page, maria);
@@ -482,10 +1225,12 @@ test.describe('schedule for a tutor in Russian', () => {
 
     await page.locator(`[data-slot="${date}T14:30"]`).click();
 
-    const dialog = page.getByRole('main');
-    await expect(dialog.getByLabel('Дата', { exact: true })).toHaveValue(date);
-    await expect(dialog.getByLabel('Время начала')).toHaveValue('14:30');
-    await expect(newLessonHeading(page)).toBeFocused();
+    const dialog = quickDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(slotTextPattern(date, '14:30'));
+    await expect(dialog.getByLabel('Длительность, минут')).toHaveValue('60');
+    await expect(dialog.getByLabel('Название')).toHaveValue('Урок');
+    await expect(dialog.getByRole('searchbox')).toBeFocused();
   });
 
   test('schedule › the overlap warning takes focus', async ({ page, deployment, control, diagnostics }) => {
@@ -645,17 +1390,19 @@ test.describe('schedule for a tutor in Russian', () => {
     await expect(newLessonHeading(page)).toBeVisible();
   });
 
-  test('schedule › New lesson opened from a free slot returns focus to New lesson on Back', async ({
+  test('schedule › Back from New lesson opened by More options focuses New lesson', async ({
     page,
     deployment,
     control,
-  }) => {
+  }): Promise<void> => {
+    await page.setViewportSize({ width: 1280, height: 720 });
     const { maria } = await tutorWithStudent(deployment);
     const date = await moscowTomorrow(control.now);
     await signInThroughTheApi(page, maria);
     await page.goto(weekAddress(date));
     await page.locator(`[data-slot="${date}T09:00"]`).click();
-    await expect(newLessonHeading(page)).toBeFocused();
+    await quickDialog(page).getByRole('button', { name: 'Ещё параметры' }).click();
+    await newLessonHeading(page).waitFor();
 
     await page.goBack();
 
@@ -1510,11 +2257,11 @@ test.describe('pilot 3, two tutors in Anna’s schedule', () => {
     await page.goto(weekAddress(monday));
 
     await page.locator(`[data-slot="${monday}T10:00"]`).click();
-    const dialog = page.getByRole('main');
+    const dialog = page.getByRole('dialog', { name: 'New lesson', exact: true });
     await dialog.getByRole('button', { name: 'Anna', exact: true }).click();
     await dialog.getByRole('button', { name: 'Create lesson', exact: true }).click();
 
-    await expect(newLessonHeading(page)).toBeHidden();
+    await expect(dialog).toBeHidden();
     await expect(lessonLinks(page).filter({ hasText: '10:00–11:00' })).toContainText('Lesson');
     await createReadyTemplate(deployment, pavel, 'Fractions');
     await page.goto('/homework/library');

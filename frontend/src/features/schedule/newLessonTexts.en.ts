@@ -1,4 +1,9 @@
 export const newLessonFormTexts = {
+  quick: {
+    moreOptions: 'More options',
+    close: 'Close new lesson',
+    slot: '{date}, {time}',
+  },
   back: {
     schedule: 'Back to the schedule',
     today: 'Back to Today',

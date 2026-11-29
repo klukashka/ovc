@@ -262,7 +262,7 @@ export function AudiencePicker({
 
   if (collapsed) {
     return (
-      <fieldset aria-labelledby={legendId} className="flex flex-col gap-2">
+      <fieldset aria-labelledby={legendId} className="flex min-w-0 flex-col gap-2">
         <legend id={legendId} className="text-label">
           {t('newLesson.audience')}
         </legend>
@@ -289,7 +289,7 @@ export function AudiencePicker({
   }
 
   return (
-    <fieldset aria-labelledby={legendId} className="flex flex-col gap-2">
+    <fieldset aria-labelledby={legendId} className="flex min-w-0 flex-col gap-2">
       <legend id={legendId} className="text-label">
         {t('newLesson.audience')}
       </legend>
