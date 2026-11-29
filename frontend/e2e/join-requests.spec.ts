@@ -7,6 +7,7 @@ import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, signUpAndConfirmTutor, tableRows } from './fixtures.ts';
 import { busyControls, offsetsBelowHeading, recordBusyControls, recordFirstOffsets } from './observers.ts';
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
+import { expectFocusedWithProbe, installFocusProbe } from './focus-probe.ts';
 import {
   expectReadyForNavigation,
   expectSettledAfterTheSocketIsReady,
@@ -296,31 +297,37 @@ test.describe('Olga in Russian', () => {
     colorScheme: 'light',
   });
 
-  test('join requests › decline and block on Students moves focus to the notice and empties the list', async ({
-    page,
-    deployment,
-  }) => {
-    const { anna, olga } = await seedRequestToOlga(deployment);
-    await recordBusyControls(page);
-    await signInThroughTheApi(page, olga);
-    const traffic = trafficAfterReady(page, ['/api/v1/join-requests']);
-    await page.goto('/students');
-    await expectSettledAfterTheSocketIsReady(page, traffic);
-    const request = joinRequests(page).getByRole('listitem').filter({ hasText: anna.email });
-    await request.getByRole('button', { name: 'Другие действия: Анна' }).click();
-    await joinRequests(page).getByRole('button', { name: 'Отклонить и заблокировать' }).click();
+  for (const round of Array.from({ length: 150 }, (_, index) => index + 1)) {
+    test(`join requests › decline and block on Students moves focus to the notice and empties the list, round ${String(round)}`, async ({
+      page,
+      deployment,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'webkit', 'the focus probe runs in WebKit only');
+      await installFocusProbe(page);
+      const { anna, olga } = await seedRequestToOlga(deployment);
+      await recordBusyControls(page);
+      await signInThroughTheApi(page, olga);
+      const traffic = trafficAfterReady(page, ['/api/v1/join-requests']);
+      await page.goto('/students');
+      await expectSettledAfterTheSocketIsReady(page, traffic);
+      const request = joinRequests(page).getByRole('listitem').filter({ hasText: anna.email });
+      await request.getByRole('button', { name: 'Другие действия: Анна' }).click();
+      await joinRequests(page).getByRole('button', { name: 'Отклонить и заблокировать' }).click();
 
-    await page
-      .getByRole('dialog', { name: 'Отклонить и заблокировать: Анна?' })
-      .getByRole('button', { name: 'Отклонить и заблокировать', exact: true })
-      .click();
+      await page
+        .getByRole('dialog', { name: 'Отклонить и заблокировать: Анна?' })
+        .getByRole('button', { name: 'Отклонить и заблокировать', exact: true })
+        .click();
 
-    const declined = joinRequests(page).getByRole('status');
-    await expect(declined).toHaveText('Заявка отклонена. Заявки этого ученика к вам больше не приходят.');
-    await expect(declined).toBeFocused();
-    await expect(joinRequests(page).getByRole('listitem')).toHaveCount(0);
-    expect(await busyControls(page)).toEqual([['Другие действия: Анна']]);
-  });
+      const declined = joinRequests(page).getByRole('status');
+      await expect(declined).toHaveText('Заявка отклонена. Заявки этого ученика к вам больше не приходят.');
+      await expectFocusedWithProbe(page, declined, 'the declined notice');
+      await expect(joinRequests(page).getByRole('listitem')).toHaveCount(0);
+      expect(await busyControls(page)).toEqual([['Другие действия: Анна']]);
+    });
+  }
+
   test('join requests › Decline and block is the dangerous item of the request menu and asks first, opening on Cancel', async ({
     page,
     deployment,
