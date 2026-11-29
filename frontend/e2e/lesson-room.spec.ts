@@ -21,6 +21,7 @@ import {
   waitForSockets,
 } from './realtime.ts';
 import { localClock, localDate, readLesson, scheduleLessonsWithIds } from './schedule.ts';
+import { installRoomProbe } from './room-probe.ts';
 import { expectDangerConfirmation } from './dangerActions.ts';
 import { accessToken, callApi, createCard, acceptSignedIn, createGroup } from './tutoring.ts';
 
@@ -742,35 +743,43 @@ test.describe('ending the lesson and restarting the room', () => {
     await expect(studentPage.getByRole('heading', { level: 1 })).toBeFocused();
   });
 
-  test('lesson room › a restart opens a fresh tab, ends the old room and returns focus to Lesson actions', async ({
-    page,
-    deployment,
-    control,
-    diagnostics,
-  }) => {
-    await liveLesson(page, deployment, control);
-    const oldRoom = await joinInNewTab(page, 'Подключиться снова', diagnostics);
-    await chooseLiveAction(page, 'Перезапустить комнату');
-    const restart = lessonActions(page);
-    const dialog = page.getByRole('dialog', { name: 'Перезапустить комнату?' });
-    const opened = page.context().waitForEvent('page');
-    const restarted = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/restart-room'),
-    );
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`lesson room › a restart opens a fresh tab, ends the old room and returns focus to Lesson actions, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }) => {
+      test.skip(round > 30 && !test.info().project.name.startsWith('webkit'), 'probe: 30 rounds outside WebKit');
+      const probe = await installRoomProbe(page, inAnotherTab);
+      await liveLesson(page, deployment, control);
+      const oldRoom = await joinInNewTab(page, 'Подключиться снова', diagnostics);
+      await chooseLiveAction(page, 'Перезапустить комнату');
+      const restart = lessonActions(page);
+      const dialog = page.getByRole('dialog', { name: 'Перезапустить комнату?' });
+      const opened = page.context().waitForEvent('page');
+      const restarted = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/restart-room'),
+      );
 
-    await dialog.getByRole('button', { name: 'Перезапустить комнату' }).click();
-    const newRoom = await opened;
-    await diagnostics.watch(newRoom);
-    await restarted;
-    await page.clock.runFor(roomRefreshMilliseconds);
+      await dialog.getByRole('button', { name: 'Перезапустить комнату' }).click();
+      const newRoom = await opened;
+      await diagnostics.watch(newRoom);
+      await restarted;
+      await page.clock.runFor(roomRefreshMilliseconds);
 
-    await expect(newRoom.locator('#room')).toHaveAttribute('data-state', 'entered');
-    await expect(oldRoom.locator('#room')).toHaveAttribute('data-state', 'ended');
-    await expect(dialog).toHaveCount(0);
-    await expect(restart).toBeFocused();
-    await expect(page.getByText(inAnotherTab)).toBeVisible();
-  });
+      await expect(newRoom.locator('#room')).toHaveAttribute('data-state', 'entered');
+      await expect(oldRoom.locator('#room')).toHaveAttribute('data-state', 'ended');
+      await expect(dialog).toHaveCount(0);
+      await expect(restart).toBeFocused();
+      try {
+        await expect(page.getByText(inAnotherTab)).toBeVisible();
+      } catch (failure) {
+        throw new Error(`the in-another-tab notice is not shown: ${probe.report()}`, { cause: failure });
+      }
+    });
+  }
 
   test('lesson room › a refused restart stays in its dialog and closes the tab', async ({
     page,
