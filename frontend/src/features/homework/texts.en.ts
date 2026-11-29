@@ -209,7 +209,11 @@ export const homeworkTexts = {
     },
   },
   newTask: {
-    open: 'New task',
+    create: 'Create',
+    withQuestions: 'Task with questions',
+    withQuestionsHint: 'Checked automatically and answers you check',
+    simple: 'Simple task',
+    simpleHint: 'Instructions, materials and the student’s answer',
     back: 'Back to the library',
     title: 'Title',
     instruction: 'What to do',

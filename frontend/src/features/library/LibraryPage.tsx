@@ -20,7 +20,6 @@ import {
   SelectChevron,
   fieldClass,
   linkClass,
-  primaryButtonClass,
   quietButtonClass,
   selectClass,
 } from '../../components/ui/Form.tsx';
@@ -40,9 +39,9 @@ import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import { issueAssignmentAddress } from '../homework/api.ts';
 import {
+  CreateTaskMenu,
   HomeworkTabs,
   IssuedNotice,
-  NewTaskButton,
   homeworkTextLoaders,
   useIssuedResult,
 } from '../homework/IssueAssignment.tsx';
@@ -177,7 +176,7 @@ function FolderTree({
         aria-current={current === null ? 'page' : undefined}
         className="rounded-sm text-text underline-offset-2 hover:underline aria-[current=page]:font-medium aria-[current=page]:text-accent-text"
       >
-        {t('library.root')}
+        {t('library.allFolders')}
       </Link>
       <TreeLevel parent={null} children={children} current={current} />
     </nav>
@@ -208,7 +207,7 @@ function FolderChoice({
           }}
           className={selectClass}
         >
-          <option value="">{t('library.root')}</option>
+          <option value="">{t('library.allFolders')}</option>
           {nodes.map((node) => (
             <option key={node.folder.id} value={node.folder.id}>
               {node.path.map((folder) => folder.name).join(' / ')}
@@ -317,11 +316,9 @@ function SearchField({
 }
 
 function EmptyLibrary({
-  createButton,
   onChoose,
   onFile,
 }: {
-  readonly createButton: ReactElement;
   readonly onChoose: () => void;
   readonly onFile: (file: File) => void;
 }): ReactElement {
@@ -341,7 +338,6 @@ function EmptyLibrary({
     <section className="flex flex-col items-start gap-3">
       <h2 className="text-heading">{t('library.emptyTitle')}</h2>
       <p className="text-text-muted">{t('library.emptyBody')}</p>
-      {createButton}
       <button
         type="button"
         data-drop-zone=""
@@ -773,11 +769,6 @@ export function LibraryPage(): ReactElement {
     }
   }
 
-  const createButton = (
-    <ActionButton busy={createAction.busy} onClick={createAssignment} className={primaryButtonClass}>
-      {t('library.newTemplate')}
-    </ActionButton>
-  );
   const rootEmpty =
     !searching &&
     folder === null &&
@@ -804,16 +795,12 @@ export function LibraryPage(): ReactElement {
 
   return (
     <Page
-      action={
-        <>
-          <NewTaskButton opener="library-new-task" />
-          {rootEmpty ? null : createButton}
-        </>
-      }
+      action={homeworkTexts.ready ? <CreateTaskMenu opener="library-create" /> : undefined}
       menu={
         <ActionMenu
           label={t('library.moreActions')}
-          unavailable={false}
+          busy={createAction.busy}
+          unavailable={createAction.busy}
           buttonRef={menuButton}
           items={[
             { label: t('library.upload'), onChoose: chooseUpload },
@@ -824,6 +811,7 @@ export function LibraryPage(): ReactElement {
                 setDialog({ kind: 'name', subject: { kind: 'newFolder', parentId: folder } });
               },
             },
+            { label: t('library.blankTemplate'), onChoose: createAssignment },
           ]}
         >
           <MoreIcon />
@@ -878,21 +866,14 @@ export function LibraryPage(): ReactElement {
             searching={searching}
             folders={childFolders}
             items={items}
-            empty={
-              rootEmpty ? (
-                <EmptyLibrary createButton={createButton} onChoose={chooseUpload} onFile={acceptFile} />
-              ) : null
-            }
+            empty={rootEmpty ? <EmptyLibrary onChoose={chooseUpload} onFile={acceptFile} /> : null}
             noRows={
               <NoRows
                 searching={searching}
                 folderActions={
-                  <>
-                    {homeworkTexts.ready ? <NewTaskButton opener="library-empty-new-task" /> : null}
-                    <button type="button" onClick={chooseUpload} className={quietButtonClass}>
-                      {t('library.upload')}
-                    </button>
-                  </>
+                  <button type="button" onClick={chooseUpload} className={quietButtonClass}>
+                    {t('library.upload')}
+                  </button>
                 }
                 onClearSearch={() => {
                   searchInput.current?.focus();

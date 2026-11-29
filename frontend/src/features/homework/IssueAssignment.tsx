@@ -2,14 +2,17 @@ import { type ReactElement, type ReactNode, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { useFormResult, useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
+import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterReturn } from '../../components/ui/ReturnedNotice.tsx';
 import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { TextLoaders } from '../../lib/i18n/featureTexts.ts';
 import { issueAddress, issueAssignmentAddress, newTaskAddress } from './api.ts';
 import type { IssuePreset } from './IssueAssignmentPage.tsx';
+import type { NewTaskPreset } from './NewTaskPage.tsx';
 
 export const homeworkTextLoaders: TextLoaders<'homework'> = {
   ru: async () => (await import('./texts.ru.ts')).homeworkTexts,
@@ -80,29 +83,40 @@ export function IssueAssignmentButton({
   );
 }
 
-export function NewTaskButton({
-  opener,
-  className = quietButtonClass,
-}: {
-  readonly opener: string;
-  readonly className?: string;
-}): ReactElement {
+const simplePreset: NewTaskPreset = { kind: 'simple' };
+
+export function CreateTaskMenu({ opener }: { readonly opener: string }): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const open = useOpenFormRoute(me.id);
   const button = useRef<HTMLButtonElement>(null);
   useReturnFocus(opener, button);
   return (
-    <button
-      ref={button}
-      type="button"
-      onClick={() => {
-        open(newTaskAddress, opener);
-      }}
-      className={className}
+    <ActionMenu
+      label={t('homework.newTask.create')}
+      trigger="primary"
+      align="fit"
+      unavailable={false}
+      buttonRef={button}
+      items={[
+        {
+          label: t('homework.newTask.withQuestions'),
+          hint: t('homework.newTask.withQuestionsHint'),
+          onChoose: (): void => {
+            open(newTaskAddress, opener);
+          },
+        },
+        {
+          label: t('homework.newTask.simple'),
+          hint: t('homework.newTask.simpleHint'),
+          onChoose: (): void => {
+            open(newTaskAddress, opener, simplePreset);
+          },
+        },
+      ]}
     >
-      {t('homework.newTask.open')}
-    </button>
+      <ChevronDownIcon />
+    </ActionMenu>
   );
 }
 

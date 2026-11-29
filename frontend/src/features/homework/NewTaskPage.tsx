@@ -15,7 +15,7 @@ import {
   textButtonClass,
 } from '../../components/ui/Form.tsx';
 import { ErrorSummary, type FieldProblem, useFieldProblems } from '../../components/ui/FormProblems.tsx';
-import { useLeaveFormRoute } from '../../components/ui/formRoute.ts';
+import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
@@ -321,12 +321,22 @@ function NoticeView({
   }
 }
 
+export interface NewTaskPreset {
+  readonly kind: 'simple';
+}
+
+function seededQuestions(preset: unknown): readonly QuestionBlock[] {
+  const simple = typeof preset === 'object' && preset !== null && 'kind' in preset && preset.kind === 'simple';
+  return simple ? [newQuestion('long_text', () => crypto.randomUUID())] : [];
+}
+
 function NewTaskForm({ onIssued }: { readonly onIssued: (issueId: string) => void }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
   const session = useSession();
   const queryClient = useQueryClient();
   const me = useSignedInAccount();
+  const preset = useFormPreset(me.id);
   const titleId = useId();
   const instructionFieldId = useId();
   const attachmentsId = useId();
@@ -343,7 +353,7 @@ function NewTaskForm({ onIssued }: { readonly onIssued: (issueId: string) => voi
   const [templateKey, setTemplateKey] = useState(() => crypto.randomUUID());
   const [title, setTitle] = useState('');
   const [instruction, setInstruction] = useState('');
-  const [questions, setQuestions] = useState<readonly QuestionBlock[]>([]);
+  const [questions, setQuestions] = useState<readonly QuestionBlock[]>(() => seededQuestions(preset));
   const [audience, setAudience] = useState<Audience | null>(null);
   const [deadlineOn, setDeadlineOn] = useState(false);
   const [deadlineDate, setDeadlineDate] = useState<string>(() =>

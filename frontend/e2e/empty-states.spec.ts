@@ -21,7 +21,7 @@ function addressOf(page: Page): string {
 }
 
 test.describe('empty states with a next step', () => {
-  test('an empty library folder offers New task and Upload, and Nothing found offers Clear search', async ({
+  test('an empty library folder offers Upload and points to Create, and Nothing found offers Clear search', async ({
     page,
     deployment,
   }) => {
@@ -39,11 +39,10 @@ test.describe('empty states with a next step', () => {
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('');
     await expect(page.getByRole('heading', { level: 2, name: 'This folder is empty' })).toBeVisible();
-    await expect(page.getByText('Upload a material to this folder, or start a new task.')).toBeVisible();
-    await expect(page.locator('main [data-empty-state]').getByRole('button')).toHaveText([
-      'New task',
-      'Upload material',
-    ]);
+    await expect(
+      page.getByText('Upload a material to this folder, or create an assignment with the Create button.'),
+    ).toBeVisible();
+    await expect(page.locator('main [data-empty-state]').getByRole('button')).toHaveText(['Upload material']);
   });
 
   test('empty issued work links to the library, and the empty withdrawn filter links back to the active one', async ({
