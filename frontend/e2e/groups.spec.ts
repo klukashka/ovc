@@ -15,6 +15,7 @@ import {
 import { busyControls, recordBusyControls } from './observers.ts';
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
 import { channelOf } from './messages.ts';
+import { expectFocusedWithProbe, installFocusProbe } from './focus-probe.ts';
 import {
   expectRefetchedAfterTheSocketIsReady,
   expectSettledAfterTheSocketIsReady,
@@ -770,33 +771,47 @@ test.describe('in English', () => {
     await expect(page.getByRole('button', { name: 'Schedule a lesson' })).toHaveCount(0);
   });
 
-  test('groups › a next lesson cancelled elsewhere while focused moves focus to the lesson that took its place', async ({
-    page,
-    deployment,
-    control,
-  }) => {
-    const { pavel, lessonIds, lessons } = await groupPageWithLessons(page, deployment, control.now, ['10:00', '12:00']);
-    await lessons.filter({ hasText: 'Lesson at 10:00' }).focus();
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`groups › a next lesson cancelled elsewhere while focused moves focus to the lesson that took its place, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      test.skip(!test.info().project.name.startsWith('webkit'), 'probe of WebKit');
+      await installFocusProbe(page);
+      const { pavel, lessonIds, lessons } = await groupPageWithLessons(page, deployment, control.now, [
+        '10:00',
+        '12:00',
+      ]);
+      await lessons.filter({ hasText: 'Lesson at 10:00' }).focus();
 
-    await cancelThisLesson(deployment, pavel, lessonIds[0] ?? '');
+      await cancelThisLesson(deployment, pavel, lessonIds[0] ?? '');
 
-    await expect(lessons).toHaveCount(1);
-    await expect(lessons.filter({ hasText: 'Lesson at 12:00' })).toBeFocused();
-  });
+      await expect(lessons).toHaveCount(1);
+      await expectFocusedWithProbe(page, lessons.filter({ hasText: 'Lesson at 12:00' }), 'the 12:00 lesson');
+    });
+  }
 
-  test('groups › the last next lesson cancelled elsewhere while focused moves focus to the previous lesson', async ({
-    page,
-    deployment,
-    control,
-  }) => {
-    const { pavel, lessonIds, lessons } = await groupPageWithLessons(page, deployment, control.now, ['10:00', '12:00']);
-    await lessons.filter({ hasText: 'Lesson at 12:00' }).focus();
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`groups › the last next lesson cancelled elsewhere while focused moves focus to the previous lesson, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      test.skip(!test.info().project.name.startsWith('webkit'), 'probe of WebKit');
+      await installFocusProbe(page);
+      const { pavel, lessonIds, lessons } = await groupPageWithLessons(page, deployment, control.now, [
+        '10:00',
+        '12:00',
+      ]);
+      await lessons.filter({ hasText: 'Lesson at 12:00' }).focus();
 
-    await cancelThisLesson(deployment, pavel, lessonIds[1] ?? '');
+      await cancelThisLesson(deployment, pavel, lessonIds[1] ?? '');
 
-    await expect(lessons).toHaveCount(1);
-    await expect(lessons.filter({ hasText: 'Lesson at 10:00' })).toBeFocused();
-  });
+      await expect(lessons).toHaveCount(1);
+      await expectFocusedWithProbe(page, lessons.filter({ hasText: 'Lesson at 10:00' }), 'the 10:00 lesson');
+    });
+  }
 
   test('groups › the only next lesson cancelled elsewhere while focused moves focus to the page heading', async ({
     page,
