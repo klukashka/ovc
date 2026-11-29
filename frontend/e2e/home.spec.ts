@@ -700,9 +700,29 @@ function observeApiTraffic(page: Page): ApiTraffic {
   const note = (line: string): void => {
     traffic.lines.push(`${String(Math.round(performance.now() - traffic.startedAt))} ms ${line}`);
   };
+  const assetOf = (address: string): string | null => {
+    const parsed = new URL(address);
+    return parsed.origin === new URL(page.url()).origin && /^\/assets\/[^/]+\.js$/.test(parsed.pathname)
+      ? parsed.pathname
+      : null;
+  };
   page.on('request', (request) => {
     const path = apiPathOf(request.url());
-    if (path !== null) note(`> ${request.method()} ${path}`);
+    if (path !== null) {
+      let frame = 'no frame';
+      try {
+        frame = new URL(request.frame().url()).pathname.replace(identifierPattern, ':id');
+      } catch {
+        frame = 'no frame';
+      }
+      note(`> ${request.method()} ${path}${path.endsWith('/auth/logout') ? ` from ${frame}` : ''}`);
+    }
+    const asset = assetOf(request.url());
+    if (asset !== null) note(`> asset ${asset}`);
+  });
+  page.on('requestfinished', (request) => {
+    const asset = assetOf(request.url());
+    if (asset !== null) note(`< asset ${asset}`);
   });
   page.on('response', (response) => {
     const path = apiPathOf(response.url());
@@ -710,7 +730,9 @@ function observeApiTraffic(page: Page): ApiTraffic {
   });
   page.on('requestfailed', (request) => {
     const path = apiPathOf(request.url());
-    if (path !== null) note(`x ${request.method()} ${path}`);
+    if (path !== null) note(`x ${request.method()} ${path} ${request.failure()?.errorText ?? ''}`);
+    const asset = assetOf(request.url());
+    if (asset !== null) note(`x asset ${asset} ${request.failure()?.errorText ?? ''}`);
   });
   return traffic;
 }
@@ -723,6 +745,19 @@ async function headingsOf(page: Page): Promise<readonly string[]> {
   }
 }
 
+function reportSignOutOrder(traffic: ApiTraffic, round: number): void {
+  const timeOf = (line: string): number => Number(line.split(' ms ')[0]);
+  const logout = traffic.lines.find((line) => line.includes('> POST /api/v1/auth/logout'));
+  const logoutAt = logout === undefined ? -1 : timeOf(logout);
+  const signInDone = traffic.lines.filter((line) => /< asset \/assets\/SignInPage-/.test(line)).map(timeOf);
+  const signInAfterLogout = traffic.lines.filter(
+    (line) => /> asset \/assets\/SignInPage-/.test(line) && logoutAt >= 0 && timeOf(line) > logoutAt,
+  ).length;
+  console.log(
+    `probe-order round=${String(round)} signin_chunks_done=${String(Math.max(-1, ...signInDone))} logout_sent=${String(logoutAt)} signin_requests_after_logout=${String(signInAfterLogout)}`,
+  );
+}
+
 async function expectSignInForm(page: Page, traffic: ApiTraffic): Promise<void> {
   try {
     await expect(page.getByLabel('Email')).toBeVisible();
@@ -731,7 +766,11 @@ async function expectSignInForm(page: Page, traffic: ApiTraffic): Promise<void> 
       elapsed: Math.round(performance.now() - traffic.startedAt),
       path: new URL(page.url()).pathname.replace(identifierPattern, ':id'),
       pages: page.context().pages().length,
-      traffic: traffic.lines.slice(-60),
+      traffic: traffic.lines.slice(-80),
+      busy: await page
+        .locator('[aria-busy="true"]')
+        .count()
+        .catch(() => -1),
     };
     const headings = await headingsOf(page);
     throw new Error(`the sign-in form did not appear after signing out: ${JSON.stringify({ ...state, headings })}`, {
@@ -956,48 +995,58 @@ test.describe('Join on Home', () => {
     await expect(firstRoom.locator('#room')).toHaveAttribute('data-state', 'entered');
   });
 
-  test('an account change during a held join closes the blank tab and the next account sees nothing of the previous one', async ({
-    page,
-    deployment,
-    control,
-    diagnostics,
-  }) => {
-    const now = await control.now();
-    const maria = await seedVerifiedUser(deployment, 'Maria', 'en');
-    const { student: anna, cardId } = await seedActiveStudent(deployment, maria, 'Anna', 'en');
-    const olga = await seedVerifiedUser(deployment, 'Olga', 'en');
-    const { student: boris } = await seedActiveStudent(deployment, olga, 'Boris', 'en');
-    const lessonId = await lessonSoon(deployment, maria, { relationship_id: cardId }, 'Held lesson', now + 5 * 60_000);
-    await tutorJoins(deployment, maria, lessonId);
-    await signInThroughTheApi(page, anna);
-    await openHome(page, now);
-    const traffic = observeApiTraffic(page);
-    diagnostics.expectFailure({ method: 'POST', path: `/api/v1/lessons/${lessonId}/join`, status: 401 });
-    const write = await holdJoin(page);
-    const opened = page.context().waitForEvent('page');
-    await homeJoinButton(page, 'Join').click();
-    const blank = await opened;
-    await diagnostics.watch(blank);
-    await write.held;
-    const closed = blank.waitForEvent('close');
-    const refused = page.waitForResponse((response) => response.url().endsWith('/join'));
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`an account change during a held join closes the blank tab and the next account sees nothing of the previous one, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }) => {
+      test.skip(test.info().project.name !== 'chromium', 'probe of Chromium');
+      const now = await control.now();
+      const maria = await seedVerifiedUser(deployment, 'Maria', 'en');
+      const { student: anna, cardId } = await seedActiveStudent(deployment, maria, 'Anna', 'en');
+      const olga = await seedVerifiedUser(deployment, 'Olga', 'en');
+      const { student: boris } = await seedActiveStudent(deployment, olga, 'Boris', 'en');
+      const lessonId = await lessonSoon(
+        deployment,
+        maria,
+        { relationship_id: cardId },
+        'Held lesson',
+        now + 5 * 60_000,
+      );
+      await tutorJoins(deployment, maria, lessonId);
+      await signInThroughTheApi(page, anna);
+      await openHome(page, now);
+      const traffic = observeApiTraffic(page);
+      diagnostics.expectFailure({ method: 'POST', path: `/api/v1/lessons/${lessonId}/join`, status: 401 });
+      const write = await holdJoin(page);
+      const opened = page.context().waitForEvent('page');
+      await homeJoinButton(page, 'Join').click();
+      const blank = await opened;
+      await diagnostics.watch(blank);
+      await write.held;
+      const closed = blank.waitForEvent('close');
+      const refused = page.waitForResponse((response) => response.url().endsWith('/join'));
 
-    await page.getByRole('button', { name: /Account menu/ }).click();
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await closed;
-    await write.release();
-    await refused;
-    await diagnostics.finishHttpPhase();
-    await expectSignInForm(page, traffic);
-    await page.getByLabel('Email').fill(boris.email);
-    await page.getByLabel('Password', { exact: true }).fill(boris.password);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await page.getByRole('button', { name: /Account menu/ }).click();
+      await page.getByRole('button', { name: 'Sign out' }).click();
+      await closed;
+      await write.release();
+      await refused;
+      await diagnostics.finishHttpPhase();
+      await expectSignInForm(page, traffic);
+      reportSignOutOrder(traffic, round);
+      await page.getByLabel('Email').fill(boris.email);
+      await page.getByLabel('Password', { exact: true }).fill(boris.password);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
-    await expect(region(page, 'My tutors').getByRole('listitem')).toHaveText([/Olga/]);
-    expect(page.context().pages()).toEqual([page]);
-    await expect(page.getByRole('main')).not.toContainText('Held lesson');
-    await expect(page.getByRole('main').getByRole('button', { name: 'Join', exact: true })).toHaveCount(0);
-  });
+      await expect(region(page, 'My tutors').getByRole('listitem')).toHaveText([/Olga/]);
+      expect(page.context().pages()).toEqual([page]);
+      await expect(page.getByRole('main')).not.toContainText('Held lesson');
+      await expect(page.getByRole('main').getByRole('button', { name: 'Join', exact: true })).toHaveCount(0);
+    });
+  }
 });
 
 async function widthOf(locator: Locator): Promise<number> {

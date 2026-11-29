@@ -1,5 +1,7 @@
 import { type ReactElement, type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useScheduler } from '../../app/clock.ts';
+import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
 import { Link, Outlet, useNavigate } from 'react-router';
 
 import { useApiClient } from '../../lib/api/client.ts';
@@ -15,9 +17,14 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
   const client = useApiClient();
   const navigate = useNavigate();
   const signedIn = useSessionState().kind === 'signedIn';
-  const signing = useSignOut(() => {
-    void navigate('/', { replace: true });
-  });
+  const scheduler = useScheduler();
+  const signing = useSignOut(
+    () => {
+      void navigate('/', { replace: true });
+    },
+    undefined,
+    () => signInPageReadyOrLimit(scheduler),
+  );
   const [languageNotSaved, setLanguageNotSaved] = useState(false);
   const latestLanguageSave = useRef(0);
   const previousLanguageSave = useRef<Promise<void>>(Promise.resolve());
