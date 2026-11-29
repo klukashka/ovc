@@ -15,7 +15,12 @@ import {
 import { busyControls, recordBusyControls } from './observers.ts';
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
 import { channelOf } from './messages.ts';
-import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
+import {
+  expectRefetchedAfterTheSocketIsReady,
+  expectSettledAfterTheSocketIsReady,
+  studentListQueryPaths,
+  trafficAfterReady,
+} from './realtime.ts';
 import {
   addDays,
   cancelThisLesson,
@@ -311,38 +316,41 @@ test.describe('on a phone in Russian', () => {
 test.describe('in English', () => {
   test.use({ locale: 'en-GB', colorScheme: 'dark' });
 
-  test('groups › while its texts load the group page keeps its heading, which keeps focus once they arrive', async ({
-    page,
-    deployment,
-  }) => {
-    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
-    const anna = await seedActiveStudent(deployment, pavel, 'Anna');
-    await createGroup(deployment, pavel, 'Evening algebra', [anna.cardId]);
-    let release: () => void = () => undefined;
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await signInThroughTheApi(page, pavel);
-    await page.goto('/students');
-    await page.getByRole('heading', { level: 1, name: 'Students' }).waitFor();
-    const held = page.waitForRequest(/\/assets\/texts\.(en|ru)-[^/]+\.js$/);
-    await page.route(/\/assets\/texts\.(en|ru)-[^/]+\.js$/, async (route) => {
-      await released;
-      await route.continue();
-    });
-    await page.getByRole('link', { name: 'Groups', exact: true }).first().click();
-    await held;
-    await page.waitForFunction(
-      () => document.activeElement instanceof HTMLHeadingElement && document.activeElement.matches('main h1'),
-    );
-    const listWhileLoading = await page.getByRole('table').count();
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`groups › while its texts load the group page keeps its heading, which keeps focus once they arrive, round ${String(round)}`, async ({
+      page,
+      deployment,
+    }) => {
+      const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+      const anna = await seedActiveStudent(deployment, pavel, 'Anna');
+      await createGroup(deployment, pavel, 'Evening algebra', [anna.cardId]);
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await signInThroughTheApi(page, pavel);
+      const traffic = trafficAfterReady(page, studentListQueryPaths);
+      await page.goto('/students');
+      await expectSettledAfterTheSocketIsReady(page, traffic);
+      const held = page.waitForRequest(/\/assets\/texts\.(en|ru)-[^/]+\.js$/);
+      await page.route(/\/assets\/texts\.(en|ru)-[^/]+\.js$/, async (route) => {
+        await released;
+        await route.continue();
+      });
+      await page.getByRole('link', { name: 'Groups', exact: true }).first().click();
+      await held;
+      await page.waitForFunction(
+        () => document.activeElement instanceof HTMLHeadingElement && document.activeElement.matches('main h1'),
+      );
+      const listWhileLoading = await page.getByRole('table').count();
 
-    release();
+      release();
 
-    expect(listWhileLoading).toBe(0);
-    await expect(page.getByRole('link', { name: 'Evening algebra' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: 'Groups' })).toBeFocused();
-  });
+      expect(listWhileLoading).toBe(0);
+      await expect(page.getByRole('link', { name: 'Evening algebra' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Groups' })).toBeFocused();
+    });
+  }
 
   test('groups › removing a student moves focus to Add back and says what is not restored', async ({
     page,
