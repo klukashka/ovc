@@ -62,21 +62,37 @@ func tutorItems(rows []repositories.TutorCalendarItem, now time.Time) []Calendar
 	return items
 }
 
-func (s *Service) CardNextLessons(ctx context.Context, tutor domain.UserID, card domain.RelationshipID) ([]CalendarItem, error) {
+type CardLessonsNow struct {
+	Next    []CalendarItem
+	Current *CalendarItem
+}
+
+func (s *Service) CardNextLessons(ctx context.Context, tutor domain.UserID, card domain.RelationshipID) (CardLessonsNow, error) {
 	now, err := s.deps.Clock.Instant(ctx)
 	if err != nil {
-		return nil, err
+		return CardLessonsNow{}, err
 	}
-	var items []CalendarItem
+	var lessons CardLessonsNow
 	err = s.deps.Store.WithReadTx(ctx, func(repos repositories.Repositories) error {
 		if err := cardInScope(ctx, repos, tutor, card); err != nil {
 			return err
 		}
 		rows, err := repos.Lessons.CardNext(ctx, tutor, card, now, domain.CardNextLessonCount)
-		items = tutorItems(rows, now)
-		return err
+		if err != nil {
+			return err
+		}
+		lessons.Next = tutorItems(rows, now)
+		current, err := repos.Lessons.CardsCurrent(ctx, tutor, []domain.RelationshipID{card}, now)
+		if err != nil {
+			return err
+		}
+		for _, row := range current {
+			item := tutorItem(row.Lesson, now)
+			lessons.Current = &item
+		}
+		return nil
 	})
-	return items, err
+	return lessons, err
 }
 
 func (s *Service) CardHistory(ctx context.Context, tutor domain.UserID, card domain.RelationshipID, query HistoryQuery) (LessonPage, error) {

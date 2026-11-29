@@ -62,7 +62,8 @@ func (q *Queries) CountLessonIssues(ctx context.Context, arg CountLessonIssuesPa
 }
 
 const countOpenAssignments = `-- name: CountOpenAssignments :many
-SELECT submissions.relationship_id, count(submissions.id) AS open_assignments
+SELECT submissions.relationship_id, count(submissions.id) AS open_assignments,
+    count(submissions.id) FILTER (WHERE submissions.status = 'submitted' AND issues.has_manual_questions) AS awaiting_review
 FROM submissions
 JOIN issues ON issues.id = submissions.issue_id
 WHERE submissions.tutor_id = $1 AND issues.tutor_id = $1 AND issues.status = 'active' AND issues.erase_pending_since IS NULL
@@ -79,6 +80,7 @@ type CountOpenAssignmentsParams struct {
 type CountOpenAssignmentsRow struct {
 	RelationshipID  domain.RelationshipID
 	OpenAssignments int64
+	AwaitingReview  int64
 }
 
 func (q *Queries) CountOpenAssignments(ctx context.Context, arg CountOpenAssignmentsParams) ([]CountOpenAssignmentsRow, error) {
@@ -90,7 +92,7 @@ func (q *Queries) CountOpenAssignments(ctx context.Context, arg CountOpenAssignm
 	var items []CountOpenAssignmentsRow
 	for rows.Next() {
 		var i CountOpenAssignmentsRow
-		if err := rows.Scan(&i.RelationshipID, &i.OpenAssignments); err != nil {
+		if err := rows.Scan(&i.RelationshipID, &i.OpenAssignments, &i.AwaitingReview); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
