@@ -14,6 +14,8 @@ import { useJoinRequestCount } from '../../app/joinRequestCount.ts';
 import { useHomeworkCount } from '../../app/homeworkCount.ts';
 import { type Me, type SignOut, useSignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
+import { loadSignInPage } from '../../routes/signInPageModule.ts';
+import { useWarmUpAfterDelay } from '../../routes/warmUp.ts';
 import { linkClass } from '../ui/Form.tsx';
 import { SidebarIcon } from '../ui/icons.tsx';
 import { FrameDialog } from './FrameDialog.tsx';
@@ -162,6 +164,7 @@ export function SignedInFrame({
   const { t } = useTranslation();
   const preferences = usePreferences();
   const navigate = useNavigate();
+  useWarmUpAfterDelay(loadSignInPage);
   const wide = useMediaQuery(wideLayoutQuery);
   const phone = useMediaQuery(phoneLayoutQuery);
   const conversationScreen = useMatch('/messages/:channelId') !== null;

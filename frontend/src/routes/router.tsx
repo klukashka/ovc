@@ -9,6 +9,7 @@ import type { RouteHandle } from '../app/handles.ts';
 import { Gate } from './Gate.tsx';
 import { lazyPage } from './LazyPage.tsx';
 import { NotFoundPage } from './NotFoundPage.tsx';
+import { loadSignInPage } from './signInPageModule.ts';
 
 function page(path: string, title: RouteHandle['title'], element: ReactElement = <PlaceholderPage />): RouteObject {
   const handle: RouteHandle = { title };
@@ -56,7 +57,7 @@ const notificationSettingsPage = lazyPage(
 const unsubscribePage = lazyPage(
   async () => (await import('../features/settings/UnsubscribePage.tsx')).UnsubscribePage,
 );
-const signInPage = lazyPage(async () => (await import('../features/auth/SignInPage.tsx')).SignInPage);
+const signInPage = lazyPage(loadSignInPage);
 const signUpChoicePage = lazyPage(async () => (await import('../features/auth/SignUpPages.tsx')).SignUpChoicePage);
 const tutorSignUpPage = lazyPage(async () => (await import('../features/auth/SignUpPages.tsx')).TutorSignUpPage);
 const studentSignUpPage = lazyPage(async () => (await import('../features/auth/SignUpPages.tsx')).StudentSignUpPage);
