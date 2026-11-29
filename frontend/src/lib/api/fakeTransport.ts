@@ -1916,7 +1916,12 @@ export class FakeAuthServer {
       this.failingCardReads -= 1;
       return refusal(503, 'service_unavailable');
     }
-    return json(200, { ...found.card, next_lessons: [] });
+    return json(200, {
+      ...found.card,
+      next_lessons: [],
+      open_assignments: this.openAssignmentsOf(tutorId, found.card.id),
+      awaiting_review: this.submissions.awaitingReviewCount(tutorId, found.card.id),
+    });
   }
 
   private async writeCard(found: FakeCard, body: string): Promise<Response> {

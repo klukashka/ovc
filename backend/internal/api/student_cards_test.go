@@ -827,9 +827,14 @@ func TestCreatedCardReadsBackUnchanged(t *testing.T) {
 	createdFields, readFields := rawFields(t, created), rawFields(t, read)
 	nextLessons, carried := readFields["next_lessons"]
 	channel, channelCarried := readFields["channel_id"]
+	openWork, openCarried := readFields["open_assignments"]
+	awaiting, awaitingCarried := readFields["awaiting_review"]
 	delete(readFields, "next_lessons")
 	delete(readFields, "channel_id")
-	if !carried || string(nextLessons) != "[]" || !channelCarried || string(channel) != "null" || !maps.EqualFunc(createdFields, readFields, slices.Equal) {
+	delete(readFields, "open_assignments")
+	delete(readFields, "awaiting_review")
+	countsCarried := openCarried && string(openWork) == "0" && awaitingCarried && string(awaiting) == "0"
+	if !carried || string(nextLessons) != "[]" || !channelCarried || string(channel) != "null" || !countsCarried || !maps.EqualFunc(createdFields, readFields, slices.Equal) {
 		t.Fatalf("the created card\n%s\nreads back as\n%s", created.body, read.body)
 	}
 }

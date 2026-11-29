@@ -599,7 +599,7 @@ func TestTutorExportFollowsTheTutorSchemas(t *testing.T) {
 		rule     pathRule
 	}{
 		{"students", archive.tutor.Students, h.routedByID(t, token, studentsRoute, archive.tutor.Students),
-			pathRule{routeOnly: []string{"next_lessons"}, fileKey: "path", invitation: true}},
+			pathRule{routeOnly: []string{"next_lessons", "current_lesson", "open_assignments", "awaiting_review"}, fileKey: "path", invitation: true}},
 		{"groups", archive.tutor.Groups, h.routedByID(t, token, groupsRoute, archive.tutor.Groups),
 			pathRule{routeOnly: []string{"next_lessons", "future_lesson_count", "has_open_series"}, fileKey: "path"}},
 		{"lessons", archive.tutor.Lessons, h.routedByID(t, token, lessonsRoute, archive.tutor.Lessons), pathRule{routeOnly: []string{"issues"}, fileKey: "path"}},
@@ -764,7 +764,7 @@ func TestTutorExportMatchesTheRoutes(t *testing.T) {
 	token := owner.token
 	data := archive.tutor
 	cards := h.pagedItems(t, token, studentsRoute)
-	assertSameItems(t, "students", data.Students, h.routedByID(t, token, studentsRoute, cards), "next_lessons")
+	assertSameItems(t, "students", data.Students, h.routedByID(t, token, studentsRoute, cards), "next_lessons", "current_lesson", "open_assignments", "awaiting_review")
 	groups := h.routedByID(t, token, groupsRoute, h.routeArray(t, token, groupsRoute, "groups"))
 	assertSameItems(t, "groups", data.Groups, groups, "next_lessons", "future_lesson_count", "has_open_series")
 	var lessons, series []json.RawMessage

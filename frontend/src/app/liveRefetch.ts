@@ -32,9 +32,9 @@ function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
     case 'channel_pin':
       return [];
     case 'issue':
-      return [tutorHomeKey];
+      return [tutorHomeKey, studentCardsKey];
     case 'submission':
-      return [homeKey];
+      return [homeKey, studentCardsKey];
   }
 }
 

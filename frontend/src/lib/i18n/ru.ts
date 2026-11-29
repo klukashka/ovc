@@ -268,6 +268,8 @@ export const ru = {
   },
   joinRequests: {
     title: 'Заявки на занятия',
+    newTitle: 'Новые заявки',
+    newTitleCount: 'Новые заявки · {count}',
     empty: 'Новых заявок нет.',
     emptyHint: 'Заявки приходят сюда, когда ученик вводит ваш код репетитора.',
     wantsToJoin: 'Хочет заниматься',

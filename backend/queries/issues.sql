@@ -161,7 +161,8 @@ WHERE submissions.tutor_id = @tutor_id AND submissions.issue_id = ANY (sqlc.arg(
 GROUP BY submissions.issue_id;
 
 -- name: CountOpenAssignments :many
-SELECT submissions.relationship_id, count(submissions.id) AS open_assignments
+SELECT submissions.relationship_id, count(submissions.id) AS open_assignments,
+    count(submissions.id) FILTER (WHERE submissions.status = 'submitted' AND issues.has_manual_questions) AS awaiting_review
 FROM submissions
 JOIN issues ON issues.id = submissions.issue_id
 WHERE submissions.tutor_id = @tutor_id AND issues.tutor_id = @tutor_id AND issues.status = 'active' AND issues.erase_pending_since IS NULL

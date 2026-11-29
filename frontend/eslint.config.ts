@@ -230,6 +230,7 @@ const featureTextFolders = [
   'src/features/home/UnconfirmedSections.tsx',
   'src/features/auth/ReclaimPage.tsx',
   'src/features/students/StudentCardPage.tsx',
+  'src/features/students/CardTiles.tsx',
   'src/features/groups/**',
   'src/features/tutors/MyTutorsPage.tsx',
   'src/features/tutors/StopStudying.tsx',
