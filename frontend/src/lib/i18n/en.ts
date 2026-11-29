@@ -260,6 +260,8 @@ export const en: Resources = {
   },
   joinRequests: {
     title: 'Join requests',
+    newTitle: 'New requests',
+    newTitleCount: 'New requests · {count}',
     empty: 'No new requests.',
     emptyHint: 'Requests arrive here when a student enters your tutor code.',
     wantsToJoin: 'Wants to join',
