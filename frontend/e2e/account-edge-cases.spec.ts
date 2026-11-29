@@ -566,7 +566,7 @@ test.describe('account edge cases', () => {
     await signedInAt(page, account, '/settings/account');
     await preferencesForm(page).getByLabel('Тема').selectOption('dark');
     await savePreferences(page);
-    await page.getByRole('button', { name: 'Скрыть боковую панель' }).click();
+    await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
 
     const stored = await page.evaluate(() => ({
       local: Object.keys(globalThis.localStorage).sort(),
