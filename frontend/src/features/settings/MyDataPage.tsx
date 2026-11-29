@@ -16,7 +16,6 @@ import { useScheduler } from '../../app/clock.ts';
 import { useVisibility } from '../../app/visibility.ts';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
-import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
   FormActions,
@@ -47,7 +46,7 @@ import {
 import { myDataTextLoaders } from './myDataTexts.ts';
 import { settingsTextLoaders } from './settingsTexts.ts';
 import { RequestExportDialog } from './RequestExportDialog.tsx';
-import { SettingsNav } from './SettingsNav.tsx';
+import { SettingsDialog as ModalDialog, SettingsLayout } from './SettingsLayout.tsx';
 import { SettingsSection } from './SettingsRow.tsx';
 import { formatStorage } from './storageAmount.ts';
 
@@ -563,7 +562,7 @@ function ExportSection({ me }: { readonly me: Me }): ReactElement {
 
   return (
     <>
-      <SettingsSection heading={t('myData.heading')} description={t('myData.explanation')}>
+      <SettingsSection heading={t('myData.heading')} description={t('myData.explanation')} fullWidth>
         {content()}
       </SettingsSection>
       <ModalDialog
@@ -627,26 +626,28 @@ export function MyDataPage(): ReactElement {
   if (!texts.ready || !settingsTexts.ready) {
     return (
       <Page>
-        {settingsTexts.ready ? <SettingsNav /> : null}
-        {texts.failed || settingsTexts.failed ? (
-          <LoadFailed
-            error={asApiError(undefined)}
-            onRetry={() => {
-              texts.retry();
-              settingsTexts.retry();
-            }}
-          />
-        ) : (
-          <DelayedLoading />
-        )}
+        <SettingsLayout navigation={settingsTexts.ready}>
+          {texts.failed || settingsTexts.failed ? (
+            <LoadFailed
+              error={asApiError(undefined)}
+              onRetry={() => {
+                texts.retry();
+                settingsTexts.retry();
+              }}
+            />
+          ) : (
+            <DelayedLoading />
+          )}
+        </SettingsLayout>
       </Page>
     );
   }
 
   return (
     <Page>
-      <SettingsNav />
-      {me.state === 'unverified' ? <ConfirmationPrompt reason="export" /> : <ExportSection key={me.id} me={me} />}
+      <SettingsLayout>
+        {me.state === 'unverified' ? <ConfirmationPrompt reason="export" /> : <ExportSection key={me.id} me={me} />}
+      </SettingsLayout>
     </Page>
   );
 }

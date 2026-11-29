@@ -18,12 +18,74 @@ import {
   scheduleLessonsWithIds,
   setTimezone,
 } from './schedule.ts';
-import { accessToken, acceptSignedIn, callApi, createCard, createGroup, seedActiveStudent } from './tutoring.ts';
+import {
+  accessToken,
+  acceptSignedIn,
+  callApi,
+  createCard,
+  createGroup,
+  seedActiveStudent,
+  seedBlockedStudent,
+} from './tutoring.ts';
+import { visibleLabelLines } from './textLines.ts';
 
 const computer = { width: 1440, height: 900 } as const;
 const smallComputer = { width: 1024, height: 768 } as const;
 const phone = { width: 360, height: 780 } as const;
 const markup = '<img src=x onerror="document.title=1"><b>Bold</b>';
+
+test('the Teaching blocked-students table keeps Unblock on one line at 1024 px', async ({ page, deployment }) => {
+  const tutor = await seedVerifiedUser(deployment, 'Репетитор');
+  await seedBlockedStudent(deployment, tutor, 'Заблокированный ученик');
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize(smallComputer);
+
+  await page.goto('/settings/teaching');
+
+  const button = page.getByRole('button', { name: 'Разблокировать: Заблокированный ученик', exact: true });
+  await expect(button).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  expect(await visibleLabelLines(button)).toBe(1);
+  expect(await scrollsSideways(page)).toBe(false);
+});
+
+test('the Teaching blocked-students table keeps Unblock on one line at 360 px without sideways scrolling', async ({
+  page,
+  deployment,
+}) => {
+  const tutor = await seedVerifiedUser(deployment, 'Репетитор');
+  await seedBlockedStudent(deployment, tutor, 'Заблокированный ученик');
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize(phone);
+
+  await page.goto('/settings/teaching');
+
+  const button = page.getByRole('button', { name: 'Разблокировать: Заблокированный ученик', exact: true });
+  await expect(button).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  expect(await visibleLabelLines(button)).toBe(1);
+  expect(await scrollsSideways(page)).toBe(false);
+});
+
+test('the My data export row keeps its action on one line at 1024 px', async ({ page, deployment }) => {
+  const tutor = await seedVerifiedUser(deployment, 'Репетитор');
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize(smallComputer);
+
+  await page.goto('/settings/data');
+
+  const button = page.getByRole('button', { name: 'Запросить выгрузку', exact: true });
+  await expect(button).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  expect(await visibleLabelLines(button)).toBe(1);
+  expect(await scrollsSideways(page)).toBe(false);
+});
 
 interface Box {
   readonly top: number;

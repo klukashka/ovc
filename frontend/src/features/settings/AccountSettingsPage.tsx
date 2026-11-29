@@ -27,7 +27,7 @@ import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib
 import { type Me, useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { isLanguage, languages } from '../../lib/i18n/resources.ts';
-import { SettingsNav } from './SettingsNav.tsx';
+import { SettingsLayout } from './SettingsLayout.tsx';
 import { SettingsRow, SettingsRows } from './SettingsRow.tsx';
 import { settingsTextLoaders } from './settingsTexts.ts';
 import { TimezoneField } from './TimezoneField.tsx';
@@ -521,7 +521,9 @@ export function AccountSettingsPage(): ReactElement {
   if (!texts.ready) {
     return (
       <Page>
-        {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
+        <SettingsLayout navigation={false}>
+          {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
+        </SettingsLayout>
       </Page>
     );
   }
@@ -555,29 +557,30 @@ export function AccountSettingsPage(): ReactElement {
         </ActionMenu>
       }
     >
-      <SettingsNav />
-      <PreferencesSection key={me.id} me={me} />
-      <section aria-labelledby={securityHeading} className="flex flex-col gap-4">
-        <h2 id={securityHeading} className="text-heading">
-          {t('settings.security')}
-        </h2>
-        {passwordNotice === 0 ? null : <FocusedNotice key={passwordNotice} message={t('settings.passwordChanged')} />}
-        <SettingsRows>
-          <SettingsRow label={t('settings.password')}>
-            <button
-              ref={passwordButton}
-              type="button"
-              onClick={() => {
-                setPasswordNotice(0);
-                setDialog('password');
-              }}
-              className={quietButtonClass}
-            >
-              {t('settings.changePassword')}
-            </button>
-          </SettingsRow>
-        </SettingsRows>
-      </section>
+      <SettingsLayout>
+        <PreferencesSection key={me.id} me={me} />
+        <section aria-labelledby={securityHeading} className="flex flex-col gap-4">
+          <h2 id={securityHeading} className="text-heading">
+            {t('settings.security')}
+          </h2>
+          {passwordNotice === 0 ? null : <FocusedNotice key={passwordNotice} message={t('settings.passwordChanged')} />}
+          <SettingsRows>
+            <SettingsRow label={t('settings.password')}>
+              <button
+                ref={passwordButton}
+                type="button"
+                onClick={() => {
+                  setPasswordNotice(0);
+                  setDialog('password');
+                }}
+                className={quietButtonClass}
+              >
+                {t('settings.changePassword')}
+              </button>
+            </SettingsRow>
+          </SettingsRows>
+        </section>
+      </SettingsLayout>
       <PasswordDialog
         open={dialog === 'password'}
         returnFocus={passwordButton}

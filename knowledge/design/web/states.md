@@ -420,6 +420,23 @@ The export rows have no label and link to My data, which shows the reason of a f
 | Label of a deleted account | Deleted account | Удалённый аккаунт |
 | Label of a group lesson | Group lesson | Групповой урок |
 
+## Settings
+
+Settings redesign texts, pending owner review. Existing section names, Save / Saved, security consequences, export and Teaching texts remain unchanged. Photo controls save separately from the profile form.
+
+| Use | English | Russian |
+|---|---|---|
+| No-photo upload | Upload photo | Загрузить фото |
+| Existing-photo upload | Change photo | Изменить фото |
+| Photo menu | Photo actions | Действия с фото |
+| Initial hint | Without a photo, your initial is shown. | Без фото показывается первая буква имени. |
+| Removal title | Remove photo? | Удалить фото? |
+| Removal notice (takes focus after a removal) | Photo removed. | Фото удалено. |
+| Removal consequence | Your photo will be removed and your initial shown instead. This cannot be undone. | Фото будет удалено, вместо него появится первая буква имени. Это нельзя отменить. |
+| Removal confirm | Remove photo | Удалить фото |
+| Read-only email | Email | Электронная почта |
+| Email confirmation | Confirmed / Not confirmed | Подтверждена / Не подтверждена |
+
 ## Notifications
 
 Slice 4. Email notification texts in the app: the email groups, Settings → Notifications, the unsubscribe page and the sign-out messages. The in-app notification texts were replaced by [Recent updates](#recent-updates) (pending owner review).

@@ -17,7 +17,10 @@ export function SettingsNav(): ReactElement {
     { to: '/settings/data', label: t('settings.myData') },
   ];
   return (
-    <nav aria-label={t('settings.sections')} className="flex flex-wrap gap-1 border-b border-border pb-2">
+    <nav
+      aria-label={t('settings.sections')}
+      className="flex min-w-0 flex-wrap gap-1 border-b border-border pb-2 desktop:flex-col desktop:border-b-0 desktop:pb-0"
+    >
       {sections.map((section) => (
         <NavLink
           key={section.to}

@@ -272,6 +272,20 @@ async function endsAboveTheBar(page: Page, field: Locator): Promise<boolean> {
   return fieldBox !== null && barBox !== null && fieldBox.y + fieldBox.height <= barBox.y + 1;
 }
 
+async function scrollToStartBehindTheBar(page: Page, field: Locator): Promise<void> {
+  const fieldBox = await field.boundingBox();
+  const barBox = await bottomBar(page).boundingBox();
+  if (fieldBox === null || barBox === null) {
+    throw new Error('the field or the bottom bar has no box');
+  }
+  await page.evaluate(
+    (distance) => {
+      window.scrollBy(0, distance);
+    },
+    fieldBox.y - barBox.y - 8,
+  );
+}
+
 function moreSheet(page: Page): Locator {
   return page.getByRole('dialog', { name: 'Ещё' });
 }
@@ -403,6 +417,7 @@ test.describe('below 768 px', () => {
     const subjects = page.getByLabel('Предметы', { exact: true });
     const about = page.getByLabel('О себе', { exact: true });
     await subjects.focus();
+    await scrollToStartBehindTheBar(page, about);
     const aboveBeforeTab = await endsAboveTheBar(page, about);
 
     await page.keyboard.press('Tab');

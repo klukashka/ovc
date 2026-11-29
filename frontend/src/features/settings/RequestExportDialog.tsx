@@ -3,7 +3,6 @@ import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useI
 import { useTranslation } from 'react-i18next';
 
 import { useScheduler } from '../../app/clock.ts';
-import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
   FormActions,
@@ -20,6 +19,7 @@ import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDateTime } from '../../lib/format/dates.ts';
 import type { Export } from './exportApi.ts';
+import { SettingsDialog as ModalDialog } from './SettingsLayout.tsx';
 
 type RequestOutcome =
   | { readonly kind: 'idle' }

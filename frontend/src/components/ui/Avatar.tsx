@@ -8,6 +8,7 @@ const sizeClass = {
   medium: 'size-10 text-body',
   small: 'size-8 text-small',
   large: 'size-14 text-heading',
+  profile: 'size-24 text-title',
 } as const;
 
 export function Avatar({
@@ -15,8 +16,10 @@ export function Avatar({
   avatarId,
   size = 'small',
   colour = null,
+  alt = '',
 }: {
   readonly name: string;
+  readonly alt?: string;
   readonly colour?: PaletteColour | null;
   readonly avatarId: string | null;
   readonly size?: keyof typeof sizeClass;
@@ -26,7 +29,7 @@ export function Avatar({
     return (
       <img
         src={`/api/v1/avatars/${encodeURIComponent(avatarId)}`}
-        alt=""
+        alt={alt}
         onError={() => {
           setFailedId(avatarId);
         }}

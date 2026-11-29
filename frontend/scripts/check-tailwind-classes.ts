@@ -39,7 +39,6 @@ const runningTextFiles: ReadonlySet<string> = new Set([
   'src/features/auth/CheckEmail.tsx',
 ]);
 const pendingInR2b: ReadonlySet<string> = new Set([
-  'src/features/settings/ProfileSettingsPage.tsx',
   'src/features/schedule/LessonMaterials.tsx',
   'src/features/schedule/MonthGrid.tsx',
   'src/features/schedule/MaterialPicker.tsx',

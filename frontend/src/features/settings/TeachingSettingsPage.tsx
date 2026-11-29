@@ -14,7 +14,6 @@ import {
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
-import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
   FormActions,
@@ -35,7 +34,7 @@ import { type CopyResult, copyText } from '../../lib/clipboard.ts';
 import { formatDate } from '../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { StorageUsage } from './StorageUsage.tsx';
-import { SettingsNav } from './SettingsNav.tsx';
+import { SettingsDialog as ModalDialog, SettingsLayout } from './SettingsLayout.tsx';
 import { SettingsSection } from './SettingsRow.tsx';
 import { settingsTextLoaders } from './settingsTexts.ts';
 import { teachingSettingsTextLoaders } from './teachingTexts.ts';
@@ -294,9 +293,9 @@ function BlockedStudentsSection(): ReactElement {
   });
   const students = query.data?.pages.flatMap((page) => page.items) ?? [];
   const blockedColumns: readonly TableColumn[] = [
-    { key: 'student', label: t('teachingSettings.columns.student'), width: 'w-2/3 tablet:w-1/2' },
+    { key: 'student', label: t('teachingSettings.columns.student'), width: 'w-2/5 tablet:w-1/2' },
     { key: 'blocked', label: t('teachingSettings.columns.blocked'), secondary: true, width: 'w-1/4' },
-    { key: 'actions', label: t('teachingSettings.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-1/4' },
+    { key: 'actions', label: t('teachingSettings.columns.actions'), visuallyHidden: true, width: 'w-3/5 tablet:w-1/4' },
   ];
   const { listRef, loadingMore } = useFocusOnFirstNewRow<HTMLTableSectionElement>(
     students.length,
@@ -352,19 +351,21 @@ function BlockedStudentsSection(): ReactElement {
         {students.length === 0 ? (
           <p className="text-text-muted">{t('teachingSettings.blockedEmpty')}</p>
         ) : (
-          <DataTable label={t('teachingSettings.blocked')} columns={blockedColumns} bodyRef={listRef}>
-            {students.map((student) => (
-              <BlockedRow
-                key={student.student_id}
-                student={student}
-                busy={action.busy && unblocking === student.student_id}
-                unavailable={action.busy}
-                onUnblock={() => {
-                  unblock(student.student_id);
-                }}
-              />
-            ))}
-          </DataTable>
+          <div className="self-stretch">
+            <DataTable label={t('teachingSettings.blocked')} columns={blockedColumns} bodyRef={listRef}>
+              {students.map((student) => (
+                <BlockedRow
+                  key={student.student_id}
+                  student={student}
+                  busy={action.busy && unblocking === student.student_id}
+                  unavailable={action.busy}
+                  onUnblock={() => {
+                    unblock(student.student_id);
+                  }}
+                />
+              ))}
+            </DataTable>
+          </div>
         )}
         {query.hasNextPage ? (
           <p>
@@ -389,7 +390,7 @@ function BlockedStudentsSection(): ReactElement {
   }
 
   return (
-    <SettingsSection heading={t('teachingSettings.blocked')} description={t('teachingSettings.blockedHint')}>
+    <SettingsSection heading={t('teachingSettings.blocked')} description={t('teachingSettings.blockedHint')} fullWidth>
       {body()}
     </SettingsSection>
   );
@@ -402,29 +403,32 @@ export function TeachingSettingsPage(): ReactElement {
   if (!settingsTexts.ready || !teachingTexts.ready) {
     return (
       <Page>
-        {settingsTexts.failed || teachingTexts.failed ? (
-          <LoadFailed
-            error={asApiError(undefined)}
-            onRetry={() => {
-              settingsTexts.retry();
-              teachingTexts.retry();
-            }}
-          />
-        ) : (
-          <DelayedLoading />
-        )}
+        <SettingsLayout navigation={settingsTexts.ready}>
+          {settingsTexts.failed || teachingTexts.failed ? (
+            <LoadFailed
+              error={asApiError(undefined)}
+              onRetry={() => {
+                settingsTexts.retry();
+                teachingTexts.retry();
+              }}
+            />
+          ) : (
+            <DelayedLoading />
+          )}
+        </SettingsLayout>
       </Page>
     );
   }
 
   return (
     <Page>
-      <SettingsNav />
-      <div className="flex flex-col border-b border-border">
-        <TutorCodeSection />
-        <StorageUsage />
-        <BlockedStudentsSection />
-      </div>
+      <SettingsLayout>
+        <div className="flex flex-col border-b border-border">
+          <TutorCodeSection />
+          <StorageUsage />
+          <BlockedStudentsSection />
+        </div>
+      </SettingsLayout>
     </Page>
   );
 }

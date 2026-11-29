@@ -77,6 +77,8 @@ The legal document addresses and links below follow [ADR-0024](../../../docs/dec
 | `/settings/profile`, `/settings/account`, `/settings/notifications`, `/settings/teaching` | Settings sections; `/settings/notifications` holds the email notification settings (the `/notifications` page was removed by the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates, pending owner review) |
 | `/settings/data` | My data: request, follow, download and delete the export of the tutor's data (interface rework stage, specified 2026-11-23 by change U1b, pending owner review) |
 
+Settings navigation (Settings redesign, pending owner review) keeps the addresses above and below unchanged. Its section list is Profile, Account, Notifications, Teaching for tutors only, then My data. These are native links with `aria-current="page"`, not ARIA tabs, vertical in a 218 px column from 1024 px and wrapping above the section below that width. Activating a link focuses the destination heading; Back follows the existing route-focus rule; reload preserves the addressed section without moving focus on first load. Navigation discards unsaved form values as before, while resizing preserves the same fields, links and open dialogs. Page titles remain fixed translation keys and never contain the email.
+
 ## Student addresses
 
 | Address | Page |

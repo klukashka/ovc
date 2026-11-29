@@ -148,6 +148,7 @@ function fakeCard(id: string, displayName: string): StudentCard {
 }
 
 export interface FakeAccountSeed {
+  readonly avatarId?: string;
   readonly id: string;
   readonly name: string;
   readonly email: string;
@@ -816,7 +817,7 @@ export class FakeAuthServer {
         email: seed.email,
         email_verified: (seed.state ?? 'active') === 'active',
         timezone: 'Europe/Moscow',
-        avatar_id: null,
+        avatar_id: seed.avatarId ?? null,
         reclaim_pending: false,
         role: seed.role ?? 'tutor',
         state: seed.state ?? 'active',

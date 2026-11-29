@@ -56,10 +56,12 @@ export function SettingsRows({ children }: { readonly children: ReactNode }): Re
 export function SettingsSection({
   heading,
   description,
+  fullWidth = false,
   children,
 }: {
   readonly heading: string;
   readonly description?: string;
+  readonly fullWidth?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   const headingId = useId();
@@ -71,7 +73,10 @@ export function SettingsSection({
         </h2>
         {description === undefined ? null : <p className="text-small text-text-muted">{description}</p>}
       </div>
-      <div data-settings-value className="flex min-w-0 flex-col items-start gap-3">
+      <div
+        data-settings-value
+        className={`flex min-w-0 flex-col items-start gap-3${fullWidth ? ' tablet:col-span-2' : ''}`}
+      >
         {children}
       </div>
     </section>

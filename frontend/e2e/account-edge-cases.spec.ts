@@ -23,6 +23,43 @@ const onePixelPng = Buffer.from(
   'base64',
 );
 
+function photoDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Удалить фото?' });
+}
+
+async function openPhotoRemoval(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Действия с фото' }).click();
+  await openedMenu(page).getByRole('button', { name: 'Удалить фото', exact: true }).click();
+  await photoDialog(page).waitFor();
+}
+
+async function uploadedPhoto(page: Page, account: TestAccount): Promise<void> {
+  await signedInAt(page, account, '/settings/profile');
+  await page
+    .getByLabel('Загрузить фото')
+    .setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: onePixelPng });
+  await page.getByRole('img', { name: `Фото: ${account.name}` }).waitFor();
+  await page.getByRole('button', { name: 'Действия с фото' }).waitFor();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+}
+
+async function currentAvatar(deployment: Deployment, account: TestAccount): Promise<string | null> {
+  const result = await callApi(deployment, await accessToken(deployment, account), 'GET', '/users/me');
+  if (
+    result.status !== 200 ||
+    typeof result.body !== 'object' ||
+    result.body === null ||
+    !('avatar_id' in result.body)
+  ) {
+    throw new Error('the account read did not return an avatar');
+  }
+  const avatar = result.body.avatar_id;
+  if (avatar !== null && typeof avatar !== 'string') {
+    throw new Error('the avatar identifier is not a string');
+  }
+  return avatar;
+}
+
 async function freshContext(browser: ObservedBrowser, deployment: Deployment): Promise<BrowserContext> {
   return browser.newContext({ baseURL: deployment.origin, ignoreHTTPSErrors: true, locale: 'ru-RU' });
 }
@@ -528,24 +565,27 @@ test.describe('account edge cases', () => {
     await expect(page.getByLabel('Предметы')).toHaveValue('Английский, Немецкий');
   });
 
-  test('an uploaded avatar shown from its avatar address is removed, moving focus to its notice', async ({
-    page,
-    deployment,
-  }) => {
+  test('Confirming photo removal displays the initial and focuses its notice', async ({ page, deployment }) => {
     const account = await seedVerifiedUser(deployment, 'Tutor with a photo');
     await signedInAt(page, account, '/settings/profile');
     const photo = page.getByRole('img', { name: 'Фото: Tutor with a photo' });
     await page
       .getByLabel('Загрузить фото')
       .setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: onePixelPng });
-    await expect(photo).toBeVisible();
-    await expect(photo).toHaveAttribute('src', /^\/api\/v1\/avatars\/[0-9a-f-]{36}$/);
+    await photo.waitFor();
+    const uploadedVisible = await photo.isVisible();
+    const uploadedAddress = await photo.getAttribute('src');
+    await openPhotoRemoval(page);
 
-    await page.getByRole('button', { name: 'Удалить фото' }).click();
+    await photoDialog(page).getByRole('button', { name: 'Удалить фото', exact: true }).click();
 
-    await expect(page.getByText('Фото не загружено.')).toBeVisible();
+    expect(uploadedVisible).toBe(true);
+    expect(uploadedAddress).toMatch(/^\/api\/v1\/avatars\/[0-9a-f-]{36}$/);
+    await expect(page.getByText('Без фото показывается первая буква имени.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Фото', exact: true }).getByText('T', { exact: true })).toBeVisible();
     await expect(photo).toHaveCount(0);
-    await expect(page.getByRole('status').filter({ hasText: 'Фото обновлено.' })).toBeFocused();
+    await expect(page.getByRole('status').filter({ hasText: 'Фото удалено.' })).toBeFocused();
+    expect(await currentAvatar(deployment, account)).toBeNull();
   });
 
   test('a file that is not an image is refused as an avatar', async ({ page, deployment, diagnostics }) => {
@@ -558,7 +598,134 @@ test.describe('account edge cases', () => {
       .setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
 
     await expect(page.getByRole('alert')).toHaveText('Такой тип файла не поддерживается.');
-    await expect(page.getByText('Фото не загружено.')).toBeVisible();
+    await expect(page.getByText('Без фото показывается первая буква имени.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Фото', exact: true }).getByText('T', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toBeFocused();
+  });
+
+  test('Photo removal opens a confirmation on Cancel', async ({ page, deployment }) => {
+    const account = await seedVerifiedUser(deployment, 'Photo owner');
+    await uploadedPhoto(page, account);
+    const avatar = await currentAvatar(deployment, account);
+    await page.getByRole('button', { name: 'Действия с фото' }).click();
+
+    await openedMenu(page).getByRole('button', { name: 'Удалить фото', exact: true }).click();
+
+    await expect(photoDialog(page)).toBeVisible();
+    await expect(photoDialog(page).getByRole('button', { name: 'Отмена' })).toBeFocused();
+    await expect(photoDialog(page)).toContainText('Это нельзя отменить.');
+    expect(await currentAvatar(deployment, account)).toBe(avatar);
+  });
+
+  for (const close of ['Cancel', 'Escape'] as const) {
+    test(
+      close === 'Cancel'
+        ? 'Cancelling photo removal preserves the avatar and returns focus to Photo actions'
+        : 'Escape in the photo removal dialog preserves the avatar and returns focus to Photo actions',
+      async ({ page, deployment }) => {
+        const account = await seedVerifiedUser(deployment, 'Photo owner');
+        await uploadedPhoto(page, account);
+        const avatar = await currentAvatar(deployment, account);
+        await openPhotoRemoval(page);
+        const writes: string[] = [];
+        page.on('request', (request) => {
+          if (request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/v1/users/me') {
+            writes.push(request.method());
+          }
+        });
+
+        if (close === 'Cancel') {
+          await photoDialog(page).getByRole('button', { name: 'Отмена' }).click();
+        } else {
+          await page.keyboard.press('Escape');
+        }
+
+        await expect(photoDialog(page)).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Действия с фото' })).toBeFocused();
+        await expect(page.getByRole('img', { name: `Фото: ${account.name}` })).toBeVisible();
+        expect(await currentAvatar(deployment, account)).toBe(avatar);
+        expect(writes).toEqual([]);
+      },
+    );
+  }
+
+  test('while a photo removal is held, Escape leaves the dialog open and Photo actions is unavailable', async ({
+    page,
+    deployment,
+  }) => {
+    const account = await seedVerifiedUser(deployment, 'Photo owner');
+    await uploadedPhoto(page, account);
+    await openPhotoRemoval(page);
+    let release: () => void = () => undefined;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    await page.route('**/api/v1/users/me', async (route) => {
+      if (route.request().method() === 'PATCH') {
+        held();
+        await resumed;
+      }
+      await route.continue();
+    });
+    heldRequests.push(async () => {
+      const answered = page.waitForResponse(
+        (response) => response.request().method() === 'PATCH' && response.url().endsWith('/api/v1/users/me'),
+      );
+      release();
+      await answered;
+      await page.unroute('**/api/v1/users/me');
+    });
+    await photoDialog(page).getByRole('button', { name: 'Удалить фото', exact: true }).click();
+    await holding;
+
+    await page.keyboard.press('Escape');
+
+    await expect(photoDialog(page)).toBeVisible();
+    await expect(photoDialog(page).getByRole('button', { name: 'Удалить фото', exact: true })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    await expect(photoDialog(page).getByRole('button', { name: 'Отмена' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('button', { name: 'Действия с фото', includeHidden: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(page.getByLabel('Изменить фото')).toHaveAttribute('aria-disabled', 'true');
+    await expect(
+      page
+        .getByRole('form', { name: 'Имя и описание', includeHidden: true })
+        .getByRole('button', { name: 'Сохранить', includeHidden: true }),
+    ).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('every session signed out while the photo removal dialog is open leaves through sign-in and removes nothing', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const account = await seedVerifiedUser(deployment, 'Photo owner');
+    await uploadedPhoto(page, account);
+    const avatar = await currentAvatar(deployment, account);
+    await openPhotoRemoval(page);
+    let removals = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/v1/users/me') {
+        removals += 1;
+      }
+    });
+    diagnostics.expectFailure({ method: 'POST', path: '/api/v1/auth/refresh', status: 401 });
+
+    const signedOut = await callApi(deployment, await accessToken(deployment, account), 'POST', '/auth/logout-all');
+
+    expect(signedOut.status).toBe(204);
+    await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(removals).toBe(0);
+    expect(await currentAvatar(deployment, account)).toBe(avatar);
   });
 
   test('stored keys are known preferences', async ({ page, deployment }) => {

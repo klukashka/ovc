@@ -10,7 +10,7 @@ import { type SessionState, useSession } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { emailSettingsTextLoaders } from './emailSettingsTexts.ts';
-import { SettingsNav } from './SettingsNav.tsx';
+import { SettingsLayout } from './SettingsLayout.tsx';
 import { settingsTextLoaders } from './settingsTexts.ts';
 
 type EmailPreferences = components['schemas']['EmailPreferences'];
@@ -246,31 +246,34 @@ export function NotificationSettingsPage(): ReactElement {
   if (!settingsTexts.ready || !emailTexts.ready) {
     return (
       <Page>
-        {settingsTexts.failed || emailTexts.failed ? (
-          <LoadFailed
-            error={asApiError(undefined)}
-            onRetry={() => {
-              settingsTexts.retry();
-              emailTexts.retry();
-            }}
-          />
-        ) : (
-          <DelayedLoading />
-        )}
+        <SettingsLayout navigation={settingsTexts.ready}>
+          {settingsTexts.failed || emailTexts.failed ? (
+            <LoadFailed
+              error={asApiError(undefined)}
+              onRetry={() => {
+                settingsTexts.retry();
+                emailTexts.retry();
+              }}
+            />
+          ) : (
+            <DelayedLoading />
+          )}
+        </SettingsLayout>
       </Page>
     );
   }
 
   return (
     <Page>
-      <SettingsNav />
-      <section aria-labelledby={headingId} className="flex max-w-reading flex-col gap-3">
-        <h2 id={headingId} className="text-heading">
-          {t('emailSettings.heading')}
-        </h2>
-        {body()}
-        <p className="text-small text-text-muted">{t('emailSettings.required')}</p>
-      </section>
+      <SettingsLayout>
+        <section aria-labelledby={headingId} className="flex max-w-reading flex-col gap-3">
+          <h2 id={headingId} className="text-heading">
+            {t('emailSettings.heading')}
+          </h2>
+          {body()}
+          <p className="text-small text-text-muted">{t('emailSettings.required')}</p>
+        </section>
+      </SettingsLayout>
     </Page>
   );
 }

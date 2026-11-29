@@ -102,14 +102,12 @@ test('teaching settings › the daily regeneration limit is explained', async ({
   }
   await signInThroughTheApi(page, maria);
   await page.goto('/settings/teaching');
-  const section = page.getByRole('region', { name: 'Код репетитора' });
+  const dialog = page.getByRole('dialog');
 
   await regenerateThroughTheDialog(page);
 
-  await expect(section.getByRole('alert')).toHaveText(
-    'На сегодня достигнут предел обновлений кода. Попробуйте завтра.',
-  );
-  await expect(section.getByRole('alert')).toBeFocused();
+  await expect(dialog.getByRole('alert')).toHaveText('На сегодня достигнут предел обновлений кода. Попробуйте завтра.');
+  await expect(dialog.getByRole('alert')).toBeFocused();
 });
 
 test('teaching settings › a student blocked meanwhile appears after a reload and unblocking empties the list', async ({
