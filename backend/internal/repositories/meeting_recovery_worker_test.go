@@ -280,11 +280,12 @@ func TestMeetingRecoveryWorkerCancellation(t *testing.T) {
 	cancelWait()
 	cleanupErr := meetingAwait(t, ctx, running)
 	commitErr := tx.Commit(ctx)
+	acquired := awaitNoAcquiredConnections(ctx, f.pool)
 	info, infoErr := f.provider.InspectMeeting(ctx, f.identity.ProviderMeetingID)
 
 	meetingRequire(t, commitErr, infoErr)
 	f.assertResult(t, domain.MeetingRecoveryCyclePending, domain.OutboxPending, 1)
-	if !errors.Is(cleanupErr, context.Canceled) || info.CreateTime != f.generation || !strings.Contains(f.logs.String(), "meeting.cleanup.failed") || strings.Contains(f.logs.String(), "meeting.cleanup.evaluated") || f.pool.Stat().AcquiredConns() != 0 {
+	if !errors.Is(cleanupErr, context.Canceled) || info.CreateTime != f.generation || !strings.Contains(f.logs.String(), "meeting.cleanup.failed") || strings.Contains(f.logs.String(), "meeting.cleanup.evaluated") || acquired != 0 {
 		t.Fatal("cancellation lost recovery evidence, emitted success or retained a connection")
 	}
 }
