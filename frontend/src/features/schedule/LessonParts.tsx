@@ -27,6 +27,14 @@ function statusToneOf({ status, took_place }: LessonState): string {
   }
 }
 
+function isLive({ status }: LessonState): boolean {
+  return status === 'live';
+}
+
+function isCancelled({ status }: LessonState): boolean {
+  return status === 'cancelled';
+}
+
 function shownStatusWord(t: TFunction, { status, took_place }: LessonState): string | null {
   if (status === 'scheduled') {
     return null;
@@ -49,12 +57,7 @@ function StatusIcon({ status, took_place }: LessonState): ReactElement {
 
 export const LessonFocusContext = createContext<(lesson: string) => void>(() => undefined);
 
-export type BlockLayout = 'stacked' | 'fill' | 'compact';
-
-const layoutClass: Readonly<Record<'stacked' | 'fill', string>> = {
-  stacked: 'min-h-11 py-0.5',
-  fill: 'h-full py-0.5',
-};
+export type BlockLayout = 'stacked' | 'fill' | 'short' | 'compact';
 
 const compactTime: Readonly<Record<LessonStatus, string>> = {
   scheduled: 'shrink-0 text-label font-medium',
@@ -89,14 +92,20 @@ export function audienceLabel(t: TFunction, audience: CalendarAudience): string 
   return audience.label_kind === null ? '' : t(`lesson.${audience.label_kind}`);
 }
 
-export function LessonStatusWord({ lesson }: { readonly lesson: LessonState }): ReactElement | null {
+export function LessonStatusWord({
+  lesson,
+  tinted = false,
+}: {
+  readonly lesson: LessonState;
+  readonly tinted?: boolean;
+}): ReactElement | null {
   const { t } = useTranslation();
   const word = shownStatusWord(t, lesson);
   if (word === null) {
     return null;
   }
   return (
-    <span className={`inline-flex items-center gap-1.5 text-small ${statusToneOf(lesson)}`}>
+    <span className={`inline-flex items-center gap-1.5 text-small ${tinted ? 'text-text' : statusToneOf(lesson)}`}>
       <StatusIcon status={lesson.status} took_place={lesson.took_place} />
       {word}
     </span>
@@ -131,6 +140,63 @@ export function TutorLabel({ item }: { readonly item: CalendarItem }): ReactElem
   );
 }
 
+const bidiControls = /[\u202A-\u202E\u2066-\u2069]/g;
+
+function isolated(text: string): string {
+  return `\u2068${text.replace(bidiControls, '')}\u2069`;
+}
+
+function primaryLabel(t: TFunction, item: CalendarItem): string {
+  return item.tutor === null ? audienceLabel(t, item.audience) : item.title;
+}
+
+function tooltipOf(t: TFunction, item: CalendarItem, times: string): string {
+  const audience = audienceLabel(t, item.audience);
+  const status = shownStatusWord(t, item);
+  return [
+    times,
+    isolated(item.title),
+    audience === '' ? null : isolated(audience),
+    item.tutor === null ? null : isolated(item.tutor.name),
+    status,
+    item.moved ? t('lesson.moved') : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+}
+
+const blockSurface: Readonly<Record<LessonStatus, string>> = {
+  scheduled: 'bg-surface',
+  live: 'bg-live-tint',
+  ended: 'bg-surface',
+  cancelled: 'bg-surface',
+};
+
+function edgeOf(item: CalendarItem): string {
+  return item.audience.colour === null ? 'border-l-border-strong' : paletteEdgeClass[item.audience.colour];
+}
+
+function GridStatusIcon({ item }: { readonly item: CalendarItem }): ReactElement | null {
+  if (item.status === 'scheduled') {
+    return null;
+  }
+  return (
+    <span aria-hidden="true" data-part="status" className={`inline-flex shrink-0 items-center ${statusToneOf(item)}`}>
+      <StatusIcon status={item.status} took_place={item.took_place} />
+    </span>
+  );
+}
+
+function HiddenDetails({ item, times }: { readonly item: CalendarItem; readonly times: string }): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <span className="sr-only">
+      {times} <LessonTitle title={item.title} cancelled={isCancelled(item)} /> {audienceLabel(t, item.audience)}{' '}
+      {item.tutor?.name ?? ''} {shownStatusWord(t, item) ?? ''} {item.moved ? t('lesson.moved') : ''}
+    </span>
+  );
+}
+
 function CompactBlock({
   item,
   times,
@@ -141,9 +207,6 @@ function CompactBlock({
   readonly start: string;
 }): ReactElement {
   const { t } = useTranslation();
-  const edge = item.audience.colour === null ? 'border-l-border-strong' : paletteEdgeClass[item.audience.colour];
-  const statusWord = shownStatusWord(t, item);
-  const status = [statusWord, item.moved ? t('lesson.moved') : null].filter(Boolean).join(' · ') || null;
   const focused = useContext(LessonFocusContext);
   return (
     <Link
@@ -153,31 +216,124 @@ function CompactBlock({
       to={`/lessons/${encodeURIComponent(item.id)}`}
       data-layout="compact"
       data-lesson-id={item.id}
-      title={status === null ? `${times} ${item.title}` : `${times} ${item.title} · ${status}`}
-      className={`flex h-full min-w-0 items-center gap-1 overflow-hidden rounded-sm border border-l-4 border-border bg-surface px-1 whitespace-nowrap hover:border-border-strong ${edge} ${statusText[item.status]}`}
+      data-status={item.status}
+      title={tooltipOf(t, item, times)}
+      className={`flex h-full min-w-0 items-center gap-1 overflow-hidden rounded-sm border border-l-4 border-border px-1 whitespace-nowrap hover:border-border-strong ${blockSurface[item.status]} ${edgeOf(item)} ${statusText[item.status]}`}
     >
+      <GridStatusIcon item={item} />
+      <span aria-hidden="true" dir="auto" data-part="label" className="min-w-0 truncate text-label font-medium">
+        {primaryLabel(t, item)}
+      </span>
+      <span aria-hidden="true" className="shrink-0 text-label text-text-muted">
+        ·
+      </span>
       <span aria-hidden="true" data-part="time" className={compactTime[item.status]}>
         {start}
       </span>
-      {statusWord === null ? null : (
-        <span
-          aria-hidden="true"
-          data-part="status"
-          className={`inline-flex shrink-0 items-center ${statusToneOf(item)}`}
-        >
-          <StatusIcon status={item.status} took_place={item.took_place} />
+      <HiddenDetails item={item} times={times} />
+    </Link>
+  );
+}
+
+function ShortBlock({ item, times }: { readonly item: CalendarItem; readonly times: string }): ReactElement {
+  const { t } = useTranslation();
+  const focused = useContext(LessonFocusContext);
+  return (
+    <Link
+      onFocus={() => {
+        focused(item.id);
+      }}
+      to={`/lessons/${encodeURIComponent(item.id)}`}
+      data-layout="short"
+      data-lesson-id={item.id}
+      data-status={item.status}
+      title={tooltipOf(t, item, times)}
+      className={`flex h-full min-w-0 flex-col overflow-hidden rounded-sm border border-l-4 border-border px-2 text-small hover:border-border-strong ${item.moved ? '' : 'gap-0.5 py-0.5'} ${blockSurface[item.status]} ${edgeOf(item)} ${statusText[item.status]}`}
+    >
+      <span aria-hidden="true" className="flex min-w-0 items-center gap-1">
+        <GridStatusIcon item={item} />
+        <span dir="auto" data-part="label" className="min-w-0 truncate text-strong">
+          {primaryLabel(t, item)}
         </span>
-      )}
+      </span>
+      <span aria-hidden="true" data-part="time" className="shrink-0 truncate text-label font-medium text-text-muted">
+        {times}
+      </span>
       {item.moved ? (
-        <span aria-hidden="true" className="text-small text-text-muted">
+        <span aria-hidden="true" data-part="moved" className="shrink-0 truncate text-label text-text-muted">
           {t('lesson.moved')}
         </span>
       ) : null}
-      <span className="sr-only">
-        {times} <LessonTitle title={item.title} cancelled={item.status === 'cancelled'} />{' '}
-        {audienceLabel(t, item.audience)} {item.tutor?.name ?? ''} {statusWord ?? ''}{' '}
-        {item.moved ? t('lesson.moved') : ''}
+      <HiddenDetails item={item} times={times} />
+    </Link>
+  );
+}
+
+function GridMarks({ item }: { readonly item: CalendarItem }): ReactElement | null {
+  const { t } = useTranslation();
+  const word = shownStatusWord(t, item);
+  if (word === null && !item.moved) {
+    return null;
+  }
+  return (
+    <span className="flex min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap">
+      {word === null ? null : (
+        <span
+          data-part="word"
+          className={`flex min-w-0 items-center gap-1 ${isLive(item) ? 'text-text' : statusToneOf(item)}`}
+        >
+          <StatusIcon status={item.status} took_place={item.took_place} />
+          <span className="truncate">{word}</span>
+        </span>
+      )}
+      {item.moved ? (
+        <span data-part="moved" className="min-w-0 truncate text-text-muted">
+          {t('lesson.moved')}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function FillBlock({ item, times }: { readonly item: CalendarItem; readonly times: string }): ReactElement {
+  const { t } = useTranslation();
+  const focused = useContext(LessonFocusContext);
+  return (
+    <Link
+      onFocus={() => {
+        focused(item.id);
+      }}
+      to={`/lessons/${encodeURIComponent(item.id)}`}
+      data-layout="fill"
+      data-lesson-id={item.id}
+      data-status={item.status}
+      title={tooltipOf(t, item, times)}
+      className={`flex h-full min-w-0 flex-col overflow-hidden rounded-sm border border-l-4 border-border px-2 text-small hover:border-border-strong ${blockSurface[item.status]} ${edgeOf(item)} ${statusText[item.status]}`}
+    >
+      <span className="flex min-w-0 items-center gap-1">
+        <GridStatusIcon item={item} />
+        <span dir="auto" data-part="label" className="min-w-0 truncate text-strong">
+          {item.tutor === null ? (
+            audienceLabel(t, item.audience)
+          ) : (
+            <span className={isCancelled(item) ? 'line-through' : undefined}>{item.title}</span>
+          )}
+        </span>
       </span>
+      <span data-part="time" className="shrink-0 truncate text-label font-medium text-text-muted">
+        {times}
+      </span>
+      {item.tutor === null ? (
+        <span dir="auto" data-part="title" className={`shrink-0 truncate ${isCancelled(item) ? 'line-through' : ''}`}>
+          {item.title}
+        </span>
+      ) : (
+        <>
+          <TutorLabel item={item} />
+          <span className="sr-only">{audienceLabel(t, item.audience)}</span>
+        </>
+      )}
+      <GridMarks item={item} />
     </Link>
   );
 }
@@ -194,13 +350,18 @@ export function LessonBlock({
   readonly layout?: BlockLayout;
 }): ReactElement {
   const { t } = useTranslation();
-  const struck = item.status === 'cancelled';
-  const edge = item.audience.colour === null ? 'border-l-border-strong' : paletteEdgeClass[item.audience.colour];
+  const struck = isCancelled(item);
   const start = formatClock(item.starts_at, language, timeZone);
   const times = t('lesson.timeRange', { start, end: formatClock(item.ends_at, language, timeZone) });
   const focused = useContext(LessonFocusContext);
   if (layout === 'compact') {
     return <CompactBlock item={item} times={times} start={start} />;
+  }
+  if (layout === 'short') {
+    return <ShortBlock item={item} times={times} />;
+  }
+  if (layout === 'fill') {
+    return <FillBlock item={item} times={times} />;
   }
   return (
     <Link
@@ -210,7 +371,8 @@ export function LessonBlock({
       to={`/lessons/${encodeURIComponent(item.id)}`}
       data-layout={layout}
       data-lesson-id={item.id}
-      className={`flex min-w-0 flex-col gap-0.5 overflow-hidden rounded-sm border border-l-4 border-border bg-surface px-2 text-small hover:border-border-strong ${layoutClass[layout]} ${edge} ${statusText[item.status]}`}
+      data-status={item.status}
+      className={`flex min-h-11 min-w-0 flex-col gap-0.5 overflow-hidden rounded-sm border border-l-4 border-border px-2 py-0.5 text-small hover:border-border-strong ${blockSurface[item.status]} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <span className="text-label font-medium text-text-muted">{times}</span>
       <span className="text-strong">
@@ -220,7 +382,7 @@ export function LessonBlock({
         {audienceLabel(t, item.audience)}
       </span>
       <TutorLabel item={item} />
-      <LessonStatusWord lesson={item} />
+      <LessonStatusWord lesson={item} tinted={isLive(item)} />
       <LessonMovedWord moved={item.moved} />
     </Link>
   );

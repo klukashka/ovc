@@ -1,10 +1,19 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type FocusEvent,
+  type ReactElement,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { useDebouncedValue, useLocalToday, useScheduler } from '../../app/clock.ts';
-import { useMediaQuery } from '../../app/context.ts';
+import { phoneLayoutQuery, useMediaQuery } from '../../app/context.ts';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import { SelectChevron, primaryButtonClass, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
 import { ChevronLeftIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
@@ -26,7 +35,15 @@ import { Agenda } from './Agenda.tsx';
 import { type Calendar, calendarRangeKey, fetchCalendar } from './api.ts';
 import { formatRangeTitle } from './calendarFormat.ts';
 import { type LocalDate, isLocalDate } from '../../lib/time/localDates.ts';
-import { type CalendarRange, type CalendarView, calendarViews, rangeOf, shifted } from './calendarTime.ts';
+import {
+  type CalendarRange,
+  type CalendarView,
+  calendarViewOf,
+  calendarViews,
+  rangeOf,
+  shifted,
+  weekLong,
+} from './calendarTime.ts';
 import { LessonFocusContext } from './LessonParts.tsx';
 import { MonthGrid } from './MonthGrid.tsx';
 import { type LessonPrefill, newLessonAddress, nextFullHour } from './newLesson.ts';
@@ -77,6 +94,10 @@ function TutorFilter({
   );
 }
 
+function controlName(element: Element): string | null {
+  return element instanceof HTMLButtonElement ? (element.getAttribute('aria-label') ?? element.textContent) : null;
+}
+
 function Toolbar({
   range,
   me,
@@ -91,51 +112,80 @@ function Toolbar({
   readonly onDate: (date: LocalDate) => void;
 }): ReactElement {
   const { t } = useTranslation();
-  const week = range.view === 'week';
-  return (
-    <div role="group" aria-label={t('schedule.toolbar')} className="flex flex-wrap items-center gap-3">
-      <div className="w-full tablet:w-auto">
-        <SegmentedControl
-          name={{ label: t('schedule.views') }}
-          chosen={range.view}
-          onChoose={onView}
-          segments={calendarViews.map((view) => ({ value: view, label: t(`schedule.${view}`) }))}
-        />
-      </div>
-      <div className="inline-flex gap-1 tablet:gap-3">
+  const phone = useMediaQuery(phoneLayoutQuery);
+  const week = weekLong(range.view);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const focusedControl = useRef<string | null>(null);
+  const rememberFocus = (event: FocusEvent<HTMLButtonElement>): void => {
+    focusedControl.current = controlName(event.currentTarget);
+  };
+
+  useLayoutEffect(() => {
+    const name = focusedControl.current;
+    if (name === null || !focusIsLost()) {
+      return;
+    }
+    const buttons = toolbar.current?.querySelectorAll('button') ?? [];
+    [...buttons].find((button) => controlName(button) === name)?.focus();
+  }, [phone]);
+
+  const views = (
+    <div key="views" className="w-full tablet:w-auto">
+      <SegmentedControl
+        name={{ label: t('schedule.views') }}
+        chosen={range.view}
+        onChoose={onView}
+        onSegmentFocus={rememberFocus}
+        segments={calendarViews.map((view) => ({ value: view, label: t(`schedule.${view}`) }))}
+      />
+    </div>
+  );
+  const moves = (
+    <div key="moves" className="inline-flex gap-1 tablet:gap-3">
+      <button
+        type="button"
+        onClick={() => {
+          onDate(today);
+        }}
+        onFocus={rememberFocus}
+        className={quietButtonClass}
+      >
+        {t('schedule.today')}
+      </button>
+      <div className="inline-flex gap-1">
         <button
           type="button"
+          aria-label={t(week ? 'schedule.previousWeek' : 'schedule.previousMonth')}
           onClick={() => {
-            onDate(today);
+            onDate(shifted(range.view, range.anchor, -1));
           }}
-          className={quietButtonClass}
+          onFocus={rememberFocus}
+          className={`${quietButtonClass} w-11 px-0`}
         >
-          {t('schedule.today')}
+          <ChevronLeftIcon />
         </button>
-        <div className="inline-flex gap-1">
-          <button
-            type="button"
-            aria-label={t(week ? 'schedule.previousWeek' : 'schedule.previousMonth')}
-            onClick={() => {
-              onDate(shifted(range.view, range.anchor, -1));
-            }}
-            className={`${quietButtonClass} w-11 px-0`}
-          >
-            <ChevronLeftIcon />
-          </button>
-          <button
-            type="button"
-            aria-label={t(week ? 'schedule.nextWeek' : 'schedule.nextMonth')}
-            onClick={() => {
-              onDate(shifted(range.view, range.anchor, 1));
-            }}
-            className={`${quietButtonClass} w-11 px-0`}
-          >
-            <ChevronRightIcon />
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label={t(week ? 'schedule.nextWeek' : 'schedule.nextMonth')}
+          onClick={() => {
+            onDate(shifted(range.view, range.anchor, 1));
+          }}
+          onFocus={rememberFocus}
+          className={`${quietButtonClass} w-11 px-0`}
+        >
+          <ChevronRightIcon />
+        </button>
       </div>
-      <h2 className="text-heading">{formatRangeTitle(range, me.language)}</h2>
+    </div>
+  );
+  const heading = (
+    <h2 key="heading" className="text-heading">
+      {formatRangeTitle(range, me.language)}
+    </h2>
+  );
+  return (
+    <div ref={toolbar} role="group" aria-label={t('schedule.toolbar')} className="flex flex-wrap items-center gap-3">
+      {phone ? [views, moves, heading] : [moves, heading, views]}
     </div>
   );
 }
@@ -157,7 +207,8 @@ export function CalendarBody({
   const wide = useMediaQuery(tabletQuery);
   const timeGrid = useMediaQuery(timeGridQuery);
   const shared = { range, items: calendar.items, timeZone: me.timezone, language: me.language, today };
-  const layout = range.view === 'week' ? (timeGrid ? 'grid' : 'list') : wide ? 'month' : 'list';
+  const layout =
+    range.view === 'month' ? (wide ? 'month' : 'list') : range.view === 'week' && timeGrid ? 'grid' : 'list';
   const container = useRef<HTMLDivElement>(null);
   const focusedLesson = useRef<string | null>(null);
 
@@ -178,13 +229,9 @@ export function CalendarBody({
     >
       <div ref={container} className="flex flex-col gap-6">
         {calendar.truncated ? <p className="text-small text-text-muted">{t('schedule.truncated')}</p> : null}
-        {range.view === 'week' ? (
-          timeGrid ? (
-            <WeekGrid {...shared} onSlot={onSlot} />
-          ) : (
-            <Agenda {...shared} />
-          )
-        ) : wide ? (
+        {layout === 'grid' ? (
+          <WeekGrid {...shared} onSlot={onSlot} />
+        ) : layout === 'month' ? (
           <MonthGrid {...shared} />
         ) : (
           <Agenda {...shared} />
@@ -192,6 +239,10 @@ export function CalendarBody({
       </div>
     </LessonFocusContext>
   );
+}
+
+function shownRange(requested: CalendarRange, fetched: CalendarRange): CalendarRange {
+  return requested.from === fetched.from && requested.to === fetched.to ? requested : fetched;
 }
 
 interface ShownCalendar {
@@ -216,7 +267,7 @@ export function SchedulePage(): ReactElement {
   if (undatedAnchor.requestedDate !== requestedDate) {
     setUndatedAnchor({ requestedDate, day: today });
   }
-  const view: CalendarView = params.get('view') === 'month' ? 'month' : 'week';
+  const view = calendarViewOf(params.get('view'));
   const anchor = isLocalDate(requestedDate) ? requestedDate : undatedAnchor.day;
   const tutor = me.role === 'student' ? params.get('tutor') : null;
   const range = useMemo(() => rangeOf(view, anchor, me.timezone), [view, anchor, me.timezone]);
@@ -311,7 +362,7 @@ export function SchedulePage(): ReactElement {
           <div aria-busy={query.isPlaceholderData} className="transition-opacity aria-busy:opacity-60">
             <CalendarBody
               calendar={query.data.calendar}
-              range={query.data.range}
+              range={shownRange(range, query.data.range)}
               me={me}
               today={today}
               onSlot={

@@ -123,6 +123,7 @@ function textPairs(theme: Theme): ColourPair[] {
     ...pairs(['success', 'warning', 'info'], ['bg', 'surface', 'sidebar']),
     ...pairs(['danger'], ['bg', 'surface', 'field', 'sidebar', 'hover']),
     ...pairs(['live'], ['bg', 'surface']),
+    ...pairs(['text', 'text-muted'], ['live-tint']),
     ...pairs(['on-accent'], ['accent', 'accent-hover', 'danger']),
   ];
 }
@@ -134,6 +135,7 @@ function boundaryPairs(): ColourPair[] {
     ...pairs(['focus'], ['bg', 'surface', 'field', 'sidebar', 'hover', 'mine']),
     ...pairs(['accent'], ['bg', 'surface', 'field', 'mine']),
     ...pairs(['bg'], ['success']),
+    ...pairs(['live'], ['live-tint']),
   ];
 }
 
