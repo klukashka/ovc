@@ -299,6 +299,7 @@ export function Conversation({
     readonly messageId: string;
     readonly count: number;
   } | null>(null);
+  const [settledDeletion, setSettledDeletion] = useState<{ readonly messageId: string } | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const deleteOpener = useRef<HTMLElement | null>(null);
   const keepMessage = useRef<HTMLButtonElement>(null);
@@ -987,8 +988,14 @@ export function Conversation({
     if (!isAlive()) return;
     setFailure(null);
     await reload();
-    if (isAlive()) focusMessage(messageId);
+    if (isAlive()) setSettledDeletion({ messageId });
   }
+  useEffect(() => {
+    if (settledDeletion === null) return;
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
+    const row = rows.find((candidate) => candidate.dataset.row === settledDeletion.messageId);
+    (row ?? heading.current)?.focus();
+  }, [settledDeletion]);
   useEffect(() => {
     if (deletedMeanwhile === null) return;
     const rows = [...(list.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];

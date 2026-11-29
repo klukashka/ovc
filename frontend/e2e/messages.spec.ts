@@ -229,8 +229,13 @@ test.describe('text messages', () => {
       .waitFor();
     await settledComposer(page);
     const deletedFocus = await page
-      .locator(`[data-row="${ownId ?? ''}"]`)
-      .evaluate((element) => element === document.activeElement);
+      .waitForFunction((rowId) => document.activeElement?.getAttribute('data-row') === rowId, ownId ?? '', {
+        timeout: 5000,
+      })
+      .then(
+        () => true,
+        () => false,
+      );
     const memberId = await member.getAttribute('data-row');
     await member.getByRole('button', { name: 'Message actions', exact: true }).click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
