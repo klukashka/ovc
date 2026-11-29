@@ -172,7 +172,7 @@ The interface rework stage's shared rules ([plan](../../plans/ui-rework.md), D4 
 ## Illustration and iconography
 
 - **Icons:** one outline icon set with rounded joins and 1.3 px strokes at 16 px (20 px on phones, that is below 768 px, in the frame and on every page, from slice 10 change G1; the stroke stays 1.3 px at both sizes), using `currentColor`. No emoji or typographic symbols stand in for icons.
-- **Empty states:** a short heading in `text-heading`, one sentence and a primary action. Illustrations, if added later, are single-colour line drawings in `icon`, at most 160 px tall, decorative (`alt=""`).
+- **Empty states:** a short heading in `text-heading`, one sentence and a primary action; where the page's primary action already stands in its header, the empty state does not repeat it and its sentence names that action as the next step, keeping only actions the header lacks (the Library's empty root and empty folder, R7a of the visual redesign plan, pending owner review). Illustrations, if added later, are single-colour line drawings in `icon`, at most 160 px tall, decorative (`alt=""`).
 
 ## Motion
 

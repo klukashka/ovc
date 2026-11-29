@@ -14,7 +14,7 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
-import { AttachIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import { AttachIcon, MoreIcon, TaskIcon } from '../../components/ui/icons.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { formatDate } from '../../lib/format/dates.ts';
 import type { Me } from '../../lib/api/session.ts';
@@ -191,14 +191,16 @@ function commandsOf(item: LibraryItem, issuable: boolean): readonly RowCommand[]
 function ItemDetails({ item, me }: { readonly item: LibraryItem; readonly me: Me }): ReactElement {
   const { t } = useTranslation();
   return item.kind === 'material' ? (
-    <span className="flex flex-col text-small text-text-muted">
+    <span className="text-small text-text-muted">
       <span dir="auto">{item.filename}</span>
-      <span>{formatStorage(item.size_bytes ?? 0, me.language)}</span>
+      {' · '}
+      <span className="whitespace-nowrap">{formatStorage(item.size_bytes ?? 0, me.language)}</span>
     </span>
   ) : (
-    <span className="flex flex-col text-small text-text-muted">
-      <span>{t('library.question_count', { count: item.question_count ?? 0 })}</span>
-      <span>{t('library.maxPoints', { count: item.max_points ?? 0 })}</span>
+    <span className="text-small text-text-muted">
+      <span className="whitespace-nowrap">{t('library.question_count', { count: item.question_count ?? 0 })}</span>
+      {' · '}
+      <span className="whitespace-nowrap">{t('library.maxPoints', { count: item.max_points ?? 0 })}</span>
     </span>
   );
 }
@@ -234,12 +236,12 @@ function ItemRow({
   return (
     <tr data-row={rowKey(target)} className={tableRowClass}>
       <th scope="row" className={primaryCellClass}>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          {material ? (
-            <span className="flex min-w-0 items-center gap-2">
-              <span aria-hidden="true" className="shrink-0 text-icon">
-                <AttachIcon />
-              </span>
+        <span className="flex min-w-0 items-start gap-2">
+          <span aria-hidden="true" className="mt-1 shrink-0 text-icon max-tablet:mt-3.5">
+            {material ? <AttachIcon /> : <TaskIcon />}
+          </span>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {material ? (
               <button
                 type="button"
                 data-row-link=""
@@ -251,17 +253,17 @@ function ItemRow({
               >
                 {item.title}
               </button>
+            ) : (
+              <Link data-row-link="" to={templateAddress(item.id)} dir="auto" className={rowLinkClass}>
+                {item.title}
+              </Link>
+            )}
+            <ItemPath path={item.path} />
+            <span className={`flex flex-col gap-0.5 ${narrowOnlyClass}`}>
+              <ItemDetails item={item} me={me} />
+              <ItemState item={item} />
+              <ItemDate item={item} me={me} />
             </span>
-          ) : (
-            <Link data-row-link="" to={templateAddress(item.id)} dir="auto" className={rowLinkClass}>
-              {item.title}
-            </Link>
-          )}
-          <ItemPath path={item.path} />
-          <span className={`flex flex-col gap-0.5 ${narrowOnlyClass}`}>
-            <ItemDetails item={item} me={me} />
-            <ItemState item={item} />
-            <ItemDate item={item} me={me} />
           </span>
         </span>
       </th>
@@ -308,11 +310,11 @@ export function LibraryTable({
 }): ReactElement {
   const { t } = useTranslation();
   const columns: readonly TableColumn[] = [
-    { key: 'name', label: t('library.columns.name'), width: 'w-9/12 tablet:w-3/12' },
-    { key: 'details', label: t('library.columns.details'), secondary: true, width: 'w-3/12' },
-    { key: 'state', label: t('library.columns.state'), secondary: true, width: 'w-2/12' },
-    { key: 'edited', label: t('library.columns.edited'), secondary: true, width: 'w-2/12' },
-    { key: 'actions', label: t('library.columns.actions'), visuallyHidden: true, width: 'w-3/12 tablet:w-2/12' },
+    { key: 'name', label: t('library.columns.name'), width: 'w-9/12 tablet:w-auto' },
+    { key: 'details', label: t('library.columns.details'), secondary: true, width: 'w-1/5' },
+    { key: 'state', label: t('library.columns.state'), secondary: true, width: 'w-1/6' },
+    { key: 'edited', label: t('library.columns.edited'), secondary: true, width: 'w-1/6' },
+    { key: 'actions', label: t('library.columns.actions'), visuallyHidden: true, width: 'w-3/12 tablet:w-40' },
   ];
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>

@@ -133,6 +133,9 @@ From slice 9. Each table names the text section it belongs to: the global langua
 | Element | English | Русский |
 |---|---|---|
 | Tutor's Homework tabs | Library / Issued / Needs checking | Библиотека / Выданные / На проверке |
+| Headings of the Issued and Needs checking pages, equal to their tabs (R7a, pending owner review) | Issued / Needs checking | Выданные / На проверке |
+| Library's Create menu (R7a, pending owner review) | Create | Создать |
+| Create entries and their hints (R7a, pending owner review) | Task with questions: Checked automatically and answers you check / Simple task: Instructions, materials and the student’s answer | Задание с вопросами: Автопроверка и ответы для вашей проверки / Простое задание: Инструкция, материалы и ответ ученика |
 | Unconfirmed tutor on the Issued and Needs checking tabs | Confirm your email to issue and check assignments. | Подтвердите адрес почты, чтобы выдавать и проверять задания. |
 | Action that opens the Issuing page, and the page's heading | Issue assignment | Выдать задание |
 | Dialog fields | Assignment / Student or group / Linked lesson / No linked lesson / Set a deadline / Deadline / Answer visibility | Задание / Ученик или группа / Связанный урок / Без урока / Указать срок / Срок / Когда ученики видят ответы |
@@ -269,15 +272,17 @@ From slice 8 (pending owner review). A template's readiness ([validation](../../
 
 | Element | English | Русский |
 |---|---|---|
-| Page heading and tree root | Library | Библиотека |
-| Main action, and the title of a new template | New assignment | Новое задание |
-| Menu actions | Upload material / New folder | Загрузить материал / Новая папка |
+| Page heading, breadcrumbs' root, Move destination root and search paths' root | Library | Библиотека |
+| Tree root and its drop-down (R7a, pending owner review) | All folders | Все папки |
+| Main action | Create (the Create menu, in the `homework` section above; R7a, pending owner review) | Создать |
+| Title of a new template | New assignment | Новое задание |
+| Menu actions | Upload material / New folder / Blank template (R7a, pending owner review) | Загрузить материал / Новая папка / Пустой шаблон |
 | Row actions | Open / Rename / Move / Duplicate / Delete | Открыть / Переименовать / Переместить / Дублировать / Удалить |
 | Search field | Search the library | Поиск по библиотеке |
 | Duplicate's proposed title | {title} (copy) | {title} (копия) |
 | `library.question_count` | {count, plural, one {# question} other {# questions}} | {count, plural, one {# вопрос} few {# вопроса} many {# вопросов} other {# вопроса}} |
-| Empty library | Build your first assignment | Создайте первое задание |
-| Empty folder | This folder is empty | Папка пуста |
+| Empty library | Build your first assignment / Create an assignment with the Create button, or drop a file here to upload it as a material. (R7a, pending owner review) | Создайте первое задание / Создайте задание кнопкой «Создать» или перетащите сюда файл, чтобы загрузить его как материал. |
+| Empty folder | This folder is empty / Upload a material to this folder, or create an assignment with the Create button. (R7a, pending owner review) | Папка пуста / Загрузите материал в эту папку или создайте задание кнопкой «Создать». |
 | No search results | Nothing found | Ничего не найдено |
 | Move result notice | Moved. | Перемещено. |
 | Name taken (`taken`) | A folder with this name already exists here. | Папка с таким названием здесь уже есть. |
