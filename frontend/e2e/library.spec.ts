@@ -5,7 +5,14 @@ import type { Locator, Page } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, registerTutor, signInThroughTheApi, testNetAddress } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
-import { chooseFromPageMenu, diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
+import {
+  chooseFromPageMenu,
+  diagnosedTest as test,
+  expect,
+  openPageMenu,
+  pageMenuButton,
+  seedVerifiedUser,
+} from './fixtures.ts';
 import { createReadyTemplate } from './homework.ts';
 import {
   accountId,
@@ -23,6 +30,7 @@ const documentBytes = Buffer.from(
 );
 const markup = '<img src=x onerror="document.title=1"><b>Bold</b>';
 const pageMenu = 'More library actions';
+const createMenu = 'Create';
 const libraryQueryPaths: readonly string[] = ['/api/v1/library', '/api/v1/library/folders'];
 
 interface UploadFile {
@@ -447,6 +455,28 @@ test.describe('library folders', () => {
     await expect(treeItem).toBeFocused();
   });
 
+  test('the folder tree’s root reads All folders while the breadcrumbs and the Move picker say Library', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const grammar = await createFolder(deployment, tutor, 'Grammar');
+    await createFolder(deployment, tutor, 'Verbs', grammar);
+    await openLibrary(page, tutor, `/homework/library?folder=${grammar}`);
+
+    await chooseRowAction(page, 'Verbs', 'Move');
+
+    const tree = page.getByRole('navigation', { name: 'Folders' });
+    await expect(tree.getByRole('link').first()).toHaveText('All folders');
+    await expect(tree.getByRole('link', { name: 'Library', exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole('navigation', { name: 'Folder path' }).getByRole('link', { name: 'Library', exact: true }),
+    ).toBeVisible();
+    await expect(dialog(page).getByRole('combobox', { name: 'Destination' }).locator('option').first()).toHaveText(
+      'Library',
+    );
+  });
+
   test('an unknown folder shows Not found', async ({ page, deployment, diagnostics }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     await signInThroughTheApi(page, tutor);
@@ -757,15 +787,114 @@ test.describe('library templates', () => {
     await expect(items(page).getByRole('link')).toHaveText(['Essay']);
   });
 
-  test('New template opens the builder with its heading focused', async ({ page, deployment }) => {
+  test('Blank template in More library actions opens the builder with its heading focused', async ({
+    page,
+    deployment,
+  }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     await createTemplate(deployment, tutor, 'Essay');
     await openLibrary(page, tutor);
 
-    await page.locator('main header').getByRole('button', { name: 'New template', exact: true }).click();
+    await chooseFromPageMenu(page, pageMenu, 'Blank template');
 
     await expect(page).toHaveURL(/\/homework\/templates\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Assignment builder' })).toBeFocused();
+  });
+
+  test('the More library actions button is busy and unavailable while a blank template is being created', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createTemplate(deployment, tutor, 'Essay');
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let heldCreation: () => void = () => undefined;
+    const creationHeld = new Promise<void>((resolve) => {
+      heldCreation = resolve;
+    });
+    await page.route('**/api/v1/library/templates', async (route) => {
+      if (route.request().method() === 'POST') {
+        heldCreation();
+        await released;
+      }
+      await route.continue();
+    });
+    await openLibrary(page, tutor);
+
+    await chooseFromPageMenu(page, pageMenu, 'Blank template');
+    await creationHeld;
+
+    await expect(menuButton(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(menuButton(page)).toHaveAttribute('aria-disabled', 'true');
+    release();
+    await expect(page.getByRole('heading', { level: 1, name: 'Assignment builder' })).toBeFocused();
+  });
+});
+
+test.describe('library Create menu', () => {
+  test('Create opens a menu of Task with questions and Simple task, each described by its hint', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await openLibrary(page, tutor);
+
+    const entries = await openPageMenu(page, createMenu);
+
+    await expect(pageMenuButton(page, createMenu)).toHaveText(createMenu);
+    await expect(pageMenuButton(page, createMenu)).toHaveAttribute('aria-expanded', 'true');
+    await expect(entries.getByRole('button')).toHaveCount(2);
+    await expect(entries.getByRole('button', { name: 'Task with questions', exact: true })).toHaveAccessibleDescription(
+      'Checked automatically and answers you check',
+    );
+    await expect(entries.getByRole('button', { name: 'Simple task', exact: true })).toHaveAccessibleDescription(
+      'Instructions, materials and the student’s answer',
+    );
+  });
+
+  test('Task with questions opens the new task with no question', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await openLibrary(page, tutor);
+
+    await chooseFromPageMenu(page, createMenu, 'Task with questions');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'New task' })).toBeVisible();
+    await expect(page).toHaveURL(/\/homework\/new-task$/);
+    await expect(page.getByRole('main').getByText('No questions yet.', { exact: true })).toBeVisible();
+  });
+
+  test('Back from a new task opened from Create returns focus to Create', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await openLibrary(page, tutor);
+    await chooseFromPageMenu(page, createMenu, 'Task with questions');
+    await page.getByRole('heading', { level: 1, name: 'New task' }).waitFor();
+
+    await page.getByRole('main').getByRole('link', { name: 'Back to the library', exact: true }).click();
+
+    await expect(heading(page)).toBeVisible();
+    await expect(pageMenuButton(page, createMenu)).toBeFocused();
+  });
+
+  test('the empty root shows the upload drop zone and no second Create button', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+
+    await openLibrary(page, tutor);
+
+    const empty = page
+      .getByRole('main')
+      .locator('section')
+      .filter({
+        has: page.getByRole('heading', { level: 2, name: 'Build your first assignment' }),
+      });
+    await expect(empty).toContainText(
+      'Create an assignment with the Create button, or drop a file here to upload it as a material.',
+    );
+    await expect(empty.getByRole('button')).toHaveText(['Upload material']);
+    await expect(empty.locator('[data-drop-zone]')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', { name: createMenu, exact: true })).toHaveCount(1);
   });
 });
 

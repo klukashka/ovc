@@ -1506,3 +1506,38 @@ test.describe('issuing on a phone', () => {
     await expect(rowMenuButton(page, 'Fractions')).toBeFocused();
   });
 });
+
+test.describe('homework tab names', () => {
+  async function openRussianLibrary(page: Page, deployment: Deployment): Promise<void> {
+    const tutor = await seedVerifiedUser(deployment, 'Мария', 'ru');
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/homework/library');
+    await page.getByRole('heading', { level: 1, name: 'Библиотека', exact: true }).waitFor();
+  }
+
+  function homeworkTabs(page: Page): Locator {
+    return page.getByRole('main').getByRole('navigation', { name: 'Задания', exact: true });
+  }
+
+  async function currentTabName(page: Page): Promise<string> {
+    return (await homeworkTabs(page).locator('[aria-current="page"]').textContent()) ?? '';
+  }
+
+  test('the Issued page’s heading equals its tab name', async ({ page, deployment }) => {
+    await openRussianLibrary(page, deployment);
+
+    await homeworkTabs(page).getByRole('link', { name: 'Выданные', exact: true }).click();
+
+    await expect(homeworkTabs(page).locator('[aria-current="page"]')).toHaveText('Выданные');
+    await expect(page.getByRole('heading', { level: 1, name: await currentTabName(page), exact: true })).toBeVisible();
+  });
+
+  test('the Needs checking page’s heading equals its tab name', async ({ page, deployment }) => {
+    await openRussianLibrary(page, deployment);
+
+    await homeworkTabs(page).getByRole('link', { name: 'На проверке', exact: true }).click();
+
+    await expect(homeworkTabs(page).locator('[aria-current="page"]')).toHaveText('На проверке');
+    await expect(page.getByRole('heading', { level: 1, name: await currentTabName(page), exact: true })).toBeVisible();
+  });
+});

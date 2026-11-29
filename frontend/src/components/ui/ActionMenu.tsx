@@ -1,6 +1,9 @@
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 
+import { primaryButtonClass } from './Form.tsx';
 import { WarningIcon } from './icons.tsx';
+
+export type MenuTrigger = 'icon' | 'primary';
 
 const menuButtonClass =
   'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border-strong px-3 text-strong text-text hover:bg-surface aria-disabled:opacity-60';
@@ -10,12 +13,34 @@ const menuItemClass =
 
 const dangerMenuItemClass = `${menuItemClass} text-danger`;
 
+const hintedMenuItemClass =
+  'flex min-h-11 w-full flex-col items-start justify-center gap-0.5 rounded-sm px-2.5 py-1.5 text-left text-small hover:bg-hover aria-disabled:opacity-60';
+
+const triggerClass: Readonly<Record<MenuTrigger, string>> = {
+  icon: menuButtonClass,
+  primary: `${primaryButtonClass} gap-2`,
+};
+
+type MenuAlign = 'start' | 'end' | 'fit';
+
 const menuPosition: Readonly<Record<'start' | 'end', string>> = { start: 'left-0', end: 'right-0' };
+
+const menuWidth = { hinted: 288, plain: 224 } as const;
+
+const viewportGutter = 16;
 
 export interface MenuItem {
   readonly label: string;
   readonly onChoose: () => void;
   readonly danger?: boolean;
+  readonly hint?: string;
+}
+
+function itemClassOf(item: MenuItem): string {
+  if (item.hint !== undefined) {
+    return item.danger === true ? `${hintedMenuItemClass} text-danger` : hintedMenuItemClass;
+  }
+  return item.danger === true ? dangerMenuItemClass : menuItemClass;
 }
 
 export function ActionMenu({
@@ -26,6 +51,7 @@ export function ActionMenu({
   buttonRef,
   buttonId,
   align = 'end',
+  trigger = 'icon',
   children,
 }: {
   readonly label: string;
@@ -34,10 +60,12 @@ export function ActionMenu({
   readonly items: readonly MenuItem[];
   readonly buttonRef?: RefObject<HTMLButtonElement | null>;
   readonly buttonId?: string;
-  readonly align?: 'start' | 'end';
+  readonly align?: MenuAlign;
+  readonly trigger?: MenuTrigger;
   readonly children: ReactNode;
 }): ReactElement {
   const [open, setOpen] = useState(false);
+  const [fitsEnd, setFitsEnd] = useState(true);
   const menuId = useId();
   const container = useRef<HTMLDivElement>(null);
   const ownButton = useRef<HTMLButtonElement>(null);
@@ -45,11 +73,16 @@ export function ActionMenu({
   const routineItems = items.filter((item) => item.danger !== true);
   const dangerItems = items.filter((item) => item.danger === true);
 
+  const hinted = items.some((item) => item.hint !== undefined);
+
   function itemButton(item: MenuItem): ReactElement {
+    const itemId = `${menuId}-${String(items.indexOf(item))}`;
     return (
       <button
         key={item.label}
         type="button"
+        aria-labelledby={item.hint === undefined ? undefined : `${itemId}-label`}
+        aria-describedby={item.hint === undefined ? undefined : `${itemId}-hint`}
         aria-disabled={unavailable}
         onClick={() => {
           if (unavailable) {
@@ -59,10 +92,24 @@ export function ActionMenu({
           button.current?.focus();
           item.onChoose();
         }}
-        className={item.danger === true ? dangerMenuItemClass : menuItemClass}
+        className={itemClassOf(item)}
       >
-        {item.danger === true ? <WarningIcon /> : null}
-        {item.label}
+        {item.hint === undefined ? (
+          <>
+            {item.danger === true ? <WarningIcon /> : null}
+            {item.label}
+          </>
+        ) : (
+          <>
+            <span id={`${itemId}-label`} className="flex items-center gap-2 text-strong">
+              {item.danger === true ? <WarningIcon /> : null}
+              {item.label}
+            </span>
+            <span id={`${itemId}-hint`} className="text-text-muted">
+              {item.hint}
+            </span>
+          </>
+        )}
       </button>
     );
   }
@@ -109,22 +156,31 @@ export function ActionMenu({
         type="button"
         aria-expanded={open}
         aria-controls={menuId}
-        aria-label={label}
+        aria-label={trigger === 'primary' ? undefined : label}
         aria-disabled={unavailable}
         aria-busy={busy}
-        onClick={() => {
+        onClick={(event) => {
           if (!unavailable) {
+            const width = hinted ? menuWidth.hinted : menuWidth.plain;
+            setFitsEnd(event.currentTarget.getBoundingClientRect().right >= width + viewportGutter);
             setOpen((value) => !value);
           }
         }}
-        className={menuButtonClass}
+        className={triggerClass[trigger]}
       >
-        {children}
+        {trigger === 'primary' ? (
+          <>
+            {label}
+            {children}
+          </>
+        ) : (
+          children
+        )}
       </button>
       {open ? (
         <div
           id={menuId}
-          className={`absolute top-full ${menuPosition[align]} z-20 mt-1 w-56 rounded-lg border border-border bg-surface p-1 shadow-raised dark:border-border-strong dark:shadow-none`}
+          className={`absolute top-full ${menuPosition[align === 'fit' ? (fitsEnd ? 'end' : 'start') : align]} z-20 mt-1 ${hinted ? 'w-72' : 'w-56'} rounded-lg border border-border bg-surface p-1 shadow-raised dark:border-border-strong dark:shadow-none`}
         >
           {routineItems.map(itemButton)}
           {dangerItems.length === 0 || routineItems.length === 0 ? null : <hr className="my-1 border-border" />}

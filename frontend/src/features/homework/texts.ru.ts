@@ -212,7 +212,11 @@ export const homeworkTexts: HomeworkTexts = {
     },
   },
   newTask: {
-    open: 'Новое задание',
+    create: 'Создать',
+    withQuestions: 'Задание с вопросами',
+    withQuestionsHint: 'Автопроверка и ответы для вашей проверки',
+    simple: 'Простое задание',
+    simpleHint: 'Инструкция, материалы и ответ ученика',
     back: 'Назад к библиотеке',
     title: 'Название',
     instruction: 'Что сделать',

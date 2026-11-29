@@ -112,7 +112,7 @@ export const en: Resources = {
     group: 'Group',
     library: 'Library',
     builder: 'Assignment builder',
-    issued: 'Issued work',
+    issued: 'Issued',
     issue: 'Issue',
     review: 'Needs checking',
     reviewSubmission: 'Review',

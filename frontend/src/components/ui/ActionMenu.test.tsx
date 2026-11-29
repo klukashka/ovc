@@ -119,3 +119,63 @@ describe('an action menu that becomes unavailable while open', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename' }));
   });
 });
+
+describe('an action menu item with a hint', () => {
+  test('an item with a hint keeps its label alone as its accessible name and exposes the hint as its description', () => {
+    const items: readonly MenuItem[] = [
+      { label: 'Simple task', hint: 'Instructions and the answer', onChoose: () => undefined },
+    ];
+
+    openMenu(items);
+
+    const item = screen.getByRole('button', { name: 'Simple task' });
+    expect(item.getAttribute('aria-labelledby')).not.toBeNull();
+    expect(document.getElementById(item.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Simple task');
+    expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Instructions and the answer',
+    );
+    expect(item.textContent).toBe('Simple taskInstructions and the answer');
+  });
+});
+
+describe('an action menu with a primary trigger', () => {
+  function renderPrimaryMenu(): void {
+    render(
+      <ActionMenu label="Create" trigger="primary" unavailable={false} items={itemChoices([])}>
+        <svg aria-hidden="true" />
+      </ActionMenu>,
+    );
+  }
+
+  test("a primary trigger's name is its visible text", () => {
+    const visibleText = 'Create';
+
+    renderPrimaryMenu();
+
+    const trigger = screen.getByRole('button', { name: visibleText });
+    expect(trigger.textContent).toBe(visibleText);
+    expect(trigger.hasAttribute('aria-label')).toBe(false);
+    expect(trigger.className).toContain('bg-accent');
+  });
+
+  test('a primary-trigger menu opens without moving focus and Escape returns focus to the trigger', () => {
+    renderPrimaryMenu();
+    const trigger = screen.getByRole('button', { name: 'Create' });
+    trigger.focus();
+    act(() => {
+      trigger.click();
+    });
+    const focusedAfterOpening = document.activeElement;
+    screen.getByRole('button', { name: 'Rename' }).focus();
+
+    act(() => {
+      screen
+        .getByRole('button', { name: 'Rename' })
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+
+    expect(focusedAfterOpening).toBe(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+  });
+});
