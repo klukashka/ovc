@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
+import type { TestControl } from './fixtures.ts';
+
 export const saveDelayMilliseconds = 1000;
 
 export interface PageClockOption {
@@ -26,4 +28,9 @@ export async function skipVisibleSaveDelay(page: Page): Promise<void> {
     page,
     page.getByRole('status').filter({ hasText: /^(Saving…|Saved|Сохраняется…|Сохранено)$/ }),
   );
+}
+
+export async function editInItsOwnSaveWindow(control: TestControl, edit: () => Promise<void>): Promise<void> {
+  await edit();
+  await control.advance(1);
 }

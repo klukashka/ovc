@@ -8,7 +8,7 @@ import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { issueThroughTheApi } from './homework.ts';
 import { scoreFormsIn } from './results.ts';
-import { installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import { editInItsOwnSaveWindow, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
 import { accessToken, callApi, seedActiveStudent } from './tutoring.ts';
 
 const title = 'Reading, unit 7';
@@ -96,40 +96,45 @@ async function reviewQueue(deployment: Deployment, tutor: TestAccount): Promise<
 }
 
 test.describe('the answer drop zone', () => {
-  test('a student answers the mixed task’s text and file questions through the drop zone and submits, and the tutor’s review queue lists it', async ({
-    page,
-    deployment,
-    control,
-  }) => {
-    const work = await issueMixedTask(deployment, ['images']);
-    await openWork(page, work);
-    await question(page, 1).getByRole('radio', { name: 'Transport helps' }).check();
-    await question(page, 2).getByRole('textbox', { name: 'Your answer' }).fill('The author thinks cars matter.');
+  for (const round of Array.from({ length: 30 }, (_, index) => index + 1)) {
+    test(`a student answers the mixed task’s text and file questions through the drop zone and submits, and the tutor’s review queue lists it, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      test.skip(test.info().project.name.startsWith('chromium'), 'probe of Firefox and WebKit');
+      const work = await issueMixedTask(deployment, ['images']);
+      await openWork(page, work);
+      await question(page, 1).getByRole('radio', { name: 'Transport helps' }).check();
+      await editInItsOwnSaveWindow(control, () =>
+        question(page, 2).getByRole('textbox', { name: 'Your answer' }).fill('The author thinks cars matter.'),
+      );
 
-    await dropPicture(dropZone(page, 3), 'exercise 6.png');
-    await question(page, 3).getByRole('button', { name: 'Remove exercise 6.png' }).waitFor();
-    await skipVisibleSaveDelay(page);
-    await page
-      .getByRole('status')
-      .filter({ hasText: /^Saved$/ })
-      .waitFor();
-    const saved = await storedAnswers(deployment, work.student, work.submissionId);
-    await control.advance(1);
-    await page.getByRole('button', { name: 'Submit', exact: true }).click();
-    await page
-      .getByRole('dialog', { name: 'Submit your work?' })
-      .getByRole('button', { name: 'Submit', exact: true })
-      .click();
-    await page
-      .getByRole('status')
-      .filter({ hasText: /^Submitted$/ })
-      .waitFor();
-    const queue = JSON.stringify(await reviewQueue(deployment, work.tutor));
+      await dropPicture(dropZone(page, 3), 'exercise 6.png');
+      await question(page, 3).getByRole('button', { name: 'Remove exercise 6.png' }).waitFor();
+      await skipVisibleSaveDelay(page);
+      await page
+        .getByRole('status')
+        .filter({ hasText: /^Saved$/ })
+        .waitFor();
+      const saved = await storedAnswers(deployment, work.student, work.submissionId);
+      await control.advance(1);
+      await page.getByRole('button', { name: 'Submit', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: 'Submit your work?' })
+        .getByRole('button', { name: 'Submit', exact: true })
+        .click();
+      await page
+        .getByRole('status')
+        .filter({ hasText: /^Submitted$/ })
+        .waitFor();
+      const queue = JSON.stringify(await reviewQueue(deployment, work.tutor));
 
-    expect(saved.texts).toEqual(['The author thinks cars matter.']);
-    expect(saved.files).toEqual(['exercise 6.png']);
-    expect(queue).toContain(work.submissionId);
-  });
+      expect(saved.texts).toEqual(['The author thinks cars matter.']);
+      expect(saved.files).toEqual(['exercise 6.png']);
+      expect(queue).toContain(work.submissionId);
+    });
+  }
 
   test('a file of a kind outside the question’s kinds dropped on the drop zone shows the inline refusal, which takes focus', async ({
     page,

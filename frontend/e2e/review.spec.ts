@@ -21,7 +21,7 @@ import {
 import { createReadyTemplate, issueThroughTheApi, withdrawThroughTheApi } from './homework.ts';
 import { expectSettledAfterTheSocketIsReady, todayQueryPaths, trafficAfterReady } from './realtime.ts';
 import { answerTextAndSubmit, draftOf, returnFromAnotherTab, saveDraftFromAnotherTab, storedReview } from './review.ts';
-import { type PageClockOption, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
 import { endRelationship, inSeedBatches, seedActiveStudent } from './tutoring.ts';
 
 interface ReviewWork {
@@ -300,25 +300,30 @@ test.describe('the review screen', () => {
     expect(fileItem?.comment).toBe('Check the word order.');
   });
 
-  test('Override moves focus to its points, Remove override back to Override, and the override saves with its reason', async ({
-    page,
-    deployment,
-    control,
-  }) => {
-    const work = await submittedByAnna(deployment);
-    await openReview(page, work.pavel, work.submissionId, { pageClock: true });
-    await question(page, 2).getByRole('button', { name: 'Override' }).click();
-    await expect(question(page, 2).getByRole('spinbutton', { name: 'Override points' })).toBeFocused();
+  for (const round of Array.from({ length: 30 }, (_, index) => index + 1)) {
+    test(`Override moves focus to its points, Remove override back to Override, and the override saves with its reason, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      test.skip(test.info().project.name.startsWith('chromium'), 'probe of Firefox and WebKit');
+      const work = await submittedByAnna(deployment);
+      await openReview(page, work.pavel, work.submissionId, { pageClock: true });
+      await editInItsOwnSaveWindow(control, () => question(page, 2).getByRole('button', { name: 'Override' }).click());
+      await expect(question(page, 2).getByRole('spinbutton', { name: 'Override points' })).toBeFocused();
 
-    await question(page, 2).getByRole('spinbutton', { name: 'Override points' }).fill('1');
-    await question(page, 2).getByRole('textbox', { name: 'Reason' }).fill('Capital letter missing');
-    await savedAndTicked(page, control);
-    const draft = draftOf(await storedReview(deployment, work.pavel, work.submissionId));
-    await question(page, 2).getByRole('button', { name: 'Remove override' }).click();
+      await editInItsOwnSaveWindow(control, () =>
+        question(page, 2).getByRole('spinbutton', { name: 'Override points' }).fill('1'),
+      );
+      await question(page, 2).getByRole('textbox', { name: 'Reason' }).fill('Capital letter missing');
+      await savedAndTicked(page, control);
+      const draft = draftOf(await storedReview(deployment, work.pavel, work.submissionId));
+      await question(page, 2).getByRole('button', { name: 'Remove override' }).click();
 
-    expect(draft?.items.find((item) => item.overridePoints !== null)?.overrideReason).toBe('Capital letter missing');
-    await expect(question(page, 2).getByRole('button', { name: 'Override' })).toBeFocused();
-  });
+      expect(draft?.items.find((item) => item.overridePoints !== null)?.overrideReason).toBe('Capital letter missing');
+      await expect(question(page, 2).getByRole('button', { name: 'Override' })).toBeFocused();
+    });
+  }
 
   test('a corrected file uploads and saves, and Remove on it moves focus to Attach corrected file', async ({
     page,
