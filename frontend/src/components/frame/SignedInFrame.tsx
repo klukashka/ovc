@@ -1,12 +1,27 @@
 import type { ParseKeys } from 'i18next';
-import { type ReactElement, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 
 import { useUnreadChannels } from '../../features/messages/unread.ts';
 import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
 
-import { phoneLayoutQuery, useMediaQuery, usePreferences, wideLayoutQuery } from '../../app/context.ts';
+import {
+  phoneLayoutQuery,
+  savedSidebarLayoutQuery,
+  useMediaQuery,
+  usePreferences,
+  wideLayoutQuery,
+} from '../../app/context.ts';
 import { preferenceKeys } from '../../lib/preferences/store.ts';
 import { useRouteTitle } from '../../app/handles.ts';
 import { type SectionCounts, hasNews } from '../../app/sections.ts';
@@ -22,6 +37,8 @@ import { BottomBar, MoreSheet, PhoneTopBar } from './PhoneFrame.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { StudentConfirmation } from './StudentConfirmation.tsx';
 import { SkipLink, mainContentId } from './SkipLink.tsx';
+
+const widthMotion = 'duration-(--duration-menu) ease-quiet';
 
 const iconButton =
   'relative inline-flex target items-center justify-center rounded-sm text-icon transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text';
@@ -49,6 +66,7 @@ function ShowSidebarButton({
       aria-label={news ? t('frame.showSidebarWithNews') : t('frame.showSidebar')}
       aria-expanded={expanded}
       data-frame-only=""
+      data-frame-control="sidebarToggle"
       onClick={onClick}
       className={iconButton}
     >
@@ -101,21 +119,41 @@ function ConfirmationBanner({ me }: { readonly me: Me }): ReactElement {
   );
 }
 
-type FocusedPart = 'frameOnly' | 'page';
+const pagePart = 'page';
+const otherFramePart = 'frameOnly';
 
-function focusedPart(target: EventTarget | null): FocusedPart {
+function focusedPart(target: EventTarget | null): string {
   if (!(target instanceof Element)) {
-    return 'page';
+    return pagePart;
+  }
+  const control = target.closest('[data-frame-control]')?.getAttribute('data-frame-control');
+  if (control !== undefined && control !== null) {
+    return control;
   }
   if (target.closest('[data-frame-only]') !== null) {
-    return 'frameOnly';
+    return otherFramePart;
   }
-  return 'page';
+  return pagePart;
 }
 
-function useFrameSwitchFocus(phone: boolean): void {
-  const lastFocused = useRef<FocusedPart>('page');
-  const shownPhone = useRef(phone);
+function shownElement(selector: string): HTMLElement | null {
+  return (
+    Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
+      (element) => element.getClientRects().length > 0,
+    ) ?? null
+  );
+}
+
+function survivingControl(part: string): HTMLElement | null {
+  if (part === otherFramePart) {
+    return null;
+  }
+  return shownElement(`[data-frame-control="${part}"]`);
+}
+
+function useFrameSwitchFocus(frame: string): void {
+  const lastFocused = useRef<string>(pagePart);
+  const shownFrame = useRef(frame);
 
   useEffect(() => {
     function note(event: FocusEvent): void {
@@ -128,19 +166,19 @@ function useFrameSwitchFocus(phone: boolean): void {
   }, []);
 
   useEffect(() => {
-    if (shownPhone.current === phone) {
+    if (shownFrame.current === frame) {
       return;
     }
-    shownPhone.current = phone;
+    shownFrame.current = frame;
     const active = document.activeElement;
     if (active !== null && active !== document.body && active.isConnected) {
       return;
     }
-    if (lastFocused.current === 'page') {
+    if (lastFocused.current === pagePart) {
       return;
     }
-    document.querySelector<HTMLElement>('main h1')?.focus();
-  }, [phone]);
+    (survivingControl(lastFocused.current) ?? document.querySelector<HTMLElement>('main h1'))?.focus();
+  }, [frame]);
 }
 
 function mainPadding(phone: boolean, phoneBars: boolean): string {
@@ -163,19 +201,42 @@ export function SignedInFrame({
   const preferences = usePreferences();
   const navigate = useNavigate();
   const wide = useMediaQuery(wideLayoutQuery);
+  const savedSidebarWidth = useMediaQuery(savedSidebarLayoutQuery);
   const phone = useMediaQuery(phoneLayoutQuery);
+  const automaticRail = wide && !savedSidebarWidth;
   const conversationScreen = useMatch('/messages/:channelId') !== null;
   const phoneBars = phone && !conversationScreen;
   const [sidebarShown, setSidebarShown] = useState(() => preferences.read(preferenceKeys.sidebar) !== 'hidden');
+  const rail = wide && (automaticRail || !sidebarShown);
+  const [motion, setMotion] = useState(wide);
+  if (!wide && motion) {
+    setMotion(false);
+  }
+  useEffect(() => {
+    if (!wide || motion) {
+      return undefined;
+    }
+    const frame = requestAnimationFrame(() => {
+      setMotion(true);
+    });
+    return (): void => {
+      cancelAnimationFrame(frame);
+    };
+  }, [wide, motion]);
   const [overlayOpen, setOverlayOpen] = useState(false);
   if ((wide || phone) && overlayOpen) {
     setOverlayOpen(false);
+  }
+  const [railOverlayOpen, setRailOverlayOpen] = useState(false);
+  if (!automaticRail && railOverlayOpen) {
+    setRailOverlayOpen(false);
   }
   const { pathname } = useLocation();
   const [overlayPath, setOverlayPath] = useState(pathname);
   if (overlayPath !== pathname) {
     setOverlayPath(pathname);
     setOverlayOpen(false);
+    setRailOverlayOpen(false);
   }
   const [sheetOpen, setSheetOpen] = useState(false);
   if (!phoneBars && sheetOpen) {
@@ -205,9 +266,16 @@ export function SignedInFrame({
   useEffect(() => {
     sheetShown.current = sheetOpen;
   }, [sheetOpen]);
-  useFrameSwitchFocus(phone);
+  useFrameSwitchFocus(`${String(phone)}:${String(wide)}:${String(savedSidebarWidth)}`);
   const showButton = useRef<HTMLButtonElement>(null);
-  const hideButtonRef = useRef<HTMLButtonElement>(null);
+  const collapseButton = useRef<HTMLButtonElement>(null);
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const toggleAfterSwitch = useRef<RefObject<HTMLButtonElement | null> | null>(null);
+  useLayoutEffect(() => {
+    const target = toggleAfterSwitch.current;
+    toggleAfterSwitch.current = null;
+    target?.current?.focus();
+  }, [sidebarShown]);
   const students = useJoinRequestCount(me);
   const linked = provisionallyLinked(useProvisionalLink(me));
   const chatUnread = useUnreadChannels(reachable(me, '/messages', linked));
@@ -234,56 +302,87 @@ export function SignedInFrame({
     setOverlayOpen(false);
   }, []);
 
+  const closeRailOverlay = useCallback(() => {
+    setRailOverlayOpen(false);
+  }, []);
+
   const closeSheet = useCallback(() => {
     setSheetOpen(false);
   }, []);
 
-  const hideButton = wide ? (
+  const collapseControl = (
     <button
-      ref={hideButtonRef}
+      ref={collapseButton}
       type="button"
-      aria-label={t('frame.hideSidebar')}
+      aria-label={t('frame.collapseSidebar')}
+      data-frame-control="sidebarToggle"
       onClick={() => {
+        toggleAfterSwitch.current = expandButton;
         rememberSidebar(false);
-        requestAnimationFrame(() => showButton.current?.focus());
       }}
       className={iconButton}
     >
       <SidebarIcon />
     </button>
-  ) : null;
-
-  const sidebar = (
-    <Sidebar
-      me={me}
-      counts={counts}
-      headerAction={hideButton}
-      onNavigate={() => {
-        setOverlayOpen(false);
-      }}
-    />
   );
+
+  const expandControl = (
+    <button
+      ref={expandButton}
+      type="button"
+      aria-label={t('frame.expandSidebar')}
+      aria-expanded={automaticRail ? railOverlayOpen : undefined}
+      data-frame-control="sidebarToggle"
+      onClick={() => {
+        if (automaticRail) {
+          setRailOverlayOpen(true);
+          return;
+        }
+        toggleAfterSwitch.current = collapseButton;
+        rememberSidebar(true);
+      }}
+      className={`${iconButton} size-11`}
+    >
+      <SidebarIcon />
+    </button>
+  );
+
+  const closeOverlays = (): void => {
+    setOverlayOpen(false);
+    setRailOverlayOpen(false);
+  };
+
+  const overlaySidebar = <Sidebar me={me} counts={counts} headerAction={null} onNavigate={closeOverlays} />;
 
   return (
     <div className="min-h-dvh bg-bg text-text">
       <SkipLink />
-      {wide && sidebarShown ? (
-        <aside data-frame-only="" className="fixed inset-y-0 left-0 z-20 w-sidebar border-r border-border">
-          {sidebar}
+      {wide ? (
+        <aside
+          data-frame-only=""
+          data-frame-rail={rail ? '' : undefined}
+          className={`fixed inset-y-0 left-0 z-20 border-r border-border ${motion ? `transition-[width] ${widthMotion}` : ''} ${rail ? 'w-rail' : 'w-sidebar'}`}
+        >
+          <Sidebar
+            me={me}
+            counts={counts}
+            headerAction={collapseControl}
+            footerAction={expandControl}
+            rail={rail}
+            onNavigate={closeOverlays}
+          />
         </aside>
       ) : null}
-      {wide && !sidebarShown ? (
-        <div className="fixed top-3 left-3 z-10">
-          <ShowSidebarButton
-            buttonRef={showButton}
-            news={news}
-            expanded={false}
-            onClick={() => {
-              rememberSidebar(true);
-              requestAnimationFrame(() => hideButtonRef.current?.focus());
-            }}
-          />
-        </div>
+      {automaticRail ? (
+        <FrameDialog
+          open={railOverlayOpen}
+          onClose={closeRailOverlay}
+          returnFocus={expandButton}
+          label={t('frame.sidebar')}
+          className="m-0 h-dvh max-h-none w-sidebar max-w-overlay-cap bg-transparent p-0 text-text"
+        >
+          {overlaySidebar}
+        </FrameDialog>
       ) : null}
       {wide || phone ? null : (
         <>
@@ -303,12 +402,19 @@ export function SignedInFrame({
             label={t('frame.sidebar')}
             className="m-0 h-dvh max-h-none w-sidebar max-w-overlay-cap bg-transparent p-0 text-text"
           >
-            {sidebar}
+            {overlaySidebar}
           </FrameDialog>
         </>
       )}
       {phoneBars ? <PhoneTopBar me={me} /> : null}
-      <div className={wide && sidebarShown ? 'pl-(--container-sidebar)' : ''}>
+      <div
+        data-frame-content=""
+        className={
+          wide
+            ? `${motion ? `transition-[padding-inline-start] ${widthMotion}` : ''} ${rail ? 'ps-(--container-rail)' : 'ps-(--container-sidebar)'}`
+            : ''
+        }
+      >
         <OfflineBanner />
         {me.state === 'unverified' ? <ConfirmationBanner me={me} /> : null}
         {signOutFailedAbovePage && signing.state === 'failed' ? (
@@ -319,7 +425,7 @@ export function SignedInFrame({
         <main
           id={mainContentId}
           tabIndex={-1}
-          className={`mx-auto w-full max-w-page px-4 outline-none tablet:px-8 desktop:px-14 ${mainPadding(phone, phoneBars)}`}
+          className={`mx-auto w-full px-4 outline-none tablet:px-8 desktop:px-14 ${wide ? `${motion ? `transition-[max-width] ${widthMotion}` : ''} ${rail ? 'max-w-page-rail' : 'max-w-page'}` : 'max-w-page'} ${mainPadding(phone, phoneBars)}`}
         >
           {children ?? <Outlet />}
         </main>

@@ -100,34 +100,60 @@ async function openSettledToday(page: Page): Promise<void> {
   await expectSettledAfterTheSocketIsReady(page, traffic);
 }
 
-test('hiding the sidebar moves focus to the show button', async ({ signedInPage: page }) => {
+async function transitionDurations(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const parts: Record<string, string> = {};
+    for (const [name, selector] of [
+      ['aside', 'aside[data-frame-only]'],
+      ['content', '[data-frame-content]'],
+      ['main', 'main'],
+    ] as const) {
+      const element = document.querySelector(selector);
+      if (element !== null) {
+        const style = getComputedStyle(element);
+        parts[name] = `${style.transitionProperty} ${style.transitionDuration}`;
+      }
+    }
+    return parts;
+  });
+}
+
+test('collapsing the sidebar to the rail moves focus to Expand sidebar', async ({ signedInPage: page }) => {
   await openSettledToday(page);
 
-  await page.getByRole('button', { name: 'Скрыть боковую панель' }).click();
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
 
-  await expect(page.getByRole('button', { name: 'Показать боковую панель' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+  expect(await transitionDurations(page)).toEqual({
+    aside: 'width 0.2s',
+    content: 'padding-inline-start 0.2s',
+    main: 'max-width 0.2s',
+  });
 });
 
-test('a hidden sidebar is remembered across a reload', async ({ signedInPage: page }) => {
+test('a collapsed rail is remembered across a reload', async ({ signedInPage: page }) => {
   await openSettledToday(page);
-  await page.getByRole('button', { name: 'Скрыть боковую панель' }).click();
-  await page.getByRole('button', { name: 'Показать боковую панель' }).waitFor();
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+  await page.getByRole('button', { name: 'Развернуть боковую панель' }).waitFor();
 
   await page.reload();
 
-  await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Показать боковую панель' })).toBeVisible();
+  await expect(page.locator('aside[data-frame-rail]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeVisible();
+  expect(await page.evaluate(() => globalThis.localStorage.getItem('ovc.sidebar'))).toBe('hidden');
 });
 
-test('showing the sidebar again is remembered', async ({ signedInPage: page }) => {
+test('expanding the rail again is remembered', async ({ signedInPage: page }) => {
   await openSettledToday(page);
-  await page.getByRole('button', { name: 'Скрыть боковую панель' }).click();
-  await page.getByRole('button', { name: 'Показать боковую панель' }).click();
-  await page.getByRole('navigation', { name: 'Основная навигация' }).waitFor();
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+  await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).waitFor();
 
   await page.reload();
 
-  await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Свернуть боковую панель' })).toBeVisible();
+  await expect(page.locator('aside[data-frame-rail]')).toHaveCount(0);
+  expect(await page.evaluate(() => globalThis.localStorage.getItem('ovc.sidebar'))).toBe('shown');
 });
 
 test.describe('from 768 to 1023 px', () => {
@@ -503,13 +529,13 @@ async function boxSizes(locators: Locator[]): Promise<{ width: number; height: n
   return sizes;
 }
 
-test('showing the sidebar moves focus to the hide button', async ({ signedInPage: page }) => {
+test('expanding the rail moves focus to Collapse sidebar', async ({ signedInPage: page }) => {
   await page.goto('/today');
-  await page.getByRole('button', { name: 'Скрыть боковую панель' }).click();
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
 
-  await page.getByRole('button', { name: 'Показать боковую панель' }).click();
+  await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
 
-  await expect(page.getByRole('button', { name: 'Скрыть боковую панель' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Свернуть боковую панель' })).toBeFocused();
 });
 
 test('the public frame’s controls on a computer follow the token sizes', async ({ page }) => {
@@ -529,6 +555,28 @@ test('the sidebar items on a computer follow the token sizes', async ({ page, tu
 
   const sidebarItems = await boxSizes([page.getByRole('navigation').getByRole('link', { name: 'Сегодня' })]);
   expect(sidebarItems[0]?.height).toBe(32);
+});
+
+test.describe('at 1440 px', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('the rail’s items and buttons are 44 × 44 px', async ({ page, tutor }) => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).waitFor();
+
+    const sizes = await boxSizes([
+      page.getByRole('navigation').getByRole('link', { name: 'Сегодня' }),
+      page.getByRole('button', { name: /Меню аккаунта/ }),
+      page.getByRole('navigation').getByRole('link', { name: 'Настройки' }),
+      page.getByRole('button', { name: 'Развернуть боковую панель' }),
+    ]);
+
+    for (const size of sizes) {
+      expect({ width: Math.round(size.width), height: Math.round(size.height) }).toEqual({ width: 44, height: 44 });
+    }
+  });
 });
 
 test('the account menu closes when focus leaves it', async ({ signedInPage: page }) => {
@@ -580,7 +628,7 @@ test.describe('at 900 px', () => {
     await page.getByRole('button', { name: 'Показать боковую панель' }).click();
     await page.getByRole('dialog', { name: 'Боковая панель' }).waitFor();
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole('button', { name: 'Скрыть боковую панель' }).waitFor();
+    await page.getByRole('button', { name: 'Свернуть боковую панель' }).waitFor();
 
     await page.setViewportSize({ width: 900, height: 800 });
 
