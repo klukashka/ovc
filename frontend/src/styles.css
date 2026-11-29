@@ -59,12 +59,14 @@
 
   --ease-quiet: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  --container-sidebar: 248px;
+  --container-sidebar: 232px;
+  --container-rail: 64px;
   --container-reading: 720px;
   --container-running-text: 68ch;
   --container-aside: 300px;
   --container-settings-label: 240px;
   --container-page: 1232px;
+  --container-page-rail: 1400px;
   --container-overlay-cap: 85vw;
   --spacing-news-dot: 7px;
   --duration-press: 120ms;
@@ -150,6 +152,7 @@
     color: var(--color-text);
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
   }
 
   body {
