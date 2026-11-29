@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import { focusIsLost } from './LoadState.tsx';
 
@@ -43,6 +43,7 @@ export function useFocusOnFirstNewRow<Element extends HTMLElement>(
 ): MoreRows<Element> {
   const listRef = useRef<Element>(null);
   const firstNewRow = useRef<number | null>(null);
+  const [, setRequests] = useState(0);
 
   useEffect(() => {
     const index = firstNewRow.current;
@@ -69,6 +70,7 @@ export function useFocusOnFirstNewRow<Element extends HTMLElement>(
     listRef,
     loadingMore: (): void => {
       firstNewRow.current = rowCount;
+      setRequests((requests) => requests + 1);
     },
   };
 }

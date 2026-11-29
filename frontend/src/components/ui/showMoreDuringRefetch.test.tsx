@@ -71,6 +71,15 @@ async function heldPage(held: readonly HeldPage[], index: number): Promise<HeldP
   return found;
 }
 
+function showMoreAnsweredAtOnce(showMore: HTMLElement, held: readonly HeldPage[], page: Page): void {
+  fireEvent.click(showMore);
+  const started = held.at(-1);
+  if (started === undefined) {
+    throw new Error('the click started no page fetch');
+  }
+  started.answer(page);
+}
+
 afterEach(() => {
   cleanup();
 });
@@ -102,5 +111,28 @@ describe('show more while the loaded page is refetched', () => {
     expect(refetch.signal.aborted).toBe(false);
     expect(held).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Percentages' })).toBeDefined();
+  });
+});
+
+describe('show more whose empty last page answers before the query notifies the view', () => {
+  test('moves focus to the last row shown', async () => {
+    const client = new FollowingQueryClient();
+    const held: HeldPage[] = [];
+    render(
+      <QueryClientProvider client={client}>
+        <Rows held={held} />
+      </QueryClientProvider>,
+    );
+    (await heldPage(held, 0)).answer({ rows: ['Fractions', 'Decimals'], next: 1 });
+    const showMore = await screen.findByRole('button', { name: 'Show more' });
+    showMore.focus();
+
+    showMoreAnsweredAtOnce(showMore, held, { rows: [], next: null });
+
+    await eventually(() => {
+      expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Decimals' }));
+    });
+    expect(held).toHaveLength(2);
   });
 });
