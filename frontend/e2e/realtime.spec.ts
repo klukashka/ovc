@@ -6,6 +6,7 @@ import {
   accountId,
   closeSockets,
   expectLinuxWebKitToRefuseServiceRestart,
+  emptyStudentListQueryPaths,
   expectRefetchedAfterTheSocketIsReady,
   trafficAfterReady,
   waitForSockets,
@@ -102,14 +103,6 @@ test('realtime › the socket address carries no token and no CSP violation occu
   expect(addresses).toEqual([new URL('/api/v1/ws', deployment.origin.replace(/^https:/, 'wss:')).toString()]);
 });
 
-const studentsQueryPaths = [
-  '/api/v1/join-requests/count',
-  '/api/v1/join-requests',
-  '/api/v1/groups',
-  '/api/v1/students',
-  '/api/v1/tutor/code',
-];
-
 test('realtime › signing out everywhere in another browser signs this tab out with a message', async ({
   page,
   deployment,
@@ -118,7 +111,7 @@ test('realtime › signing out everywhere in another browser signs this tab out 
   const maria = await seedVerifiedUser(deployment, 'Мария');
   const user = await accountId(deployment, maria);
   await signInThroughTheApi(page, maria);
-  const traffic = trafficAfterReady(page, studentsQueryPaths);
+  const traffic = trafficAfterReady(page, emptyStudentListQueryPaths);
   await traffic.initialize();
   await page.goto('/students');
   await expectRefetchedAfterTheSocketIsReady(traffic);
