@@ -7,6 +7,7 @@ import {
   type SyntheticEvent,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -26,13 +27,12 @@ import {
   fieldClass,
   fieldMessage,
   dangerFilledButtonClass,
-  linkClass,
   quietButtonClass,
   stringField,
 } from '../../components/ui/Form.tsx';
 import { MoreIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice, LiveNotice } from '../../components/ui/LiveNotice.tsx';
-import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
+import { DelayedLoading, LoadFailed, RefetchFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
 import { RouteTabs } from '../../components/ui/Tabs.tsx';
@@ -46,9 +46,14 @@ import type { components } from '../../lib/api/schema.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import { groupsKey } from '../groups/api.ts';
 import { LessonList } from '../schedule/LessonList.tsx';
-import { NewLessonButton, ScheduleLessonAction, useFocusHeadingWhenFilled } from '../schedule/ScheduleLessonAction.tsx';
+import { ScheduleLessonAction, useFocusHeadingWhenFilled } from '../schedule/ScheduleLessonAction.tsx';
+import { phoneLayoutQuery, useMediaQuery } from '../../app/context.ts';
+import { useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
+import { issueAssignmentAddress } from '../homework/api.ts';
+import { CardTiles } from './CardTiles.tsx';
 import { CardHomeworkTab, CardOpenAssignments } from '../homework/CardHomework.tsx';
 import {
+  type IssuePreset,
   IssueAssignmentButton,
   IssuedNotice,
   homeworkTextLoaders,
@@ -76,8 +81,8 @@ import { type AutosaveStatus, useAutosave } from './notesAutosave.ts';
 import { StateBadge } from './StateBadge.tsx';
 
 const cardNewLessonOpener = 'card-new-lesson';
-const cardEmptyNewLessonOpener = 'card-empty-new-lesson';
 const cardIssueOpener = 'card-issue';
+const cardIssueMenuOpener = 'card-issue-menu';
 
 type StudentCardPatch = components['schemas']['StudentCardPatch'];
 
@@ -602,13 +607,21 @@ function InviteAgain({
   );
 }
 
-function AccountDetails({ account }: { readonly account: NonNullable<StudentCard['account']> }): ReactElement {
+function AccountDetails({
+  account,
+  shownEmail,
+}: {
+  readonly account: NonNullable<StudentCard['account']>;
+  readonly shownEmail: string | null;
+}): ReactElement {
   const { t } = useTranslation();
   return (
     <section className="flex flex-col gap-1">
       <h2 className="text-label text-text-muted">{t('studentCard.account')}</h2>
       <p className="text-strong">{account.name}</p>
-      <p className="text-small text-text-muted">{account.email}</p>
+      {account.email === shownEmail ? null : (
+        <p className="text-small text-text-muted">{t('studentCard.accountEmail', { email: account.email })}</p>
+      )}
     </section>
   );
 }
@@ -718,7 +731,9 @@ function CardColumns({
       asideLabel={t('studentCard.notes')}
       main={
         <>
-          {card.account === null ? null : <AccountDetails account={card.account} />}
+          {card.account === null ? null : (
+            <AccountDetails account={card.account} shownEmail={card.email ?? card.account.email} />
+          )}
           {card.state === 'reclaim_pending' ? (
             <p className="text-text-muted">{t('studentCard.waitingForOwner')}</p>
           ) : null}
@@ -745,6 +760,11 @@ function dangerousActionLabel(t: TFunction, state: RelationshipState): string | 
   return state === 'ended' ? null : t('studentCard.end');
 }
 
+export interface PhoneMenuActions {
+  readonly messagesAddress: string | null;
+  readonly issuePreset: IssuePreset | null;
+}
+
 export function CardActions({
   card,
   reloads,
@@ -752,6 +772,7 @@ export function CardActions({
   detailsRequests = 0,
   onDetails,
   onSaved,
+  phoneActions = { messagesAddress: null, issuePreset: null },
 }: {
   readonly card: StudentCard;
   readonly reloads: number;
@@ -759,9 +780,23 @@ export function CardActions({
   readonly detailsRequests?: number;
   readonly onDetails: () => void;
   readonly onSaved: () => void;
+  readonly phoneActions?: PhoneMenuActions;
 }): ReactElement {
   const { t } = useTranslation();
+  const me = useSignedInAccount();
+  const navigate = useNavigate();
+  const phone = useMediaQuery(phoneLayoutQuery);
+  const openForm = useOpenFormRoute(me.id);
   const menuButton = useRef<HTMLButtonElement>(null);
+  useReturnFocus(cardIssueMenuOpener, menuButton);
+  const wasPhone = useRef(phone);
+  useLayoutEffect(() => {
+    const narrowed = phone && !wasPhone.current;
+    wasPhone.current = phone;
+    if (narrowed && focusIsLost()) {
+      menuButton.current?.focus();
+    }
+  }, [phone]);
   const [dialog, setDialog] = useState<OpenCardDialog | null>(null);
   const [openings, setOpenings] = useState(0);
   const [answeredRequests, setAnsweredRequests] = useState(detailsRequests);
@@ -792,7 +827,34 @@ export function CardActions({
   const detailsOpen = dialog?.kind === 'details' && dialog.state === card.state;
   const dangerOpen = dialog?.kind === 'danger' && dialog.state === card.state;
 
+  const { messagesAddress, issuePreset } = phoneActions;
+  const phoneItems: MenuItem[] = phone
+    ? [
+        ...(messagesAddress === null
+          ? []
+          : [
+              {
+                label: t('section.messages'),
+                onChoose: (): void => {
+                  void navigate(messagesAddress);
+                },
+              },
+            ]),
+        ...(issuePreset === null
+          ? []
+          : [
+              {
+                label: t('homework.issue'),
+                onChoose: (): void => {
+                  openForm(issueAssignmentAddress(), cardIssueMenuOpener, issuePreset);
+                },
+              },
+            ]),
+      ]
+    : [];
+
   const items: MenuItem[] = [
+    ...phoneItems,
     {
       label: t('studentCard.editDetails'),
       onChoose: (): void => {
@@ -949,17 +1011,7 @@ function NextLessons({ card }: { readonly card: StudentCardDetail }): ReactEleme
         {t('lessons.next')}
       </h2>
       {empty ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-text-muted">{t('lessons.noNext')}</p>
-          {me.state === 'active' && schedulable(card) ? (
-            <NewLessonButton
-              audience={{ kind: 'one_to_one', id: card.id, name: card.display_name }}
-              opener={cardEmptyNewLessonOpener}
-            >
-              {t('studentCard.newLesson')}
-            </NewLessonButton>
-          ) : null}
-        </div>
+        <p className="text-text-muted">{t('lessons.noNext')}</p>
       ) : (
         <LessonList items={card.next_lessons} label={t('lessons.next')} me={me} showAudience />
       )}
@@ -1094,6 +1146,7 @@ function CardWithLessons({
   return (
     <>
       <CardSummary card={card} />
+      <CardTiles card={card} />
       <CardColumns card={card} reloads={reloads} handlers={handlers}>
         <CardTabs cardId={card.id} tab={tab} homework={homework} homeworkPending={homeworkPending} />
         <CardTabContent card={card} tab={tab} homework={homework} />
@@ -1121,6 +1174,7 @@ export function StudentCardPage(): ReactElement {
   const client = useApiClient();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const phone = useMediaQuery(phoneLayoutQuery);
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const tab = cardTabOf(searchParams.get('tab'));
@@ -1163,7 +1217,14 @@ export function StudentCardPage(): ReactElement {
     queryClient.setQueryData<StudentCardDetail>(key, (previous) =>
       previous === undefined
         ? previous
-        : { ...card, next_lessons: previous.next_lessons, channel_id: previous.channel_id },
+        : {
+            ...card,
+            next_lessons: previous.next_lessons,
+            channel_id: previous.channel_id,
+            ...(previous.current_lesson === undefined ? {} : { current_lesson: previous.current_lesson }),
+            open_assignments: previous.open_assignments,
+            awaiting_review: previous.awaiting_review,
+          },
     );
   }
 
@@ -1312,8 +1373,8 @@ export function StudentCardPage(): ReactElement {
       action={
         shown === null ? null : (
           <>
-            {shown.channel_id == null ? null : (
-              <Link to={`/messages/${encodeURIComponent(shown.channel_id)}`} className={linkClass}>
+            {shown.channel_id == null || phone ? null : (
+              <Link to={`/messages/${encodeURIComponent(shown.channel_id)}`} className={quietButtonClass}>
                 {t('section.messages')}
               </Link>
             )}
@@ -1327,7 +1388,7 @@ export function StudentCardPage(): ReactElement {
                 }}
               />
             ) : null}
-            {homework && schedulable(shown) ? (
+            {homework && schedulable(shown) && !phone ? (
               <IssueAssignmentButton
                 opener={cardIssueOpener}
                 preset={{ audience: { kind: 'one_to_one', id: shown.id, name: shown.display_name } }}
@@ -1349,6 +1410,13 @@ export function StudentCardPage(): ReactElement {
             }}
             onSaved={() => {
               setSavedCard((previous) => ({ id: studentId, count: (previous?.count ?? 0) + 1 }));
+            }}
+            phoneActions={{
+              messagesAddress: shown.channel_id == null ? null : `/messages/${encodeURIComponent(shown.channel_id)}`,
+              issuePreset:
+                homework && schedulable(shown)
+                  ? { audience: { kind: 'one_to_one', id: shown.id, name: shown.display_name } }
+                  : null,
             }}
           />
         )

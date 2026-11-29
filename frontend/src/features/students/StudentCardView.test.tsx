@@ -4,13 +4,14 @@ import { I18nextProvider } from 'react-i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { MediaQueriesContext, fixedMediaQueries } from '../../app/context.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { SchedulerContext } from '../../app/clock.ts';
 import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { studentCardTexts } from './cardTexts.ru.ts';
-import { type StudentCard, studentCardKey } from './api.ts';
+import { type StudentCard, type StudentCardDetail, studentCardKey } from './api.ts';
 import { StudentCardPage, StudentCardView } from './StudentCardPage.tsx';
 import { NewLinkForm } from './InvitationLink.tsx';
 
@@ -75,15 +76,17 @@ async function show(card: StudentCard): Promise<void> {
   });
   await act(async () => {
     render(
-      <SessionContext value={session}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-          <QueryClientProvider client={new QueryClient()}>
-            <I18nextProvider i18n={i18n}>
-              <RouterProvider router={router} />
-            </I18nextProvider>
-          </QueryClientProvider>
-        </ApiClientContext>
-      </SessionContext>,
+      <MediaQueriesContext value={fixedMediaQueries([])}>
+        <SessionContext value={session}>
+          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+            <QueryClientProvider client={new QueryClient()}>
+              <I18nextProvider i18n={i18n}>
+                <RouterProvider router={router} />
+              </I18nextProvider>
+            </QueryClientProvider>
+          </ApiClientContext>
+        </SessionContext>
+      </MediaQueriesContext>,
     );
     await Promise.resolve();
   });
@@ -99,6 +102,43 @@ function cardActionNames(): string[] {
   const menu = document.getElementById(menuButton.getAttribute('aria-controls') ?? '');
   return [...(menu?.querySelectorAll('button') ?? [])].map((button) => button.textContent);
 }
+
+describe('the card header email', () => {
+  test('the email appears once on an active card', async () => {
+    await show(activeCard);
+
+    expect(screen.getAllByText('anna@example.org')).toHaveLength(1);
+  });
+
+  test('an ended card whose student account is deleted shows only the card\u2019s own email', async () => {
+    await show({
+      ...activeCard,
+      state: 'ended',
+      account: null,
+      email: 'card@example.org',
+      ended_at: '2026-11-01T15:00:00Z',
+      ended_by: 'tutor',
+    });
+
+    expect(screen.getAllByText('card@example.org')).toHaveLength(1);
+    expect(screen.queryByText('anna@example.org')).toBeNull();
+    expect(document.querySelector('img')).toBeNull();
+    expect(document.querySelector('span[aria-hidden="true"][dir="auto"]')?.textContent).toBe('А');
+  });
+});
+
+const shownLesson = {
+  id: '00000000-0000-4000-8000-000000000040',
+  title: 'Урок',
+  starts_at: '2026-11-03T15:00:00Z',
+  ends_at: '2026-11-03T16:00:00Z',
+  status: 'live' as const,
+  took_place: true,
+  moved: false,
+  timezone: 'Europe/Moscow',
+  audience: { kind: 'one_to_one' as const, label: 'Борис', label_kind: null, colour: 'moss' as const },
+  tutor: null,
+};
 
 const refetchFailedText = 'Не удалось обновить данные. На странице показано то, что загрузилось раньше.';
 
@@ -152,17 +192,19 @@ async function renderCardPage(
     { initialEntries: [`/students/${card.id}`] },
   );
   render(
-    <SessionContext value={session}>
-      <SchedulerContext value={scheduler}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-          <QueryClientProvider client={queryClient}>
-            <I18nextProvider i18n={await createI18n('ru')}>
-              <RouterProvider router={router} />
-            </I18nextProvider>
-          </QueryClientProvider>
-        </ApiClientContext>
-      </SchedulerContext>
-    </SessionContext>,
+    <MediaQueriesContext value={fixedMediaQueries([])}>
+      <SessionContext value={session}>
+        <SchedulerContext value={scheduler}>
+          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+            <QueryClientProvider client={queryClient}>
+              <I18nextProvider i18n={await createI18n('ru')}>
+                <RouterProvider router={router} />
+              </I18nextProvider>
+            </QueryClientProvider>
+          </ApiClientContext>
+        </SchedulerContext>
+      </SessionContext>
+    </MediaQueriesContext>,
   );
   await screen.findByRole('heading', { level: 1, name: card.display_name });
   const notes = screen.getByRole('textbox', { name: 'Заметки' });
@@ -377,18 +419,25 @@ describe('the student card page', () => {
       { initialEntries: [`/students/${card.id}`] },
     );
     render(
-      <SessionContext value={session}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-          <QueryClientProvider client={queryClient}>
-            <I18nextProvider i18n={await createI18n('ru')}>
-              <RouterProvider router={router} />
-            </I18nextProvider>
-          </QueryClientProvider>
-        </ApiClientContext>
-      </SessionContext>,
+      <MediaQueriesContext value={fixedMediaQueries([])}>
+        <SessionContext value={session}>
+          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+            <QueryClientProvider client={queryClient}>
+              <I18nextProvider i18n={await createI18n('ru')}>
+                <RouterProvider router={router} />
+              </I18nextProvider>
+            </QueryClientProvider>
+          </ApiClientContext>
+        </SessionContext>
+      </MediaQueriesContext>,
     );
     await screen.findByRole('heading', { level: 1, name: 'Борис' });
-    expect(queryClient.getQueryData(studentCardKey(card.id))).toEqual({ ...card, next_lessons: [] });
+    expect(queryClient.getQueryData(studentCardKey(card.id))).toEqual({
+      ...card,
+      next_lessons: [],
+      open_assignments: 0,
+      awaiting_review: 0,
+    });
 
     await act(async () => {
       await router.navigate('/students');
@@ -409,37 +458,39 @@ describe('the student card page', () => {
     const i18n = await createI18n('ru');
     i18n.addResourceBundle('ru', 'translation', { studentCard: studentCardTexts }, true, true);
     render(
-      <SessionContext value={session}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-          <I18nextProvider i18n={i18n}>
-            <NewLinkForm
-              cardId={card.id}
-              texts={{
-                menu: 'Действия со ссылкой',
-                title: 'Создать новую ссылку-приглашение?',
-                consequence: '',
-                cancel: 'Отмена',
-              }}
-              headingId="new-link-heading"
-              consequenceId="new-link-consequence"
-              cancelRef={{ current: null }}
-              onBusy={() => undefined}
-              onCreated={() => {
-                reported.push('created');
-              }}
-              onStale={() => {
-                reported.push('stale');
-              }}
-              onErased={() => {
-                reported.push('erased');
-              }}
-              onCancel={() => {
-                reported.push('cancel');
-              }}
-            />
-          </I18nextProvider>
-        </ApiClientContext>
-      </SessionContext>,
+      <MediaQueriesContext value={fixedMediaQueries([])}>
+        <SessionContext value={session}>
+          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+            <I18nextProvider i18n={i18n}>
+              <NewLinkForm
+                cardId={card.id}
+                texts={{
+                  menu: 'Действия со ссылкой',
+                  title: 'Создать новую ссылку-приглашение?',
+                  consequence: '',
+                  cancel: 'Отмена',
+                }}
+                headingId="new-link-heading"
+                consequenceId="new-link-consequence"
+                cancelRef={{ current: null }}
+                onBusy={() => undefined}
+                onCreated={() => {
+                  reported.push('created');
+                }}
+                onStale={() => {
+                  reported.push('stale');
+                }}
+                onErased={() => {
+                  reported.push('erased');
+                }}
+                onCancel={() => {
+                  reported.push('cancel');
+                }}
+              />
+            </I18nextProvider>
+          </ApiClientContext>
+        </SessionContext>
+      </MediaQueriesContext>,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Создать новую ссылку' }));
@@ -539,6 +590,25 @@ describe('the notes of a student card', () => {
     expect(writesWhileTheFirstIsInFlight).toEqual(['{"notes":"Первое"}']);
     expect(server.cardWrites).toEqual(['{"notes":"Первое"}', '{"notes":"Первое и второе"}']);
     expect(notes).toHaveProperty('value', 'Первое и второе');
+  });
+
+  test('saved while the card refetch fails keep the current lesson and the work counts the card was read with', async () => {
+    const { server, queryClient, card, notes } = await showLoadedCard();
+    queryClient.setQueryData<StudentCardDetail>(studentCardKey(card.id), (previous) =>
+      previous === undefined
+        ? previous
+        : { ...previous, current_lesson: shownLesson, open_assignments: 3, awaiting_review: 1 },
+    );
+    server.failNextCardRead();
+    type(notes, 'Предпочитает вечер');
+
+    fireEvent.blur(notes);
+
+    await screen.findByText(refetchFailedText);
+    const kept = queryClient.getQueryData<StudentCardDetail>(studentCardKey(card.id));
+    expect(kept?.notes).toBe('Предпочитает вечер');
+    expect(kept?.current_lesson).toEqual(shownLesson);
+    expect([kept?.open_assignments, kept?.awaiting_review]).toEqual([3, 1]);
   });
 
   test('that failed to save keep the text and say so, and Retry saves them', async () => {

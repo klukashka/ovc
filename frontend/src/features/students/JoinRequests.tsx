@@ -4,11 +4,12 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { type ActionState, done, refusedBy, showsStaleData, useAction } from '../../components/ui/action.ts';
-import { joinRequestCountKey } from '../../app/joinRequestCount.ts';
+import { joinRequestCountKey, useJoinRequestCount } from '../../app/joinRequestCount.ts';
 import { followUpQueuedFor } from '../../app/queryClient.ts';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
@@ -68,6 +69,15 @@ async function sendDecision(client: ApiClient, id: string, decision: Decision): 
       ? await client.POST('/api/v1/join-requests/{id}/accept', path)
       : await client.POST('/api/v1/join-requests/{id}/decline', { ...path, body: { block: decision === 'block' } });
   return response.ok ? done : refusedBy(response, error);
+}
+
+const joinRequestCountCap = 100;
+
+function newRequestsTitle(t: TFunction, count: number): string {
+  if (count === 0) {
+    return t('joinRequests.newTitle');
+  }
+  return t('joinRequests.newTitleCount', { count: count >= joinRequestCountCap ? '100+' : String(count) });
 }
 
 function useReceivedJoinRequests(): UseInfiniteQueryResult<InfiniteData<TutorJoinRequestPage>> {
@@ -195,11 +205,13 @@ function JoinRequestList({
   embedded,
   source,
   hideWhenEmpty,
+  title,
   children,
 }: {
   readonly embedded?: EmbeddedRequests | undefined;
   readonly source: RequestSource;
   readonly hideWhenEmpty: boolean;
+  readonly title?: string;
   readonly children?: ReactNode;
 }): ReactElement | null {
   const { t } = useTranslation();
@@ -371,7 +383,7 @@ function JoinRequestList({
     <section aria-labelledby={embedded === undefined ? headingId : undefined} className="flex flex-col gap-3">
       {embedded === undefined ? (
         <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
-          {t('joinRequests.title')}
+          {title ?? t('joinRequests.title')}
         </h2>
       ) : null}
       <ModalDialog
@@ -432,6 +444,8 @@ export function JoinRequests({
   const queryClient = useQueryClient();
   const me = useSignedInAccount();
   const query = useReceivedJoinRequests();
+  const count = useJoinRequestCount(me);
+  const { t } = useTranslation();
   const source: RequestSource = {
     state: me.state !== 'active' ? 'closed' : query.isPending ? 'pending' : query.isError ? 'failed' : 'ready',
     error: query.error,
@@ -455,7 +469,7 @@ export function JoinRequests({
       ]),
   };
   return (
-    <JoinRequestList source={source} hideWhenEmpty={hideWhenEmpty}>
+    <JoinRequestList source={source} hideWhenEmpty={hideWhenEmpty} title={newRequestsTitle(t, count)}>
       {children}
     </JoinRequestList>
   );

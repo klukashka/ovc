@@ -430,3 +430,30 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('main').getByRole('status').first()).toBeAttached();
   });
 }
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`at 360 px the student card's tiles are headed in reading order and Card actions lists Messages and Issue assignment first in the ${theme} theme`, async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор карточки', 'ru');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Ученик карточки', 'ru');
+    const saved = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', '/users/me', { theme });
+    if (saved.status !== 200) throw new Error('student card theme was not saved');
+    await page.setViewportSize({ width: 360, height: 780 });
+    await signedInAt(page, tutor, `/students/${cardId}`);
+    const menuButton = page.getByRole('button', { name: 'Действия с карточкой', exact: true });
+
+    await menuButton.click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('[data-part="card-tiles"]').getByRole('heading', { level: 2 })).toHaveText([
+      'Урок',
+      'Задания',
+      'Группы',
+    ]);
+    await expect(
+      page.locator(`#${(await menuButton.getAttribute('aria-controls')) ?? ''}`).getByRole('button'),
+    ).toHaveText(['Сообщения', 'Выдать задание', 'Имя и email…', 'Завершить занятия']);
+  });
+}

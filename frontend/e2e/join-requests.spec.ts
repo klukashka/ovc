@@ -46,7 +46,7 @@ async function tutorContext(browser: ObservedBrowser, deployment: Deployment): P
 
 function joinRequests(page: Page): Locator {
   return page.getByRole('region', {
-    name: new URL(page.url()).pathname === '/today' ? 'Требует внимания' : 'Заявки на занятия',
+    name: new URL(page.url()).pathname === '/today' ? 'Требует внимания' : /^(Заявки на занятия|Новые заявки)/,
   });
 }
 
@@ -343,7 +343,7 @@ test.describe('Olga in Russian', () => {
 
     await decideJoinRequest(deployment, olga, boris.email, 'decline');
 
-    await expect(joinRequests(page).getByRole('heading', { level: 2, name: 'Заявки на занятия' })).toBeFocused();
+    await expect(joinRequests(page).getByRole('heading', { level: 2, name: /^Новые заявки( · \d+)?$/ })).toBeFocused();
     await expect(joinRequests(page).getByRole('listitem')).toHaveCount(0);
   });
   test('join requests › Decline and block is the dangerous item of the request menu and asks first, opening on Cancel', async ({

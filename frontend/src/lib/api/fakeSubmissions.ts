@@ -375,6 +375,15 @@ export class FakeSubmissionServer {
     ).length;
   }
 
+  awaitingReviewCount(tutorId: string, relationshipId: string): number {
+    return [...this.submissions.values()].filter(
+      (stored) =>
+        stored.tutorId === tutorId &&
+        stored.submission.tutor.relationship_id === relationshipId &&
+        stored.submission.status === 'submitted',
+    ).length;
+  }
+
   addReviewed(tutorId: string, submission: TutorSubmission): void {
     this.reviewed.set(submission.id, { tutorId, submission });
   }

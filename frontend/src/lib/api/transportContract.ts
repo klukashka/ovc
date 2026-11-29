@@ -722,8 +722,14 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
     check(createdCard.name === 'Contract student' && createdCard.state === 'invited', 'expected an invited card');
     check(typeof createdCard.url === 'string', 'expected an open invitation link');
     check(read.status === 200, `expected 200, got ${String(read.status)}`);
-    const readCard = cardFields(await read.json());
+    const readBody: unknown = await read.json();
+    const readCard = cardFields(readBody);
     check(readCard.id === createdCard.id && readCard.url === createdCard.url, 'expected the same card and link');
+    check(
+      property(readBody, 'open_assignments') === 0 && property(readBody, 'awaiting_review') === 0,
+      'expected a new card to count no open work and none needing checking',
+    );
+    check(!keysOf(readBody).includes('current_lesson'), 'expected a new card to carry no current lesson');
     check(missing.status === 404, `expected 404, got ${String(missing.status)}`);
     check((await errorCode(missing)) === 'not_found', 'expected not_found');
   },
