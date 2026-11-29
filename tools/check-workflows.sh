@@ -113,9 +113,21 @@ function check_if(value, line) {
     report(line, "if: with always() or failure() is allowed only in the gate job")
   }
 }
+function merge_gate_calls_unset_toolchain(text,   rest, count, parts) {
+  rest = text
+  while (match(rest, /tools\/merge-gate[.]sh/)) {
+    count = split(substr(rest, 1, RSTART - 1), parts, /[;|&]|[$][(]/)
+    if (parts[count] !~ /env -u GOTOOLCHAIN /) return 0
+    rest = substr(rest, RSTART + RLENGTH)
+  }
+  return 1
+}
 function check_run(text, line) {
   if (text ~ /[$][{][{][^}]*(inputs|github[.]event)[.]/) {
     report(line, "${{ inputs.* }} or ${{ github.event.* }} inside run:; pass the value through env:")
+  }
+  if (!merge_gate_calls_unset_toolchain(text)) {
+    report(line, "merge-gate.sh inside run: without env -u GOTOOLCHAIN before it; actions/setup-go sets GOTOOLCHAIN, which merge-gate.sh refuses")
   }
   if (in_step) step_run[step] = step_run[step] "\n" text
 }

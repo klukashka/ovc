@@ -84,7 +84,7 @@ jobs:
       - name: Choose the jobs and shards
         id: matrix
         run: |
-          harness/tools/merge-gate.sh ci-matrix --scope full
+          env -u GOTOOLCHAIN harness/tools/merge-gate.sh ci-matrix --scope full
 
   backend-checks:
     needs: prepare
@@ -118,7 +118,7 @@ jobs:
         env:
           CANDIDATE: ${{ inputs.sha }}
         run: |
-          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"
+          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"
 
   gate:
     needs: [validate, prepare, backend-checks]
@@ -155,7 +155,7 @@ IFS= read -r -d '' e2e_job <<'YAML' || true
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/12" --repo candidate
+          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/12" --repo candidate
 
 YAML
 
@@ -287,8 +287,8 @@ test_committed_jobs_pattern_accepts_digits_and_shards() {
 test_corepack_without_global_install_fails() {
   local folder
   folder="$(new_fixture corepack-without-install)"
-  replace_line "$(workflow_of "$folder")" '          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
-    '          corepack enable\n          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"'
+  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
+    '          corepack enable\n          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"'
 
   expect_failure "corepack without the global install" "$folder" "runs corepack enable without corepack install --global"
 }
@@ -296,10 +296,46 @@ test_corepack_without_global_install_fails() {
 test_corepack_with_global_install_passes() {
   local folder
   folder="$(new_fixture corepack-with-install)"
-  replace_line "$(workflow_of "$folder")" '          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
-    '          corepack enable\n          corepack install --global "$package_manager"\n          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"'
+  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
+    '          corepack enable\n          corepack install --global "$package_manager"\n          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"'
 
   expect_pass "corepack with the global install" "$folder"
+}
+
+test_merge_gate_without_unset_toolchain_fails() {
+  local folder
+  folder="$(new_fixture merge-gate-without-unset-toolchain)"
+  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
+    '          lines="$(harness/tools/merge-gate.sh list --job backend-checks)"'
+
+  expect_failure "merge-gate.sh without env -u GOTOOLCHAIN" "$folder" "merge-gate.sh inside run: without env -u GOTOOLCHAIN before it"
+}
+
+test_merge_gate_after_a_separator_without_unset_toolchain_fails() {
+  local folder
+  folder="$(new_fixture merge-gate-after-separator)"
+  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
+    '          env -u GOTOOLCHAIN true; harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"'
+
+  expect_failure "merge-gate.sh after a separator without env -u GOTOOLCHAIN" "$folder" "merge-gate.sh inside run: without env -u GOTOOLCHAIN before it"
+}
+
+test_second_merge_gate_call_without_unset_toolchain_fails() {
+  local folder
+  folder="$(new_fixture second-merge-gate-call)"
+  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
+    '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh list --job backend-checks && harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"'
+
+  expect_failure "a second merge-gate.sh call on a line without env -u GOTOOLCHAIN" "$folder" "merge-gate.sh inside run: without env -u GOTOOLCHAIN before it"
+}
+
+test_merge_gate_with_unset_toolchain_in_substitution_passes() {
+  local folder
+  folder="$(new_fixture merge-gate-with-unset-toolchain)"
+  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
+    '          lines="$(env -u GOTOOLCHAIN harness/tools/merge-gate.sh list --job backend-checks | awk -F "|" "{ print }")"'
+
+  expect_pass "merge-gate.sh with env -u GOTOOLCHAIN in a substitution" "$folder"
 }
 
 test_other_workflow_file_fails() {
@@ -457,8 +493,8 @@ test_gate_without_always_fails() {
 test_inputs_inside_run_fails() {
   local folder
   folder="$(new_fixture inputs-in-run)"
-  replace_line "$(workflow_of "$folder")" "          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base \"\$CANDIDATE\"" \
-    "          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base \${{ inputs.sha }}"
+  replace_line "$(workflow_of "$folder")" "          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base \"\$CANDIDATE\"" \
+    "          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base \${{ inputs.sha }}"
 
   expect_failure "inputs inside run" "$folder" "inside run:"
 }
@@ -538,7 +574,7 @@ test_gitleaks_job_without_full_history_fails() {
 test_candidate_tools_script_fails() {
   local folder
   folder="$(new_fixture candidate-tools)"
-  replace_line "$(workflow_of "$folder")" "          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base \"\$CANDIDATE\"" \
+  replace_line "$(workflow_of "$folder")" "          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base \"\$CANDIDATE\"" \
     "          candidate/tools/merge-gate.sh run-job backend-checks --repo candidate --base \"\$CANDIDATE\""
 
   expect_failure "script from candidate/tools" "$folder" "runs a script from candidate/tools/"
@@ -640,7 +676,7 @@ test_scoped_status_context_fails() {
 test_status_outside_gate_fails() {
   local folder
   folder="$(new_fixture status-outside-gate)"
-  replace_line "$(workflow_of "$folder")" "          harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base \"\$CANDIDATE\"" \
+  replace_line "$(workflow_of "$folder")" "          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base \"\$CANDIDATE\"" \
     "          gh api --method POST \"repos/owner/repository/statuses/\$CANDIDATE\" -f state=success -f context=ovc-gate"
 
   expect_failure "status outside the gate job" "$folder" "only the gate job posts a commit status"
@@ -717,8 +753,8 @@ test_e2e_other_shard_total_fails() {
   local folder
   folder="$(new_fixture e2e-shard-total)"
   add_job "$folder" e2e "$e2e_job"
-  replace_line "$(workflow_of "$folder")" '          harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/12" --repo candidate' \
-    '          harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/4" --repo candidate'
+  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/12" --repo candidate' \
+    '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/4" --repo candidate'
 
   expect_failure "e2e shard total other than 12" "$folder" "must run run-job e2e --shard \"\$SHARD/12\""
 }
@@ -727,8 +763,8 @@ test_e2e_project_choice_fails() {
   local folder
   folder="$(new_fixture e2e-project)"
   add_job "$folder" e2e "$e2e_job"
-  replace_line "$(workflow_of "$folder")" '          harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/12" --repo candidate' \
-    '          harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/12" --repo candidate --project chromium'
+  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/12" --repo candidate' \
+    '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job e2e --shard "$SHARD/12" --repo candidate --project chromium'
 
   expect_failure "e2e job choosing a project" "$folder" "must not choose Playwright projects"
 }
@@ -843,6 +879,10 @@ test_matrix_without_guard_fails
 test_evidence_job_passes
 test_evidence_upload_fails
 test_evidence_selection_fails
+test_merge_gate_without_unset_toolchain_fails
+test_merge_gate_after_a_separator_without_unset_toolchain_fails
+test_second_merge_gate_call_without_unset_toolchain_fails
+test_merge_gate_with_unset_toolchain_in_substitution_passes
 test_other_workflow_file_fails
 test_yaml_extension_fails
 test_unpinned_action_fails

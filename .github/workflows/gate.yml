@@ -232,7 +232,7 @@ jobs:
           SCOPE: ${{ inputs.scope }}
           MAIN: ${{ github.sha }}
         run: |
-          classification="$(harness/tools/merge-gate.sh classify --repo "$GITHUB_WORKSPACE/candidate" --base "$MAIN")"
+          classification="$(env -u GOTOOLCHAIN harness/tools/merge-gate.sh classify --repo "$GITHUB_WORKSPACE/candidate" --base "$MAIN")"
           case "$SCOPE:$classification" in
             full:full | full:docs-only | docs:docs-only | change:full | change:docs-only | evidence:full | evidence:docs-only) ;;
             docs:full)
@@ -260,8 +260,8 @@ jobs:
             exit 1
           }
           case "$SCOPE" in
-            full | docs) matrix="$(harness/tools/merge-gate.sh ci-matrix --scope "$SCOPE")" ;;
-            change) matrix="$(harness/tools/merge-gate.sh ci-matrix --scope change --jobs "$JOBS")" ;;
+            full | docs) matrix="$(env -u GOTOOLCHAIN harness/tools/merge-gate.sh ci-matrix --scope "$SCOPE")" ;;
+            change) matrix="$(env -u GOTOOLCHAIN harness/tools/merge-gate.sh ci-matrix --scope change --jobs "$JOBS")" ;;
             evidence) matrix='{"backend-tests":[],"e2e":[],"jobs":[]}' ;;
             *) refuse "unexpected scope $SCOPE" ;;
           esac
@@ -1097,7 +1097,7 @@ jobs:
           }
           gate_entry() {
             local job="$1" lines
-            lines="$(harness/tools/merge-gate.sh list --job "$job" | awk -F '|' -v job="$job" '$1 == job')"
+            lines="$(env -u GOTOOLCHAIN harness/tools/merge-gate.sh list --job "$job" | awk -F '|' -v job="$job" '$1 == job')"
             [[ -n "$lines" && "$lines" != *$'\n'* ]] || refuse "main's gate list maps no single entry to $job"
             entry_directory="$(cut -d '|' -f 3 <<<"$lines")"
             entry_command="$(cut -d '|' -f 4- <<<"$lines")"
@@ -1166,7 +1166,7 @@ jobs:
             check)
               entry_job="${ENTRY%%:*}"
               entry_index="${ENTRY#*:}"
-              harness/tools/merge-gate.sh list --job "$entry_job" >"$RUNNER_TEMP/entries"
+              env -u GOTOOLCHAIN harness/tools/merge-gate.sh list --job "$entry_job" >"$RUNNER_TEMP/entries"
               entry_count="$(wc -l <"$RUNNER_TEMP/entries" | tr -d ' ')"
               [[ "$entry_index" -le "$entry_count" ]] || refuse "the $entry_job job of main's gate holds $entry_count entries, not $entry_index"
               entry_line="$(sed -n "${entry_index}p" "$RUNNER_TEMP/entries")"
