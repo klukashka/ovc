@@ -87,7 +87,15 @@ async function resizeTo(page: Page, size: { readonly width: number; readonly hei
   await page.setViewportSize(size);
   await expect.poll(async () => frameFollowsWidth(page)).toBe(true);
   await pageLoaded(page);
-  await expect.poll(() => reads.size).toBe(0);
+  await expect.poll(() => pendingReadsOf(reads)).toEqual([]);
+}
+
+const identifierPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+function pendingReadsOf(reads: ReadonlySet<Request>): string[] {
+  return [...reads].map(
+    (request) => `${request.method()} ${new URL(request.url()).pathname.replace(identifierPattern, ':id')}`,
+  );
 }
 
 async function widthsScrollingSideways(page: Page, path: string, ready: (page: Page) => Locator): Promise<string[]> {
