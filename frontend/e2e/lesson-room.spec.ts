@@ -21,6 +21,7 @@ import {
   waitForSockets,
 } from './realtime.ts';
 import { localClock, localDate, readLesson, scheduleLessonsWithIds } from './schedule.ts';
+import { type RoomProbe, installRoomProbe } from './room-probe.ts';
 import { expectDangerConfirmation } from './dangerActions.ts';
 import { accessToken, callApi, createCard, acceptSignedIn, createGroup } from './tutoring.ts';
 
@@ -33,6 +34,15 @@ const tutorName = 'Мария Тьютор';
 const studentName = 'Анна Ученица';
 const waitingText = 'Комната откроется, когда подключится преподаватель';
 const inAnotherTab = 'Урок открыт в другой вкладке';
+
+let currentRoomProbe: RoomProbe | null = null;
+
+test.afterEach(({}, testInfo) => {
+  if (currentRoomProbe !== null && testInfo.status !== testInfo.expectedStatus) {
+    console.log(`room-probe ${testInfo.title}: ${currentRoomProbe.report()}`);
+  }
+  currentRoomProbe = null;
+});
 const unavailableText = 'Видеосвязь недоступна, попробуйте ещё раз';
 
 interface LessonSeed {
@@ -742,35 +752,39 @@ test.describe('ending the lesson and restarting the room', () => {
     await expect(studentPage.getByRole('heading', { level: 1 })).toBeFocused();
   });
 
-  test('lesson room › a restart opens a fresh tab, ends the old room and returns focus to Lesson actions', async ({
-    page,
-    deployment,
-    control,
-    diagnostics,
-  }) => {
-    await liveLesson(page, deployment, control);
-    const oldRoom = await joinInNewTab(page, 'Подключиться снова', diagnostics);
-    await chooseLiveAction(page, 'Перезапустить комнату');
-    const restart = lessonActions(page);
-    const dialog = page.getByRole('dialog', { name: 'Перезапустить комнату?' });
-    const opened = page.context().waitForEvent('page');
-    const restarted = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/restart-room'),
-    );
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`lesson room › a restart opens a fresh tab, ends the old room and returns focus to Lesson actions, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }) => {
+      test.skip(!test.info().project.name.startsWith('webkit'), 'probe of webkit');
+      currentRoomProbe = await installRoomProbe(page, inAnotherTab);
+      await liveLesson(page, deployment, control);
+      const oldRoom = await joinInNewTab(page, 'Подключиться снова', diagnostics);
+      await chooseLiveAction(page, 'Перезапустить комнату');
+      const restart = lessonActions(page);
+      const dialog = page.getByRole('dialog', { name: 'Перезапустить комнату?' });
+      const opened = page.context().waitForEvent('page');
+      const restarted = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/restart-room'),
+      );
 
-    await dialog.getByRole('button', { name: 'Перезапустить комнату' }).click();
-    const newRoom = await opened;
-    await diagnostics.watch(newRoom);
-    await restarted;
-    await page.clock.runFor(roomRefreshMilliseconds);
+      await dialog.getByRole('button', { name: 'Перезапустить комнату' }).click();
+      const newRoom = await opened;
+      await diagnostics.watch(newRoom);
+      await restarted;
+      await page.clock.runFor(roomRefreshMilliseconds);
 
-    await expect(newRoom.locator('#room')).toHaveAttribute('data-state', 'entered');
-    await expect(oldRoom.locator('#room')).toHaveAttribute('data-state', 'ended');
-    await expect(dialog).toHaveCount(0);
-    await expect(restart).toBeFocused();
-    await expect(page.getByText(inAnotherTab)).toBeVisible();
-  });
+      await expect(newRoom.locator('#room')).toHaveAttribute('data-state', 'entered');
+      await expect(oldRoom.locator('#room')).toHaveAttribute('data-state', 'ended');
+      await expect(dialog).toHaveCount(0);
+      await expect(restart).toBeFocused();
+      await expect(page.getByText(inAnotherTab)).toBeVisible();
+    });
+  }
 
   test('lesson room › a refused restart stays in its dialog and closes the tab', async ({
     page,
@@ -1084,28 +1098,32 @@ test.describe('the embedded room under the test override', () => {
     await expect(roomButton(page, 'Открыть снова')).toBeFocused();
   });
 
-  test('lesson room › a restart replaces the frame and returns focus to Lesson actions', async ({
-    page,
-    deployment,
-    control,
-  }) => {
-    await embeddedRoom(page, deployment, control);
-    const oldAddress = await frameOf(page).getAttribute('src');
-    await leaveTheFrame(page);
-    await chooseLiveAction(page, 'Перезапустить комнату');
-    const loaded = nextRoomDocument(page);
+  for (const round of Array.from({ length: 60 }, (_, index) => index + 1)) {
+    test(`lesson room › a restart replaces the frame and returns focus to Lesson actions, round ${String(round)}`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      test.skip(!test.info().project.name.startsWith('chromium'), 'probe of chromium');
+      currentRoomProbe = await installRoomProbe(page, inAnotherTab);
+      await embeddedRoom(page, deployment, control);
+      const oldAddress = await frameOf(page).getAttribute('src');
+      await leaveTheFrame(page);
+      await chooseLiveAction(page, 'Перезапустить комнату');
+      const loaded = nextRoomDocument(page);
 
-    await page.getByRole('dialog').getByRole('button', { name: 'Перезапустить комнату' }).click();
-    await loaded;
+      await page.getByRole('dialog').getByRole('button', { name: 'Перезапустить комнату' }).click();
+      await loaded;
 
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect.poll(() => frameOf(page).getAttribute('src')).not.toBe(oldAddress);
-    await expect(page.frameLocator(`iframe[title="${lessonTitle}"]`).locator('#room')).toHaveAttribute(
-      'data-state',
-      'entered',
-    );
-    await expect(lessonActions(page)).toBeFocused();
-  });
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect.poll(() => frameOf(page).getAttribute('src')).not.toBe(oldAddress);
+      await expect(page.frameLocator(`iframe[title="${lessonTitle}"]`).locator('#room')).toHaveAttribute(
+        'data-state',
+        'entered',
+      );
+      await expect(lessonActions(page)).toBeFocused();
+    });
+  }
 
   test('lesson room › ending removes the frame and focus lands on the notice', async ({
     page,
