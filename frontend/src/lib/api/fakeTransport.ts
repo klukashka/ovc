@@ -163,7 +163,16 @@ const defaultPageLimit = 30;
 const maximumPageLimit = 100;
 const maximumStudentSearchLength = 254;
 const cursorPrefix = 'fake-cursor-';
-const supportedStudentListParameters: ReadonlySet<string> = new Set(['limit', 'cursor', 'state', 'q']);
+const supportedStudentListParameters: ReadonlySet<string> = new Set([
+  'limit',
+  'cursor',
+  'state',
+  'q',
+  'summary',
+  'open_work',
+  'no_lesson',
+]);
+const studentListFlags = ['summary', 'open_work', 'no_lesson'] as const;
 const studentListStates: Readonly<Record<string, ReadonlySet<StudentCard['state']>>> = {
   active: new Set(['active', 'provisional', 'reclaim_pending']),
   invited: new Set(['invited']),
@@ -691,6 +700,7 @@ export class FakeAuthServer {
   private failingStudentListReads = 0;
   private studentListReadGate: Promise<void> | null = null;
   private studentListReadReceived: () => void = () => undefined;
+  private studentListReadTotal = 0;
   private failingCardReads = 0;
   private failingCardWrites = 0;
   private cardWriteGate: Promise<void> | null = null;
@@ -922,6 +932,10 @@ export class FakeAuthServer {
 
   setOpenAssignments(cardId: string, count: number): void {
     this.openAssignmentCounts.set(cardId, count);
+  }
+
+  studentListReads(): number {
+    return this.studentListReadTotal;
   }
 
   homeReads(): number {
@@ -1839,6 +1853,14 @@ export class FakeAuthServer {
       ) {
         return refusal(422, 'validation_failed');
       }
+      const invalidFlag = studentListFlags.find((name) => {
+        const values = address.searchParams.getAll(name);
+        return values.length > 0 && (values.length !== 1 || values[0] !== '1');
+      });
+      if (invalidFlag !== undefined) {
+        return fieldRefusal(`query.${invalidFlag}`, 'invalid');
+      }
+      this.studentListReadTotal += 1;
       this.studentListReadReceived();
       await this.studentListReadGate;
       if (this.failingStudentListReads > 0) {
@@ -1851,9 +1873,27 @@ export class FakeAuthServer {
         .filter((found) => listedStates === null || listedStates.has(found.card.state))
         .filter((found) => search === null || matchesSearch(found.card, search))
         .map((found) => summaryOf(found.card, this.openAssignmentsOf(tutorId, found.card.id)))
+        .filter((summary) => !address.searchParams.has('open_work') || summary.open_assignments > 0)
+        .filter(
+          (summary) =>
+            !address.searchParams.has('no_lesson') ||
+            ((summary.state === 'active' || summary.state === 'provisional') && summary.next_lesson === null),
+        )
         .reverse();
       const page = pageOf(newestFirst, address.searchParams);
-      return page === null ? refusal(422, 'validation_failed') : json(200, page);
+      if (page === null) {
+        return refusal(422, 'validation_failed');
+      }
+      if (!address.searchParams.has('summary') || address.searchParams.has('cursor')) {
+        return json(200, page);
+      }
+      const tutorCards = [...this.cards.values()].filter((found) => found.tutorId === tutorId);
+      const countOf = (state: string): number =>
+        tutorCards.filter((found) => studentListStates[state]?.has(found.card.state) === true).length;
+      return json(200, {
+        ...page,
+        counts: { active: countOf('active'), invited: countOf('invited'), ended: countOf('ended') },
+      });
     }
     const cardPath = path.slice(cardPathPrefix.length);
     const invitationAction = cardPath.endsWith('/invitation') || cardPath.endsWith('/invitation/send');
