@@ -453,6 +453,14 @@ export const todayQueryPaths: readonly string[] = [
 
 export const unverifiedTutorTodayQueryPaths: readonly string[] = ['/api/v1/home'];
 
+export const studentsQueryPaths: readonly string[] = [
+  '/api/v1/join-requests/count',
+  '/api/v1/join-requests',
+  '/api/v1/groups',
+  '/api/v1/students',
+  '/api/v1/tutor/code',
+];
+
 export async function expectSettledAfterTheSocketIsReady(page: Page, traffic: TrafficAfterReady): Promise<void> {
   await expectRefetchedAfterTheSocketIsReady(traffic);
   await pageSettled(page);

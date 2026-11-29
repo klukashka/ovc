@@ -7,6 +7,7 @@ import {
   closeSockets,
   expectLinuxWebKitToRefuseServiceRestart,
   expectRefetchedAfterTheSocketIsReady,
+  studentsQueryPaths,
   trafficAfterReady,
   waitForSockets,
 } from './realtime.ts';
@@ -101,14 +102,6 @@ test('realtime › the socket address carries no token and no CSP violation occu
   await waitForSockets(deployment, await accountId(deployment, maria), 1);
   expect(addresses).toEqual([new URL('/api/v1/ws', deployment.origin.replace(/^https:/, 'wss:')).toString()]);
 });
-
-const studentsQueryPaths = [
-  '/api/v1/join-requests/count',
-  '/api/v1/join-requests',
-  '/api/v1/groups',
-  '/api/v1/students',
-  '/api/v1/tutor/code',
-];
 
 test('realtime › signing out everywhere in another browser signs this tab out with a message', async ({
   page,
