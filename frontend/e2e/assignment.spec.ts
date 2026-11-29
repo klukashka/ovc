@@ -289,11 +289,13 @@ function collectStudentResponses(page: Page): () => Promise<string[]> {
 }
 
 function expectNoAnswerKeys(texts: readonly string[]): void {
-  const sentinelNumber = new RegExp(`(^|[^0-9a-f-])${String(sentinel.points)}($|[^0-9a-f-])`);
+  const sentinelNumber = new RegExp(`(^|[^0-9a-f:.-])${String(sentinel.points)}($|[^0-9a-f:.-])`);
+  const sentinelJsonValue = new RegExp(`:${String(sentinel.points)}[,}\\]]`);
   for (const text of texts) {
     expect(text).not.toContain(sentinel.accepted);
     expect(text).not.toContain(sentinel.explanation);
     expect(text).not.toMatch(sentinelNumber);
+    expect(text).not.toMatch(sentinelJsonValue);
     for (const key of ['"points"', '"score"', '"correct"', '"accepted_answers"', '"explanation"', '"revealed"']) {
       expect(text).not.toContain(key);
     }
