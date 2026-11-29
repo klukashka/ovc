@@ -3,6 +3,7 @@ import type { Locator, Page, Request } from '@playwright/test';
 import { type TestAccount, pageLoaded, signInThroughTheApi } from './accounts.ts';
 import { createPastSimpleTemplate, pastSimple, questionIds, studentWork } from './assignment.ts';
 import type { Deployment } from './deployment.ts';
+import { redactPath } from './diagnostic-redaction.ts';
 import { type TestControl, diagnosedTest as test, expect, seedVerifiedUser, tableRows } from './fixtures.ts';
 import { issueThroughTheApi } from './homework.ts';
 import { channelOf } from './messages.ts';
@@ -88,7 +89,11 @@ async function resizeTo(page: Page, size: { readonly width: number; readonly hei
   await page.setViewportSize(size);
   await expect.poll(async () => frameFollowsWidth(page)).toBe(true);
   await pageLoaded(page);
-  await expect.poll(() => reads.size).toBe(0);
+  await expect.poll(() => pendingReadsOf(reads)).toEqual([]);
+}
+
+function pendingReadsOf(reads: ReadonlySet<Request>): string[] {
+  return [...reads].map((request) => `${request.method()} ${redactPath(new URL(request.url()).pathname)}`);
 }
 
 async function widthsScrollingSideways(page: Page, path: string, ready: (page: Page) => Locator): Promise<string[]> {
