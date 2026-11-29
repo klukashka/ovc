@@ -240,6 +240,23 @@ async function expectNothingStoredContaining(page: Page, text: string): Promise<
   expect(decodeURIComponent(stored.address)).not.toContain(text);
 }
 
+interface RefusedCardReads {
+  card: number;
+  nextPage: number;
+}
+
+function countRefusedCardReads(page: Page, cardId: string): RefusedCardReads {
+  const reads: RefusedCardReads = { card: 0, nextPage: 0 };
+  page.on('response', (response) => {
+    if (response.status() !== 404 || response.request().method() !== 'GET') return;
+    const address = new URL(response.url());
+    if (address.pathname === `/api/v1/students/${cardId}`) reads.card += 1;
+    if (address.pathname === `/api/v1/students/${cardId}/lessons` && address.searchParams.has('cursor'))
+      reads.nextPage += 1;
+  });
+  return reads;
+}
+
 test.describe('in Russian', () => {
   test.use({ locale: 'ru-RU', colorScheme: 'light' });
 
@@ -994,6 +1011,7 @@ test.describe('in English with the dark theme', () => {
     diagnostics.expectFailure({ method: 'GET', path: `/api/v1/students/${card.id}`, status: 404 });
     await socketSlots.keepPageSocketsOff(pavel);
     await signInThroughTheApi(page, pavel);
+    const refusedReads = countRefusedCardReads(page, card.id);
     await page.goto(`/students/${card.id}?tab=lessons`);
     const showMore = page.getByRole('button', { name: 'Show more' });
     await showMore.waitFor();
@@ -1005,6 +1023,9 @@ test.describe('in English with the dark theme', () => {
     await expect(page.getByRole('main').getByRole('link', { name: 'All students' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Lessons', exact: true })).toHaveCount(0);
+    expect.soft(refusedReads).toEqual({ card: 1, nextPage: 1 });
+    await socketSlots.expectPageSocketsRefused();
+    await diagnostics.finishHttpPhase();
   });
 
   test('student card › the only next lesson cancelled elsewhere while focused moves focus to the page heading', async ({
