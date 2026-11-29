@@ -75,6 +75,31 @@ async function renderPage(action: ActionSwitch, startsUndefined = false): Promis
 }
 
 describe('page header', () => {
+  test('a page with a document title keeps the tab title when its heading changes', async () => {
+    const i18n = await createI18n('ru');
+    const action = actionSwitch();
+    function ChangingPage(): ReactElement {
+      const changed = useSyncExternalStore(action.subscribe, action.shown);
+      return <Page headingText={changed ? 'Новое название' : 'Задание'} documentTitle="Конструктор задания" />;
+    }
+    const router = createMemoryRouter([{ path: '*', element: <ChangingPage /> }]);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <RouterProvider router={router} />
+      </I18nextProvider>,
+    );
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Задание' });
+    heading.focus();
+
+    act(() => {
+      action.show();
+    });
+
+    expect(document.title).toBe('Конструктор задания · OVC');
+    expect(screen.getByRole('heading', { level: 1, name: 'Новое название' })).toBe(heading);
+    expect(document.activeElement).toBe(heading);
+  });
+
   test('an action slot that fills after the data keeps the focused heading in place', async () => {
     const action = actionSwitch();
     const heading = await renderPage(action);

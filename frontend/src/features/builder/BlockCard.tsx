@@ -1,6 +1,8 @@
 import { type ReactElement, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { MoreIcon } from '../../components/ui/icons.tsx';
 
 import { ActionButton, fieldClass, linkClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
@@ -797,12 +799,18 @@ export function BlockCard({
           >
             {t('builder.moveDown')}
           </ActionButton>
-          <ActionButton busy={false} unavailable={context.full} onClick={actions.duplicate} className={textButtonClass}>
-            {t('builder.duplicate')}
-          </ActionButton>
-          <ActionButton busy={false} onClick={actions.remove} className={textButtonClass}>
-            {t('builder.delete')}
-          </ActionButton>
+          <ActionMenu
+            label={t('builder.blockActions', { position: context.index + 1, type: t(`builder.types.${block.type}`) })}
+            buttonId={id('actions')}
+            unavailable={false}
+            align="fit"
+            items={[
+              { label: t('builder.duplicate'), unavailable: context.full, onChoose: actions.duplicate },
+              { label: t('builder.delete'), danger: true, onChoose: actions.remove },
+            ]}
+          >
+            <MoreIcon />
+          </ActionMenu>
         </div>
       </div>
       {block.type === 'instruction' ? (

@@ -885,6 +885,7 @@ test.describe('the 360 px sweeps of the homework pages', () => {
     expect(swept.sideways).toEqual([]);
     expect(swept.wideTables).toEqual([]);
     expect([1, 2, 3, 5].map((index) => swept.texts[index]?.includes(markup))).toEqual([true, true, true, true]);
+    expect(swept.texts[0]).toContain(pastSimple.title);
     expect(swept.injected).toBe(0);
     await expect(page).not.toHaveTitle('1');
     const [, issuedList, issuePage, queue, , library] = swept.texts;

@@ -476,7 +476,7 @@ function IssueForm({
         <div className="flex flex-col items-start gap-1">
           <FormAlert key={alert?.count}>{shown.message}</FormAlert>
           {shown.builderLink === null ? null : (
-            <Link to={shown.builderLink} className={linkClass}>
+            <Link to={shown.builderLink} state={{ revealProblems: true }} className={linkClass}>
               {t('homework.refusals.openInBuilder')}
             </Link>
           )}
@@ -615,7 +615,7 @@ function IssueAssignmentContent({ texts }: { readonly texts: FeatureTexts }): Re
       return (
         <div className="flex flex-col items-start gap-1">
           <p>{t('homework.refusals.notEditable')}</p>
-          <Link to={builderAddress(template.data.id)} className={linkClass}>
+          <Link to={builderAddress(template.data.id)} state={{ revealProblems: true }} className={linkClass}>
             {t('homework.refusals.openInBuilder')}
           </Link>
         </div>

@@ -21,6 +21,7 @@ const titleClass: Record<TitleSize, string> = {
 export function Page({
   title: titleKey,
   headingText,
+  documentTitle,
   headingDir,
   width = 'page',
   titleSize = 'title',
@@ -33,6 +34,7 @@ export function Page({
 }: {
   readonly title?: ParseKeys;
   readonly headingText?: string;
+  readonly documentTitle?: string;
   readonly headingDir?: 'auto';
   readonly width?: PageWidth;
   readonly titleSize?: TitleSize;
@@ -49,8 +51,8 @@ export function Page({
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    document.title = `${title} · ${t('app.name')}`;
-  }, [title, t]);
+    document.title = `${documentTitle ?? title} · ${t('app.name')}`;
+  }, [documentTitle, title, t]);
 
   useEffect(() => {
     if (focusTitle) {

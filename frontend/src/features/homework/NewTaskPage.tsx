@@ -261,7 +261,7 @@ function NoticeView({
   const { t } = useTranslation();
   const builderLink =
     saved === null ? null : (
-      <Link to={builderAddress(saved.id)} className={linkClass}>
+      <Link to={builderAddress(saved.id)} state={{ revealProblems: true }} className={linkClass}>
         {t('homework.refusals.openInBuilder')}
       </Link>
     );

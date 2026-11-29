@@ -12,13 +12,15 @@ import {
 } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
-import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
   FormAlert,
+  FormActions,
+  dangerFilledButtonClass,
   fieldClass,
   linkClass,
   primaryButtonClass,
@@ -43,12 +45,13 @@ import { folderAddress } from '../library/LibraryTable.tsx';
 import { LibraryUpload } from '../library/upload.ts';
 import { fetchStudentView, fetchTemplate, saveTemplate, templateKey } from './api.ts';
 import { type AutosaveStatus, type SaveOutcome, type Template, TemplateAutosave } from './autosave.ts';
+import { AddBlockChoices } from './AddBlockChoices.tsx';
 import { BlockCard, type BlockActions } from './BlockCard.tsx';
+import { BlockNavigation } from './BlockNavigation.tsx';
 import {
   type Block,
   type NewBlockType,
   blockInput,
-  blockTypes,
   cutToCodePoints,
   duplicateBlock,
   isQuestion,
@@ -78,36 +81,17 @@ const builderIssueOpener = 'builder-issue';
 function IssueButton({
   busy,
   buttonRef,
-  titleId,
   onIssue,
 }: {
   readonly busy: boolean;
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
-  readonly titleId: string;
   readonly onIssue: () => void;
 }): ReactElement {
   const { t } = useTranslation();
-  const heldFocus = useRef(false);
   useReturnFocus(builderIssueOpener, buttonRef);
 
-  useLayoutEffect(() => {
-    const element = buttonRef.current;
-    return (): void => {
-      heldFocus.current = element !== null && element === document.activeElement;
-    };
-  }, [buttonRef]);
-
-  useEffect(
-    () => (): void => {
-      if (heldFocus.current) {
-        document.getElementById(titleId)?.focus();
-      }
-    },
-    [titleId],
-  );
-
   return (
-    <ActionButton busy={busy} onClick={onIssue} className={quietButtonClass} ref={buttonRef}>
+    <ActionButton busy={busy} onClick={onIssue} className={primaryButtonClass} ref={buttonRef}>
       {t('homework.issue')}
     </ActionButton>
   );
@@ -195,7 +179,7 @@ function Breadcrumbs({ folderId }: { readonly folderId: string | null }): ReactE
   const node = folderTree(folders.data ?? []).find((entry) => entry.folder.id === folderId);
   return (
     <nav aria-label={t('builder.path')}>
-      <ol className="flex flex-wrap items-center gap-1 text-small">
+      <ol className="flex flex-wrap items-center gap-1 text-small text-text-muted">
         <li>
           <Link to={folderAddress(null)} className={linkClass}>
             {t('builder.root')}
@@ -205,7 +189,7 @@ function Breadcrumbs({ folderId }: { readonly folderId: string | null }): ReactE
           <li key={folder.id} className="flex items-center gap-1">
             <span aria-hidden="true">/</span>
             <Link to={folderAddress(folder.id)} dir="auto" className={`${linkClass} break-words`}>
-              {folder.name}
+              <bdi dir="auto">{folder.name}</bdi>
             </Link>
           </li>
         ))}
@@ -254,11 +238,17 @@ function Editor({
   latest,
   focusTitle,
   onReload,
+  onTitle,
+  revealed,
+  onReveal,
 }: {
   readonly initial: Template;
   readonly latest: Template;
   readonly focusTitle: boolean;
   readonly onReload: () => Promise<boolean>;
+  readonly onTitle: (title: string) => void;
+  readonly revealed: boolean;
+  readonly onReveal: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
@@ -271,6 +261,9 @@ function Editor({
   const titleHintId = `${prefix}-title-hint`;
   const { request: focus } = useFocusRequests();
   const [title, setTitle] = useState(initial.title);
+  useEffect(() => {
+    onTitle(title);
+  }, [title, onTitle]);
   const [blocks, setBlocks] = useState<readonly Block[]>(() => initial.blocks.map(parseBlock));
   const [picked, setPicked] = useState<DisplayEntries>(noDisplayEntries);
   const display = useMemo(() => displayEntries(latest, picked), [latest, picked]);
@@ -291,6 +284,17 @@ function Editor({
     issuedId === null ? null : { issueId: issuedId, count: 1 },
   );
   const addBlockButton = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const addChoices = useRef<HTMLDivElement>(null);
+  const navigation = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  const layoutWide = useRef(false);
+  const switchFocus = useRef<'add' | 'heading' | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const deleteOpener = useRef<HTMLElement | null>(null);
+  const deleteCancel = useRef<HTMLButtonElement>(null);
+  const deleteHeadingId = `${prefix}-delete-heading`;
+  const deleteTextId = `${prefix}-delete-text`;
   const lastFocusedBlock = useRef<string | null>(null);
   const dragged = useRef<string | null>(null);
   const failedAddresses = useRef(new Set<string>());
@@ -310,6 +314,47 @@ function Editor({
       }),
   );
   const status = useSyncExternalStore(autosave.subscribe, autosave.snapshot);
+
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (element === null) {
+      return undefined;
+    }
+    function measure(): void {
+      if (element === null) {
+        return;
+      }
+      const next = element.getBoundingClientRect().width >= 1048;
+      if (next === layoutWide.current) {
+        return;
+      }
+      const focused = document.activeElement;
+      if (focused !== null && addChoices.current?.contains(focused) === true) {
+        switchFocus.current = 'add';
+      } else if (focused !== null && navigation.current?.contains(focused) === true) {
+        switchFocus.current = 'heading';
+      }
+      layoutWide.current = next;
+      setWide(next);
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return (): void => {
+      observer.disconnect();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const target = switchFocus.current;
+    switchFocus.current = null;
+    if (target === 'add') {
+      document.getElementById(`${prefix}-add-block`)?.focus();
+    }
+    if (target === 'heading') {
+      root.current?.closest('article')?.querySelector('h1')?.focus();
+    }
+  }, [wide, prefix]);
 
   useEffect(
     () => (): void => {
@@ -386,9 +431,9 @@ function Editor({
     return focusedIndex === -1 ? current.length : focusedIndex + 1;
   }
 
-  function addBlock(type: NewBlockType | 'material'): void {
+  function addBlock(type: NewBlockType | 'material', opener: HTMLElement | null): void {
     if (type === 'material') {
-      pickerOpener.current = null;
+      pickerOpener.current = opener;
       setPicker({ kind: 'insert', at: insertionIndex() });
       return;
     }
@@ -435,7 +480,11 @@ function Editor({
     const target = picker;
     setPicker(null);
     if (target?.kind === 'insert') {
-      focus(`${prefix}-add-block`);
+      if (pickerOpener.current?.isConnected === true) {
+        pickerOpener.current.focus();
+      } else {
+        focus(`${prefix}-add-block`);
+      }
     }
   }
 
@@ -494,12 +543,8 @@ function Editor({
         focus(focusId(prefix, copy.id, 'first'));
       },
       remove: (): void => {
-        const current = blocksValue.current;
-        const position = current.findIndex((entry) => entry.id === block.id);
-        const neighbour = current[position + 1] ?? current[position - 1];
-        changeBlocks((entries) => entries.filter((entry) => entry.id !== block.id));
-        dropUploads((entry) => entry.blockId === block.id);
-        focus(neighbour === undefined ? `${prefix}-add-block` : focusId(prefix, neighbour.id, 'heading'));
+        deleteOpener.current = document.getElementById(focusId(prefix, block.id, 'actions'));
+        setDeleteId(block.id);
       },
       chooseMaterial: (opener): void => {
         pickerOpener.current = opener;
@@ -570,22 +615,49 @@ function Editor({
       const saved = queryClient.getQueryData<Template>(templateKey(initial.id));
       if (clean && saved?.ready === true) {
         openIssueRoute(issueAssignmentAddress(saved.id), builderIssueOpener);
+      } else if (clean && saved !== undefined) {
+        onReveal();
+        const firstProblem = blocksValue.current.find((block) =>
+          saved.problems.some((problem) => problem.block_id === block.id),
+        );
+        focus(
+          saved.problems.some((problem) => problem.code === 'no_blocks') || firstProblem === undefined
+            ? `${prefix}-add-block`
+            : focusId(prefix, firstProblem.id, 'heading'),
+        );
+      } else if (autosave.snapshot().kind === 'blankTitle') {
+        focus(titleId);
       }
     } finally {
       setIssueBusy(false);
     }
   }
 
-  const issueShown = homeworkTexts.ready && me.email_verified && summary.ready;
+  const issueShown = homeworkTexts.ready && me.email_verified;
+  const showProblems = revealed || !me.email_verified;
   const blankTitle = title.trim() === '';
   const shownStatus = statusText(t, status);
   const failure = failureText(t, status);
-  const templateProblems = summary.problems.get(null) ?? [];
+  const templateProblems = showProblems ? (summary.problems.get(null) ?? []) : [];
+  const deleteIndex = blocks.findIndex((block) => block.id === deleteId);
+  const deleteBlock = blocks[deleteIndex];
+
+  function removeBlock(): void {
+    const current = blocksValue.current;
+    const position = current.findIndex((block) => block.id === deleteId);
+    setDeleteId(null);
+    if (position === -1) {
+      return;
+    }
+    const neighbour = current[position + 1] ?? current[position - 1];
+    changeBlocks((entries) => entries.filter((entry) => entry.id !== deleteId));
+    dropUploads((entry) => entry.blockId === deleteId);
+    focus(neighbour === undefined ? `${prefix}-add-block` : focusId(prefix, neighbour.id, 'heading'));
+  }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div ref={root} className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-3 border-b border-border pb-4">
-        <Breadcrumbs folderId={latest.folder_id} />
         <div className="flex flex-col gap-1">
           <label htmlFor={titleId} className="text-strong">
             {t('builder.title')}
@@ -622,7 +694,11 @@ function Editor({
             </ActionButton>
           ) : null}
           <p className={summary.ready ? 'text-success' : 'text-warning'}>
-            {summary.ready ? t('builder.readyToIssue') : t('builder.problems', { count: summary.count })}
+            {summary.ready
+              ? t('builder.readyToIssue')
+              : showProblems
+                ? t('builder.problems', { count: summary.count })
+                : t('builder.draft')}
           </p>
           <ActionButton
             busy={previewBusy}
@@ -638,7 +714,6 @@ function Editor({
             <IssueButton
               busy={issueBusy}
               buttonRef={issueButton}
-              titleId={titleId}
               onIssue={() => {
                 void openIssue();
               }}
@@ -650,52 +725,88 @@ function Editor({
         {previewAlert === null ? null : <FormAlert>{previewAlert}</FormAlert>}
         {status.kind === 'conflict' ? <ConflictNotice onReload={onReload} /> : null}
       </div>
-      <section aria-label={t('builder.blocks')} className="flex flex-col gap-2">
-        {templateProblems.length === 0 ? null : (
-          <p className="text-small text-warning">
-            {templateProblems.map((code) => t(`builder.problemCodes.${code}`)).join(' ')}
-          </p>
-        )}
-        <div className="flex flex-col divide-y divide-border">
-          {blocks.map((block, index) => (
-            <BlockCard
-              key={block.id}
-              block={block}
-              context={{
-                prefix,
-                origin: window.location.origin,
-                index,
-                count: blocks.length,
-                problems: summary.problems.get(block.id) ?? [],
-                materials: display.materials,
-                images: display.images,
-                uploads: uploads.filter((entry) => entry.blockId === block.id),
-                canAddPictures: me.email_verified,
-                full: blocks.length >= limits.blocks,
-                addressFailed,
-              }}
-              actions={blockActions(block, index)}
-            />
-          ))}
+      <div
+        className={
+          wide ? 'grid grid-cols-[200px_minmax(0,1fr)_240px] items-start gap-6' : 'flex min-w-0 flex-col gap-6'
+        }
+      >
+        <div ref={navigation} className={wide ? 'min-w-0' : 'hidden'}>
+          {wide ? <BlockNavigation blocks={blocks} prefix={prefix} /> : null}
         </div>
-        <div>
-          <ActionMenu
-            label={t('builder.addBlock')}
-            unavailable={blocks.length >= limits.blocks}
+        <section aria-label={t('builder.blocks')} className="flex min-w-0 flex-col gap-2">
+          {templateProblems.length === 0 ? null : (
+            <p className="text-small text-warning">
+              {templateProblems.map((code) => t(`builder.problemCodes.${code}`)).join(' ')}
+            </p>
+          )}
+          <div className="flex flex-col divide-y divide-border">
+            {blocks.map((block, index) => (
+              <BlockCard
+                key={block.id}
+                block={block}
+                context={{
+                  prefix,
+                  origin: window.location.origin,
+                  index,
+                  count: blocks.length,
+                  problems: showProblems ? (summary.problems.get(block.id) ?? []) : [],
+                  materials: display.materials,
+                  images: display.images,
+                  uploads: uploads.filter((entry) => entry.blockId === block.id),
+                  canAddPictures: me.email_verified,
+                  full: blocks.length >= limits.blocks,
+                  addressFailed,
+                }}
+                actions={blockActions(block, index)}
+              />
+            ))}
+          </div>
+        </section>
+        <div ref={addChoices} className="min-w-0">
+          <AddBlockChoices
+            panel={wide}
+            controlId={`${prefix}-add-block`}
             buttonRef={addBlockButton}
-            buttonId={`${prefix}-add-block`}
-            align="start"
-            items={blockTypes.map((type) => ({
-              label: t(`builder.types.${type}`),
-              onChoose: (): void => {
-                addBlock(type);
-              },
-            }))}
-          >
-            {t('builder.addBlock')}
-          </ActionMenu>
+            unavailable={blocks.length >= limits.blocks}
+            onChoose={addBlock}
+          />
         </div>
-      </section>
+      </div>
+      <ModalDialog
+        open={deleteBlock !== undefined}
+        busy={false}
+        labelledBy={deleteHeadingId}
+        describedBy={deleteTextId}
+        returnFocus={deleteOpener}
+        initialFocus={deleteCancel}
+        onClose={() => {
+          setDeleteId(null);
+        }}
+      >
+        {deleteBlock === undefined ? null : (
+          <div className="flex flex-col gap-4">
+            <h2 id={deleteHeadingId} className="font-serif text-title">
+              {t('builder.deleteTitle', { position: deleteIndex + 1, type: t(`builder.types.${deleteBlock.type}`) })}
+            </h2>
+            <p id={deleteTextId}>{t('builder.deleteBody')}</p>
+            <FormActions>
+              <ActionButton busy={false} onClick={removeBlock} className={dangerFilledButtonClass}>
+                {t('builder.confirmDelete')}
+              </ActionButton>
+              <ActionButton
+                ref={deleteCancel}
+                busy={false}
+                onClick={() => {
+                  setDeleteId(null);
+                }}
+                className={quietButtonClass}
+              >
+                {t('builder.cancel')}
+              </ActionButton>
+            </FormActions>
+          </div>
+        )}
+      </ModalDialog>
       <MaterialPicker
         open={picker !== null}
         returnFocus={pickerOpener}
@@ -714,6 +825,19 @@ function Editor({
 }
 
 function BuilderContent({ templateId }: { readonly templateId: string }): ReactElement {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const [revealed, setRevealed] = useState(() => {
+    const state: unknown = location.state;
+    return (
+      typeof state === 'object' &&
+      state !== null &&
+      !Array.isArray(state) &&
+      'revealProblems' in state &&
+      state.revealProblems === true
+    );
+  });
+  const [headingTitle, setHeadingTitle] = useState<string | null>(null);
   const client = useApiClient();
   const builderTexts = useFeatureTexts('builder', builderTextLoaders);
   const assignmentTexts = useFeatureTexts('assignment', assignmentTextLoaders);
@@ -729,16 +853,23 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
   const textsFailed = builderTexts.failed || assignmentTexts.failed;
   const missing = template.isError && asApiError(template.error).status === 404;
 
-  if (missing) {
-    return (
-      <Page title="page.notFound" focusTitle>
-        <NotFoundContent />
-      </Page>
-    );
-  }
-
   return (
-    <Page>
+    <Page
+      documentTitle={missing ? t('page.notFound') : t('page.builder')}
+      focusTitle={missing}
+      headingText={
+        missing
+          ? t('page.notFound')
+          : loaded === null || !builderTexts.ready || !assignmentTexts.ready
+            ? t('page.builder')
+            : (headingTitle ?? loaded.template.title).trim() === ''
+              ? t('builder.untitled')
+              : (headingTitle ?? loaded.template.title)
+      }
+      headingDir="auto"
+    >
+      {missing ? <NotFoundContent /> : null}
+      {loaded === null || missing || !builderTexts.ready ? null : <Breadcrumbs folderId={loaded.template.folder_id} />}
       {textsFailed ? (
         <LoadFailed
           error={asApiError(undefined)}
@@ -748,7 +879,7 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
           }}
         />
       ) : null}
-      {template.isError && template.data === undefined ? (
+      {template.isError && !missing && template.data === undefined ? (
         <LoadFailed
           error={asApiError(template.error)}
           onRetry={() => {
@@ -756,7 +887,7 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
           }}
         />
       ) : null}
-      {!builderTexts.ready || !assignmentTexts.ready || loaded === null || template.data === undefined ? (
+      {!builderTexts.ready || !assignmentTexts.ready || loaded === null || template.data === undefined || missing ? (
         textsFailed || template.isError ? null : (
           <DelayedLoading />
         )
@@ -766,6 +897,11 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
           initial={loaded.template}
           latest={template.data}
           focusTitle={loaded.epoch > 0}
+          onTitle={setHeadingTitle}
+          revealed={revealed}
+          onReveal={() => {
+            setRevealed(true);
+          }}
           onReload={async (): Promise<boolean> => {
             const result = await template.refetch();
             if (result.isError || result.data === undefined) {

@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 
 import { primaryButtonClass } from './Form.tsx';
 import { WarningIcon } from './icons.tsx';
@@ -34,6 +34,8 @@ export interface MenuItem {
   readonly onChoose: () => void;
   readonly danger?: boolean;
   readonly hint?: string;
+  readonly group?: string;
+  readonly unavailable?: boolean;
 }
 
 function itemClassOf(item: MenuItem): string {
@@ -83,9 +85,9 @@ export function ActionMenu({
         type="button"
         aria-labelledby={item.hint === undefined ? undefined : `${itemId}-label`}
         aria-describedby={item.hint === undefined ? undefined : `${itemId}-hint`}
-        aria-disabled={unavailable}
+        aria-disabled={unavailable || item.unavailable === true}
         onClick={() => {
-          if (unavailable) {
+          if (unavailable || item.unavailable === true) {
             return;
           }
           setOpen(false);
@@ -184,7 +186,17 @@ export function ActionMenu({
           id={menuId}
           className={`absolute top-full ${menuPosition[align === 'fit' ? (fitsEnd ? 'end' : 'start') : align]} z-20 mt-1 ${hinted ? 'w-72' : 'w-56'} rounded-lg border border-border bg-surface p-1 shadow-raised dark:border-border-strong dark:shadow-none`}
         >
-          {routineItems.map(itemButton)}
+          {routineItems.map((item, index) => (
+            <Fragment key={item.label}>
+              {item.group !== undefined && item.group !== routineItems[index - 1]?.group ? (
+                <>
+                  {index === 0 ? null : <hr className="my-1 border-border" />}
+                  <p className="px-2.5 py-2 text-small text-text-muted">{item.group}</p>
+                </>
+              ) : null}
+              {itemButton(item)}
+            </Fragment>
+          ))}
           {dangerItems.length === 0 || routineItems.length === 0 ? null : <hr className="my-1 border-border" />}
           {dangerItems.map(itemButton)}
         </div>

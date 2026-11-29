@@ -295,14 +295,28 @@ From slice 8 (pending owner review). A template's readiness ([validation](../../
 | Gone item | This item is no longer in your library. | Этого элемента больше нет в библиотеке. |
 | Unconfirmed tutor's upload | Confirm your email to upload files. | Подтвердите адрес почты, чтобы загружать файлы. |
 | Autosave status | Saving… / Saved / Not saved | Сохраняется… / Сохранено / Не сохранено |
-| Readiness | Ready to issue / {count, plural, one {# problem} other {# problems}} | Готово к выдаче / {count, plural, one {# недочёт} few {# недочёта} many {# недочётов} other {# недочёта}} |
+| Readiness (pending owner review) | Ready to issue / Draft — not ready to issue yet / {count, plural, one {# problem} other {# problems}} | Готово к выдаче / Черновик — ещё не готово к выдаче / {count, plural, one {# недочёт} few {# недочёта} many {# недочётов} other {# недочёта}} |
+| Blank heading (pending owner review) | Untitled | Без названия |
 | Blank title | Enter a title | Введите название |
 | Body too large (`413`) | This assignment is too large to save | Задание слишком большое, сохранить его нельзя |
 | Template JSON budget (`too_many` on a save) | Your assignments have reached their storage limit | Задания заняли всё отведённое им место |
 | Stale save (`conflict`) | This changed elsewhere / Reload | Задание изменили в другом месте / Обновить |
 | Block menu | Add block | Добавить блок |
 | Block types | Instruction / Material / Single choice / Multiple choice / Short text / Number / Long text / File | Инструкция / Материал / Один вариант / Несколько вариантов / Короткий ответ / Число / Развёрнутый ответ / Файл |
-| Block buttons | Move up / Move down / Duplicate / Delete | Выше / Ниже / Дублировать / Удалить |
+| Block buttons and menu (pending owner review) | Move up / Move down / Actions for block {position}. {type} / Duplicate / Delete | Выше / Ниже / Действия с блоком {position}. {type} / Дублировать / Удалить |
+| Block navigation (pending owner review) | Block navigation / Blocks · {count} | Навигация по блокам / Блоки · {count} |
+| Add-block groups (pending owner review) | Materials / Checked automatically / Checked by you | Материалы / Проверяются автоматически / Проверяете вы |
+| Instruction hint (pending owner review) | Text and instructions for students | Текст и инструкции для учеников |
+| Material hint (pending owner review) | A file from your library | Файл из вашей библиотеки |
+| Single choice hint (pending owner review) | One correct option | Один верный вариант |
+| Multiple choice hint (pending owner review) | Several correct options | Несколько верных вариантов |
+| Short text hint (pending owner review) | An answer checked against accepted text | Ответ сверяется с правильными вариантами текста |
+| Number hint (pending owner review) | A number with an allowed tolerance | Число с допустимой погрешностью |
+| Long text hint (pending owner review) | A written answer for you to check | Письменный ответ для вашей проверки |
+| File hint (pending owner review) | Files for you to check | Файлы для вашей проверки |
+| Delete block title (pending owner review) | Delete block {position}. {type}? | Удалить блок {position}. {type}? |
+| Delete block body (pending owner review) | This block and its contents will be deleted. This cannot be undone. The assignment will be saved automatically. | Блок и его содержимое будут удалены. Это действие нельзя отменить. Задание сохранится автоматически. |
+| Delete block actions (pending owner review) | Delete block / Cancel | Удалить блок / Отмена |
 | Preview and its frames | Preview / Phone / Computer | Предпросмотр / Телефон / Компьютер |
 | `no_blocks` | Add at least one block | Добавьте хотя бы один блок |
 | `text_missing` | Write the instruction | Напишите текст инструкции |

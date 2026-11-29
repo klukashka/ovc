@@ -121,6 +121,52 @@ describe('an action menu that becomes unavailable while open', () => {
 });
 
 describe('an action menu item with a hint', () => {
+  test('group headings render as non-interactive labels between groups', () => {
+    const items: readonly MenuItem[] = [
+      { label: 'Instruction', group: 'Materials', onChoose: () => undefined },
+      { label: 'Number', group: 'Checked automatically', onChoose: () => undefined },
+    ];
+
+    const menu = openMenu(items);
+
+    expect([...menu.children].map((child) => child.tagName)).toEqual(['P', 'BUTTON', 'HR', 'P', 'BUTTON']);
+    expect(screen.getByText('Materials').hasAttribute('tabindex')).toBe(false);
+    expect(screen.getByText('Checked automatically').hasAttribute('tabindex')).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Materials' })).toBeNull();
+  });
+
+  test('a per-item unavailable item cannot be chosen while the others can', () => {
+    const chosen: string[] = [];
+    openMenu([
+      {
+        label: 'Duplicate',
+        unavailable: true,
+        onChoose: (): void => {
+          chosen.push('Duplicate');
+        },
+      },
+      {
+        label: 'Delete',
+        danger: true,
+        onChoose: (): void => {
+          chosen.push('Delete');
+        },
+      },
+    ]);
+    const duplicate = screen.getByRole('button', { name: 'Duplicate' });
+    const remove = screen.getByRole('button', { name: 'Delete' });
+
+    act(() => {
+      duplicate.click();
+      remove.click();
+    });
+
+    expect(duplicate.getAttribute('aria-disabled')).toBe('true');
+    expect(remove.getAttribute('aria-disabled')).toBe('false');
+    expect(chosen).toEqual(['Delete']);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More actions' }));
+  });
+
   test('an item with a hint keeps its label alone as its accessible name and exposes the hint as its description', () => {
     const items: readonly MenuItem[] = [
       { label: 'Simple task', hint: 'Instructions and the answer', onChoose: () => undefined },

@@ -798,7 +798,7 @@ test.describe('library templates', () => {
     await chooseFromPageMenu(page, pageMenu, 'Blank template');
 
     await expect(page).toHaveURL(/\/homework\/templates\/[0-9a-f-]{36}$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Assignment builder' })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'New assignment' })).toBeFocused();
   });
 
   test('the More library actions button is busy and unavailable while a blank template is being created', async ({
@@ -830,7 +830,7 @@ test.describe('library templates', () => {
     await expect(menuButton(page)).toHaveAttribute('aria-busy', 'true');
     await expect(menuButton(page)).toHaveAttribute('aria-disabled', 'true');
     release();
-    await page.getByRole('heading', { level: 1, name: 'Assignment builder' }).waitFor();
+    await page.getByRole('heading', { level: 1, name: 'New assignment' }).waitFor();
   });
 });
 

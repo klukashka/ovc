@@ -666,7 +666,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await expect(page.getByRole('button', { name: 'Issue assignment', exact: true })).toBeFocused();
   });
 
-  test('the builder’s button disappears when the flushed template is not ready, moving focus to the title', async ({
+  test('Issue pressed while a held save turns the template incomplete opens no Issue page and reveals the problems', async ({
     page,
     deployment,
   }) => {
@@ -685,13 +685,89 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await page.getByRole('textbox', { name: 'Question', exact: true }).fill('');
     await skipSaveDelay(page);
     await held;
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/issues') {
+        requests.push(request.url());
+      }
+    });
     await opener.click();
 
     await release();
 
-    await expect(opener).toHaveCount(0);
-    await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused();
+    await expect(opener).toBeVisible();
+    await expect(page.getByRole('region', { name: '1. Short text', exact: true }).getByRole('heading')).toBeFocused();
+    await expect(page.getByText('Write the question', { exact: true })).toBeVisible();
     await expect(issueHeading(page)).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/homework/templates/${template.id}$`));
+    expect(requests).toEqual([]);
+  });
+
+  test('Open in the builder from a no-longer-ready Issue page shows the problems at once, focus on the heading', async ({
+    page,
+    deployment,
+  }) => {
+    const { pavel } = await pavelWithAnna(deployment);
+    const template = await createIncompleteTemplate(deployment, pavel, 'Fractions');
+    await signInThroughTheApi(page, pavel);
+    await page.goto(`/homework/issue?template=${template.id}`);
+    await page.getByRole('link', { name: 'Open in the builder', exact: true }).waitFor();
+
+    await page.getByRole('link', { name: 'Open in the builder', exact: true }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Fractions', exact: true })).toBeFocused();
+    await expect(page.getByText('Add an accepted answer', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/homework/templates/${template.id}$`));
+  });
+
+  test('the problems shown on arrival through Open in the builder stay shown after a reload', async ({
+    page,
+    deployment,
+  }) => {
+    const { pavel } = await pavelWithAnna(deployment);
+    const template = await createIncompleteTemplate(deployment, pavel, 'Fractions');
+    await signInThroughTheApi(page, pavel);
+    await page.goto(`/homework/issue?template=${template.id}`);
+    await page.getByRole('link', { name: 'Open in the builder', exact: true }).click();
+    await page.getByText('Add an accepted answer', { exact: true }).waitFor();
+
+    await page.reload();
+
+    await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible();
+    await expect(page.getByText('Add an accepted answer', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/homework/templates/${template.id}$`));
+  });
+
+  test('Back from the builder opened by the not_editable alert returns to the Issue page with its audience preset and its return kept', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const { pavel, annaCard } = await pavelWithAnna(deployment);
+    const template = await createReadyTemplate(deployment, pavel, 'Fractions');
+    const lesson = await lessonTomorrow(deployment, pavel, annaCard, await control.now());
+    await signInThroughTheApi(page, pavel);
+    await page.goto(`/lessons/${lesson}`);
+    await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+    await page.getByRole('button', { name: 'Fractions', exact: true }).click();
+    await page.getByText('1 student will receive this', { exact: true }).waitFor();
+    await makeTemplateIncomplete(deployment, pavel, template, 'Fractions');
+    diagnostics.expectFailure({ method: 'POST', path: '/api/v1/issues', status: 409 });
+    await page.getByRole('button', { name: 'Issue', exact: true }).click();
+    await page.getByRole('link', { name: 'Open in the builder', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Title', exact: true }).waitFor();
+
+    await page.goBack();
+
+    await expect(issueHeading(page)).toBeFocused();
+    await expect(page.getByText('Anna', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 student will receive this', { exact: true })).toBeVisible();
+    await expect(audienceSearch(page)).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Back to the lesson', exact: true })).toHaveAttribute(
+      'href',
+      `/lessons/${lesson}`,
+    );
   });
 
   test('opening a folder in the template picker moves focus to the current path step', async ({ page, deployment }) => {

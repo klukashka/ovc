@@ -11,6 +11,7 @@ import {
   testNetAddress,
 } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
+import { expectDangerConfirmation, expectLastDangerItem } from './dangerActions.ts';
 import {
   chooseFromPageMenu,
   diagnosedTest as test,
@@ -19,6 +20,7 @@ import {
   signUpAndConfirmTutor,
 } from './fixtures.ts';
 import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipSaveDelay } from './save-delay.ts';
+import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import { accessToken, callApi, inSeedBatches } from './tutoring.ts';
 
 const documentBytes = Buffer.from(
@@ -84,7 +86,7 @@ function listField(value: unknown, name: string): readonly unknown[] {
 async function api(
   deployment: Deployment,
   tutor: TestAccount,
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   expected: number,
   body?: unknown,
@@ -233,6 +235,17 @@ async function addBlock(page: Page, type: string, label = 'Add block'): Promise<
   await page.locator('main [aria-expanded="true"] + div').getByRole('button', { name: type, exact: true }).click();
 }
 
+async function chooseBlockAction(page: Page, name: string, action: string): Promise<void> {
+  const region = block(page, name);
+  await region.getByRole('button', { name: `Actions for block ${name}`, exact: true }).click();
+  await region.getByRole('button', { name: action, exact: true }).click();
+}
+
+async function deleteBlock(page: Page, name: string): Promise<void> {
+  await chooseBlockAction(page, name, 'Delete');
+  await dialog(page).getByRole('button', { name: 'Delete block', exact: true }).click();
+}
+
 async function layoutBox(
   locator: Locator,
 ): Promise<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }> {
@@ -361,6 +374,516 @@ async function textareaValues(page: Page, label: string): Promise<string[]> {
 }
 
 test.use({ locale: 'en-GB', viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+
+function issueRequests(page: Page): string[] {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/issues') {
+      requests.push(request.url());
+    }
+  });
+  return requests;
+}
+
+async function expectNoIssue(page: Page, id: string, requests: readonly string[]): Promise<void> {
+  await expect(page).toHaveURL(new RegExp(`/homework/templates/${id}$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Issue assignment', exact: true })).toHaveCount(0);
+  expect(requests).toEqual([]);
+}
+
+const choices = [
+  ['Instruction', 'Text and instructions for students'],
+  ['Material', 'A file from your library'],
+  ['Single choice', 'One correct option'],
+  ['Multiple choice', 'Several correct options'],
+  ['Short text', 'An answer checked against accepted text'],
+  ['Number', 'A number with an allowed tolerance'],
+  ['Long text', 'A written answer for you to check'],
+  ['File', 'Files for you to check'],
+] as const;
+
+async function expectChoices(container: Locator): Promise<void> {
+  await expect(container.getByRole('button')).toHaveCount(8);
+  for (const [name, hint] of choices) {
+    await expect(container.getByRole('button', { name, exact: true })).toHaveAccessibleDescription(hint);
+  }
+  for (const group of ['Materials', 'Checked automatically', 'Checked by you']) {
+    await expect(container.getByText(group, { exact: true })).toBeVisible();
+  }
+}
+
+async function waitForWideBuilder(page: Page): Promise<void> {
+  await page.getByRole('navigation', { name: 'Block navigation', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Add block', exact: true }).waitFor();
+}
+
+test.describe('builder heading and readiness', () => {
+  test("the page heading shows the assignment's title and the tab keeps the builder's title", async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+
+    await openBuilder(page, tutor, template.id);
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Verbs', exact: true })).toBeVisible();
+    await expect(page).toHaveTitle('Assignment builder · OVC');
+  });
+
+  test('typing a new title updates the heading and saves it', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
+    const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await titleField(page).fill('Past simple');
+
+    await saved;
+    await expect(page.getByRole('heading', { level: 1, name: 'Past simple', exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(page).toHaveTitle('Assignment builder · OVC');
+  });
+
+  test('Add block offers the eight types in three groups, each with its hint', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
+
+    await addBlockButton(page).click();
+
+    await expectChoices(page.locator('main [aria-expanded="true"] + div'));
+  });
+
+  test('a fresh draft shows no problem messages and says it is a draft', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+
+    await openBuilder(page, tutor, template.id);
+
+    await expect(page.getByText('Draft — not ready to issue yet', { exact: true })).toBeVisible();
+    await expect(page.getByText('Add at least one block', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Issue assignment', exact: true })).toBeVisible();
+  });
+
+  test('Issue on an assignment with no blocks reveals the problem and focuses Add block', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
+    const requests = issueRequests(page);
+
+    await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+
+    await expect(addBlockButton(page)).toBeFocused();
+    await expect(page.getByText('Add at least one block', { exact: true })).toBeVisible();
+    await expectNoIssue(page, template.id, requests);
+  });
+
+  test("Issue on an incomplete question reveals its problems and focuses that block's heading", async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [singleChoice('', ['went'])]);
+    await openBuilder(page, tutor, template.id);
+    const requests = issueRequests(page);
+
+    await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+
+    await expect(block(page, '1. Single choice').getByRole('heading')).toBeFocused();
+    await expect(page.getByText('Add at least two options', { exact: true })).toBeVisible();
+    await expect(page.getByText('Write the question', { exact: true })).toBeVisible();
+    await expectNoIssue(page, template.id, requests);
+  });
+
+  test('Issue with a blank title reveals nothing and focuses the title field', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
+    await titleField(page).fill('');
+    const requests = issueRequests(page);
+
+    await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+
+    await expect(titleField(page)).toBeFocused();
+    await expect(page.getByText('Enter a title', { exact: true })).toBeVisible();
+    await expect(page.getByText('Add at least one block', { exact: true })).toHaveCount(0);
+    await expectNoIssue(page, template.id, requests);
+  });
+
+  test('Issue while the assignment cannot be saved reveals nothing and focuses the refusal alert', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
+    await titleField(page).fill('Past simple');
+    const requests = issueRequests(page);
+    diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/library/templates/${template.id}`, status: 404 });
+
+    await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+
+    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByText('Add at least one block', { exact: true })).toHaveCount(0);
+    await expectNoIssue(page, template.id, requests);
+  });
+
+  test('a builder whose template is deleted elsewhere shows Page not found and focuses the heading', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await signInThroughTheApi(page, tutor);
+    const traffic = trafficAfterReady(page, [`/api/v1/library/templates/${template.id}`]);
+    await traffic.initialize();
+    await page.goto(`/homework/templates/${template.id}`);
+    await titleField(page).waitFor();
+    await expectRefetchedAfterTheSocketIsReady(traffic);
+    await titleField(page).focus();
+    await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
+    diagnostics.expectFailure({ method: 'GET', path: `/api/v1/library/templates/${template.id}`, status: 404 });
+
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found', exact: true })).toBeFocused();
+    await expect(titleField(page)).toHaveCount(0);
+  });
+
+  test('a builder opened on a deleted template shows Page not found as its heading and tab title', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
+    await signInThroughTheApi(page, tutor);
+    diagnostics.expectFailure({ method: 'GET', path: `/api/v1/library/templates/${template.id}`, status: 404 });
+
+    await page.goto(`/homework/templates/${template.id}`);
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found', exact: true })).toBeFocused();
+    await expect(page).toHaveTitle('Page not found · OVC');
+  });
+
+  test('an unconfirmed tutor sees the problems under their fields', async ({ page, deployment }) => {
+    const tutor = newTestAccount('Unconfirmed tutor');
+    await registerTutor(deployment, tutor, 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [singleChoice('', ['went'])]);
+
+    await openBuilder(page, tutor, template.id);
+
+    await expect(block(page, '1. Single choice').getByText('Write the question', { exact: true })).toBeVisible();
+    await expect(block(page, '1. Single choice').getByText('Add at least two options', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Issue assignment', exact: true })).toHaveCount(0);
+  });
+});
+
+test.describe('builder block actions', () => {
+  test("Delete is the block menu's last item after a separator, styled as dangerous", async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
+    await openBuilder(page, tutor, template.id);
+
+    await page.getByRole('button', { name: 'Actions for block 1. Instruction', exact: true }).click();
+
+    await expectLastDangerItem(page, 'Delete', true);
+  });
+
+  test('Delete asks first, names the block and opens on Cancel', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
+    await openBuilder(page, tutor, template.id);
+
+    await chooseBlockAction(page, '1. Instruction', 'Delete');
+
+    await expect(dialog(page)).toHaveAccessibleName('Delete block 1. Instruction?');
+    await expectDangerConfirmation(dialog(page), 'Delete block', 'Cancel');
+    await expect(dialog(page)).toContainText('This cannot be undone. The assignment will be saved automatically.');
+  });
+
+  test("Cancel in the delete dialog keeps the block, returns focus to the block's menu button and sends no save", async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
+    await openBuilder(page, tutor, template.id);
+    const saves: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PUT' && new URL(request.url()).pathname.startsWith('/api/v1/library/templates/')) {
+        saves.push(request.url());
+      }
+    });
+    await chooseBlockAction(page, '1. Instruction', 'Delete');
+
+    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    await expect(page.getByRole('button', { name: 'Actions for block 1. Instruction', exact: true })).toBeFocused();
+    await expect(block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Read');
+    expect(saves).toEqual([]);
+  });
+
+  test("Escape in the delete dialog returns focus to the block's menu button", async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
+    await openBuilder(page, tutor, template.id);
+    await chooseBlockAction(page, '1. Instruction', 'Delete');
+    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).waitFor();
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('button', { name: 'Actions for block 1. Instruction', exact: true })).toBeFocused();
+  });
+
+  test('Duplicate is unavailable in the block menu at 100 blocks', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(
+      deployment,
+      tutor,
+      'Verbs',
+      Array.from({ length: 100 }, () => instruction('Read')),
+    );
+    await openBuilder(page, tutor, template.id);
+
+    await page.getByRole('button', { name: 'Actions for block 1. Instruction', exact: true }).click();
+
+    await expect(page.getByRole('button', { name: 'Duplicate', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveAttribute('aria-disabled', 'false');
+  });
+});
+
+test.describe('wide builder', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('the add-block panel offers the same eight types at 1440 px', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+
+    await openBuilder(page, tutor, template.id);
+
+    await expectChoices(page.getByRole('region', { name: 'Add block', exact: true }));
+    await expect(addBlockButton(page)).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Block navigation' })).toBeVisible();
+  });
+
+  test("Issue on an assignment with no blocks focuses the add-block panel's heading at 1440 px", async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
+    await waitForWideBuilder(page);
+    const requests = issueRequests(page);
+
+    await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Add block', exact: true })).toBeFocused();
+    await expect(page.getByText('Add at least one block', { exact: true })).toBeVisible();
+    await expectNoIssue(page, template.id, requests);
+  });
+
+  test('choosing a block in the navigation focuses its heading', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
+    await openBuilder(page, tutor, template.id);
+    await waitForWideBuilder(page);
+
+    await page
+      .getByRole('navigation', { name: 'Block navigation' })
+      .getByRole('button', { name: '1. Instruction', exact: true })
+      .click();
+
+    await expect(block(page, '1. Instruction').getByRole('heading')).toBeFocused();
+  });
+
+  test('choosing a type in the add-block panel inserts it and focuses its first field', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
+    await waitForWideBuilder(page);
+
+    await page
+      .getByRole('region', { name: 'Add block', exact: true })
+      .getByRole('button', { name: 'Instruction', exact: true })
+      .click();
+
+    await expect(block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true })).toBeFocused();
+  });
+
+  test('cancelling the picker opened from the panel returns focus to the panel button', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
+    await waitForWideBuilder(page);
+    await page
+      .getByRole('region', { name: 'Add block', exact: true })
+      .getByRole('button', { name: 'Material', exact: true })
+      .click();
+
+    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    await expect(
+      page
+        .getByRole('region', { name: 'Add block', exact: true })
+        .getByRole('button', { name: 'Material', exact: true }),
+    ).toBeFocused();
+  });
+
+  test("choosing a material from the add-block panel focuses the new block's Change material", async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createMaterial(deployment, tutor, 'Verb table', null);
+    const template = await createTemplate(deployment, tutor, 'Materials', [instruction('Read it.')]);
+    await openBuilder(page, tutor, template.id);
+    await waitForWideBuilder(page);
+    await page
+      .getByRole('region', { name: 'Add block', exact: true })
+      .getByRole('button', { name: 'Material', exact: true })
+      .click();
+
+    await dialog(page)
+      .getByRole('button', { name: /^Verb table/ })
+      .click();
+
+    const material = block(page, '2. Material');
+    await expect(material.getByRole('button', { name: 'Change material', exact: true })).toBeFocused();
+    await expect(material.getByText('Verb table.pdf')).toBeVisible();
+  });
+
+  test("deleting the only block at 1440 px focuses the add-block panel's heading", async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
+    await openBuilder(page, tutor, template.id);
+    await waitForWideBuilder(page);
+    await chooseBlockAction(page, '1. Instruction', 'Delete');
+
+    await dialog(page).getByRole('button', { name: 'Delete block', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Add block', exact: true })).toBeFocused();
+  });
+
+  test('a title and a folder name with markup show as text in the builder header and navigation', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const markupTitle = '<img src=x onerror=alert(1)>';
+    const markupFolder = '<b>Grammar</b>';
+    const folder = await createFolder(deployment, tutor, markupFolder);
+    const template = await createTemplate(deployment, tutor, markupTitle, [instruction('Read')]);
+    await moveTemplate(deployment, tutor, template, folder);
+
+    await openBuilder(page, tutor, template.id);
+
+    await expect(page.getByRole('heading', { level: 1, name: markupTitle, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Folder path' }).getByRole('link', { name: markupFolder, exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Block navigation' }).getByRole('button')).toHaveText([
+      '1. Instruction',
+    ]);
+    await expect(page.locator('main header img, main nav bdi b')).toHaveCount(0);
+    await expect(page).toHaveTitle('Assignment builder · OVC');
+  });
+});
+
+test.describe('builder layout switches', () => {
+  test('widening from 1280 to 1440 px with Add block focused moves focus to the panel heading', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
+    await addBlockButton(page).waitFor();
+    await addBlockButton(page).focus();
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await expect(page.getByRole('heading', { name: 'Add block', exact: true })).toBeFocused();
+    await expect(addBlockButton(page)).toHaveCount(0);
+  });
+
+  test('narrowing from 1440 to 1280 px with a panel button focused moves focus to Add block', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openBuilder(page, tutor, template.id);
+    await waitForWideBuilder(page);
+    await page
+      .getByRole('region', { name: 'Add block', exact: true })
+      .getByRole('button', { name: 'Material', exact: true })
+      .focus();
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await expect(addBlockButton(page)).toBeFocused();
+    await expect(page.getByRole('navigation', { name: 'Block navigation' })).toHaveCount(0);
+  });
+
+  test('narrowing from 1440 to 1280 px with a navigation entry focused moves focus to the heading', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openBuilder(page, tutor, template.id);
+    await waitForWideBuilder(page);
+    await page
+      .getByRole('navigation', { name: 'Block navigation' })
+      .getByRole('button', { name: '1. Instruction', exact: true })
+      .focus();
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Verbs', exact: true })).toBeFocused();
+  });
+
+  test('a focused block field keeps focus and its unsaved text across a widening from 1280 to 1440 px', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    await addBlockButton(page).waitFor();
+    const field = block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true });
+    await field.fill('Unsaved text');
+    const original = await field.elementHandle();
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('Unsaved text');
+    expect(await original.evaluate((element) => element.isConnected && element === document.activeElement)).toBe(true);
+    await expect(page.getByRole('heading', { name: 'Add block', exact: true })).toBeVisible();
+    await original.dispose();
+  });
+});
 
 test.describe('builder blocks', () => {
   test('every block type is built through the page, saved, and shown as ready to issue', async ({
@@ -539,15 +1062,33 @@ test.describe('builder blocks', () => {
     ).toBeVisible();
   });
 
-  test('a blank title is not saved and asks for a title', async ({ page, deployment }) => {
+  test('a blank title shows Untitled in the heading, asks for a title and is not saved', async ({
+    page,
+    deployment,
+  }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
-    await openBuilder(page, tutor, template.id);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const saves: string[] = [];
+    page.on('request', (request) => {
+      if (
+        request.method() === 'PUT' &&
+        new URL(request.url()).pathname === `/api/v1/library/templates/${template.id}`
+      ) {
+        saves.push(request.url());
+      }
+    });
 
     await titleField(page).fill('   ');
+    await skipSaveDelay(page);
 
     await expect(page.getByText('Enter a title', { exact: true })).toBeVisible();
     await expect(titleField(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByRole('heading', { level: 1, name: 'Untitled' })).toBeVisible();
+    expect(saves).toEqual([]);
+    expect(stringField(await api(deployment, tutor, 'GET', `/library/templates/${template.id}`, 200), 'title')).toBe(
+      'Verbs',
+    );
   });
 });
 
@@ -636,7 +1177,7 @@ test.describe('builder order and focus', () => {
     await openBuilder(page, tutor, template.id, { pageClock: true });
     const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
 
-    await block(page, '1. Single choice').getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await chooseBlockAction(page, '1. Single choice', 'Duplicate');
     await skipSaveDelay(page);
     await saved;
 
@@ -656,7 +1197,7 @@ test.describe('builder order and focus', () => {
     ]);
     await openBuilder(page, tutor, template.id);
 
-    await block(page, '2. Instruction').getByRole('button', { name: 'Delete', exact: true }).click();
+    await deleteBlock(page, '2. Instruction');
 
     await expect(block(page, '2. Instruction').getByRole('heading', { level: 2 })).toBeFocused();
     expect(await textareaValues(page, 'Text')).toEqual(['First', 'Third']);
@@ -667,7 +1208,7 @@ test.describe('builder order and focus', () => {
     const template = await createTemplate(deployment, tutor, 'Removals', [instruction('First'), instruction('Second')]);
     await openBuilder(page, tutor, template.id);
 
-    await block(page, '2. Instruction').getByRole('button', { name: 'Delete', exact: true }).click();
+    await deleteBlock(page, '2. Instruction');
 
     await expect(block(page, '1. Instruction').getByRole('heading', { level: 2 })).toBeFocused();
   });
@@ -677,11 +1218,10 @@ test.describe('builder order and focus', () => {
     const template = await createTemplate(deployment, tutor, 'Removals', [instruction('First')]);
     await openBuilder(page, tutor, template.id, { pageClock: true });
 
-    await block(page, '1. Instruction').getByRole('button', { name: 'Delete', exact: true }).click();
+    await deleteBlock(page, '1. Instruction');
     await skipSaveDelay(page);
 
     await expect(addBlockButton(page)).toBeFocused();
-    await expect(page.getByText('Add at least one block', { exact: true })).toBeVisible();
   });
 
   test('Add option focuses the new option', async ({ page, deployment }) => {
@@ -733,7 +1273,6 @@ test.describe('builder order and focus', () => {
     await question.getByRole('button', { name: 'Remove option 1', exact: true }).click();
 
     await expect(question.getByRole('button', { name: 'Add option', exact: true })).toBeFocused();
-    await expect(question.getByText('Add at least two options', { exact: true })).toBeVisible();
   });
 
   test('a removed accepted answer passes focus to the answer field', async ({ page, deployment }) => {
@@ -1165,7 +1704,7 @@ test.describe('Maria in Russian', () => {
       .waitFor();
     await page.getByRole('navigation', { name: 'Путь к папке' }).getByRole('link', { name: 'Библиотека' }).click();
     await chooseFromPageMenu(page, 'Другие действия с библиотекой', 'Пустой шаблон');
-    await expect(page.getByRole('heading', { level: 1, name: 'Конструктор задания' })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'Новое задание' })).toBeFocused();
 
     const title = page.getByRole('textbox', { name: 'Название', exact: true });
     await editInItsOwnSaveWindow(control, () => title.fill('Past simple, week 1'));
