@@ -22,6 +22,7 @@ import {
 import { createPastSimpleTemplate } from './assignment.ts';
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
 import { issueThroughTheApi } from './homework.ts';
+import { channelOf, postMessage } from './messages.ts';
 import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import { installPageClock, skipSaveDelay } from './save-delay.ts';
 import { addDays, cancelThisLesson, localDate, scheduleLessons, scheduleLessonsWithIds } from './schedule.ts';
@@ -289,7 +290,7 @@ test.describe('in Russian', () => {
     deployment,
     diagnostics,
   }) => {
-    diagnostics.expectFailure({ method: 'GET', path: '/api/v1/students?state=active', status: 403 });
+    diagnostics.expectFailure({ method: 'GET', path: '/api/v1/students?state=active&summary=1', status: 403 });
     const tutor = newTestAccount('Неподтверждённый репетитор');
     await registerTutor(deployment, tutor, 'ru');
     await signInThroughTheApi(page, tutor);
@@ -349,9 +350,16 @@ async function withdrawThroughTheDialog(page: Page): Promise<void> {
 }
 
 function listLoaded(page: Page, state: 'active' | 'invited'): Promise<unknown> {
-  return page.waitForResponse(
-    (response) => new URL(response.url()).search === `?state=${state}` && response.status() === 200,
-  );
+  return page.waitForResponse((response) => {
+    const address = new URL(response.url());
+    return (
+      address.pathname === '/api/v1/students' &&
+      address.searchParams.get('state') === state &&
+      !address.searchParams.has('cursor') &&
+      !address.searchParams.has('q') &&
+      response.status() === 200
+    );
+  });
 }
 
 test.describe('in English with the dark theme', () => {
@@ -617,7 +625,7 @@ test.describe('in English with the dark theme', () => {
     await withdrawThroughTheDialog(page);
     await expect(page.getByRole('status').filter({ hasText: 'The invitation was withdrawn.' })).toBeVisible();
     const activeLoaded = listLoaded(page, 'active');
-    await page.getByRole('link', { name: 'Active', exact: true }).click();
+    await page.getByRole('link', { name: /^Active( \d+)?$/ }).click();
     await activeLoaded;
     await expect(page.getByText(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/)).toBeVisible();
     await expect(page.getByText('The invitation was withdrawn.')).toHaveCount(0);
@@ -1086,7 +1094,7 @@ test.describe('in English with the dark theme', () => {
     await seedInvitedCards(deployment, pavel, 31);
     await signInThroughTheApi(page, pavel);
     await page.goto('/students?state=invited');
-    await expect(page.getByRole('link', { name: 'Invited', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('link', { name: /^Invited( \d+)?$/ })).toHaveAttribute('aria-current', 'page');
     const rows = tableRows(page, 'Invited');
     await expect(rows).toHaveCount(30);
 
@@ -1101,29 +1109,22 @@ test.describe('in English with the dark theme', () => {
     );
   });
 
-  test('students › the search lives in the address and Back restores the earlier search', async ({
-    page,
-    deployment,
-  }) => {
+  test('students › Back after a chip toggle restores the list without it', async ({ page, deployment }) => {
     const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
     await seedActiveStudent(deployment, pavel, 'Vera Active');
     await signInThroughTheApi(page, pavel);
     await page.goto('/students?state=invited');
-    await page.getByRole('link', { name: 'Active', exact: true }).click();
+    await page.getByRole('link', { name: /^Active( \d+)?$/ }).click();
     await expect(tableRows(page, 'Active').getByRole('link', { name: /Vera Active/ })).toBeVisible();
-    await page.getByLabel('Name or email').fill('vera');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
-    await expect(page).toHaveURL('/students?state=active&q=vera');
-    await expect(page.getByRole('link', { name: 'Clear search' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Vera Active/ })).toBeVisible();
-    await page.getByLabel('Name or email').fill('nobody');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
-    await expect(page.getByText('Nobody matches the search.')).toBeVisible();
+    await page.getByRole('button', { name: 'Has open work' }).click();
+    await expect(page).toHaveURL('/students?state=active&open_work=1');
+    await expect(page.getByText('Nobody matches the filters.', { exact: true })).toBeVisible();
 
     await page.goBack();
 
+    await expect(page).toHaveURL('/students?state=active');
     await expect(page.getByRole('link', { name: /Vera Active/ })).toBeVisible();
-    await expect(page.getByLabel('Name or email')).toHaveValue('vera');
+    await expect(page.getByRole('button', { name: 'Has open work' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('students › Back while the card is still loading commits the student list at the address change', async ({
@@ -1172,20 +1173,21 @@ test.describe('in English with the dark theme', () => {
       await expect(page.getByRole('button', { name: 'Add student' })).toBeVisible();
     });
 
-    test('students › the Search button keeps focus after a group is chosen', async ({
+    test('students › choosing a group applies it and keeps focus on the choice', async ({
       page,
       pavelAndAGroup: { pavel, groupId },
     }) => {
       await signInThroughTheApi(page, pavel);
       await page.goto('/students');
       const search = page.getByRole('search', { name: 'Search students' });
-      await search.getByLabel('Group', { exact: true }).selectOption({ label: 'Evening algebra' });
+      const group = search.getByLabel('Group', { exact: true });
+      await group.focus();
 
-      await search.getByRole('button', { name: 'Search', exact: true }).press('Enter');
+      await group.selectOption({ label: 'Evening algebra' });
 
       await expect(page).toHaveURL(`/students?state=active&group=${groupId}`);
-      await expect(search.getByRole('button', { name: 'Search', exact: true })).toBeFocused();
-      await expect(search.getByLabel('Group', { exact: true })).toHaveValue(groupId);
+      await expect(group).toBeFocused();
+      await expect(group).toHaveValue(groupId);
       await expect(search.getByRole('link', { name: 'Clear search' })).toBeVisible();
     });
 
@@ -1214,7 +1216,7 @@ test.describe('in English with the dark theme', () => {
     }) => {
       diagnostics.expectFailure({
         method: 'GET',
-        path: '/api/v1/students?state=active&group=not-a-group',
+        path: '/api/v1/students?state=active&summary=1&group=not-a-group',
         status: 422,
       });
       await signInThroughTheApi(page, pavel);
@@ -1237,7 +1239,7 @@ test.describe('in English with the dark theme', () => {
       const longSearch = 'a'.repeat(255);
       diagnostics.expectFailure({
         method: 'GET',
-        path: `/api/v1/students?state=active&q=${longSearch}`,
+        path: `/api/v1/students?state=active&summary=1&q=${longSearch}`,
         status: 422,
       });
       await signInThroughTheApi(page, pavel);
@@ -1351,13 +1353,13 @@ test.describe('the open assignments column', () => {
     await vera.waitFor();
 
     const wide = {
-      header: await page.getByRole('columnheader', { name: 'Open assignments' }).isVisible(),
-      vera: (await vera.getByRole('cell').last().innerText()).trim(),
+      header: await page.getByRole('columnheader', { name: 'Open work' }).isVisible(),
+      vera: (await vera.getByRole('cell').nth(1).innerText()).trim(),
       oleg: (
         await page
           .getByRole('row', { name: /Oleg Student/ })
           .getByRole('cell')
-          .last()
+          .nth(1)
           .innerText()
       ).trim(),
     };
@@ -1365,21 +1367,268 @@ test.describe('the open assignments column', () => {
 
     expect(wide).toEqual({ header: true, vera: '1', oleg: '0' });
     await expect(vera.getByText('Open assignments: 1')).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Open assignments' })).toBeHidden();
-    await expect(page.getByRole('columnheader', { name: 'Groups' })).toBeHidden();
+    await expect(page.getByRole('columnheader', { name: 'Open work' })).toBeHidden();
+    await expect(page.getByRole('columnheader', { name: 'Messages' })).toBeHidden();
     await expect(vera.getByRole('rowheader').getByText('Evening group')).toBeVisible();
     expect((await vera.getByRole('link', { name: 'Vera Student' }).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(
       44,
     );
     await expect(page.getByRole('table', { name: 'Active', exact: true }).getByRole('columnheader')).toHaveText([
-      'Name',
-      'State',
+      'Student',
+      'Next lesson',
     ]);
     const search = await layoutBox(page.getByRole('searchbox', { name: 'Name or email' }));
     const group = await layoutBox(page.getByRole('combobox', { name: 'Group' }));
-    const submit = await layoutBox(page.getByRole('search').getByRole('button', { name: 'Search' }));
+    const chips = await layoutBox(page.getByRole('group', { name: 'Filters' }));
     expect(group.y).toBeGreaterThanOrEqual(search.y + search.height);
-    expect(submit.y).toBeGreaterThanOrEqual(group.y + group.height);
-    expect(Math.abs(submit.width - search.width)).toBeLessThanOrEqual(1);
+    expect(chips.y).toBeGreaterThanOrEqual(group.y + group.height);
+    expect(Math.abs(group.width - search.width)).toBeLessThanOrEqual(1);
   });
+});
+
+async function joinedLessonOf(
+  deployment: Deployment,
+  tutor: TestAccount,
+  cardId: string,
+  now: number,
+  title: string,
+): Promise<string> {
+  const start = now + 5 * 60_000;
+  const [lesson] = await scheduleLessonsWithIds(deployment, tutor, {
+    relationship_id: cardId,
+    title,
+    date: localDate(start, 'Europe/Moscow'),
+    start: new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Moscow',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(start),
+    duration_minutes: 60,
+  });
+  if (lesson === undefined) throw new Error('the lesson was not scheduled');
+  const joined = await callApi(deployment, await accessToken(deployment, tutor), 'POST', `/lessons/${lesson.id}/join`);
+  if (joined.status !== 200) throw new Error('the tutor could not join through the API');
+  return lesson.id;
+}
+
+async function chevronInsideSelect(page: Page): Promise<boolean> {
+  return page.locator('[data-part="group-select"]').evaluate((wrapper) => {
+    const select = wrapper.querySelector('select');
+    const chevron = wrapper.querySelector('svg');
+    if (select === null || chevron === null) throw new Error('the group choice has no select or chevron');
+    const field = select.getBoundingClientRect();
+    const icon = chevron.getBoundingClientRect();
+    return (
+      icon.width > 0 &&
+      icon.left >= field.left &&
+      icon.right <= field.right - 1 &&
+      icon.top >= field.top &&
+      icon.bottom <= field.bottom
+    );
+  });
+}
+
+test.describe('the redesigned Students list', () => {
+  test.use({ locale: 'en-GB', viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
+
+  test('students › Open lesson in a live lesson’s row goes to the lesson page without joining', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Live Student', 'en');
+    const lessonId = await joinedLessonOf(deployment, tutor, cardId, await control.now(), 'Live lesson');
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/students');
+    const cell = page
+      .getByRole('row', { name: /Live Student/ })
+      .getByRole('cell')
+      .first();
+    await cell.getByRole('link', { name: 'Open lesson' }).waitFor();
+    const joins: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/join')) joins.push(request.url());
+    });
+
+    await cell.getByRole('link', { name: 'Open lesson' }).click();
+
+    await expect(page).toHaveURL(`/lessons/${lessonId}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(joins).toEqual([]);
+  });
+
+  test('students › a live lesson’s row shows its time beside Live now', async ({ page, deployment, control }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Live Student', 'en');
+    await joinedLessonOf(deployment, tutor, cardId, await control.now(), 'Live lesson');
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/students');
+
+    const cell = page
+      .getByRole('row', { name: /Live Student/ })
+      .getByRole('cell')
+      .first();
+    await expect(cell).toContainText('Live now');
+    await expect(cell).toContainText(/\d{2}:\d{2}–\d{2}:\d{2}/);
+  });
+
+  test('students › a live lesson’s row fits a 360 px phone with Открыть урок inside its cell', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор', 'ru');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Живой Ученик', 'ru');
+    await joinedLessonOf(deployment, tutor, cardId, await control.now(), 'Живой урок');
+    await signInThroughTheApi(page, tutor);
+    await page.setViewportSize({ width: 360, height: 780 });
+
+    await page.goto('/students');
+
+    const cell = page
+      .getByRole('row', { name: /Живой Ученик/ })
+      .getByRole('cell')
+      .first();
+    const open = cell.getByRole('link', { name: 'Открыть урок' });
+    await expect(open).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const fits = await cell.evaluate((element) => {
+      const link = element.querySelector('[data-part="open-lesson"]');
+      if (link === null) throw new Error('the live row has no Open lesson link');
+      const box = element.getBoundingClientRect();
+      const button = link.getBoundingClientRect();
+      return {
+        sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        inside: button.left >= box.left && button.right <= box.right && button.bottom <= box.bottom,
+        tall: button.height >= 44,
+      };
+    });
+    expect(fits).toEqual({ sideways: false, inside: true, tall: true });
+  });
+
+  test('students › Has open work lists only the card with open work', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Busy Student', 'en');
+    await seedActiveStudent(deployment, tutor, 'Idle Student', 'en');
+    const template = await createPastSimpleTemplate(deployment, tutor);
+    await issueThroughTheApi(deployment, tutor, template, { relationship_id: cardId });
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/students');
+    await expect(tableRows(page, 'Active')).toHaveCount(2);
+
+    await page.getByRole('button', { name: 'Has open work' }).click();
+
+    await expect(page).toHaveURL('/students?state=active&open_work=1');
+    await expect(tableRows(page, 'Active')).toHaveCount(1);
+    await expect(tableRows(page, 'Active').getByRole('link', { name: 'Busy Student' })).toBeVisible();
+  });
+
+  test('students › a reload keeps the No lesson filter', async ({ page, deployment, control }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Scheduled Student', 'en');
+    await seedActiveStudent(deployment, tutor, 'Free Student', 'en');
+    const tomorrow = addDays(localDate(await control.now(), 'Europe/Moscow'), 1);
+    await scheduleLessons(deployment, tutor, {
+      relationship_id: cardId,
+      title: 'Lesson',
+      date: tomorrow,
+      start: '12:00',
+      duration_minutes: 60,
+    });
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/students?state=active&no_lesson=1');
+    await tableRows(page, 'Active').getByRole('link', { name: 'Free Student' }).waitFor();
+
+    await page.reload();
+
+    await expect(tableRows(page, 'Active')).toHaveCount(1);
+    await expect(tableRows(page, 'Active').getByRole('link', { name: 'Free Student' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'No lesson' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('students › the tabs show each tab’s total', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    await seedActiveStudent(deployment, tutor, 'First Student', 'en');
+    await seedActiveStudent(deployment, tutor, 'Second Student', 'en');
+    await createCard(deployment, tutor, 'Invited Student', null);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/students');
+
+    const tabs = page.getByRole('navigation', { name: 'Student lists' }).getByRole('link');
+    await expect(tabs).toHaveText(['Active 2', 'Invited 1', 'Ended 0']);
+  });
+
+  test('students › the Messages cell shows the last message time and the unread count', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Chatty Student', 'en');
+    const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+    await postMessage(deployment, student, channel, 'Hello', null);
+    await postMessage(deployment, student, channel, 'Are you there?', null);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/students');
+
+    const messages = page
+      .getByRole('row', { name: /Chatty Student/ })
+      .getByRole('cell')
+      .last();
+    await expect(messages.locator('time')).toHaveCount(1);
+    await expect(messages.getByText('Unread: 2', { exact: true })).toHaveCount(1);
+    await expect(messages.locator('[data-part="unread"] [aria-hidden="true"]')).toHaveText('2');
+  });
+
+  test('students › a hand-edited open_work value shows the unusable-filter notice', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    diagnostics.expectFailure({
+      method: 'GET',
+      path: '/api/v1/students?state=active&summary=1&open_work=2',
+      status: 422,
+    });
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    await seedActiveStudent(deployment, tutor, 'Any Student', 'en');
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/students?state=active&open_work=2');
+
+    await expect(page.getByText('This filter cannot be used.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Show the list without filters' })).toHaveAttribute(
+      'href',
+      '/students?state=active',
+    );
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`students › the All groups chevron stays inside the field at every width in the ${theme} theme`, async ({
+      page,
+      deployment,
+    }) => {
+      const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+      const { cardId } = await seedActiveStudent(deployment, tutor, 'Grouped Student', 'en');
+      await createGroup(deployment, tutor, 'Evening group', [cardId]);
+      const saved = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', '/users/me', { theme });
+      if (saved.status !== 200) throw new Error('the theme was not saved');
+      await signInThroughTheApi(page, tutor);
+      await page.goto('/students');
+      await page.getByRole('combobox', { name: 'Group' }).waitFor();
+
+      const inside: Record<string, boolean> = {};
+      for (const width of [1440, 1024, 800, 360]) {
+        await page.setViewportSize({ width, height: 900 });
+        inside[String(width)] = await chevronInsideSelect(page);
+      }
+
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      expect(inside).toEqual({ '1440': true, '1024': true, '800': true, '360': true });
+    });
+  }
 });
