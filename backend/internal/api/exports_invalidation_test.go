@@ -14,9 +14,14 @@ import (
 	"ovc/backend/internal/services/accounts"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/tutoring"
+	"ovc/backend/internal/testdb"
 )
 
-const sevenDays = 7 * 24 * time.Hour
+const (
+	sevenDays                = 7 * 24 * time.Hour
+	laterCleanupTutorEmail   = "later-cleanup-tutor@example.org"
+	laterCleanupStudentEmail = "later-cleanup-student@example.org"
+)
 
 func (h *authHarness) provisionalStudent(t *testing.T, tutor exportAccount) (studentCard, exportAccount) {
 	t.Helper()
@@ -154,11 +159,12 @@ func TestSevenDayCleanupBatchesWithdrawTheTutorsExportBeforeTheFinalTransaction(
 	tutorExport := h.readyExportOf(t, tutor)
 	confirmation := latestToken(t, h.mailTo(t, newcomerEmail), confirmSubject)
 	h.unverifiedSinceBeforeTheCleanup(t, student.id)
-	var lastMessage string
-	if err := h.database.Pool.QueryRow(context.Background(), "SELECT id::text FROM messages WHERE sender_id = $1 ORDER BY id DESC LIMIT 1", student.id).Scan(&lastMessage); err != nil {
-		t.Fatal(err)
-	}
-	hold := h.database.HoldRow(t, "SELECT "+lockedRowPosition+" FROM messages WHERE id = $1::uuid FOR UPDATE", lastMessage)
+	laterTutor := h.exportAccountAs(t, domain.RoleTutor, 2, laterCleanupTutorEmail)
+	laterCard, laterStudent := h.unverifiedStudentOf(t, laterTutor, laterCleanupStudentEmail)
+	h.seedMessages(t, h.directChannel(t, laterCard.ID).ID, laterStudent, 2)
+	h.unverifiedSince(t, laterStudent, authStart.Add(-sevenDays-time.Minute))
+	hold := h.holdLastMessageOf(t, student.id)
+	laterHold := h.holdLastMessageOf(t, laterStudent)
 	logger := slog.New(slog.NewJSONHandler(h.logs, nil))
 	batches := tutoring.New(tutoring.Dependencies{
 		Store: h.store, Clock: h.clock, Random: randomPerTest(t), Keys: h.keys, Cipher: h.cipher, Logger: logger, Exports: h.effects, PurgeBatchRows: 1,
@@ -176,8 +182,10 @@ func TestSevenDayCleanupBatchesWithdrawTheTutorsExportBeforeTheFinalTransaction(
 		fmt.Sprintf(`{"token":%q,"new_password":%q}`, confirmation, ownerPassword), signUpHeaders())
 	h.database.AwaitTransactionWaitersOf(t, secondBatch, 1)
 	hold.Release(t)
-	cleaned := awaitError(t, cleaning)
+	h.database.AwaitDirectWaitersOn(t, laterHold.Row, 1)
 	confirmed := awaitAnswer(t, confirming)
+	laterHold.Release(t)
+	cleaned := awaitError(t, cleaning)
 	h.tick(t)
 
 	if afterFirstBatch.State != domain.ExportFailed || afterFirstBatch.Failure == nil || *afterFirstBatch.Failure != domain.ExportFailureWithdrawn {
@@ -768,9 +776,32 @@ func TestInvalidationRecordsCarryNoSecretsOrAddress(t *testing.T) {
 
 func (h *authHarness) unverifiedSinceBeforeTheCleanup(t *testing.T, student domain.UserID) {
 	t.Helper()
-	if _, err := h.database.Pool.Exec(context.Background(), "UPDATE users SET unverified_since = $1 WHERE id = $2", authStart.Add(-sevenDays-time.Hour), student); err != nil {
+	h.unverifiedSince(t, student, authStart.Add(-sevenDays-time.Hour))
+}
+
+func (h *authHarness) unverifiedSince(t *testing.T, student domain.UserID, since time.Time) {
+	t.Helper()
+	if _, err := h.database.Pool.Exec(context.Background(), "UPDATE users SET unverified_since = $1 WHERE id = $2", since, student); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (h *authHarness) unverifiedStudentOf(t *testing.T, tutor exportAccount, email string) (studentCard, domain.UserID) {
+	t.Helper()
+	card := h.newCard(t, tutor.token, cardName, email)
+	if accepted := h.acceptInvitation(t, linkToken(t, card.Invitation), email); accepted.status != http.StatusAccepted {
+		t.Fatalf("the sign-up answered %d %s", accepted.status, accepted.body)
+	}
+	return card, h.userID(t, email)
+}
+
+func (h *authHarness) holdLastMessageOf(t *testing.T, sender domain.UserID) *testdb.RowHold {
+	t.Helper()
+	var lastMessage string
+	if err := h.database.Pool.QueryRow(context.Background(), "SELECT id::text FROM messages WHERE sender_id = $1 ORDER BY id DESC LIMIT 1", sender).Scan(&lastMessage); err != nil {
+		t.Fatal(err)
+	}
+	return h.database.HoldRow(t, "SELECT "+lockedRowPosition+" FROM messages WHERE id = $1::uuid FOR UPDATE", lastMessage)
 }
 
 func TestDeletingOrBlockingAFormerGroupMemberWithdrawsTheRemainingMembersExports(t *testing.T) {
