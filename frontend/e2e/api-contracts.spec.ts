@@ -3,6 +3,16 @@ import { accessToken, callApi, createCard, invitationToken, seedActiveStudent, t
 
 import { contentSecurityPolicyWithTestRoom } from '../security-headers.ts';
 
+test("the deployment's lesson page sends no Permissions-Policy", async ({ request, deployment }): Promise<void> => {
+  const path = '/lessons/00000000-0000-4000-8000-000000000001';
+
+  const response = await request.get(path);
+
+  expect(response.status()).toBe(200);
+  expect(response.headers()['permissions-policy']).toBeUndefined();
+  expect(response.headers()['content-security-policy']).toBe(contentSecurityPolicyWithTestRoom(deployment.roomOrigin));
+});
+
 test('the preview server answers no cross-origin requests', async ({ request }) => {
   const preflight = await request.fetch('/api/v1/health/live', {
     method: 'OPTIONS',

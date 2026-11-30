@@ -138,7 +138,7 @@ export interface MariaWithJoinRequests {
   readonly maria: TestAccount;
 }
 
-interface SharedActors {
+export interface SharedActors {
   readonly tutor: TestAccount;
   readonly mariaAndAnna: MariaAndAnna;
   readonly pavelAndAGroup: PavelAndAGroup;

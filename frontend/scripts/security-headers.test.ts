@@ -3,6 +3,18 @@ import { expect, test } from 'vitest';
 import { contentSecurityPolicy, contentSecurityPolicyWithTestRoom, previewHeaders } from '../security-headers.ts';
 import { frontendConfiguration } from '../vite.config.ts';
 
+test('the page headers send no Permissions-Policy and no extra media source', (): void => {
+  const expectedKeys = ['Content-Security-Policy', 'Referrer-Policy', 'X-Content-Type-Options'];
+
+  const headers = previewHeaders(undefined);
+
+  expect(Object.keys(headers).sort()).toEqual(expectedKeys);
+  expect(headers['Content-Security-Policy']).toContain("media-src 'self'");
+  for (const source of ['blob:', 'mediastream:', '*', "'unsafe-inline'"]) {
+    expect(headers['Content-Security-Policy']).not.toContain(source);
+  }
+});
+
 test('without a test room the preview server keeps every frame out', () => {
   const unset = previewHeaders(undefined)['Content-Security-Policy'];
   const empty = previewHeaders('')['Content-Security-Policy'];

@@ -1,6 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { type ReactElement, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 
@@ -35,7 +44,8 @@ import { LessonIssues } from '../homework/LessonIssues.tsx';
 import { withIssuesOf } from './lessonCache.ts';
 import { studentWorkOf, tutorIssuesOf } from './lessonIssues.ts';
 import { LessonMaterials } from './LessonMaterials.tsx';
-import { type LiveLessonActions, LessonRoom, useLiveLessonActions } from './LessonRoom.tsx';
+import { type LiveLessonActions, type RoomEntry, LessonRoom, useLiveLessonActions } from './LessonRoom.tsx';
+import { useMediaPreview } from './mediaPreview.ts';
 import { type LessonPhase, dialogOutdated, isEditable, phaseOf, useLessonClock } from './lessonTiming.ts';
 import { addressRenewalDelay } from './materials.ts';
 import { useRoomEntry } from './roomEntry.ts';
@@ -479,7 +489,21 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
   const lesson = error === null ? query.data : undefined;
   const shownNotice = notice !== null && notice.lessonId === lessonId && !notFound ? notice : null;
   const controlsShown = lessonControlsShown(me, lesson, now);
-  const entry = useRoomEntry(lessonId);
+  const originalEntry = useRoomEntry(lessonId);
+  const preview = useMediaPreview();
+  const { session, enter, leaveRoom: leave, observeLesson } = originalEntry;
+  const entry = useMemo(
+    (): RoomEntry => ({
+      session,
+      leaveRoom: leave,
+      observeLesson,
+      enter: (path, viaTab): ReturnType<RoomEntry['enter']> => {
+        preview.stop();
+        return enter(path, viaTab);
+      },
+    }),
+    [session, enter, leave, observeLesson, preview],
+  );
   if (lesson !== undefined) {
     entry.observeLesson(lesson);
   }
@@ -612,6 +636,7 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
             me={me}
             phase={phaseOf(lesson, now)}
             entry={entry}
+            preview={preview}
             dialogOpen={liveActions.dialogOpen}
           />
         }

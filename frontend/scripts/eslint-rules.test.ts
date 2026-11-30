@@ -8,6 +8,208 @@ const componentPath = resolve(frontendRoot, 'src/routes/NotFoundPage.tsx');
 
 const eslint = new ESLint({ cwd: frontendRoot, flags: ['unstable_native_nodejs_ts_config'] });
 
+interface CaptureLintCase {
+  readonly name: string;
+  readonly source: string;
+  readonly rule: string;
+}
+
+const captureLintCases: CaptureLintCase[] = [
+  'RTCPeerConnection',
+  'webkitRTCPeerConnection',
+  'MediaRecorder',
+  'ImageCapture',
+].flatMap((name): CaptureLintCase[] => [
+  { name, source: `export const value = ${name};`, rule: 'no-restricted-globals' },
+  ...['window', 'globalThis', 'self'].flatMap((object): CaptureLintCase[] => [
+    { name: `${object}.${name}`, source: `export const value = ${object}.${name};`, rule: 'no-restricted-properties' },
+    {
+      name: `${object} computed ${name}`,
+      source: `export const value = ${object}['${name}'];`,
+      rule: 'no-restricted-syntax',
+    },
+    {
+      name: `${object} template ${name}`,
+      source: `export const value = ${object}[\`${name}\`];`,
+      rule: 'no-restricted-syntax',
+    },
+  ]),
+]);
+
+describe('local capture restrictions', (): void => {
+  test.each(captureLintCases)('refuses $name', async ({ source, rule }): Promise<void> => {
+    const path = componentPath;
+
+    const found = await ruleIds(source, path);
+
+    expect(found).toContain(rule);
+  });
+
+  test.each(
+    ['getDisplayMedia', 'captureStream', 'getUserMedia', 'enumerateDevices'].flatMap((name): CaptureLintCase[] =>
+      ['navigator.mediaDevices', 'window', 'globalThis', 'self'].flatMap((object): CaptureLintCase[] => [
+        {
+          name: `${object}.${name}`,
+          source: `export const value = ${object}.${name};`,
+          rule: 'no-restricted-properties',
+        },
+        {
+          name: `${object} computed ${name}`,
+          source: `export const value = ${object}['${name}'];`,
+          rule: 'no-restricted-syntax',
+        },
+        {
+          name: `${object} template ${name}`,
+          source: `export const value = ${object}[\`${name}\`];`,
+          rule: 'no-restricted-syntax',
+        },
+      ]),
+    ),
+  )('refuses $name', async ({ source, rule }): Promise<void> => {
+    const path = componentPath;
+
+    const found = await ruleIds(source, path);
+
+    expect(found).toContain(rule);
+  });
+
+  test('getUserMedia is refused outside mediaCapture.ts', async (): Promise<void> => {
+    const source = 'export const capture = navigator.mediaDevices.getUserMedia({ video: true });';
+
+    const found = await ruleIds(source, componentPath);
+
+    expect(found).toContain('no-restricted-properties');
+  });
+
+  test('getUserMedia is allowed in mediaCapture.ts', async (): Promise<void> => {
+    const source = 'export const capture = navigator.mediaDevices.getUserMedia({ video: true });';
+
+    const found = await ruleIds(source, resolve(frontendRoot, 'src/features/schedule/mediaCapture.ts'));
+
+    expect(found).toEqual([]);
+  });
+
+  test.each([
+    ['another end-to-end spec cannot import synthetic-media', 'e2e/schedule.spec.ts'],
+    ['the language spec cannot import synthetic-media', 'e2e/language.spec.ts'],
+  ])('%s', async (_name, path): Promise<void> => {
+    const source = "import { test } from './synthetic-media.ts'; export const suite = test;";
+
+    const found = await ruleIds(source, resolve(frontendRoot, path));
+
+    expect(found).toContain('no-restricted-imports');
+  });
+
+  test.each([
+    "'--use-fake-device-for-media-stream'",
+    "'media.navigator.streams.fake'",
+    '`--use-fake-ui-for-media-stream`',
+    '`media.navigator.permission.disabled`',
+  ])('a fake media option outside the fixture is refused: %s', async (literal): Promise<void> => {
+    const source = `export const option = ${literal};`;
+
+    const found = await ruleIds(source, resolve(frontendRoot, 'e2e/lesson-lobby.spec.ts'));
+
+    expect(found).toContain('no-restricted-syntax');
+  });
+
+  test.each(
+    ['RTCPeerConnection', 'webkitRTCPeerConnection', 'MediaRecorder', 'ImageCapture'].flatMap(
+      (name): CaptureLintCase[] => [
+        {
+          name: `an alias of window with ${name}`,
+          source: `const view = window;\nexport const value = view.${name};`,
+          rule: 'no-restricted-properties',
+        },
+        {
+          name: `document.defaultView with ${name}`,
+          source: `export const value = document.defaultView?.${name};`,
+          rule: 'no-restricted-properties',
+        },
+        {
+          name: `window.top with ${name}`,
+          source: `export const value = window.top?.${name};`,
+          rule: 'no-restricted-properties',
+        },
+      ],
+    ),
+  )('refuses $name', async ({ source, rule }): Promise<void> => {
+    const path = componentPath;
+
+    const found = await ruleIds(source, path);
+
+    expect(found).toContain(rule);
+  });
+
+  test.each([
+    ['playwright.config.ts', "'--use-fake-device-for-media-stream'"],
+    ['playwright.config.ts', "'--use-file-for-fake-video-capture'"],
+    ['playwright.config.ts', "'--auto-accept-camera-and-microphone-capture'"],
+    ['playwright.config.ts', "'permissions.default.camera'"],
+    ['scripts/check-comments.ts', "'media.navigator.streams.fake'"],
+    ['src/routes/NotFoundPage.tsx', '`--use-fake-ui-for-media-stream`'],
+    ['src/features/schedule/LessonLobby.test.tsx', "'permissions.default.microphone'"],
+    ['e2e/schedule.spec.ts', "'--auto-accept-camera-and-microphone-capture'"],
+  ])('a fake media option in %s is refused: %s', async (path, literal): Promise<void> => {
+    const source = `export const option = ${literal};`;
+
+    const found = await ruleIds(source, resolve(frontendRoot, path));
+
+    expect(found).toContain('no-restricted-syntax');
+  });
+
+  test.each(['playwright.config.ts', 'e2e/schedule.spec.ts', 'e2e/language.spec.ts'])(
+    'a browser channel in %s is refused',
+    async (path): Promise<void> => {
+      const source = "export const options = { channel: 'chromium' };";
+
+      const found = await ruleIds(source, resolve(frontendRoot, path));
+
+      expect(found).toContain('no-restricted-syntax');
+    },
+  );
+
+  test('a browser channel is allowed in the synthetic media fixture', async (): Promise<void> => {
+    const source = "export const options = { channel: 'chromium' };";
+
+    const found = await ruleIds(source, resolve(frontendRoot, 'e2e/synthetic-media.ts'));
+
+    expect(found).not.toContain('no-restricted-syntax');
+  });
+
+  test.each(['e2e/synthetic-media.ts', 'eslint.config.ts'])(
+    'a fake media option is allowed in %s',
+    async (path): Promise<void> => {
+      const source = "export const option = '--use-fake-device-for-media-stream';";
+
+      const found = await ruleIds(source, resolve(frontendRoot, path));
+
+      expect(found).not.toContain('no-restricted-syntax');
+    },
+  );
+
+  test('another component test cannot import the controlled capture', async (): Promise<void> => {
+    const source =
+      "import { ControlledCapture } from './fakeMediaCapture.ts';\nexport const capture = new ControlledCapture();";
+
+    const found = await ruleIds(source, resolve(frontendRoot, 'src/features/schedule/LessonRoom.test.tsx'));
+
+    expect(found).toContain('no-restricted-imports');
+  });
+
+  test.each(['src/features/schedule/LessonLobby.test.tsx', 'src/features/schedule/mediaPreview.test.ts'])(
+    'the controlled capture may be imported in %s',
+    async (path): Promise<void> => {
+      const source =
+        "import { ControlledCapture } from './fakeMediaCapture.ts';\nexport const capture = new ControlledCapture();";
+
+      const found = await ruleIds(source, resolve(frontendRoot, path));
+
+      expect(found).not.toContain('no-restricted-imports');
+    },
+  );
+});
+
 async function ruleIds(source: string, filePath: string = fixturePath): Promise<string[]> {
   const [result] = await eslint.lintText(source, { filePath });
   return (result?.messages ?? []).map((message) => message.ruleId ?? 'fatal');

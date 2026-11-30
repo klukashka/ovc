@@ -558,6 +558,14 @@ From slice 8 (the owner's decision of 2026-11-10 in the [slice 8 plan](../plans/
   - the end-to-end harness can override it per test deployment through `POST /__test__/settings/embed`, which exists only with `OVC_TEST_CONTROL=1`.
 - **Client join states** are in [the lesson page](../design/web/pages.md#lesson).
 
+### Local device check
+
+Redesign R9, FR-5.7, pending owner review. Before joining, either role may explicitly start a browser-only camera and microphone check. Opening a lesson never acquires media, enumerates devices or creates an audio context. Media, labels, device and group identifiers and constraints are never sent, recorded, stored or logged. Choices are memory-only and disappear on Stop. The microphone feeds an analyser, never the speakers; a separate test tone uses the default output for at most one second, bounded by a two-second scheduler deadline.
+
+One controller owns the capture generation and session epoch. Release stops every track synchronously, detaches the preview and disconnects the meter before another acquisition; acquisitions never overlap. Stop additionally cancels sound, removes the device-change listener, clears choices and closes the audio context once. Stop runs before Join and Restart without awaiting anything before the existing pre-opened tab. It also runs on explicit Stop, panel disappearance (ended, cancelled, past, out-of-scope refusal, not-found refetch, joining or entered room), route or account change, unmount, pagehide and hidden-page transitions. Late grants are stopped immediately; late asynchronous results cannot revive a stopped generation. Device changes refresh choices without acquiring. Access loss is not pushed: a refused join or not-found refetch removes the panel.
+
+No Permissions-Policy or CSP source is added; the preview uses `srcObject`. In browsers with permission delegation, the room uses the OVC origin's grant, confined to the room origin by the frame's `allow` and `frame-src`. Any future Permissions-Policy keeps `self` for camera and microphone. Join authorization and provider media remain unchanged.
+
 ### Callbacks
 
 - **Recording ready** (`POST /integrations/bbb/{routing_key}/recording-ready`):

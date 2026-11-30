@@ -37,6 +37,7 @@ Required by item 2 of part 1 and part 2 of article 18.1; published at `/privacy`
    - student cards and invitations, including data received from a tutor, not from the student (article 18 part 3), and the 90-day email bound;
    - relationships, tutor-code join requests and blocked requesters, groups, schedule and lessons;
    - video lessons on the conferencing server: from OVC, the display name, opaque identifier, role and the presentation file; from browsers, IP addresses, audio, video and screen streams, and in-room chat and whiteboard content, live and not recorded; recordings after the MVP;
+   - the optional device check processes camera and microphone only in the browser and sends and keeps nothing (redesign R9); public texts are unchanged;
    - chats, files and chat presence;
    - homework, answers and reviews published to the student, points and scores visible only to the tutor, all kept readable after a relationship ends;
    - service email, its preferences and the undeliverable marks from the mail provider;

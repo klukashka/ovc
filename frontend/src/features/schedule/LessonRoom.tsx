@@ -26,6 +26,8 @@ import { replaceLessonDetail } from './lessonCache.ts';
 import type { LessonPhase } from './lessonTiming.ts';
 import { type RoomRefusal, offerText, refusalMessage, refusalOf, useRoomEntry } from './roomEntry.ts';
 import { roomOfferOf } from './roomState.ts';
+import { LessonLobby, LessonLobbyFailure, LessonLobbyNotes } from './LessonLobby.tsx';
+import type { MediaPreview } from './mediaPreview.ts';
 
 export const embedLoadHintMilliseconds = 15_000;
 
@@ -371,12 +373,14 @@ export function LessonRoom({
   phase,
   entry,
   dialogOpen,
+  preview,
 }: {
   readonly lesson: LessonDetail;
   readonly me: Me;
   readonly phase: LessonPhase;
   readonly entry: RoomEntry;
   readonly dialogOpen: boolean;
+  readonly preview?: MediaPreview;
 }): ReactElement | null {
   const { t } = useTranslation();
   const wide = useMediaQuery(wideLayoutQuery);
@@ -429,6 +433,7 @@ export function LessonRoom({
     return null;
   }
   const inTab = session.kind === 'inTab';
+  const lobby = !outOfScope && session.kind === 'outside' && offer.kind !== 'none' ? preview : undefined;
   const buttonLabel =
     session.kind === 'joining'
       ? t('lesson.joining')
@@ -460,6 +465,7 @@ export function LessonRoom({
         <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-4 dark:border-border-strong">
           {text === null ? null : <p className="text-strong">{text}</p>}
           {inTab ? <p className="text-strong">{t('lesson.openInAnotherTab')}</p> : null}
+          {lobby === undefined ? null : <LessonLobby preview={lobby} primary={!showsButton} />}
           {showsButton ? (
             <ActionButton
               ref={mainButton}
@@ -476,6 +482,10 @@ export function LessonRoom({
             <p role="alert" className="text-danger">
               {refusalShown}
             </p>
+          )}
+          {lobby === undefined ? null : <LessonLobbyFailure preview={lobby} />}
+          {lobby === undefined ? null : (
+            <LessonLobbyNotes otherTab={offer.kind === 'join' && phase === 'live'} joinable={showsButton} />
           )}
         </div>
       )}

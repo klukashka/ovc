@@ -77,13 +77,34 @@ const indexedDbMessage = 'OVC stores nothing in IndexedDB.';
 
 const globalObjects = ['window', 'globalThis', 'self'];
 
+const captureMessage = 'Local media is confined to mediaCapture.ts; peer connections and recording are forbidden.';
+const captureConstructors = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'MediaRecorder', 'ImageCapture'];
+const captureProperties = ['getDisplayMedia', 'captureStream', 'getUserMedia', 'enumerateDevices'];
+const adapterCaptureProperties = new Set(['getUserMedia', 'enumerateDevices']);
+const forbiddenCaptureSyntax = [...captureConstructors, ...captureProperties].flatMap(
+  (name): { selector: string; message: string }[] => [
+    { selector: `MemberExpression[property.value='${name}']`, message: captureMessage },
+    { selector: `MemberExpression > TemplateLiteral.property[quasis.0.value.raw='${name}']`, message: captureMessage },
+    { selector: `ObjectPattern > Property[key.name='${name}']`, message: captureMessage },
+    { selector: `ObjectPattern > Property[key.value='${name}']`, message: captureMessage },
+  ],
+);
+
 const forbiddenDomProperties = [
+  ...captureProperties.map((property): { property: string; message: string } => ({
+    property,
+    message: captureMessage,
+  })),
   { property: 'insertAdjacentHTML', message: domSinkMessage },
   { property: 'createContextualFragment', message: domSinkMessage },
   { object: 'document', property: 'write', message: domSinkMessage },
   { object: 'document', property: 'writeln', message: domSinkMessage },
   { property: 'setHTMLUnsafe', message: domSinkMessage },
   { property: 'parseHTMLUnsafe', message: domSinkMessage },
+  ...captureConstructors.map((property): { property: string; message: string } => ({
+    property,
+    message: captureMessage,
+  })),
   ...globalObjects.flatMap((object) => [
     { object, property: 'indexedDB', message: indexedDbMessage },
     { object, property: 'eval', message: domSinkMessage },
@@ -117,6 +138,7 @@ const forbiddenStorageSyntax = [
 ];
 
 const forbiddenDomSyntax = [
+  ...forbiddenCaptureSyntax,
   { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: domSinkMessage },
   { selector: 'JSXAttribute[name.name=/^src[Dd]oc$/]', message: domSinkMessage },
   {
@@ -162,6 +184,7 @@ const forbiddenDomSyntax = [
 ];
 
 const forbiddenDomGlobals = [
+  ...captureConstructors.map((name): { name: string; message: string } => ({ name, message: captureMessage })),
   { name: 'indexedDB', message: indexedDbMessage },
   { name: 'DOMParser', message: domSinkMessage },
 ];
@@ -299,6 +322,26 @@ const forbiddenRouteAbortWithArguments = [
 
 const languageChunkFailureSpec = 'e2e/language.spec.ts';
 
+const syntheticMessage = 'ADR-0009 item 17 confines synthetic media to the lesson-lobby fixture and suites.';
+const syntheticOptionNames =
+  '/^(--use-fake-|--use-file-for-fake-|--auto-accept-camera|media\\.navigator\\.|permissions\\.default\\.)/';
+const forbiddenSyntheticOptions = [
+  { selector: `Literal[value=${syntheticOptionNames}]`, message: syntheticMessage },
+  { selector: `TemplateLiteral[quasis.0.value.raw=${syntheticOptionNames}]`, message: syntheticMessage },
+];
+
+const forbiddenSyntheticLaunch = [
+  ...forbiddenSyntheticOptions,
+  { selector: "Property[key.name='channel'][value.type='Literal']", message: syntheticMessage },
+];
+
+const controlledCaptureMessage =
+  'ADR-0009 item 17 confines the controlled capture to LessonLobby.test.tsx and mediaPreview.test.ts.';
+const controlledCaptureFiles = [
+  'src/features/schedule/LessonLobby.test.tsx',
+  'src/features/schedule/mediaPreview.test.ts',
+];
+
 export default defineConfig(
   { ignores: ['dist', 'node_modules', 'playwright-report', 'test-results', 'src/lib/api/schema.ts'] },
   js.configs.recommended,
@@ -350,6 +393,7 @@ export default defineConfig(
         ...forbiddenFetchReplacement,
         ...forbiddenDynamicImports,
         ...forbiddenReflectSyntax,
+        ...forbiddenSyntheticLaunch,
       ],
       'no-restricted-globals': ['error', ...forbiddenReflectGlobals],
       'no-restricted-imports': ['error', forbiddenTestDoubleImports],
@@ -366,6 +410,7 @@ export default defineConfig(
         ...forbiddenReflectSyntax,
         ...forbiddenRouteHandling,
         ...forbiddenRouteAbort,
+        ...forbiddenSyntheticLaunch,
       ],
     },
   },
@@ -379,6 +424,7 @@ export default defineConfig(
         ...forbiddenReflectSyntax,
         ...forbiddenRouteHandling,
         ...forbiddenRouteAbortWithArguments,
+        ...forbiddenSyntheticLaunch,
       ],
     },
   },
@@ -387,6 +433,7 @@ export default defineConfig(
     ignores: [
       'src/**/*.test.{ts,tsx}',
       'src/lib/api/fakeTransport.ts',
+      'src/features/schedule/fakeMediaCapture.ts',
       'src/lib/api/fakeSubmissions.ts',
       'src/lib/api/fakeChat.ts',
       'src/lib/api/fakeGroups.ts',
@@ -420,6 +467,7 @@ export default defineConfig(
         ...forbiddenDomSyntax,
         ...forbiddenStorageSyntax,
         ...forbiddenBareNextPage,
+        ...forbiddenSyntheticOptions,
       ],
       'no-restricted-globals': [
         'error',
@@ -442,6 +490,7 @@ export default defineConfig(
         ...forbiddenStorageSyntax,
         ...forbiddenBareNextPage,
         ...forbiddenFeatureTextKeys,
+        ...forbiddenSyntheticOptions,
       ],
     },
   },
@@ -460,6 +509,7 @@ export default defineConfig(
         ...forbiddenDomSyntax,
         ...forbiddenStorageSyntax,
         ...languageTextsSyntax,
+        ...forbiddenSyntheticOptions,
       ],
     },
   },
@@ -472,12 +522,96 @@ export default defineConfig(
         ...forbiddenDynamicImports,
         ...forbiddenReflectSyntax,
         ...forbiddenDomSyntax,
+        ...forbiddenSyntheticOptions,
       ],
       'no-restricted-globals': [
         'error',
         ...forbiddenReflectGlobals,
         ...forbiddenDomGlobals,
         { name: 'cookieStore', message: cookieMessage },
+      ],
+    },
+  },
+  {
+    files: ['src/features/schedule/mediaCapture.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...forbiddenTestDoubles,
+        ...forbiddenDomProperties.filter((rule): boolean => !adapterCaptureProperties.has(rule.property)),
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...forbiddenFetchReplacement,
+        ...forbiddenDynamicImports,
+        ...forbiddenReflectSyntax,
+        ...forbiddenDomSyntax.filter(
+          (rule): boolean =>
+            ![...adapterCaptureProperties].some((name): boolean => rule.selector.includes(`'${name}'`)),
+        ),
+        ...forbiddenStorageSyntax,
+        ...forbiddenBareNextPage,
+        ...forbiddenFeatureTextKeys,
+        ...forbiddenSyntheticOptions,
+      ],
+    },
+  },
+  {
+    files: ['e2e/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          ...forbiddenTestDoubleImports,
+          patterns: [
+            ...forbiddenTestDoubleImports.patterns,
+            { group: ['./synthetic-media', '**/synthetic-media*'], message: syntheticMessage },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['e2e/lesson-lobby.spec.ts', 'e2e/lesson-lobby-refusals.spec.ts'],
+    rules: { 'no-restricted-imports': ['error', forbiddenTestDoubleImports] },
+  },
+  {
+    files: ['src/**/*.test.{ts,tsx}'],
+    ignores: controlledCaptureFiles,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          ...forbiddenTestDoubleImports,
+          patterns: [
+            ...forbiddenTestDoubleImports.patterns,
+            { group: ['./fakeMediaCapture', '**/fakeMediaCapture*'], message: controlledCaptureMessage },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['eslint.config.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...forbiddenFetchReplacement,
+        ...forbiddenDynamicImports,
+        ...forbiddenReflectSyntax,
+      ],
+    },
+  },
+  {
+    files: ['e2e/synthetic-media.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...forbiddenFetchReplacement,
+        ...forbiddenDynamicImports,
+        ...forbiddenReflectSyntax,
+        ...forbiddenRouteHandling,
+        ...forbiddenRouteAbort,
       ],
     },
   },

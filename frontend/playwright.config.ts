@@ -47,7 +47,13 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    ...specGroupProjects('firefox', { use: { ...devices['Desktop Firefox'] }, grepInvert: /@coarse-pointer/ }),
-    ...specGroupProjects('webkit', { use: { ...devices['Desktop Safari'] } }),
+    ...specGroupProjects('firefox', {
+      use: { ...devices['Desktop Firefox'] },
+      grepInvert: /@coarse-pointer|@permission-change|@permission-refusal|@headless-audio/,
+    }),
+    ...specGroupProjects('webkit', {
+      use: { ...devices['Desktop Safari'] },
+      grepInvert: /@synthetic-media|@permission-change|@permission-refusal|@headless-audio/,
+    }),
   ],
 });

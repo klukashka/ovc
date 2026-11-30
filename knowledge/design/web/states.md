@@ -40,6 +40,39 @@ Redesign R10, pending owner review. The heading is the global `page.welcome` tex
 
 ## Lessons
 
+Device check (redesign R9, pending owner review): `idle`, `requesting`, `active`, `denied`, `noDevice`, `busy`, `insecure`, `unsupported`, `failed`. The button is Check devices when idle/stopped, Stop device check when requesting/active, and Check again after failure. Both switches off disables it. All device-check texts are loaded with the lesson feature in `lobbyTexts.ts`; the bilingual contract follows.
+
+| Purpose | English | Русский |
+|---|---|---|
+| Heading | Device check | Проверка устройств |
+| Start | Check devices | Проверить устройства |
+| Stop | Stop device check | Остановить проверку |
+| Retry | Check again | Проверить ещё раз |
+| Requesting | Waiting for permission… | Ожидание разрешения… |
+| Locality | Only you can see this video. Audio and video are not recorded or sent anywhere. | Видео видно только вам. Звук и видео не записываются и никуда не отправляются. |
+| Room | The lesson room may ask for camera and microphone access again. | Комната урока может снова попросить доступ к камере и микрофону. |
+| Other tab | If the lesson is already open in another tab, the check may turn its camera off there. | Если урок уже открыт в другой вкладке, проверка может выключить там камеру. |
+| Optional | You can join the lesson without the check. | Подключиться к уроку можно и без проверки. |
+| Switches | Camera / Microphone | Камера / Микрофон |
+| Nothing chosen | Choose a camera or microphone to check. | Выберите камеру или микрофон для проверки. |
+| Selects | Camera to check / Microphone to check | Камера для проверки / Микрофон для проверки |
+| Level | Microphone level | Уровень микрофона |
+| Sound | Test sound | Проверить звук |
+| Output | The sound plays through the default output device. | Звук играет через устройство вывода по умолчанию. |
+| Active | Device check is running | Проверка устройств идёт |
+| Stopped | Device check stopped | Проверка остановлена |
+| Denied | Camera or microphone access is blocked. Allow access for this site in your browser. | Нет доступа к камере или микрофону. Разрешите доступ для этого сайта в браузере. |
+| Missing | No camera or microphone was found. Connect one or turn its check off. | Камера или микрофон не найдены. Подключите устройство или выключите его проверку. |
+| Busy | The device could not be opened. Close other apps that may be using it. | Не удалось открыть устройство. Закройте другие приложения, которые могут его использовать. |
+| Insecure | The device check needs a secure connection. | Проверка устройств работает только по защищённому соединению. |
+| Unsupported | This browser does not support the device check. | Этот браузер не поддерживает проверку устройств. |
+| Failed | The devices could not be checked. Try again. | Не удалось проверить устройства. Попробуйте ещё раз. |
+| Help | How to allow access | Как разрешить доступ |
+| Step 1 | Open this site's settings in your browser (the icon left of the address). | Откройте настройки этого сайта в браузере (значок слева от адреса). |
+| Step 2 | Allow camera and microphone access. | Разрешите доступ к камере и микрофону. |
+| Step 3 | If your device's settings block it, allow it for the browser there. | Если доступ закрыт в настройках устройства, разрешите его браузеру там. |
+| Step 4 | Select "Check again". | Нажмите «Проверить ещё раз». |
+
 | State | When | Token | Icon | English | Русский |
 |---|---|---|---|---|---|
 | `scheduled` | before the tutor joins; on the lesson page only (design slice step D4) | `info` | calendar | Scheduled | Запланирован |
