@@ -1,29 +1,19 @@
 # A tutor CRM competitor and mobile app distribution from Russia: facts checked on 2026-10-25
 
-Checked 2026-10-25. Product features, prices, store rules and salaries are volatile; recheck them before relying on them. This file is agent research: it supplies evidence for the [post-pilot plan and mobile app analysis](../analysis/post-pilot-plan-and-mobile-app-2026-10-25.md) and decides nothing. It adds one product to the [competitors research](competitors-2026-10-22.md).
+Checked 2026-10-25. Product features, prices, store rules and salaries are volatile; recheck them before relying on them. This file is agent research: it supplies evidence for the [post-pilot plan and mobile app analysis](../analysis/post-pilot-plan-and-mobile-app-2026-10-25.md) and decides nothing. It adds one product to the [competitors research](competitors-2026-10-22.md). On 2026-12-01, by the project owner's decision to respect Weekify's `robots.txt`, which disallows every path except the home page, the facts read from `weekify.ru/mobile` were removed, and no disallowed path is fetched again; the [Weekify research of 2026-11-23](weekify-2026-11-23.md) records what the app store listings show. By the owner's further decision of the same day, the facts read from the rendered home page count as script-derived, because its content is rendered by scripts served from disallowed paths, and were removed too: only the raw HTML title remains.
 
 ## Method and conventions
 
-- The competitor was read from its public landing pages only; no account was created, so the inside of its application was not seen. Its features are as the vendor describes them.
+- The competitor was read from its public landing pages only; no account was created, so the inside of its application was not seen. Since 2026-12-01 only the raw HTML title of its home page is kept.
 - Sources that are not the vendor are marked **third-party**; facts no reachable source confirmed are marked **unconfirmed**.
 
 ## Weekify (Викифай), a CRM for tutors
 
-Source: the [home page](https://weekify.ru/) and the [mobile page](https://weekify.ru/mobile), read on 2026-10-25.
+Source: the raw HTML of the [home page](https://weekify.ru/), read on 2026-10-25.
 
-- **Positioning:** "CRM для репетитора" ("a CRM for a tutor"), "виртуальное рабочее место современного репетитора" ("the virtual workplace of a modern tutor"); "Сделано в России" ("made in Russia").
-- **Price:** 14 days free, then 350 ₽ a month; no card needed for the trial.
-- **Students:** cards with whatever the tutor wants to record (the page lists parents' contacts, birthday, a pet's name, learning data and goals); students can be grouped.
-- **Schedule:** regular lessons, rescheduling and cancelling (from user reviews quoted on the page).
-- **Notifications:** reminders before a lesson, when a student's balance runs out, and before a student's birthday; the page shows them as chat-style messages, but the channel (messenger bot, push or email) is **unconfirmed**.
-- **Finances:** recording payments, balances per student, debits for lessons, payment reminders.
-- **Statistics:** "12 основных метрик" ("12 main metrics"), shown with monthly earnings and expenses compared with the previous month.
-- **Students and parents:** invited students and parents receive reminders before lessons and payment reminders, and see the current schedule, homework, attendance, and the history of payments and debits.
-- **Other:** online booking (the tutor sends a link and the student picks a free weekday and time), a task tracker for the tutor.
-- **Mobile:** separate apps for the teacher and for the student or parent; iOS through the App Store, Android with a choice of installation methods (the methods are not listed without further clicks, **unconfirmed**).
-- **Not mentioned on the page:** a video room, a whiteboard, chat, self-checking tests or a homework builder.
-- **Interface, from the landing page's illustrations:** white and cool light-grey surfaces, a saturated blue accent on buttons and panels, rounded cards with shadows, multicoloured student tiles, a theme switch. The application itself was not seen.
-- **Community and support:** a VK group; the operator, its legal form and where data is stored are **unconfirmed** (the privacy policy is a PDF whose text could not be extracted).
+- **Positioning:** the page title reads "CRM для репетитора" ("a CRM for a tutor").
+- **Price, features, notifications, finances, statistics, student and parent access, booking, the task tracker, mobile apps, what the page does not mention, and the interface:** not established from allowed sources (removed on 2026-12-01). The [Weekify research of 2026-11-23](weekify-2026-11-23.md) records what the app store listings and a third-party catalogue show.
+- **Community and support:** the operator, its legal form and where data is stored are **unconfirmed**.
 
 ## Publishing mobile apps from Russia
 

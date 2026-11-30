@@ -1,17 +1,17 @@
 # Proposal 0007: A tutor CRM in OVC, data export, a familiar messenger and simpler homework
 
-- Status: proposed; the owner approved the plan of its first stage and this proposal's scope on 2026-11-23 (wording pending owner review)
+- Status: proposed; the owner approved the plan of its first stage and this proposal's scope on 2026-11-23 (wording pending owner review); on 2026-12-01, after the owner's decisions to respect Weekify's `robots.txt` and to treat facts from its rendered home page as script-derived, its statements about Weekify were reworded to what allowed sources or the owner's own description support, with no decision changed (pending owner review)
 - Reviewed: scope decisions taken by the project owner by multiple-choice questions on 2026-11-23, listed under Decision; wording pending owner review
 - Author: agent, from the owner's comments of 2026-11-23
 - Date: 2026-11-23
-- Trigger: accepted parts are scheduled as the stages named below; the deferred bot is taken up only by a new decision of the owner; the deferred import is taken up when Weekify publishes an official export or a public API, or when tutors moving from another tool ask for a spreadsheet import
+- Trigger: accepted parts are scheduled as the stages named below; the deferred bot is taken up only by a new decision of the owner; the deferred import is taken up when an official Weekify export or public API is found from allowed sources, or when tutors moving from another tool ask for a spreadsheet import
 - Related: [proposal 0001](0001-payment-ledger.md) (absorbed), [proposal 0003](0003-students-aged-14-and-over.md), [proposal 0006](0006-legal-documents-and-student-data.md), [ADR-0005](../decisions/0005-tutor-centric-domain.md), [ADR-0008](../decisions/0008-hosting-and-data-residency.md), [ADR-0009](../decisions/0009-owner-approved-exceptions-and-visibility.md), [ADR-0014](../decisions/0014-students-join-through-their-tutor.md), [ADR-0015](../decisions/0015-web-push.md), FR-2, FR-4, FR-7, FR-8, FR-12, FR-13, [Weekify research](../../knowledge/research/weekify-2026-11-23.md), [gap map](../../knowledge/analysis/weekify-gap-map-2026-11-23.md), [interface rework stage plan](../../knowledge/plans/ui-rework.md)
 
 ## Motivation
 
 On 2026-11-23 the owner named Weekify («Викифай»), a CRM for private tutors, as the product OVC must match: OVC's interface must contain all of Weekify's logic, a new user must be able to bring their data over, every user must be able to download their data as files so as not to lose it, Messages must follow the familiar messenger pattern, and homework must become intuitive, with a file or a photo as a task or as an answer, tests checked automatically and free answers waiting for the tutor.
 
-OVC today has no money records, no students who never sign in, no export, no online booking and no task tracker; Weekify has no video room, chat or homework cycle. The [gap map](../../knowledge/analysis/weekify-gap-map-2026-11-23.md) compares them feature by feature. Without this proposal a tutor moving from Weekify loses their balances, payments and the students who do not use the system, and nobody can take their data out of OVC.
+OVC today has no money records, no students who never sign in, no export, no online booking and no task tracker; whether Weekify has a video room, chat or a homework cycle is not established from allowed sources (pending owner review). The [gap map](../../knowledge/analysis/weekify-gap-map-2026-11-23.md) compares them feature by feature. Without this proposal a tutor moving from Weekify loses their balances, payments and the students who do not use the system, and nobody can take their data out of OVC.
 
 "Financial reports" is a product-scope expansion: OVC records no money at all today, and [proposal 0001](0001-payment-ledger.md), which designs a lesson and payment ledger, has been deferred since 2026-10-20. This proposal takes it up and widens it.
 
@@ -49,8 +49,8 @@ The owner chose, on 2026-11-23, a simple task path beside the builder:
 ### 4. A tutor CRM: finances and students without an account (finance stage)
 
 - **Students without an account** (owner, 2026-11-23): a student card that has no account (`invited`) may have lessons and ledger entries, visible only to the tutor: no email, no room join and no chat for that student. When the student accepts the card's invitation, the future lessons and the balance become theirs. This amends [ADR-0014](../decisions/0014-students-join-through-their-tutor.md) and the audience rules of FR-4 through a new decision record, and it touches authorization on every route that lists lessons and ledger entries.
-- **Ledger** (from proposal 0001, widened to Weekify's logic): a price per relationship and per group, overridable per lesson; payments and packages; each held lesson debits its participants, a cancelled lesson debits nothing unless the tutor applies a cancellation fine; prepaid and owed totals; other income and expenses; attendance, from the conferencing provider's join events and marked by hand for students without an account; a receipt picture on a payment, as a new upload context; a student may mark their own payment for the tutor to confirm or reject.
-- **Reports and statistics**: a monthly report and Weekify-like metrics (earnings, load, cancellations, net income, a month comparison and a forecast), downloadable through the export.
+- **Ledger** (from proposal 0001, widened toward Weekify's logic as the owner asked): a price per relationship and per group, overridable per lesson; payments and packages; each held lesson debits its participants, a cancelled lesson debits nothing unless the tutor applies a cancellation fine; prepaid and owed totals; other income and expenses; attendance, from the conferencing provider's join events and marked by hand for students without an account; a receipt picture on a payment, as a new upload context; a student may mark their own payment for the tutor to confirm or reject.
+- **Reports and statistics**: a monthly report and metrics in the manner of Weekify's statistics (earnings, load, cancellations, net income, a month comparison and a forecast), downloadable through the export.
 - **Reminders** through OVC's channels (email, in-app and, once enabled, web push): low balance and payment received, to the tutor and the student; a morning summary of the day for the tutor; a birthday reminder for the tutor, from a new optional birthday field on the card.
 - **Small schedule additions**: tutor-only lesson notes and plans, and personal events in the tutor's calendar (a webinar, time for marking), which the owner may strike in review.
 - No money moves through OVC: no online payments, no acquiring, no fiscal receipts.
@@ -73,7 +73,7 @@ The interface rework stage, then the finance stage, the booking stage, and the t
 
 ### Deferred: moving data from Weekify
 
-Weekify publishes no export, no file import and no public API; its private API answers only its own site, and its offer forbids circumventing technical protection (§4.1.7) ([research](../../knowledge/research/weekify-2026-11-23.md#3-export-import-api-integrations)). An automated transfer would have to read that private API with the tutor's Weekify session, which OVC will not do. On 2026-11-23 the owner decided to drop the import for now. When the trigger above fires, the import is designed as a spreadsheet import with column mapping and a preview, which would also read a file obtained from Weekify's support and the paste-a-list-of-names convenience Weekify offers; the fields carried are the student's name and email, with other columns offered to the tutor to add to the card's private notes, off by default (owner, 2026-11-23).
+The research found no Weekify export, file import or public API from allowed sources ([research](../../knowledge/research/weekify-2026-11-23.md#3-export-import-api-integrations)). An automated transfer would have to read Weekify's service with the tutor's Weekify session, which OVC will not do. On 2026-11-23 the owner decided to drop the import for now. When the trigger above fires, the import is designed as a spreadsheet import with column mapping and a preview, which would also read a file obtained from Weekify's support and a paste-a-list-of-names convenience; the fields carried are the student's name and email, with other columns offered to the tutor to add to the card's private notes, off by default (owner, 2026-11-23).
 
 ### What does not change
 
@@ -85,7 +85,7 @@ The tutor-centric domain and relationship scope ([ADR-0005](../decisions/0005-tu
 - **Finances after the pilot, or not at all:** keeps the pilot sooner, but a tutor moving from Weekify loses the money side, which is Weekify's core; the owner chose to build finances first.
 - **Students without an account only after they sign up:** keeps ADR-0014 unchanged, but a tutor whose students do not use the system cannot move; the owner chose to allow them.
 - **CSV instead of XLSX in the export:** no dependency at all, but no sheets and no typed dates; the owner chose XLSX.
-- **An automated Weekify transfer through its private API or a browser extension:** against Weekify's offer, fragile, and it handles another service's session; rejected.
+- **An automated Weekify transfer through its service or a browser extension:** fragile, and it handles another service's session; rejected.
 - **Only reworking the builder:** keeps one way to set homework, but the owner's complaint is that the path is not intuitive; the owner chose the simple path beside the builder.
 
 ## Plan
@@ -107,7 +107,7 @@ Each stage changes the functional requirements, the specifications and, where it
 - **Export size and cost.** A tutor's export with every file may be large; the export needs limits on frequency, retention and size, decided in its contract change.
 - **Spreadsheet content.** XLSX cells holding user text must never become formulas, and file names inside the ZIP must be safe to extract.
 - **Ledger correctness.** Entries are append-only with corrections as new entries, rounding and currency rules are open, as proposal 0001 recorded.
-- **Weekify may change.** If it publishes an export later, the deferred import is taken up; its facts are dated in the research file.
+- **Weekify may change.** If an official export is found later, the deferred import is taken up; its facts are dated in the research file.
 
 ## Decision
 
@@ -121,7 +121,7 @@ Partly decided by the owner on 2026-11-23, by multiple-choice questions, each an
 | Homework | A simple task path beside the builder |
 | Students without an account | Allowed to have lessons and a balance, as in Weekify |
 | Fields carried by an import | Name and email, other columns optionally into private notes |
-| Import from Weekify | Dropped for now, after learning that Weekify has no export and no public API |
+| Import from Weekify | Dropped for now, after learning that the research had found no Weekify export and no public API |
 | Other Weekify features | All except parents' access: online booking, a task tracker, a MAX or VK bot, reminders; later the same day: no bot for now |
 | Phone and computer | Concentrate on the computer version; the phone version is postponed (after a page of mockups shown outside the repository was approved) |
 | Order | All CRM stages before the pilot: the interface rework, finances, booking, the task tracker, the bot, then 10.4 and 10.5; later the same day the bot was left out and a phone stage placed before 10.4 |

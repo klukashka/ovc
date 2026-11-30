@@ -12,7 +12,7 @@
 - **Comparisons.** Comparable products were researched from public sources on 2026-11-27; the list is at the end. "FP" means a first-party source (the vendor's own help, docs or blog), "TP" a third-party one. No account was created anywhere.
 - **Limits.**
   - The demo holds one tutor, one linked student, one draft library item, one live lesson and no messages, issued work or submissions. The review queue, the student's work page, a filled chat and the issue page of issued work could therefore not be seen with content; their gaps are judged from [pages.md](../design/web/pages.md) and marked **unverified in the demo**.
-  - Weekify publishes no help centre and its site asks crawlers to stay away ([Weekify research](weekify-2026-11-23.md)), so it is compared only through that earlier research. Finch's help centre shows article titles only.
+  - Weekify publishes no help centre and its site asks crawlers to stay away ([Weekify research](weekify-2026-11-23.md)), so it is compared only through that earlier research, which since the owner's decision of 2026-12-01 to respect Weekify's `robots.txt` holds only facts from the home page, `robots.txt`, the store listings and third-party pages. Finch's help centre shows article titles only.
   - Already known before this audit and not repeated as new findings: the library row button that wraps letter by letter (re-confirmed below, because it is still present at 1280 px), the week grid hiding night lessons (the grid now spans 00:00 to 23:00), the lesson status glyph and the blocked-lesson pop-up (the probe found no missing glyph on the lesson page or Today in this build), and the owner's decision to drop the notifications bell for a "needs attention" model.
 
 ### Scales
@@ -92,7 +92,7 @@ Each screen lists what was seen, how two or three comparable products solve it, 
 
 **Seen:** heading, "Add student", tabs "Active / Invited / Archive", a labelled search field with a "Find" button, a table (name, email, status, groups, next lesson, open work). The card: name, "Messages" link, "Schedule lesson", "Issue task", a menu; "All students" back link under the actions; avatar and email, then "Student account" with name and email again; tabs "Overview / Lessons / Tasks"; "Upcoming lessons" (empty while the lesson is live) with "New lesson"; "Open tasks"; private notes.
 
-**Others:** Finch stores name, contacts, price and progress per student, payment status per payment and automatic payment reminders, and links the card to the student's chat (FP, article titles only). Preply's Students page lists scheduled lessons and gives a "···" menu with a camera icon that enters the classroom with that student (FP). Weekify's student card holds lessons, homework and finances ([Weekify research](weekify-2026-11-23.md)).
+**Others:** Finch stores name, contacts, price and progress per student, payment status per payment and automatic payment reminders, and links the card to the student's chat (FP, article titles only). Preply's Students page lists scheduled lessons and gives a "···" menu with a camera icon that enters the classroom with that student (FP). Weekify's store description names a student database, payment tracking and lesson notes; its card layout is not established from allowed sources ([Weekify research](weekify-2026-11-23.md)).
 
 **Gaps:** top 15 #2, #3, #7, #11, #12. Also:
 - The back link sits under the action buttons (H4, layout guidance 1.3). Move it above the heading. *Medium, S.* pages.md Shared behavior.

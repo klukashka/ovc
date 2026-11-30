@@ -14,7 +14,7 @@ Checked 2026-11-23. Prices, plans, limits, availability in Russia and survey fig
 
 ### Weekify (Викифай)
 
-Reused from the [Weekify research](weekify-2026-11-23.md), checked the same day and not rechecked: 30 days free, then **350 ₽ per 30 days**, one plan with every feature, no card and no auto-renewal; no stated student limit. Includes students and parents' cabinet, weekly schedule template, balances with automatic debits, deposits and debts, income and expenses, 12 metrics, online booking, task tracker, notifications through VK, Telegram and MAX. No video room, no chat, homework only as a text field per lesson, no export.
+Reused from earlier research and not rechecked. On 2026-12-01, by the owner's decisions to respect Weekify's `robots.txt`, the facts taken from disallowed paths and from the rendered home page, whose content scripts from disallowed paths render, were removed here and in the [Weekify research](weekify-2026-11-23.md). The picktech.ru catalogue lists "от 250 руб. в месяц" (**third-party**, card updated 2026-10-05, probably stale); the current price, the trial, the plans and any student limit are not established from allowed sources. The store descriptions name a student database, a schedule shared with students, lesson notes, payment tracking, 12 key metrics and online booking, and the iOS version notes name a task tracker and an integration with the MAX messenger. Homework, video lessons, chat, the notification channels and export are not established from allowed sources.
 
 ### AlfaCRM
 
@@ -146,7 +146,7 @@ Cheapest paid option for one tutor, per month. Annual prices are shown as a mont
 | Product | Cheapest paid plan per month | Video | Homework | CRM | Finances | Student limit on that plan |
 |---|---|---|---|---|---|---|
 | ЯРепетитор | 269 ₽ (2,390 ₽ a year ≈ 199 ₽; tier **unconfirmed**); free up to 3 students | no (whiteboard only) | yes, with grades, top tier only | yes | yes | unlimited from «Профи» |
-| Weekify | 350 ₽ per 30 days | no | text | yes, with booking | yes | not stated |
+| Weekify | from 250 ₽ (picktech.ru, **third-party**, probably stale) | not established | not established | yes, with booking | yes | not stated |
 | ProgressMe | 380–990 ₽ (**third-party**, official **unconfirmed**) | yes | auto (language exercises) | partly | no | per-student scale (**unconfirmed**) |
 | Finch | 597 ₽ for all modules monthly; «Профи» 4,899 ₽ a year ≈ 408 ₽; free up to 3 students without video | yes, with whiteboard | chat and a homework widget, no auto found | yes, with booking | yes (marking, debts, reminders) | unlimited with the 399 ₽ module |
 | Moyklass Базовый | from 743 ₽ (period **unconfirmed**) | no | no | yes | yes | unlimited |

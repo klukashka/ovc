@@ -54,7 +54,7 @@ Mockups (static, non-normative) at `8b3a8b0`: `knowledge/design/web/prototype/re
 
 ### Weekify («Викифай», Russian tutor CRM)
 
-- The earlier repository research ([Weekify research of 2026-11-23](weekify-2026-11-23.md)) records a student card with contacts, goals, parent contacts, a balance limit, archive and unarchive, and delete, and bulk adding by pasting names; those facts came from the public client bundle and are medium confidence there.
+- The earlier repository research ([Weekify research of 2026-11-23](weekify-2026-11-23.md)) had recorded the student card's fields and actions from the public client bundle. On 2026-12-01, by the owner's decision to respect Weekify's `robots.txt`, those facts were removed there, so the card's fields and actions are not established from allowed sources.
 - Rechecked today: the site's robots rules still disallow everything except the home page [18], so the bundle and the legal files were not fetched again. The App Store description says the tutor keeps a student database with "all the necessary information", tracks payments and leaves lesson notes; the current version is 1.0.21 [19]. The RuStore listing answered with an error page and confirmed nothing [20].
 - No layout of Weekify's student list or card could be verified from a public page today.
 
@@ -69,14 +69,14 @@ Mockups (static, non-normative) at `8b3a8b0`: `knowledge/design/web/prototype/re
 
 | Design question | TutorBird / My Music Staff | Teachworks | Weekify | Google Classroom | OVC decision or target |
 |---|---|---|---|---|---|
-| Relationship states on the list | Status toolbar: Active, Inactive, Waiting, Leads, Trial [1] | Status filter, Prospective and Inactive [14, 15] | Archive and unarchive (earlier research) | Invited students shown in the list [21] | Keep tabs Active / Invited / Ended; provisional and reclaim-pending stay in Active with badges |
+| Relationship states on the list | Status toolbar: Active, Inactive, Waiting, Leads, Trial [1] | Status filter, Prospective and Inactive [14, 15] | Not established from allowed sources | Invited students shown in the list [21] | Keep tabs Active / Invited / Ended; provisional and reclaim-pending stay in Active with badges |
 | Counts on the list | Clickable student count at the top [11] | Not found | Not found | Not found | Tab counts drawn; pending requests counted on the navigation item (item 8) |
-| Incoming requests | Leads as a status [1] | Prospective filter, bulk activate [14] | Booking request inbox (earlier research) | Not applicable | Requests block on top with Accept / Decline, as today |
+| Incoming requests | Leads as a status [1] | Prospective filter, bulk activate [14] | Booking requests through online booking [19] | Not applicable | Requests block on top with Accept / Decline, as today |
 | Search and filters | Search, tag sort and search [2, 3] | Status filter [14] | Not verified | Status filters on a student's page [23] | Instant search; chips Group, Has open work, No lesson (audit item 11, mockup) |
 | Row summary | Optional columns, Notes button [5, 8] | Not verified | Not verified | Name and photo | Initials or permitted avatar, next or live lesson, open work, last message: scoped, paginated sources only |
-| Profile structure | Tabs, overview renamed Student Details [4] | Tabs by profile type, recent 10 lessons [13] | Card with lessons, homework, finances (earlier research) | Per-student work page with filters [23] | Overview / Lessons / Homework tabs as links; summary tiles; Files deferred |
+| Profile structure | Tabs, overview renamed Student Details [4] | Tabs by profile type, recent 10 lessons [13] | Not established from allowed sources | Per-student work page with filters [23] | Overview / Lessons / Homework tabs as links; summary tiles; Files deferred |
 | Secondary and portal actions | Three-dot menu at top right [4] | Edit form | Not verified | Actions menu with checkboxes [22] | "Card actions" menu; one primary action (item 16) |
-| Destructive actions | Not verified | Delete only after records go; Inactive keeps them [15] | Archive, delete (earlier research) | Remove, confirmed twice [22] | End / Withdraw last in the menu, after a separator, confirmed dialog opening on Cancel |
+| Destructive actions | Not verified | Delete only after records go; Inactive keeps them [15] | Not established from allowed sources | Remove, confirmed twice [22] | End / Withdraw last in the menu, after a separator, confirmed dialog opening on Cancel |
 | Private notes | Notes on the record; private lesson notes [2, 6] | Internal only, never seen by students [12] | Lesson notes [19] | Private comments on work [23] | Autosaved private notes, never to students, storage or logs |
 | Peer visibility for students | Not applicable | Child students see only their contact data [13, excerpt only] | Not applicable | Classmates see name, photo, email [24] | Students never see other students (ADR-0005) |
 
@@ -93,9 +93,9 @@ Mockups (static, non-normative) at `8b3a8b0`: `knowledge/design/web/prototype/re
 
 - **Relationship scope and peer privacy.** Classroom lets classmates see each other's name, photo and email [24]; OVC shows a student to a tutor only through that tutor's own relationship and never shows students to each other ([ADR-0005](../../docs/decisions/0005-tutor-centric-domain.md)). Summaries and avatars on the list come only from the tutor's own relationship data and the existing authorized avatar fields (item 14).
 - **No statuses beyond the relationship model.** TutorBird's Leads, Waiting and Trial [1] and Teachworks' Prospective [14] are sales pipeline states; OVC's states are the relationship lifecycle of [states.md](../design/web/states.md#relationships-requests-and-groups). The BOOK and FIN stages, not R6, would add anything like them.
-- **No hard delete from the list.** Teachworks offers Delete after records are removed [15] and Weekify a delete (earlier research); OVC ends a relationship, keeps history and erases only through the paths of [ADR-0024](../../docs/decisions/0024-legal-documents-and-student-data.md), so no delete action is added.
+- **No hard delete from the list.** Teachworks offers Delete after records are removed [15]; OVC ends a relationship, keeps history and erases only through the paths of [ADR-0024](../../docs/decisions/0024-legal-documents-and-student-data.md), so no delete action is added.
 - **No bulk actions.** Classroom's checkboxes [22] and Teachworks' bulk status change [14] are not adopted; every destructive OVC action names its consequences for one relationship in its own dialog.
-- **No money on the card.** Weekify, TutorBird and Teachworks put balances and billing on the profile; OVC's finances belong to the FIN stage, after UI (plan section 3 item 9).
+- **No money on the card.** TutorBird and Teachworks put balances and billing on the profile, and Weekify tracks student payments [19]; OVC's finances belong to the FIN stage, after UI (plan section 3 item 9).
 - **No Files tab.** The mockup draws Files; item 14 defers it.
 - **Notes placement.** The mockup draws Notes as a tab; the current specification keeps Notes in a side column visible beside every tab. Moving notes into a tab would hide them from Overview and change the 1440 × 900 in-view requirement; see the open points.
 - **Accessibility.** Instant search must announce result counts politely and keep focus in the field (WCAG 2.2 status messages); chips need names and pressed states; row actions such as Join must not wrap (audit item 2); 44 px coarse-pointer targets stay.

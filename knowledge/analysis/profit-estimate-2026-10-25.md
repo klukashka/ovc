@@ -2,7 +2,7 @@
 
 Written 2026-10-25. Agent analysis: it informs the owner's decisions and decides nothing. Hosting costs come from the [hosting cost and load analysis](hosting-cost-and-load-2026-10-25.md), the price range and market from the [early-stage product strategy](early-stage-product-strategy-2026-10-25.md), the post-pilot development effort from the [post-pilot plan](post-pilot-plan-and-mobile-app-2026-10-25.md), and tax and acquiring facts from the [taxes and acquiring research](../research/taxes-and-acquiring-2026-10-25.md). Every figure is per month in roubles unless stated, and every result is an **estimate**: no tutor has paid for OVC yet.
 
-Superseded on 2026-11-23 by the [budget, revenue model and tax regimes](budget-and-revenue-model-2026-11-23.md), which uses the November prices and the owner's inputs of that day; this file is kept as the record of the October estimate.
+Superseded on 2026-11-23 by the [budget, revenue model and tax regimes](budget-and-revenue-model-2026-11-23.md), which uses the November prices and the owner's inputs of that day; this file is kept as the record of the October estimate. On 2026-12-01, by the owner's decisions to respect the compared CRM's `robots.txt`, the facts about it read from its rendered home page, whose content scripts from disallowed paths render, were removed from this file; the price rows are generic price points.
 
 ## Inputs
 
@@ -39,9 +39,9 @@ With the early-production hosting of 14,000–17,000 ₽, which stays about the 
 |---|---|---|
 | 990 ₽ | ≈920 ₽ | **16–19** |
 | 1,490 ₽ | ≈1,390 ₽ | **11–13** |
-| 350 ₽ (the compared tutor CRM's price) | ≈325 ₽ | about 44–53, more than the 20-tutor setup carries |
+| 350 ₽ (a low price point) | ≈325 ₽ | about 44–53, more than the 20-tutor setup carries |
 
-The early stage therefore needs nearly every active tutor to pay at 990 ₽ just to cover hosting; at 1,490 ₽ about 55–65% is enough. OVC cannot compete on the compared CRM's price while it runs its own video: video is what costs money, and it is also what the CRM does not offer.
+The early stage therefore needs nearly every active tutor to pay at 990 ₽ just to cover hosting; at 1,490 ₽ about 55–65% is enough. OVC cannot compete on a low CRM price while it runs its own video: video is what costs money.
 
 ### Per tutor at scale
 

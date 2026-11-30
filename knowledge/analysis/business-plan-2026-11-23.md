@@ -1,6 +1,6 @@
 # Business plan
 
-Written 2026-11-23. Agent analysis: it informs the owner's decisions and decides nothing; it is not financial or tax advice. Figures come from the [budget, revenue model and tax regimes](budget-and-revenue-model-2026-11-23.md), competitors from the [tutor tools market research of 2026-11-23](../research/tutor-tools-market-2026-11-23.md), the [Weekify research](../research/weekify-2026-11-23.md) and the [competitors research](../research/competitors-2026-10-22.md), and the product direction from the [early-stage product strategy](early-stage-product-strategy-2026-10-25.md), [proposal 0007](../../docs/proposals/0007-tutor-crm-scope.md) and the [interface rework plan](../plans/ui-rework.md). Every market figure is a survey or a press report and shows direction, not size.
+Written 2026-11-23. Agent analysis: it informs the owner's decisions and decides nothing; it is not financial or tax advice. Figures come from the [budget, revenue model and tax regimes](budget-and-revenue-model-2026-11-23.md), competitors from the [tutor tools market research of 2026-11-23](../research/tutor-tools-market-2026-11-23.md), the [Weekify research](../research/weekify-2026-11-23.md) and the [competitors research](../research/competitors-2026-10-22.md), and the product direction from the [early-stage product strategy](early-stage-product-strategy-2026-10-25.md), [proposal 0007](../../docs/proposals/0007-tutor-crm-scope.md) and the [interface rework plan](../plans/ui-rework.md). Every market figure is a survey or a press report and shows direction, not size. On 2026-12-01, by the owner's decisions to respect Weekify's `robots.txt`, Weekify facts taken from disallowed paths or from its rendered home page, whose content scripts from disallowed paths render, were removed here; such facts now read as not established from allowed sources.
 
 ## Summary
 
@@ -26,7 +26,7 @@ A tutor with 10–20 regular students earns roughly 40,000–150,000 ₽ a month
 
 The weekly loop in one place: schedule a series, hold the lesson in the room with a whiteboard, issue homework from the library, let tests check themselves, review the rest, see who paid and who owes, and give the student one place to find everything. A tutor drops a call app, a messenger thread, shared documents and a spreadsheet or CRM. Three promises the market lacks together:
 
-1. **Video, homework and money in one product.** No competitor researched combines a lesson room, self-checking homework and finances: Weekify has finances without video or real homework, Finch has video and finances with no self-checking homework found (**unconfirmed**), ProgressMe and Edvibe's Standard plan have rooms and exercises without finances (Edvibe's Pro plan adds payment acceptance).
+1. **Video, homework and money in one product.** No competitor researched combines a lesson room, self-checking homework and finances: Weekify's store descriptions name payment tracking, while its video and homework are not established from allowed sources, Finch has video and finances with no self-checking homework found (**unconfirmed**), ProgressMe and Edvibe's Standard plan have rooms and exercises without finances (Edvibe's Pro plan adds payment acceptance).
 2. **One student, several tutors, one account,** which also brings tutors in through their students.
 3. **Data in Russia and a self-hosted room** that a messenger restriction or a foreign service's exit does not switch off; every user can download their data (FR-18).
 
@@ -34,7 +34,7 @@ The weekly loop in one place: schedule a series, hold the lesson in the room wit
 
 | Product | Cheapest paid plan | Video | Homework | CRM and finances | Students |
 |---|---|---|---|---|---|
-| Weekify | 350 ₽ per 30 days | no | a text field | yes, with booking | not stated |
+| Weekify | from 250 ₽ (picktech.ru, **third-party**, probably stale) | not established | not established | yes, with booking | not stated |
 | ЯРепетитор | 269 ₽, or 2,390 ₽ a year (tier and period **unconfirmed**) | no | top tier only | yes | tier-dependent |
 | **Finch** (finch.study) | 597 ₽ for all modules, ≈408 ₽ on a yearly plan; free up to 3 students without video | yes, with a whiteboard, groups up to 100 | a homework widget, no self-checking found | yes: payments, debts, reminders, booking | unlimited on the paid module |
 | ProgressMe | about 380–990 ₽ (**third-party**) | yes | language exercises | no | plan-dependent |
@@ -82,7 +82,7 @@ The pilot date of January–February 2027 leaves about ten weeks for seven slice
 
 | Risk | Effect | Response |
 |---|---|---|
-| Price against Finch and Weekify | at 490 ₽ OVC carries a video host that Weekify does not, at Finch's price | differentiate on the homework loop and several tutors per student; test a 990 ₽ plan with recordings |
+| Price against Finch and Weekify | at 490 ₽ OVC carries a video host, which Weekify is not established to have, at Finch's price | differentiate on the homework loop and several tutors per student; test a 990 ₽ plan with recordings |
 | Growth through free channels only | the pessimistic scenario: about ten paying tutors, never break-even | the December 2027 checkpoint; referral by students; measure each channel |
 | Call quality on Russian networks (H2) | tutors return to free call tools | the probe before the pilot, TURN on TCP 443, a lesson quality rating |
 | Students aged 14–17 | the pilot segment depends on the lawyer's answer | the decision record and the lawyer before the pilot; fall back to tutors of adults |

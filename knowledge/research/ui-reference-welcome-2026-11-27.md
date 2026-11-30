@@ -44,7 +44,7 @@ Mockup: `knowledge/design/web/prototype/redesign/welcome.html` at `8b3a8b0`. It 
 
 - The home page HTML returned on 2026-11-27 holds only the title "Викифай - CRM для репетитора" and the brand name; the landing content is rendered by client-side script, so its sections, buttons and footer could not be read from the page itself [3].
 - `robots.txt` reads `Disallow: /` and `Allow: /$` [4], so this study fetched only the home page and `robots.txt`, and no script bundle or other path.
-- Earlier research of 2026-11-23 recorded a built-in question-and-answer assistant on the landing page whose entries ship in the public script bundle [5]. That observation was not rechecked today because rechecking it would mean fetching files the robots rule covers; it is cited as prior repository research, not as a 2026-11-27 finding.
+- Earlier research of 2026-11-23 had recorded a landing-page assistant from the public script bundle [5]. On 2026-12-01, by the owner's decision to respect Weekify's `robots.txt`, that observation was removed, so the assistant is not established from allowed sources.
 
 ### Preply, tutor page (preply.com/en/teach)
 
@@ -85,7 +85,7 @@ Mockup: `knowledge/design/web/prototype/redesign/welcome.html` at `8b3a8b0`. It 
 - **No recordings promise**: the mockup's "with recording" is removed (item 11) until separately approved.
 - **No residency or legal assurances in interface copy**: the public pages carry no legal wording beyond the consent label and acceptance line ([public pages](../design/web/pages.md#public-pages)); any "data stays in Russia" line needs approved legal text (item 11, ADR-0008).
 - **No social proof**: OVC has no published reviews or usage numbers; inventing them would be a fabricated claim. Review-site badges would also load third-party content, which the content security policy and ADR-0008 rule out.
-- **No demo booking, tour video or chat assistant**: TutorBird and Teachworks offer demos [1, 2] and Weekify was recorded with an assistant backed by its own API [5]; OVC has no sales channel, and an assistant or embedded video would add an outbound service or untrusted content.
+- **No demo booking, tour video or chat assistant**: TutorBird and Teachworks offer demos [1, 2]; OVC has no sales channel, and an assistant or embedded video would add an outbound service or untrusted content.
 - **One audience**: TutorBird and Teachworks segment by school type [1, 2]; OVC serves private tutors of adults and has no school mode.
 - **No separate application host**: TutorBird's Login leaves for another host [1]; OVC keeps welcome and `/login` in one application, with the welcome texts in a lazy chunk.
 - **No screenshot of real data**: the mockup's "real screenshot" placeholder becomes a synthetic illustration with invented names (the R10 checks name "synthetic illustration contents"), never a capture of an account.
@@ -105,7 +105,7 @@ Mockup: `knowledge/design/web/prototype/redesign/welcome.html` at `8b3a8b0`. It 
 ## Unverified
 
 - The content of Weekify's landing page (hero, buttons, sections, footer) on 2026-11-27: not readable from the home page HTML; the bundle was deliberately not fetched because of the robots rule.
-- Weekify's landing assistant: recorded on 2026-11-23 [5], not rechecked.
+- Weekify's landing assistant: the earlier record of it [5] was removed on 2026-12-01 by the owner's decision to respect Weekify's `robots.txt`; not established from allowed sources.
 - TutorBird's full hero headline: the fetched text showed only "Helping you…", likely an animated rotating phrase; the rest was not confirmed.
 - Phone layouts of all compared pages (menu collapse, sticky header buttons): not checked.
 
@@ -115,5 +115,5 @@ Mockup: `knowledge/design/web/prototype/redesign/welcome.html` at `8b3a8b0`. It 
 2. Teachworks — home page — <https://teachworks.com/> — FP — checked 2026-11-27 — page contained leftover template content.
 3. Weekify — home page — <https://weekify.ru/> — FP — checked 2026-11-27 — app shell only; title and brand name readable.
 4. Weekify — robots.txt — <https://weekify.ru/robots.txt> — FP — checked 2026-11-27.
-5. OVC repository — Weekify public facts — [weekify-2026-11-23.md](weekify-2026-11-23.md) — prior repository research of 2026-11-23 (FP bundle observation) — not rechecked 2026-11-27.
+5. OVC repository — Weekify public facts — [weekify-2026-11-23.md](weekify-2026-11-23.md) — prior repository research of 2026-11-23 — not rechecked 2026-11-27; its facts from paths `robots.txt` disallows were removed on 2026-12-01.
 6. Preply — "Become a tutor" page — <https://preply.com/en/teach> — FP — checked 2026-11-27.

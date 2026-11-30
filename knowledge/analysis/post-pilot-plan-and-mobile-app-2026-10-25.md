@@ -1,28 +1,28 @@
 # Post-pilot plan and the mobile app question
 
-Written 2026-10-25. Agent analysis: it informs the owner's decisions and decides nothing; a slice enters the [roadmap](../../docs/roadmap.md) only through an approved change, and a deferred design starts as a [proposal](../../docs/proposals/README.md). Evidence about the compared tutor CRM, app stores and push delivery is in the [tutor CRM and mobile distribution research](../research/tutor-crm-and-mobile-distribution-2026-10-25.md); the market and strategy context is in the [early-stage product strategy](early-stage-product-strategy-2026-10-25.md); running costs are in the [hosting cost and load analysis](hosting-cost-and-load-2026-10-25.md).
+Written 2026-10-25. Agent analysis: it informs the owner's decisions and decides nothing; a slice enters the [roadmap](../../docs/roadmap.md) only through an approved change, and a deferred design starts as a [proposal](../../docs/proposals/README.md). Evidence about the compared tutor CRM, app stores and push delivery is in the [tutor CRM and mobile distribution research](../research/tutor-crm-and-mobile-distribution-2026-10-25.md); the market and strategy context is in the [early-stage product strategy](early-stage-product-strategy-2026-10-25.md); running costs are in the [hosting cost and load analysis](hosting-cost-and-load-2026-10-25.md). On 2026-12-01, by the owner's decisions to respect the compared CRM's `robots.txt`, the facts about it read from disallowed paths or from its rendered home page, whose content scripts from disallowed paths render, were removed from the research file and from this analysis; the functions in the gap table are kept as candidates, and whether the compared CRM has each is not established from allowed sources.
 
-It answers three questions: which functions that a popular tutor CRM has and OVC lacks are worth adding after the pilot, in what order; whether OVC needs a mobile app; and what an app would take to build, host and support.
+It answers three questions: which candidate functions OVC lacks are worth adding after the pilot, in what order; whether OVC needs a mobile app; and what an app would take to build, host and support.
 
 ## Context
 
 - **Already recorded:** recordings and homework analytics come first after the MVP ([roadmap](../../docs/roadmap.md#after-the-mvp), 2026-10-22); points and scores never reach students ([ADR-0009](../../docs/decisions/0009-owner-approved-exceptions-and-visibility.md)).
 - **Stated by the project owner on 2026-10-25, not yet recorded:** students can be anyone, school students included; the pilot runs with tutors of school students after slice 10; scores stay hidden from parents too; recordings come first after the MVP regardless of pilot data. The first two conflict with [ADR-0005](../../docs/decisions/0005-tutor-centric-domain.md) ("tutors who teach adults"), the [product overview](../../docs/product.md#who-it-is-for) and the [threat model](../../docs/threat-model.md) ("personal data of adults"); they also supersede the [early-stage strategy](early-stage-product-strategy-2026-10-25.md)'s recommendation to pilot with tutors of adults. Because school students' data then enters OVC at the pilot, the decision record on minors and a lawyer's assessment of 152-FZ consent belong before the pilot, not with the parents slice (question 1 below).
-- The compared product is a tutor CRM at 350 ₽ a month with student cards, a regular schedule, reminders, payments and balances, statistics, student and parent access, online booking, a task tracker and mobile apps for both sides (research file). Its landing page mentions no video room, chat or self-checking homework. By the table below OVC covers roughly a third of its functions (**estimate**: about 3 of 9 rows fully or partly); by its landing page it covers almost none of OVC's teaching loop. The two are complementary halves of a tutor's work.
+- The compared product is a tutor CRM. Its price, its functions and what it lacks are not established from allowed sources since 2026-12-01 (research file). The table below lists candidate CRM functions; by it OVC covers roughly a third of them (**estimate**: about 3 of 9 rows fully or partly).
 
 ## Gap analysis
 
-| Function of the CRM | OVC today | Worth adding? | Why |
+| Candidate function | OVC today | Worth adding? | Why |
 |---|---|---|---|
 | Payments, balances, debits per lesson, payment reminders | none ([proposal 0001](../../docs/proposals/0001-payment-ledger.md), deferred) | **yes, high** | the reason tutors keep a CRM next to a teaching tool; in school tutoring parents pay and ask for history |
 | Attendance | lesson status only; provider attendance after the MVP | **yes, high** | needed for debits and for parents; cheap once the ledger exists |
 | Parent access | none: two roles, one per account (FR-1.3) | **yes, high** for school students | parents watch schedule, homework and attendance, and pay; the pilot's tutors teach school students |
-| Reminders in a messenger or as push | email and in-app only | **yes, medium** | email is weak for teenagers and parents; competitors notify through messengers |
+| Reminders in a messenger or as push | email and in-app only | **yes, medium** | email is weak for teenagers and parents |
 | Tutor statistics: lessons, hours, income, debts, month over month | none (homework analytics after the MVP is a different thing) | **yes, medium** | falls out of the ledger and attendance almost for free |
 | Mobile app | web, phone layouts in slice 10 | **staged**, see below | a PWA covers most of it; a store app has distribution problems from Russia |
 | Online booking of free slots | none, not in the first release | later, on demand | useful for new students; most pilot students have fixed weekly slots |
 | Task tracker for the tutor | none | no | not part of teaching or of the practice's records; general tools do it |
-| Birthdays, pets' names and other free personal fields | none | no | conflicts with collecting only the personal data a feature needs (NFR-1.3); a free-text note on the student card would cover goals; parents' contacts are not stored on the card, because slice 13 gives a parent an account of their own |
+| Birthdays and other free personal fields | none | no | conflicts with collecting only the personal data a feature needs (NFR-1.3); a free-text note on the student card would cover goals; parents' contacts are not stored on the card, because slice 13 gives a parent an account of their own |
 
 ## Proposed post-pilot slices
 
