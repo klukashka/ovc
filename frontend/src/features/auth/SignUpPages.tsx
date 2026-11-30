@@ -92,14 +92,21 @@ export function LanguageChoice({ interfaceLanguage }: { readonly interfaceLangua
 
 export function LegalLink({
   to,
+  placement,
   children,
 }: {
   readonly to: '/privacy' | '/consent' | '/terms';
+  readonly placement: 'sentence' | 'standalone';
   readonly children: ReactNode;
 }): ReactElement {
   const { t } = useTranslation();
   return (
-    <Link to={to} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">
+    <Link
+      to={to}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={placement === 'sentence' ? 'text-accent-text underline' : linkClass}
+    >
       {children}
       <span className="sr-only"> {t('signUp.opensInNewTab')}</span>
     </Link>
@@ -123,7 +130,10 @@ export function ConsentField({ error }: { readonly error: string | undefined }):
           className="mt-0.5 size-4"
         />
         <span>
-          {t('signUp.consentLead')} <LegalLink to="/consent">{t('signUp.consentLink')}</LegalLink>
+          {t('signUp.consentLead')}{' '}
+          <LegalLink to="/consent" placement="sentence">
+            {t('signUp.consentLink')}
+          </LegalLink>
         </span>
       </label>
       {error === undefined ? null : (
@@ -139,7 +149,10 @@ export function AcceptanceLine(): ReactElement {
   const { t } = useTranslation();
   return (
     <p data-acceptance-line="" className="text-small text-text-muted">
-      {t('signUp.acceptanceLead')} <LegalLink to="/terms">{t('signUp.acceptanceLink')}</LegalLink>
+      {t('signUp.acceptanceLead')}{' '}
+      <LegalLink to="/terms" placement="sentence">
+        {t('signUp.acceptanceLink')}
+      </LegalLink>
     </p>
   );
 }

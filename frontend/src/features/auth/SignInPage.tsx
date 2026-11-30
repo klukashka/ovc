@@ -2,7 +2,7 @@ import { type ReactElement, type SyntheticEvent, useEffect, useId, useRef, useSt
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { ActionButton } from '../../components/ui/Form.tsx';
+import { ActionButton, linkClass } from '../../components/ui/Form.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { type ApiError, asApiError } from '../../lib/api/client.ts';
 import { type SignInResult, useSession, useSessionState } from '../../lib/api/session.ts';
@@ -15,7 +15,6 @@ export type SignInRefusal =
 
 const fieldClass =
   'min-h-11 w-full rounded-md border border-border-strong bg-field px-3 text-body-phone text-text tablet:text-body';
-const linkClass = 'inline-flex min-h-11 items-center text-accent-text underline';
 
 export function refusalOf(result: Extract<SignInResult, { kind: 'refused' }>): SignInRefusal {
   switch (result.error.code) {

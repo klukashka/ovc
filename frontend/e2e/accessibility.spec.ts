@@ -5,7 +5,15 @@ import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { trafficAfterReady, expectRefetchedAfterTheSocketIsReady } from './realtime.ts';
 import { channelOf, postMessage } from './messages.ts';
-import { accessToken, callApi, createGroup, seedActiveStudent } from './tutoring.ts';
+import {
+  accessToken,
+  callApi,
+  createCard,
+  createGroup,
+  registerStudentWithCode,
+  seedActiveStudent,
+  tutorCode,
+} from './tutoring.ts';
 import { addDays, localDate, setTimezone, slotTextPattern } from './schedule.ts';
 
 test.use({ locale: 'ru-RU' });
@@ -98,6 +106,94 @@ test('a legal link inside the sign-up consent sentence stays underlined', async 
   const decoration = await consent.evaluate((link) => getComputedStyle(link).textDecorationLine);
 
   expect(decoration).toBe('underline');
+});
+
+test("the sign-in page's standalone links have no underline at rest", async ({ page }): Promise<void> => {
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Забыли пароль?' }).waitFor();
+
+  const decorations = await page.evaluate((): readonly string[] =>
+    ['main a[href="/forgot-password"]', 'main a[href="/signup"]'].map((selector): string => {
+      const link = document.querySelector(selector);
+      if (link === null) throw new Error('the sign-in link is missing');
+      return getComputedStyle(link).textDecorationLine;
+    }),
+  );
+
+  expect(decorations).toEqual(['none', 'none']);
+});
+
+test('a standalone sign-in link underlines on hover', async ({ page }): Promise<void> => {
+  await page.goto('/login');
+  const link = page.getByRole('link', { name: 'Забыли пароль?' });
+  await link.waitFor();
+
+  await link.hover();
+
+  await expect
+    .poll((): Promise<string> => link.evaluate((element): string => getComputedStyle(element).textDecorationLine))
+    .toBe('underline');
+});
+
+test("the invitation's privacy policy link has no underline at rest while the consent link keeps it", async ({
+  page,
+  deployment,
+}): Promise<void> => {
+  const maria = await seedVerifiedUser(deployment, 'Мария', 'ru');
+  const card = await createCard(deployment, maria, 'Борис', null);
+  await page.goto(card.link);
+  await page.waitForURL('**/invite');
+  await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
+  await page.getByRole('link', { name: /^обработку моих персональных данных/ }).waitFor();
+  type Drawn = { readonly decoration: string; readonly target: string | null; readonly rel: string | null };
+
+  const drawn = await page.evaluate((): { readonly policy: Drawn; readonly consent: Drawn } => {
+    function readLink(selector: string): Drawn {
+      const link = document.querySelector(selector);
+      if (link === null) throw new Error('the invitation legal link is missing');
+      return {
+        decoration: getComputedStyle(link).textDecorationLine,
+        target: link.getAttribute('target'),
+        rel: link.getAttribute('rel'),
+      };
+    }
+    return { policy: readLink('main a[href="/privacy"]'), consent: readLink('main a[href="/consent"]') };
+  });
+
+  expect(drawn).toEqual({
+    policy: { decoration: 'none', target: '_blank', rel: 'noopener noreferrer' },
+    consent: { decoration: 'underline', target: '_blank', rel: 'noopener noreferrer' },
+  });
+});
+
+test.describe('student confirmation on a phone', (): void => {
+  test.use({ viewport: { width: 360, height: 780 } });
+
+  test("the student confirmation banner's Send the link again starts flush with the banner text", async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    const maria = await seedVerifiedUser(deployment, 'Мария', 'ru');
+    const boris = newTestAccount('Борис', 'student');
+    await registerStudentWithCode(deployment, boris, await tutorCode(deployment, maria), 'ru');
+    await signInThroughTheApi(page, boris);
+    await page.goto('/home');
+    const banner = page.getByRole('region', { name: 'Подтверждение email' });
+    await banner.getByRole('button', { name: 'Отправить ссылку ещё раз' }).waitFor();
+
+    const starts = await banner.evaluate((section): { readonly textStart: number; readonly labelStart: number } => {
+      const paragraph = section.querySelector('p');
+      const button = section.querySelector('button');
+      if (paragraph === null || button === null) throw new Error('the confirmation banner content is missing');
+      return {
+        textStart: paragraph.getBoundingClientRect().left,
+        labelStart:
+          button.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(button).paddingInlineStart),
+      };
+    });
+
+    expect(Math.abs(starts.labelStart - starts.textStart)).toBeLessThanOrEqual(1);
+  });
 });
 
 test('the skip link is the first stop and moves focus to the main content', async ({ page, browserName }) => {

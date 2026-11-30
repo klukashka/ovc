@@ -668,6 +668,37 @@ async function scrollsSideways(page: Page): Promise<boolean> {
 test.describe('an invitation on a phone in Russian', () => {
   test.use({ locale: 'ru-RU', viewport: { width: 360, height: 780 }, colorScheme: 'dark' });
 
+  test("the tutor's sign-out on the invitation starts flush with the notice above it", async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    const maria = await seedVerifiedUser(deployment, 'Мария', 'ru');
+    const pavel = await seedVerifiedUser(deployment, 'Павел', 'ru');
+    const card = await createCard(deployment, maria, 'Борис', null);
+    await signInThroughTheApi(page, pavel);
+    await page.goto(card.link);
+    await page.waitForURL('**/invite');
+    await page.getByRole('button', { name: 'Выйти, чтобы войти как ученик' }).waitFor();
+
+    const starts = await page.evaluate((): { readonly noticeStart: number; readonly labelStart: number } => {
+      const notice = Array.from(document.querySelectorAll('main p')).find((element): boolean =>
+        element.textContent.startsWith('В аккаунте репетитора нельзя заниматься как ученик.'),
+      );
+      const button = Array.from(document.querySelectorAll('main button')).find(
+        (element): boolean => element.textContent === 'Выйти, чтобы войти как ученик',
+      );
+      if (notice === undefined || button === undefined)
+        throw new Error('the tutor invitation notice or sign-out is missing');
+      return {
+        noticeStart: notice.getBoundingClientRect().left,
+        labelStart:
+          button.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(button).paddingInlineStart),
+      };
+    });
+
+    expect(Math.abs(starts.labelStart - starts.noticeStart)).toBeLessThanOrEqual(1);
+  });
+
   test('invitations › on a phone in Russian the privacy policy link fits the width without sideways scrolling', async ({
     page,
     deployment,

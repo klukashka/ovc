@@ -21,7 +21,7 @@ export function StudentConfirmation({ email }: { readonly email: string }): Reac
   return (
     <>
       <p>{t('frame.studentConfirmationBody', { email })}</p>
-      <ActionButton busy={action.busy} onClick={resend} className={textButtonClass}>
+      <ActionButton busy={action.busy} onClick={resend} className={`${textButtonClass} -ms-3`}>
         {t('frame.resendConfirmation')}
       </ActionButton>
       {action.state.kind === 'done' ? <FormNotice takeFocus>{t('checkEmail.sent')}</FormNotice> : null}

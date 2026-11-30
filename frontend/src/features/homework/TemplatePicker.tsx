@@ -3,7 +3,7 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
-import { fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { fieldClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
@@ -98,7 +98,7 @@ function FolderPath({
               onClick={() => {
                 onOpen(depth);
               }}
-              className="inline-flex min-h-11 items-center text-accent-text underline"
+              className={textButtonClass}
             >
               {step.name}
             </button>

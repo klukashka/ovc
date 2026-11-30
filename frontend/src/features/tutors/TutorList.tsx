@@ -15,6 +15,7 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
+import { linkClass } from '../../components/ui/Form.tsx';
 import { MoreIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { LoadFailed } from '../../components/ui/LoadState.tsx';
@@ -95,7 +96,7 @@ function TutorRow({
         {tutor.channel_id === null ? null : (
           <Link
             to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
-            className="self-start text-accent-text underline max-tablet:inline-flex max-tablet:min-h-11 max-tablet:items-center"
+            className="self-start text-accent-text hover:underline max-tablet:inline-flex max-tablet:min-h-11 max-tablet:items-center"
           >
             {t('section.messages')}
           </Link>
@@ -186,7 +187,7 @@ function MessagesLink({ tutor }: { readonly tutor: MyTutor }): ReactElement | nu
   return (
     <Link
       to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
-      className="inline-flex min-h-11 items-center px-2 text-small whitespace-nowrap text-accent-text underline"
+      className={`${linkClass} px-2 text-small whitespace-nowrap`}
     >
       {t('section.messages')}
     </Link>

@@ -1,6 +1,7 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { textButtonClass } from '../../components/ui/Form.tsx';
 import type { Language } from '../../lib/i18n/resources.ts';
 import type { CalendarItem } from './api.ts';
 import { formatDayNumber, formatLongDay, formatWeekdayName } from './calendarFormat.ts';
@@ -70,7 +71,7 @@ function DayCell({
             focusFirstNew.current = true;
             setExpanded(true);
           }}
-          className="inline-flex min-h-11 items-center rounded-sm px-2 text-small text-accent-text underline"
+          className={textButtonClass}
         >
           {t('schedule.more', { count: hidden })}
         </button>
