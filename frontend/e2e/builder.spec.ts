@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Locator, Page, Response } from '@playwright/test';
+import type { Locator, Page, Response, TestInfo } from '@playwright/test';
 
 import {
   type TestAccount,
@@ -19,6 +19,8 @@ import {
   seedVerifiedUser,
   signUpAndConfirmTutor,
 } from './fixtures.ts';
+import { type BuilderRecord, installBuilderRecord } from './builder-record.ts';
+import { redactPath } from './diagnostic-redaction.ts';
 import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipSaveDelay } from './save-delay.ts';
 import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import { accessToken, callApi, inSeedBatches } from './tutoring.ts';
@@ -1675,6 +1677,20 @@ test.describe('builder preview on a phone', () => {
   });
 });
 
+let currentBuilderRecord: BuilderRecord | null = null;
+
+function reportBuilderRecordOnFailure({ page }: { readonly page: Page }, testInfo: TestInfo): void {
+  if (currentBuilderRecord !== null && testInfo.status !== testInfo.expectedStatus) {
+    const path = redactPath(new URL(page.url()).pathname);
+    console.log(`builder-record ${testInfo.title} at ${path}: ${currentBuilderRecord.report()}`);
+  }
+  currentBuilderRecord = null;
+}
+
+test.afterEach(({ page }, testInfo) => {
+  reportBuilderRecordOnFailure({ page }, testInfo);
+});
+
 test.describe('Maria in Russian', () => {
   test.use({ locale: 'ru-RU', timezoneId: 'Europe/Moscow', colorScheme: 'light' });
 
@@ -1686,6 +1702,7 @@ test.describe('Maria in Russian', () => {
     const maria = await signUpAndConfirmTutor(deployment, 'Мария', 'ru');
     await installPageClock(page, { pageClock: true });
     await signInThroughTheApi(page, maria);
+    currentBuilderRecord = await installBuilderRecord(page);
     await page.goto('/homework/library');
     await page.getByRole('heading', { level: 1, name: 'Библиотека' }).waitFor();
 
