@@ -1153,6 +1153,71 @@ test.describe('Join on Home', () => {
     await expect(nextLessonRegion(page).getByRole('link')).toContainText('Live lesson');
   });
 
+  test('a live lesson past its scheduled end stays on Home, saying Live now once, with its Join', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const now = await control.now();
+    const maria = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const { student: anna, cardId } = await seedActiveStudent(deployment, maria, 'Anna', 'en');
+    const lessonId = await lessonSoon(
+      deployment,
+      maria,
+      { relationship_id: cardId },
+      'Overrunning lesson',
+      now + 5 * 60_000,
+    );
+    await tutorJoins(deployment, maria, lessonId);
+    await control.advance(66 * 60);
+    await signInThroughTheApi(page, anna);
+
+    await openHome(page, now + 66 * 60_000);
+    await region(page, 'To do').getByText('Nothing to do', { exact: true }).waitFor();
+
+    await expect(nextLessonRegion(page).getByText('Live now', { exact: true })).toHaveCount(1);
+    await expect(nextLessonRegion(page).locator('[data-part="lead-state"]')).toHaveCount(0);
+    await expect(homeJoinButton(page, 'Join')).toBeVisible();
+    await expect(weekRows(page).filter({ hasText: 'Overrunning lesson' })).toHaveAttribute(
+      'href',
+      `/lessons/${lessonId}`,
+    );
+    await expect(weekRows(page).filter({ hasText: 'Overrunning lesson' })).toContainText('Live now');
+  });
+
+  test('a live lesson past its scheduled end leaves Home without a reload when its tutor ends it', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const now = await control.now();
+    const maria = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const { student: anna, cardId } = await seedActiveStudent(deployment, maria, 'Anna', 'en');
+    const lessonId = await lessonSoon(
+      deployment,
+      maria,
+      { relationship_id: cardId },
+      'Overrunning lesson',
+      now + 5 * 60_000,
+    );
+    await tutorJoins(deployment, maria, lessonId);
+    await control.advance(66 * 60);
+    await signInThroughTheApi(page, anna);
+    await openHome(page, now + 66 * 60_000);
+    await homeJoinButton(page, 'Join').waitFor();
+    await waitForSockets(deployment, await accountId(deployment, anna), 1);
+    await page.evaluate(() => {
+      document.documentElement.dataset.sameDocument = 'yes';
+    });
+
+    const ended = await callApi(deployment, await accessToken(deployment, maria), 'POST', `/lessons/${lessonId}/end`);
+
+    expect(ended.status).toBe(200);
+    await expect(nextLessonRegion(page).getByText('No lesson scheduled')).toBeVisible();
+    await expect(weekRows(page).filter({ hasText: 'Overrunning lesson' })).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-same-document', 'yes');
+  });
+
   test('after a group removal the live lesson seen only through the roster refuses Open again and closes the tab', async ({
     page,
     deployment,

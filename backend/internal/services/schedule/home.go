@@ -85,7 +85,11 @@ func (s *Service) StudentLessons(ctx context.Context, student domain.UserID, tut
 		if err != nil {
 			return err
 		}
-		calendar, err := s.studentCalendar(ctx, repos, student, CalendarQuery{From: day.start, To: lookaheadEnd(day), Tutor: tutor})
+		from := day.start
+		if overrun := day.now.Add(-domain.LessonEndGrace); overrun.Before(from) {
+			from = overrun
+		}
+		calendar, err := s.studentCalendar(ctx, repos, student, CalendarQuery{From: from, To: lookaheadEnd(day), Tutor: tutor})
 		if err != nil {
 			return err
 		}
@@ -97,10 +101,16 @@ func (s *Service) StudentLessons(ctx context.Context, student domain.UserID, tut
 			if item.Status != domain.LessonCancelled && !item.StartsAt.Before(day.start) && item.StartsAt.Before(day.end) {
 				lessons.TodayCount++
 			}
-			if !item.EndsAt().After(day.now) {
+			if item.Status == domain.LessonCancelled {
+				if item.StartsAt.Before(weekEnd) {
+					lessons.NextSevenDays = append(lessons.NextSevenDays, item)
+				}
 				continue
 			}
-			if lessons.Next == nil && item.Status != domain.LessonCancelled {
+			if !stillOn(item, day.now) {
+				continue
+			}
+			if lessons.Next == nil {
 				next := item
 				lessons.Next = &next
 			}
@@ -111,6 +121,18 @@ func (s *Service) StudentLessons(ctx context.Context, student domain.UserID, tut
 		return nil
 	})
 	return lessons, err
+}
+
+func stillOn(item CalendarItem, now time.Time) bool {
+	switch item.Status {
+	case domain.LessonEnded, domain.LessonCancelled:
+		return false
+	case domain.LessonLive:
+		return now.Before(item.EndsAt().Add(domain.LessonEndGrace))
+	case domain.LessonScheduled:
+		return item.EndsAt().After(now)
+	}
+	return false
 }
 
 func startingWithin(items []CalendarItem, from time.Time, to time.Time) []CalendarItem {

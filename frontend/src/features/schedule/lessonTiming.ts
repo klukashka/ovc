@@ -6,6 +6,7 @@ import type { LessonDetail } from './api.ts';
 export type LessonPhase = 'before' | 'window' | 'past' | 'live' | 'ended' | 'cancelled';
 
 const joinWindowMilliseconds = 10 * 60_000;
+const lessonEndGraceMilliseconds = 30 * 60_000;
 const longestTimer = 2_147_483_647;
 
 export interface LessonTimes {
@@ -17,6 +18,11 @@ export interface LessonTimes {
 function boundaries(lesson: LessonTimes): readonly number[] {
   const start = Date.parse(lesson.starts_at);
   return [start - joinWindowMilliseconds, start, Date.parse(lesson.ends_at)];
+}
+
+export function stillOnUntil(lesson: LessonTimes): number {
+  const end = Date.parse(lesson.ends_at);
+  return lesson.status === 'live' ? end + lessonEndGraceMilliseconds : end;
 }
 
 export function roomOpensAt(lesson: LessonTimes): number {

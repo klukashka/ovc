@@ -19,7 +19,7 @@ import { type JoinLesson, JoinControl } from '../schedule/JoinControl.tsx';
 import { lessonKey } from '../schedule/keys.ts';
 import { LessonList, lessonWhen } from '../schedule/LessonList.tsx';
 import { LessonMovedWord, LessonStatusWord, LessonTitle, TutorLabel, audienceLabel } from '../schedule/LessonParts.tsx';
-import { phaseOf, useLessonClock } from '../schedule/lessonTiming.ts';
+import { phaseOf, stillOnUntil, useLessonClock } from '../schedule/lessonTiming.ts';
 import { useTodayClock } from './LeadLesson.tsx';
 import { homeworkPanelTextLoaders } from './panelTexts.ts';
 import { type HomeRefetch, useRefetchAt } from './refetchAt.ts';
@@ -27,7 +27,10 @@ import { type HomeRefetch, useRefetchAt } from './refetchAt.ts';
 const weekMilliseconds = 7 * 24 * 60 * 60 * 1000;
 
 function upcoming(items: readonly CalendarItem[], now: number): CalendarItem[] {
-  return items.filter((item) => Date.parse(item.status === 'cancelled' ? item.starts_at : item.ends_at) > now);
+  return items.filter(
+    (item) =>
+      item.status !== 'ended' && (item.status === 'cancelled' ? Date.parse(item.starts_at) : stillOnUntil(item)) > now,
+  );
 }
 
 function NextLessonJoin({ item, me }: { readonly item: CalendarItem; readonly me: Me }): ReactElement {
@@ -105,10 +108,11 @@ function LeadPanel({ next, me }: { readonly next: CalendarItem; readonly me: Me 
   const live = next.status === 'live';
   const minutes = Math.max(0, Math.ceil((Date.parse(next.ends_at) - now) / 60_000));
   const time = formatClock(next.starts_at, me.language, me.timezone);
-  const state =
-    live && minutes > 0
+  const state = live
+    ? minutes > 0
       ? t('homeworkPanels.minutesLeft', { count: minutes })
-      : t(Date.parse(next.starts_at) <= now ? 'homeworkPanels.startedAt' : 'homeworkPanels.startsAt', { time });
+      : null
+    : t(Date.parse(next.starts_at) <= now ? 'homeworkPanels.startedAt' : 'homeworkPanels.startsAt', { time });
   return (
     <ul ref={list} aria-label={t('home.nextLesson')}>
       <li
@@ -137,7 +141,7 @@ function LeadPanel({ next, me }: { readonly next: CalendarItem; readonly me: Me 
             <LessonMovedWord moved={next.moved} />
           </span>
         </Link>
-        {texts.ready ? (
+        {texts.ready && state !== null ? (
           <p data-part="lead-state" className={live ? 'mt-3 text-small text-live' : 'mt-3 text-small text-text-muted'}>
             {state}
           </p>
@@ -162,7 +166,7 @@ export function NextLesson({
   const { t } = useTranslation();
   const headingId = useId();
   const next = item ?? undefined;
-  useRefetchAt(next?.ends_at ?? null, homeRefetch);
+  useRefetchAt(next === undefined ? null : new Date(stillOnUntil(next)).toISOString(), homeRefetch);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <SectionHead headingId={headingId} title={t('home.nextLesson')} />

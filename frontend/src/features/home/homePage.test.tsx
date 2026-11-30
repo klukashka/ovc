@@ -34,6 +34,7 @@ const studentEmail = 'anna@example.org';
 const mariaLink = '00000000-0000-4000-8000-000000000071';
 const pavelLink = '00000000-0000-4000-8000-000000000072';
 const otherLink = '00000000-0000-4000-8000-000000000079';
+const endGraceMilliseconds = 30 * 60_000;
 const refetchFailedText = 'The latest data could not be loaded. The page shows what was loaded before.';
 const unavailableText = 'This tutor is not available.';
 const unconfirmedHeading = 'After you confirm your email';
@@ -339,9 +340,9 @@ describe('Home on GET /home', () => {
     expect(title.closest('li')?.textContent).not.toContain('(in 2 days)');
   });
 
-  test("Home reads /home again at the next lesson's end and shows the following lesson", async () => {
+  test("Home reads /home again when a live next lesson's end grace passes and shows the following lesson", async () => {
     const shown = await showHome({ followingLesson: true });
-    const untilRefetch = Date.parse(liveItem.ends_at) - shown.server.serverNow() + 1_000;
+    const untilRefetch = Date.parse(liveItem.ends_at) + endGraceMilliseconds - shown.server.serverNow() + 1_000;
     const readsBefore = shown.server.homeReads();
 
     shown.server.advance(untilRefetch / 1_000);
@@ -355,9 +356,9 @@ describe('Home on GET /home', () => {
     expect(within(nextLessonRegion()).queryByText('No lesson scheduled')).toBeNull();
   });
 
-  test('the next lesson stays shown after its end until /home is read again at that end, which shows the following lesson', async () => {
+  test('a live next lesson stays shown after its end grace until /home is read again, which shows the following lesson', async () => {
     const shown = await showHome({ followingLesson: true });
-    const untilEnd = Date.parse(liveItem.ends_at) - shown.server.serverNow();
+    const untilEnd = Date.parse(liveItem.ends_at) + endGraceMilliseconds - shown.server.serverNow();
     shown.server.advance((untilEnd + 500) / 1_000);
     act(() => {
       shown.scheduler.pass(untilEnd + 500);
@@ -381,6 +382,28 @@ describe('Home on GET /home', () => {
     expect(shown.server.homeReads()).toBe(readsBefore + 1);
     expect(following).toBeTruthy();
     expect(within(nextLessonRegion()).queryByText(liveItem.title)).toBeNull();
+  });
+
+  test('a live next lesson past its scheduled end says Live now once, with no state line, and stays without a read of /home', async () => {
+    const shown = await showHome({ followingLesson: true });
+    await within(nextLessonRegion()).findByText('50 min left');
+    const pastEnd = Date.parse(liveItem.ends_at) + 5 * 60_000 - shown.server.serverNow();
+    const readsBefore = shown.server.homeReads();
+
+    shown.server.advance(pastEnd / 1_000);
+    act(() => {
+      shown.scheduler.pass(pastEnd);
+    });
+    await waitFor(() => {
+      if (nextLessonRegion().querySelector('[data-part="lead-state"]') !== null) {
+        throw new Error('the state line is still shown');
+      }
+    });
+
+    expect(nextLessonRegion().querySelector('[data-part="lead-state"]')).toBeNull();
+    expect(within(nextLessonRegion()).getAllByText('Live now')).toHaveLength(1);
+    expect(within(nextLessonRegion()).getByText(liveItem.title)).toBeTruthy();
+    expect(shown.server.homeReads()).toBe(readsBefore);
   });
 
   test('sends one GET /home on load and none of the reads it replaced', async () => {

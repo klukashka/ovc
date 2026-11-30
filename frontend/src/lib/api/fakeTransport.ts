@@ -186,6 +186,7 @@ const homeLookaheadDays = 63;
 const hourMilliseconds = 60 * 60 * 1_000;
 const homeDeadlineWindowMilliseconds = 72 * hourMilliseconds;
 const homeWeekMilliseconds = 7 * 24 * hourMilliseconds;
+const lessonEndGraceMilliseconds = 30 * 60_000;
 const defaultTutorCode = 'K7M2-QX4P';
 const defaultTutorSettings: TutorSettings = {
   file_quota_bytes: 1_073_741_824,
@@ -2103,15 +2104,26 @@ export class FakeAuthServer {
     const now = this.serverNow();
     const dayStart = localDayStart(now, caller.timezone, 0);
     const lookaheadEnd = localDayStart(now, caller.timezone, homeLookaheadDays);
+    const candidatesFrom = Math.min(dayStart, now - lessonEndGraceMilliseconds);
     const lessons = byStart(this.calendarItems.get(caller.id) ?? []).filter(
       (item) =>
-        Date.parse(item.ends_at) > dayStart &&
+        Date.parse(item.ends_at) > candidatesFrom &&
         Date.parse(item.starts_at) < lookaheadEnd &&
         this.lessonInFilter(item, filter),
     );
-    const upcoming = lessons.filter(
-      (item) => Date.parse(item.ends_at) > now && (item.status !== 'cancelled' || Date.parse(item.starts_at) >= now),
-    );
+    const stillOn = (item: CalendarItem): boolean => {
+      switch (item.status) {
+        case 'cancelled':
+          return Date.parse(item.starts_at) >= now;
+        case 'ended':
+          return false;
+        case 'live':
+          return Date.parse(item.ends_at) + lessonEndGraceMilliseconds > now;
+        case 'scheduled':
+          return Date.parse(item.ends_at) > now;
+      }
+    };
+    const upcoming = lessons.filter(stillOn);
     const nextSevenDays = upcoming.filter((item) => Date.parse(item.starts_at) < now + homeWeekMilliseconds);
     const work = this.assignments.get(caller.id) ?? [];
     const inFilter = (item: StudentAssignmentItem): boolean =>
