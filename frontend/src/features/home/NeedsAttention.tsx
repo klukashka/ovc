@@ -7,9 +7,8 @@ import { linkClass } from '../../components/ui/Form.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
-import { formatDateTime, localeOf } from '../../lib/format/dates.ts';
-import { relativeHint } from '../../lib/format/relative.ts';
-import { localDateOf } from '../../lib/time/localDates.ts';
+import { formatDateTime } from '../../lib/format/dates.ts';
+import { calendarDayHint, relativeHint } from '../../lib/format/relative.ts';
 import { fetchGroups, groupsKey } from '../groups/api.ts';
 import { issueAddress } from '../homework/api.ts';
 import { AudienceLabel } from '../homework/IssueParts.tsx';
@@ -84,8 +83,6 @@ export function NeedsAttention({
   );
   const rowClass = 'flex min-h-11 flex-col gap-1 rounded-sm py-3 hover:bg-hover [overflow-wrap:anywhere]';
   const oldest = checking?.items[0]?.first_submitted_at;
-  const today = Date.parse(localDateOf(now, me.timezone));
-  const relativeDay = new Intl.RelativeTimeFormat(localeOf(me.language), { numeric: 'auto' });
   return (
     <section ref={block} aria-labelledby={headingId} className="flex flex-col gap-3">
       <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
@@ -136,13 +133,7 @@ export function NeedsAttention({
           </li>
         ) : null}
         {deadlines.map((item) => {
-          const day =
-            item.deadline_at === null
-              ? ''
-              : relativeDay.format(
-                  (Date.parse(localDateOf(Date.parse(item.deadline_at), me.timezone)) - today) / 86_400_000,
-                  'day',
-                );
+          const day = item.deadline_at === null ? '' : calendarDayHint(item.deadline_at, me.language, me.timezone, now);
           return (
             <li key={item.id} data-row={item.id}>
               <Link data-row-link="" to={issueAddress(item.id)} className={rowClass}>

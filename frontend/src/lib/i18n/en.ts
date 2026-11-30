@@ -83,7 +83,7 @@ export const en: Resources = {
     checklistDismiss: 'Dismiss',
   },
   home: {
-    aside: 'This week and my tutors',
+    aside: 'Recent updates, this week and my tutors',
     summary: '{count, plural, =0 {No lessons today} one {# lesson today} other {# lessons today}}',
     filter: 'Tutor',
     allTutors: 'All tutors',

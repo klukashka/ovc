@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import { linkClass } from '../../components/ui/Form.tsx';
+import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { SectionHead } from '../../components/ui/SectionHead.tsx';
@@ -11,7 +11,7 @@ import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDateTime } from '../../lib/format/dates.ts';
-import { relativeHint } from '../../lib/format/relative.ts';
+import { calendarDayHint } from '../../lib/format/relative.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type AssignmentItem, assignmentAddress } from '../assignment/api.ts';
 import { TutorName, useNow } from '../assignment/parts.tsx';
@@ -42,9 +42,9 @@ function TodoRow({ item, now }: { readonly item: AssignmentItem; readonly now: n
   return (
     <li
       data-row={item.submission_id}
-      className="flex flex-wrap items-start justify-between gap-3 border-t border-border py-3"
+      className="flex flex-col items-start gap-3 border-t border-border py-3 tablet:flex-row tablet:justify-between"
     >
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex w-full min-w-0 flex-col gap-1 tablet:w-auto tablet:flex-1">
         <Link data-row-link="" to={address} dir="auto" className={`${linkClass} min-h-0 break-words`}>
           {item.title}
         </Link>
@@ -57,14 +57,19 @@ function TodoRow({ item, now }: { readonly item: AssignmentItem; readonly now: n
           <span className="text-text-muted">
             {item.deadline_at === null
               ? t('homeworkPanels.noDeadline')
-              : `${formatDateTime(item.deadline_at, me.language, me.timezone)} (${relativeHint(item.deadline_at, me.language, now)})`}
+              : `${formatDateTime(item.deadline_at, me.language, me.timezone)} (${calendarDayHint(item.deadline_at, me.language, me.timezone, now)})`}
           </span>
         </div>
       </div>
-      <Link to={address} className={linkClass}>
-        {item.status === 'not_started' ? t('homeworkPanels.start') : t('homeworkPanels.continue')}
+      <Link to={address} className={`${quietButtonClass} shrink-0`}>
+        {t(
+          item.status === 'not_started'
+            ? 'homeworkPanels.start'
+            : item.status === 'returned'
+              ? 'homeworkPanels.fix'
+              : 'homeworkPanels.continue',
+        )}{' '}
         <span className="sr-only">
-          {' '}
           <span dir="auto">{item.title}</span>
         </span>
       </Link>

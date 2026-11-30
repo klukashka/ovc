@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,12 +26,18 @@ import {
   quietButtonClass,
   textButtonClass,
 } from '../../components/ui/Form.tsx';
-import { DelayedLoading, LoadFailed, RefetchFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
+import {
+  DelayedLoading,
+  LoadFailed,
+  RefetchFailed,
+  focusHeadingIfLost,
+  focusIsLost,
+} from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
-import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { type FeatureTexts, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import {
   type Answer,
@@ -889,16 +896,29 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
   );
 }
 
+function TextsLoading({ texts }: { readonly texts: FeatureTexts }): ReactElement {
+  useLayoutEffect(
+    () => (): void => {
+      if (document.activeElement?.matches('main h1') === true) {
+        queueMicrotask(focusHeadingIfLost);
+      }
+    },
+    [],
+  );
+
+  return (
+    <Page>
+      {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
+    </Page>
+  );
+}
+
 export function AssignmentPage(): ReactElement {
   const { submissionId = '' } = useParams();
   const texts = useFeatureTexts('assignment', assignmentTextLoaders);
   const me = useSignedInAccount();
   if (!texts.ready) {
-    return (
-      <Page>
-        {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
-      </Page>
-    );
+    return <TextsLoading texts={texts} />;
   }
   return <AssignmentContent key={`${me.id}:${submissionId}`} submissionId={submissionId} />;
 }

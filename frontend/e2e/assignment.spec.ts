@@ -28,7 +28,7 @@ import {
   seedVerifiedUser,
   signUpAndConfirmTutor,
 } from './fixtures.ts';
-import { localDate } from './schedule.ts';
+import { addDays, localDate } from './schedule.ts';
 import { type AnswerPolicy, issueManyThroughTheApi, issueThroughTheApi, withdrawThroughTheApi } from './homework.ts';
 import { expectSettledAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import {
@@ -741,6 +741,32 @@ async function linkTargets(region: Locator): Promise<readonly (string | null)[]>
 }
 
 test.describe('the student’s Homework list', () => {
+  test('a Homework list deadline two Moscow dates ahead reads in 2 days', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const now = await control.now();
+    const { pavel, anna, annaCard } = await pavelWithAnna(deployment);
+    const template = await createPastSimpleTemplate(deployment, pavel);
+    const date = addDays(localDate(now, 'Europe/Moscow'), 2);
+    await issueThroughTheApi(
+      deployment,
+      pavel,
+      template,
+      { relationship_id: annaCard },
+      { deadlineAt: `${date}T12:00:00+03:00` },
+    );
+    await signInThroughTheApi(page, anna);
+    await page.clock.install({ time: now });
+
+    await page.goto('/homework');
+
+    await expect(
+      page.getByRole('table', { name: 'Assignments' }).getByRole('row').filter({ hasText: pastSimple.title }),
+    ).toContainText('(in 2 days)');
+  });
+
   test('choosing a tab keeps focus on it, the tabs keep their addresses, and the Closed tab shows only while closed work exists', async ({
     page,
     deployment,

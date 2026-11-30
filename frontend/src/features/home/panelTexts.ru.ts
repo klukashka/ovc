@@ -26,6 +26,7 @@ export const homeworkPanelTexts: HomeworkPanelTexts = {
   nothingToDoSentence: 'Здесь появятся новые задания от ваших репетиторов.',
   start: 'Начать',
   continue: 'Продолжить',
+  fix: 'Исправить',
   allHomework: 'Все задания, нужно сделать: {count}',
   noDeadline: 'Без срока',
   submittedProgress: 'Сдали {submitted} из {total}',

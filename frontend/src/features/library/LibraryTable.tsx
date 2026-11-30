@@ -237,7 +237,7 @@ function ItemRow({
     <tr data-row={rowKey(target)} className={tableRowClass}>
       <th scope="row" className={primaryCellClass}>
         <span className="flex min-w-0 items-start gap-2">
-          <span aria-hidden="true" className="mt-1 shrink-0 text-icon max-tablet:mt-3.5">
+          <span aria-hidden="true" className="mt-1 shrink-0 text-icon max-desktop:mt-3.5">
             {material ? <AttachIcon /> : <TaskIcon />}
           </span>
           <span className="flex min-w-0 flex-col gap-0.5">

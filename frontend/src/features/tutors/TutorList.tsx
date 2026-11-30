@@ -96,7 +96,7 @@ function TutorRow({
         {tutor.channel_id === null ? null : (
           <Link
             to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
-            className="self-start text-accent-text hover:underline max-tablet:inline-flex max-tablet:min-h-11 max-tablet:items-center"
+            className="self-start text-accent-text hover:underline max-desktop:inline-flex max-desktop:min-h-11 max-desktop:items-center"
           >
             {t('section.messages')}
           </Link>

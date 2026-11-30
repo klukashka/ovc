@@ -144,6 +144,8 @@ interface HomeSetup {
   readonly address?: string;
   readonly language?: Language;
   readonly followingLesson?: boolean;
+  readonly roomOpen?: boolean;
+  readonly assignments?: readonly StudentAssignmentItem[];
 }
 
 interface ShownHome {
@@ -158,14 +160,18 @@ async function showHome({
   address = '/home',
   language = 'en',
   followingLesson = false,
+  roomOpen = true,
+  assignments = [work('81', 'Irregular verbs', 'not_started', false)],
 }: HomeSetup = {}): Promise<ShownHome> {
   const server = new FakeAuthServer();
   server.addAccount({ id: 'student-1', name: 'Anna', email: studentEmail, password, role: 'student' });
   server.seedTutors(studentEmail, [tutor(mariaLink, 'Maria'), tutor(pavelLink, 'Pavel')]);
-  server.addAssignment(studentEmail, work('81', 'Irregular verbs', 'not_started', false));
+  for (const assignment of assignments) {
+    server.addAssignment(studentEmail, assignment);
+  }
   server.addAssignment(studentEmail, work('82', 'Past simple', 'checked', true));
   server.addAssignment(studentEmail, work('83', 'Articles', 'checked', false));
-  server.addLesson(liveLesson, [studentEmail]);
+  server.addLesson({ ...liveLesson, room_open: roomOpen }, [studentEmail]);
   server.addCalendarItem(studentEmail, liveItem, mariaLink);
   if (followingLesson) {
     server.addCalendarItem(studentEmail, followingItem, mariaLink);
@@ -177,6 +183,11 @@ async function showHome({
     scheduler: manualScheduler(),
   });
   await session.signIn(studentEmail, password);
+  const state = session.snapshot();
+  if (state.kind !== 'signedIn') {
+    throw new Error('the student did not sign in');
+  }
+  session.updateAccount({ ...state.me, language });
   const i18n = await createI18n(language);
   const queryClient = new FollowingQueryClient();
   const tabs = new RoomTabs();
@@ -231,6 +242,103 @@ function nextLessonRegion(): HTMLElement {
 }
 
 describe('Home on GET /home', () => {
+  test("a live lead's minutes left drop by one after a minute while a held Join tab stays open and keeps focus", async (): Promise<void> => {
+    const shown = await showHome();
+    const pressed = await screen.findByRole('button', { name: 'Join' });
+    const state = await within(nextLessonRegion()).findByText('50 min left');
+    const before = Number.parseInt(state.textContent, 10);
+    const paused = shown.server.pauseLessonWrites();
+    pressed.focus();
+    fireEvent.click(pressed);
+    await paused.received;
+
+    act((): void => {
+      shown.scheduler.pass(60_000);
+    });
+    const afterMinute = {
+      state: state.textContent,
+      closed: shown.tabs.opened.map((tab): boolean => tab.closed),
+      focused: document.activeElement,
+    };
+    paused.resume();
+
+    expect(afterMinute).toEqual({
+      state: `${String(before - 1)} min left`,
+      closed: [false],
+      focused: pressed,
+    });
+    expect(await screen.findByRole('button', { name: 'Open again' })).toBe(pressed);
+  });
+
+  test('the lead clock advancing one minute reads /home and the lesson at most once each and keeps focus', async (): Promise<void> => {
+    const shown = await showHome();
+    await screen.findByRole('button', { name: 'Join' });
+    await within(nextLessonRegion()).findByText('50 min left');
+    const link = within(nextLessonRegion()).getByRole('link');
+    link.focus();
+    const before = shown.server.sentAddresses.length;
+
+    await act(async (): Promise<void> => {
+      shown.scheduler.pass(60_000);
+      await Promise.resolve();
+    });
+
+    await waitFor((): void => {
+      expect(shown.queryClient.isFetching()).toBe(0);
+    });
+    const requests = shown.server.sentAddresses.slice(before);
+    expect(requests.filter((url): boolean => url.pathname === '/api/v1/home').length).toBeLessThanOrEqual(1);
+    expect(
+      requests.filter((url): boolean => url.pathname === `/api/v1/lessons/${liveItem.id}`).length,
+    ).toBeLessThanOrEqual(1);
+    expect(shown.scheduler.pendingDelays()).not.toContain(0);
+    expect(document.activeElement).toBe(link);
+  });
+
+  test('a live next lesson with a closed room shows the waiting text and no Join', async (): Promise<void> => {
+    const setup: HomeSetup = { roomOpen: false };
+
+    const shown = await showHome(setup);
+    await waitFor((): void => {
+      expect(shown.queryClient.isFetching()).toBe(0);
+    });
+
+    expect(await within(nextLessonRegion()).findByText('The room opens when your tutor joins')).toBeTruthy();
+    expect(within(nextLessonRegion()).queryByRole('button', { name: 'Join' })).toBeNull();
+  });
+
+  test('To do offers Start, Continue and Fix by status, each named with its title', async (): Promise<void> => {
+    const assignments = [
+      work('81', 'Irregular verbs', 'not_started', false),
+      work('84', 'Reading', 'draft', false),
+      work('85', 'Writing', 'returned', false),
+    ];
+
+    await showHome({ assignments });
+    const todo = within(await screen.findByRole('region', { name: 'To do' }));
+    await todo.findByRole('link', { name: 'Fix Writing' });
+
+    for (const [name, id] of [
+      ['Start Irregular verbs', '81'],
+      ['Continue Reading', '84'],
+      ['Fix Writing', '85'],
+    ] as const) {
+      expect(todo.getByRole('link', { name }).getAttribute('href')).toBe(
+        `/homework/00000000-0000-4000-8000-${id.padStart(12, '0')}`,
+      );
+    }
+  });
+
+  test('a To do deadline 44 hours ahead on the next Moscow date reads tomorrow', async (): Promise<void> => {
+    const assignment = { ...work('81', 'Irregular verbs', 'not_started', false), deadline_at: '2026-11-02T20:00:00Z' };
+
+    await showHome({ assignments: [assignment] });
+    const title = await screen.findByRole('link', { name: 'Irregular verbs' });
+
+    expect(title.closest('li')?.textContent).toContain('(tomorrow)');
+    expect(title.closest('li')?.textContent).not.toContain('(in 2 days)');
+  });
+
   test("Home reads /home again at the next lesson's end and shows the following lesson", async () => {
     const shown = await showHome({ followingLesson: true });
     const untilRefetch = Date.parse(liveItem.ends_at) - shown.server.serverNow() + 1_000;

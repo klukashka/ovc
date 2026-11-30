@@ -1,21 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
-import { type ReactElement, useId, useRef } from 'react';
+import { type ReactElement, useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
+import { Avatar } from '../../components/ui/Avatar.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { linkClass } from '../../components/ui/Form.tsx';
+import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { SectionHead } from '../../components/ui/SectionHead.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import type { Me } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type CalendarItem, fetchLesson } from '../schedule/api.ts';
+import { formatClock } from '../schedule/calendarFormat.ts';
 import { type JoinLesson, JoinControl } from '../schedule/JoinControl.tsx';
 import { lessonKey } from '../schedule/keys.ts';
-import { LessonList } from '../schedule/LessonList.tsx';
+import { LessonList, lessonWhen } from '../schedule/LessonList.tsx';
+import { LessonMovedWord, LessonStatusWord, LessonTitle, TutorLabel, audienceLabel } from '../schedule/LessonParts.tsx';
 import { phaseOf, useLessonClock } from '../schedule/lessonTiming.ts';
+import { useTodayClock } from './LeadLesson.tsx';
 import { homeworkPanelTextLoaders } from './panelTexts.ts';
 import { type HomeRefetch, useRefetchAt } from './refetchAt.ts';
 
@@ -90,6 +95,59 @@ function NoNextLesson({ scheduleAddress }: { readonly scheduleAddress: string | 
   );
 }
 
+function LeadPanel({ next, me }: { readonly next: CalendarItem; readonly me: Me }): ReactElement {
+  const { t } = useTranslation();
+  const texts = useFeatureTexts('homeworkPanels', homeworkPanelTextLoaders);
+  const list = useRef<HTMLUListElement>(null);
+  const lessons = useMemo((): readonly CalendarItem[] => [next], [next]);
+  const now = useTodayClock(lessons);
+  useFocusAfterRemovedRow(list, [next.id], ':scope > a', null);
+  const live = next.status === 'live';
+  const minutes = Math.max(0, Math.ceil((Date.parse(next.ends_at) - now) / 60_000));
+  const time = formatClock(next.starts_at, me.language, me.timezone);
+  const state =
+    live && minutes > 0
+      ? t('homeworkPanels.minutesLeft', { count: minutes })
+      : t(Date.parse(next.starts_at) <= now ? 'homeworkPanels.startedAt' : 'homeworkPanels.startsAt', { time });
+  return (
+    <ul ref={list} aria-label={t('home.nextLesson')}>
+      <li
+        key={next.id}
+        data-row={next.id}
+        data-part="lead-card"
+        className="rounded-lg border border-border bg-surface p-5"
+      >
+        <Link
+          to={`/lessons/${encodeURIComponent(next.id)}`}
+          className="flex min-h-11 min-w-0 items-start gap-4 rounded-sm"
+        >
+          <span aria-hidden="true">
+            <Avatar name={next.tutor?.name ?? ''} colour={next.tutor?.colour ?? null} avatarId={null} size="large" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
+            <span className="tabular text-small text-text-muted">{lessonWhen(t, next, me)}</span>
+            <span className="text-heading">
+              <LessonTitle title={next.title} cancelled={next.status === 'cancelled'} />
+            </span>
+            <span dir="auto" className="text-small text-text-muted">
+              {audienceLabel(t, next.audience)}
+            </span>
+            <TutorLabel item={next} />
+            <LessonStatusWord lesson={next} />
+            <LessonMovedWord moved={next.moved} />
+          </span>
+        </Link>
+        {texts.ready ? (
+          <p data-part="lead-state" className={live ? 'mt-3 text-small text-live' : 'mt-3 text-small text-text-muted'}>
+            {state}
+          </p>
+        ) : null}
+        <NextLessonJoin key={next.id} item={next} me={me} />
+      </li>
+    </ul>
+  );
+}
+
 export function NextLesson({
   me,
   item,
@@ -108,18 +166,7 @@ export function NextLesson({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <SectionHead headingId={headingId} title={t('home.nextLesson')} />
-      {next === undefined ? (
-        <NoNextLesson scheduleAddress={scheduleAddress} />
-      ) : (
-        <LessonList
-          items={[next]}
-          label={t('home.nextLesson')}
-          me={me}
-          showAudience
-          showTutor
-          rowAction={(row) => <NextLessonJoin key={row.id} item={row} me={me} />}
-        />
-      )}
+      {next === undefined ? <NoNextLesson scheduleAddress={scheduleAddress} /> : <LeadPanel next={next} me={me} />}
     </section>
   );
 }

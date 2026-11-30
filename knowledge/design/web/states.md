@@ -260,7 +260,7 @@ From slice 9. Each table names the text section it belongs to: the global langua
 | Home's panels | To do / Recently checked / Nothing to do / Nothing checked yet / A corrected file came back | Нужно сделать / Недавно проверенные / Делать нечего / Проверенных работ пока нет / Есть исправленный файл |
 | Recently checked row date (agent addition pending owner review) | Checked {date} | Проверено {date} |
 | Recently checked badge for new feedback, and its accessible name (from slice 10, pending owner review) | New / New feedback | Новое / Новый отзыв |
-| Row actions, with the assignment's title as hidden text for screen readers | Start / Continue | Начать / Продолжить |
+| Row actions, with the assignment's title as hidden text for screen readers (R4b, 2026-11-30, pending owner review) | Start / Continue / Fix | Начать / Продолжить / Исправить |
 | Link to the list; `{count}` is the number, or "99+" above 99 | All homework, {count} to do | Все задания, нужно сделать: {count} |
 
 **Today redesign texts** (2026-11-28, pending owner review). These replace the separate checking, deadlines and unread-panel headings and empty sentences on Today. All new keys load in `homeworkPanels`; counts use the existing ICU plural formatter. Visible names and titles are isolated elements, never string interpolation. Existing shared request texts and accessible-name templates remain unchanged.
@@ -284,9 +284,12 @@ From slice 9. Each table names the text section it belongs to: the global langua
 
 From slice 10 (pending owner review). Today's checklist and the Students list load with the global language chunk, as their other texts do, unless `pnpm check:bundle` requires a feature section; the refusal of a dismissal shows its error code's message. F1 placed both texts in the global language chunk (owner's decision of 2026-11-19 on F1's task plan); the badge "New" and its accessible name load with the `homeworkPanels` feature section, as the rest of Recently checked does.
 
+Student deadline hints and Today's Needs attention count calendar days in the account's timezone through the shared `calendarDayHint`, beside the absolute date and time: today / tomorrow / in 2 days / yesterday — сегодня / завтра / послезавтра / вчера. The existing minute tick updates them; due-soon and overdue states keep their instant-based rules (R4b, 2026-11-30, pending owner review).
+
 | Element | English | Русский |
 |---|---|---|
 | Today's checklist action | Dismiss | Скрыть |
+| `home.aside`, Home's side column (R4b, 2026-11-30, pending owner review) | Recent updates, this week and my tutors | Последние события, неделя и мои репетиторы |
 | Students list column, and the row's value shown under the name below 768 px | Open assignments / Open assignments: {count} | Открытые задания / Открытые задания: {count} |
 
 From the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates (pending owner review). The Students count's accessible names are frame texts in the global language chunk, beside the Homework count's; Home's next seven days mark a cancelled lesson with the existing status word "Cancelled" / "Отменён" from the [lesson table](#lessons), with its title struck through, and a moved lesson with `lesson.moved` from the [schedule and lesson texts](#lessons); the Recent updates texts are in [Recent updates](#recent-updates).

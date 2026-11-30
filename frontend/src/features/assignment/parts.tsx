@@ -6,7 +6,7 @@ import { type PaletteColour, paletteDotClass } from '../../components/ui/palette
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDateTime } from '../../lib/format/dates.ts';
-import { relativeHint } from '../../lib/format/relative.ts';
+import { calendarDayHint } from '../../lib/format/relative.ts';
 import type { SubmissionStatus } from './api.ts';
 import { stateTones, studentStateWord } from './states.ts';
 
@@ -31,11 +31,11 @@ export function useNow(): number {
 
 export function TutorName({ name, colour }: { readonly name: string; readonly colour: string | null }): ReactElement {
   return (
-    <span className="inline-flex min-w-0 items-center gap-2">
+    <span className="inline-flex max-w-full min-w-0 items-center gap-2">
       {isPaletteColour(colour) ? (
         <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[colour]}`} />
       ) : null}
-      <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+      <span dir="auto" className="min-w-0 break-words">
         {name}
       </span>
     </span>
@@ -57,7 +57,7 @@ export function DeadlineHint({
   return (
     <span>
       {formatDateTime(deadline, me.language, me.timezone)}{' '}
-      <span className="text-text-muted">({relativeHint(deadline, me.language, now)})</span>
+      <span className="text-text-muted">({calendarDayHint(deadline, me.language, me.timezone, now)})</span>
     </span>
   );
 }

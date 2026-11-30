@@ -462,6 +462,16 @@ async function acceptRequestOf(deployment: Deployment, tutorToken: string, stude
   return text(accepted.body, 'id');
 }
 
+export async function linkStudentThroughCode(
+  deployment: Deployment,
+  tutor: TestAccount,
+  student: TestAccount,
+): Promise<string> {
+  const tutorToken = await accessToken(deployment, tutor);
+  await enterTutorCode(deployment, student, await tutorCodeWith(deployment, tutorToken));
+  return acceptRequestOf(deployment, tutorToken, student.email);
+}
+
 export async function seedStudentThroughCode(
   deployment: Deployment,
   tutor: TestAccount,

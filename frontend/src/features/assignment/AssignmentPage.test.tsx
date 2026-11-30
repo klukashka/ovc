@@ -28,7 +28,7 @@ interface ShownAssignment {
   readonly scheduler: ManualScheduler;
 }
 
-async function showAssignment(): Promise<ShownAssignment> {
+async function prepareAssignment(): Promise<ShownAssignment & { readonly show: () => void }> {
   const server = new FakeAuthServer();
   server.addAccount(tutor);
   server.addAccount({ ...student, role: 'student' });
@@ -50,19 +50,27 @@ async function showAssignment(): Promise<ShownAssignment> {
     { initialEntries: [`/homework/${submissionId}`] },
   );
   const i18n = await createI18n('en');
-  render(
-    <SchedulerContext value={scheduler}>
-      <SessionContext value={session}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-          <QueryClientProvider client={new QueryClient()}>
-            <I18nextProvider i18n={i18n}>
-              <RouterProvider router={router} />
-            </I18nextProvider>
-          </QueryClientProvider>
-        </ApiClientContext>
-      </SessionContext>
-    </SchedulerContext>,
-  );
+  const show = (): void => {
+    render(
+      <SchedulerContext value={scheduler}>
+        <SessionContext value={session}>
+          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+            <QueryClientProvider client={new QueryClient()}>
+              <I18nextProvider i18n={i18n}>
+                <RouterProvider router={router} />
+              </I18nextProvider>
+            </QueryClientProvider>
+          </ApiClientContext>
+        </SessionContext>
+      </SchedulerContext>,
+    );
+  };
+  return { server, scheduler, show };
+}
+
+async function showAssignment(): Promise<ShownAssignment> {
+  const { server, scheduler, show } = await prepareAssignment();
+  show();
   await screen.findByRole('heading', { level: 1, name: 'Past simple' });
   return { server, scheduler };
 }
@@ -83,6 +91,20 @@ async function letTheAutosaveRun(scheduler: ManualScheduler): Promise<void> {
     await Promise.resolve();
   });
 }
+
+describe('the assignment page while its texts load', () => {
+  test('focus on the heading while the texts load moves to the loaded page heading', async (): Promise<void> => {
+    const { show } = await prepareAssignment();
+    show();
+    const loadingHeading = screen.getByRole('heading', { level: 1 });
+    loadingHeading.focus();
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Past simple' });
+
+    expect(heading).not.toBe(loadingHeading);
+    expect(document.activeElement).toBe(heading);
+  });
+});
 
 describe('the assignment page after a refused save', () => {
   test('a save refused as validation_failed moves focus to the first named question', async () => {
