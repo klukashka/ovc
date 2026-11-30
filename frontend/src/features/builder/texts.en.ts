@@ -110,6 +110,7 @@ export const builderTexts = {
   changeMaterial: 'Change material',
   materialDeleted: 'Deleted from the library; students still receive the file.',
   download: 'Download',
+  downloadPending: 'Available once the template is saved.',
   pickerTitle: 'Choose a material',
   pickerSearch: 'Search the library',
   pickerPath: 'Folder path',

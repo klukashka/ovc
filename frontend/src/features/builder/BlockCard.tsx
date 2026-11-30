@@ -665,6 +665,8 @@ function MaterialEditor({
   const url = material?.url ?? null;
   const address =
     material === undefined || url === null ? null : downloadAddress(material.attachmentId, url, context.origin);
+  const pendingId = useId();
+  const pending = address === null;
   return (
     <div className="flex flex-col items-start gap-2">
       {material === undefined ? null : (
@@ -676,17 +678,24 @@ function MaterialEditor({
             {material.filename}
           </p>
           {material.deleted ? <p className="text-small text-warning">{t('builder.materialDeleted')}</p> : null}
-          {address === null ? null : (
-            <a
-              href={address}
-              download={material.filename}
-              rel="noopener noreferrer"
-              referrerPolicy="no-referrer"
-              className={linkClass}
-            >
-              {t('builder.download')}
-            </a>
-          )}
+          <a
+            href={address ?? undefined}
+            download={pending ? undefined : material.filename}
+            role={pending ? 'link' : undefined}
+            tabIndex={pending ? 0 : undefined}
+            aria-disabled={pending ? 'true' : undefined}
+            aria-describedby={pending ? pendingId : undefined}
+            rel="noopener noreferrer"
+            referrerPolicy="no-referrer"
+            className={`${linkClass} aria-disabled:opacity-60 aria-disabled:hover:no-underline`}
+          >
+            {t('builder.download')}
+          </a>
+          {pending ? (
+            <span id={pendingId} className="sr-only">
+              {t('builder.downloadPending')}
+            </span>
+          ) : null}
         </div>
       )}
       <button
