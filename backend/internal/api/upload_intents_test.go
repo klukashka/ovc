@@ -102,7 +102,7 @@ func TestUploadExpiryDoesNotFenceRemoteCompletion(t *testing.T) {
 
 func TestChatUploadCleanupSurvivesPurgeAndDatabaseTimeout(t *testing.T) {
 	t.Parallel()
-	h, held := newHeldStorageHarness(t, files.UploadTiming{Settlement: 200 * time.Millisecond})
+	h, held := newHeldStorageHarness(t, files.UploadTiming{Settlement: time.Second})
 	parties := h.activeStudentInAGroup(t)
 	channel := h.directChannel(t, parties.card.ID).ID
 	held.holdNext(func(r *http.Request) bool { return r.Method == http.MethodPost && r.URL.Query().Get("uploadId") != "" })
