@@ -46,8 +46,11 @@ func TestBigBlueButtonCreateSendsPresentation(t *testing.T) {
 		if created <= 0 || len(requests) != 1 || requests[0].method != http.MethodPost || requests[0].contentType != bbbBodyContentType {
 			t.Fatalf("created = %d, requests = %d", created, len(requests))
 		}
-		if strings.Contains(requests[0].rawQuery, presentationHost) || strings.Contains(requests[0].rawQuery, "X-Amz") || len(requests[0].values) != 10 {
+		if strings.Contains(requests[0].rawQuery, presentationHost) || strings.Contains(requests[0].rawQuery, "X-Amz") || len(requests[0].values) != 11 {
 			t.Fatal("the presentation reached the checksummed query")
+		}
+		if requests[0].values.Get("disabledFeatures") != "liveTranscription" {
+			t.Fatal("create with a presentation left live captions on")
 		}
 		var modules receivedModules
 		if err := xml.Unmarshal(requests[0].body, &modules); err != nil {

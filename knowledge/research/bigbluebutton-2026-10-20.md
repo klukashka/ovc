@@ -80,7 +80,15 @@ Each item is unverified and is answered by the slice 7 probe on a remote test se
 - The provider's retry behavior when a callback receives a non-2xx answer.
 - Whether `join` with `redirect=false` and the returned session token can replace handing the browser a reusable join URL.
 - What happens when two clients join with the same `userID`.
-- Which external hosts the HTML5 client contacts (for example STUN servers), for data-residency review.
+- Which external hosts the HTML5 client contacts (for example STUN servers), for data-residency review. This includes the speech recognition check below.
+- Speech recognition, as the [video specification](../specs/realtime-and-video.md#speech-recognition) requires (added 2026-11-30, from the [speech recognition research](bigbluebutton-speech-recognition-2026-11-30.md)):
+  - with OVC's `create` parameters, which include `disabledFeatures=liveTranscription`, neither the moderator nor a viewer sees a live caption control;
+  - every start path of browser captions on the deployed version goes through the client's `useIsLiveTranscriptionEnabled` gate;
+  - the client's effective settings on the host are `public.app.audioCaptions.enabled: false` and `public.app.audioCaptions.speechProcessing: local`, and the files that hold them are recorded;
+  - the host's effective `bbb-web.properties` setting is `allowOverrideClientSettingsOnCreateCall=false`, and the file that holds it is recorded;
+  - `bbb-transcription-controller` is not installed, and no server-side transcription provider is configured;
+  - while a participant speaks in a room, Chromium makes no request to a speech recognition host, checked with a network log export;
+  - the deployed version's full API reference holds no other `create` or `join` parameter, or host setting, that turns speech recognition on, since the 2026-11-30 research read only part of it.
 - Embedding on current Chromium, Firefox, Safari on macOS and Safari on iOS with the headers described above.
 
 ## Open probe items for recordings, after the MVP

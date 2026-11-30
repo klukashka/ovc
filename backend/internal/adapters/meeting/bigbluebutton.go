@@ -42,6 +42,7 @@ const (
 	bbbRoomNameMaxRunes         = 64
 	bbbExpireWithoutJoinMinutes = "10"
 	bbbEndWithoutModeratorDelay = "15"
+	bbbDisabledFeatures         = "liveTranscription"
 	bbbPresentationModule       = "presentation"
 	bbbPresentationFilename     = "presentation.pdf"
 	bbbBodyContentType          = "application/xml"
@@ -441,6 +442,7 @@ func (b *BigBlueButton) createValues(requested domain.Meeting) url.Values {
 		"record":                               {"false"},
 		"autoStartRecording":                   {"false"},
 		"allowStartStopRecording":              {"false"},
+		"disabledFeatures":                     {bbbDisabledFeatures},
 		"meetingExpireIfNoUserJoinedInMinutes": {bbbExpireWithoutJoinMinutes},
 		"endWhenNoModerator":                   {"true"},
 		"endWhenNoModeratorDelayInMinutes":     {bbbEndWithoutModeratorDelay},
