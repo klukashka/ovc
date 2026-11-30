@@ -22,6 +22,7 @@ import {
   callApi,
   createCard,
   createGroup,
+  linkStudentThroughCode,
   registerStudentWithCode,
   seedActiveStudent,
   seedStudentThroughCode,
@@ -141,6 +142,177 @@ test.describe('Home', () => {
     colorScheme: 'light',
   });
 
+  test('Home keeps the lead lesson, To do and Recently checked in the main column and Recent updates, Next seven days and My tutors beside it', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const now = await control.now();
+    const { anna } = await studentWithTwoTutors(deployment, now);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await signInThroughTheApi(page, anna);
+    const main = page.locator('[data-column="main"]');
+    const aside = page.getByRole('complementary', { name: 'Recent updates, this week and my tutors', exact: true });
+
+    await openHome(page, now);
+
+    await expect(region(page, 'To do')).toBeVisible();
+    await expect(region(page, 'Recently checked')).toBeVisible();
+    await expect(region(page, 'Recent updates')).toBeVisible();
+    expect(Math.abs((await topOf(main)) - (await topOf(aside)))).toBeLessThanOrEqual(1);
+    for (const [column, names] of [
+      [main, ['Next lesson', 'To do', 'Recently checked']],
+      [aside, ['Recent updates', 'Next seven days', 'My tutors']],
+    ] as const) {
+      await expect(column.getByRole('heading', { level: 2 })).toHaveText([...names]);
+      const tops = await Promise.all(names.map((name): Promise<number> => topOf(region(page, name))));
+      expect(tops).toEqual([...tops].sort((left, right): number => left - right));
+    }
+    const sideBox = await aside.boundingBox();
+    const mainBox = await main.boundingBox();
+    expect(sideBox).not.toBeNull();
+    expect(mainBox).not.toBeNull();
+    if (sideBox === null || mainBox === null) {
+      throw new Error('the Home columns have no layout boxes');
+    }
+    expect(sideBox.x).toBeGreaterThanOrEqual(mainBox.x + mainBox.width);
+  });
+
+  test('the lead lesson card shows the tutor, title, time range and state with one link to the lesson', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const now = await control.now();
+    const { anna } = await studentWithTwoTutors(deployment, now);
+    await signInThroughTheApi(page, anna);
+
+    await openHome(page, now);
+
+    const panel = region(page, 'Next lesson');
+    await expect(panel.getByRole('link')).toHaveCount(1);
+    await expect(panel.getByRole('link')).toHaveAccessibleName(/17:00.*18:00.*Maria lesson.*Maria/);
+    await expect(panel.locator('[data-part="lead-state"]')).toHaveText('Starts at 17:00');
+    await expect(panel.getByRole('link')).not.toContainText('Starts at');
+    await expect(panel.getByRole('link')).toHaveAttribute('href', /^\/lessons\//);
+  });
+
+  test('Join is the only filled button on Home and Next seven days offers no second Join', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const now = await control.now();
+    const { anna, maria, mariaCard } = await studentWithTwoTutors(deployment, now);
+    const lesson = await lessonSoon(
+      deployment,
+      maria,
+      { relationship_id: mariaCard },
+      'Live practice',
+      now + 5 * 60_000,
+    );
+    await tutorJoins(deployment, maria, lesson);
+    await signInThroughTheApi(page, anna);
+
+    await openHome(page, now);
+
+    await expect(homeJoinButton(page, 'Join')).toBeVisible();
+    await expect(page.getByRole('main').locator('a.bg-accent, button.bg-accent')).toHaveCount(1);
+    await expect(
+      region(page, 'Next lesson').locator('[data-part="join"][data-emphasis="filled"] button.bg-accent'),
+    ).toHaveCount(1);
+    await expect(region(page, 'Next seven days').getByRole('button')).toHaveCount(0);
+    await expect(weekRows(page).filter({ hasText: 'Live practice' })).toHaveAttribute('href', `/lessons/${lesson}`);
+  });
+
+  test('Fix on a returned assignment opens its assignment page with the heading focused', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const now = await control.now();
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Anna', 'en');
+    const template = await createPastSimpleTemplate(deployment, tutor);
+    await issueThroughTheApi(deployment, tutor, template, { relationship_id: cardId });
+    const submission = await onlySubmission(deployment, student);
+    await answerTextAndSubmit(deployment, student, submission, 'went');
+    await publishReview(deployment, tutor, submission, 'return', 'Please revise this answer.', []);
+    await signInThroughTheApi(page, student);
+    const ready = trafficAfterReady(page, homeQueryPaths);
+    try {
+      await ready.initialize();
+      await openHome(page, now);
+      await expectReadyForNavigation(page, ready);
+    } finally {
+      await ready.dispose();
+    }
+
+    await region(page, 'To do')
+      .getByRole('link', { name: `Fix ${pastSimple.title}`, exact: true })
+      .click();
+
+    await expect(page).toHaveURL(`/homework/${submission}`);
+    await expect(page.getByRole('heading', { level: 1, name: pastSimple.title, exact: true })).toBeFocused();
+  });
+
+  test('opening Home with new feedback shows the badge and sends no feedback-seen write', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const now = await control.now();
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Anna', 'en');
+    const template = await createPastSimpleTemplate(deployment, tutor);
+    await issueThroughTheApi(deployment, tutor, template, { relationship_id: cardId });
+    const submission = await onlySubmission(deployment, student);
+    await answerTextAndSubmit(deployment, student, submission, 'went');
+    const [, , fileQuestion] = await questionIds(deployment, student, submission);
+    await publishReview(deployment, tutor, submission, 'check', 'Well done.', [
+      { questionId: fileQuestion ?? '', points: 6 },
+    ]);
+    await signInThroughTheApi(page, student);
+    const seenWrites: string[] = [];
+    page.on('request', (request): void => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && path.endsWith('/feedback-seen')) {
+        seenWrites.push(path);
+      }
+    });
+
+    await openHome(page, now);
+
+    await expect(
+      region(page, 'Recently checked').getByRole('img', { name: 'New feedback', exact: true }),
+    ).toBeVisible();
+    expect(seenWrites).toEqual([]);
+  });
+
+  test('a To do deadline two Moscow dates ahead reads in 2 days', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const now = await control.now();
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Anna', 'en');
+    const template = await createPastSimpleTemplate(deployment, tutor);
+    const date = addDays(localDate(now, 'Europe/Moscow'), 2);
+    await issueThroughTheApi(
+      deployment,
+      tutor,
+      template,
+      { relationship_id: cardId },
+      { deadlineAt: `${date}T12:00:00+03:00` },
+    );
+    await signInThroughTheApi(page, student);
+
+    await openHome(page, now);
+
+    await expect(region(page, 'To do').getByRole('listitem')).toContainText('(in 2 days)');
+  });
+
   test('a student with two tutors sees each lesson on Home with its tutor label', async ({
     page,
     deployment,
@@ -227,15 +399,19 @@ test.describe('Home', () => {
     });
 
     const shown: string[] = [];
+    const updatesShown: boolean[] = [];
     for (const value of values) {
       await openHome(page, now, `/home?${new URLSearchParams({ tutor: value }).toString()}`);
       await expect(region(page, 'My tutors').getByRole('listitem')).toHaveCount(2);
       await expect(page.getByRole('main')).toContainText('This tutor is not available.');
       shown.push((await page.getByRole('main').textContent()) ?? '');
+      await region(page, 'Recent updates').waitFor();
+      updatesShown.push(await region(page, 'Recent updates').isVisible());
     }
 
     for (const [index, value] of values.entries()) {
       expect(shown[index]).not.toContain(value);
+      expect(updatesShown[index]).toBe(true);
       expect(shown[index]).not.toContain('Maria lesson');
       expect(
         homeQueries.filter((query) => query === `?${new URLSearchParams({ tutor: value }).toString()}`),
@@ -578,6 +754,8 @@ test.describe('Home', () => {
       pavel: 'Pavel',
     });
     const groupId = await createGroup(deployment, maria, markup, [mariaCard]);
+    const thirdTutor = await seedVerifiedUser(deployment, `Third ${markup}`, 'en');
+    await linkStudentThroughCode(deployment, thirdTutor, anna);
     await scheduleLessonsWithIds(deployment, maria, {
       group_id: groupId,
       title: markup,
@@ -602,7 +780,28 @@ test.describe('Home', () => {
     await expect(region(page, 'Recently checked').getByRole('listitem')).toContainText(markup);
     await expect(region(page, 'Recently checked').locator('[data-excerpt]')).toContainText(markup);
     await expect(weekRows(page).first()).toContainText(markup);
-    await expect(page.getByRole('group', { name: 'Tutor' }).getByRole('button', { name: markup })).toBeVisible();
+    await expect(region(page, 'Next lesson').getByRole('link')).toContainText(markup);
+    await expect(
+      region(page, 'To do')
+        .getByRole('link', { name: `Start ${markup}`, exact: true })
+        .locator('.sr-only [dir="auto"]'),
+    ).toHaveText(markup);
+    await expect(region(page, 'Recent updates').locator('bdi').filter({ hasText: thirdTutor.name })).toHaveText(
+      thirdTutor.name,
+    );
+    await expect(region(page, 'My tutors').locator('[dir="auto"]').filter({ hasText: thirdTutor.name })).toHaveText(
+      thirdTutor.name,
+    );
+    await expect(page.getByRole('group', { name: 'Tutor' }).getByRole('button')).toHaveCount(4);
+    await expect(region(page, 'Next lesson').locator('[data-part="lead-card"] > a > [aria-hidden="true"]')).toHaveCount(
+      1,
+    );
+    await expect(
+      region(page, 'Next lesson').locator('[data-part="lead-card"] > a > [aria-hidden="true"] img'),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('group', { name: 'Tutor' }).getByRole('button', { name: markup, exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole('main').locator('img, b')).toHaveCount(0);
     await expect(page).toHaveTitle('Home · OVC');
   });
@@ -1049,6 +1248,7 @@ test.describe('Home on a phone', () => {
       nextLessonRegion(page),
       region(page, 'To do'),
       region(page, 'Recently checked'),
+      region(page, 'Recent updates'),
       region(page, 'Next seven days'),
       region(page, 'My tutors'),
     ];
@@ -1060,7 +1260,12 @@ test.describe('Home on a phone', () => {
     const tops = await Promise.all(panels.map(topOf));
     const filterWidth = await widthOf(filter);
     const joinWidth = await widthOf(homeJoinButton(page, 'Join'));
-    const nextLessonWidth = await widthOf(nextLessonRegion(page));
+    const nextLessonWidth = await nextLessonRegion(page)
+      .locator('[data-part="lead-card"]')
+      .evaluate((card): number => {
+        const style = getComputedStyle(card);
+        return card.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      });
 
     expect(tops).toEqual([...tops].sort((first, second) => first - second));
     expect(Math.abs(filterWidth - column)).toBeLessThanOrEqual(1);

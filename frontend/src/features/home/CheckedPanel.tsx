@@ -19,7 +19,7 @@ function CheckedRow({ item }: { readonly item: AssignmentItem }): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
   return (
-    <li data-row={item.submission_id} className="flex flex-col gap-1 border-t border-border py-3">
+    <li data-row={item.submission_id} className="flex flex-col gap-0.5 border-t border-border py-2">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Link
           data-row-link=""
@@ -52,7 +52,7 @@ function CheckedRow({ item }: { readonly item: AssignmentItem }): ReactElement {
         )}
       </div>
       {item.feedback_excerpt === null ? null : (
-        <p data-excerpt="" dir="auto" className="max-w-running-text break-words">
+        <p data-excerpt="" dir="auto" className="max-w-running-text text-small break-words">
           {item.feedback_excerpt}
         </p>
       )}

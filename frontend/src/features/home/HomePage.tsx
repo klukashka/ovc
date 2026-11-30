@@ -167,7 +167,7 @@ export function HomePage(): ReactElement {
                 <TutorFilter
                   tutors={tutors}
                   chosen={requested}
-                  onChoose={(tutor) => {
+                  onChoose={(tutor): void => {
                     if (tutor !== requested) {
                       setParams(tutor === null ? {} : { tutor });
                     }
@@ -207,11 +207,11 @@ export function HomePage(): ReactElement {
           }
           aside={
             <>
+              <RecentUpdates items={home.recent_updates} me={me} />
               {unavailable || choiceFailed ? null : (
                 <NextSevenDays me={me} items={home.next_seven_days} scheduleAddress={scheduleAddress} />
               )}
               <StudentTutors tutors={tutors} />
-              <RecentUpdates items={home.recent_updates} me={me} />
             </>
           }
         />

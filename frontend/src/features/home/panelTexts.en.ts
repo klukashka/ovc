@@ -20,6 +20,7 @@ export const homeworkPanelTexts = {
   nothingToDoSentence: 'New assignments from your tutors appear here.',
   start: 'Start',
   continue: 'Continue',
+  fix: 'Fix',
   allHomework: 'All homework, {count} to do',
   noDeadline: 'No deadline',
   submittedProgress: '{submitted} of {total} submitted',

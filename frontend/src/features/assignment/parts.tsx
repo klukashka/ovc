@@ -6,7 +6,7 @@ import { type PaletteColour, paletteDotClass } from '../../components/ui/palette
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDateTime } from '../../lib/format/dates.ts';
-import { relativeHint } from '../../lib/format/relative.ts';
+import { calendarDayHint } from '../../lib/format/relative.ts';
 import type { SubmissionStatus } from './api.ts';
 import { stateTones, studentStateWord } from './states.ts';
 
@@ -57,7 +57,7 @@ export function DeadlineHint({
   return (
     <span>
       {formatDateTime(deadline, me.language, me.timezone)}{' '}
-      <span className="text-text-muted">({relativeHint(deadline, me.language, now)})</span>
+      <span className="text-text-muted">({calendarDayHint(deadline, me.language, me.timezone, now)})</span>
     </span>
   );
 }
