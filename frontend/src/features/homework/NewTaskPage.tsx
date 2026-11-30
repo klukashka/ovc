@@ -16,7 +16,7 @@ import {
 } from '../../components/ui/Form.tsx';
 import { ErrorSummary, type FieldProblem, useFieldProblems } from '../../components/ui/FormProblems.tsx';
 import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.ts';
-import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
+import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { BackLink } from '../../components/ui/BackLink.tsx';
@@ -890,11 +890,7 @@ function NewTaskContent(): ReactElement {
 export function NewTaskPage(): ReactElement {
   const texts = useFeatureTexts('homework', homeworkTextLoaders);
   if (!texts.ready) {
-    return (
-      <Page width="reading">
-        {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
-      </Page>
-    );
+    return <TextsLoadingPage texts={texts} width="reading" />;
   }
   return <NewTaskContent />;
 }

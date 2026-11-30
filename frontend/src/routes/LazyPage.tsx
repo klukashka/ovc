@@ -1,21 +1,10 @@
-import { type ComponentType, type ReactElement, useEffect, useLayoutEffect, useState } from 'react';
+import { type ComponentType, type ReactElement, useEffect, useState } from 'react';
 
-import { DelayedLoading, ModuleLoadFailed, focusHeadingIfLost } from '../components/ui/LoadState.tsx';
+import { DelayedLoading, ModuleLoadFailed, useHeadingHandOffOnUnmount } from '../components/ui/LoadState.tsx';
 import { Page } from '../components/ui/Page.tsx';
 
-function headingHasFocus(): boolean {
-  return document.activeElement?.matches('main h1') === true;
-}
-
 function PageLoading(): ReactElement {
-  useLayoutEffect(
-    () => (): void => {
-      if (headingHasFocus()) {
-        queueMicrotask(focusHeadingIfLost);
-      }
-    },
-    [],
-  );
+  useHeadingHandOffOnUnmount();
 
   return (
     <Page width="reading">

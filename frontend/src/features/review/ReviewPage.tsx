@@ -22,7 +22,14 @@ import {
   quietButtonClass,
   textButtonClass,
 } from '../../components/ui/Form.tsx';
-import { DelayedLoading, LoadFailed, RefetchFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
+import {
+  DelayedLoading,
+  LoadFailed,
+  RefetchFailed,
+  TextsLoadingPage,
+  focusIsLost,
+  useHeadingHandOffOnUnmount,
+} from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
 import { BackLink } from '../../components/ui/BackLink.tsx';
@@ -1103,20 +1110,20 @@ export function ReviewPage(): ReactElement {
   const texts = useFeatureTexts('homework', homeworkTextLoaders);
   const me = useSignedInAccount();
   const filter = filterFrom(params);
-  if (!texts.ready || !me.email_verified) {
-    return (
-      <Page>
-        {!texts.ready ? (
-          texts.failed ? (
-            <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} />
-          ) : (
-            <DelayedLoading />
-          )
-        ) : (
-          <ConfirmEmailPrompt />
-        )}
-      </Page>
-    );
+  if (!texts.ready) {
+    return <TextsLoadingPage texts={texts} />;
+  }
+  if (!me.email_verified) {
+    return <UnverifiedReviewPage />;
   }
   return <ReviewContent key={`${me.id}:${submissionId}`} submissionId={submissionId} filter={filter} />;
+}
+
+function UnverifiedReviewPage(): ReactElement {
+  useHeadingHandOffOnUnmount();
+  return (
+    <Page>
+      <ConfirmEmailPrompt />
+    </Page>
+  );
 }

@@ -1,9 +1,11 @@
 import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ApiError } from '../../lib/api/client.ts';
+import { type ApiError, asApiError } from '../../lib/api/client.ts';
+import type { FeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { quietButtonClass } from './Form.tsx';
 import { LiveNotice } from './LiveNotice.tsx';
+import { Page, type PageWidth } from './Page.tsx';
 
 export const loadingDelayMilliseconds = 300;
 
@@ -43,6 +45,32 @@ export function focusHeadingIfLost(): void {
   if (focusIsLost()) {
     document.querySelector<HTMLElement>('main h1')?.focus();
   }
+}
+
+export function useHeadingHandOffOnUnmount(): void {
+  useLayoutEffect(
+    () => (): void => {
+      if (document.activeElement?.matches('main h1') === true) {
+        queueMicrotask(focusHeadingIfLost);
+      }
+    },
+    [],
+  );
+}
+
+export function TextsLoadingPage({
+  texts,
+  width,
+}: {
+  readonly texts: Pick<FeatureTexts, 'failed' | 'retry'>;
+  readonly width?: PageWidth;
+}): ReactElement {
+  useHeadingHandOffOnUnmount();
+  return (
+    <Page {...(width === undefined ? {} : { width })}>
+      {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
+    </Page>
+  );
 }
 
 function useFocusAfterRetry(retried: { readonly current: boolean }, focusIfLost: () => void): void {
