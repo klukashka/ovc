@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 
-import { classUses, hasSelector, missingClasses, underlineProblems } from './tailwind-classes.ts';
+import { classUses, collectClasses, hasSelector, missingClasses, underlineProblems } from './tailwind-classes.ts';
 
 const fileName = '/fixture/Component.tsx';
 const sharedName = '/fixture/shared.ts';
@@ -167,6 +167,53 @@ describe('Tailwind class check', () => {
     const missing = missingClasses(uses, '.flex{display:flex}');
 
     expect(missing).toEqual([{ token: 'no-such-class', file: 'a.tsx' }]);
+  });
+});
+
+function joinedFragments(source: string): string[] {
+  return collectClasses(compile(source), [fileName]).joined.map((use) => use.token);
+}
+
+function componentWithClassName(expression: string): string {
+  return [
+    'export function Component(props: { on: boolean; size: number }) {',
+    `  return <div className={${expression}} />;`,
+    '}',
+  ].join('\n');
+}
+
+describe('joined fragments of the class check', () => {
+  test('a class written right before a template expression is reported as joined', () => {
+    const source = componentWithClassName("`flex pt-3${props.on ? ' pb-2' : ''}`");
+
+    const joined = joinedFragments(source);
+
+    expect(joined).toEqual(['pt-3']);
+  });
+
+  test('text written right after a template expression is reported as joined', () => {
+    const source = componentWithClassName("`flex ${props.on ? 'pb' : 'pt'}-2 gap-1`");
+
+    const joined = joinedFragments(source);
+
+    expect(joined).toEqual(['-2']);
+  });
+
+  test('a class name built from a fragment and a value is reported as joined', () => {
+    const source = componentWithClassName('`items-center pl-${props.size}`');
+
+    const joined = joinedFragments(source);
+
+    expect(joined).toEqual(['pl-']);
+  });
+
+  test('classes separated from template expressions by spaces are collected and none is joined', () => {
+    const source = componentWithClassName("`flex pt-3 ${props.on ? 'pb-2' : ''} gap-1`");
+
+    const collection = collectClasses(compile(source), [fileName]);
+
+    expect(collection.uses.map((use) => use.token)).toEqual(expect.arrayContaining(['flex', 'pt-3', 'pb-2', 'gap-1']));
+    expect(collection.joined).toEqual([]);
   });
 });
 

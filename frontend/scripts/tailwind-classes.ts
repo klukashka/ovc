@@ -9,20 +9,30 @@ function isClassNameAttribute(node: ts.Node): node is ts.JsxAttribute {
   return ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && node.name.text === 'className';
 }
 
-function wholeTokens(text: string, openStart: boolean, openEnd: boolean): string[] {
+interface Collected {
+  readonly tokens: string[];
+  readonly joined: string[];
+}
+
+function splitTokens(text: string, openStart: boolean, openEnd: boolean, into: Collected): void {
   const tokens = text.split(/\s+/).filter((token) => token !== '');
   const startsCut = openStart && !/^\s/.test(text);
   const endsCut = openEnd && !/\s$/.test(text);
-  return tokens.filter((_token, index) => !(startsCut && index === 0) && !(endsCut && index === tokens.length - 1));
+  tokens.forEach((token, index) => {
+    if ((startsCut && index === 0) || (endsCut && index === tokens.length - 1)) {
+      into.joined.push(token);
+    } else {
+      into.tokens.push(token);
+    }
+  });
 }
 
-function templateTokens(template: ts.TemplateExpression): string[] {
-  const tokens = wholeTokens(template.head.text, false, true);
+function templateTokens(template: ts.TemplateExpression, into: Collected): void {
+  splitTokens(template.head.text, false, true, into);
   template.templateSpans.forEach((span, index) => {
     const last = index === template.templateSpans.length - 1;
-    tokens.push(...wholeTokens(span.literal.text, true, !last));
+    splitTokens(span.literal.text, true, !last, into);
   });
-  return tokens;
 }
 
 const comparisonOperators: ReadonlySet<ts.SyntaxKind> = new Set([
@@ -42,19 +52,19 @@ function isComparison(node: ts.Node): boolean {
   return ts.isBinaryExpression(node) && comparisonOperators.has(node.operatorToken.kind);
 }
 
-function collect(node: ts.Node, checker: ts.TypeChecker, visited: Set<ts.Node>, tokens: string[]): void {
+function collect(node: ts.Node, checker: ts.TypeChecker, visited: Set<ts.Node>, into: Collected): void {
   if (visited.has(node)) {
     return;
   }
   visited.add(node);
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    tokens.push(...wholeTokens(node.text, false, false));
+    splitTokens(node.text, false, false, into);
     return;
   }
   if (ts.isTemplateExpression(node)) {
-    tokens.push(...templateTokens(node));
+    templateTokens(node, into);
     for (const span of node.templateSpans) {
-      collect(span.expression, checker, visited, tokens);
+      collect(span.expression, checker, visited, into);
     }
     return;
   }
@@ -62,8 +72,8 @@ function collect(node: ts.Node, checker: ts.TypeChecker, visited: Set<ts.Node>, 
     return;
   }
   if (ts.isConditionalExpression(node)) {
-    collect(node.whenTrue, checker, visited, tokens);
-    collect(node.whenFalse, checker, visited, tokens);
+    collect(node.whenTrue, checker, visited, into);
+    collect(node.whenFalse, checker, visited, into);
     return;
   }
   if (ts.isIdentifier(node)) {
@@ -72,35 +82,40 @@ function collect(node: ts.Node, checker: ts.TypeChecker, visited: Set<ts.Node>, 
       found !== undefined && (found.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(found) : found;
     for (const declaration of symbol?.declarations ?? []) {
       if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
-        collect(declaration.initializer, checker, visited, tokens);
+        collect(declaration.initializer, checker, visited, into);
       }
     }
     return;
   }
   if (ts.isElementAccessExpression(node)) {
-    collect(node.expression, checker, visited, tokens);
+    collect(node.expression, checker, visited, into);
     return;
   }
   if (ts.isShorthandPropertyAssignment(node)) {
     for (const declaration of checker.getShorthandAssignmentValueSymbol(node)?.declarations ?? []) {
       if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
-        collect(declaration.initializer, checker, visited, tokens);
+        collect(declaration.initializer, checker, visited, into);
       }
     }
     return;
   }
   if (ts.isPropertyAssignment(node)) {
-    collect(node.initializer, checker, visited, tokens);
+    collect(node.initializer, checker, visited, into);
     return;
   }
   ts.forEachChild(node, (child) => {
-    collect(child, checker, visited, tokens);
+    collect(child, checker, visited, into);
   });
 }
 
-export function classUses(program: ts.Program, files: readonly string[]): ClassUse[] {
+export interface ClassCollection {
+  readonly uses: ClassUse[];
+  readonly joined: ClassUse[];
+}
+
+export function collectClasses(program: ts.Program, files: readonly string[]): ClassCollection {
   const checker = program.getTypeChecker();
-  const uses: ClassUse[] = [];
+  const collection: ClassCollection = { uses: [], joined: [] };
   for (const file of files) {
     const source = program.getSourceFile(file);
     if (source === undefined) {
@@ -108,16 +123,21 @@ export function classUses(program: ts.Program, files: readonly string[]): ClassU
     }
     const visit = (node: ts.Node): void => {
       if (isClassNameAttribute(node) && node.initializer !== undefined) {
-        const tokens: string[] = [];
-        collect(node.initializer, checker, new Set(), tokens);
-        uses.push(...tokens.map((token) => ({ token, file })));
+        const into: Collected = { tokens: [], joined: [] };
+        collect(node.initializer, checker, new Set(), into);
+        collection.uses.push(...into.tokens.map((token) => ({ token, file })));
+        collection.joined.push(...into.joined.map((token) => ({ token, file })));
         return;
       }
       ts.forEachChild(node, visit);
     };
     visit(source);
   }
-  return uses;
+  return collection;
+}
+
+export function classUses(program: ts.Program, files: readonly string[]): ClassUse[] {
+  return collectClasses(program, files).uses;
 }
 
 function escapedSelector(token: string): string {

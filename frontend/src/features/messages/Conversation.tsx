@@ -1145,7 +1145,7 @@ export function Conversation({
     </ModalDialog>
   );
   return (
-    <section className={`flex min-w-0 flex-col gap-3 tablet:h-full tablet:min-h-0${phone ? ' min-h-0 flex-1' : ''}`}>
+    <section className={`flex min-w-0 flex-col gap-3 tablet:h-full tablet:min-h-0 ${phone ? ' min-h-0 flex-1' : ''}`}>
       {deleteDialog}
       <div className={back !== null ? 'flex items-center gap-1' : 'contents'}>
         {back}
@@ -1223,7 +1223,7 @@ export function Conversation({
       <p aria-live="polite" className={channel.writable ? 'sr-only' : 'text-text-muted'}>
         {channel.writable ? '' : texts.readonly}
       </p>
-      <div className={`relative flex min-w-0 flex-col tablet:min-h-0 tablet:flex-1${phone ? ' min-h-0 flex-1' : ''}`}>
+      <div className={`relative flex min-w-0 flex-col tablet:min-h-0 tablet:flex-1 ${phone ? ' min-h-0 flex-1' : ''}`}>
         <div
           ref={historyPane}
           data-history-pane=""
@@ -1350,7 +1350,7 @@ export function Conversation({
         <LiveNotice key={copyNotice.count} message={texts.copied} />
       )}
       <form
-        className={`flex shrink-0 flex-col gap-2 border-t border-border pt-3${phone ? ' pb-[env(safe-area-inset-bottom)]' : ''}`}
+        className={`flex shrink-0 flex-col gap-2 border-t border-border pt-3 ${phone ? ' pb-[env(safe-area-inset-bottom)]' : ''}`}
         onSubmit={(event) => {
           event.preventDefault();
           guard.run(() => {

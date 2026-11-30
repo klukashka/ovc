@@ -75,7 +75,7 @@ export function SettingsSection({
       </div>
       <div
         data-settings-value
-        className={`flex min-w-0 flex-col items-start gap-3${fullWidth ? ' tablet:col-span-2' : ''}`}
+        className={`flex min-w-0 flex-col items-start gap-3 ${fullWidth ? ' tablet:col-span-2' : ''}`}
       >
         {children}
       </div>

@@ -65,7 +65,7 @@ export function Page({
       ref={heading}
       tabIndex={-1}
       dir={headingDir}
-      className={`${titleClass[titleSize]} min-w-0 [overflow-wrap:anywhere]${titleHiddenOnDesktop ? ' desktop:sr-only' : ''}`}
+      className={`${titleClass[titleSize]} min-w-0 [overflow-wrap:anywhere] ${titleHiddenOnDesktop ? ' desktop:sr-only' : ''}`}
     >
       {title}
     </h1>
@@ -74,11 +74,11 @@ export function Page({
   return (
     <article className={widthClass[width]}>
       <header
-        className={`flex flex-wrap items-center justify-between gap-3${titleHiddenOnDesktop && action === undefined && menu === undefined ? ' desktop:sr-only' : ''}`}
+        className={`flex flex-wrap items-center justify-between gap-3 ${titleHiddenOnDesktop && action === undefined && menu === undefined ? ' desktop:sr-only' : ''}`}
       >
         {headingElement}
         {action === undefined && menu === undefined ? null : (
-          <div className={`flex flex-wrap items-center gap-2${actionsBelowTitleOnPhones ? ' max-tablet:w-full' : ''}`}>
+          <div className={`flex flex-wrap items-center gap-2 ${actionsBelowTitleOnPhones ? ' max-tablet:w-full' : ''}`}>
             {action}
             {menu}
           </div>

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 
-import { type UnderlineProblemKind, classUses, missingClasses, underlineProblems } from './tailwind-classes.ts';
+import { type UnderlineProblemKind, collectClasses, missingClasses, underlineProblems } from './tailwind-classes.ts';
 
 const frontendRoot = resolve(import.meta.dirname, '..');
 const assets = resolve(frontendRoot, 'dist', 'assets');
@@ -27,7 +27,7 @@ function program(): { program: ts.Program; files: string[] } {
 }
 
 const { program: compiled, files } = program();
-const uses = classUses(compiled, files);
+const { uses, joined } = collectClasses(compiled, files);
 if (uses.length === 0) {
   process.stderr.write('No className was found in src/; the class check would prove nothing\n');
   process.exit(1);
@@ -71,6 +71,12 @@ if (underlines.length > 0) {
   const lines = underlines.map((problem) => `${problem.file}: ${problem.token} ${underlineExplanations[problem.kind]}`);
   process.stderr.write(`These classes break the underline rule:\n${lines.join('\n')}\n`);
 }
-if (missing.length > 0 || underlines.length > 0) {
+if (joined.length > 0) {
+  const lines = joined.map((use) => `${relative(frontendRoot, use.file)}: ${use.token}`);
+  process.stderr.write(
+    `These class names are joined to a template expression; separate them with a space or write the whole class in a literal:\n${lines.join('\n')}\n`,
+  );
+}
+if (missing.length > 0 || underlines.length > 0 || joined.length > 0) {
   process.exit(1);
 }
