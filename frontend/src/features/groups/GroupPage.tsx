@@ -614,7 +614,7 @@ export function MemberLabel({ member }: { readonly member: GroupMember }): React
     <span className="flex min-w-0 flex-1 flex-col">
       <Link
         to={`/students/${encodeURIComponent(member.relationship_id)}`}
-        className="block truncate py-3 text-strong text-accent-text underline desktop:py-0"
+        className="block truncate py-3 text-strong text-accent-text hover:underline desktop:py-0"
       >
         {member.display_name}
       </Link>

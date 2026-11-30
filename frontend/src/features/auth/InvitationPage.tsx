@@ -19,6 +19,7 @@ import {
   primaryButtonClass,
   quietButtonClass,
   stringField,
+  textButtonClass,
 } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
@@ -47,8 +48,8 @@ type Invitation =
 type Mode = 'choosing' | 'signUp' | 'signIn';
 
 const shownSignUpFields = ['name', 'email', 'password', 'consent'];
-const textButtonClass =
-  'inline-flex min-h-11 items-center text-small text-accent-text underline aria-disabled:opacity-60 aria-disabled:no-underline';
+const flushTextButtonClass = `${textButtonClass} -ms-3`;
+const tabletFlushTextButtonClass = `${textButtonClass} tablet:-ms-3`;
 
 function useFocusWhenLost(target: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -85,17 +86,19 @@ function PrivacyPolicyLink(): ReactElement {
   const { t } = useTranslation();
   return (
     <p className="text-small">
-      <LegalLink to="/privacy">{t('page.privacy')}</LegalLink>
+      <LegalLink to="/privacy" placement="standalone">
+        {t('page.privacy')}
+      </LegalLink>
     </p>
   );
 }
 
-function SignOutInPlace({ label }: { readonly label: string }): ReactElement {
+function SignOutInPlace({ label, className }: { readonly label: string; readonly className: string }): ReactElement {
   const { t } = useTranslation();
   const signing = useSignOut(() => undefined);
   return (
     <>
-      <ActionButton busy={signing.state === 'busy'} onClick={signing.signOut} className={textButtonClass}>
+      <ActionButton busy={signing.state === 'busy'} onClick={signing.signOut} className={className}>
         {signing.state === 'busy' ? t('frame.signingOut') : label}
       </ActionButton>
       {signing.state === 'failed' ? <FormAlert>{t('frame.signOutFailed')}</FormAlert> : null}
@@ -362,7 +365,7 @@ function TutorExplanation(): ReactElement {
   return (
     <section className="flex flex-col items-start gap-3">
       <FormNotice takeFocus>{t('invitationPage.tutorAccount')}</FormNotice>
-      <SignOutInPlace label={t('invitationPage.signOutForStudent')} />
+      <SignOutInPlace label={t('invitationPage.signOutForStudent')} className={flushTextButtonClass} />
     </section>
   );
 }
@@ -382,6 +385,7 @@ function AcceptPanel({
   const navigate = useNavigate();
   const action = useAction();
   const refusal = action.state.kind === 'refused' ? action.state.error.code : undefined;
+  const acceptHidden = refusal === 'email_not_verified' || refusal === 'invitation_email_mismatch';
 
   function accept(): void {
     action.run(async (): Promise<ActionState> => {
@@ -432,12 +436,15 @@ function AcceptPanel({
       ) : null}
       {refusalMessage()}
       <div className="flex w-full flex-col gap-3 tablet:w-auto tablet:flex-row tablet:flex-wrap tablet:items-center tablet:gap-4">
-        {refusal === 'email_not_verified' || refusal === 'invitation_email_mismatch' ? null : (
+        {acceptHidden ? null : (
           <ActionButton busy={action.busy} onClick={accept} className={primaryButtonClass}>
             {t('invitationPage.accept')}
           </ActionButton>
         )}
-        <SignOutInPlace label={t('invitationPage.useAnotherAccount')} />
+        <SignOutInPlace
+          label={t('invitationPage.useAnotherAccount')}
+          className={acceptHidden ? tabletFlushTextButtonClass : textButtonClass}
+        />
       </div>
     </section>
   );

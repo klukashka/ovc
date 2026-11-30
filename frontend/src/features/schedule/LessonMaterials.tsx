@@ -7,6 +7,7 @@ import {
   ActionButton,
   FormActions,
   FormAlert,
+  linkClass,
   primaryButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
@@ -105,7 +106,7 @@ function MaterialRow({
             href={address}
             referrerPolicy="no-referrer"
             {...(picture ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-            className="inline-flex min-h-11 items-center break-words text-accent-text underline"
+            className={`${linkClass} break-words`}
           >
             <span dir="auto">{material.title}</span>
             {picture ? <span className="sr-only"> {t('signUp.opensInNewTab')}</span> : null}

@@ -15,6 +15,7 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
+import { linkClass } from '../../components/ui/Form.tsx';
 import { MoreIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { LoadFailed } from '../../components/ui/LoadState.tsx';
@@ -95,7 +96,7 @@ function TutorRow({
         {tutor.channel_id === null ? null : (
           <Link
             to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
-            className="self-start text-accent-text underline max-tablet:inline-flex max-tablet:min-h-11 max-tablet:items-center"
+            className="self-start text-accent-text hover:underline max-tablet:inline-flex max-tablet:min-h-11 max-tablet:items-center"
           >
             {t('section.messages')}
           </Link>
@@ -186,7 +187,7 @@ function MessagesLink({ tutor }: { readonly tutor: MyTutor }): ReactElement | nu
   return (
     <Link
       to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
-      className="inline-flex min-h-11 items-center px-2 text-small whitespace-nowrap text-accent-text underline"
+      className={`${linkClass} text-small whitespace-nowrap tablet:px-2`}
     >
       {t('section.messages')}
     </Link>
@@ -273,10 +274,10 @@ export function PastTutorTable({
     'a',
   );
   const columns: readonly TableColumn[] = [
-    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-1/2 tablet:w-4/12' },
+    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-1/3 tablet:w-4/12' },
     { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-3/12' },
-    { key: 'ended', label: t('tutors.columns.ended'), width: 'w-1/4 tablet:w-3/12' },
-    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/4 tablet:w-2/12' },
+    { key: 'ended', label: t('tutors.columns.ended'), width: 'w-1/3 tablet:w-3/12' },
+    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-2/12' },
   ];
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>

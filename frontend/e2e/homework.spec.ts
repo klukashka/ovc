@@ -782,6 +782,27 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await expect(issueDialog(page).locator('[aria-current="location"]')).toHaveText('Algebra');
   });
 
+  test('a path entry in the template picker moves focus to the current path step', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    const { pavel, annaCard } = await pavelWithAnna(deployment);
+    const folderId = await createFolder(deployment, pavel, 'Algebra');
+    await createReadyTemplate(deployment, pavel, 'Fractions', folderId);
+    await openCardIssueDialog(page, pavel, annaCard, 'Algebra');
+    await issueDialog(page).getByRole('button', { name: 'Algebra', exact: true }).click();
+    await issueDialog(page).locator('[aria-current="location"]').filter({ hasText: 'Algebra' }).waitFor();
+
+    await issueDialog(page)
+      .getByRole('list', { name: 'Folder path' })
+      .getByRole('button', { name: 'Library', exact: true })
+      .click();
+
+    await expect(issueDialog(page).locator('[aria-current="location"]')).toBeFocused();
+    await expect(issueDialog(page).locator('[aria-current="location"]')).toHaveText('Library');
+    await expect(issueDialog(page).getByRole('button', { name: 'Algebra', exact: true })).toBeVisible();
+  });
+
   test('choosing a template in the picker moves focus to its Change button', async ({ page, deployment }) => {
     const { pavel, annaCard } = await pavelWithAnna(deployment);
     await createReadyTemplate(deployment, pavel, 'Fractions');

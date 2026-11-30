@@ -38,16 +38,6 @@ const runningTextFiles: ReadonlySet<string> = new Set([
   'src/features/auth/SignUpPages.tsx',
   'src/features/auth/CheckEmail.tsx',
 ]);
-const pendingInR2b: ReadonlySet<string> = new Set([
-  'src/features/schedule/LessonMaterials.tsx',
-  'src/features/schedule/MonthGrid.tsx',
-  'src/features/schedule/MaterialPicker.tsx',
-  'src/features/auth/SignInPage.tsx',
-  'src/features/auth/InvitationPage.tsx',
-  'src/features/groups/GroupPage.tsx',
-  'src/features/homework/TemplatePicker.tsx',
-  'src/features/tutors/TutorList.tsx',
-]);
 const pendingInR3: ReadonlySet<string> = new Set([
   'src/features/messages/Quote.tsx',
   'src/features/messages/Conversation.tsx',
@@ -61,7 +51,7 @@ const underlineExplanations: Readonly<Record<UnderlineProblemKind, string>> = {
 const missing = missingClasses(uses, builtCss());
 const underlines = underlineProblems(
   uses.map((use) => ({ token: use.token, file: relative(frontendRoot, use.file) })),
-  { runningText: runningTextFiles, pending: new Set([...pendingInR2b, ...pendingInR3]) },
+  { runningText: runningTextFiles, pending: pendingInR3 },
 );
 if (missing.length > 0) {
   const lines = missing.map((use) => `${relative(frontendRoot, use.file)}: ${use.token}`);
