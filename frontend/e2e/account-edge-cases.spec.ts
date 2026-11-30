@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test';
 import type { ObservedBrowser } from './browser-diagnostics.ts';
 
 import { type TestAccount, pageSettled, signInThroughTheApi } from './accounts.ts';
+import { knownPreferenceKeys } from './preferences.ts';
 import {
   accountId,
   trafficAfterReady,
@@ -143,8 +144,6 @@ async function storedState(
     history: JSON.stringify(globalThis.history.state ?? null),
   }));
 }
-
-const knownPreferenceKeys = ['ovc.language', 'ovc.sidebar', 'ovc.theme'];
 
 async function confirmDeletion(page: Page, password: string): Promise<void> {
   await deletionDialog(page).getByLabel('Текущий пароль').fill(password);
@@ -741,7 +740,7 @@ test.describe('account edge cases', () => {
       cookie: globalThis.document.cookie,
     }));
 
-    expect(['ovc.language', 'ovc.sidebar', 'ovc.theme']).toEqual(expect.arrayContaining(stored.local));
+    expect(knownPreferenceKeys).toEqual(expect.arrayContaining(stored.local));
     expect(stored.local).toContain('ovc.theme');
     expect(stored.session).toBe(0);
     expect(stored.cookie).toBe('');

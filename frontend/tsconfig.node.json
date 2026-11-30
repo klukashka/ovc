@@ -14,6 +14,7 @@
     "playwright.config.ts",
     "scripts",
     "e2e",
+    "src/components/frame/panelWidths.ts",
     "src/lib/api/schema.ts",
     "src/lib/api/transport.ts",
     "src/lib/api/uploadTransport.ts",

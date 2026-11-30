@@ -1,6 +1,7 @@
 import type { ParseKeys } from 'i18next';
 import {
   type ReactElement,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -36,7 +37,9 @@ import { SidebarIcon } from '../ui/icons.tsx';
 import { FrameDialog } from './FrameDialog.tsx';
 import { OfflineBanner } from './OfflineBanner.tsx';
 import { BottomBar, MoreSheet, PhoneTopBar } from './PhoneFrame.tsx';
-import { Sidebar } from './Sidebar.tsx';
+import { Sidebar, type RailTipProps } from './Sidebar.tsx';
+import { PanelSeparator } from './PanelSeparator.tsx';
+import { type PanelWidth, parsedWidth, serializedWidth, sidebarBounds } from './panelWidths.ts';
 import { StudentConfirmation } from './StudentConfirmation.tsx';
 import { SkipLink, mainContentId } from './SkipLink.tsx';
 
@@ -203,9 +206,13 @@ export function SignedInFrame({
   const preferences = usePreferences();
   const navigate = useNavigate();
   const wide = useMediaQuery(wideLayoutQuery);
-  const savedSidebarWidth = useMediaQuery(savedSidebarLayoutQuery);
+  const savedFormApplies = useMediaQuery(savedSidebarLayoutQuery);
   const phone = useMediaQuery(phoneLayoutQuery);
-  const automaticRail = wide && !savedSidebarWidth;
+  const automaticRail = wide && !savedFormApplies;
+  const frameRoot = useRef<HTMLDivElement>(null);
+  const [sidebarWidth, setSidebarWidth] = useState((): PanelWidth =>
+    parsedWidth(preferences.read(preferenceKeys.sidebarWidth), sidebarBounds),
+  );
   const conversationScreen = useMatch('/messages/:channelId') !== null;
   const phoneBars = phone && !conversationScreen;
   const [sidebarShown, setSidebarShown] = useState(() => preferences.read(preferenceKeys.sidebar) !== 'hidden');
@@ -270,7 +277,7 @@ export function SignedInFrame({
   useEffect(() => {
     sheetShown.current = sheetOpen;
   }, [sheetOpen]);
-  useFrameSwitchFocus(`${String(phone)}:${String(wide)}:${String(savedSidebarWidth)}`);
+  useFrameSwitchFocus(`${String(phone)}:${String(wide)}:${String(savedFormApplies)}`);
   const showButton = useRef<HTMLButtonElement>(null);
   const collapseButton = useRef<HTMLButtonElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
@@ -330,8 +337,9 @@ export function SignedInFrame({
     </button>
   );
 
-  const expandControl = (
+  const expandControl = (tipProps: RailTipProps): ReactNode => (
     <button
+      {...tipProps}
       ref={expandButton}
       type="button"
       aria-label={t('frame.expandSidebar')}
@@ -359,13 +367,19 @@ export function SignedInFrame({
   const overlaySidebar = <Sidebar me={me} counts={counts} headerAction={null} onNavigate={closeOverlays} />;
 
   return (
-    <div className="min-h-dvh bg-bg text-text">
+    <div
+      ref={frameRoot}
+      data-panel-frame=""
+      style={{ '--sidebar-width': `${String(sidebarWidth)}px` } as CSSProperties}
+      className="min-h-dvh bg-bg text-text"
+    >
       <SkipLink />
       {wide ? (
         <aside
+          id="frame-sidebar"
           data-frame-only=""
           data-frame-rail={rail ? '' : undefined}
-          className={`fixed inset-y-0 left-0 z-20 border-r border-border ${motion ? `transition-[width] ${widthMotion}` : ''} ${rail ? 'w-rail' : 'w-sidebar'}`}
+          className={`fixed inset-y-0 left-0 z-20 border-r border-border ${motion ? `transition-[width] ${widthMotion}` : ''} ${rail ? 'w-rail' : 'w-(--sidebar-width)'}`}
         >
           <Sidebar
             me={me}
@@ -373,8 +387,25 @@ export function SignedInFrame({
             headerAction={collapseControl}
             footerAction={expandControl}
             rail={rail}
+            fixed
             onNavigate={closeOverlays}
           />
+          {rail ? null : (
+            <PanelSeparator
+              label={t('frame.sidebarWidth')}
+              panelId="frame-sidebar"
+              value={sidebarWidth}
+              saved={sidebarWidth}
+              bounds={sidebarBounds}
+              root={frameRoot}
+              variable="--sidebar-width"
+              sidebar
+              onChange={(width): void => {
+                setSidebarWidth(width);
+                preferences.write(preferenceKeys.sidebarWidth, serializedWidth(width, sidebarBounds));
+              }}
+            />
+          )}
         </aside>
       ) : null}
       {automaticRail ? (
@@ -415,7 +446,7 @@ export function SignedInFrame({
         data-frame-content=""
         className={
           wide
-            ? `${motion ? `transition-[padding-inline-start] ${widthMotion}` : ''} ${rail ? 'ps-(--container-rail)' : 'ps-(--container-sidebar)'}`
+            ? `${motion ? `transition-[padding-inline-start] ${widthMotion}` : ''} ${rail ? 'ps-(--container-rail)' : 'ps-(--sidebar-width)'}`
             : ''
         }
       >
@@ -429,7 +460,7 @@ export function SignedInFrame({
         <main
           id={mainContentId}
           tabIndex={-1}
-          className={`mx-auto w-full px-4 outline-none tablet:px-8 desktop:px-14 ${wide ? `${motion ? `transition-[max-width] ${widthMotion}` : ''} ${rail ? 'max-w-page-rail' : 'max-w-page'}` : 'max-w-page'} ${mainPadding(phone, phoneBars)}`}
+          className={`mx-auto w-full px-4 outline-none tablet:px-8 desktop:px-14 ${wide ? `${motion ? `transition-[max-width] ${widthMotion}` : ''} ${rail ? 'max-w-[calc(var(--container-page)-var(--container-rail)+var(--sidebar-width))]' : 'max-w-page'}` : 'max-w-page'} ${mainPadding(phone, phoneBars)}`}
         >
           {children ?? <Outlet />}
         </main>

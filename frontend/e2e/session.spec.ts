@@ -2,6 +2,7 @@ import type { Locator, Page, Response } from '@playwright/test';
 
 import { newTestAccount, pageLoaded, pageSettled, registerTutor, signInThroughTheApi } from './accounts.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, type PageDiagnostics } from './fixtures.ts';
+import { knownPreferenceKeys } from './preferences.ts';
 import {
   accessTokenExpiredWithinSocketGrace,
   expectRefetchedAfterTheSocketIsReady,
@@ -13,8 +14,6 @@ import { seedActiveStudent } from './tutoring.ts';
 import { holdThePageModule, type HeldPageModule } from './held-module.ts';
 
 test.use({ locale: 'ru-RU' });
-
-const knownPreferenceKeys = ['ovc.language', 'ovc.sidebar', 'ovc.theme'];
 
 async function signInThroughTheForm(page: Page, email: string, password: string): Promise<void> {
   await page.getByLabel('Email').fill(email);
@@ -116,6 +115,11 @@ test('signing in follows next, signing out returns to sign-in that a reload keep
 test('panel preferences contain no account data', async ({ page, tutor }) => {
   await signInThroughTheApi(page, tutor);
   await page.goto('/today');
+  await pageSettled(page);
+  await page.getByRole('separator', { name: 'Ширина боковой панели' }).press('ArrowRight');
+  await page.goto('/messages');
+  await pageSettled(page);
+  await page.getByRole('separator', { name: 'Ширина списка чатов' }).press('ArrowRight');
   await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
   await page.getByRole('button', { name: 'Развернуть боковую панель' }).waitFor();
 
@@ -125,6 +129,12 @@ test('panel preferences contain no account data', async ({ page, tutor }) => {
   const storage = await browserStorage(page);
   expect(knownPreferenceKeys).toEqual(expect.arrayContaining(storage.local));
   expect(await page.evaluate(() => globalThis.localStorage.getItem('ovc.sidebar'))).toBe('hidden');
+  const widths = await page.evaluate((): (string | null)[] => [
+    localStorage.getItem('ovc.sidebarWidth'),
+    localStorage.getItem('ovc.chatListWidth'),
+  ]);
+  expect(widths).toEqual(['248', '356']);
+  for (const width of widths) expect(width).toMatch(/^[1-9][0-9]{2}$/);
   expect(storage.session).toBe(0);
   expect(storage.cookie).toBe('');
 });

@@ -4,6 +4,7 @@ import type { ObservedBrowser } from './browser-diagnostics.ts';
 
 import { type TestAccount, emailedLinkTo, newTestAccount, pageLoaded, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
+import { knownPreferenceKeys } from './preferences.ts';
 import {
   type Diagnostics,
   chooseFromPageMenu,
@@ -31,8 +32,6 @@ import {
   tutorCode,
   signUpActiveStudentOnInvitation,
 } from './tutoring.ts';
-
-const knownPreferenceKeys = ['ovc.language', 'ovc.sidebar', 'ovc.theme'];
 
 function recordAddresses(page: Page): string[] {
   const addresses: string[] = [];

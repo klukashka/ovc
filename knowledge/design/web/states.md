@@ -592,3 +592,19 @@ The bundled timezone table gives each city in the form the string needs: "Moscow
 - **Emails** use server-side templates with the same keys and plural rules.
 - **User content is never translated:** names, titles, messages, assignment text.
 - **Text expansion:** layouts tolerate 30 % longer strings; buttons do not truncate labels.
+
+## Panel separators
+
+Redesign R1b, pending owner review. Both separators expose their label, vertical orientation, controlled panel and integer minimum, maximum and current width; the list maximum follows the available width. The hint and drag badge are `aria-hidden`.
+
+| State or action | English | Russian |
+|---|---|---|
+| Sidebar separator | Sidebar width | Ширина боковой панели |
+| Messages separator | Chat list width | Ширина списка чатов |
+| Spoken value | {n} pixels | пикселей: {n} |
+| Drag badge | {n} px | {n} пкс |
+| Menu step | Narrower / Wider | Уже / Шире |
+| Reset | Default width | Ширина по умолчанию |
+| Hint | Drag to change the width · click for options · double-click for the default | Потяните, чтобы изменить ширину · щелчок — меню · двойной щелчок — по умолчанию |
+
+At a limit the corresponding step is `aria-disabled`; other buttons keep their focus after a step. Escape hides the hint. A refused preference write keeps the choice until reload, with no visible notice and one `preference_write_refused` error per error name per store instance.

@@ -18,6 +18,7 @@ export const chatTexts = {
   more: 'Show more',
   older: 'Show older',
   back: 'Back to the list',
+  chatListWidth: 'Chat list width',
   readonly: 'This chat is read-only',
   unavailable: 'This chat is no longer available.',
   unconfirmed: 'Email not confirmed',

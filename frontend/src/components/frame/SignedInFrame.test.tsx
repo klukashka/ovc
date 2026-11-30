@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -18,10 +18,168 @@ import { type FakeAccountSeed, FakeAuthServer, manualScheduler, memoryLocks } fr
 import { type Me, Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
-import { type PreferenceKey, memoryPreferenceStore } from '../../lib/preferences/store.ts';
+import {
+  type PreferenceKey,
+  type PreferenceStore,
+  availablePreferenceStore,
+  memoryPreferenceStore,
+} from '../../lib/preferences/store.ts';
 import { sharedPages, studentPages } from '../../routes/router.tsx';
 import { RouteFocus } from './RouteFocus.tsx';
 import { SignedInFrame } from './SignedInFrame.tsx';
+
+async function widthFrame(
+  stored: Partial<Record<PreferenceKey, string>> = {},
+  store = memoryPreferenceStore(stored),
+): Promise<PreferenceStore> {
+  await renderFrame(
+    account('tutor'),
+    '/schedule',
+    true,
+    'en',
+    undefined,
+    new ConnectionState(manualScheduler()),
+    false,
+    0,
+    stored,
+    store,
+  );
+  await screen.findByRole('separator', { name: 'Sidebar width' });
+  return store;
+}
+
+describe('sidebar width', (): void => {
+  test('a stored sidebar width of 280 gives the frame a 280 px sidebar width', async (): Promise<void> => {
+    await widthFrame({ 'ovc.sidebarWidth': '280' });
+
+    const separator = screen.getByRole('separator', { name: 'Sidebar width' });
+
+    expect(separator.getAttribute('aria-valuenow')).toBe('280');
+    expect(separator.closest('[style]')?.getAttribute('style')).toContain('--sidebar-width: 280px');
+  });
+  test.each(['0232', '321', '232px'])(
+    'an invalid stored sidebar width gives the frame the 232 px default: %s',
+    async (stored): Promise<void> => {
+      const store = await widthFrame({ 'ovc.sidebarWidth': stored });
+
+      const separator = screen.getByRole('separator', { name: 'Sidebar width' });
+
+      expect(separator.getAttribute('aria-valuenow')).toBe('232');
+      expect(store.read('ovc.sidebarWidth')).toBe(stored);
+    },
+  );
+  test('with storage unavailable the sidebar width still changes and reads back', async (): Promise<void> => {
+    const store = availablePreferenceStore((): Storage => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    await widthFrame({}, store);
+
+    fireEvent.keyDown(screen.getByRole('separator', { name: 'Sidebar width' }), { key: 'ArrowRight' });
+
+    expect(store.read('ovc.sidebarWidth')).toBe('248');
+  });
+  test('the sidebar separator is named, vertical and exposes 200, 320 and its current value', async (): Promise<void> => {
+    await widthFrame();
+
+    const separator = screen.getByRole('separator', { name: 'Sidebar width' });
+
+    expect(separator.getAttribute('aria-orientation')).toBe('vertical');
+    expect(separator.getAttribute('aria-valuemin')).toBe('200');
+    expect(separator.getAttribute('aria-valuemax')).toBe('320');
+    expect(separator.getAttribute('aria-valuenow')).toBe('232');
+    expect(separator.getAttribute('aria-valuetext')).toBe('232 pixels');
+  });
+  for (const { name, key, result } of [
+    {
+      name: 'ArrowRight on the sidebar separator widens it by 16 px, saves the width and keeps focus on it',
+      key: 'ArrowRight',
+      result: '296',
+    },
+    { name: 'Home on the sidebar separator selects 200 px', key: 'Home', result: '200' },
+    { name: 'End on the sidebar separator selects 320 px', key: 'End', result: '320' },
+    { name: 'Enter on the sidebar separator resets it to 232 px and saves the width', key: 'Enter', result: '232' },
+  ]) {
+    test(name, async (): Promise<void> => {
+      const store = await widthFrame({ 'ovc.sidebarWidth': '280' });
+      const separator = screen.getByRole('separator', { name: 'Sidebar width' });
+      separator.focus();
+
+      fireEvent.keyDown(separator, { key });
+
+      expect(store.read('ovc.sidebarWidth')).toBe(result);
+      expect(separator.getAttribute('aria-valuenow')).toBe(result);
+      expect(document.activeElement).toBe(separator);
+    });
+  }
+  test('ArrowLeft at 200 px writes nothing', async (): Promise<void> => {
+    const store = await widthFrame({ 'ovc.sidebarWidth': '200' });
+    store.write('ovc.sidebarWidth', 'unchanged');
+
+    fireEvent.keyDown(screen.getByRole('separator', { name: 'Sidebar width' }), { key: 'ArrowLeft' });
+
+    expect(store.read('ovc.sidebarWidth')).toBe('unchanged');
+  });
+  test('a click on the sidebar separator opens the width menu and keeps focus on the separator', async (): Promise<void> => {
+    await widthFrame();
+    const separator = screen.getByRole('separator', { name: 'Sidebar width' });
+
+    fireEvent.click(separator);
+
+    expect(screen.getByRole('group', { name: 'Sidebar width' })).toBeTruthy();
+    expect(document.activeElement).toBe(separator);
+  });
+  test('Wider in the width menu widens by 16 px and keeps focus on Wider', async (): Promise<void> => {
+    const store = await widthFrame();
+    fireEvent.click(screen.getByRole('separator', { name: 'Sidebar width' }));
+    const wider = screen.getByRole('button', { name: 'Wider' });
+    wider.focus();
+
+    fireEvent.click(wider);
+
+    expect(store.read('ovc.sidebarWidth')).toBe('248');
+    expect(document.activeElement).toBe(wider);
+    expect(screen.getByRole('group', { name: 'Sidebar width' })).toBeTruthy();
+  });
+  test('Default width in the width menu resets the width and returns focus to the separator', async (): Promise<void> => {
+    const store = await widthFrame({ 'ovc.sidebarWidth': '300' });
+    const separator = screen.getByRole('separator', { name: 'Sidebar width' });
+    fireEvent.click(separator);
+    const reset = screen.getByRole('button', { name: 'Default width' });
+    reset.focus();
+
+    fireEvent.click(reset);
+
+    expect(screen.queryByRole('group', { name: 'Sidebar width' })).toBeNull();
+    expect(document.activeElement).toBe(separator);
+    expect(store.read('ovc.sidebarWidth')).toBe('232');
+  });
+  test('Escape in the width menu closes it and returns focus to the separator', async (): Promise<void> => {
+    const store = await widthFrame({ 'ovc.sidebarWidth': '300' });
+    const separator = screen.getByRole('separator', { name: 'Sidebar width' });
+    fireEvent.click(separator);
+    const reset = screen.getByRole('button', { name: 'Default width' });
+    reset.focus();
+
+    fireEvent.keyDown(reset, { key: 'Escape' });
+
+    expect(screen.queryByRole('group', { name: 'Sidebar width' })).toBeNull();
+    expect(document.activeElement).toBe(separator);
+    expect(store.read('ovc.sidebarWidth')).toBe('300');
+  });
+  test('Narrower in the width menu is unavailable at 200 px', async (): Promise<void> => {
+    await widthFrame({ 'ovc.sidebarWidth': '200' });
+
+    fireEvent.click(screen.getByRole('separator', { name: 'Sidebar width' }));
+
+    expect(screen.getByRole('button', { name: 'Narrower' }).getAttribute('aria-disabled')).toBe('true');
+  });
+  test('the rail has no sidebar separator', async (): Promise<void> => {
+    await renderFrame(account('tutor'), '/schedule', 'rail', 'en');
+
+    expect(await screen.findByRole('button', { name: 'Expand sidebar' })).toBeDefined();
+    expect(screen.queryByRole('separator', { name: 'Sidebar width' })).toBeNull();
+  });
+});
 
 function account(role: Me['role'], state: Me['state'] = 'active'): FakeAccountSeed {
   return {
@@ -71,6 +229,7 @@ async function renderFrame(
   chatUnread = false,
   joinRequests = 0,
   stored: Partial<Record<PreferenceKey, string>> = {},
+  store: PreferenceStore = memoryPreferenceStore(stored),
 ): Promise<FakeAuthServer> {
   const i18n = await createI18n(language);
   const { session, me, server } = await signedInSession(seed);
@@ -142,7 +301,7 @@ async function renderFrame(
   render(
     <ConnectionContext value={connection}>
       <MediaQueriesContext value={fixedMediaQueries(mediaQueriesFor(wide))}>
-        <PreferencesContext value={memoryPreferenceStore(stored)}>
+        <PreferencesContext value={store}>
           <SessionContext value={session}>
             <ApiClientContext value={createApiClient('https://ovc.example', session.authorizedFetch)}>
               <QueryClientProvider client={new QueryClient()}>

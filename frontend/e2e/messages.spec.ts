@@ -25,6 +25,334 @@ import {
   seedActiveStudent,
   signUpOnInvitation,
 } from './tutoring.ts';
+import { beginPanelDrag, seedPanelWidths } from './preferences.ts';
+import { paneLayoutCases } from '../src/components/frame/panelWidths.ts';
+
+async function paneFixture(
+  page: Page,
+  deployment: Deployment,
+  width = 1440,
+  language: 'ru' | 'en' = 'ru',
+  history = false,
+): Promise<{ readonly channel: string; readonly tutor: TestAccount; readonly cardId: string }> {
+  const tutor = await seedVerifiedUser(deployment, 'Репетитор', language);
+  const { cardId } = await seedActiveStudent(deployment, tutor, 'Ученик');
+  const channel = await channelOf(deployment, tutor, '/students/' + cardId);
+  if (history) {
+    for (let index = 0; index < 25; index += 1)
+      await postMessage(deployment, tutor, channel, 'Строка ' + String(index), null);
+  }
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto('/messages/' + channel);
+  await page.getByRole('textbox', { name: language === 'en' ? 'Message' : 'Сообщение', exact: true }).waitFor();
+  await settledComposer(page);
+  if (width >= 824) await page.locator('#messages-list [data-row]').first().waitFor();
+  return { channel, tutor, cardId };
+}
+
+function listSeparator(page: Page): Locator {
+  return page.getByRole('separator', { name: 'Ширина списка чатов', exact: true });
+}
+
+test.describe('Messages panes', (): void => {
+  test.use({ locale: 'ru-RU', viewport: { width: 1440, height: 900 } });
+
+  test('dragging the chat list separator to 420 px widens the list and saves 420', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment);
+
+    await beginPanelDrag(page, listSeparator(page), 80);
+    await page.mouse.up();
+
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuenow', '420');
+    expect((await page.locator('#messages-list').boundingBox())?.width).toBe(420);
+    expect(await page.evaluate((): string | null => localStorage.getItem('ovc.chatListWidth'))).toBe('420');
+  });
+  test('a saved 480 px list narrows to fit the window and the saved width is unchanged', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment);
+    await seedPanelWidths(page, '232', '480');
+    await page.reload();
+    await listSeparator(page).waitFor();
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuenow', '456');
+    expect((await page.locator('#messages-list').boundingBox())?.width).toBe(456);
+    expect(await page.evaluate((): string | null => localStorage.getItem('ovc.chatListWidth'))).toBe('480');
+  });
+  test('End on the chat list separator selects the largest width the window allows', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment, 1280);
+
+    await listSeparator(page).press('End');
+
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuemax', '456');
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuenow', '456');
+    expect((await page.locator('#messages-list').boundingBox())?.width).toBe(456);
+  });
+  test('a double click on the chat list separator resets it to 340 px', async ({ page, deployment }): Promise<void> => {
+    await paneFixture(page, deployment);
+    await listSeparator(page).press('End');
+
+    await listSeparator(page).dblclick();
+
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuenow', '340');
+    expect(await page.evaluate((): string | null => localStorage.getItem('ovc.chatListWidth'))).toBe('340');
+  });
+  test('Enter on a chat list separator clamped by the window saves the 340 px default', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment, 840);
+    await seedPanelWidths(page, '232', '300');
+    await page.reload();
+    await listSeparator(page).waitFor();
+
+    await listSeparator(page).press('Enter');
+
+    await expect
+      .poll(async (): Promise<string | null> =>
+        page.evaluate((): string | null => localStorage.getItem('ovc.chatListWidth')),
+      )
+      .toBe('340');
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuenow', '296');
+  });
+  test('at 900 px the chat list separator widens the list to the largest width the window allows', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment, 900);
+
+    await listSeparator(page).press('ArrowRight');
+
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuenow', '356');
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuemax', '356');
+    expect((await page.locator('#messages-list').boundingBox())?.width).toBe(356);
+  });
+  test('narrowing below the panel minima shows the open conversation alone and keeps its draft, focus and scroll position', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment, 900, 'ru', true);
+    const composer = page.getByRole('textbox', { name: 'Сообщение', exact: true });
+    await composer.fill('Черновик');
+    const history = page.getByRole('list', { name: 'Сообщения', exact: true });
+    await history.evaluate((element): void => {
+      let scroller = element.parentElement;
+      while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement;
+      if (scroller === null) throw new Error('missing_history_scroller');
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+    await composer.focus();
+
+    await page.setViewportSize({ width: 800, height: 900 });
+
+    await expect(composer).toHaveValue('Черновик');
+    await expect(composer).toBeFocused();
+    await expect(page.locator('#messages-list')).toHaveAttribute('hidden', '');
+    await expect(page.locator('#messages-list')).toBeHidden();
+    expect(await page.locator('#messages-list').evaluate((element): number => element.getClientRects().length)).toBe(0);
+    await expect
+      .poll(async (): Promise<number> =>
+        history.evaluate((element): number => {
+          let scroller = element.parentElement;
+          while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto')
+            scroller = scroller.parentElement;
+          if (scroller === null) throw new Error('missing_history_scroller');
+          return Math.abs(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+  });
+  test('narrowing to one pane keeps an anchored message’s offset within 1 px', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment, 900, 'ru', true);
+    const history = page.getByRole('list', { name: 'Сообщения', exact: true });
+    const anchor = await history.evaluate((element): { readonly id: string; readonly offset: number } => {
+      let scroller = element.parentElement;
+      while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement;
+      if (scroller === null) throw new Error('missing_history_scroller');
+      if (scroller.scrollHeight <= scroller.clientHeight) throw new Error('history_does_not_scroll');
+      scroller.scrollTop = Math.floor((scroller.scrollHeight - scroller.clientHeight) / 2);
+      const top = scroller.getBoundingClientRect().top;
+      const row = [...element.querySelectorAll<HTMLElement>('[data-row]')].find(
+        (candidate): boolean => candidate.getBoundingClientRect().top >= top,
+      );
+      const id = row?.getAttribute('data-row');
+      if (row === undefined || id === null || id === undefined) throw new Error('missing_visible_message');
+      return { id, offset: row.getBoundingClientRect().top - top };
+    });
+    await page.evaluate(
+      (): Promise<void> =>
+        new Promise((resolve): void => {
+          requestAnimationFrame((): void => {
+            requestAnimationFrame((): void => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    await page.setViewportSize({ width: 800, height: 900 });
+
+    await expect(page.locator('[data-messages-layout]')).toHaveAttribute('data-messages-layout', 'one');
+    await expect
+      .poll(async (): Promise<number> =>
+        history.evaluate((element, { id, offset }): number => {
+          let scroller = element.parentElement;
+          while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto')
+            scroller = scroller.parentElement;
+          if (scroller === null) throw new Error('missing_history_scroller');
+          const row = element.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
+          if (row === null) throw new Error('missing_anchored_message');
+          return Math.abs(row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset);
+        }, anchor),
+      )
+      .toBeLessThanOrEqual(1);
+  });
+  for (const source of ['separator', 'row', 'search'] as const) {
+    const title =
+      source === 'separator'
+        ? 'narrowing to one pane moves focus from the chat list separator to Back to the list'
+        : source === 'row'
+          ? 'narrowing to one pane moves focus from a chat row to Back to the list'
+          : 'narrowing to one pane moves focus from the search field to Back to the list';
+    test(title, async ({ page, deployment }): Promise<void> => {
+      await paneFixture(page, deployment, 900);
+      const target =
+        source === 'separator'
+          ? listSeparator(page)
+          : source === 'row'
+            ? page.locator('#messages-list [data-row] a').first()
+            : page.getByRole('searchbox');
+      await target.focus();
+
+      await page.setViewportSize({ width: 800, height: 900 });
+
+      await expect(page.getByRole('link', { name: 'К списку чатов', exact: true })).toBeFocused();
+    });
+  }
+  test('narrowing to one pane with no chat open moves focus from the chat list separator to the pressed filter', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment, 900);
+    await page.goto('/messages');
+    await listSeparator(page).focus();
+
+    await page.setViewportSize({ width: 800, height: 900 });
+
+    await expect(page.locator('#messages-list button[aria-pressed="true"]')).toBeFocused();
+  });
+  test('widening to two panes moves focus from Back to the list to the open chat’s row', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    const { tutor, channel, cardId } = await paneFixture(page, deployment, 900);
+    for (let index = 0; index < 18; index += 1) {
+      const group = await createGroup(deployment, tutor, 'Группа ' + String(index), [cardId]);
+      const other = await channelOf(deployment, tutor, '/groups/' + group);
+      await postMessage(deployment, tutor, other, 'Новое сообщение', null);
+    }
+    await page.reload();
+    const row = page.locator('#messages-list [data-row="' + channel + '"] a');
+    await row.scrollIntoViewIfNeeded();
+    await row.focus();
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.getByRole('link', { name: 'К списку чатов', exact: true }).focus();
+
+    await page.setViewportSize({ width: 900, height: 900 });
+
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+  });
+  test.describe('in English', (): void => {
+    test.use({ locale: 'en-GB' });
+
+    test('Enter sends a message in one-pane Messages at 800 px', async ({ page, deployment }): Promise<void> => {
+      await paneFixture(page, deployment, 800, 'en');
+      const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+      await composer.fill('Sent with Enter');
+
+      await composer.press('Enter');
+
+      await expect(messages(page).filter({ hasText: 'Sent with Enter' })).toBeVisible();
+      await expect(composer).toHaveValue('');
+      await expect(composer).toBeFocused();
+    });
+  });
+  for (const { width, panes } of paneLayoutCases) {
+    test(
+      'the pane layout follows its shared case at a ' + String(width) + ' px window',
+      async ({ page, deployment }): Promise<void> => {
+        await paneFixture(page, deployment, 900);
+
+        await page.setViewportSize({ width, height: 900 });
+
+        await expect(page.locator('[data-messages-layout]')).toHaveAttribute('data-messages-layout', panes);
+        if (panes === 'one')
+          await expect(page.getByRole('link', { name: 'К списку чатов', exact: true })).toBeVisible();
+        else await expect(listSeparator(page)).toBeVisible();
+      },
+    );
+  }
+  test('resizing the window with focus in the chat list width menu closes it and returns focus to the separator', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment);
+    await listSeparator(page).click();
+    await page
+      .getByRole('group', { name: 'Ширина списка чатов' })
+      .getByRole('button', { name: 'Шире', exact: true })
+      .focus();
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await expect(page.getByRole('group', { name: 'Ширина списка чатов' })).toHaveCount(0);
+    await expect(listSeparator(page)).toBeFocused();
+  });
+  test('widening to two panes with the open chat not in the list moves focus from Back to the conversation heading', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment, 900);
+    await page.getByRole('searchbox').fill('Не найден');
+    await page.locator('#messages-list [data-row]').waitFor({ state: 'detached' });
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.getByRole('link', { name: 'К списку чатов', exact: true }).focus();
+
+    await page.setViewportSize({ width: 900, height: 900 });
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Ученик', exact: true })).toBeFocused();
+    await expect(page.getByRole('searchbox')).toHaveValue('Не найден');
+  });
+  test('in one-pane mode Shift+Tab from Back to the list does not reach a list control', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    await paneFixture(page, deployment, 900);
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.getByRole('link', { name: 'К списку чатов', exact: true }).focus();
+
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByRole('link', { name: 'К списку чатов', exact: true })).not.toBeFocused();
+    expect(
+      await page.locator('#messages-list').evaluate((element): boolean => element.contains(document.activeElement)),
+    ).toBe(false);
+  });
+});
 
 async function holdListUntilChannelDenial(page: Page, channel: string): Promise<() => Promise<boolean>> {
   let reached = (): void => {

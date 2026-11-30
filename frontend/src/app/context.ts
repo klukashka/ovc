@@ -1,6 +1,17 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import {
+  type RefObject,
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useSyncExternalStore,
+} from 'react';
 
 import type { PreferenceStore } from '../lib/preferences/store.ts';
+import type { ElementWidth } from '../components/frame/panelWidths.ts';
+export type { ElementWidth } from '../components/frame/panelWidths.ts';
 
 export const PreferencesContext = createContext<PreferenceStore | null>(null);
 
@@ -57,3 +68,80 @@ export function useMediaQuery(query: string): boolean {
 export const wideLayoutQuery = '(min-width: 1024px)';
 export const savedSidebarLayoutQuery = '(min-width: 1280px)';
 export const phoneLayoutQuery = '(max-width: 767px)';
+
+export interface ElementWidthSource {
+  readonly subscribe: (onChange: () => void) => () => void;
+  readonly snapshot: () => ElementWidth;
+  readonly observe: (element: HTMLElement) => () => void;
+}
+
+export type ElementWidths = () => ElementWidthSource;
+
+export function observedElementWidths(): ElementWidthSource {
+  let width: ElementWidth = 'unmeasured';
+  const listeners = new Set<() => void>();
+  const update = (next: number): void => {
+    if (width === next) return;
+    width = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    snapshot: (): ElementWidth => width,
+    subscribe: (onChange): (() => void) => {
+      listeners.add(onChange);
+      return (): void => {
+        listeners.delete(onChange);
+      };
+    },
+    observe: (element): (() => void) => {
+      const style = getComputedStyle(element);
+      update(element.clientWidth - parseFloat(style.paddingLeft || '0') - parseFloat(style.paddingRight || '0'));
+      const observer =
+        typeof ResizeObserver === 'undefined'
+          ? null
+          : new ResizeObserver((entries): void => {
+              const entry = entries[0];
+              if (entry !== undefined) update(entry.contentRect.width);
+            });
+      observer?.observe(element);
+      return (): void => {
+        observer?.disconnect();
+      };
+    },
+  };
+}
+
+export function fixedElementWidths(width: number): ElementWidths {
+  return (): ElementWidthSource => ({
+    snapshot: (): ElementWidth => width,
+    subscribe: (): (() => void) => (): void => undefined,
+    observe: (): (() => void) => (): void => undefined,
+  });
+}
+
+export const ElementWidthsContext = createContext<ElementWidths>(observedElementWidths);
+
+export function useObservedElementWidth(element: RefObject<HTMLElement | null>): ElementWidthSource {
+  const factory = useContext(ElementWidthsContext);
+  const source = useMemo((): ElementWidthSource => factory(), [factory]);
+  const [, rerender] = useReducer((count: number): number => count + 1, 0);
+  useLayoutEffect((): (() => void) | undefined => {
+    if (element.current === null) return undefined;
+    const stopRerendering = source.subscribe(rerender);
+    const stopObserving = source.observe(element.current);
+    stopRerendering();
+    return stopObserving;
+  }, [element, source]);
+  return source;
+}
+
+export function useElementWidth(
+  source: ElementWidthSource,
+  select?: (width: ElementWidth) => ElementWidth,
+): ElementWidth {
+  const snapshot = useCallback((): ElementWidth => {
+    const width = source.snapshot();
+    return select === undefined ? width : select(width);
+  }, [source, select]);
+  return useSyncExternalStore(source.subscribe, snapshot);
+}

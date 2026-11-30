@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page, Request, Response } from '@playwrig
 import { type TestAccount, newTestAccount, pageLoaded, registerTutor, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import { redactPath } from './diagnostic-redaction.ts';
+import { knownPreferenceKeys } from './preferences.ts';
 import {
   chooseFromPageMenu,
   diagnosedTest as test,
@@ -128,8 +129,6 @@ async function chooseTabUntilCurrent(tab: Locator): Promise<void> {
   await tab.click();
   await expect(tab).toHaveAttribute('aria-current', 'page');
 }
-
-const knownPreferenceKeys = ['ovc.language', 'ovc.sidebar', 'ovc.theme'];
 
 async function secondPageCursor(deployment: Deployment, tutor: TestAccount, cardId: string): Promise<string> {
   const firstPage = await callApi(

@@ -25,6 +25,23 @@ function templateTokens(template: ts.TemplateExpression): string[] {
   return tokens;
 }
 
+const comparisonOperators: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.InstanceOfKeyword,
+  ts.SyntaxKind.InKeyword,
+]);
+
+function isComparison(node: ts.Node): boolean {
+  return ts.isBinaryExpression(node) && comparisonOperators.has(node.operatorToken.kind);
+}
+
 function collect(node: ts.Node, checker: ts.TypeChecker, visited: Set<ts.Node>, tokens: string[]): void {
   if (visited.has(node)) {
     return;
@@ -41,7 +58,12 @@ function collect(node: ts.Node, checker: ts.TypeChecker, visited: Set<ts.Node>, 
     }
     return;
   }
-  if (ts.isCallExpression(node)) {
+  if (ts.isCallExpression(node) || isComparison(node)) {
+    return;
+  }
+  if (ts.isConditionalExpression(node)) {
+    collect(node.whenTrue, checker, visited, tokens);
+    collect(node.whenFalse, checker, visited, tokens);
     return;
   }
   if (ts.isIdentifier(node)) {

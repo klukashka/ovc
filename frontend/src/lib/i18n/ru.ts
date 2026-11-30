@@ -20,6 +20,13 @@ export const ru = {
     reason: 'Нет соединения',
   },
   frame: {
+    sidebarWidth: 'Ширина боковой панели',
+    panelWidthValue: 'пикселей: {count}',
+    panelNarrower: 'Уже',
+    panelWider: 'Шире',
+    panelDefaultWidth: 'Ширина по умолчанию',
+    panelHint: 'Потяните, чтобы изменить ширину · щелчок — меню · двойной щелчок — по умолчанию',
+    panelWidthBadge: '{count} пкс',
     studentsWithCount: 'Ученики, {count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запроса}}',
     studentsOverCap: 'Ученики, больше 99 запросов',
     homeworkToCheck: 'Задания, ждут проверки: {count}',

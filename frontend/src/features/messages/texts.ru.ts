@@ -20,6 +20,7 @@ export const chatTexts: ChatTexts = {
   more: 'Показать ещё',
   older: 'Показать более ранние',
   back: 'К списку чатов',
+  chatListWidth: 'Ширина списка чатов',
   readonly: 'Этот чат доступен только для чтения',
   unavailable: 'Этот чат больше недоступен.',
   unconfirmed: 'Почта не подтверждена',

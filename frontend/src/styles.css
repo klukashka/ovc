@@ -67,7 +67,6 @@
   --container-quick-create: 324px;
   --container-settings-label: 240px;
   --container-page: 1232px;
-  --container-page-rail: 1400px;
   --container-overlay-cap: 85vw;
   --spacing-news-dot: 7px;
   --duration-press: 120ms;
@@ -106,6 +105,53 @@
   --color-teal: #2f7475;
   --color-rust: #9d5264;
   --color-ink: #50555e;
+}
+
+[data-panel-resizing] aside,
+[data-panel-resizing] [data-frame-content],
+[data-panel-resizing] main {
+  transition: none;
+}
+
+.panel-separator {
+  width: 44px;
+}
+
+.panel-handle,
+.panel-width-badge {
+  display: none;
+}
+
+.panel-handle {
+  left: 0;
+  transform: translateX(-50%);
+}
+
+[data-panel-separator='list'] .panel-handle {
+  left: 16px;
+}
+
+.panel-separator:hover .panel-handle,
+.panel-separator[data-keyboard-focus] .panel-handle,
+.panel-separator[data-dragging] .panel-handle,
+.panel-separator[data-dragging] .panel-width-badge {
+  display: block;
+}
+
+@media (pointer: coarse) {
+  .panel-handle {
+    display: block;
+  }
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  .panel-separator {
+    width: 28px;
+  }
+
+  [data-panel-separator='list'] {
+    right: -12px;
+  }
 }
 
 [data-theme='dark'] {

@@ -95,6 +95,57 @@ describe('Tailwind class check', () => {
     expect(found).toEqual(['rounded-sm', 'shadow-card']);
   });
 
+  test('takes no class names from the condition of a conditional', () => {
+    const source = [
+      'export function Component(props: { on: boolean }) {',
+      "  return <div className={props.on && 'condition-word' ? 'font-bold' : 'font-normal'} />;",
+      '}',
+    ].join('\n');
+
+    const found = tokens(source);
+
+    expect(found).toEqual(['font-bold', 'font-normal']);
+  });
+
+  test('takes no class names from a comparison reached through a constant', () => {
+    const source = [
+      'export function Component(props: { panes: string }) {',
+      "  const edge = props.panes === 'two-panes' && 'border-r';",
+      '  return <div className={edge} />;',
+      '}',
+    ].join('\n');
+
+    const found = tokens(source);
+
+    expect(found).toEqual(['border-r']);
+  });
+
+  test('collects the class names of both branches of a conditional on a compared constant', () => {
+    const source = [
+      'export function Component(props: { panes: string }) {',
+      "  const two = props.panes === 'two';",
+      "  return <div className={`flex ${two ? 'border-r' : 'border-l'}`} />;",
+      '}',
+    ].join('\n');
+
+    const found = tokens(source);
+
+    expect(found).toEqual(['flex', 'border-r', 'border-l']);
+  });
+
+  test('reports a class with no CSS written in a branch of a conditional', () => {
+    const source = [
+      'export function Component(props: { on: boolean }) {',
+      "  return <div className={props.on ? 'flex' : 'no-such-class'} />;",
+      '}',
+    ].join('\n');
+    const uses = classUses(compile(source), [fileName]);
+
+    const missing = missingClasses(uses, '.flex{display:flex}');
+
+    expect(missing).toEqual([{ token: 'no-such-class', file: fileName }]);
+  });
+
   test('matches Tailwind escaping and refuses prefixes of longer classes', () => {
     const css =
       '.flex-col{display:flex}.desktop\\:pointer-fine\\:min-h-10{min-height:2.5rem}.p-0\\.5{padding:2px}.pl-\\(--x\\){padding:1px}.\\32 xl\\:p-1{padding:3px}';

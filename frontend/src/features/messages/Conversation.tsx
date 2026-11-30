@@ -197,9 +197,11 @@ export function Conversation({
   refreshChannel,
   revision = 0,
   back = null,
+  phone,
 }: {
   readonly revision?: number;
   readonly back?: ReactNode;
+  readonly phone: boolean;
   readonly channel: Channel;
   readonly texts: ChatTexts;
   readonly onUnavailable: () => void;
@@ -1002,14 +1004,6 @@ export function Conversation({
     const row = rows.find((candidate) => candidate.dataset.row === deletedMeanwhile.messageId);
     (row ?? heading.current)?.focus();
   }, [deletedMeanwhile]);
-  const phone = back !== null;
-  const shownAsPhone = useRef(phone);
-  useEffect(() => {
-    if (shownAsPhone.current === phone) return;
-    shownAsPhone.current = phone;
-    const active = document.activeElement;
-    if (active === null || active === document.body || !active.isConnected) heading.current?.focus();
-  }, [phone]);
   if (unavailable)
     return (
       <>
@@ -1153,9 +1147,9 @@ export function Conversation({
   return (
     <section className={`flex min-w-0 flex-col gap-3 tablet:h-full tablet:min-h-0${phone ? ' min-h-0 flex-1' : ''}`}>
       {deleteDialog}
-      <div className={phone ? 'flex items-center gap-1' : 'contents'}>
+      <div className={back !== null ? 'flex items-center gap-1' : 'contents'}>
         {back}
-        <div className={phone ? 'flex min-w-0 flex-1 flex-col' : 'contents'}>
+        <div className={back !== null ? 'flex min-w-0 flex-1 flex-col' : 'contents'}>
           {title}
           {phone && channel.kind === 'group' ? null : presenceSummary}
         </div>
@@ -1234,7 +1228,7 @@ export function Conversation({
           ref={historyPane}
           data-history-pane=""
           onScroll={rememberBottom}
-          className={`relative flex min-w-0 flex-col tablet:min-h-0 tablet:flex-1 tablet:overflow-y-auto${phone ? ' min-h-0 flex-1 overflow-y-auto' : ''}`}
+          className={`relative flex min-w-0 flex-col tablet:min-h-0 tablet:flex-1 tablet:overflow-y-auto ${phone ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}
         >
           <div ref={historyContent} className="flex min-w-0 shrink-0 flex-col gap-3">
             {query.isPending ? <DelayedLoading /> : null}

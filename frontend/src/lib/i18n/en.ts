@@ -16,6 +16,13 @@ export const en: Resources = {
   },
   connection: { offline: 'No connection — reconnecting…', recovered: 'Connection restored', reason: 'No connection' },
   frame: {
+    sidebarWidth: 'Sidebar width',
+    panelWidthValue: '{count} pixels',
+    panelNarrower: 'Narrower',
+    panelWider: 'Wider',
+    panelDefaultWidth: 'Default width',
+    panelHint: 'Drag to change the width · click for options · double-click for the default',
+    panelWidthBadge: '{count} px',
     studentsWithCount: 'Students, {count, plural, one {# pending request} other {# pending requests}}',
     studentsOverCap: 'Students, more than 99 pending requests',
     homeworkToCheck: 'Homework, {count} to check',

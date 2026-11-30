@@ -14,6 +14,8 @@ import { SchedulerContext } from '../../app/clock.ts';
 import { ConnectionContext, ConnectionState } from '../../app/connectionState.ts';
 import {
   type MediaQueries,
+  ElementWidthsContext,
+  fixedElementWidths,
   MediaQueriesContext,
   PreferencesContext,
   fixedMediaQueries,
@@ -34,6 +36,7 @@ import { MessagesPage } from './MessagesPage.tsx';
 import { MessageBody } from './MessageBody.tsx';
 
 const origin = 'https://ovc.example';
+
 const tutor = { id: 'tutor-1', name: 'Tutor', email: 'tutor@example.org', password: 'a long password' };
 const channel: Channel = {
   id: 'channel-1',
@@ -83,6 +86,7 @@ async function fixture(
     readonly initialReadMode?: 'strict' | 'single';
     readonly followingQueryClient?: boolean;
     readonly mediaQueries?: MediaQueries;
+    readonly availableWidth?: number;
     readonly kind?: Channel['kind'];
     readonly seeds?: readonly (Message & { readonly senderId: string; readonly replyTo?: string })[];
   } = {},
@@ -172,7 +176,9 @@ async function fixture(
                         return `send-${String(issued)}`;
                       }}
                     >
-                      <RouterProvider router={router} />
+                      <ElementWidthsContext value={fixedElementWidths(options.availableWidth ?? 1000)}>
+                        <RouterProvider router={router} />
+                      </ElementWidthsContext>
                     </MessageKeyContext>
                   </MediaQueriesContext>
                 </ConnectionContext>
@@ -3283,4 +3289,25 @@ test('opening Message actions focuses Reply after the reaction row', async () =>
 
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reply' }));
   expect(screen.getByRole('group', { name: 'Reactions' })).toBeTruthy();
+});
+
+test('with a conversation open below 760 px of available width Messages shows the conversation with Back to the list in its header row', async (): Promise<void> => {
+  await fixture(1, '/messages/channel-1', true, { availableWidth: 736 });
+
+  const heading = await screen.findByRole('heading', { level: 2, name: 'Student' });
+
+  const back = screen.getByRole('link', { name: 'Back to the list' });
+  expect(back.parentElement).toBe(heading.parentElement?.parentElement);
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy();
+});
+
+test('the chat list separator exposes 280 and the largest width the available width allows', async (): Promise<void> => {
+  await fixture(1, '/messages/channel-1', true, { availableWidth: 836 });
+
+  const separator = await screen.findByRole('separator', { name: 'Chat list width' });
+
+  expect(separator.getAttribute('aria-valuemin')).toBe('280');
+  expect(separator.getAttribute('aria-valuemax')).toBe('356');
+  expect(separator.getAttribute('aria-valuenow')).toBe('340');
 });

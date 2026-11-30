@@ -2,6 +2,8 @@ export const preferenceKeys = {
   language: 'ovc.language',
   theme: 'ovc.theme',
   sidebar: 'ovc.sidebar',
+  sidebarWidth: 'ovc.sidebarWidth',
+  chatListWidth: 'ovc.chatListWidth',
 } as const;
 
 export type PreferenceKey = (typeof preferenceKeys)[keyof typeof preferenceKeys];
@@ -12,10 +14,27 @@ export interface PreferenceStore {
 }
 
 export function browserPreferenceStore(storage: Storage): PreferenceStore {
+  const overlay = new Map<PreferenceKey, string>();
+  const reported = new Set<string>();
   return {
-    read: (key): string | null => storage.getItem(key),
+    read: (key): string | null => overlay.get(key) ?? storage.getItem(key),
     write: (key, value): void => {
-      storage.setItem(key, value);
+      try {
+        storage.setItem(key, value);
+        overlay.delete(key);
+      } catch (error) {
+        if (
+          !(error instanceof DOMException) ||
+          (error.name !== 'QuotaExceededError' && error.name !== 'SecurityError')
+        ) {
+          throw error;
+        }
+        overlay.set(key, value);
+        if (!reported.has(error.name)) {
+          reported.add(error.name);
+          console.error('preference_write_refused', error.name);
+        }
+      }
     },
   };
 }

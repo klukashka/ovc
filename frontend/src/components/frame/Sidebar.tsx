@@ -20,13 +20,15 @@ import { type Me, useSignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
 import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
 import { ActionButton } from '../ui/Form.tsx';
+import { lastInputWasKeyboard } from './inputModality.ts';
 
 interface SidebarProps {
   readonly me: Me;
   readonly counts: SectionCounts;
   readonly headerAction: ReactNode;
-  readonly footerAction?: ReactNode;
+  readonly footerAction?: (tipProps: RailTipProps) => ReactNode;
   readonly rail?: boolean;
+  readonly fixed?: boolean;
   readonly onNavigate: () => void;
 }
 
@@ -38,13 +40,15 @@ interface RailTip {
 
 interface RailTips {
   readonly show: (label: string, control: HTMLElement) => void;
+  readonly point: (label: string, control: HTMLElement, moved: boolean) => void;
   readonly hide: (event: ReactPointerEvent<HTMLElement> | ReactFocusEvent<HTMLElement>) => void;
   readonly clear: () => void;
   readonly scrolled: (scroller: HTMLElement) => void;
 }
 
-interface RailTipProps {
+export interface RailTipProps {
   readonly onPointerEnter?: (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly onPointerMove?: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerLeave?: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onFocus?: (event: ReactFocusEvent<HTMLElement>) => void;
   readonly onBlur?: (event: ReactFocusEvent<HTMLElement>) => void;
@@ -63,17 +67,28 @@ function railTipHandlers(tips: RailTips | null, label: string): RailTipProps {
   return {
     onPointerEnter: (event: ReactPointerEvent<HTMLElement>): void => {
       if (event.pointerType !== 'touch' && !expanded(event.currentTarget)) {
-        tips.show(label, event.currentTarget);
+        tips.point(label, event.currentTarget, false);
+      }
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>): void => {
+      if (event.pointerType !== 'touch' && !expanded(event.currentTarget)) {
+        tips.point(label, event.currentTarget, true);
       }
     },
     onPointerLeave: tips.hide,
     onFocus: (event: ReactFocusEvent<HTMLElement>): void => {
-      if (!expanded(event.currentTarget)) {
+      if (lastInputWasKeyboard() && !expanded(event.currentTarget)) {
         tips.show(label, event.currentTarget);
       }
     },
     onBlur: tips.hide,
   };
+}
+
+function railEdge(control: HTMLElement): number {
+  const rail = control.closest('[data-frame-rail]');
+  if (rail === null) throw new Error('rail_control_outside_rail');
+  return rail.getBoundingClientRect().right;
 }
 
 function railItemClass(rail: boolean, current: boolean): string {
@@ -150,7 +165,15 @@ function SidebarItem({
   );
 }
 
-function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | null }): ReactElement {
+function AccountMenu({
+  me,
+  tips,
+  fixed,
+}: {
+  readonly me: Me;
+  readonly tips: RailTips | null;
+  readonly fixed: boolean;
+}): ReactElement {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -168,6 +191,7 @@ function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | 
   const initial = Array.from(me.name.trim()).at(0) ?? '';
   const rail = tips !== null;
   const [menuTop, setMenuTop] = useState(0);
+  const [menuLeft, setMenuLeft] = useState(0);
 
   useEffect(() => {
     if (!open) {
@@ -213,14 +237,20 @@ function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | 
     const element = container.current;
     const surroundingDialog = element?.closest('dialog') ?? null;
     surroundingDialog?.addEventListener('cancel', closeOnDialogCancel);
-    const scroller = rail ? (element?.closest<HTMLElement>('[data-frame-scroll]') ?? null) : null;
+    const scroller = fixed ? (element?.closest<HTMLElement>('[data-frame-scroll]') ?? null) : null;
     const openedAt = scroller?.scrollTop ?? 0;
     function closeOnScroll(): void {
       if (scroller !== null && scroller.scrollTop !== openedAt) {
-        setOpen(false);
+        closeDetachedMenu();
       }
     }
+    function closeDetachedMenu(): void {
+      if (element?.querySelector('[data-account-menu]')?.contains(document.activeElement) === true)
+        button.current?.focus();
+      setOpen(false);
+    }
     scroller?.addEventListener('scroll', closeOnScroll);
+    if (fixed) window.addEventListener('resize', closeDetachedMenu);
     return (): void => {
       document.removeEventListener('pointerdown', closeOnOutsidePointer);
       element?.removeEventListener('keydown', closeOnEscape);
@@ -229,8 +259,9 @@ function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | 
       document.removeEventListener('pointerup', notePointerReleased);
       surroundingDialog?.removeEventListener('cancel', closeOnDialogCancel);
       scroller?.removeEventListener('scroll', closeOnScroll);
+      window.removeEventListener('resize', closeDetachedMenu);
     };
-  }, [open, rail]);
+  }, [open, fixed]);
 
   return (
     <div ref={container} className={rail ? 'relative' : 'relative min-w-0 flex-1'}>
@@ -243,7 +274,9 @@ function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | 
         data-frame-control="account"
         {...railTipHandlers(tips, me.name)}
         onClick={(event) => {
-          setMenuTop(event.currentTarget.getBoundingClientRect().bottom);
+          const box = event.currentTarget.getBoundingClientRect();
+          setMenuTop(box.bottom);
+          setMenuLeft(rail ? railEdge(event.currentTarget) + 8 : box.left);
           tips?.clear();
           setOpen((value) => !value);
         }}
@@ -265,8 +298,8 @@ function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | 
         <div
           id={menuId}
           data-account-menu=""
-          style={rail ? { top: menuTop } : undefined}
-          className={`${rail ? 'fixed left-(--container-rail) ml-2' : 'absolute top-full left-0'} z-20 mt-1 w-56 rounded-lg border border-border bg-surface p-1 shadow-raised dark:shadow-none dark:border-border-strong`}
+          style={fixed ? { top: menuTop, left: menuLeft } : undefined}
+          className={`${fixed ? 'fixed z-30' : 'absolute top-full left-0 z-20'} mt-1 w-56 rounded-lg border border-border bg-surface p-1 shadow-raised dark:shadow-none dark:border-border-strong`}
         >
           <Link
             to="/settings/profile"
@@ -297,6 +330,7 @@ function AccountMenu({ me, tips }: { readonly me: Me; readonly tips: RailTips | 
 
 function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly tip: RailTip | null } {
   const [tip, setTip] = useState<RailTip | null>(null);
+  const pointerMovedAt = useRef<number | null>(null);
   if (!rail && tip !== null) {
     setTip(null);
   }
@@ -330,6 +364,14 @@ function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly 
         const scroller = control.closest<HTMLElement>('[data-frame-scroll]');
         setTip({ label, top: box.top + box.height / 2, scrollTop: scroller?.scrollTop ?? 0 });
       },
+      point: (label, control, moved): void => {
+        const scrollTop = control.closest<HTMLElement>('[data-frame-scroll]')?.scrollTop ?? 0;
+        const scrolledSinceMove = pointerMovedAt.current !== null && pointerMovedAt.current !== scrollTop;
+        if (moved) pointerMovedAt.current = scrollTop;
+        if (moved !== scrolledSinceMove) return;
+        const box = control.getBoundingClientRect();
+        setTip({ label, top: box.top + box.height / 2, scrollTop });
+      },
       hide: (event): void => {
         if (event.relatedTarget instanceof Element && event.relatedTarget.closest(`#${tipId}`) !== null) {
           return;
@@ -354,6 +396,7 @@ export function Sidebar({
   headerAction,
   footerAction,
   rail = false,
+  fixed = false,
   onNavigate,
 }: SidebarProps): ReactElement {
   const { t } = useTranslation();
@@ -369,7 +412,7 @@ export function Sidebar({
       className={`flex h-full flex-col gap-4 overflow-y-auto bg-sidebar py-3 ${rail ? 'items-center px-2.5' : 'px-3'}`}
     >
       <div className="flex items-center gap-1">
-        <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} tips={tips} />
+        <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} tips={tips} fixed={fixed} />
         {rail ? null : headerAction}
       </div>
       <nav aria-label={t('frame.navigation')}>
@@ -403,9 +446,7 @@ export function Sidebar({
         </ul>
       </nav>
       {rail && footerAction !== undefined ? (
-        <div className="mt-auto" {...railTipHandlers(tips, t('frame.expandSidebar'))}>
-          {footerAction}
-        </div>
+        <div className="mt-auto">{footerAction(railTipHandlers(tips, t('frame.expandSidebar')))}</div>
       ) : null}
       {tip === null ? null : (
         <span

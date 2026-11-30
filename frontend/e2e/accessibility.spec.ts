@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
@@ -507,6 +507,168 @@ function railTip(page: Page): ReturnType<Page['locator']> {
   return page.locator('[data-rail-tip]');
 }
 
+test('the sidebar separator’s handle appears on hover', async ({ page, tutor }): Promise<void> => {
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/today');
+  const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+
+  await separator.hover();
+
+  await expect(separator.locator('[data-panel-handle]')).toBeVisible();
+});
+test('the sidebar separator’s handle appears on keyboard focus', async ({ page, tutor }): Promise<void> => {
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/today');
+  await page.getByRole('navigation').getByRole('link', { name: 'Настройки', exact: true }).focus();
+
+  await page.keyboard.press('Tab');
+
+  const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+  await expect(separator).toBeFocused();
+  await expect(separator.locator('[data-panel-handle]')).toBeVisible();
+});
+async function clickSidebarSeparatorAndCloseItsMenu(page: Page, account: TestAccount): Promise<Locator> {
+  await signInThroughTheApi(page, account);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/today');
+  const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+  const widthMenu = page.getByRole('group', { name: 'Ширина боковой панели' });
+  await separator.click();
+  await widthMenu.waitFor();
+  await page.keyboard.press('Escape');
+  await widthMenu.waitFor({ state: 'hidden' });
+  return separator;
+}
+test('the sidebar separator’s handle is hidden after a click once the pointer moves away', async ({
+  page,
+  tutor,
+}): Promise<void> => {
+  const separator = await clickSidebarSeparatorAndCloseItsMenu(page, tutor);
+
+  await page.mouse.move(900, 450);
+
+  await expect(separator).toBeFocused();
+  await expect(separator.locator('[data-panel-handle]')).toBeHidden();
+});
+test('pressing an arrow key on a sidebar separator focused by a click shows its handle', async ({
+  page,
+  tutor,
+}): Promise<void> => {
+  const separator = await clickSidebarSeparatorAndCloseItsMenu(page, tutor);
+  await page.mouse.move(900, 450);
+
+  await page.keyboard.press('ArrowRight');
+
+  await expect(separator.locator('[data-panel-handle]')).toBeVisible();
+});
+test('scrolling the rail hides its tooltip', async ({ page, tutor }): Promise<void> => {
+  await openCollapsedRail(page, tutor);
+  await page.setViewportSize({ width: 1440, height: 360 });
+  await page.getByRole('navigation').getByRole('link', { name: 'Сегодня', exact: true }).hover();
+  await railTip(page).waitFor();
+
+  await page.locator('[data-frame-scroll]').evaluate((element): void => {
+    element.scrollTop = element.scrollHeight;
+  });
+
+  await expect(railTip(page)).toHaveCount(0);
+});
+for (const rail of [true, false]) {
+  test(
+    rail
+      ? 'scrolling the rail with focus in its account menu closes it and moves focus to the account button'
+      : 'scrolling the expanded sidebar with focus in its account menu closes it and moves focus to the account button',
+    async ({ page, tutor }): Promise<void> => {
+      if (rail) await openCollapsedRail(page, tutor);
+      else {
+        await signInThroughTheApi(page, tutor);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto('/today');
+      }
+      await page.setViewportSize({ width: 1440, height: rail ? 360 : 320 });
+      const account = page.getByRole('button', { name: /Меню аккаунта/ });
+      await account.click();
+      await page.locator('[data-account-menu]').getByRole('link', { name: 'Настройки' }).focus();
+
+      await page.locator('[data-frame-scroll]').evaluate((element): void => {
+        element.scrollTop = element.scrollHeight;
+      });
+
+      await expect(page.locator('[data-account-menu]')).toHaveCount(0);
+      await expect(account).toBeFocused();
+      await expect(account).toBeInViewport();
+    },
+  );
+}
+test('resizing the window with focus in the expanded sidebar’s account menu closes it and moves focus to the account button', async ({
+  page,
+  tutor,
+}): Promise<void> => {
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/today');
+  const account = page.getByRole('button', { name: /Меню аккаунта/ });
+  await account.click();
+  await page.locator('[data-account-menu]').getByRole('link', { name: 'Настройки' }).focus();
+
+  await page.setViewportSize({ width: 1300, height: 900 });
+
+  await expect(page.locator('[data-account-menu]')).toHaveCount(0);
+  await expect(account).toBeFocused();
+});
+test('after a click on Collapse sidebar the focused Expand sidebar shows no tooltip', async ({
+  page,
+  tutor,
+}): Promise<void> => {
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/today');
+
+  await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+
+  await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+  await expect(railTip(page)).toHaveCount(0);
+});
+test('a click outside the automatic-rail overlay returns focus to Expand sidebar without its tooltip', async ({
+  page,
+  tutor,
+}): Promise<void> => {
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto('/today');
+  const expand = page.getByRole('button', { name: 'Развернуть боковую панель' });
+  await expand.click();
+  await page.getByRole('dialog').waitFor();
+
+  await page.mouse.click(900, 450);
+
+  await expect(expand).toBeFocused();
+  await expect(railTip(page)).toHaveCount(0);
+});
+test('the automatic-rail overlay has no sidebar separator', async ({ page, tutor }): Promise<void> => {
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto('/today');
+  const expand = page.getByRole('button', { name: 'Развернуть боковую панель' });
+
+  await expand.click();
+
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('separator', { name: 'Ширина боковой панели' })).toHaveCount(0);
+});
+test('Tab to Expand sidebar on the rail shows its tooltip', async ({ page, tutor }): Promise<void> => {
+  await openCollapsedRail(page, tutor);
+  await page.getByRole('navigation').getByRole('link', { name: 'Настройки', exact: true }).focus();
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('Tab');
+
+  await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+  await expect(railTip(page)).toHaveText('Развернуть боковую панель');
+});
+
 test('a rail item’s tooltip shows its label on hover', async ({ page, tutor }) => {
   await openCollapsedRail(page, tutor);
 
@@ -533,16 +695,21 @@ test('a rail item’s tooltip stays visible while the pointer moves onto it', as
 
 test('a rail item’s tooltip shows its label on keyboard focus', async ({ page, tutor }) => {
   await openCollapsedRail(page, tutor);
+  await page.getByRole('button', { name: /Меню аккаунта/ }).focus();
+  await page.keyboard.press('Escape');
 
-  await page.getByRole('navigation').getByRole('link', { name: 'Расписание' }).focus();
+  await page.keyboard.press('Tab');
 
-  await expect(railTip(page)).toHaveText('Расписание');
+  await expect(railTip(page)).toHaveText('Сегодня');
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Сегодня' })).toBeFocused();
 });
 
 test('Escape dismisses a rail tooltip without moving focus', async ({ page, tutor }) => {
   await openCollapsedRail(page, tutor);
   const item = page.getByRole('navigation').getByRole('link', { name: 'Расписание' });
-  await item.focus();
+  await page.getByRole('button', { name: /Меню аккаунта/ }).focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
   await railTip(page).waitFor();
 
   await page.keyboard.press('Escape');
@@ -556,7 +723,7 @@ test('the account tooltip shows a name with markup as literal text', async ({ pa
   const account = await seedVerifiedUser(deployment, name);
   await openCollapsedRail(page, account);
 
-  await page.getByRole('button', { name: /Меню аккаунта/ }).focus();
+  await page.getByRole('button', { name: /Меню аккаунта/ }).hover();
 
   await expect(railTip(page)).toHaveText(name);
   await expect(railTip(page).locator('b')).toHaveCount(0);

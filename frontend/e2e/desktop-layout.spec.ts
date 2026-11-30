@@ -28,6 +28,301 @@ import {
   seedBlockedStudent,
 } from './tutoring.ts';
 import { visibleLabelLines } from './textLines.ts';
+import { beginPanelDrag, fillPreferenceStorage, seedPanelWidths } from './preferences.ts';
+
+test.describe('panel limits and reset', (): void => {
+  test.use({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU' });
+
+  for (const { title, delta, expected } of [
+    {
+      title: 'dragging the sidebar separator to 300 px widens the sidebar and the page start and saves 300',
+      delta: 68,
+      expected: 300,
+    },
+    { title: 'dragging the sidebar separator past 320 px stops at 320 px', delta: 200, expected: 320 },
+  ]) {
+    test(title, async ({ page, tutor }): Promise<void> => {
+      await signInThroughTheApi(page, tutor);
+      await page.goto('/today');
+      const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+
+      await beginPanelDrag(page, separator, delta);
+      await page.mouse.up();
+
+      await expect(separator).toHaveAttribute('aria-valuenow', String(expected));
+      await expect
+        .poll(
+          async (): Promise<number | undefined> => (await page.locator('aside[data-frame-only]').boundingBox())?.width,
+        )
+        .toBe(expected);
+      expect(
+        await page
+          .locator('[data-frame-content]')
+          .evaluate((element): string => getComputedStyle(element).paddingInlineStart),
+      ).toBe(String(expected) + 'px');
+      expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBe(String(expected));
+    });
+  }
+  for (const kind of ['Escape', 'pointercancel', 'capture'] as const) {
+    test(
+      kind === 'Escape'
+        ? 'Escape during a drag restores the sidebar width and saves nothing'
+        : kind === 'pointercancel'
+          ? 'a pointercancel during a drag restores the sidebar width and saves nothing'
+          : 'losing pointer capture during a drag restores the sidebar width and saves nothing',
+      async ({ page, tutor }): Promise<void> => {
+        await signInThroughTheApi(page, tutor);
+        await page.goto('/today');
+        const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+        await separator.evaluate((element): void => {
+          element.addEventListener(
+            'pointerdown',
+            (event): void => {
+              if (event instanceof PointerEvent) element.setAttribute('data-test-pointer', String(event.pointerId));
+            },
+            { once: true },
+          );
+        });
+        await beginPanelDrag(page, separator, 68);
+
+        if (kind === 'Escape') await page.keyboard.press('Escape');
+        else
+          await separator.evaluate((element, operation): void => {
+            const pointerId = Number(element.getAttribute('data-test-pointer'));
+            if (operation === 'capture') element.releasePointerCapture(pointerId);
+            else element.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true }));
+          }, kind);
+        await page.mouse.up();
+
+        await expect(separator).toHaveAttribute('aria-valuenow', '232');
+        await expect(separator).toBeFocused();
+        expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBeNull();
+      },
+    );
+  }
+  test('a double click on the sidebar separator resets it to 232 px', async ({ page, tutor }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/favicon.svg');
+    await seedPanelWidths(page, '300');
+    await page.goto('/today');
+    const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+
+    await separator.dblclick();
+
+    await expect(separator).toHaveAttribute('aria-valuenow', '232');
+    await expect(separator).toBeFocused();
+    expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBe('232');
+  });
+  test('a click on the sidebar separator opens the width menu beside it, inside the window, with focus on the separator', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+
+    await separator.click();
+
+    const menu = page.getByRole('group', { name: 'Ширина боковой панели' });
+    await expect(menu).toBeInViewport();
+    await expect(separator).toBeFocused();
+    const box = await menu.boundingBox();
+    const handle = await separator.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual((handle?.x ?? 0) + (handle?.width ?? 0));
+  });
+  test('Wider in the width menu moves the separator while the menu stays where it opened', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+    await separator.click();
+    const menu = page.getByRole('group', { name: 'Ширина боковой панели' });
+    const before = await menu.boundingBox();
+
+    await menu.getByRole('button', { name: 'Шире', exact: true }).click();
+
+    await expect(separator).toHaveAttribute('aria-valuenow', '248');
+    expect(await menu.boundingBox()).toEqual(before);
+    await expect(menu.getByRole('button', { name: 'Шире', exact: true })).toBeFocused();
+  });
+  test('an arrow key step changes the sidebar width at once, without animation', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+    await separator.focus();
+
+    const width = await separator.evaluate((element): number => {
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      const aside = document.querySelector('aside[data-frame-only]');
+      if (aside === null) throw new Error('missing_sidebar');
+      return aside.getBoundingClientRect().width;
+    });
+
+    expect(width).toBe(248);
+    await expect(separator).toBeFocused();
+  });
+  test('with a stored 300 px sidebar at 1920 px the page starts at 300 px and keeps its 1232 px cap', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/favicon.svg');
+    await seedPanelWidths(page, '300');
+    await page.setViewportSize({ width: 1920, height: 900 });
+
+    await page.goto('/today');
+
+    await expect(page.getByRole('separator')).toHaveAttribute('aria-valuenow', '300');
+    expect(await page.locator('main').evaluate((element): number => element.getBoundingClientRect().width)).toBe(1232);
+    expect(
+      await page
+        .locator('[data-frame-content]')
+        .evaluate((element): string => getComputedStyle(element).paddingInlineStart),
+    ).toBe('300px');
+  });
+  test('collapsing a 300 px sidebar at 1920 px gives the page a 1468 px cap and animates width, padding and cap together over 0.2 s', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/favicon.svg');
+    await seedPanelWidths(page, '300');
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto('/today');
+
+    await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+
+    await expect
+      .poll(async (): Promise<number> =>
+        page.locator('main').evaluate((element): number => element.getBoundingClientRect().width),
+      )
+      .toBe(1468);
+    expect(
+      await page.evaluate((): string[] =>
+        ['aside[data-frame-only]', '[data-frame-content]', 'main'].map((selector): string => {
+          const element = document.querySelector(selector);
+          if (element === null) throw new Error('missing_frame_part');
+          return getComputedStyle(element).transitionDuration;
+        }),
+      ),
+    ).toEqual(['0.2s', '0.2s', '0.2s']);
+  });
+  for (const { title, width, menu } of [
+    {
+      title: 'narrowing across 1280 px moves focus from the sidebar separator to Expand sidebar',
+      width: 1100,
+      menu: false,
+    },
+    {
+      title: 'narrowing from 1440 to 800 px moves focus from the sidebar separator to Show sidebar',
+      width: 800,
+      menu: false,
+    },
+    {
+      title: 'narrowing across 1280 px with focus in the width menu moves focus to Expand sidebar',
+      width: 1100,
+      menu: true,
+    },
+  ]) {
+    test(title, async ({ page, tutor }): Promise<void> => {
+      await signInThroughTheApi(page, tutor);
+      await page.goto('/today');
+      const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+      if (menu) {
+        await separator.click();
+        await page.getByRole('button', { name: 'Шире', exact: true }).focus();
+      } else await separator.focus();
+
+      await page.setViewportSize({ width, height: 900 });
+
+      await expect(
+        page.getByRole('button', {
+          name: width === 800 ? 'Показать боковую панель' : 'Развернуть боковую панель',
+          exact: true,
+        }),
+      ).toBeFocused();
+    });
+  }
+  for (const second of [false, true]) {
+    test(
+      second
+        ? 'a second refused width write in the same page logs nothing'
+        : 'a sidebar width that the full storage refuses still applies, raises no page error and logs its error kind once',
+      async ({ page, tutor, diagnostics }): Promise<void> => {
+        await signInThroughTheApi(page, tutor);
+        await page.goto('/today');
+        const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+        await fillPreferenceStorage(page);
+        diagnostics.expectConsoleError('preference_write_refused QuotaExceededError');
+        if (second) await separator.press('ArrowRight');
+
+        await separator.press('ArrowRight');
+
+        await expect(separator).toHaveAttribute('aria-valuenow', second ? '264' : '248');
+        expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBeNull();
+      },
+    );
+  }
+  test('with a 200 px sidebar the account menu opens fully and the sidebar does not scroll sideways', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/favicon.svg');
+    await seedPanelWidths(page, '200');
+    await page.goto('/today');
+
+    await page.getByRole('button', { name: /Меню аккаунта/ }).click();
+
+    await expect(page.locator('[data-account-menu]')).toBeInViewport();
+    expect(
+      await page
+        .locator('[data-frame-scroll]')
+        .evaluate((element): boolean => element.scrollWidth === element.clientWidth),
+    ).toBe(true);
+    expect((await page.locator('[data-account-menu]').boundingBox())?.width).toBe(224);
+  });
+  test('with a 200 px sidebar a click on Settings where it overlaps the sidebar separator opens Settings, not the width menu', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/favicon.svg');
+    await seedPanelWidths(page, '200');
+    await page.goto('/today');
+    await page.getByRole('button', { name: /Меню аккаунта/ }).click();
+    const separatorBox = await page.getByRole('separator', { name: 'Ширина боковой панели' }).boundingBox();
+    const itemBox = await page.locator('[data-account-menu]').getByRole('link', { name: 'Настройки' }).boundingBox();
+    if (separatorBox === null || itemBox === null)
+      throw new Error('the account menu or the separator has no layout box');
+
+    await page.mouse.click(separatorBox.x + separatorBox.width / 2, itemBox.y + itemBox.height / 2);
+
+    await expect(page).toHaveURL('/settings/profile');
+    await expect(page.getByRole('group', { name: 'Ширина боковой панели' })).toHaveCount(0);
+  });
+  test('on Messages with a conversation open, narrowing from 1440 to 800 px moves focus from the sidebar separator to Show sidebar', async ({
+    page,
+    deployment,
+  }): Promise<void> => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Ученик');
+    const channel = await channelOf(deployment, tutor, '/students/' + cardId);
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/messages/' + channel);
+    await page.getByRole('textbox', { name: 'Сообщение', exact: true }).waitFor();
+    await page.getByRole('separator', { name: 'Ширина боковой панели' }).focus();
+
+    await page.setViewportSize({ width: 800, height: 900 });
+
+    await expect(page.getByRole('button', { name: 'Показать боковую панель', exact: true })).toBeFocused();
+  });
+});
 
 const computer = { width: 1440, height: 900 } as const;
 const smallComputer = { width: 1024, height: 768 } as const;
@@ -1423,6 +1718,7 @@ test.describe('desktop layout', () => {
       page.getByRole('list', { name: 'Messages' }).getByText('Tablet message 12', { exact: false }),
     ).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+    await expect(page.locator('#messages-list')).toBeHidden();
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 });
     expect(
       await page.getByRole('list', { name: 'Messages' }).evaluate((list) => {
