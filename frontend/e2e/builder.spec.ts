@@ -258,6 +258,13 @@ async function layoutBox(
   return box;
 }
 
+async function pagePosition(locator: Locator): Promise<{ readonly x: number; readonly y: number }> {
+  return locator.evaluate((element) => {
+    const rectangle = element.getBoundingClientRect();
+    return { x: rectangle.left + window.scrollX, y: rectangle.top + window.scrollY };
+  });
+}
+
 function dialog(page: Page): Locator {
   return page.getByRole('dialog');
 }
@@ -1329,6 +1336,52 @@ test.describe('builder material picker', () => {
     const material = block(page, '2. Material');
     await expect(material.getByRole('button', { name: 'Change material', exact: true })).toBeFocused();
     await expect(material.getByText('Verb table.pdf')).toBeVisible();
+  });
+
+  test('the save answer that brings a chosen material its download link leaves Add block in place, and its click opens the menu', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createMaterial(deployment, tutor, 'Verb table', null);
+    const template = await createTemplate(deployment, tutor, 'Materials', [instruction('Read it.')]);
+    await openBuilder(page, tutor, template.id);
+    const releaseSave = await holdSaves(page, template.id);
+    await addBlock(page, 'Material');
+    await dialog(page)
+      .getByRole('button', { name: /^Verb table/ })
+      .click();
+    const material = block(page, '2. Material');
+    await material.getByRole('link', { name: 'Download', exact: true, disabled: true }).waitFor();
+    const beforeAnswer = await pagePosition(addBlockButton(page));
+    await releaseSave();
+    await material.getByRole('link', { name: 'Download', exact: true, disabled: false }).waitFor();
+
+    await addBlockButton(page).click();
+
+    expect(await pagePosition(addBlockButton(page))).toEqual(beforeAnswer);
+    await expect(addBlockButton(page)).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('focus on the unavailable Download stays on it when the save answer makes it a link', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createMaterial(deployment, tutor, 'Verb table', null);
+    const template = await createTemplate(deployment, tutor, 'Materials', [instruction('Read it.')]);
+    await openBuilder(page, tutor, template.id);
+    const releaseSave = await holdSaves(page, template.id);
+    await addBlock(page, 'Material');
+    await dialog(page)
+      .getByRole('button', { name: /^Verb table/ })
+      .click();
+    const material = block(page, '2. Material');
+    await material.getByRole('link', { name: 'Download', exact: true, disabled: true }).focus();
+
+    await releaseSave();
+
+    await expect(material.getByRole('link', { name: 'Download', exact: true, disabled: false })).toBeFocused();
   });
 
   test('opening a path entry in the picker moves focus to the picker heading', async ({ page, deployment }) => {

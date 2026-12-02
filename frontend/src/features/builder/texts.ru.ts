@@ -111,6 +111,7 @@ export const builderTexts: BuilderTexts = {
   changeMaterial: 'Заменить материал',
   materialDeleted: 'Удалён из библиотеки; ученики всё равно получат файл.',
   download: 'Скачать',
+  downloadPending: 'Станет доступно после сохранения шаблона.',
   pickerTitle: 'Выбор материала',
   pickerSearch: 'Поиск по библиотеке',
   pickerPath: 'Путь к папке',
