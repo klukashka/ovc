@@ -183,7 +183,7 @@ The interface rework stage's shared rules ([plan](../../plans/ui-rework.md), D4 
 
 ## Theme selection
 
-The `theme` preference is `light`, `dark` or `system`; `system` follows `prefers-color-scheme`. The chosen theme is applied before first paint to avoid a flash.
+The `theme` preference is `light`, `dark` or `system`; `system` follows `prefers-color-scheme`. The chosen theme is applied before first paint to avoid a flash. A visitor who is not signed in chooses it with the theme switch of the public frame; the choice is stored under the same key, and the account's preference replaces it at sign-in (redesign R12, pending owner review).
 
 ## Resizable panels
 
