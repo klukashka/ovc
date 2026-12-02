@@ -88,6 +88,9 @@ async function fixture(
     readonly mediaQueries?: MediaQueries;
     readonly availableWidth?: number;
     readonly kind?: Channel['kind'];
+    readonly overrides?: Partial<Channel>;
+    readonly readSeq?: number;
+    readonly peerReadSeq?: number;
     readonly seeds?: readonly (Message & { readonly senderId: string; readonly replyTo?: string })[];
   } = {},
 ): Promise<{
@@ -103,8 +106,11 @@ async function fixture(
   const server = new FakeAuthServer();
   server.addAccount({ ...tutor, role: options.role ?? 'tutor' });
   server.chat.addChannel({
-    channel: { ...channel, kind: options.kind ?? channel.kind },
-    members: [{ accountId: tutor.id }, { accountId: 'student-1' }],
+    channel: { ...channel, kind: options.kind ?? channel.kind, ...options.overrides },
+    members: [
+      { accountId: tutor.id, lastReadSeq: options.readSeq ?? 0 },
+      { accountId: 'student-1', sharedReadSeq: options.peerReadSeq ?? 0 },
+    ],
   });
   for (let seq = 1; seq <= count; seq += 1)
     server.chat.addMessage(channel.id, { ...message(seq), sent_before_reclaim: options.reclaimed ?? false });
@@ -1329,7 +1335,9 @@ describe('Messages', () => {
       const resolvedFocus = document.activeElement;
       const versionBeforeSave = server.chat.history(channel.id)[0]?.version;
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-      await screen.findByRole('button', { name: 'Send' });
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+      });
 
       expect(pausedChoice).toBeNull();
       expect(pausedSave).toBe('true');
@@ -1420,7 +1428,9 @@ describe('Messages', () => {
     const resolvedFocus = document.activeElement;
     const resolvedSave = screen.getByRole('button', { name: 'Save' }).getAttribute('aria-disabled');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByRole('button', { name: 'Send' });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    });
 
     expect(retryCount).toBe(1);
     expect(choiceBeforeRetry).toBeNull();
@@ -2659,22 +2669,40 @@ describe('chat list filters and rows', () => {
     expect(document.body.textContent).not.toContain(value);
   });
 
-  test("the Unread filter's name and badge show 99+ above 99", async () => {
-    const { server, cache } = await fixture(0, '/messages');
-    seedChannels(server, 100);
-    for (let index = 1; index <= 100; index += 1) server.chat.addMessage(`pagination-${String(index)}`, message(1));
+  test('an old Unread address shows All and sends no filter', async () => {
+    const address = '/messages?filter=unread';
 
-    await act(async () => {
-      await cache.invalidateQueries({ queryKey: channelsKey });
-    });
+    const { server, router } = await fixture(0, address);
+    await screen.findByRole('link', { name: 'Student' });
 
-    const button = await screen.findByRole('button', { name: 'Unread, 99+' });
-    expect(button.textContent).toBe('Unread99+');
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    expect(router.state.location.search).toBe('?filter=unread');
+    expect(
+      server.sentAddresses
+        .filter((url) => url.pathname === '/api/v1/channels')
+        .every((url) => !url.searchParams.has('filter')),
+    ).toBe(true);
   });
 
-  test('a new message that moves a chat into the Unread first page detaches the loaded continuation pages', async () => {
-    const { server, cache, clock } = await fixture(0, '/messages?filter=unread');
-    seedChannels(server, 61);
+  test('the chat filters are All, Students and Groups', async () => {
+    await fixture(0, '/messages');
+
+    const filters = await screen.findByRole('group', { name: 'Chat filters' });
+
+    expect(
+      within(filters)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['All', 'Students', 'Groups']);
+  });
+
+  test('a new message that moves a chat into the Groups first page detaches the loaded continuation pages', async () => {
+    const { server, cache, clock } = await fixture(0, '/messages?filter=group');
+    for (let index = 61; index >= 1; index -= 1)
+      server.chat.addChannel({
+        channel: { ...channel, id: `pagination-${String(index)}`, label: `Chat ${String(index)}`, kind: 'group' },
+        members: [{ accountId: tutor.id }],
+      });
     for (let index = 60; index >= 1; index -= 1) server.chat.addMessage(`pagination-${String(index)}`, message(1));
     await act(async () => {
       await cache.invalidateQueries({ queryKey: channelsKey });
@@ -3310,4 +3338,288 @@ test('the chat list separator exposes 280 and the largest width the available wi
   expect(separator.getAttribute('aria-valuemin')).toBe('280');
   expect(separator.getAttribute('aria-valuemax')).toBe('356');
   expect(separator.getAttribute('aria-valuenow')).toBe('340');
+});
+
+function chatRow(label: string): HTMLAnchorElement {
+  const row = within(screen.getByRole('region', { name: 'Chats' }))
+    .getAllByRole('link')
+    .find((link) => link.querySelector('[data-chat-label]')?.textContent === label);
+  if (!(row instanceof HTMLAnchorElement)) throw new Error('the chat has no row');
+  return row;
+}
+
+function conversationHeader(): HTMLElement {
+  const header = document.querySelector<HTMLElement>('[data-chat-header]');
+  if (header === null) throw new Error('the conversation has no header');
+  return header;
+}
+
+function headerLine(): string | null {
+  return conversationHeader().querySelector('[data-header-line]')?.textContent ?? null;
+}
+
+const groupMembers: Partial<Channel> = {
+  kind: 'group',
+  group_id: 'group-1',
+  members: [
+    { user_id: 'student-1', label: 'Anna', online: true },
+    { user_id: 'student-2', label: 'Boris', online: false },
+  ],
+};
+
+describe('Telegram-like Messages', () => {
+  test('an unread row shows the dot and the hidden word Unread and no count', async () => {
+    const seeds = [1, 2, 3].map((seq) => fromOther(seq, 'Student', '2026-11-01T00:00:10Z'));
+
+    await fixture(0, '/messages', true, { seeds });
+    const row = await waitFor(() => chatRow('Student'));
+
+    expect(row.querySelector('[data-unread]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(within(row).getByText('Unread').className).toBe('sr-only');
+    expect([...row.querySelectorAll('span')].some((part) => part.textContent === '3')).toBe(false);
+  });
+
+  test('a read own direct last message shows its ticks before the time and no prefix', async () => {
+    const options = { readSeq: 1, peerReadSeq: 1 };
+
+    await fixture(1, '/messages', true, options);
+    const row = await waitFor(() => chatRow('Student'));
+
+    expect(row.querySelector('[data-ticks="read"]')?.nextElementSibling?.tagName).toBe('TIME');
+    expect(row.querySelector('[data-preview]')?.textContent).toBe('Message 1');
+    expect(row.querySelector('[data-unread]')).toBeNull();
+  });
+
+  test('a group row keeps the sender prefix', async () => {
+    const seeds = [fromOther(2, 'Anna', '2026-11-01T00:00:10Z')];
+
+    await fixture(0, '/messages', true, { kind: 'group', seeds, readSeq: 2 });
+    const row = await waitFor(() => chatRow('Student'));
+
+    expect(row.querySelector('[data-preview]')?.textContent).toBe('Anna: Other 2');
+  });
+
+  test('only the open chat’s row carries aria-current page, with the text colour on its preview and time', async () => {
+    const { server, cache } = await fixture(1, '/messages/channel-1', true, { readSeq: 1 });
+    seedChannels(server, 1);
+    server.chat.addMessage('pagination-1', message(1));
+
+    await act(async () => {
+      await cache.invalidateQueries({ queryKey: channelsKey });
+    });
+    const other = await waitFor(() => chatRow('Chat 1'));
+    const open = chatRow('Student');
+
+    const current = within(screen.getByRole('region', { name: 'Chats' }))
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toBe(open);
+    expect(other.hasAttribute('aria-current')).toBe(false);
+    for (const part of [open.querySelector('[data-preview]'), open.querySelector('time')]) {
+      expect(part?.classList.contains('text-text')).toBe(true);
+      expect(part?.classList.contains('text-text-muted')).toBe(false);
+    }
+    expect(other.querySelector('[data-preview]')?.classList.contains('text-text-muted')).toBe(true);
+  });
+
+  test.each([
+    { role: 'tutor', hint: 'Open a conversation with a student or a group' },
+    { role: 'student', hint: 'Open a conversation with a tutor or a group' },
+  ] as const)(
+    'with no chat open in two panes the placeholder shows the $role’s hint and is not focusable',
+    async ({ role, hint }) => {
+      await fixture(0, '/messages', true, { role });
+
+      const placeholder = await waitFor(() => {
+        const part = document.querySelector<HTMLElement>('[data-messages-part="placeholder"]');
+        if (part === null) throw new Error('no placeholder');
+        return part;
+      });
+
+      expect([...placeholder.querySelectorAll('p')].map((line) => line.textContent)).toEqual(['Choose a chat', hint]);
+      expect(placeholder.hasAttribute('tabindex')).toBe(false);
+      expect(placeholder.querySelectorAll('a, button, input, textarea, [tabindex]')).toHaveLength(0);
+    },
+  );
+
+  test('an empty composer shows no Send', async () => {
+    await fixture();
+
+    await screen.findByRole('textbox', { name: 'Message' });
+
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+
+  test('typing a character shows Send after the field', async () => {
+    await fixture();
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+
+    fireEvent.change(field, { target: { value: 'a' } });
+
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(field.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('a queued attachment shows Send with an empty field', async () => {
+    await fixture();
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    const file = new File(['image'], 'picture.png', { type: 'image/png' });
+
+    fireEvent.change(screen.getByLabelText('Attach files', { selector: 'input' }), { target: { files: [file] } });
+
+    expect((field as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'Send' })).not.toBeNull();
+  });
+
+  test('editing shows Save and Cancel with an empty field', async () => {
+    await fixture();
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Message actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    fireEvent.change(field, { target: { value: '' } });
+
+    expect(screen.getByRole('button', { name: 'Save' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+
+  test('the composer orders attach, field, Emoji and Send', async () => {
+    await fixture();
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+
+    fireEvent.change(field, { target: { value: 'Ordered' } });
+
+    const shell = field.closest('[data-composer-shell]');
+    const order = [
+      screen.getByRole('button', { name: 'Attach files' }),
+      field,
+      screen.getByRole('button', { name: 'Emoji' }),
+      screen.getByRole('button', { name: 'Send' }),
+    ];
+    expect(
+      order.every(
+        (control, index) =>
+          index === 0 || (order[index - 1]?.compareDocumentPosition(control) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(order.map((control) => shell?.contains(control))).toEqual([true, true, true, false]);
+  });
+
+  test('a successful send moves focus from Send to the composer before the history reloads', async () => {
+    const { server } = await fixture();
+    const field = await typedComposer('Focus stays here');
+    const pause = server.chat.pauseNextHistoryResponse();
+    onTestFinished(() => {
+      pause.resume();
+    });
+    const send = screen.getByRole('button', { name: 'Send' });
+    send.focus();
+
+    fireEvent.click(send);
+    await pause.answered;
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    });
+
+    expect(document.activeElement).toBe(field);
+    expect(server.chat.sends.map((sent) => sent.body)).toEqual(['Focus stays here']);
+  });
+
+  test('a tutor’s direct header names the student card link and shows online on its second line', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: { online: true } });
+
+    const link = within(conversationHeader()).getByRole('link', { name: 'Student card' });
+
+    expect(link.getAttribute('href')).toBe('/students/card-1');
+    expect(link.contains(screen.getByRole('heading', { level: 2 }))).toBe(false);
+    expect(headerLine()).toBe('online');
+  });
+
+  test('a tutor’s direct header shows Email not confirmed for an offline provisional student', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: { online: false, unconfirmed: true } });
+
+    const line = await waitFor(() => {
+      const text = headerLine();
+      if (text === null) throw new Error('the header has no second line yet');
+      return text;
+    });
+
+    expect(line).toBe('Email not confirmed');
+  });
+
+  test('a tutor’s group header shows the member and online counts', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: groupMembers });
+
+    const link = within(conversationHeader()).getByRole('link', { name: 'Group' });
+
+    expect(link.getAttribute('href')).toBe('/groups/group-1');
+    expect(headerLine()).toBe('2 members, 1 online');
+    expect(screen.queryByRole('list', { name: 'Members' })).toBeNull();
+  });
+
+  test('a student’s group header shows the tutor’s name and no count, link or menu', async () => {
+    const overrides = { ...groupMembers, tutor: { name: 'Tutor Anna', colour: null } };
+
+    await fixture(1, '/messages/channel-1', true, { role: 'student', overrides });
+
+    expect(headerLine()).toBe('Tutor Anna');
+    expect(within(conversationHeader()).queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Chat actions' })).toBeNull();
+    expect(screen.queryByText(/member/)).toBeNull();
+  });
+
+  test('opening Chat actions focuses its first item', async () => {
+    await fixture();
+    const button = await screen.findByRole('button', { name: 'Chat actions' });
+
+    fireEvent.click(button);
+
+    const menu = document.getElementById(button.getAttribute('aria-controls') ?? '');
+    expect(document.activeElement).toBe(menu?.querySelector('a'));
+    expect(document.activeElement?.textContent).toBe('Student card');
+  });
+
+  test('the group card item of Chat actions is named Group card', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: groupMembers });
+    const button = await screen.findByRole('button', { name: 'Chat actions' });
+
+    fireEvent.click(button);
+
+    const menu = document.getElementById(button.getAttribute('aria-controls') ?? '');
+    expect(
+      within(menu ?? document.body)
+        .getByRole('link', { name: 'Group card' })
+        .getAttribute('href'),
+    ).toBe('/groups/group-1');
+  });
+
+  test('Escape closes Chat actions onto its button', async () => {
+    await fixture();
+    const button = await screen.findByRole('button', { name: 'Chat actions' });
+    fireEvent.click(button);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('Members in Chat actions opens the member list and closes onto the button', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: groupMembers });
+    const button = await screen.findByRole('button', { name: 'Chat actions' });
+    fireEvent.click(button);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Members' }));
+
+    const members = screen.getByRole('list', { name: 'Members' });
+    expect(
+      within(members)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Anna · online', 'Boris']);
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
 });

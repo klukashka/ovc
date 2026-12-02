@@ -70,6 +70,7 @@ Times, dates and counts use tabular figures (`font-variant-numeric: tabular-nums
 | `live-tint` | `#F8ECEA` | `#3F3129` | Background of a live lesson's block in Schedule, beside its audience edge; its status word is in `text` beside the live dot (redesign R5a of the [visual redesign plan](../../plans/redesign.md), pending owner review) |
 | `scrim` | `rgba(36,34,29,.32)` | `rgba(0,0,0,.5)` | The dimmed page behind a modal overlay (decorative); Schedule quick create alone uses a transparent backdrop while it is anchored to its slot, so the slot stays visible, and the scrim once it is centred, with the page still inert (pending owner review) |
 | `mine` | `#DDE0D5` | `#333727` | The bubble of the caller's own messages in Messages; others' bubbles use `surface` (interface rework stage, specified 2026-11-23 by change U1b from the prototype the owner approved, pending owner review; built by M1 on 2026-11-24) |
+| `accent-soft` | `#E2EBCA` | `#39421B` | The open chat's row in the Messages list. Introduced by R15 with R17's planned values; R17 owns the final values (pending owner review) |
 
 The light and dark values come from the owner's two palettes of 2026-11-27, "Warm paper" and "Warm paper · night, ink"; `field`, `hover`, `border-strong` (light), `accent-hover`, `focus` and `scrim` are derived so that every pair below holds, and `icon` and the status colours (`success`, `warning`, `danger`, `info`) are unchanged and still hold their pairs (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review).
 
@@ -80,6 +81,7 @@ Measured contrast:
 | `text` on `bg` / `surface` / `field` / `sidebar` / `hover` / `mine` | 14.1 / 15.9 / 15.9 / 13.0 / 12.4 / 11.9 | 14.5 / 13.3 / 12.3 / 14.0 / 11.6 / 10.1 |
 | `text-muted` on `bg` / `surface` / `field` / `sidebar` / `hover` | 5.2 / 5.9 / 5.9 / 4.8 / 4.6 | 7.2 / 6.6 / 6.1 / 6.9 / 5.8 |
 | `text-muted` on `mine` | 4.39, not used (see below) | 5.0 |
+| `text`, `text-muted`, `accent-text`, `accent`, `icon` on `accent-soft` (R15, against today's palette) | 12.84, 4.74, 6.30, 5.27, 4.20 | 8.82, 4.36 (fails, see below), 5.99, 4.80, 3.59 |
 | `accent-text` on `bg` / `surface` / `sidebar` / `hover` / `mine` | 6.9 / 7.8 / 6.4 / 6.1 / 5.8 | 9.9 / 9.0 / 9.5 / 7.9 / 6.9 |
 | `on-accent` on `accent` / `accent-hover` / `danger` | 6.5 / 7.9 / 6.8 | 7.9 / 9.2 / 6.9 |
 | `success` / `warning` / `info` on `bg` / `surface` / `sidebar` (lowest) | 5.2 / 4.8 / 5.6 | 8.4 / 7.8 / 7.8 |
@@ -98,6 +100,7 @@ Every text pair meets WCAG AA for normal text (4.5:1); `icon`, `border-strong` o
 Usage rules that keep the pairs above (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review):
 
 - **Own bubbles in the light theme:** `text-muted` on light `mine` is 4.39:1, so inside one's own bubble (`[data-own] [data-bubble]`) secondary text (the time, edited mark and ticks, deleted, erased and reclaimed lines, the quoted snippet with its reclaimed note, attachment details) takes `text` in the light theme through one scoped rule in `styles.css`; the dark theme keeps `text-muted` (5.0:1).
+- **The open chat's row:** `text-muted` on dark `accent-soft` is 4.36:1 against today's dark palette, so on the selected row of the Messages list the preview line and the time take `text` in both themes (R15, pending owner review). R17 rechecks `text-muted` on `accent-soft` with its lifted palette before it restores `text-muted` on the selected row.
 - **`live` text** stands only on `bg` and `surface`; on `sidebar` or `hover` (4.37:1 and 4.18:1 light) the live label is in `text` beside the live dot. A tinted surface added later (a selected row, a live panel) states its own pairs in this table and keeps `live` text off it.
 - **Control boundaries** use `border-strong`; the decorative `border` never marks a control.
 
