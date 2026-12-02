@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 const (
 	stalledWriteTimeout = 750 * time.Millisecond
 	stalledFlood        = 240
+	stalledFloods       = 8
 	stalledPolls        = 20
 )
 
@@ -29,7 +31,7 @@ func newStalledHarness(t *testing.T) (*liveHarness, *manualScheduler) {
 
 func (h *liveHarness) stalledSocket(t *testing.T, token string) *socketClient {
 	t.Helper()
-	conn, _, err := h.dial(t, originHeader(), smallReceiveBuffer())
+	conn, _, err := h.dial(t, originHeader(), h.buffers.smallReceiveDial)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,10 +45,53 @@ func (h *liveHarness) stalledSocket(t *testing.T, token string) *socketClient {
 	return stalled
 }
 
-func (h *liveHarness) floodStalledSocket(t *testing.T, user domain.UserID) {
+type stalledFlooding struct {
+	h         *liveHarness
+	scheduler *manualScheduler
+	user      domain.UserID
+	delivered int
+	floods    int
+}
+
+func (h *liveHarness) startStalledFlood(t *testing.T, scheduler *manualScheduler, user domain.UserID) *stalledFlooding {
 	t.Helper()
-	h.floodEntities(t, user, stalledFlood)
-	h.awaitLogs(t, stalledFlood, `"realtime.delivery"`, `"kind":"entity"`)
+	flooding := &stalledFlooding{h: h, scheduler: scheduler, user: user}
+	flooding.flood(t)
+	h.awaitLogs(t, flooding.delivered, `"realtime.delivery"`, `"kind":"entity"`)
+	return flooding
+}
+
+func (f *stalledFlooding) flood(t *testing.T) {
+	t.Helper()
+	f.h.floodEntities(t, f.user, stalledFlood)
+	f.floods++
+	f.delivered += stalledFlood
+}
+
+func (f *stalledFlooding) deliveryRecords() int {
+	return f.h.countLogs(`"realtime.delivery"`, `"kind":"entity"`)
+}
+
+func (f *stalledFlooding) writesStarted() int {
+	return f.scheduler.createdTimers(stalledWriteTimeout)
+}
+
+func (f *stalledFlooding) framesQueued() bool {
+	return f.writesStarted() <= f.delivered
+}
+
+func (f *stalledFlooding) refloodWhenIdle(t *testing.T) bool {
+	t.Helper()
+	if f.floods >= stalledFloods || f.deliveryRecords() < f.delivered || f.scheduler.pendingTimers(stalledWriteTimeout) > 0 || f.framesQueued() {
+		return false
+	}
+	f.flood(t)
+	return true
+}
+
+func (f *stalledFlooding) state() string {
+	return fmt.Sprintf("floods %d, frames flooded %d, delivery records %d, writes started %d, writes pending %d, %s",
+		f.floods, f.delivered, f.deliveryRecords(), f.writesStarted(), f.scheduler.pendingTimers(stalledWriteTimeout), f.h.buffers.report())
 }
 
 func (s *manualScheduler) pendingTimer(after time.Duration) *manualTimer {
@@ -62,33 +107,40 @@ func (s *manualScheduler) pendingTimer(after time.Duration) *manualTimer {
 
 func (h *liveHarness) awaitStalledWrite(t *testing.T, scheduler *manualScheduler, user domain.UserID) {
 	t.Helper()
-	h.floodStalledSocket(t, user)
+	flooding := h.startStalledFlood(t, scheduler, user)
 	var previous *manualTimer
 	samePolls := 0
-	h.waitFor(t, "a write that stays pending across many polls while frames remain queued", func() bool {
+	h.waitForReporting(t, "a write that stays pending across many polls while frames remain queued", func() bool {
+		if flooding.refloodWhenIdle(t) {
+			previous = nil
+			samePolls = 0
+			return false
+		}
 		pending := scheduler.pendingTimer(stalledWriteTimeout)
-		if pending == nil || pending != previous || scheduler.createdTimers(stalledWriteTimeout) > stalledFlood {
+		if pending == nil || pending != previous || !flooding.framesQueued() {
 			previous = pending
 			samePolls = 0
 			return false
 		}
 		samePolls++
 		return samePolls >= stalledPolls
-	})
+	}, flooding.state)
 }
 
 func (h *liveHarness) fireWriteTimersUntilClosed(t *testing.T, scheduler *manualScheduler, user domain.UserID) {
 	t.Helper()
-	h.floodStalledSocket(t, user)
-	h.waitFor(t, "a socket closed by its write timer", func() bool {
+	flooding := h.startStalledFlood(t, scheduler, user)
+	h.waitForReporting(t, "a socket closed by its write timer", func() bool {
 		if h.countLogs(`"ws.connection.closed"`) > 0 {
 			return true
 		}
 		if scheduler.pendingTimers(stalledWriteTimeout) > 0 {
 			scheduler.advance(stalledWriteTimeout)
+			return false
 		}
+		flooding.refloodWhenIdle(t)
 		return false
-	})
+	}, flooding.state)
 }
 
 func TestAStalledWriteClosesWith4429WhenItsTimerFires(t *testing.T) {

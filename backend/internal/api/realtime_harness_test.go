@@ -74,6 +74,7 @@ type liveHarness struct {
 	gateway      *realtime.Gateway
 	adapter      *listener.Listener
 	realtimeDeps realtime.Dependencies
+	buffers      *socketBuffers
 }
 
 func quietTiming() realtime.Timing {
@@ -108,8 +109,9 @@ func newLiveHarness(t *testing.T, tuning liveTuning) *liveHarness {
 				options.Mount = testcontrol.New(testcontrol.Dependencies{Logger: logger, Clock: shared, Realtime: created}).Mount
 			}
 		})
+	buffers := &socketBuffers{}
 	if tuning.smallSendBuffer {
-		h.server = smallSendBufferServer(t, h.server.Config.Handler)
+		h.server = smallSendBufferServer(t, h.server.Config.Handler, buffers)
 	}
 	instance, err := core.NewID[domain.InstanceID](core.CryptoRandom())
 	if err != nil {
@@ -145,7 +147,7 @@ func newLiveHarness(t *testing.T, tuning liveTuning) *liveHarness {
 			h.logCloseRecords(t)
 		}
 	})
-	live := &liveHarness{authHarness: h, gateway: gateway, adapter: adapter, realtimeDeps: captured}
+	live := &liveHarness{authHarness: h, gateway: gateway, adapter: adapter, realtimeDeps: captured, buffers: buffers}
 	live.awaitListener(t, func(_ listener.Generation, connected bool) bool { return connected })
 	return live
 }
@@ -157,6 +159,11 @@ func (h *liveHarness) awaitListener(t *testing.T, condition func(listener.Genera
 
 func (h *authHarness) waitFor(t *testing.T, what string, condition func() bool) {
 	t.Helper()
+	h.waitForReporting(t, what, condition, func() string { return "" })
+}
+
+func (h *authHarness) waitForReporting(t *testing.T, what string, condition func() bool, report func() string) {
+	t.Helper()
 	deadline := time.NewTimer(socketDeadline)
 	defer deadline.Stop()
 	poll := time.NewTicker(settledInterval)
@@ -165,6 +172,9 @@ func (h *authHarness) waitFor(t *testing.T, what string, condition func() bool) 
 		select {
 		case <-poll.C:
 		case <-deadline.C:
+			if state := report(); state != "" {
+				t.Fatalf("%s did not happen within %s; %s", what, socketDeadline, state)
+			}
 			t.Fatalf("%s did not happen within %s", what, socketDeadline)
 		}
 	}
@@ -206,13 +216,15 @@ func originHeader() http.Header {
 	return http.Header{"Origin": []string{publicOrigin}}
 }
 
-func (h *authHarness) dial(t *testing.T, header http.Header, dialer *net.Dialer) (*websocket.Conn, response, error) {
+type dialContext func(ctx context.Context, network string, address string) (net.Conn, error)
+
+func (h *authHarness) dial(t *testing.T, header http.Header, dial dialContext) (*websocket.Conn, response, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), socketDeadline)
 	defer cancel()
 	client := &http.Client{}
-	if dialer != nil {
-		client.Transport = &http.Transport{DialContext: dialer.DialContext}
+	if dial != nil {
+		client.Transport = &http.Transport{DialContext: dial}
 	}
 	conn, answer, err := websocket.Dial(ctx, h.socketURL(), &websocket.DialOptions{HTTPHeader: header, HTTPClient: client})
 	upgrade := response{}
@@ -540,12 +552,12 @@ func (b *authBarrier) awaitHeld(t *testing.T) {
 	}
 }
 
-func smallSendBufferServer(t *testing.T, handler http.Handler) *httptest.Server {
+func smallSendBufferServer(t *testing.T, handler http.Handler, buffers *socketBuffers) *httptest.Server {
 	t.Helper()
 	config := net.ListenConfig{Control: func(_ string, _ string, raw syscall.RawConn) error {
 		var setErr error
 		if err := raw.Control(func(descriptor uintptr) {
-			setErr = syscall.SetsockoptInt(int(descriptor), syscall.SOL_SOCKET, syscall.SO_SNDBUF, 4096)
+			setErr = syscall.SetsockoptInt(int(descriptor), syscall.SOL_SOCKET, syscall.SO_SNDBUF, smallSocketBuffer)
 		}); err != nil {
 			return err
 		}
@@ -559,9 +571,14 @@ func smallSendBufferServer(t *testing.T, handler http.Handler) *httptest.Server 
 	if err := server.Listener.Close(); err != nil {
 		t.Fatal(err)
 	}
-	server.Listener = bound
+	server.Listener = smallSendBufferListener{Listener: bound, buffers: buffers}
 	server.Start()
 	t.Cleanup(server.Close)
+	t.Cleanup(func() {
+		for _, refusal := range buffers.acceptRefusals() {
+			t.Errorf("the small-send-buffer server refused a connection: %v", refusal)
+		}
+	})
 	return server
 }
 
@@ -569,7 +586,7 @@ func smallReceiveBuffer() *net.Dialer {
 	return &net.Dialer{Control: func(_ string, _ string, raw syscall.RawConn) error {
 		var setErr error
 		if err := raw.Control(func(descriptor uintptr) {
-			setErr = syscall.SetsockoptInt(int(descriptor), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 4096)
+			setErr = syscall.SetsockoptInt(int(descriptor), syscall.SOL_SOCKET, syscall.SO_RCVBUF, smallSocketBuffer)
 		}); err != nil {
 			return err
 		}

@@ -120,7 +120,7 @@ func TestSlowConsumerIsClosedWith4429(t *testing.T) {
 		smallSendBuffer: true,
 	})
 	user, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	conn, _, err := h.dial(t, originHeader(), smallReceiveBuffer())
+	conn, _, err := h.dial(t, originHeader(), h.buffers.smallReceiveDial)
 	if err != nil {
 		t.Fatal(err)
 	}
