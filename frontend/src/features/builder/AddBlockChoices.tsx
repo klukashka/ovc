@@ -1,7 +1,6 @@
-import { type ReactElement, type RefObject, useId } from 'react';
+import { Fragment, type ReactElement, type RefObject, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import {
   type IconProps,
   AttachIcon,
@@ -30,86 +29,70 @@ const icons: Readonly<Record<Block['type'], (props: IconProps) => ReactElement>>
 };
 
 export function AddBlockChoices({
-  panel,
+  barRef,
   controlId,
-  buttonRef,
   unavailable,
   onChoose,
 }: {
-  readonly panel: boolean;
+  readonly barRef?: RefObject<HTMLElement | null>;
   readonly controlId: string;
-  readonly buttonRef: RefObject<HTMLButtonElement | null>;
   readonly unavailable: boolean;
   readonly onChoose: (type: Block['type'], opener: HTMLElement | null) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const prefix = useId();
-  if (!panel) {
-    return (
-      <ActionMenu
-        label={t('builder.addBlock')}
-        unavailable={unavailable}
-        buttonRef={buttonRef}
-        buttonId={controlId}
-        align="start"
-        items={groups.flatMap((group) =>
-          group.types.map((type) => ({
-            label: t(`builder.types.${type}`),
-            hint: t(`builder.hints.${type}`),
-            group: t(`builder.groups.${group.name}`),
-            onChoose: (): void => {
-              onChoose(type, null);
-            },
-          })),
-        )}
-      >
-        {t('builder.addBlock')}
-      </ActionMenu>
-    );
-  }
   return (
     <section
+      ref={barRef}
       aria-labelledby={controlId}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-3"
+      className="flex min-w-0 flex-col gap-2 rounded-lg border border-border-strong bg-surface p-3 tablet:sticky tablet:bottom-3 tablet:z-10"
     >
-      <h2 id={controlId} tabIndex={-1} className="font-serif text-strong outline-none">
+      <h2 id={controlId} tabIndex={-1} className="text-small text-strong outline-none">
         {t('builder.addBlock')}
       </h2>
-      {groups.map((group) => (
-        <div key={group.name} className="flex flex-col gap-1">
-          <h3 className="text-small text-text-muted">{t(`builder.groups.${group.name}`)}</h3>
-          {group.types.map((type) => {
-            const Icon = icons[type];
-            return (
-              <button
-                key={type}
-                type="button"
-                aria-labelledby={`${prefix}-${type}-label`}
-                aria-describedby={`${prefix}-${type}-hint`}
-                aria-disabled={unavailable}
-                onClick={(event) => {
-                  if (!unavailable) {
-                    onChoose(type, event.currentTarget);
-                  }
-                }}
-                className="flex min-h-11 items-start gap-2 rounded-md p-2 text-left hover:bg-hover aria-disabled:opacity-60"
-              >
-                <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center text-icon">
-                  <Icon />
-                </span>
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span id={`${prefix}-${type}-label`} className="text-small text-strong">
-                    {t(`builder.types.${type}`)}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {groups.map((group) => (
+          <div
+            key={group.name}
+            role="group"
+            aria-labelledby={`${prefix}-${group.name}`}
+            className="flex flex-wrap items-center gap-1"
+          >
+            <span id={`${prefix}-${group.name}`} className="mr-1 text-small text-text-muted">
+              {t(`builder.groups.${group.name}`)}
+            </span>
+            {group.types.map((type) => {
+              const Icon = icons[type];
+              const hint = t(`builder.hints.${type}`);
+              return (
+                <Fragment key={type}>
+                  <button
+                    type="button"
+                    title={hint}
+                    aria-labelledby={`${prefix}-${type}-label`}
+                    aria-describedby={`${prefix}-${type}-hint`}
+                    aria-disabled={unavailable}
+                    onClick={(event) => {
+                      if (!unavailable) {
+                        onChoose(type, event.currentTarget);
+                      }
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border px-2.5 text-small text-text hover:bg-hover aria-disabled:opacity-60 desktop:pointer-fine:min-h-9"
+                  >
+                    <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center text-icon">
+                      <Icon />
+                    </span>
+                    <span id={`${prefix}-${type}-label`}>{t(`builder.types.${type}`)}</span>
+                  </button>
+                  <span id={`${prefix}-${type}-hint`} hidden>
+                    {hint}
                   </span>
-                  <span id={`${prefix}-${type}-hint`} className="text-small text-text-muted">
-                    {t(`builder.hints.${type}`)}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ))}
+                </Fragment>
+              );
+            })}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
