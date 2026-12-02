@@ -131,7 +131,7 @@ function insideFixedLayer(focused: Element): boolean {
   return false;
 }
 
-function useFocusAboveBar(bar: RefObject<HTMLElement | null>): void {
+export function useFocusAboveBar(bar: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     let frame = 0;
     let pressed: Node | null = null;
