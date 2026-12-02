@@ -3,7 +3,13 @@ import { I18nextProvider } from 'react-i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { PreferencesContext } from '../../app/context.ts';
+import {
+  type MediaQueries,
+  MediaQueriesContext,
+  PreferencesContext,
+  fixedMediaQueries,
+  wideLayoutQuery,
+} from '../../app/context.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { type FakeAccountSeed, FakeAuthServer, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
@@ -38,7 +44,33 @@ interface ShownFrame {
   readonly session: Session;
 }
 
-async function showPublicFrame(): Promise<ShownFrame> {
+function switchableMediaQueries(matching: readonly string[]): {
+  readonly queries: MediaQueries;
+  readonly match: (next: readonly string[]) => void;
+} {
+  let current = matching;
+  const listeners = new Set<() => void>();
+  return {
+    queries: (query) => ({
+      subscribe: (onChange) => {
+        listeners.add(onChange);
+        return (): void => {
+          listeners.delete(onChange);
+        };
+      },
+      snapshot: () => current.includes(query),
+    }),
+    match: (next): void => {
+      current = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+async function showPublicFrame(
+  account: 'signedIn' | 'signedOut' = 'signedIn',
+  queries: MediaQueries = fixedMediaQueries([]),
+): Promise<ShownFrame> {
   const server = new FakeAuthServer();
   server.addAccount(firstAccount);
   server.addAccount(secondAccount);
@@ -48,19 +80,23 @@ async function showPublicFrame(): Promise<ShownFrame> {
     locks: memoryLocks(),
     scheduler: manualScheduler(),
   });
-  await session.signIn(firstAccount.email, firstAccount.password);
+  if (account === 'signedIn') {
+    await session.signIn(firstAccount.email, firstAccount.password);
+  }
   const i18n = await createI18n('ru');
   const router = createMemoryRouter([{ path: '/', element: <PublicFrame /> }], { initialEntries: ['/'] });
   render(
-    <PreferencesContext value={memoryPreferenceStore()}>
-      <SessionContext value={session}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-          <I18nextProvider i18n={i18n}>
-            <RouterProvider router={router} />
-          </I18nextProvider>
-        </ApiClientContext>
-      </SessionContext>
-    </PreferencesContext>,
+    <MediaQueriesContext value={queries}>
+      <PreferencesContext value={memoryPreferenceStore()}>
+        <SessionContext value={session}>
+          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+            <I18nextProvider i18n={i18n}>
+              <RouterProvider router={router} />
+            </I18nextProvider>
+          </ApiClientContext>
+        </SessionContext>
+      </PreferencesContext>
+    </MediaQueriesContext>,
   );
   await screen.findByRole('button', { name: 'English' });
   return { server, session };
@@ -101,6 +137,30 @@ function signedInAccount(session: Session): string | null {
   const state = session.snapshot();
   return state.kind === 'signedIn' ? state.me.id : null;
 }
+
+describe('PublicFrame theme switch', () => {
+  test('the theme switch is absent while someone is signed in', async () => {
+    await showPublicFrame();
+
+    expect(screen.queryByRole('group', { name: 'Тема' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Язык' })).not.toBeNull();
+  });
+
+  test.each([
+    ['narrowing below 1024 px', [wideLayoutQuery], []],
+    ['widening to 1024 px', [], [wideLayoutQuery]],
+  ] as const)('%s keeps focus on the same header control', async (_crossing, before, after) => {
+    const media = switchableMediaQueries(before);
+    await showPublicFrame('signedOut', media.queries);
+    screen.getByRole('button', { name: 'Тёмная' }).focus();
+
+    act(() => {
+      media.match(after);
+    });
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Тёмная' }));
+  });
+});
 
 describe('PublicFrame language saves', () => {
   test('a choice queued before another account is adopted is never saved for either account', async () => {
