@@ -51,6 +51,23 @@ export function SunIcon(props: IconProps): ReactElement {
   );
 }
 
+export function MoonIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7Z" />
+    </Outline>
+  );
+}
+
+export function SystemIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <rect x="1.5" y="2.5" width="13" height="9" rx="1.5" />
+      <path d="M5.5 14h5M8 11.5V14" />
+    </Outline>
+  );
+}
+
 export function HomeIcon(props: IconProps): ReactElement {
   return (
     <Outline {...props}>

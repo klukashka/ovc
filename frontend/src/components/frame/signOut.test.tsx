@@ -5,7 +5,7 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { PreferencesContext } from '../../app/context.ts';
+import { MediaQueriesContext, PreferencesContext, fixedMediaQueries } from '../../app/context.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { FakeAuthServer, type PausedAnswers, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { type Me, Session, SessionContext } from '../../lib/api/session.ts';
@@ -61,17 +61,19 @@ async function signedInWithReadInFlight(): Promise<{
 async function renderWithin(session: Session, content: ReactElement): Promise<void> {
   const i18n = await createI18n('ru');
   render(
-    <PreferencesContext value={memoryPreferenceStore()}>
-      <SessionContext value={session}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-          <QueryClientProvider client={new QueryClient()}>
-            <I18nextProvider i18n={i18n}>
-              <MemoryRouter>{content}</MemoryRouter>
-            </I18nextProvider>
-          </QueryClientProvider>
-        </ApiClientContext>
-      </SessionContext>
-    </PreferencesContext>,
+    <MediaQueriesContext value={fixedMediaQueries([])}>
+      <PreferencesContext value={memoryPreferenceStore()}>
+        <SessionContext value={session}>
+          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+            <QueryClientProvider client={new QueryClient()}>
+              <I18nextProvider i18n={i18n}>
+                <MemoryRouter>{content}</MemoryRouter>
+              </I18nextProvider>
+            </QueryClientProvider>
+          </ApiClientContext>
+        </SessionContext>
+      </PreferencesContext>
+    </MediaQueriesContext>,
   );
 }
 
