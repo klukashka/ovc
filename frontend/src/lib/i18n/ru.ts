@@ -10,6 +10,12 @@ export const ru = {
     ru: 'Русский',
     en: 'English',
   },
+  theme: {
+    label: 'Тема',
+    system: 'Как в системе',
+    light: 'Светлая',
+    dark: 'Тёмная',
+  },
   role: {
     tutor: 'Репетитор',
     student: 'Ученик',
