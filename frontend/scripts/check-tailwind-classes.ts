@@ -38,10 +38,7 @@ const runningTextFiles: ReadonlySet<string> = new Set([
   'src/features/auth/SignUpPages.tsx',
   'src/features/auth/CheckEmail.tsx',
 ]);
-const pendingInR3: ReadonlySet<string> = new Set([
-  'src/features/messages/Quote.tsx',
-  'src/features/messages/Conversation.tsx',
-]);
+const pendingInR3: ReadonlySet<string> = new Set(['src/features/messages/Quote.tsx']);
 const underlineExplanations: Readonly<Record<UnderlineProblemKind, string>> = {
   underlined: 'underlined at rest outside running text; use a text button, a link or BackLink',
   textDecoration: 'sets text decoration through an arbitrary value',

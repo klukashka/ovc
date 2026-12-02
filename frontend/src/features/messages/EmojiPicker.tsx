@@ -67,7 +67,7 @@ export function EmojiPicker({
         aria-expanded={shown}
         aria-controls={id}
         aria-disabled={busy}
-        className="inline-flex size-11 items-center justify-center rounded-md text-icon hover:bg-surface aria-disabled:opacity-60 desktop:pointer-fine:size-10"
+        className="inline-flex size-11 items-center justify-center rounded-md text-icon hover:bg-hover aria-disabled:opacity-60 desktop:pointer-fine:size-10"
         onMouseDown={(event) => {
           if (open) event.preventDefault();
         }}
@@ -86,7 +86,7 @@ export function EmojiPicker({
           id={id}
           role="group"
           aria-label={texts.emoji}
-          className="absolute bottom-full left-0 z-20 grid w-[22.375rem] max-w-[calc(100vw-2px)] grid-cols-8 rounded-md border border-border bg-surface p-0.5 shadow-raised"
+          className="absolute right-0 bottom-full z-20 grid w-[22.375rem] max-w-[calc(100vw-2px)] grid-cols-8 rounded-md border border-border bg-surface p-0.5 shadow-raised"
         >
           {emojiChoices.map((emoji, index) => (
             <button

@@ -549,19 +549,18 @@ LEFT JOIN relationships AS own_link
 WHERE members.user_id = $2
     AND ($3::uuid IS NULL OR members.channel_id = $3::uuid)
     AND ($4::text IS NULL OR members.kind = $4::text)
-    AND ($5::boolean IS NOT TRUE OR members.last_seq > members.last_read_seq)
     AND (
-        $6::text IS NULL
-        OR (members.tutor_id = members.user_id AND COALESCE(relationships.display_name, groups.name) ILIKE $6::text ESCAPE '\')
-        OR (members.tutor_id <> members.user_id AND members.kind = 'direct' AND tutors.name ILIKE $6::text ESCAPE '\')
-        OR (members.tutor_id <> members.user_id AND members.kind = 'group' AND groups.name ILIKE $6::text ESCAPE '\')
+        $5::text IS NULL
+        OR (members.tutor_id = members.user_id AND COALESCE(relationships.display_name, groups.name) ILIKE $5::text ESCAPE '\')
+        OR (members.tutor_id <> members.user_id AND members.kind = 'direct' AND tutors.name ILIKE $5::text ESCAPE '\')
+        OR (members.tutor_id <> members.user_id AND members.kind = 'group' AND groups.name ILIKE $5::text ESCAPE '\')
     )
     AND (
-        $7::timestamptz IS NULL
-        OR (members.last_activity_at, members.channel_id) < ($7::timestamptz, $8::uuid)
+        $6::timestamptz IS NULL
+        OR (members.last_activity_at, members.channel_id) < ($6::timestamptz, $7::uuid)
     )
 ORDER BY members.last_activity_at DESC, members.channel_id DESC
-LIMIT $9
+LIMIT $8
 `
 
 type ListChannelsOfMemberParams struct {
@@ -569,7 +568,6 @@ type ListChannelsOfMemberParams struct {
 	UserID          domain.UserID
 	ChannelID       pgtype.UUID
 	Kind            *string
-	UnreadOnly      *bool
 	Pattern         *string
 	AfterActivityAt *time.Time
 	AfterID         pgtype.UUID
@@ -605,7 +603,6 @@ func (q *Queries) ListChannelsOfMember(ctx context.Context, arg ListChannelsOfMe
 		arg.UserID,
 		arg.ChannelID,
 		arg.Kind,
-		arg.UnreadOnly,
 		arg.Pattern,
 		arg.AfterActivityAt,
 		arg.AfterID,

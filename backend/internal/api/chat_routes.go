@@ -19,7 +19,7 @@ const (
 )
 
 type channelListInput struct {
-	Filter domain.ChannelFilter `query:"filter" default:"all" enum:"all,direct,group,unread"`
+	Filter domain.ChannelFilter `query:"filter" default:"all" enum:"all,direct,group"`
 	Q      string               `query:"q" maxLength:"254"`
 	Limit  int32                `query:"limit" default:"30" minimum:"1" maximum:"100"`
 	Cursor string               `query:"cursor" maxLength:"128"`
