@@ -574,6 +574,17 @@ Slice 4. Email notification texts in the app: the email groups, Settings → Not
 
 `{group}` is the group's name from the table above, which stands after a colon and needs no case.
 
+## Public frame
+
+Texts of the theme switch in the [public frame](navigation.md#frames) (redesign R12, pending owner review). The option words are each button's accessible name and its tooltip; they match the theme field of Settings, Account.
+
+| Key | English | Russian | Chunk |
+|---|---|---|---|
+| `theme.label` | Theme | Тема | global language chunk |
+| `theme.system` | Same as the system | Как в системе | global language chunk |
+| `theme.light` | Light | Светлая | global language chunk |
+| `theme.dark` | Dark | Тёмная | global language chunk |
+
 ## Phone frame
 
 Texts of the [phone frame](navigation.md#frames) (slice 10 change G0, owner's decisions of 2026-11-21, pending owner review; built in change G1). Every other text of the phone frame and of the phone rules in [pages](pages.md) is an existing text: the bottom bar's other labels are the section names, the Homework count's accessible names are the sidebar's, and the More sheet reuses Settings, Sign out, "Signing out…" and the sign-out failure, and for a tutor's Students row the sidebar's Students count names (the Notifications row and its counted names left the sheet with the change that replaces the notification bell, pending owner review). No page's **Phone** rule adds a text.

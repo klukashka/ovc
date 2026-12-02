@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import {
   confirmationToken,
@@ -10,7 +10,8 @@ import {
 } from './accounts.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { type HeldPageModule, holdThePageModule } from './held-module.ts';
-import { createCard, signUpOnInvitation } from './tutoring.ts';
+import { knownPreferenceKeys } from './preferences.ts';
+import { accessToken, callApi, createCard, signUpOnInvitation } from './tutoring.ts';
 
 test.use({ locale: 'ru-RU' });
 
@@ -267,9 +268,9 @@ test('welcome at 320 px has no sideways scroll and 44 px targets', async ({ page
   }));
   expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client);
   const heights = await page
-    .locator('header a, main a')
+    .locator('header a, header button, main a')
     .evaluateAll((links): number[] => links.map((link): number => link.getBoundingClientRect().height));
-  expect(heights.length).toBeGreaterThanOrEqual(7);
+  expect(heights.length).toBeGreaterThanOrEqual(12);
   for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
 });
 
@@ -286,3 +287,206 @@ test('welcome keeps its heading while its texts load', async ({ page }): Promise
     await releaseAndSettle(page, held);
   }
 });
+
+function themeGroup(page: Page): Locator {
+  return page.getByRole('group', { name: 'Тема', exact: true });
+}
+
+function themeButton(page: Page, name: string): Locator {
+  return themeGroup(page).getByRole('button', { name, exact: true });
+}
+
+async function chooseTheme(page: Page, name: string): Promise<void> {
+  await themeButton(page, name).click();
+  await expect(themeButton(page, name)).toHaveAttribute('aria-pressed', 'true');
+}
+
+async function signInThroughTheForm(page: Page, email: string, password: string): Promise<void> {
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Пароль', { exact: true }).fill(password);
+  const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/auth/login');
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await answered;
+}
+
+function accountWrites(page: Page): string[] {
+  const writes: string[] = [];
+  page.on('request', (request): void => {
+    if (request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/v1/users/me') {
+      writes.push(request.url());
+    }
+  });
+  return writes;
+}
+
+test('public theme switch: choosing Dark on Welcome applies it and keeps focus on Dark', async ({
+  page,
+}): Promise<void> => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openWelcome(page);
+  const dark = themeButton(page, 'Тёмная');
+  await dark.focus();
+
+  await dark.press('Enter');
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'dark');
+  await expect(dark).toBeFocused();
+  await expect(dark).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('public theme switch: a signed-out choice is applied again after a reload, with no account write', async ({
+  page,
+}): Promise<void> => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openWelcome(page);
+  const writes = accountWrites(page);
+  await chooseTheme(page, 'Тёмная');
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(themeButton(page, 'Тёмная')).toHaveAttribute('aria-pressed', 'true');
+  expect(writes).toEqual([]);
+});
+
+test('public theme switch: System under a light colour scheme applies the light theme', async ({
+  page,
+}): Promise<void> => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openWelcome(page);
+  await chooseTheme(page, 'Тёмная');
+
+  await chooseTheme(page, 'Как в системе');
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system');
+});
+
+test('public theme switch: System follows a change of the colour scheme to dark', async ({ page }): Promise<void> => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openWelcome(page);
+  await chooseTheme(page, 'Как в системе');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('public theme switch: a signed-out choice stores only the known preference keys', async ({
+  page,
+}): Promise<void> => {
+  await openWelcome(page);
+
+  await chooseTheme(page, 'Тёмная');
+
+  const stored = await page.evaluate(() => ({
+    local: Object.keys(globalThis.localStorage).sort(),
+    theme: globalThis.localStorage.getItem('ovc.theme'),
+    session: globalThis.sessionStorage.length,
+    cookie: globalThis.document.cookie,
+  }));
+  expect(knownPreferenceKeys).toEqual(expect.arrayContaining(stored.local));
+  expect(stored.theme).toBe('dark');
+  expect(stored.session).toBe(0);
+  expect(stored.cookie).toBe('');
+});
+
+for (const path of [
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/privacy',
+  '/reset-password',
+  '/verify-email',
+  '/invite',
+  '/unsubscribe',
+]) {
+  test(`public theme switch is shown on ${path}`, async ({ page }): Promise<void> => {
+    await page.goto(path);
+
+    await expect(themeGroup(page)).toBeVisible();
+    await expect(themeGroup(page).getByRole('button')).toHaveCount(3);
+  });
+}
+
+test("the account's theme replaces a signed-out choice at sign-in", async ({ page, deployment }): Promise<void> => {
+  const account = await seedVerifiedUser(deployment, 'Tutor who prefers light');
+  const saved = await callApi(deployment, await accessToken(deployment, account), 'PATCH', '/users/me', {
+    theme: 'light',
+  });
+  expect(saved.status).toBe(200);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/login');
+  await chooseTheme(page, 'Тёмная');
+
+  await signInThroughTheForm(page, account.email, account.password);
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await page.evaluate(() => globalThis.localStorage.getItem('ovc.theme'))).toBe('light');
+});
+
+test('public theme switch is hidden on a public page while signed in', async ({ page, tutor }): Promise<void> => {
+  await signInThroughTheApi(page, tutor);
+
+  await page.goto('/privacy');
+
+  await expect(page.getByRole('group', { name: 'Язык', exact: true })).toBeVisible();
+  await expect(themeGroup(page)).toHaveCount(0);
+});
+
+for (const width of [360, 320]) {
+  test(`the phone header takes two rows at ${String(width)} px`, async ({ page }): Promise<void> => {
+    await page.setViewportSize({ width, height: 800 });
+
+    await openWelcome(page);
+
+    const header = await page.getByRole('banner').boundingBox();
+    const language = await page.getByRole('group', { name: 'Язык', exact: true }).boundingBox();
+    const theme = await themeGroup(page).boundingBox();
+    const logo = await page.getByRole('banner').getByRole('link', { name: 'OVC', exact: true }).boundingBox();
+    if (header === null || language === null || theme === null || logo === null) {
+      throw new Error('the phone header is not laid out');
+    }
+    expect(Math.abs(header.height - 124)).toBeLessThanOrEqual(2);
+    expect(theme.y).toBe(language.y);
+    expect(language.y).toBeGreaterThan(logo.y + logo.height - 1);
+    const dimensions = await page.evaluate((): { scroll: number; client: number } => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client);
+  });
+}
+
+test('the phone header tabs from the links to the language and theme', async ({ page }): Promise<void> => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openWelcome(page);
+  await page.getByRole('banner').getByRole('link', { name: 'Зарегистрироваться', exact: true }).focus();
+
+  await page.keyboard.press('Tab');
+
+  await expect(page.getByRole('button', { name: 'Русский', exact: true })).toBeFocused();
+});
+
+async function headerRows(page: Page): Promise<number> {
+  const box = await page.getByRole('banner').boundingBox();
+  if (box === null) throw new Error('the public header is not laid out');
+  return box.height > 100 ? 2 : 1;
+}
+
+for (const [crossing, from, to, rows] of [
+  ['narrowing below 1024 px', 1280, 800, 2],
+  ['widening to 1024 px', 800, 1280, 1],
+] as const) {
+  test(`the public header keeps focus on Dark when ${crossing}`, async ({ page }): Promise<void> => {
+    await page.setViewportSize({ width: from, height: 800 });
+    await openWelcome(page);
+    await themeButton(page, 'Тёмная').focus();
+
+    await page.setViewportSize({ width: to, height: 800 });
+
+    await expect.poll(async (): Promise<number> => headerRows(page)).toBe(rows);
+    await expect(themeButton(page, 'Тёмная')).toBeFocused();
+  });
+}
