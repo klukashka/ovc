@@ -299,7 +299,15 @@ function MessagesContent({ texts }: { readonly texts: ChatTexts }): ReactElement
       ) : null}
       {channelId === undefined ? (
         two ? (
-          <p className="pl-7">{texts.choose}</p>
+          <div
+            data-messages-part="placeholder"
+            className="flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 pl-7 text-center"
+          >
+            <p>{texts.choose}</p>
+            <p className="text-small text-text-muted">
+              {me.role === 'student' ? texts.chooseHintStudent : texts.chooseHintTutor}
+            </p>
+          </div>
         ) : null
       ) : (
         <div

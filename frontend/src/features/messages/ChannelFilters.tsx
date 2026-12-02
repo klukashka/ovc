@@ -5,13 +5,11 @@ import type { ChatTexts } from './translations.ts';
 
 export function ChannelFilters({
   filter,
-  unread,
   student,
   texts,
   onChange,
 }: {
   readonly filter: ChannelFilter;
-  readonly unread: number;
   readonly student: boolean;
   readonly texts: ChatTexts;
   readonly onChange: (filter: ChannelFilter) => void;
@@ -20,9 +18,7 @@ export function ChannelFilters({
     all: texts.filterAll,
     direct: student ? texts.filterTutors : texts.filterStudents,
     group: texts.filterGroups,
-    unread: texts.filterUnread,
   };
-  const count = unread > 99 ? '99+' : String(unread);
   const row = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const container = row.current;
@@ -54,12 +50,11 @@ export function ChannelFilters({
       aria-label={texts.filters}
       className="flex min-w-0 max-w-full flex-nowrap gap-1 overflow-x-auto [scrollbar-width:none] after:block after:w-px after:shrink-0 after:content-['']"
     >
-      {(['all', 'direct', 'group', 'unread'] as const).map((value) => (
+      {(['all', 'direct', 'group'] as const).map((value) => (
         <button
           key={value}
           type="button"
           aria-pressed={value === filter}
-          aria-label={value === 'unread' && unread > 0 ? texts.filterUnreadCount.replace('{count}', count) : undefined}
           className="min-h-11 min-w-11 shrink-0 rounded-md px-2 text-small hover:bg-hover aria-pressed:bg-hover aria-pressed:font-semibold"
           onClick={(event) => {
             event.currentTarget.focus();
@@ -67,11 +62,6 @@ export function ChannelFilters({
           }}
         >
           {labels[value]}
-          {value === 'unread' && unread > 0 ? (
-            <span aria-hidden="true" className="ml-1 rounded-full bg-accent px-1 text-on-accent">
-              {count}
-            </span>
-          ) : null}
         </button>
       ))}
     </div>

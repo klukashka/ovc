@@ -22,7 +22,7 @@ function UploadFailure({ item, texts }: { readonly item: UploadItem; readonly te
 }
 
 const attachButtonClass =
-  'inline-flex size-11 items-center justify-center rounded-md border border-border-strong text-icon hover:bg-surface aria-disabled:opacity-60 desktop:pointer-fine:size-10';
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-md text-icon hover:bg-hover aria-disabled:opacity-60 desktop:pointer-fine:size-10';
 
 export function UploadComposer({
   items,
@@ -36,11 +36,13 @@ export function UploadComposer({
   focusFallback,
   field,
   emoji,
+  actions,
   editing,
 }: {
   readonly focusFallback: RefObject<HTMLTextAreaElement | null>;
   readonly field: ReactNode;
   readonly emoji?: ReactNode;
+  readonly actions: ReactNode;
   readonly editing: boolean;
   readonly items: readonly UploadItem[];
   readonly texts: ChatTexts;
@@ -87,37 +89,43 @@ export function UploadComposer({
       )}
       {editing || confirmed ? null : <p className="text-small text-text-muted">{texts.confirmFiles}</p>}
       <div className="flex items-end gap-2">
-        {editing || !confirmed ? null : (
-          <>
-            <input
-              ref={picker}
-              type="file"
-              multiple
-              tabIndex={-1}
-              className="hidden"
-              aria-label={texts.attach}
-              onChange={(event) => {
-                choose(Array.from(event.target.files ?? []));
-                event.target.value = '';
-              }}
-            />
-            <ActionButton
-              type="button"
-              className={attachButtonClass}
-              busy={busy}
-              unavailable={unavailable}
-              unavailableReason={reason}
-              label={texts.attach}
-              onClick={() => {
-                if (!busy && !unavailable) picker.current?.click();
-              }}
-            >
-              <AttachIcon />
-            </ActionButton>
-          </>
-        )}
-        {emoji}
-        {field}
+        <div
+          data-composer-shell=""
+          className="flex min-w-0 flex-1 items-end rounded-md border border-border-strong bg-field focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus"
+        >
+          {editing || !confirmed ? null : (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                tabIndex={-1}
+                className="hidden"
+                aria-label={texts.attach}
+                onChange={(event) => {
+                  choose(Array.from(event.target.files ?? []));
+                  event.target.value = '';
+                }}
+              />
+              <ActionButton
+                type="button"
+                className={attachButtonClass}
+                busy={busy}
+                unavailable={unavailable}
+                unavailableReason={reason}
+                label={texts.attach}
+                onClick={() => {
+                  if (!busy && !unavailable) picker.current?.click();
+                }}
+              >
+                <AttachIcon />
+              </ActionButton>
+            </>
+          )}
+          {field}
+          {emoji}
+        </div>
+        {actions}
       </div>
     </div>
   );

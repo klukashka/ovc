@@ -232,9 +232,6 @@ func (r Channels) List(ctx context.Context, query ChannelQuery) ([]ChannelRow, e
 	case domain.ChannelFilterDirect, domain.ChannelFilterGroup:
 		kind := string(query.Filter)
 		params.Kind = &kind
-	case domain.ChannelFilterUnread:
-		unread := true
-		params.UnreadOnly = &unread
 	default:
 		return nil, fmt.Errorf("list channels with the unknown filter %q", query.Filter)
 	}

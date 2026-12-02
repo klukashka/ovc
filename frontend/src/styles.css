@@ -96,6 +96,7 @@
   --color-live-tint: #f8ecea;
   --color-scrim: rgba(36, 34, 29, 0.32);
   --color-mine: #dde0d5;
+  --color-accent-soft: #e2ebca;
 
   --color-clay: #6e3d22;
   --color-slate: #13759d;
@@ -178,6 +179,7 @@
   --color-live-tint: #3f3129;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-mine: #333727;
+  --color-accent-soft: #39421b;
   --color-clay: #c29582;
   --color-slate: #5e9ac8;
   --color-moss: #848f7e;
