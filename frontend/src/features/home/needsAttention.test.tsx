@@ -14,6 +14,8 @@ import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { IssueItem } from '../homework/api.ts';
 import type { CalendarItem, LessonDetail } from '../schedule/api.ts';
 import { type OpenRoomTab, RoomTabContext } from '../schedule/roomTab.ts';
+import { joinRequestTexts as englishJoinRequestTexts } from '../students/joinRequestTexts.en.ts';
+import { joinRequestTexts as russianJoinRequestTexts } from '../students/joinRequestTexts.ru.ts';
 import type { TutorHome } from './api.ts';
 import { LeadLesson, useLeadLesson, useTodayClock } from './LeadLesson.tsx';
 import { NeedsAttention } from './NeedsAttention.tsx';
@@ -128,7 +130,7 @@ function deadline(title: string): IssueItem {
   };
 }
 
-async function setup(home: TutorHome = empty): Promise<AttentionSetup> {
+async function setup(home: TutorHome = empty, preloadJoinRequestTexts = true): Promise<AttentionSetup> {
   const server = new FakeAuthServer();
   server.addAccount({ id: 'tutor', email, name: 'Tutor', password: 'a long password', role: 'tutor' });
   for (const item of [first, second]) {
@@ -168,6 +170,10 @@ async function setup(home: TutorHome = empty): Promise<AttentionSetup> {
   i18n.addResourceBundle('en', 'translation', { homeworkPanels: homeworkPanelTexts }, true, true);
   i18n.addResourceBundle('en', 'translation', { recentUpdates: englishUpdates }, true, true);
   i18n.addResourceBundle('ru', 'translation', { recentUpdates: russianUpdates }, true, true);
+  if (preloadJoinRequestTexts) {
+    i18n.addResourceBundle('en', 'translation', { joinRequests: englishJoinRequestTexts }, true, true);
+    i18n.addResourceBundle('ru', 'translation', { joinRequests: russianJoinRequestTexts }, true, true);
+  }
   const queryClient = new FollowingQueryClient();
   const tabs: { closed: boolean; readonly visited: string[] }[] = [];
   const open: OpenRoomTab = () => {
@@ -326,6 +332,26 @@ test('a refetch that removes the last focused attention row moves focus to the h
   shown.update(empty);
 
   expect(document.activeElement).toBe(within(attention()).getByRole('heading'));
+});
+
+test('Needs attention shows its join requests once the join-request texts load, and the rest of the page renders before them', async () => {
+  await setup({ ...empty, join_requests: request, unread_channels: unread }, false);
+  const pageHeading = screen.getByRole('heading', { level: 1 });
+  pageHeading.focus();
+  const unreadBefore = within(attention()).queryByRole('link', { name: /1 unread chat/ });
+  const acceptBefore = within(attention()).queryByRole('button', { name: 'Accept Anna' });
+  const loadingBefore = attention().querySelector('section[aria-busy="true"] [role="status"]');
+  const updatesBefore = screen.queryByRole('region', { name: 'Recent updates' });
+
+  const accept = await within(attention()).findByRole('button', { name: 'Accept Anna' });
+
+  expect(unreadBefore).not.toBeNull();
+  expect(updatesBefore).not.toBeNull();
+  expect(acceptBefore).toBeNull();
+  expect(loadingBefore).not.toBeNull();
+  expect(accept).toBeTruthy();
+  expect(attention().querySelector('section[aria-busy="true"]')).toBeNull();
+  expect(document.activeElement).toBe(pageHeading);
 });
 
 test('the agenda shows Moved and Cancelled marks and no second Join for the lead lesson', async () => {

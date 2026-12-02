@@ -27,6 +27,8 @@ import { unsubscribeTexts as unsubscribeEnglish } from '../../features/settings/
 import { unsubscribeTexts as unsubscribeRussian } from '../../features/settings/unsubscribeTexts.ru.ts';
 import { studentCardTexts as studentCardEnglish } from '../../features/students/cardTexts.en.ts';
 import { studentCardTexts as studentCardRussian } from '../../features/students/cardTexts.ru.ts';
+import { joinRequestTexts as joinRequestsEnglish } from '../../features/students/joinRequestTexts.en.ts';
+import { joinRequestTexts as joinRequestsRussian } from '../../features/students/joinRequestTexts.ru.ts';
 import { studentListTexts as studentListEnglish } from '../../features/students/listTexts.en.ts';
 import { studentListTexts as studentListRussian } from '../../features/students/listTexts.ru.ts';
 import { myTutorsTexts as myTutorsEnglish } from '../../features/tutors/texts.en.ts';
@@ -71,6 +73,7 @@ const catalogues = {
     unsubscribe: unsubscribeRussian,
     teachingSettings: teachingSettingsRussian,
     studentList: studentListRussian,
+    joinRequests: joinRequestsRussian,
     newLessonForm: newLessonFormRussian,
   }),
   en: messages({
@@ -90,6 +93,7 @@ const catalogues = {
     unsubscribe: unsubscribeEnglish,
     teachingSettings: teachingSettingsEnglish,
     studentList: studentListEnglish,
+    joinRequests: joinRequestsEnglish,
     newLessonForm: newLessonFormEnglish,
   }),
 };

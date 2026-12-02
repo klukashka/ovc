@@ -14,6 +14,7 @@ import type { settingsTexts } from '../../features/settings/settingsTexts.en.ts'
 import type { teachingSettingsTexts } from '../../features/settings/teachingTexts.en.ts';
 import type { unsubscribeTexts } from '../../features/settings/unsubscribeTexts.en.ts';
 import type { studentCardTexts } from '../../features/students/cardTexts.en.ts';
+import type { joinRequestTexts } from '../../features/students/joinRequestTexts.en.ts';
 import type { studentListTexts } from '../../features/students/listTexts.en.ts';
 import type { myTutorsTexts } from '../../features/tutors/texts.en.ts';
 import type { welcomeTexts } from '../../features/welcome/welcomeTexts.en.ts';
@@ -42,6 +43,7 @@ export interface FeatureSections {
   readonly unsubscribe: Shape<typeof unsubscribeTexts>;
   readonly teachingSettings: Shape<typeof teachingSettingsTexts>;
   readonly studentList: Shape<typeof studentListTexts>;
+  readonly joinRequests: Shape<typeof joinRequestTexts>;
   readonly newLessonForm: Shape<typeof newLessonFormTexts>;
 }
 

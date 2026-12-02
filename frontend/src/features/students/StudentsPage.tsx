@@ -59,6 +59,7 @@ import {
 } from './api.ts';
 import { GroupDots } from './GroupDots.tsx';
 import { JoinRequests, useJoinRequestsSettled } from './JoinRequests.tsx';
+import { joinRequestTextLoaders } from './joinRequestTexts.ts';
 import { studentListTextLoaders } from './listTexts.ts';
 import { StateBadge } from './StateBadge.tsx';
 
@@ -647,7 +648,9 @@ export function StudentsPage(): ReactElement {
   const opener = useRef<HTMLElement | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
   const requestsSettled = useJoinRequestsSettled();
-  const texts = useFeatureTexts('studentList', studentListTextLoaders);
+  const listTexts = useFeatureTexts('studentList', studentListTextLoaders);
+  const requestTexts = useFeatureTexts('joinRequests', joinRequestTextLoaders);
+  const waitingTexts = [listTexts, requestTexts].find((part) => !part.ready);
   const query = useStudentList(view);
   const listLoaded = useSettledOnce(query.data !== undefined || query.isError);
   const controlsShown = requestsSettled && listLoaded;
@@ -688,11 +691,15 @@ export function StudentsPage(): ReactElement {
     },
   };
 
-  if (!texts.ready) {
+  if (waitingTexts !== undefined) {
     return (
       <Page>
         <LiveNotice message={null} />
-        {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
+        {waitingTexts.failed ? (
+          <LoadFailed error={asApiError(undefined)} onRetry={waitingTexts.retry} />
+        ) : (
+          <DelayedLoading />
+        )}
       </Page>
     );
   }
