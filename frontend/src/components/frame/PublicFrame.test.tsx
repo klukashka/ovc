@@ -102,6 +102,15 @@ function signedInAccount(session: Session): string | null {
   return state.kind === 'signedIn' ? state.me.id : null;
 }
 
+describe('PublicFrame theme switch', () => {
+  test('the theme switch is absent while someone is signed in', async () => {
+    await showPublicFrame();
+
+    expect(screen.queryByRole('group', { name: 'Тема' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Язык' })).not.toBeNull();
+  });
+});
+
 describe('PublicFrame language saves', () => {
   test('a choice queued before another account is adopted is never saved for either account', async () => {
     const shown = await showPublicFrame();
