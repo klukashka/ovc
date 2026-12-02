@@ -15,6 +15,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
+import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
+import { useFocusAboveBar } from '../../components/frame/PhoneFrame.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -99,6 +101,7 @@ function IssueButton({
 
 const expiryMarginMilliseconds = 30_000;
 const minimumRefetchMilliseconds = 5_000;
+const stickyBarOffset = 12;
 
 type PickerTarget =
   { readonly kind: 'insert'; readonly at: number } | { readonly kind: 'replace'; readonly blockId: string };
@@ -283,19 +286,18 @@ function Editor({
   const [issued, setIssued] = useState<{ readonly issueId: string; readonly count: number } | null>(() =>
     issuedId === null ? null : { issueId: issuedId, count: 1 },
   );
-  const addBlockButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const addChoices = useRef<HTMLDivElement>(null);
+  const addBar = useRef<HTMLElement>(null);
+  const stickyBar = useMediaQuery(wideLayoutQuery);
   const navigation = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   const layoutWide = useRef(false);
-  const switchFocus = useRef<'add' | 'heading' | null>(null);
+  const switchFocus = useRef<boolean>(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const deleteOpener = useRef<HTMLElement | null>(null);
   const deleteCancel = useRef<HTMLButtonElement>(null);
   const deleteHeadingId = `${prefix}-delete-heading`;
   const deleteTextId = `${prefix}-delete-text`;
-  const lastFocusedBlock = useRef<string | null>(null);
   const dragged = useRef<string | null>(null);
   const failedAddresses = useRef(new Set<string>());
   const titleValue = useRef(title);
@@ -329,11 +331,7 @@ function Editor({
         return;
       }
       const focused = document.activeElement;
-      if (focused !== null && addChoices.current?.contains(focused) === true) {
-        switchFocus.current = 'add';
-      } else if (focused !== null && navigation.current?.contains(focused) === true) {
-        switchFocus.current = 'heading';
-      }
+      switchFocus.current = focused !== null && navigation.current?.contains(focused) === true;
       layoutWide.current = next;
       setWide(next);
     }
@@ -346,15 +344,33 @@ function Editor({
   }, []);
 
   useLayoutEffect(() => {
-    const target = switchFocus.current;
-    switchFocus.current = null;
-    if (target === 'add') {
-      document.getElementById(`${prefix}-add-block`)?.focus();
-    }
-    if (target === 'heading') {
+    const headingTarget = switchFocus.current;
+    switchFocus.current = false;
+    if (headingTarget) {
       root.current?.closest('article')?.querySelector('h1')?.focus();
     }
-  }, [wide, prefix]);
+  }, [wide]);
+
+  useLayoutEffect(() => {
+    const bar = addBar.current;
+    const documentRoot = document.documentElement;
+    if (bar === null || !stickyBar) {
+      return undefined;
+    }
+    const measured: HTMLElement = bar;
+    function follow(): void {
+      documentRoot.style.setProperty('--add-bar-height', `${String(measured.offsetHeight + stickyBarOffset)}px`);
+    }
+    follow();
+    const observer = new ResizeObserver(follow);
+    observer.observe(measured);
+    return (): void => {
+      observer.disconnect();
+      documentRoot.style.removeProperty('--add-bar-height');
+    };
+  }, [stickyBar]);
+
+  useFocusAboveBar(addBar);
 
   useEffect(
     () => (): void => {
@@ -425,20 +441,14 @@ function Editor({
     focus(focusId(prefix, block.id, 'first'));
   }
 
-  function insertionIndex(): number {
-    const current = blocksValue.current;
-    const focusedIndex = current.findIndex((block) => block.id === lastFocusedBlock.current);
-    return focusedIndex === -1 ? current.length : focusedIndex + 1;
-  }
-
   function addBlock(type: NewBlockType | 'material', opener: HTMLElement | null): void {
     if (type === 'material') {
       pickerOpener.current = opener;
-      setPicker({ kind: 'insert', at: insertionIndex() });
+      setPicker({ kind: 'insert', at: blocksValue.current.length });
       return;
     }
     insertAt(
-      insertionIndex(),
+      blocksValue.current.length,
       newBlock(type, () => crypto.randomUUID()),
     );
   }
@@ -567,9 +577,6 @@ function Editor({
         focus(focusId(prefix, block.id, 'add-picture'));
       },
       focus,
-      focused: (): void => {
-        lastFocusedBlock.current = block.id;
-      },
       dragStart: (): void => {
         dragged.current = block.id;
       },
@@ -725,48 +732,43 @@ function Editor({
         {previewAlert === null ? null : <FormAlert>{previewAlert}</FormAlert>}
         {status.kind === 'conflict' ? <ConflictNotice onReload={onReload} /> : null}
       </div>
-      <div
-        className={
-          wide ? 'grid grid-cols-[200px_minmax(0,1fr)_240px] items-start gap-6' : 'flex min-w-0 flex-col gap-6'
-        }
-      >
+      <div className={wide ? 'grid grid-cols-[200px_minmax(0,1fr)] items-start gap-6' : 'flex min-w-0 flex-col gap-6'}>
         <div ref={navigation} className={wide ? 'min-w-0' : 'hidden'}>
           {wide ? <BlockNavigation blocks={blocks} prefix={prefix} /> : null}
         </div>
-        <section aria-label={t('builder.blocks')} className="flex min-w-0 flex-col gap-2">
-          {templateProblems.length === 0 ? null : (
-            <p className="text-small text-warning">
-              {templateProblems.map((code) => t(`builder.problemCodes.${code}`)).join(' ')}
-            </p>
-          )}
-          <div className="flex flex-col divide-y divide-border">
-            {blocks.map((block, index) => (
-              <BlockCard
-                key={block.id}
-                block={block}
-                context={{
-                  prefix,
-                  origin: window.location.origin,
-                  index,
-                  count: blocks.length,
-                  problems: showProblems ? (summary.problems.get(block.id) ?? []) : [],
-                  materials: display.materials,
-                  images: display.images,
-                  uploads: uploads.filter((entry) => entry.blockId === block.id),
-                  canAddPictures: me.email_verified,
-                  full: blocks.length >= limits.blocks,
-                  addressFailed,
-                }}
-                actions={blockActions(block, index)}
-              />
-            ))}
-          </div>
-        </section>
-        <div ref={addChoices} className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section aria-label={t('builder.blocks')} className="flex min-w-0 flex-col gap-2">
+            {templateProblems.length === 0 ? null : (
+              <p className="text-small text-warning">
+                {templateProblems.map((code) => t(`builder.problemCodes.${code}`)).join(' ')}
+              </p>
+            )}
+            <div className="flex flex-col divide-y divide-border">
+              {blocks.map((block, index) => (
+                <BlockCard
+                  key={block.id}
+                  block={block}
+                  context={{
+                    prefix,
+                    origin: window.location.origin,
+                    index,
+                    count: blocks.length,
+                    problems: showProblems ? (summary.problems.get(block.id) ?? []) : [],
+                    materials: display.materials,
+                    images: display.images,
+                    uploads: uploads.filter((entry) => entry.blockId === block.id),
+                    canAddPictures: me.email_verified,
+                    full: blocks.length >= limits.blocks,
+                    addressFailed,
+                  }}
+                  actions={blockActions(block, index)}
+                />
+              ))}
+            </div>
+          </section>
           <AddBlockChoices
-            panel={wide}
+            barRef={addBar}
             controlId={`${prefix}-add-block`}
-            buttonRef={addBlockButton}
             unavailable={blocks.length >= limits.blocks}
             onChoose={addBlock}
           />

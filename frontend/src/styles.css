@@ -221,7 +221,7 @@
   }
 
   html {
-    scroll-padding-bottom: var(--bottom-bar-height, 0px);
+    scroll-padding-bottom: calc(var(--bottom-bar-height, 0px) + var(--add-bar-height, 0px));
   }
 
   @media (max-width: 767px) {

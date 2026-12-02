@@ -32,7 +32,6 @@ export interface BlockActions {
   readonly removePicture: (attachmentId: string) => void;
   readonly dismissUpload: (key: string) => void;
   readonly focus: (id: string) => void;
-  readonly focused: () => void;
   readonly dragStart: () => void;
   readonly drop: () => void;
 }
@@ -738,9 +737,6 @@ export function BlockCard({
     if (element === null) {
       return undefined;
     }
-    function focused(): void {
-      latestActions.current.focused();
-    }
     function dragOver(event: DragEvent): void {
       event.preventDefault();
       if (event.dataTransfer !== null) {
@@ -751,11 +747,9 @@ export function BlockCard({
       event.preventDefault();
       latestActions.current.drop();
     }
-    element.addEventListener('focusin', focused);
     element.addEventListener('dragover', dragOver);
     element.addEventListener('drop', drop);
     return (): void => {
-      element.removeEventListener('focusin', focused);
       element.removeEventListener('dragover', dragOver);
       element.removeEventListener('drop', drop);
     };
