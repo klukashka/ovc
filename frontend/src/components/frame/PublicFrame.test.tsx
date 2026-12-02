@@ -3,7 +3,7 @@ import { I18nextProvider } from 'react-i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { PreferencesContext } from '../../app/context.ts';
+import { MediaQueriesContext, PreferencesContext, fixedMediaQueries } from '../../app/context.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { type FakeAccountSeed, FakeAuthServer, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
@@ -52,15 +52,17 @@ async function showPublicFrame(): Promise<ShownFrame> {
   const i18n = await createI18n('ru');
   const router = createMemoryRouter([{ path: '/', element: <PublicFrame /> }], { initialEntries: ['/'] });
   render(
-    <PreferencesContext value={memoryPreferenceStore()}>
-      <SessionContext value={session}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-          <I18nextProvider i18n={i18n}>
-            <RouterProvider router={router} />
-          </I18nextProvider>
-        </ApiClientContext>
-      </SessionContext>
-    </PreferencesContext>,
+    <MediaQueriesContext value={fixedMediaQueries([])}>
+      <PreferencesContext value={memoryPreferenceStore()}>
+        <SessionContext value={session}>
+          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+            <I18nextProvider i18n={i18n}>
+              <RouterProvider router={router} />
+            </I18nextProvider>
+          </ApiClientContext>
+        </SessionContext>
+      </PreferencesContext>
+    </MediaQueriesContext>,
   );
   await screen.findByRole('button', { name: 'English' });
   return { server, session };
@@ -101,6 +103,15 @@ function signedInAccount(session: Session): string | null {
   const state = session.snapshot();
   return state.kind === 'signedIn' ? state.me.id : null;
 }
+
+describe('PublicFrame theme switch', () => {
+  test('the theme switch is absent while someone is signed in', async () => {
+    await showPublicFrame();
+
+    expect(screen.queryByRole('group', { name: 'Тема' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Язык' })).not.toBeNull();
+  });
+});
 
 describe('PublicFrame language saves', () => {
   test('a choice queued before another account is adopted is never saved for either account', async () => {
