@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
   useEffect,
 } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useDebouncedValue, useScheduler, useLocalToday } from '../../app/clock.ts';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
@@ -29,6 +29,8 @@ import { useFirstChannelPage } from './firstPage.ts';
 import { ChannelPresence } from './PresenceSummary.tsx';
 import type { ChatTexts } from './translations.ts';
 
+export const selectedRowClass = 'bg-accent-soft';
+
 export function ChannelList({ texts }: { readonly texts: ChatTexts }): ReactElement {
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search, 200);
@@ -36,10 +38,6 @@ export function ChannelList({ texts }: { readonly texts: ChatTexts }): ReactElem
   const navigate = useNavigate();
   const filter = channelFilter(location.search);
   const first = useFirstChannelPage(q, filter);
-  const [knownUnread, setKnownUnread] = useState(0);
-  const pageUnread = first.data?.unread_channels;
-  if (pageUnread !== undefined && pageUnread !== knownUnread) setKnownUnread(pageUnread);
-  const unreadCount = pageUnread ?? knownUnread;
   const me = useSignedInAccount();
   const container = useRef<HTMLDivElement>(null);
   const focusedInside = useRef(false);
@@ -64,7 +62,6 @@ export function ChannelList({ texts }: { readonly texts: ChatTexts }): ReactElem
     <div ref={container} className="flex min-w-0 flex-col gap-3">
       <ChannelFilters
         filter={filter}
-        unread={unreadCount}
         student={me.role === 'student'}
         texts={texts}
         onChange={(next) => {
@@ -111,6 +108,7 @@ function ChannelPages({
   const client = useApiClient();
   const me = useSignedInAccount();
   const session = useSession();
+  const { channelId: openChannelId } = useParams();
   const cache = useQueryClient();
   const scheduler = useScheduler();
   useLocalToday(me.timezone);
@@ -213,103 +211,111 @@ function ChannelPages({
         <p>
           {q !== '' || filter === 'all'
             ? texts.empty
-            : filter === 'unread'
-              ? texts.emptyUnread
-              : filter === 'group'
-                ? texts.emptyGroups
-                : me.role === 'student'
-                  ? texts.emptyTutors
-                  : texts.emptyStudents}
+            : filter === 'group'
+              ? texts.emptyGroups
+              : me.role === 'student'
+                ? texts.emptyTutors
+                : texts.emptyStudents}
         </p>
       ) : null}
       <ul ref={list} className="flex flex-col border-t border-border">
-        {channels.map((channel) => (
-          <li key={channel.id} data-row={channel.id}>
-            <Link
-              to={`/messages/${encodeURIComponent(channel.id)}${channelFilterSearch(filter)}`}
-              className={`flex min-h-14 min-w-0 items-center gap-2 border-b border-border px-2 py-2 hover:bg-hover ${channel.writable ? '' : 'bg-hover text-text-muted'}`}
-            >
-              <Avatar
-                name={channel.label_kind === null ? channelLabel(channel, texts) : ''}
-                avatarId={null}
-                size="medium"
-                colour={channel.colour}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="flex min-w-0 items-center gap-1">
-                  <span
-                    dir="auto"
-                    className={`min-w-0 flex-1 truncate ${channel.unread_count > 0 ? 'font-semibold' : ''}`}
-                  >
-                    {channelLabel(channel, texts)}
-                  </span>
-                  <ChannelPresence
-                    channel={channel}
-                    me={me}
-                    revision={
-                      queries.find((query) => query.data?.items.some((item) => item.id === channel.id))
-                        ?.dataUpdatedAt ?? 0
-                    }
-                    onlineLabel={texts.online}
-                  />
-                  {channel.last_message === null ? null : (
-                    <time dateTime={channel.last_message.created_at} className="shrink-0 text-caption text-text-muted">
-                      {compactTime(channel.last_message.created_at, me.language, me.timezone, scheduler.wallClock())}
-                    </time>
-                  )}
-                </span>
-                <span className="flex min-w-0 items-center gap-1 text-small text-text-muted">
-                  <span dir="auto" className="min-w-0 flex-1 truncate">
-                    {channel.tutor === null || tutorWroteLast(channel) ? null : (
-                      <>
-                        <bdi>{channel.tutor.name}</bdi> ·{' '}
-                      </>
-                    )}
-                    {channel.unconfirmed ? (
-                      <>
-                        <span>{texts.unconfirmed}</span> ·{' '}
-                      </>
-                    ) : null}
-                    {!channel.writable ? (
-                      <>
-                        <span>{texts.readonly}</span> ·{' '}
-                      </>
-                    ) : null}
-                    {channel.last_message === null ? null : (
-                      <span>
-                        <bdi>
-                          {channel.last_message.own
-                            ? texts.you
-                            : (channel.last_message.sender_label ?? texts.deletedUser)}
-                        </bdi>
-                        <bdi dir="ltr">
-                          :{' '}
-                          {channel.last_message.preview ??
-                            (channel.last_message.attachment_count > 0 ? texts.attachment : texts.deleted)}
-                        </bdi>
-                      </span>
-                    )}
-                  </span>
-                  {channel.unread_count > 0 ? (
-                    <span className="shrink-0 rounded-full bg-accent px-1 text-on-accent">
-                      {channel.unread_count >= 99 ? '99+' : channel.unread_count}
-                    </span>
-                  ) : channel.last_message?.peer_read != null ? (
+        {channels.map((channel) => {
+          const selected = channel.id === openChannelId;
+          const secondary = selected ? 'text-text' : 'text-text-muted';
+          return (
+            <li key={channel.id} data-row={channel.id}>
+              <Link
+                to={`/messages/${encodeURIComponent(channel.id)}${channelFilterSearch(filter)}`}
+                aria-current={selected ? 'page' : undefined}
+                className={`flex min-h-14 min-w-0 items-center gap-2 border-b border-border px-2 py-2 ${selected ? selectedRowClass : channel.writable ? 'hover:bg-hover' : 'bg-hover text-text-muted'}`}
+              >
+                <Avatar
+                  name={channel.label_kind === null ? channelLabel(channel, texts) : ''}
+                  avatarId={null}
+                  size="medium"
+                  colour={channel.colour}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex min-w-0 items-center gap-1">
                     <span
-                      data-ticks={channel.last_message.peer_read ? 'read' : 'sent'}
-                      className="flex shrink-0 items-center"
+                      dir="auto"
+                      data-chat-label=""
+                      className={`min-w-0 flex-1 truncate ${channel.unread_count > 0 ? 'font-semibold' : ''}`}
                     >
-                      <ReadTicksIcon read={channel.last_message.peer_read} />
-                      <span className="sr-only">
-                        {channel.last_message.peer_read ? texts.readTick : texts.sentTick}
-                      </span>
+                      {channelLabel(channel, texts)}
                     </span>
-                  ) : null}
+                    {channel.unread_count > 0 ? <span className="sr-only">{texts.unreadMark}</span> : null}
+                    <ChannelPresence
+                      channel={channel}
+                      me={me}
+                      revision={
+                        queries.find((query) => query.data?.items.some((item) => item.id === channel.id))
+                          ?.dataUpdatedAt ?? 0
+                      }
+                      onlineLabel={texts.online}
+                    />
+                    {channel.last_message?.peer_read == null ? null : (
+                      <span
+                        data-ticks={channel.last_message.peer_read ? 'read' : 'sent'}
+                        className={`flex shrink-0 items-center ${secondary}`}
+                      >
+                        <ReadTicksIcon read={channel.last_message.peer_read} />
+                        <span className="sr-only">
+                          {channel.last_message.peer_read ? texts.readTick : texts.sentTick}
+                        </span>
+                      </span>
+                    )}
+                    {channel.last_message === null ? null : (
+                      <time dateTime={channel.last_message.created_at} className={`shrink-0 text-caption ${secondary}`}>
+                        {compactTime(channel.last_message.created_at, me.language, me.timezone, scheduler.wallClock())}
+                      </time>
+                    )}
+                  </span>
+                  <span data-preview="" className={`flex min-w-0 items-center gap-1 text-small ${secondary}`}>
+                    <span dir="auto" className="min-w-0 flex-1 truncate">
+                      {channel.tutor === null || tutorWroteLast(channel) ? null : (
+                        <>
+                          <bdi>{channel.tutor.name}</bdi> ·{' '}
+                        </>
+                      )}
+                      {channel.unconfirmed ? (
+                        <>
+                          <span>{texts.unconfirmed}</span> ·{' '}
+                        </>
+                      ) : null}
+                      {!channel.writable ? (
+                        <>
+                          <span>{texts.readonly}</span> ·{' '}
+                        </>
+                      ) : null}
+                      {channel.last_message === null ? null : (
+                        <span>
+                          {channel.kind === 'group' ? (
+                            <>
+                              <bdi>
+                                {channel.last_message.own
+                                  ? texts.you
+                                  : (channel.last_message.sender_label ?? texts.deletedUser)}
+                              </bdi>
+                              {': '}
+                            </>
+                          ) : null}
+                          <bdi dir="ltr">
+                            {channel.last_message.preview ??
+                              (channel.last_message.attachment_count > 0 ? texts.attachment : texts.deleted)}
+                          </bdi>
+                        </span>
+                      )}
+                    </span>
+                    {channel.unread_count > 0 ? (
+                      <span aria-hidden="true" data-unread="" className="size-2.5 shrink-0 rounded-full bg-accent" />
+                    ) : null}
+                  </span>
                 </span>
-              </span>
-            </Link>
-          </li>
-        ))}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
       {freshFirst &&
       (!first.isFetching || (validIntent && pendingContinuation)) &&

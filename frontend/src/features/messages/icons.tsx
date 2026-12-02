@@ -42,7 +42,7 @@ export function ReadTicksIcon({ read }: { readonly read: boolean }): ReactElemen
 }
 
 export function SendIcon({ size }: { readonly size: number }): ReactElement {
-  return <Outline size={size} path="M2 7.5L14 2l-4.5 12-2-5-5.5-1.5zM7.5 9L14 2" />;
+  return <Outline size={size} path="M8 13.5v-11M3.5 7L8 2.5 12.5 7" />;
 }
 
 export function EmojiIcon({ size }: { readonly size: number }): ReactElement {

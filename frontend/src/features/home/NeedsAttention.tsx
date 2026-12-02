@@ -12,7 +12,6 @@ import { calendarDayHint, relativeHint } from '../../lib/format/relative.ts';
 import { fetchGroups, groupsKey } from '../groups/api.ts';
 import { issueAddress } from '../homework/api.ts';
 import { AudienceLabel } from '../homework/IssueParts.tsx';
-import { channelFilterSearch } from '../messages/filters.ts';
 import { HomeJoinRequestList } from '../students/JoinRequests.tsx';
 import { type TutorHome, shownCount } from './api.ts';
 import { type HomeRefetch, useRefetchAt } from './refetchAt.ts';
@@ -118,7 +117,7 @@ export function NeedsAttention({
         ) : null}
         {hasUnread ? (
           <li data-row="unread">
-            <Link data-row-link="" to={`/messages${channelFilterSearch('unread')}`} className={rowClass}>
+            <Link data-row-link="" to="/messages" className={rowClass}>
               <span className="text-strong">
                 {t('homeworkPanels.unreadChats', {
                   count: unread.unread_total,

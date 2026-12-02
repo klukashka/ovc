@@ -54,7 +54,9 @@ import { channelLabel } from './channelLabel.ts';
 import { UploadComposer } from './UploadComposer.tsx';
 import { useUploads } from './uploads.ts';
 import { useChatSignals } from './presence.ts';
-import { PresenceSummary } from './PresenceSummary.tsx';
+import { PresenceSummary, memberCountLine } from './PresenceSummary.tsx';
+import { ChatActions } from './ChatActions.tsx';
+import { Avatar } from '../../components/ui/Avatar.tsx';
 import { TypingIndicator } from './TypingIndicator.tsx';
 import { aroundPrefix, channelKey, messagesKey } from './keys.ts';
 import { ArrowDownIcon, CloseIcon, SearchIcon, SendIcon } from './icons.tsx';
@@ -176,6 +178,48 @@ export function DeleteMessageForm({
   );
 }
 
+function ComposerSubmit({
+  composer,
+  busy,
+  unavailable,
+  unavailableReason,
+  label,
+  editing,
+}: {
+  readonly composer: RefObject<HTMLTextAreaElement | null>;
+  readonly busy: boolean;
+  readonly unavailable: boolean;
+  readonly unavailableReason: string | undefined;
+  readonly label: string;
+  readonly editing: boolean;
+}): ReactElement {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const element = button.current;
+    const field = composer.current;
+    return (): void => {
+      if (element !== null && document.activeElement === element && field?.isConnected === true) field.focus();
+    };
+  }, [composer]);
+  return (
+    <ActionButton
+      ref={button}
+      type="submit"
+      busy={busy}
+      unavailable={unavailable}
+      unavailableReason={unavailableReason}
+      label={label}
+      className={
+        editing
+          ? primaryButtonClass
+          : 'inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-hover aria-disabled:opacity-60 desktop:pointer-fine:size-10'
+      }
+    >
+      {editing ? label : <SendIcon size={20} />}
+    </ActionButton>
+  );
+}
+
 export const MessageKeyContext = createContext<() => string>(() => crypto.randomUUID());
 
 function messageIsEditable(message: Message | undefined, writable: boolean, now: number): boolean {
@@ -223,6 +267,8 @@ export function Conversation({
   const heading = useRef<HTMLHeadingElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const membersListId = useId();
   const searchReturn = useRef(false);
   useLayoutEffect(() => {
     if (!searchOpen && searchReturn.current) {
@@ -1016,81 +1062,93 @@ export function Conversation({
       {channelLabel(channel, texts)}
     </h2>
   );
-  const presenceSummary = (
-    <PresenceSummary
-      presence={presence}
-      group={channel.kind === 'group'}
-      viewerRole={me.role}
-      onlineLabel={texts.online}
-      membersLabel={texts.members}
-      collapsed={phone}
+  const tutorView = me.role === 'tutor';
+  const group = channel.kind === 'group';
+  const secondLine = group
+    ? tutorView
+      ? memberCountLine(
+          texts,
+          me.language,
+          (channel.members ?? []).filter((member) => member.user_id !== me.id).length,
+          presence.peers.filter((peer) => peer.online === true).length,
+        )
+      : (channel.tutor?.name ?? null)
+    : presence.peers.some((peer) => peer.online === true)
+      ? texts.online
+      : channel.unconfirmed
+        ? texts.unconfirmed
+        : null;
+  const headerLinkId = tutorView ? (group ? channel.group_id : channel.relationship_id) : undefined;
+  const headerLink =
+    headerLinkId === undefined
+      ? null
+      : {
+          to: group ? `/groups/${encodeURIComponent(headerLinkId)}` : `/students/${encodeURIComponent(headerLinkId)}`,
+          label: group ? texts.group : texts.card,
+          menuLabel: group ? texts.groupCard : texts.card,
+        };
+  const membersShown = membersOpen && tutorView && group && presence.peers.length > 0;
+  const sendShown = editing !== null || draft.trim() !== '' || uploads.items.length > 0 || conflict !== null;
+  const field = (
+    <textarea
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        chooseFiles(Array.from(event.dataTransfer.files));
+      }}
+      onPaste={(event) => {
+        const pictures = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
+        if (pictures.length > 0) {
+          event.preventDefault();
+          chooseFiles(pictures);
+        }
+      }}
+      ref={composer}
+      id={id}
+      value={draft}
+      readOnly={!channel.writable || busy}
+      aria-disabled={guard.unavailable}
+      aria-describedby={
+        [phone ? null : `${id}-hint`, validation === null ? null : `${id}-error`]
+          .filter((part) => part !== null)
+          .join(' ') || undefined
+      }
+      placeholder={texts.composer}
+      rows={1}
+      className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 outline-none"
+      onChange={(event) => {
+        changeDraft(event.target.value);
+      }}
+      onBlur={presence.stopTyping}
+      onKeyUp={() => {
+        pendingEnter.current = null;
+      }}
+      onKeyDown={(event) => {
+        pendingEnter.current = sendsOnEnter(event, phone) ? { repeat: event.repeat } : null;
+        if (event.key === 'Escape' && editing !== null) {
+          event.preventDefault();
+          cancelEdit();
+        } else if (event.key === 'Escape' && replyTo !== null) {
+          event.preventDefault();
+          setReplyToId(null);
+        }
+      }}
     />
   );
-  const linkClass = phone
-    ? 'inline-flex min-h-11 items-center text-accent-text underline'
-    : 'text-accent-text underline';
-  const field = (
+  const actions = (
     <>
-      <textarea
-        onDragOver={(event) => {
-          if (event.dataTransfer.types.includes('Files')) event.preventDefault();
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          chooseFiles(Array.from(event.dataTransfer.files));
-        }}
-        onPaste={(event) => {
-          const pictures = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
-          if (pictures.length > 0) {
-            event.preventDefault();
-            chooseFiles(pictures);
-          }
-        }}
-        ref={composer}
-        id={id}
-        value={draft}
-        readOnly={!channel.writable || busy}
-        aria-disabled={guard.unavailable}
-        aria-describedby={
-          [phone ? null : `${id}-hint`, validation === null ? null : `${id}-error`]
-            .filter((part) => part !== null)
-            .join(' ') || undefined
-        }
-        placeholder={texts.composer}
-        rows={1}
-        className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-border-strong bg-field px-3 py-2"
-        onChange={(event) => {
-          changeDraft(event.target.value);
-        }}
-        onBlur={presence.stopTyping}
-        onKeyUp={() => {
-          pendingEnter.current = null;
-        }}
-        onKeyDown={(event) => {
-          pendingEnter.current = sendsOnEnter(event, phone) ? { repeat: event.repeat } : null;
-          if (event.key === 'Escape' && editing !== null) {
-            event.preventDefault();
-            cancelEdit();
-          } else if (event.key === 'Escape' && replyTo !== null) {
-            event.preventDefault();
-            setReplyToId(null);
-          }
-        }}
-      />
-      <ActionButton
-        type="submit"
-        busy={busy}
-        unavailable={guard.unavailable || conflict !== null}
-        unavailableReason={conflict !== null ? texts.resolveConflict : guard.reason}
-        label={editing === null ? texts.send : texts.save}
-        className={
-          editing === null
-            ? 'inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-hover aria-disabled:opacity-60 desktop:pointer-fine:size-10'
-            : primaryButtonClass
-        }
-      >
-        {editing === null ? <SendIcon size={20} /> : texts.save}
-      </ActionButton>
+      {sendShown ? (
+        <ComposerSubmit
+          composer={composer}
+          busy={busy}
+          unavailable={guard.unavailable || conflict !== null}
+          unavailableReason={conflict !== null ? texts.resolveConflict : guard.reason}
+          label={editing === null ? texts.send : texts.save}
+          editing={editing !== null}
+        />
+      ) : null}
       {editing === null ? null : (
         <button type="button" className={quietButtonClass} onClick={cancelEdit}>
           {texts.cancel}
@@ -1147,31 +1205,27 @@ export function Conversation({
   return (
     <section className={`flex min-w-0 flex-col gap-3 tablet:h-full tablet:min-h-0 ${phone ? ' min-h-0 flex-1' : ''}`}>
       {deleteDialog}
-      <div className={back !== null ? 'flex items-center gap-1' : 'contents'}>
+      <div data-chat-header="" className="flex min-w-0 items-center gap-1">
         {back}
-        <div className={back !== null ? 'flex min-w-0 flex-1 flex-col' : 'contents'}>
-          {title}
-          {phone && channel.kind === 'group' ? null : presenceSummary}
+        <div className="relative flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md">
+          <Avatar
+            name={channel.label_kind === null ? channelLabel(channel, texts) : ''}
+            avatarId={null}
+            size="medium"
+            colour={channel.colour}
+          />
+          <div className="flex min-w-0 flex-1 flex-col">
+            {title}
+            {secondLine === null ? null : (
+              <p dir="auto" data-header-line="" className="min-w-0 truncate text-small text-text-muted">
+                {secondLine}
+              </p>
+            )}
+          </div>
+          {headerLink === null ? null : (
+            <Link to={headerLink.to} aria-label={headerLink.label} className="absolute inset-0 rounded-md" />
+          )}
         </div>
-      </div>
-      <div className={phone ? 'flex flex-wrap items-center gap-x-4 empty:hidden' : 'contents'}>
-        {phone && channel.kind === 'group' ? presenceSummary : null}
-        {channel.tutor === null ? null : (
-          <p dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
-            {channel.tutor.name}
-          </p>
-        )}
-        {channel.unconfirmed ? <p>{texts.unconfirmed}</p> : null}
-        {channel.relationship_id === undefined ? null : (
-          <Link className={linkClass} to={`/students/${encodeURIComponent(channel.relationship_id)}`}>
-            {texts.card}
-          </Link>
-        )}
-        {channel.group_id === undefined ? null : (
-          <Link className={linkClass} to={`/groups/${encodeURIComponent(channel.group_id)}`}>
-            {texts.group}
-          </Link>
-        )}
         <button
           ref={searchButton}
           type="button"
@@ -1184,7 +1238,35 @@ export function Conversation({
         >
           <SearchIcon size={18} />
         </button>
+        {tutorView ? (
+          <ChatActions
+            texts={texts}
+            destination={headerLink === null ? null : { to: headerLink.to, label: headerLink.menuLabel }}
+            members={
+              group && presence.peers.length > 0
+                ? {
+                    listId: membersListId,
+                    open: membersShown,
+                    toggle: (): void => {
+                      setMembersOpen((shown) => !shown);
+                    },
+                  }
+                : null
+            }
+          />
+        ) : null}
       </div>
+      {membersShown ? (
+        <div id={membersListId}>
+          <PresenceSummary
+            presence={presence}
+            group={group}
+            viewerRole={me.role}
+            onlineLabel={texts.online}
+            membersLabel={texts.members}
+          />
+        </div>
+      ) : null}
       {searchOpen ? (
         <SearchPanel
           channelId={channel.id}
@@ -1404,6 +1486,7 @@ export function Conversation({
         <UploadComposer
           focusFallback={composer}
           field={field}
+          actions={actions}
           emoji={
             <EmojiPicker
               texts={texts}
