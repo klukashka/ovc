@@ -714,15 +714,12 @@ export class FakeChatServer {
         return refused(503, 'service_unavailable');
       }
       const filter = address.searchParams.get('filter') ?? 'all';
-      if (!['all', 'direct', 'group', 'unread'].includes(filter)) return refused(422, 'validation_failed');
+      if (!['all', 'direct', 'group'].includes(filter)) return refused(422, 'validation_failed');
       const q = (address.searchParams.get('q') ?? '').toLocaleLowerCase();
       const sorted = this.byActivity(
         visible.filter((channel) => {
           const view = this.detail(channel, caller);
-          return (
-            (view.label ?? '').toLocaleLowerCase().includes(q) &&
-            (filter === 'all' || (filter === 'unread' ? view.unread_count > 0 : view.kind === filter))
-          );
+          return (view.label ?? '').toLocaleLowerCase().includes(q) && (filter === 'all' || view.kind === filter);
         }),
       );
       const cursor = address.searchParams.get('cursor');

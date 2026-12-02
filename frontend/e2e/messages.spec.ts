@@ -811,7 +811,10 @@ test.describe('text messages', () => {
 
     expect(listCount).toBe(1);
     await expect(studentPage.getByRole('heading', { level: 2, name: 'Pavel', exact: true })).toBeVisible();
-    await expect(page.getByRole('main').getByText('Email not confirmed', { exact: true })).toHaveCount(2);
+    await expect(
+      page.getByRole('region', { name: 'Chats', exact: true }).getByText('Email not confirmed', { exact: true }),
+    ).toHaveCount(1);
+    await expect(page.locator('[data-chat-header] [data-header-line]')).toHaveText(/^(?:online|Email not confirmed)$/);
     await expect(messages(page).filter({ hasText: 'I am waiting for confirmation' })).toContainText('Anna');
     await expect(page.getByRole('main')).not.toContainText('Unconfirmed learner');
     await expect(studentPage.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
@@ -1040,14 +1043,12 @@ test.describe('Messages on a computer', () => {
     await signInThroughTheApi(page, tutor);
     await openSettledConversation(page, channel, 'with the chat list');
     const composer = page.getByRole('textbox', { name: 'Message', exact: true });
-    await composer.fill('Round send');
     const sendButton = page.getByRole('button', { name: 'Send', exact: true });
     const fine = await page.evaluate(() => matchMedia('(pointer: fine)').matches);
 
-    await sendButton.click();
+    await composer.fill('Round send');
 
-    await expect(composer).toHaveValue('');
-    await expect(composer).toBeFocused();
+    await expect(sendButton).toBeVisible();
     const attach = page.getByRole('button', { name: 'Attach files', exact: true });
     await expect(attach).toBeVisible();
     await expect(attach).toHaveText('');
@@ -1605,25 +1606,22 @@ filterTest.describe('chat list filters and rows', () => {
   filterTest.describe.configure({ mode: 'default' });
   filterTest.use({ locale: 'en-GB', timezoneId: 'Europe/Moscow', viewport: { width: 1280, height: 800 } });
 
-  filterTest(
-    'choosing Unread lists only unread chats and keeps focus on the filter',
-    async ({ page, filterActors }) => {
-      await openFilterList(page, filterActors.tutor);
-      const unread = filterButtons(page).getByRole('button', { name: 'Unread, 31', exact: true });
+  filterTest('choosing Groups lists only group chats and keeps focus on the filter', async ({ page, filterActors }) => {
+    await openFilterList(page, filterActors.tutor);
+    const groups = filterButtons(page).getByRole('button', { name: 'Groups', exact: true });
 
-      await unread.click();
+    await groups.click();
 
-      await expect(unread).toBeFocused();
-      await expect(unread).toHaveAttribute('aria-pressed', 'true');
-      await expect(channelRows(page)).toHaveCount(30);
-      expect(await channelRows(page).evaluateAll((rows) => rows.map((row) => row.getAttribute('href')))).toEqual(
-        filterActors.groups.slice(0, 30).map((id) => `/messages/${id}?filter=unread`),
-      );
-    },
-  );
+    await expect(groups).toBeFocused();
+    await expect(groups).toHaveAttribute('aria-pressed', 'true');
+    await expect(channelRows(page)).toHaveCount(30);
+    expect(await channelRows(page).evaluateAll((rows) => rows.map((row) => row.getAttribute('href')))).toEqual(
+      filterActors.groups.slice(0, 30).map((id) => `/messages/${id}?filter=group`),
+    );
+  });
 
-  filterTest('Show more under Unread focuses the first new unread chat', async ({ page, filterActors }) => {
-    await openFilterList(page, filterActors.tutor, '?filter=unread');
+  filterTest('Show more under Groups focuses the first new group chat', async ({ page, filterActors }) => {
+    await openFilterList(page, filterActors.tutor, '?filter=group');
     const more = page.getByRole('button', { name: 'Show more', exact: true });
 
     await more.click();
@@ -1632,23 +1630,20 @@ filterTest.describe('chat list filters and rows', () => {
     await expect(channelRows(page)).toHaveCount(31);
     await expect(channelRows(page).nth(30)).toHaveAttribute(
       'href',
-      `/messages/${filterActors.groups[30] ?? ''}?filter=unread`,
+      `/messages/${filterActors.groups[30] ?? ''}?filter=group`,
     );
     await expect(more).toHaveCount(0);
   });
 
   filterTest(
-    'a student sees All, Tutors, Groups and Unread, and a group row shows no tick and no member name beyond the last sender',
+    'a student sees All, Tutors and Groups, and a group row shows no tick and no member name beyond the last sender',
     async ({ page, filterActors }) => {
       await signInThroughTheApi(page, filterActors.student);
 
       await page.goto('/messages?filter=group');
       await channelRows(page).first().waitFor();
 
-      await expect(filterButtons(page).getByRole('button')).toHaveCount(4);
-      for (const name of ['All', 'Tutors', 'Groups'])
-        await expect(filterButtons(page).getByRole('button', { name, exact: true })).toBeVisible();
-      await expect(filterButtons(page).getByRole('button', { name: /^Unread/ })).toBeVisible();
+      expect(await filterButtons(page).getByRole('button').allTextContents()).toEqual(['All', 'Tutors', 'Groups']);
       await expect(channelRows(page)).toHaveCount(30);
       await expect(page.getByRole('region', { name: 'Chats', exact: true }).locator('[data-ticks]')).toHaveCount(0);
       await expect(channelRows(page).first()).toContainText('Filter tutor');
@@ -1657,7 +1652,7 @@ filterTest.describe('chat list filters and rows', () => {
     },
   );
 
-  filterTest('the Unread filter makes only its listed requests', async ({ page, filterActors }) => {
+  filterTest('the Groups filter makes only its listed requests', async ({ page, filterActors }) => {
     await signInThroughTheApi(page, filterActors.tutor);
     const requests: string[] = [];
     page.on('request', (request) => {
@@ -1672,7 +1667,7 @@ filterTest.describe('chat list filters and rows', () => {
     const ready = trafficAfterReady(page, ['/api/v1/channels']);
     await ready.initialize();
 
-    await page.goto('/messages?filter=unread');
+    await page.goto('/messages?filter=group');
 
     await expectRefetchedAfterTheSocketIsReady(ready);
     await channelRows(page).nth(29).waitFor();
@@ -1690,9 +1685,48 @@ filterTest.describe('chat list filters and rows', () => {
     expect(
       requests
         .filter((entry) => entry.startsWith('GET /api/v1/channels?'))
-        .every((entry) => new URL(entry.slice(4), 'https://ovc.invalid').searchParams.get('filter') === 'unread'),
+        .every((entry) => new URL(entry.slice(4), 'https://ovc.invalid').searchParams.get('filter') === 'group'),
     ).toBe(true);
     expect(requests.some((entry) => entry.includes('/api/v1/avatars/'))).toBe(false);
+  });
+
+  filterTest(
+    'each unread row shows the dot and is named Unread, and the read direct row shows neither',
+    async ({ page, filterActors }) => {
+      await openFilterList(page, filterActors.tutor);
+
+      await page.getByRole('button', { name: 'Show more', exact: true }).click();
+      await expect(channelRows(page)).toHaveCount(32);
+
+      const direct = channelRows(page).filter({ hasText: 'Filter student' });
+      const groups = channelRows(page).filter({ hasNotText: 'Filter student' });
+      await expect(groups).toHaveCount(31);
+      expect(
+        await groups.evaluateAll((rows) =>
+          rows.every((row) => {
+            const dot = row.querySelector('[data-unread]')?.getBoundingClientRect();
+            return dot !== undefined && dot.width >= 8 && dot.height >= 8;
+          }),
+        ),
+      ).toBe(true);
+      for (const row of await groups.all()) await expect(row).toHaveAccessibleName(/Unread/);
+      await expect(direct.locator('[data-unread]')).toHaveCount(0);
+      await expect(direct).not.toHaveAccessibleName(/Unread/);
+    },
+  );
+
+  filterTest('an old Unread address opens Messages on All', async ({ page, filterActors }) => {
+    await signInThroughTheApi(page, filterActors.tutor);
+
+    await page.goto('/messages?filter=unread');
+    await channelRows(page).first().waitFor();
+
+    await expect(filterButtons(page).getByRole('button', { name: 'All', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(filterButtons(page).getByRole('button')).toHaveCount(3);
+    await expect(page).toHaveURL('/messages?filter=unread');
   });
 });
 
@@ -2235,4 +2269,163 @@ test('the composer › clicking Emoji again closes the picker onto its button', 
 
   await expect(page.getByRole('group', { name: 'Emoji', exact: true })).toHaveCount(0);
   await expect(emoji).toBeFocused();
+});
+
+async function tutorConversation(
+  page: Page,
+  deployment: Deployment,
+): Promise<{ readonly channel: string; readonly cardId: string }> {
+  const tutor = await seedVerifiedUser(deployment, 'Header Tutor', 'en');
+  const { cardId } = await seedActiveStudent(deployment, tutor, 'Header Student', 'en');
+  const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+  await signInThroughTheApi(page, tutor);
+  await openSettledConversation(page, channel, 'with the chat list');
+  await settledComposer(page);
+  return { channel, cardId };
+}
+
+function chatComposer(page: Page): Locator {
+  return page.getByRole('textbox', { name: 'Message', exact: true });
+}
+
+test.describe('Telegram-like Messages at 1280 px', () => {
+  test.use({ locale: 'en-GB', timezoneId: 'Europe/Moscow', viewport: { width: 1280, height: 800 } });
+
+  test('with no chat open the placeholder is centred in the conversation pane', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Placeholder Tutor', 'en');
+    await seedActiveStudent(deployment, tutor, 'Placeholder Student', 'en');
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/messages');
+
+    const placeholder = page.locator('[data-messages-part="placeholder"]');
+    await expect(placeholder).toContainText('Choose a chat');
+    await expect(placeholder).toContainText('Open a conversation with a student or a group');
+    const offsets = await placeholder.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const outer = element.getBoundingClientRect();
+      const left = outer.left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+      const right = outer.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+      const top = outer.top + parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth);
+      const bottom = outer.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
+      const lines = [...element.querySelectorAll('p')].map((line) => line.getBoundingClientRect());
+      const textLeft = Math.min(...lines.map((line) => line.left));
+      const textRight = Math.max(...lines.map((line) => line.right));
+      const textTop = Math.min(...lines.map((line) => line.top));
+      const textBottom = Math.max(...lines.map((line) => line.bottom));
+      return {
+        horizontal: Math.abs((textLeft + textRight) / 2 - (left + right) / 2),
+        vertical: Math.abs((textTop + textBottom) / 2 - (top + bottom) / 2),
+        focusable: element.querySelectorAll('a, button, input, textarea, [tabindex]').length,
+      };
+    });
+    expect(offsets.horizontal).toBeLessThanOrEqual(2);
+    expect(offsets.vertical).toBeLessThanOrEqual(2);
+    expect(offsets.focusable).toBe(0);
+  });
+
+  test('Send appears with text and Enter sends while focus stays in the composer', async ({ page, deployment }) => {
+    await tutorConversation(page, deployment);
+    const send = page.getByRole('button', { name: 'Send', exact: true });
+    await chatComposer(page).fill('Sent with Enter');
+    await send.waitFor();
+
+    await chatComposer(page).press('Enter');
+
+    await expect(messages(page).filter({ hasText: 'Sent with Enter' })).toHaveCount(1);
+    await expect(chatComposer(page)).toHaveValue('');
+    await expect(chatComposer(page)).toBeFocused();
+    await expect(send).toHaveCount(0);
+  });
+
+  test('sending with the Send button leaves focus in the composer', async ({ page, deployment }) => {
+    await tutorConversation(page, deployment);
+    const send = page.getByRole('button', { name: 'Send', exact: true });
+    await chatComposer(page).fill('Sent with the button');
+    await send.waitFor();
+
+    await send.click();
+
+    await expect(messages(page).filter({ hasText: 'Sent with the button' })).toHaveCount(1);
+    await expect(chatComposer(page)).toBeFocused();
+    await expect(send).toHaveCount(0);
+  });
+
+  test('the header menu’s first item takes focus', async ({ page, deployment }) => {
+    const { cardId } = await tutorConversation(page, deployment);
+    const actions = page.getByRole('button', { name: 'Chat actions', exact: true });
+
+    await actions.click();
+
+    const menu = page.locator(`[id="${(await actions.getAttribute('aria-controls')) ?? ''}"]`);
+    await expect(menu.getByRole('link', { name: 'Student card', exact: true })).toBeFocused();
+    await expect(menu.getByRole('link', { name: 'Student card', exact: true })).toHaveAttribute(
+      'href',
+      `/students/${cardId}`,
+    );
+  });
+
+  test('Escape returns focus from the header menu to Chat actions', async ({ page, deployment }) => {
+    await tutorConversation(page, deployment);
+    const actions = page.getByRole('button', { name: 'Chat actions', exact: true });
+    await actions.click();
+    const menu = page.locator(`[id="${(await actions.getAttribute('aria-controls')) ?? ''}"]`);
+    await menu.getByRole('link', { name: 'Student card', exact: true }).waitFor();
+
+    await page.keyboard.press('Escape');
+
+    await expect(actions).toBeFocused();
+    await expect(actions).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu).toHaveCount(0);
+  });
+
+  test('the header opens the student card', async ({ page, deployment }) => {
+    const { cardId } = await tutorConversation(page, deployment);
+    const name = await page.getByRole('heading', { level: 2, name: 'Header Student', exact: true }).boundingBox();
+    if (name === null) throw new Error('the header has no name box');
+
+    await page.mouse.click(name.x + name.width / 2, name.y + name.height / 2);
+
+    await expect(page).toHaveURL(`/students/${cardId}`);
+  });
+
+  test('a student’s group header shows the tutor’s name and no count, presence, chat actions or card link', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Group Header Tutor', 'en');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Group Header Student', 'en');
+    const group = await createGroup(deployment, tutor, 'Header group', [cardId]);
+    const channel = await channelOf(deployment, tutor, `/groups/${group}`);
+    await signInThroughTheApi(page, student);
+
+    await page.goto(`/messages/${channel}`);
+
+    const header = page.locator('[data-chat-header]');
+    await expect(page.getByRole('heading', { level: 2, name: 'Header group', exact: true })).toBeFocused();
+    await expect(header.locator('[data-header-line]')).toHaveText('Group Header Tutor');
+    await expect(header).not.toContainText(/member/);
+    await expect(header).not.toContainText('online');
+    await expect(page.getByRole('button', { name: 'Chat actions', exact: true })).toHaveCount(0);
+    await expect(header.getByRole('link')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Student card', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Group', exact: true })).toHaveCount(0);
+  });
+});
+
+test.describe('an open conversation on a phone', () => {
+  test.use({ locale: 'en-GB', timezoneId: 'Europe/Moscow', viewport: { width: 360, height: 780 } });
+
+  test('the bottom bar is absent while a conversation is open at 360 px', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Phone Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Phone Student', 'en');
+    const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto(`/messages/${channel}`);
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Phone Student', exact: true })).toBeFocused();
+    await expect(page.locator('nav[data-frame-only]')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Back to the list', exact: true })).toBeVisible();
+  });
 });

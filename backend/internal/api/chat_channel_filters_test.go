@@ -89,7 +89,7 @@ func TestChannelListFilterReturnsExactlyItsSetAcrossPages(t *testing.T) {
 		want   []string
 	}{
 		{domain.ChannelFilterAll, append(slices.Clone(world.direct), world.groups...)},
-		{domain.ChannelFilterDirect, world.direct}, {domain.ChannelFilterGroup, world.groups}, {domain.ChannelFilterUnread, world.unread},
+		{domain.ChannelFilterDirect, world.direct}, {domain.ChannelFilterGroup, world.groups},
 	} {
 		t.Run(string(testCase.filter), func(t *testing.T) {
 
@@ -126,6 +126,18 @@ func TestChannelListRejectsAnUnknownFilter(t *testing.T) {
 	}
 }
 
+func TestChannelListRejectsTheRetiredUnreadFilter(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	_, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+
+	result, _ := h.channelList(t, token, "?filter=unread")
+
+	if result.status != http.StatusUnprocessableEntity || code(t, result) != "validation_failed" || !slices.Contains(fields(t, result), "query.filter:invalid") {
+		t.Fatalf("the retired unread filter answered %d %s", result.status, result.body)
+	}
+}
+
 func TestChannelListFiltersStayWithinTheCallersMembership(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
@@ -148,7 +160,7 @@ func TestChannelListFiltersStayWithinTheCallersMembership(t *testing.T) {
 				value domain.ChannelFilter
 				want  []string
 			}{
-				{domain.ChannelFilterAll, caller.all}, {domain.ChannelFilterDirect, caller.direct}, {domain.ChannelFilterGroup, caller.groups}, {domain.ChannelFilterUnread, caller.all},
+				{domain.ChannelFilterAll, caller.all}, {domain.ChannelFilterDirect, caller.direct}, {domain.ChannelFilterGroup, caller.groups},
 			} {
 				t.Run(string(filter.value), func(t *testing.T) {
 

@@ -274,12 +274,12 @@ test('the checking row aggregates the count, two distinct names and the oldest t
   expect(row.querySelectorAll('bdi')).toHaveLength(2);
 });
 
-test('the unread row links to the Unread filter and shows no message preview', async () => {
+test('the unread row links to Messages and shows no message preview', async () => {
   await setup({ ...empty, unread_channels: unread });
 
   const row = within(attention()).getByRole('link');
 
-  expect(row.getAttribute('href')).toBe('/messages?filter=unread');
+  expect(row.getAttribute('href')).toBe('/messages');
   expect(row.textContent).toBe('1 unread chatfrom Anna');
 });
 
