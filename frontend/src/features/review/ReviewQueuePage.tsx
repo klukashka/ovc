@@ -79,7 +79,7 @@ function GroupChoice({
           <option value="">{t('homework.queue.allGroups')}</option>
           {(groups.data ?? []).map((group) => (
             <option key={group.id} value={group.id}>
-              {group.name}
+              {group.archived_at === null ? group.name : t('homework.queue.archivedGroup', { name: group.name })}
             </option>
           ))}
         </select>

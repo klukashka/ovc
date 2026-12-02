@@ -1,8 +1,9 @@
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
-import { type ReactElement, useRef, useState } from 'react';
+import { type ReactElement, type RefObject, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { useDebouncedValue } from '../../app/clock.ts';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import {
@@ -14,7 +15,9 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
-import { primaryButtonClass } from '../../components/ui/Form.tsx';
+import { EmptyState } from '../../components/ui/EmptyState.tsx';
+import { fieldClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
@@ -24,6 +27,7 @@ import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type GroupSummary, fetchGroups, firstUnusedColour, groupsKey } from './api.ts';
 import { GroupDot } from './ColourField.tsx';
 import { NewGroupDialog } from './NewGroupDialog.tsx';
+import { groupNameMatches, searchDelayMilliseconds } from './search.ts';
 import { groupsTextLoaders } from './texts.ts';
 import { NextLessonLine } from '../schedule/LessonList.tsx';
 
@@ -71,12 +75,68 @@ function GroupRow({ group }: { readonly group: GroupSummary }): ReactElement {
   );
 }
 
+function GroupSearch({
+  input,
+  search,
+  found,
+  onSearch,
+}: {
+  readonly input: RefObject<HTMLInputElement | null>;
+  readonly search: string;
+  readonly found: number;
+  readonly onSearch: (search: string) => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const inputId = useId();
+  const settled = useDebouncedValue(search, searchDelayMilliseconds);
+  const announcement = settled === search && search.trim() !== '' ? t('groups.found', { count: found }) : null;
+  return (
+    <div role="search" aria-label={t('groups.searchGroups')} className="flex w-full flex-col gap-1 tablet:max-w-105">
+      <label htmlFor={inputId} className="text-label">
+        {t('groups.searchLabel')}
+      </label>
+      <input
+        ref={input}
+        id={inputId}
+        type="search"
+        maxLength={60}
+        autoComplete="off"
+        value={search}
+        onChange={(event) => {
+          onSearch(event.target.value);
+        }}
+        className={fieldClass}
+      />
+      <div className="sr-only">
+        <LiveNotice message={announcement} />
+      </div>
+    </div>
+  );
+}
+
+function NothingFound({ onClearSearch }: { readonly onClearSearch: () => void }): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <EmptyState title={t('groups.nothingFound')} sentence={t('groups.nothingFoundBody')}>
+      <button type="button" onClick={onClearSearch} className={quietButtonClass}>
+        {t('groups.clearSearch')}
+      </button>
+    </EmptyState>
+  );
+}
+
 function GroupList({
   query,
   addButton,
+  searchInput,
+  search,
+  onSearch,
 }: {
   readonly query: UseQueryResult<readonly GroupSummary[]>;
   readonly addButton: ReactElement | null;
+  readonly searchInput: RefObject<HTMLInputElement | null>;
+  readonly search: string;
+  readonly onSearch: (search: string) => void;
 }): ReactElement {
   const { t } = useTranslation();
   if (query.isPending) {
@@ -111,12 +171,25 @@ function GroupList({
     { key: 'lesson', label: t('groups.columns.nextLesson'), secondary: true, width: 'w-3/12' },
     { key: 'state', label: t('groups.columns.state'), secondary: true, width: 'w-2/12' },
   ];
+  const shown = query.data.filter((group) => groupNameMatches(group.name, search));
   return (
-    <DataTable label={t('groups.list')} columns={columns}>
-      {query.data.map((group) => (
-        <GroupRow key={group.id} group={group} />
-      ))}
-    </DataTable>
+    <>
+      <GroupSearch input={searchInput} search={search} found={shown.length} onSearch={onSearch} />
+      {shown.length === 0 ? (
+        <NothingFound
+          onClearSearch={() => {
+            onSearch('');
+            searchInput.current?.focus();
+          }}
+        />
+      ) : (
+        <DataTable label={t('groups.list')} columns={columns}>
+          {shown.map((group) => (
+            <GroupRow key={group.id} group={group} />
+          ))}
+        </DataTable>
+      )}
+    </>
   );
 }
 
@@ -126,7 +199,9 @@ export function GroupsPage(): ReactElement {
   const client = useApiClient();
   const texts = useFeatureTexts('groups', groupsTextLoaders);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const opener = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const query = useQuery({
     queryKey: groupsKey,
     queryFn: () => fetchGroups(client),
@@ -157,7 +232,7 @@ export function GroupsPage(): ReactElement {
 
   return (
     <Page action={query.isSuccess && query.data.length > 0 ? addButton : null}>
-      <GroupList query={query} addButton={addButton} />
+      <GroupList query={query} addButton={addButton} searchInput={searchInput} search={search} onSearch={setSearch} />
       <NewGroupDialog
         open={dialogOpen}
         defaultColour={firstUnusedColour(query.data ?? [])}
