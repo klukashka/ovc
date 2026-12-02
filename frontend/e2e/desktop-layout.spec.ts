@@ -6,7 +6,7 @@ import type { Deployment } from './deployment.ts';
 import { redactPath } from './diagnostic-redaction.ts';
 import { type TestControl, diagnosedTest as test, expect, seedVerifiedUser, tableRows } from './fixtures.ts';
 import { issueThroughTheApi } from './homework.ts';
-import { channelOf } from './messages.ts';
+import { channelOf, settledComposer } from './messages.ts';
 import { publishReview, saveReviewDraft, scoreFormsIn } from './results.ts';
 import { answerTextAndSubmit } from './review.ts';
 import {
@@ -1349,7 +1349,7 @@ function conversationFacts(
 ): (page: Page) => Promise<LayoutFacts> {
   return async (page: Page): Promise<LayoutFacts> => {
     const composer = await boxOf(page.getByRole('textbox', { name: words.composer, exact: true }));
-    const send = await boxOf(page.getByRole('button', { name: words.send, exact: true }));
+    const shell = await boxOf(page.locator('[data-composer-shell]'));
     const latest = await boxOf(historyOf(page, words).getByRole('listitem').filter({ hasText: lastMessage }));
     const viewport = page.viewportSize()?.height ?? 0;
     return {
@@ -1367,7 +1367,7 @@ function conversationFacts(
         page.getByRole('link', { name: words.back, exact: true }),
       ),
       [`${name}: attach is a 44 px target`]: await isTarget(page.getByRole('button', { name: words.attach })),
-      [`${name}: Send stays inside the window`]: send.bottom <= viewport,
+      [`${name}: the composer stays inside the window`]: shell.bottom <= viewport,
       [`${name}: the latest message is above the composer`]: latest.bottom <= composer.top && latest.top >= 0,
       [`${name}: the history does not scroll sideways`]: await historyOf(page, words).evaluate((list) => {
         let pane = list.parentElement;
@@ -1411,6 +1411,9 @@ test.describe('the 360 px sweeps of Messages', () => {
             'direct: Student card is 44 px high': await allAtLeast44High(
               shown.getByRole('link', { name: 'Student card', exact: true }),
             ),
+            'direct: Chat actions is 44 px high': await allAtLeast44High(
+              shown.getByRole('button', { name: 'Chat actions', exact: true }),
+            ),
           }),
         },
         {
@@ -1421,34 +1424,31 @@ test.describe('the 360 px sweeps of Messages', () => {
             'group: Group is 44 px high': await allAtLeast44High(
               shown.getByRole('link', { name: 'Group', exact: true }),
             ),
-            'group: the members list is collapsed behind a 44 px Members control': await allAtLeast44High(
-              shown.locator('main details:not([open]) > summary').filter({ hasText: 'Members' }),
+            'group: Chat actions is 44 px high': await allAtLeast44High(
+              shown.getByRole('button', { name: 'Chat actions', exact: true }),
             ),
-            'group: the members list is hidden while collapsed': await shown
-              .getByRole('list', { name: 'Members', exact: true })
-              .isHidden(),
+            'group: the members list is absent until Members is chosen':
+              (await shown.getByRole('list', { name: 'Members', exact: true }).count()) === 0,
           }),
         },
       ],
       measured,
     );
     const group = await shownAsText(page, words);
-    const membersControl = page.locator('main details > summary').filter({ hasText: 'Members' });
-    await membersControl.click();
-    await membersControl.focus();
+    const chatActions = page.getByRole('button', { name: 'Chat actions', exact: true });
+    await chatActions.click();
+    await page.getByRole('button', { name: 'Members', exact: true }).click();
     await page.setViewportSize({ width: 1024, height: 780 });
     await page.getByRole('region', { name: words.list, exact: true }).waitFor();
-    const headingFocusedAfterWidening = await page
-      .getByRole('heading', { level: 2 })
-      .evaluate((element) => element === document.activeElement);
+    const chatActionsFocusedAfterWidening = await chatActions.evaluate((element) => element === document.activeElement);
 
     expect(sideways).toEqual([]);
     expect(measured).toEqual(allTrue(measured));
-    expect(Object.keys(measured)).toHaveLength(26);
+    expect(Object.keys(measured)).toHaveLength(27);
     expect(group.text).toContain(markup);
     expect(group.injected).toBe(0);
     await expect(page.getByRole('list', { name: 'Members', exact: true })).toContainText(longWord);
-    expect(headingFocusedAfterWidening).toBe(true);
+    expect(chatActionsFocusedAfterWidening).toBe(true);
     expect(
       await page
         .getByRole('region', { name: words.list, exact: true })
@@ -1713,10 +1713,13 @@ test.describe('desktop layout', () => {
 
     await page.setViewportSize({ width: 800, height: 800 });
     await page.goto(`/messages/${channel}`);
-
     await expect(
       page.getByRole('list', { name: 'Messages' }).getByText('Tablet message 12', { exact: false }),
     ).toBeVisible();
+    await settledComposer(page);
+
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A draft that shows Send');
+
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
     await expect(page.locator('#messages-list')).toBeHidden();
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 });

@@ -262,7 +262,7 @@ test.describe('Today', () => {
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('Vera Student');
     await expect(row).toContainText('1');
-    await expect(row.getByRole('link')).toHaveAttribute('href', '/messages?filter=unread');
+    await expect(row.getByRole('link')).toHaveAttribute('href', '/messages');
     await expect(page.getByRole('main')).not.toContainText('A secret question about homework');
     await expect(unread.getByRole('link', { name: /1 unread chat/ })).toBeVisible();
   });
@@ -982,7 +982,7 @@ test.describe('Today attention actions', () => {
     await expect(attention.getByText('Nothing needs your attention')).toBeVisible();
   });
 
-  test('the unread row opens Messages on the Unread filter', async ({ page, deployment }) => {
+  test('the unread row opens Messages on All', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
     const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Student', 'en');
     const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
@@ -1001,7 +1001,7 @@ test.describe('Today attention actions', () => {
 
     await unread.click();
 
-    await expect(page).toHaveURL('/messages?filter=unread');
-    await expect(page.getByRole('button', { name: /^Unread/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL('/messages');
+    await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 });

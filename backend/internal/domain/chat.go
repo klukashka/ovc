@@ -90,7 +90,6 @@ const (
 	ChannelFilterAll    ChannelFilter = "all"
 	ChannelFilterDirect ChannelFilter = "direct"
 	ChannelFilterGroup  ChannelFilter = "group"
-	ChannelFilterUnread ChannelFilter = "unread"
 )
 
 type ChannelKind string
