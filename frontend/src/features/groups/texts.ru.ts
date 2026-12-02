@@ -26,6 +26,13 @@ export const groupsTexts: GroupsTexts = {
   chooseStudents: 'Выберите учеников',
   searchStudents: 'Поиск учеников',
   search: 'Найти',
+  searchGroups: 'Поиск групп',
+  searchLabel: 'Название группы',
+  found:
+    '{count, plural, one {Найдена # группа} few {Найдено # группы} many {Найдено # групп} other {Найдено # группы}}',
+  nothingFound: 'Таких групп нет',
+  nothingFoundBody: 'Проверьте название или сбросьте поиск.',
+  clearSearch: 'Сбросить поиск',
   chosen: 'Выбрано: {count} из {limit}',
   noActiveStudents: 'Нет активных учеников, которых можно добавить.',
   noMatches: 'По запросу нет активных учеников.',

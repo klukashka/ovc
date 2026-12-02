@@ -144,6 +144,7 @@ export const homeworkTexts: HomeworkTexts = {
     label: 'Работы на проверку',
     group: 'Группа',
     allGroups: 'Все группы',
+    archivedGroup: '{name} (в архиве)',
     assignment: 'Задание: {title}',
     student: 'Ученик: {name}',
     clear: 'Сбросить фильтр',

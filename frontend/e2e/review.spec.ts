@@ -22,7 +22,7 @@ import { createReadyTemplate, issueThroughTheApi, withdrawThroughTheApi } from '
 import { expectSettledAfterTheSocketIsReady, todayQueryPaths, trafficAfterReady } from './realtime.ts';
 import { answerTextAndSubmit, draftOf, returnFromAnotherTab, saveDraftFromAnotherTab, storedReview } from './review.ts';
 import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
-import { endRelationship, inSeedBatches, seedActiveStudent } from './tutoring.ts';
+import { archiveGroup, createGroup, endRelationship, inSeedBatches, seedActiveStudent } from './tutoring.ts';
 
 interface ReviewWork {
   readonly pavel: TestAccount;
@@ -166,6 +166,22 @@ test.describe('the review queue', () => {
 
     await expect(page.getByRole('combobox', { name: 'Group' })).toBeFocused();
     await expect(page).toHaveURL('/homework/review');
+  });
+
+  test('the Group choice marks an archived group (archived)', async ({ page, deployment }) => {
+    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    await createGroup(deployment, pavel, 'Evening algebra', []);
+    const archivedId = await createGroup(deployment, pavel, 'Spring algebra', []);
+    await archiveGroup(deployment, pavel, archivedId);
+    await signInThroughTheApi(page, pavel);
+
+    await page.goto('/homework/review');
+
+    await expect(page.getByRole('combobox', { name: 'Group' }).getByRole('option')).toHaveText([
+      'All groups',
+      'Evening algebra',
+      'Spring algebra (archived)',
+    ]);
   });
 
   test('a filter the API refuses shows the refusal with a link to all work and no Retry', async ({
