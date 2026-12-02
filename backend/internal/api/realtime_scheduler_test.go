@@ -105,6 +105,18 @@ func (s *manualScheduler) pendingTimers(after time.Duration) int {
 	return pending
 }
 
+func (s *manualScheduler) createdTimers(after time.Duration) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	created := 0
+	for _, timer := range s.timers {
+		if timer.after == after {
+			created++
+		}
+	}
+	return created
+}
+
 func (s *manualScheduler) runningTickers(every time.Duration) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

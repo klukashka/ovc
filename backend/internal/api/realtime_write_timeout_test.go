@@ -12,8 +12,7 @@ import (
 
 const (
 	stalledWriteTimeout = 750 * time.Millisecond
-	floodChunk          = 40
-	floodLimit          = 240
+	stalledFlood        = 240
 	stalledPolls        = 20
 )
 
@@ -44,15 +43,10 @@ func (h *liveHarness) stalledSocket(t *testing.T, token string) *socketClient {
 	return stalled
 }
 
-func (h *liveHarness) floodDelivered(t *testing.T, user domain.UserID, flooded *int) bool {
+func (h *liveHarness) floodStalledSocket(t *testing.T, user domain.UserID) {
 	t.Helper()
-	if *flooded+floodChunk > floodLimit {
-		return false
-	}
-	h.floodEntities(t, user, floodChunk)
-	*flooded += floodChunk
-	h.awaitLogs(t, *flooded, `"realtime.delivery"`, `"kind":"entity"`)
-	return true
+	h.floodEntities(t, user, stalledFlood)
+	h.awaitLogs(t, stalledFlood, `"realtime.delivery"`, `"kind":"entity"`)
 }
 
 func (s *manualScheduler) pendingTimer(after time.Duration) *manualTimer {
@@ -68,15 +62,12 @@ func (s *manualScheduler) pendingTimer(after time.Duration) *manualTimer {
 
 func (h *liveHarness) awaitStalledWrite(t *testing.T, scheduler *manualScheduler, user domain.UserID) {
 	t.Helper()
-	flooded := 0
+	h.floodStalledSocket(t, user)
 	var previous *manualTimer
 	samePolls := 0
-	h.waitFor(t, "a write that stays pending across a delivered chunk or, once the flood limit is reached, across many polls", func() bool {
+	h.waitFor(t, "a write that stays pending across many polls while frames remain queued", func() bool {
 		pending := scheduler.pendingTimer(stalledWriteTimeout)
-		if h.floodDelivered(t, user, &flooded) {
-			return pending != nil && scheduler.pendingTimer(stalledWriteTimeout) == pending
-		}
-		if pending == nil || pending != previous {
+		if pending == nil || pending != previous || scheduler.createdTimers(stalledWriteTimeout) > stalledFlood {
 			previous = pending
 			samePolls = 0
 			return false
@@ -88,16 +79,14 @@ func (h *liveHarness) awaitStalledWrite(t *testing.T, scheduler *manualScheduler
 
 func (h *liveHarness) fireWriteTimersUntilClosed(t *testing.T, scheduler *manualScheduler, user domain.UserID) {
 	t.Helper()
-	flooded := 0
+	h.floodStalledSocket(t, user)
 	h.waitFor(t, "a socket closed by its write timer", func() bool {
 		if h.countLogs(`"ws.connection.closed"`) > 0 {
 			return true
 		}
-		if scheduler.pendingTimers(stalledWriteTimeout) == 0 {
-			h.floodDelivered(t, user, &flooded)
-			return false
+		if scheduler.pendingTimers(stalledWriteTimeout) > 0 {
+			scheduler.advance(stalledWriteTimeout)
 		}
-		scheduler.advance(stalledWriteTimeout)
 		return false
 	})
 }
