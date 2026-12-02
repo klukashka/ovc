@@ -88,6 +88,9 @@ async function fixture(
     readonly mediaQueries?: MediaQueries;
     readonly availableWidth?: number;
     readonly kind?: Channel['kind'];
+    readonly overrides?: Partial<Channel>;
+    readonly readSeq?: number;
+    readonly peerReadSeq?: number;
     readonly seeds?: readonly (Message & { readonly senderId: string; readonly replyTo?: string })[];
   } = {},
 ): Promise<{
@@ -103,8 +106,11 @@ async function fixture(
   const server = new FakeAuthServer();
   server.addAccount({ ...tutor, role: options.role ?? 'tutor' });
   server.chat.addChannel({
-    channel: { ...channel, kind: options.kind ?? channel.kind },
-    members: [{ accountId: tutor.id }, { accountId: 'student-1' }],
+    channel: { ...channel, kind: options.kind ?? channel.kind, ...options.overrides },
+    members: [
+      { accountId: tutor.id, lastReadSeq: options.readSeq ?? 0 },
+      { accountId: 'student-1', sharedReadSeq: options.peerReadSeq ?? 0 },
+    ],
   });
   for (let seq = 1; seq <= count; seq += 1)
     server.chat.addMessage(channel.id, { ...message(seq), sent_before_reclaim: options.reclaimed ?? false });
@@ -270,7 +276,7 @@ test.each(['strict', 'single'] as const)('real Link destination query producer u
 
   fireEvent.click(link);
   await screen.findByRole('heading', { name: 'Destination conversation' });
-  await screen.findByText('Message 2');
+  await findMessageText('Message 2');
   const snapshot = observed.snapshot();
   observed.stop();
 
@@ -490,12 +496,12 @@ describe('Messages', () => {
     const older = await screen.findByRole('button', { name: 'Show older' });
 
     fireEvent.click(older);
-    const first = await screen.findByText('Message 1');
+    const first = await findMessageText('Message 1');
 
     await waitFor(() => {
       expect(document.activeElement).toBe(first.closest('li'));
     });
-    expect(screen.getByText('Message 55')).not.toBeNull();
+    expect(messageText('Message 55')).not.toBeNull();
   });
 
   test('menu opens on its first action and Escape returns to its button', async () => {
@@ -524,7 +530,7 @@ describe('Messages', () => {
 
   test('a chip toggles the caller\u2019s own reaction in a writable chat', async () => {
     const { server, cache, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'check');
     server.chat.memberReact('message-1', 'student-1', 'check');
     const receive = liveRefetch(cache, clock);
@@ -541,7 +547,7 @@ describe('Messages', () => {
 
   test('the row marks the current reaction and Remove reaction removes the chip and returns to the actions', async () => {
     const { server, cache, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'sad');
     const receive = liveRefetch(cache, clock);
     act(() => {
@@ -565,7 +571,7 @@ describe('Messages', () => {
 
   test('toggling off the last chip of a kind moves focus to its message', async () => {
     const { server, cache, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'heart');
     const receive = liveRefetch(cache, clock);
     act(() => {
@@ -580,12 +586,12 @@ describe('Messages', () => {
       expect(screen.queryByRole('list', { name: 'Reactions' })).toBeNull();
     });
 
-    expect(document.activeElement).toBe(screen.getByText('Message 1').closest('li'));
+    expect(document.activeElement).toBe(messageText('Message 1').closest('li'));
   });
 
   test('toggling a chip whose kind remains keeps focus on it', async () => {
     const { server, cache, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'heart');
     server.chat.memberReact('message-1', 'student-1', 'heart');
     const receive = liveRefetch(cache, clock);
@@ -606,7 +612,7 @@ describe('Messages', () => {
     const { server } = await fixture(60, '/messages/channel-1', true, {
       seeds: [{ ...message(61), body: 'Reply far back', replyTo: 'message-1' }],
     });
-    await screen.findByText('Reply far back');
+    await findMessageText('Reply far back');
     server.chat.memberReact('message-1', tutor.id, 'heart');
     server.chat.memberReact('message-1', 'student-1', 'heart');
     fireEvent.click(within(rowOf('Reply far back')).getByRole('button', { name: /Message 1$/ }));
@@ -624,7 +630,7 @@ describe('Messages', () => {
     const { server } = await fixture(60, '/messages/channel-1', true, {
       seeds: [{ ...message(61), body: 'Reply far back', replyTo: 'message-1' }],
     });
-    await screen.findByText('Reply far back');
+    await findMessageText('Reply far back');
     server.chat.memberReact('message-1', tutor.id, 'heart');
     fireEvent.click(within(rowOf('Reply far back')).getByRole('button', { name: /Message 1$/ }));
     const chip = await screen.findByRole('button', { name: /Heart\s*1\s*your reaction/ });
@@ -643,7 +649,7 @@ describe('Messages', () => {
     const { server, cache, clock } = await fixture(60, '/messages/channel-1', true, {
       seeds: [{ ...message(61), body: 'Reply far back', replyTo: 'message-1' }],
     });
-    await screen.findByText('Reply far back');
+    await findMessageText('Reply far back');
     server.chat.memberReact('message-20', tutor.id, 'heart');
     fireEvent.click(within(rowOf('Reply far back')).getByRole('button', { name: /Message 1$/ }));
     await waitFor(() => {
@@ -671,7 +677,7 @@ describe('Messages', () => {
 
   test('a tutor\u2019s chip names the other reactors in its name and tooltip, a deleted account as Deleted user', async () => {
     const { server, cache, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.memberReact('message-1', tutor.id, 'joy');
     server.chat.memberReact('message-1', 'former-student', 'joy');
     const receive = liveRefetch(cache, clock);
@@ -688,7 +694,7 @@ describe('Messages', () => {
 
   test('a read-only chat shows no reaction row and plain chips', async () => {
     const { server, cache, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.memberReact('message-1', 'student-1', 'joy');
     server.chat.setWritable(channel.id, false);
     const receive = liveRefetch(cache, clock);
@@ -709,7 +715,7 @@ describe('Messages', () => {
 
   test('a student\u2019s chip names nobody', async () => {
     const { server, cache, clock } = await fixture(1, '/messages/channel-1', true, { role: 'student' });
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.memberReact('message-1', 'tutor-1', 'wow');
     server.chat.memberReact('message-1', 'student-1', 'wow');
     const receive = liveRefetch(cache, clock);
@@ -736,7 +742,7 @@ describe('Messages', () => {
 
     expect(editingFocus).toBe(field);
     expect((field as HTMLTextAreaElement).value).toBe('Unsent draft');
-    expect(document.activeElement).toBe(screen.getByText('Message 1').closest('li'));
+    expect(document.activeElement).toBe(messageText('Message 1').closest('li'));
   });
 
   test('offline blocks Send, Edit, Delete and every attach path and preserves the composer', async () => {
@@ -818,7 +824,7 @@ describe('Messages', () => {
   test('a history read refused as not found clears the conversation and focuses its notice', async () => {
     const { server, cache } = await fixture();
     const field = await screen.findByRole('textbox', { name: 'Message' });
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     field.focus();
 
     server.chat.removeMember(channel.id, tutor.id);
@@ -830,12 +836,12 @@ describe('Messages', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(notice);
     });
-    expect(screen.queryByText('Message 1')).toBeNull();
+    expect(queryMessageText('Message 1')).toBeNull();
   });
 
   test('live history removal moves focus to the next message', async () => {
     const { cache } = await fixture(3);
-    const middle = await screen.findByText('Message 2');
+    const middle = await findMessageText('Message 2');
     middle.closest('li')?.focus();
 
     act(() => {
@@ -846,7 +852,7 @@ describe('Messages', () => {
     });
 
     await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByText('Message 3').closest('li'));
+      expect(document.activeElement).toBe(messageText('Message 3').closest('li'));
     });
   });
 
@@ -896,7 +902,7 @@ describe('Messages', () => {
       await router.navigate('/messages/channel-1');
     });
 
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
 
     expect(empty.textContent).toBe('No chats');
     expect(screen.queryByRole('searchbox')).toBeNull();
@@ -940,15 +946,15 @@ describe('Messages', () => {
   test('an ordinary confirmed message has no reclaim cue', async () => {
     await fixture();
 
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
 
     expect(screen.queryByText('Sent before the account was reclaimed')).toBeNull();
   });
 
   test('own messages show one tick until a read frame reports the peer read, then two', async () => {
     const { server, cache, clock } = await fixture(2);
-    await screen.findByText('Message 2');
-    const sentBefore = screen.getAllByText('Sent').length;
+    await findMessageText('Message 2');
+    const sentBefore = within(messageHistory()).getAllByText('Sent').length;
     const receive = liveRefetch(cache, clock);
 
     server.chat.memberRead(channel.id, 'student-1', 1);
@@ -957,16 +963,16 @@ describe('Messages', () => {
     });
 
     expect(sentBefore).toBe(2);
-    expect(await screen.findByText('Read')).toBeTruthy();
-    expect(screen.getAllByText('Sent')).toHaveLength(1);
+    expect(await findMessageText('Read')).toBeTruthy();
+    expect(within(messageHistory()).getAllByText('Sent')).toHaveLength(1);
   });
 
   test('only own messages carry ticks in a direct chat', async () => {
     const fromStudent = { ...message(2), id: 'message-2', body: 'From the student', senderId: 'student-1' };
     await fixture(1, '/messages/channel-1', true, { seeds: [fromStudent] });
 
-    const studentRow = (await screen.findByText('From the student')).closest('li');
-    const ownRow = screen.getByText('Message 1').closest('li');
+    const studentRow = (await findMessageText('From the student')).closest('li');
+    const ownRow = messageText('Message 1').closest('li');
 
     if (studentRow === null || ownRow === null) throw new Error('missing message rows');
     expect(within(studentRow).queryByText('Sent')).toBeNull();
@@ -976,7 +982,7 @@ describe('Messages', () => {
   test('a group chat shows no ticks', async () => {
     await fixture(1, '/messages/channel-1', true, { kind: 'group' });
 
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
 
     expect(screen.queryByText('Sent')).toBeNull();
     expect(screen.queryByText('Read')).toBeNull();
@@ -1230,7 +1236,7 @@ describe('Messages', () => {
   test.each([1, 2])('a late conflict refresh cannot replace a reopened editor for message %s', async (next) => {
     const { api, server, cache } = await fixture(2);
     const field = await screen.findByRole('textbox', { name: 'Message' });
-    const first = (await screen.findByText('Message 1')).closest('li');
+    const first = (await findMessageText('Message 1')).closest('li');
     if (first === null) throw new Error('Missing message');
     fireEvent.click(within(first).getByRole('button', { name: 'Message actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -1241,7 +1247,7 @@ describe('Messages', () => {
     await pause.answered;
     await screen.findByText('Changed elsewhere');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    const row = screen.getByText(next === 1 ? 'Changed elsewhere' : 'Message 2').closest('li');
+    const row = messageText(next === 1 ? 'Changed elsewhere' : 'Message 2').closest('li');
     if (row === null) throw new Error('Missing next message');
     fireEvent.click(within(row).getByRole('button', { name: 'Message actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -1329,7 +1335,9 @@ describe('Messages', () => {
       const resolvedFocus = document.activeElement;
       const versionBeforeSave = server.chat.history(channel.id)[0]?.version;
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-      await screen.findByRole('button', { name: 'Send' });
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+      });
 
       expect(pausedChoice).toBeNull();
       expect(pausedSave).toBe('true');
@@ -1351,7 +1359,7 @@ describe('Messages', () => {
   test.each([1, 2])('cancel while offline releases the old recovery before editing message %s', async (next) => {
     const { api, server, cache } = await fixture(2);
     const field = await screen.findByRole('textbox', { name: 'Message' });
-    const first = (await screen.findByText('Message 1')).closest('li');
+    const first = (await findMessageText('Message 1')).closest('li');
     if (first === null) throw new Error('Missing first message');
     fireEvent.click(within(first).getByRole('button', { name: 'Message actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -1371,7 +1379,7 @@ describe('Messages', () => {
       });
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       const cancelledFocus = document.activeElement;
-      const row = screen.getByText(`Message ${String(next)}`).closest('li');
+      const row = messageText(`Message ${String(next)}`).closest('li');
       if (row === null) throw new Error('Missing next message');
       fireEvent.click(within(row).getByRole('button', { name: 'Message actions' }));
       fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -1420,7 +1428,9 @@ describe('Messages', () => {
     const resolvedFocus = document.activeElement;
     const resolvedSave = screen.getByRole('button', { name: 'Save' }).getAttribute('aria-disabled');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByRole('button', { name: 'Send' });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    });
 
     expect(retryCount).toBe(1);
     expect(choiceBeforeRetry).toBeNull();
@@ -1465,17 +1475,17 @@ describe('Messages', () => {
   test('reconnect retains older loaded history and fills more than one hundred missed messages', async () => {
     const { server, cache } = await fixture(60);
     fireEvent.click(await screen.findByRole('button', { name: 'Show older' }));
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     for (let seq = 61; seq <= 200; seq += 1) server.chat.addMessage(channel.id, message(seq));
 
     await act(async () => {
       await cache.invalidateQueries({ queryKey: messagesKey(channel.id) });
     });
-    await screen.findByText('Message 200');
+    await findMessageText('Message 200');
 
     const rows = within(screen.getByRole('list', { name: 'Messages' })).getAllByRole('listitem');
     expect(rows.map((row) => Number(row.dataset.seq))).toEqual(Array.from({ length: 200 }, (_, index) => index + 1));
-    expect(screen.getByText('Message 1')).not.toBeNull();
+    expect(messageText('Message 1')).not.toBeNull();
   });
 
   test('rebasing a changed first channel page makes every boundary row reachable without duplicates', async () => {
@@ -1516,8 +1526,8 @@ describe('Messages', () => {
       const field = await screen.findByRole('textbox', { name: 'Message' });
       fireEvent.change(field, { target: { value: 'Original unsent draft' } });
 
-      const first = (await screen.findByText('Message 1')).closest('li');
-      const second = screen.getByText('Message 2').closest('li');
+      const first = (await findMessageText('Message 1')).closest('li');
+      const second = messageText('Message 2').closest('li');
       if (first === null || second === null) throw new Error('Missing message rows');
       fireEvent.click(within(first).getByRole('button', { name: 'Message actions' }));
       fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -1539,7 +1549,7 @@ describe('Messages', () => {
 
   test('a remote deletion while its menu owns focus restores focus to the placeholder', async () => {
     const { api, cache } = await fixture();
-    const row = (await screen.findByText('Message 1')).closest('li');
+    const row = (await findMessageText('Message 1')).closest('li');
     fireEvent.click(screen.getByRole('button', { name: 'Message actions' }));
     screen.getByRole('button', { name: 'Delete' }).focus();
 
@@ -1548,13 +1558,13 @@ describe('Messages', () => {
     await act(async () => {
       await cache.invalidateQueries({ queryKey: messagesKey(channel.id) });
     });
-    await screen.findByText('Message deleted');
+    await findMessageText('Message deleted');
 
     expect(document.activeElement).toBe(row);
   });
   test('reopening a revoked cached channel never renders old history before its fresh refusal', async () => {
     const { server, cache, router, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     for (let index = 1; index <= 35; index += 1)
       server.chat.addChannel({
         channel: { ...channel, id: `other-${String(index)}`, label: `Other ${String(index)}` },
@@ -1594,7 +1604,7 @@ describe('Messages', () => {
 
   test('a denied channel aborts a held authorized list and its late response cannot restore private data', async () => {
     const { server, cache } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     await waitFor(() => {
       expect(cache.isFetching()).toBe(0);
     });
@@ -1637,7 +1647,7 @@ describe('Messages', () => {
 
   test('a failed deletion shows its refusal inside the dialog, is reported to the conversation and keeps the message', async () => {
     const { server, api } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     cleanup();
     server.chat.failNextDelete();
     const reported: string[] = [];
@@ -1852,7 +1862,7 @@ describe('attachment sending and lifecycle', () => {
 
   test('pagehide cancels an image recovery waiting to refresh history and pageshow restores expiry refresh', async () => {
     const { server, cache, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.addMessage(channel.id, {
       ...message(2),
       attachments: [
@@ -1910,7 +1920,7 @@ test('history reconciliation retains draft read marker and focus', async () => {
     receive({ kind: 'message', change: 'new', channelId: channel.id, messageId: 'message-4', seq: 4 });
     clock.pass(1000);
   });
-  await screen.findByText('Message 4');
+  await findMessageText('Message 4');
 
   expect((field as HTMLTextAreaElement).value).toBe('An unsent draft');
   expect(document.activeElement).toBe(field);
@@ -1921,7 +1931,7 @@ test('history reconciliation retains draft read marker and focus', async () => {
 
 test('reopening the same channel rejects a withheld old-generation incremental response', async () => {
   const { server, api, cache, clock, router } = await fixture();
-  await screen.findByText('Message 1');
+  await findMessageText('Message 1');
   const receive = liveRefetch(cache, clock);
   server.chat.addMessage(channel.id, message(2));
   const pause = server.chat.pauseNextHistoryResponse();
@@ -1998,8 +2008,25 @@ function fromOther(seq: number, senderLabel: string, createdAt: string): Message
   };
 }
 
+function messageHistory(): HTMLElement {
+  return screen.getByRole('list', { name: 'Messages' });
+}
+
+function messageText(text: string): HTMLElement {
+  return within(messageHistory()).getByText(text);
+}
+
+function findMessageText(text: string): Promise<HTMLElement> {
+  return waitFor(() => messageText(text));
+}
+
+function queryMessageText(text: string): HTMLElement | null {
+  const history = screen.queryByRole('list', { name: 'Messages' });
+  return history === null ? null : within(history).queryByText(text);
+}
+
 function rowOf(text: string): HTMLElement {
-  const row = screen.getByText(text).closest('li');
+  const row = messageText(text).closest('li');
   if (row === null) throw new Error('the message has no row');
   return row;
 }
@@ -2033,7 +2060,7 @@ describe('messenger layout', () => {
     ];
 
     await fixture(1, '/messages/channel-1', true, { kind: 'group', seeds });
-    await screen.findByText('Other 4');
+    await findMessageText('Other 4');
 
     expect(rowOf('Message 1').hasAttribute('data-own')).toBe(true);
     expect(rowOf('Other 2').hasAttribute('data-own')).toBe(false);
@@ -2047,7 +2074,7 @@ describe('messenger layout', () => {
   test('a direct chat keeps every sender label for screen readers only', async () => {
     await fixture(1, '/messages/channel-1', true, { seeds: [fromOther(2, 'Anna', '2026-11-01T00:00:10Z')] });
 
-    await screen.findByText('Other 2');
+    await findMessageText('Other 2');
 
     expect(within(rowOf('Other 2')).getByText('Anna').className).toBe('sr-only');
   });
@@ -2060,7 +2087,7 @@ describe('messenger layout', () => {
     ];
 
     await fixture(1, '/messages/channel-1', true, { seeds });
-    await screen.findByText('Message 4');
+    await findMessageText('Message 4');
     const first = formatDate('2026-11-01T10:00:00Z', 'ru', 'Europe/Moscow');
     const second = formatDate('2026-11-02T10:00:00Z', 'ru', 'Europe/Moscow');
 
@@ -2075,7 +2102,7 @@ describe('messenger layout', () => {
     const field = await typedComposer('Sent with Enter');
 
     const lineBreakKept = pressEnter(field);
-    await screen.findByText('Sent with Enter');
+    await findMessageText('Sent with Enter');
 
     expect(lineBreakKept).toBe(false);
     expect(server.chat.sends.map((send) => send.body)).toEqual(['Sent with Enter']);
@@ -2142,7 +2169,7 @@ describe('messenger layout', () => {
     fireEvent.compositionEnd(field);
 
     pressEnter(field);
-    await screen.findByText('Dictated text');
+    await findMessageText('Dictated text');
 
     expect(server.chat.sends.map((send) => send.body)).toEqual(['Dictated text']);
   });
@@ -2158,7 +2185,7 @@ describe('messenger layout', () => {
     );
     fireEvent(field, new InputEvent('beforeinput', { inputType: 'insertLineBreak', bubbles: true, cancelable: true }));
     fireEvent.keyUp(field, { key: 'Enter' });
-    await screen.findByText('Corrected text');
+    await findMessageText('Corrected text');
 
     expect(server.chat.sends.map((send) => send.body)).toEqual(['Corrected text']);
   });
@@ -2173,7 +2200,7 @@ describe('messenger layout', () => {
     pressEnter(field);
     pressEnter(field);
     pause.resume();
-    await screen.findByText('Only once');
+    await findMessageText('Only once');
 
     expect(server.chat.sends).toHaveLength(1);
     expect(server.chat.history(channel.id).filter((item) => item.body === 'Only once')).toHaveLength(1);
@@ -2232,7 +2259,7 @@ describe('messenger layout', () => {
       role: 'student',
       seeds: [fromOther(1, 'Teacher', '2026-11-01T00:00:00Z')],
     });
-    await screen.findByText('Other 1');
+    await findMessageText('Other 1');
 
     fireEvent.click(within(rowOf('Other 1')).getByRole('button', { name: 'Message actions' }));
 
@@ -2248,7 +2275,7 @@ describe('messenger layout', () => {
       role: 'student',
       seeds: [fromOther(1, 'Teacher', '2026-11-01T00:00:00Z')],
     });
-    await screen.findByText('Other 1');
+    await findMessageText('Other 1');
     server.chat.setWritable(channel.id, false);
     await act(async () => {
       await cache.invalidateQueries({ queryKey: channelKey(channel.id) });
@@ -2269,7 +2296,7 @@ describe('messenger layout', () => {
 describe('replies and the pinned message', () => {
   test('Reply shows the quoted message above the composer, focuses it and sends the reply', async () => {
     const { server } = await fixture(2);
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const field = screen.getByRole('textbox', { name: 'Message' });
 
     fireEvent.click(within(rowOf('Message 1')).getByRole('button', { name: 'Message actions' }));
@@ -2278,7 +2305,7 @@ describe('replies and the pinned message', () => {
     const bar = screen.getByRole('button', { name: 'Cancel reply' }).parentElement?.textContent;
     fireEvent.change(field, { target: { value: 'The answer' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await screen.findByText('The answer');
+    await findMessageText('The answer');
 
     expect(focusAfterReply).toBe(field);
     expect(bar).toContain('Message 1');
@@ -2290,7 +2317,7 @@ describe('replies and the pinned message', () => {
 
   test('Escape cancels a reply and editing hides the reply bar until the edit ends', async () => {
     await fixture(2);
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const field = screen.getByRole('textbox', { name: 'Message' });
     const startReply = (): void => {
       fireEvent.click(within(rowOf('Message 1')).getByRole('button', { name: 'Message actions' }));
@@ -2316,7 +2343,7 @@ describe('replies and the pinned message', () => {
 
   test('a reply whose message was deleted meanwhile drops the bar with its notice', async () => {
     const { api, cache, clock } = await fixture(2);
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const receive = liveRefetch(cache, clock);
     fireEvent.click(within(rowOf('Message 1')).getByRole('button', { name: 'Message actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
@@ -2333,7 +2360,7 @@ describe('replies and the pinned message', () => {
 
   test('a send that replies to a message gone on the server drops the bar with its notice', async () => {
     const { api } = await fixture(2);
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const field = screen.getByRole('textbox', { name: 'Message' });
     fireEvent.click(within(rowOf('Message 1')).getByRole('button', { name: 'Message actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
@@ -2351,7 +2378,7 @@ describe('replies and the pinned message', () => {
     await fixture(120, '/messages/channel-1', true, {
       seeds: [{ ...message(121), body: 'Reply from far ahead', replyTo: 'message-40' }],
     });
-    await screen.findByText('Reply from far ahead');
+    await findMessageText('Reply from far ahead');
     fireEvent.click(within(rowOf('Reply from far ahead')).getByRole('button', { name: /Message 40$/ }));
     await waitFor(() => {
       expect(document.activeElement?.getAttribute('data-row')).toBe('message-40');
@@ -2362,14 +2389,14 @@ describe('replies and the pinned message', () => {
     await waitFor(() => {
       expect(document.activeElement?.getAttribute('data-row')).toBe('message-16');
     });
-    expect(screen.getByText('Message 1')).toBeTruthy();
+    expect(messageText('Message 1')).toBeTruthy();
   });
 
   test('a quote renders markup and addresses as text and jumps to its loaded message', async () => {
     const quoted = { ...message(2), body: '<b>Bold</b> https://example.org/a' };
     const replying = { ...message(3), body: 'Replying here', replyTo: 'message-2' };
     await fixture(1, '/messages/channel-1', true, { seeds: [quoted, replying] });
-    await screen.findByText('Replying here');
+    await findMessageText('Replying here');
     const quote = within(rowOf('Replying here')).getByRole('button', { name: /Bold/ });
 
     fireEvent.click(quote);
@@ -2383,7 +2410,7 @@ describe('replies and the pinned message', () => {
     const { api, cache, clock } = await fixture(60, '/messages/channel-1', true, {
       seeds: [{ ...message(61), body: 'Reply far back', replyTo: 'message-1' }],
     });
-    await screen.findByText('Reply far back');
+    await findMessageText('Reply far back');
     const receive = liveRefetch(cache, clock);
 
     fireEvent.click(within(rowOf('Reply far back')).getByRole('button', { name: /Message 1$/ }));
@@ -2424,7 +2451,7 @@ describe('replies and the pinned message', () => {
     const { server, cache, clock } = await fixture(60, '/messages/channel-1', true, {
       seeds: [{ ...message(61), body: 'Reply far back', replyTo: 'message-1' }],
     });
-    await screen.findByText('Reply far back');
+    await findMessageText('Reply far back');
     const receive = liveRefetch(cache, clock);
     fireEvent.click(within(rowOf('Reply far back')).getByRole('button', { name: /Message 1$/ }));
     await waitFor(() => {
@@ -2478,7 +2505,7 @@ describe('replies and the pinned message', () => {
         { ...message(61), body: 'Reply far back', replyTo: 'message-1' },
       ],
     });
-    await screen.findByText('Reply far back');
+    await findMessageText('Reply far back');
     fireEvent.click(within(rowOf('Reply far back')).getByRole('button', { name: /Message 1$/ }));
     await screen.findByRole('img', { name: 'old-picture.png' });
     await act(async () => {
@@ -2522,7 +2549,7 @@ describe('replies and the pinned message', () => {
 
   test('the tutor pins from the menu, sees the pinned bar and unpins onto the heading', async () => {
     const { server } = await fixture(2);
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const menu = within(rowOf('Message 1')).getByRole('button', { name: 'Message actions' });
 
     fireEvent.click(menu);
@@ -2659,22 +2686,40 @@ describe('chat list filters and rows', () => {
     expect(document.body.textContent).not.toContain(value);
   });
 
-  test("the Unread filter's name and badge show 99+ above 99", async () => {
-    const { server, cache } = await fixture(0, '/messages');
-    seedChannels(server, 100);
-    for (let index = 1; index <= 100; index += 1) server.chat.addMessage(`pagination-${String(index)}`, message(1));
+  test('an old Unread address shows All and sends no filter', async () => {
+    const address = '/messages?filter=unread';
 
-    await act(async () => {
-      await cache.invalidateQueries({ queryKey: channelsKey });
-    });
+    const { server, router } = await fixture(0, address);
+    await screen.findByRole('link', { name: 'Student' });
 
-    const button = await screen.findByRole('button', { name: 'Unread, 99+' });
-    expect(button.textContent).toBe('Unread99+');
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    expect(router.state.location.search).toBe('?filter=unread');
+    expect(
+      server.sentAddresses
+        .filter((url) => url.pathname === '/api/v1/channels')
+        .every((url) => !url.searchParams.has('filter')),
+    ).toBe(true);
   });
 
-  test('a new message that moves a chat into the Unread first page detaches the loaded continuation pages', async () => {
-    const { server, cache, clock } = await fixture(0, '/messages?filter=unread');
-    seedChannels(server, 61);
+  test('the chat filters are All, Students and Groups', async () => {
+    await fixture(0, '/messages');
+
+    const filters = await screen.findByRole('group', { name: 'Chat filters' });
+
+    expect(
+      within(filters)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['All', 'Students', 'Groups']);
+  });
+
+  test('a new message that moves a chat into the Groups first page detaches the loaded continuation pages', async () => {
+    const { server, cache, clock } = await fixture(0, '/messages?filter=group');
+    for (let index = 61; index >= 1; index -= 1)
+      server.chat.addChannel({
+        channel: { ...channel, id: `pagination-${String(index)}`, label: `Chat ${String(index)}`, kind: 'group' },
+        members: [{ accountId: tutor.id }],
+      });
     for (let index = 60; index >= 1; index -= 1) server.chat.addMessage(`pagination-${String(index)}`, message(1));
     await act(async () => {
       await cache.invalidateQueries({ queryKey: channelsKey });
@@ -2765,7 +2810,7 @@ function selectText(element: HTMLElement): void {
 
 async function reactionFixture(): Promise<Awaited<ReturnType<typeof fixture>>> {
   const setup = await fixture();
-  await screen.findByText('Message 1');
+  await findMessageText('Message 1');
   setup.server.chat.memberReact('message-1', tutor.id, 'heart');
   await act(async () => {
     await setup.cache.invalidateQueries({ queryKey: messagesKey(channel.id) });
@@ -2800,13 +2845,13 @@ describe('message actions', () => {
     expect(alert.textContent).toBe("Couldn't copy the text. Select it and copy it.");
     expect(document.activeElement).toBe(alert);
     expect(field.value).toBe('Keep this draft');
-    expect(screen.getByText('Message 1')).toBeTruthy();
+    expect(messageText('Message 1')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Copy text' })).toBeNull();
   });
 
   test('a touch long press on a bubble opens its menu after 500 ms', async () => {
     const { clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     fireEvent.pointerDown(bubbleOf('Message 1'), { pointerType: 'touch', pointerId: 1 });
     act(() => {
       clock.pass(499);
@@ -2827,7 +2872,7 @@ describe('message actions', () => {
   ] as const) {
     test(cancellation.title, async () => {
       const { clock } = await fixture();
-      await screen.findByText('Message 1');
+      await findMessageText('Message 1');
       const bubble = bubbleOf('Message 1');
       fireEvent.pointerDown(bubble, { pointerType: 'touch', pointerId: 1, clientX: 20, clientY: 20 });
       if (cancellation.kind === 'move')
@@ -2876,7 +2921,7 @@ describe('message actions', () => {
 
   test("the click that ends a touch long press on a bubble's text does not toggle a reaction chip in that bubble", async () => {
     const { clock, api, server } = await reactionFixture();
-    longPress(clock, screen.getByText('Message 1'));
+    longPress(clock, messageText('Message 1'));
     const chip = screen.getByRole('button', { name: /Heart\s*1\s*your reaction/ });
 
     fireEvent.click(chip, { detail: 1 });
@@ -2916,8 +2961,8 @@ describe('message actions', () => {
 
   test('a right click on a bubble opens its menu while another bubble holds a selection', async () => {
     await fixture(2);
-    await screen.findByText('Message 2');
-    selectText(screen.getByText('Message 2'));
+    await findMessageText('Message 2');
+    selectText(messageText('Message 2'));
     mousePress(bubbleOf('Message 1'));
 
     const allowed = fireEvent.contextMenu(bubbleOf('Message 1'));
@@ -2928,7 +2973,7 @@ describe('message actions', () => {
 
   test('a Shift+right click on a bubble opens no message menu and is not prevented', async () => {
     await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     mousePress(bubbleOf('Message 1'), { shiftKey: true });
 
     const allowed = fireEvent.contextMenu(bubbleOf('Message 1'), { shiftKey: true });
@@ -2939,7 +2984,7 @@ describe('message actions', () => {
 
   test('a right click on a plain reaction chip in a read-only chat opens no message menu and is not prevented', async () => {
     const { server, cache, clock } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     server.chat.memberReact('message-1', 'student-1', 'joy');
     server.chat.setWritable(channel.id, false);
     const receive = liveRefetch(cache, clock);
@@ -2961,7 +3006,7 @@ describe('message actions', () => {
 
   test('a right click on a message row outside its bubble opens no message menu and is not prevented', async () => {
     await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const row = rowOf('Message 1');
     mousePress(row);
 
@@ -2974,7 +3019,7 @@ describe('message actions', () => {
 
   test('a touch contextmenu on a message row outside its bubble is not prevented and opens no menu', async () => {
     await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const row = rowOf('Message 1');
     fireEvent.pointerDown(row, { pointerType: 'touch', pointerId: 1 });
 
@@ -2988,7 +3033,7 @@ describe('message actions', () => {
   for (const pointerType of ['mouse', 'touch', 'pen']) {
     test(`a row contextmenu with pointer type ${pointerType} and no pointerdown opens no menu`, async () => {
       await fixture();
-      await screen.findByText('Message 1');
+      await findMessageText('Message 1');
       const row = rowOf('Message 1');
 
       const allowed = fireEvent(row, new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType }));
@@ -3001,7 +3046,7 @@ describe('message actions', () => {
 
   test('a keyboard contextmenu on a focused row after a left click on its bubble opens its menu', async () => {
     await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const row = rowOf('Message 1');
     fireEvent.pointerDown(bubbleOf('Message 1'), { pointerType: 'mouse', button: 0 });
     fireEvent.click(bubbleOf('Message 1'), { detail: 1 });
@@ -3015,7 +3060,7 @@ describe('message actions', () => {
 
   test('a row contextmenu consumes its pending pointerdown before a later keyboard contextmenu', async () => {
     await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const row = rowOf('Message 1');
     mousePress(row);
     fireEvent.contextMenu(row);
@@ -3029,7 +3074,7 @@ describe('message actions', () => {
 
   test('a contextmenu after a touch pointer down on a bubble is not prevented and opens no menu', async () => {
     await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     fireEvent.pointerDown(bubbleOf('Message 1'), { pointerType: 'touch', pointerId: 1 });
 
     const allowed = fireEvent.contextMenu(bubbleOf('Message 1'));
@@ -3040,7 +3085,7 @@ describe('message actions', () => {
 
   test("a Ctrl+click contextmenu on a bubble's text opens its menu on its first item", async () => {
     await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     mousePress(bubbleOf('Message 1'), { ctrlKey: true });
 
     const allowed = fireEvent.contextMenu(bubbleOf('Message 1'), { ctrlKey: true });
@@ -3051,10 +3096,10 @@ describe('message actions', () => {
 
   test('a right click that opens the menu removes a selection added after its pointer down', async () => {
     await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     window.getSelection()?.removeAllRanges();
     mousePress(bubbleOf('Message 1'));
-    selectText(screen.getByText('Message 1'));
+    selectText(messageText('Message 1'));
 
     fireEvent.contextMenu(bubbleOf('Message 1'));
 
@@ -3064,8 +3109,8 @@ describe('message actions', () => {
 
   test('a right click after a selection made before its pointer down keeps that selection and opens no menu', async () => {
     await fixture();
-    await screen.findByText('Message 1');
-    selectText(screen.getByText('Message 1'));
+    await findMessageText('Message 1');
+    selectText(messageText('Message 1'));
     mousePress(bubbleOf('Message 1'));
 
     fireEvent.contextMenu(bubbleOf('Message 1'));
@@ -3076,7 +3121,7 @@ describe('message actions', () => {
 
   test('a message deleted live while its menu opened by right click holds focus moves focus to its row', async () => {
     const { api, cache } = await fixture();
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     const row = rowOf('Message 1');
     mousePress(bubbleOf('Message 1'));
     fireEvent.contextMenu(bubbleOf('Message 1'));
@@ -3086,7 +3131,7 @@ describe('message actions', () => {
       await cache.invalidateQueries({ queryKey: messagesKey(channel.id) });
     });
 
-    await screen.findByText('Message deleted');
+    await findMessageText('Message deleted');
     expect(document.activeElement).toBe(row);
   });
 
@@ -3151,7 +3196,7 @@ describe('message action focus regressions', () => {
         },
       ],
     });
-    await screen.findByText('Message 1');
+    await findMessageText('Message 1');
     fireEvent.click(within(rowOf('Message 1')).getByRole('button', { name: 'Message actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     const row = document.querySelector<HTMLElement>('[data-row="message-2"]');
@@ -3297,7 +3342,7 @@ test('with a conversation open below 760 px of available width Messages shows th
   const heading = await screen.findByRole('heading', { level: 2, name: 'Student' });
 
   const back = screen.getByRole('link', { name: 'Back to the list' });
-  expect(back.parentElement).toBe(heading.parentElement?.parentElement);
+  expect(back.parentElement).toBe(heading.closest('[data-chat-header]'));
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy();
 });
@@ -3310,4 +3355,288 @@ test('the chat list separator exposes 280 and the largest width the available wi
   expect(separator.getAttribute('aria-valuemin')).toBe('280');
   expect(separator.getAttribute('aria-valuemax')).toBe('356');
   expect(separator.getAttribute('aria-valuenow')).toBe('340');
+});
+
+function chatRow(label: string): HTMLAnchorElement {
+  const row = within(screen.getByRole('region', { name: 'Chats' }))
+    .getAllByRole('link')
+    .find((link) => link.querySelector('[data-chat-label]')?.textContent === label);
+  if (!(row instanceof HTMLAnchorElement)) throw new Error('the chat has no row');
+  return row;
+}
+
+function conversationHeader(): HTMLElement {
+  const header = document.querySelector<HTMLElement>('[data-chat-header]');
+  if (header === null) throw new Error('the conversation has no header');
+  return header;
+}
+
+function headerLine(): string | null {
+  return conversationHeader().querySelector('[data-header-line]')?.textContent ?? null;
+}
+
+const groupMembers: Partial<Channel> = {
+  kind: 'group',
+  group_id: 'group-1',
+  members: [
+    { user_id: 'student-1', label: 'Anna', online: true },
+    { user_id: 'student-2', label: 'Boris', online: false },
+  ],
+};
+
+describe('Telegram-like Messages', () => {
+  test('an unread row shows the dot and the hidden word Unread and no count', async () => {
+    const seeds = [1, 2, 3].map((seq) => fromOther(seq, 'Student', '2026-11-01T00:00:10Z'));
+
+    await fixture(0, '/messages', true, { seeds });
+    const row = await waitFor(() => chatRow('Student'));
+
+    expect(row.querySelector('[data-unread]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(within(row).getByText('Unread').className).toBe('sr-only');
+    expect([...row.querySelectorAll('span')].some((part) => part.textContent === '3')).toBe(false);
+  });
+
+  test('a read own direct last message shows its ticks before the time and no prefix', async () => {
+    const options = { readSeq: 1, peerReadSeq: 1 };
+
+    await fixture(1, '/messages', true, options);
+    const row = await waitFor(() => chatRow('Student'));
+
+    expect(row.querySelector('[data-ticks="read"]')?.nextElementSibling?.tagName).toBe('TIME');
+    expect(row.querySelector('[data-preview]')?.textContent).toBe('Message 1');
+    expect(row.querySelector('[data-unread]')).toBeNull();
+  });
+
+  test('a group row keeps the sender prefix', async () => {
+    const seeds = [fromOther(2, 'Anna', '2026-11-01T00:00:10Z')];
+
+    await fixture(0, '/messages', true, { kind: 'group', seeds, readSeq: 2 });
+    const row = await waitFor(() => chatRow('Student'));
+
+    expect(row.querySelector('[data-preview]')?.textContent).toBe('Anna: Other 2');
+  });
+
+  test('only the open chat’s row carries aria-current page, with the text colour on its preview and time', async () => {
+    const { server, cache } = await fixture(1, '/messages/channel-1', true, { readSeq: 1 });
+    seedChannels(server, 1);
+    server.chat.addMessage('pagination-1', message(1));
+
+    await act(async () => {
+      await cache.invalidateQueries({ queryKey: channelsKey });
+    });
+    const other = await waitFor(() => chatRow('Chat 1'));
+    const open = chatRow('Student');
+
+    const current = within(screen.getByRole('region', { name: 'Chats' }))
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toBe(open);
+    expect(other.hasAttribute('aria-current')).toBe(false);
+    for (const part of [open.querySelector('[data-preview]'), open.querySelector('time')]) {
+      expect(part?.classList.contains('text-text')).toBe(true);
+      expect(part?.classList.contains('text-text-muted')).toBe(false);
+    }
+    expect(other.querySelector('[data-preview]')?.classList.contains('text-text-muted')).toBe(true);
+  });
+
+  test.each([
+    { role: 'tutor', hint: 'Open a conversation with a student or a group' },
+    { role: 'student', hint: 'Open a conversation with a tutor or a group' },
+  ] as const)(
+    'with no chat open in two panes the placeholder shows the $role’s hint and is not focusable',
+    async ({ role, hint }) => {
+      await fixture(0, '/messages', true, { role });
+
+      const placeholder = await waitFor(() => {
+        const part = document.querySelector<HTMLElement>('[data-messages-part="placeholder"]');
+        if (part === null) throw new Error('no placeholder');
+        return part;
+      });
+
+      expect([...placeholder.querySelectorAll('p')].map((line) => line.textContent)).toEqual(['Choose a chat', hint]);
+      expect(placeholder.hasAttribute('tabindex')).toBe(false);
+      expect(placeholder.querySelectorAll('a, button, input, textarea, [tabindex]')).toHaveLength(0);
+    },
+  );
+
+  test('an empty composer shows no Send', async () => {
+    await fixture();
+
+    await screen.findByRole('textbox', { name: 'Message' });
+
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+
+  test('typing a character shows Send after the field', async () => {
+    await fixture();
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+
+    fireEvent.change(field, { target: { value: 'a' } });
+
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(field.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('a queued attachment shows Send with an empty field', async () => {
+    await fixture();
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    const file = new File(['image'], 'picture.png', { type: 'image/png' });
+
+    fireEvent.change(screen.getByLabelText('Attach files', { selector: 'input' }), { target: { files: [file] } });
+
+    expect((field as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'Send' })).not.toBeNull();
+  });
+
+  test('editing shows Save and Cancel with an empty field', async () => {
+    await fixture();
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Message actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    fireEvent.change(field, { target: { value: '' } });
+
+    expect(screen.getByRole('button', { name: 'Save' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+
+  test('the composer orders attach, field, Emoji and Send', async () => {
+    await fixture();
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+
+    fireEvent.change(field, { target: { value: 'Ordered' } });
+
+    const shell = field.closest('[data-composer-shell]');
+    const order = [
+      screen.getByRole('button', { name: 'Attach files' }),
+      field,
+      screen.getByRole('button', { name: 'Emoji' }),
+      screen.getByRole('button', { name: 'Send' }),
+    ];
+    expect(
+      order.every(
+        (control, index) =>
+          index === 0 || (order[index - 1]?.compareDocumentPosition(control) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(order.map((control) => shell?.contains(control))).toEqual([true, true, true, false]);
+  });
+
+  test('a successful send moves focus from Send to the composer before the history reloads', async () => {
+    const { server } = await fixture();
+    const field = await typedComposer('Focus stays here');
+    const pause = server.chat.pauseNextHistoryResponse();
+    onTestFinished(() => {
+      pause.resume();
+    });
+    const send = screen.getByRole('button', { name: 'Send' });
+    send.focus();
+
+    fireEvent.click(send);
+    await pause.answered;
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    });
+
+    expect(document.activeElement).toBe(field);
+    expect(server.chat.sends.map((sent) => sent.body)).toEqual(['Focus stays here']);
+  });
+
+  test('a tutor’s direct header names the student card link and shows online on its second line', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: { online: true } });
+
+    const link = within(conversationHeader()).getByRole('link', { name: 'Student card' });
+
+    expect(link.getAttribute('href')).toBe('/students/card-1');
+    expect(link.contains(screen.getByRole('heading', { level: 2 }))).toBe(false);
+    expect(headerLine()).toBe('online');
+  });
+
+  test('a tutor’s direct header shows Email not confirmed for an offline provisional student', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: { online: false, unconfirmed: true } });
+
+    const line = await waitFor(() => {
+      const text = headerLine();
+      if (text === null) throw new Error('the header has no second line yet');
+      return text;
+    });
+
+    expect(line).toBe('Email not confirmed');
+  });
+
+  test('a tutor’s group header shows the member and online counts', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: groupMembers });
+
+    const link = within(conversationHeader()).getByRole('link', { name: 'Group' });
+
+    expect(link.getAttribute('href')).toBe('/groups/group-1');
+    expect(headerLine()).toBe('2 members, 1 online');
+    expect(screen.queryByRole('list', { name: 'Members' })).toBeNull();
+  });
+
+  test('a student’s group header shows the tutor’s name and no count, link or menu', async () => {
+    const overrides = { ...groupMembers, tutor: { name: 'Tutor Anna', colour: null } };
+
+    await fixture(1, '/messages/channel-1', true, { role: 'student', overrides });
+
+    expect(headerLine()).toBe('Tutor Anna');
+    expect(within(conversationHeader()).queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Chat actions' })).toBeNull();
+    expect(screen.queryByText(/member/)).toBeNull();
+  });
+
+  test('opening Chat actions focuses its first item', async () => {
+    await fixture();
+    const button = await screen.findByRole('button', { name: 'Chat actions' });
+
+    fireEvent.click(button);
+
+    const menu = document.getElementById(button.getAttribute('aria-controls') ?? '');
+    expect(document.activeElement).toBe(menu?.querySelector('a'));
+    expect(document.activeElement?.textContent).toBe('Student card');
+  });
+
+  test('the group card item of Chat actions is named Group card', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: groupMembers });
+    const button = await screen.findByRole('button', { name: 'Chat actions' });
+
+    fireEvent.click(button);
+
+    const menu = document.getElementById(button.getAttribute('aria-controls') ?? '');
+    expect(
+      within(menu ?? document.body)
+        .getByRole('link', { name: 'Group card' })
+        .getAttribute('href'),
+    ).toBe('/groups/group-1');
+  });
+
+  test('Escape closes Chat actions onto its button', async () => {
+    await fixture();
+    const button = await screen.findByRole('button', { name: 'Chat actions' });
+    fireEvent.click(button);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('Members in Chat actions opens the member list and closes onto the button', async () => {
+    await fixture(1, '/messages/channel-1', true, { overrides: groupMembers });
+    const button = await screen.findByRole('button', { name: 'Chat actions' });
+    fireEvent.click(button);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Members' }));
+
+    const members = screen.getByRole('list', { name: 'Members' });
+    expect(
+      within(members)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Anna · online', 'Boris']);
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
 });

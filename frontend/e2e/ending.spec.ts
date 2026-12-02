@@ -259,7 +259,7 @@ test.describe('pilot 4, Maria in Russian and Boris in English', () => {
 
     await expect(page.getByRole('heading', { level: 2, name: 'Мария', exact: true })).toBeFocused();
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute('readonly', '');
-    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
     await expect(page.getByRole('main').getByText('This chat is read-only', { exact: true })).toHaveCount(2);
     await expect(page.getByRole('region', { name: 'Chats', exact: true }).getByRole('link')).toHaveCount(1);
     await expect(page.getByRole('region', { name: 'Chats', exact: true })).not.toContainText('B1 evening');
@@ -413,6 +413,7 @@ test.describe('pilot 4, Maria in Russian and Boris in English', () => {
     await pageLoaded(borisPage);
     await borisPage.goto(`/messages/${channel}`);
     await expect(borisPage.getByRole('textbox', { name: 'Message', exact: true })).not.toHaveAttribute('readonly', '');
+    await borisPage.getByRole('textbox', { name: 'Message', exact: true }).fill('Back in class');
     await expect(borisPage.getByRole('button', { name: 'Send', exact: true })).toHaveAttribute(
       'aria-disabled',
       'false',
