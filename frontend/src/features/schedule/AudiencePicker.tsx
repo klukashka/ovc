@@ -9,6 +9,7 @@ import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRow
 import { paletteDotClass } from '../../components/ui/palette.ts';
 import { type ApiClient, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type GroupSummary, fetchGroups, groupsKey } from '../groups/api.ts';
+import { groupNameMatches, searchDelayMilliseconds } from '../groups/search.ts';
 import { type StudentCardPage, type StudentCardSummary, studentsKey } from '../students/api.ts';
 
 export type Audience =
@@ -29,7 +30,7 @@ export function audienceOf(value: unknown): Audience | undefined {
   return undefined;
 }
 
-export const searchDelayMilliseconds = 300;
+export { searchDelayMilliseconds };
 
 function schedulableStudentsKey(search: string): readonly unknown[] {
   return [...studentsKey, 'schedulable', search];
@@ -52,11 +53,7 @@ function schedulable(card: StudentCardSummary): boolean {
 }
 
 function matches(group: GroupSummary, search: string, withMembers: boolean): boolean {
-  return (
-    group.archived_at === null &&
-    (!withMembers || group.member_count > 0) &&
-    group.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
-  );
+  return group.archived_at === null && (!withMembers || group.member_count > 0) && groupNameMatches(group.name, search);
 }
 
 function Choice({

@@ -213,6 +213,7 @@ From slice 9. Each table names the text section it belongs to: the global langua
 | Incomplete template in the picker | Only a ready assignment can be issued. | Выдать можно только готовое задание. |
 | Hint under "After checking" for a template with no manual question (from slice 10, pending owner review) | This assignment has no questions you check by hand, so students see the answers right after submitting. | В этом задании нет вопросов, которые вы проверяете вручную, поэтому ученики увидят ответы сразу после отправки. |
 | Summary | {count, plural, one {# student will receive this} other {# students will receive this}} | {count, plural, one {Задание получит # ученик} few {Задание получат # ученика} many {Задание получат # учеников} other {Задание получат # ученика}} |
+| `homework.queue.archivedGroup`, an archived group in the Needs checking "Group" choice (R16, pending owner review) | {name} (archived) | {name} (в архиве) |
 | Submit, and the result notice | Issue / Assignment issued. / Open the issued assignment | Выдать / Задание выдано. / Открыть выданное задание |
 | `not_editable` on issuing | This assignment is no longer ready to issue. Open it in the builder to fix it. / Open in the builder | Задание больше не готово к выдаче. Откройте его в конструкторе и исправьте. / Открыть в конструкторе |
 | `relationship_not_active` on issuing | This student can no longer get assignments. | Этому ученику больше нельзя выдавать задания. |
@@ -445,6 +446,16 @@ From slice 8 (pending owner review). A template's readiness ([validation](../../
 | sent request `not_accepted` (student view) | `text-muted` | Not accepted | Не принят |
 | sent request `expired` (student view) | `text-muted` | Expired | Истёк |
 | group archived | `text-muted` | Archived | В архиве |
+
+The Groups list's search texts load with the lazy `groups` feature section (change R16 of the interface rework plan, pending owner review):
+
+| Key or element | English | Русский |
+|---|---|---|
+| `groups.searchGroups`, the search region's name | Search groups | Поиск групп |
+| `groups.searchLabel`, the field's label | Group name | Название группы |
+| `groups.found`, the count announced while a search is active | {count, plural, one {# group found} other {# groups found}} | {count, plural, one {Найдена # группа} few {Найдено # группы} many {Найдено # групп} other {Найдено # группы}} |
+| `groups.nothingFound` / `groups.nothingFoundBody`, a search with no match | No groups match / Check the name or clear the search. | Таких групп нет / Проверьте название или сбросьте поиск. |
+| `groups.clearSearch` | Clear search | Сбросить поиск |
 
 ## Recordings
 

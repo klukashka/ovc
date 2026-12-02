@@ -170,6 +170,27 @@ function countRequests(page: Page, method: string, path: string): () => number {
   return () => count;
 }
 
+const searchedGroups = ['Evening algebra', 'Morning grammar', 'Spring algebra'];
+
+function groupSearch(page: Page, region: string, label: string): Locator {
+  return page.getByRole('search', { name: region, exact: true }).getByRole('searchbox', { name: label, exact: true });
+}
+
+async function groupsWithAnArchivedOne(page: Page, deployment: Deployment): Promise<Locator> {
+  const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+  await createGroup(deployment, pavel, 'Evening algebra', []);
+  await createGroup(deployment, pavel, 'Morning grammar', []);
+  const archivedId = await createGroup(deployment, pavel, 'Spring algebra', []);
+  await archiveGroup(deployment, pavel, archivedId);
+  await signInThroughTheApi(page, pavel);
+  const traffic = trafficAfterReady(page, ['/api/v1/groups']);
+  await traffic.initialize();
+  await page.goto('/groups');
+  await expectRefetchedAfterTheSocketIsReady(traffic);
+  await expectRowsNamed(tableRows(page, 'Groups'), searchedGroups);
+  return groupSearch(page, 'Search groups', 'Group name');
+}
+
 test.describe('Maria in Russian', () => {
   test.use({
     locale: 'ru-RU',
@@ -310,6 +331,31 @@ test.describe('on a phone in Russian', () => {
     expect(shown.blockedRowHeader).toContain(blockedMarkup);
     expect(shown.blockedRowHeader).toContain('В списке с');
     expect(shown.blockedInjected).toBe(0);
+  });
+
+  test('at 360 px the Groups search spans the width above the table, filters it, and nothing scrolls sideways', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Мария', 'ru');
+    await createGroup(deployment, tutor, 'B1 вечер', []);
+    await createGroup(deployment, tutor, 'A2 утро', []);
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/groups');
+    const rows = tableRows(page, 'Группы');
+    await expectRowsNamed(rows, ['B1 вечер', 'A2 утро']);
+    const field = groupSearch(page, 'Поиск групп', 'Название группы');
+
+    await field.fill('b1');
+
+    await expectRowsNamed(rows, ['B1 вечер']);
+    const fieldBox = await boxOf(field);
+    const tableBox = await boxOf(page.getByRole('table', { name: 'Группы', exact: true }));
+    expect(fieldBox.width).toBeGreaterThanOrEqual(tableBox.width - 1);
+    expect(fieldBox.bottom).toBeLessThan(tableBox.top);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+    ).toBe(true);
   });
 });
 
@@ -1085,6 +1131,90 @@ test.describe('in English', () => {
     await expect(details.getByLabel('Name', { exact: true })).toHaveValue('Morning algebra');
     await expect(details.getByRole('radio', { name: 'Teal' })).toBeChecked();
     expect(await groupMemberNames(deployment, pavel, groupId)).toEqual(['Anna']);
+  });
+
+  test('groups › typing part of a name shows only the matching groups and keeps focus in the search field', async ({
+    page,
+    deployment,
+  }) => {
+    const field = await groupsWithAnArchivedOne(page, deployment);
+
+    await field.pressSequentially('algebra');
+
+    await expectRowsNamed(tableRows(page, 'Groups'), ['Evening algebra', 'Spring algebra']);
+    await expect(field).toBeFocused();
+  });
+
+  test('groups › the search ignores case and finds an archived group with its Archived state', async ({
+    page,
+    deployment,
+  }) => {
+    const field = await groupsWithAnArchivedOne(page, deployment);
+
+    await field.fill('SPRING');
+
+    const rows = tableRows(page, 'Groups');
+    await expectRowsNamed(rows, ['Spring algebra']);
+    await expect(rows).toContainText('Archived');
+  });
+
+  test('groups › a search with no match shows No groups match with Clear search', async ({ page, deployment }) => {
+    const field = await groupsWithAnArchivedOne(page, deployment);
+
+    await field.fill('geometry');
+
+    await expect(page.getByRole('heading', { level: 2, name: 'No groups match', exact: true })).toBeVisible();
+    await expect(page.getByText('Check the name or clear the search.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Clear search', exact: true })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Groups', exact: true })).toHaveCount(0);
+  });
+
+  test('groups › Clear search empties the field, shows every group and moves focus to the field', async ({
+    page,
+    deployment,
+  }) => {
+    const field = await groupsWithAnArchivedOne(page, deployment);
+    await field.fill('geometry');
+    const clear = page.getByRole('button', { name: 'Clear search', exact: true });
+    await clear.waitFor();
+
+    await clear.click();
+
+    await expect(field).toHaveValue('');
+    await expectRowsNamed(tableRows(page, 'Groups'), searchedGroups);
+    await expect(field).toBeFocused();
+  });
+
+  test('groups › the number of groups found is announced in the live region once typing stops', async ({
+    page,
+    deployment,
+  }) => {
+    const field = await groupsWithAnArchivedOne(page, deployment);
+
+    await field.pressSequentially('algebra');
+
+    await expect(page.getByRole('status').filter({ hasText: 'groups found' })).toHaveText('2 groups found');
+  });
+
+  test('groups › searching sends no request', async ({ page, deployment }) => {
+    const field = await groupsWithAnArchivedOne(page, deployment);
+    const groupListRequests = countRequests(page, 'GET', '/api/v1/groups');
+
+    await field.pressSequentially('algebra');
+
+    await expect(page.getByRole('status').filter({ hasText: 'groups found' })).toHaveText('2 groups found');
+    expect(groupListRequests()).toBe(0);
+  });
+
+  test('groups › the search field is absent while the tutor has no groups', async ({ page, deployment }) => {
+    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    await signInThroughTheApi(page, pavel);
+
+    await page.goto('/groups');
+
+    await expect(page.getByRole('heading', { level: 2, name: 'No groups yet', exact: true })).toBeVisible();
+    await expect(page.getByRole('search', { name: 'Search groups', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('searchbox')).toHaveCount(0);
   });
 });
 
