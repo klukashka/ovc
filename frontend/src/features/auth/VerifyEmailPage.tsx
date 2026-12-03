@@ -1,6 +1,6 @@
 import { type ReactElement, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate } from 'react-router';
+import { Link } from 'react-router';
 
 import {
   FormAlert,
@@ -20,6 +20,7 @@ import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib
 import type { components } from '../../lib/api/schema.ts';
 import { type SessionState, useSession, useSessionState } from '../../lib/api/session.ts';
 import { reclaimAddress, signInAddress } from '../../routes/access.ts';
+import { Redirect } from '../../routes/effectNavigation.ts';
 import { CheckEmail } from './CheckEmail.tsx';
 import { useAddressToken } from './AddressToken.tsx';
 
@@ -147,10 +148,10 @@ export function VerifyEmailPage(): ReactElement {
       );
     case 'confirmed':
       if (confirmation.outcome === null) {
-        return <Navigate to={signInAddress} replace />;
+        return <Redirect to={signInAddress} />;
       }
       if (confirmation.outcome === 'choice_required') {
-        return <Navigate to={reclaimAddress} replace />;
+        return <Redirect to={reclaimAddress} />;
       }
       return (
         <Page width="reading">
