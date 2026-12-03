@@ -102,25 +102,14 @@ func TestAFailedRecheckClosesWith1012(t *testing.T) {
 	h.awaitLogs(t, 1, `"realtime.recheck.failed"`)
 }
 
-func (h *liveHarness) floodUntilBackpressure(t *testing.T, user domain.UserID) {
-	t.Helper()
-	h.waitFor(t, "a socket closed for backpressure", func() bool {
-		if h.countLogs(`"ws.backpressure.closed"`) > 0 {
-			return true
-		}
-		h.floodEntities(t, user, 100)
-		return false
-	})
-}
-
 func TestSlowConsumerIsClosedWith4429(t *testing.T) {
 	t.Parallel()
 	h := newLiveHarness(t, liveTuning{
-		gateway:         func(deps *realtime.Dependencies) { deps.Timing.WriteTimeout = 200 * time.Millisecond },
-		smallSendBuffer: true,
+		gateway:     func(deps *realtime.Dependencies) { deps.Timing.WriteTimeout = 200 * time.Millisecond },
+		pipeSockets: true,
 	})
 	user, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	conn, _, err := h.dial(t, originHeader(), smallReceiveBuffer())
+	conn, _, err := h.dial(t, originHeader(), h.pipes.dial)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +121,7 @@ func TestSlowConsumerIsClosedWith4429(t *testing.T) {
 		t.Fatalf("no ready frame: %s %v", ready, err)
 	}
 
-	h.floodUntilBackpressure(t, user)
+	h.entityChanged(t, []domain.UserID{user}, 1)
 
 	h.awaitLogs(t, 1, `"ws.connection.closed"`, `"code":4429`)
 	slowConsumer := h.countLogs(`"ws.connection.closed"`, `"code":4429`, `"reason":"write_timeout"`) +
