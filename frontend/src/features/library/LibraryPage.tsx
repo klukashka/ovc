@@ -120,69 +120,6 @@ function actionRefusal(t: TFunction, state: ActionState): string | null {
   return refusalText(t, state.error, state.retryAfter, undefined);
 }
 
-function visible(element: HTMLElement | null): element is HTMLElement {
-  return element !== null && element.getClientRects().length > 0;
-}
-
-function TreeLevel({
-  parent,
-  children,
-  current,
-}: {
-  readonly parent: string | null;
-  readonly children: ReadonlyMap<string | null, readonly LibraryFolder[]>;
-  readonly current: string | null;
-}): ReactElement | null {
-  const level = children.get(parent) ?? [];
-  if (level.length === 0) {
-    return null;
-  }
-  return (
-    <ul className="flex flex-col gap-1 pl-4">
-      {level.map((folder) => (
-        <li key={folder.id} className="flex flex-col gap-1">
-          <Link
-            to={folderAddress(folder.id)}
-            data-tree-folder={folder.id}
-            aria-current={current === folder.id ? 'page' : undefined}
-            dir="auto"
-            className="rounded-sm break-words text-text underline-offset-2 hover:underline aria-[current=page]:font-medium aria-[current=page]:text-accent-text"
-          >
-            {folder.name}
-          </Link>
-          <TreeLevel parent={folder.id} children={children} current={current} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function FolderTree({
-  folders,
-  current,
-}: {
-  readonly folders: readonly LibraryFolder[];
-  readonly current: string | null;
-}): ReactElement {
-  const { t } = useTranslation();
-  const children = new Map<string | null, LibraryFolder[]>();
-  for (const folder of folders) {
-    children.set(folder.parent_id, [...(children.get(folder.parent_id) ?? []), folder]);
-  }
-  return (
-    <nav aria-label={t('library.folders')} className="hidden flex-col gap-1 desktop:flex">
-      <Link
-        to={folderAddress(null)}
-        aria-current={current === null ? 'page' : undefined}
-        className="rounded-sm text-text underline-offset-2 hover:underline aria-[current=page]:font-medium aria-[current=page]:text-accent-text"
-      >
-        {t('library.allFolders')}
-      </Link>
-      <TreeLevel parent={null} children={children} current={current} />
-    </nav>
-  );
-}
-
 function FolderChoice({
   nodes,
   current,
@@ -220,24 +157,25 @@ function FolderChoice({
   );
 }
 
-function Breadcrumbs({ library }: { readonly library: Library }): ReactElement | null {
+function Breadcrumbs({ library }: { readonly library: Library }): ReactElement {
   const { t } = useTranslation();
-  if (library.path.length === 0) {
-    return null;
-  }
   const ancestors = library.path.slice(0, -1);
   const last = library.path.at(-1);
   return (
-    <nav aria-label={t('library.path')}>
+    <nav aria-label={t('library.path')} className={last === undefined ? 'hidden min-w-0 desktop:block' : 'min-w-0'}>
       <ol className="flex flex-wrap items-center gap-1 text-small">
         <li>
-          <Link to={folderAddress(null)} className={linkClass}>
-            {t('library.root')}
-          </Link>
+          {last === undefined ? (
+            <span aria-current="page">{t('library.allFolders')}</span>
+          ) : (
+            <Link to={folderAddress(null)} className={linkClass}>
+              {t('library.allFolders')}
+            </Link>
+          )}
         </li>
         {ancestors.map((entry) => (
           <li key={entry.id} className="flex items-center gap-1">
-            <span aria-hidden="true">/</span>
+            <span aria-hidden="true">›</span>
             <Link to={folderAddress(entry.id)} dir="auto" className={linkClass}>
               {entry.name}
             </Link>
@@ -245,7 +183,7 @@ function Breadcrumbs({ library }: { readonly library: Library }): ReactElement |
         ))}
         {last === undefined ? null : (
           <li className="flex items-center gap-1">
-            <span aria-hidden="true">/</span>
+            <span aria-hidden="true">›</span>
             <span aria-current="page" dir="auto" className="break-words">
               {last.name}
             </span>
@@ -292,7 +230,7 @@ function SearchField({
   }, [settled]);
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex w-full flex-col gap-1 desktop:ml-auto desktop:max-w-[360px]">
       <label htmlFor={inputId} className="sr-only">
         {t('library.search')}
       </label>
@@ -531,14 +469,10 @@ export function LibraryPage(): ReactElement {
     const row = document.querySelector<HTMLElement>(
       `main tbody [data-row="${CSS.escape(pending.key)}"] [data-row-link]`,
     );
-    const treeItem = pending.key.startsWith('folder:')
-      ? document.querySelector<HTMLElement>(`[data-tree-folder="${CSS.escape(pending.key.slice('folder:'.length))}"]`)
-      : null;
-    const target = row ?? (visible(treeItem) ? treeItem : null);
-    if (target === null) {
+    if (row === null) {
       focusHeadingIfLost();
     } else {
-      target.focus();
+      row.focus();
     }
   }, [focusRequest, list.dataUpdatedAt, folders.dataUpdatedAt]);
 
@@ -844,47 +778,43 @@ export function LibraryPage(): ReactElement {
         <MovedNotice key={notice.count} moved={notice.moved} folderName={folderName} />
       )}
       {alert?.view !== viewKey ? null : <FormAlert key={alert.count}>{alert.message}</FormAlert>}
-      <div
-        aria-busy={homeworkTexts.pending}
-        className="flex flex-col gap-6 wide:grid wide:grid-cols-[var(--container-aside)_minmax(0,1fr)] wide:items-start wide:gap-10"
-      >
-        <FolderTree folders={folders.data ?? []} current={searching ? null : folder} />
-        <div className="flex min-w-0 flex-col gap-4">
-          <FolderChoice nodes={nodes} current={searching ? null : folder} />
-          <SearchField urlQuery={search} input={searchInput} onSearch={applySearch} />
+      <div aria-busy={homeworkTexts.pending} className="flex min-w-0 flex-col gap-4">
+        <FolderChoice nodes={nodes} current={searching ? null : folder} />
+        <div className="flex flex-col gap-3 desktop:flex-row desktop:items-center desktop:gap-6">
           {searching || firstPage === undefined ? null : <Breadcrumbs library={firstPage} />}
-          {list.isError && list.data !== undefined ? (
-            <RefetchFailed
-              error={asApiError(list.error)}
-              onRetry={() => {
-                void list.refetch();
+          <SearchField urlQuery={search} input={searchInput} onSearch={applySearch} />
+        </div>
+        {list.isError && list.data !== undefined ? (
+          <RefetchFailed
+            error={asApiError(list.error)}
+            onRetry={() => {
+              void list.refetch();
+            }}
+          />
+        ) : null}
+        <ListBody
+          key={viewKey}
+          list={list}
+          searching={searching}
+          folders={childFolders}
+          items={items}
+          empty={rootEmpty ? <EmptyLibrary onChoose={chooseUpload} onFile={acceptFile} /> : null}
+          noRows={
+            <NoRows
+              searching={searching}
+              folderActions={
+                <button type="button" onClick={chooseUpload} className={quietButtonClass}>
+                  {t('library.upload')}
+                </button>
+              }
+              onClearSearch={() => {
+                searchInput.current?.focus();
+                applySearch(null);
               }}
             />
-          ) : null}
-          <ListBody
-            key={viewKey}
-            list={list}
-            searching={searching}
-            folders={childFolders}
-            items={items}
-            empty={rootEmpty ? <EmptyLibrary onChoose={chooseUpload} onFile={acceptFile} /> : null}
-            noRows={
-              <NoRows
-                searching={searching}
-                folderActions={
-                  <button type="button" onClick={chooseUpload} className={quietButtonClass}>
-                    {t('library.upload')}
-                  </button>
-                }
-                onClearSearch={() => {
-                  searchInput.current?.focus();
-                  applySearch(null);
-                }}
-              />
-            }
-            handlers={{ busyRow, issuable: me.email_verified && homeworkTexts.ready, onCommand }}
-          />
-        </div>
+          }
+          handlers={{ busyRow, issuable: me.email_verified && homeworkTexts.ready, onCommand }}
+        />
       </div>
       <NameDialog
         subject={dialog?.kind === 'name' ? dialog.subject : null}

@@ -5,6 +5,8 @@ export type UploadedFile = components['schemas']['UploadedFile'];
 export interface UploadItem {
   readonly key: number;
   readonly name: string;
+  readonly size: number;
+  readonly mediaType: string;
   readonly state: 'waiting' | 'uploading' | 'ready' | 'failed';
   readonly progress: number | null;
   readonly uploaded: UploadedFile | null;
@@ -48,7 +50,16 @@ export class UploadQueue {
       this.files.set(key, file);
       this.items = [
         ...this.items,
-        { key, name: file.name, state: 'waiting', progress: null, uploaded: null, error: null },
+        {
+          key,
+          name: file.name,
+          size: file.size,
+          mediaType: file.type,
+          state: 'waiting',
+          progress: null,
+          uploaded: null,
+          error: null,
+        },
       ];
     }
     this.notify();
@@ -63,6 +74,15 @@ export class UploadQueue {
     this.items = this.items.filter((item) => item.key !== key);
     this.notify();
     this.pump();
+  }
+
+  retry(key: number): boolean {
+    if (this.stopped || !this.current()) return false;
+    const item = this.items.find((candidate) => candidate.key === key);
+    if (item?.state !== 'failed' || !this.files.has(key)) return false;
+    this.change(key, { state: 'waiting', progress: null, error: null });
+    this.pump();
+    return true;
   }
 
   clear(): void {
@@ -85,6 +105,10 @@ export class UploadQueue {
   private change(key: number, changes: Partial<UploadItem>): void {
     this.items = this.items.map((item) => (item.key === key ? { ...item, ...changes } : item));
     this.notify();
+  }
+
+  private failed(key: number): boolean {
+    return this.items.some((item) => item.key === key && item.state === 'failed');
   }
 
   private pump(): void {
@@ -117,7 +141,7 @@ export class UploadQueue {
     } finally {
       if (this.active.get(key) === controller) {
         this.active.delete(key);
-        this.files.delete(key);
+        if (!this.failed(key)) this.files.delete(key);
       }
       this.pump();
     }

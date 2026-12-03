@@ -120,7 +120,7 @@ for (const language of ['ru', 'en'] as const) {
         exact: true,
       });
       await expect(primary).toHaveAttribute('href', '/signup');
-      await expect(page.locator('a.bg-accent')).toHaveCount(1);
+      await expect(main.locator('a.bg-accent')).toHaveCount(1);
       expect(
         await main
           .locator('footer a')
@@ -160,6 +160,34 @@ test('welcome Sign in opens /login and focuses its heading', async ({ page }): P
 
   await expect(page).toHaveURL('/login');
   await expect(page.getByRole('heading', { level: 1, name: 'Вход', exact: true })).toBeFocused();
+});
+
+test("the public header's sign-up is a primary button link to /signup and sign-in a secondary button link to /login", async ({
+  page,
+}): Promise<void> => {
+  const banner = page.getByRole('banner');
+
+  await openWelcome(page);
+
+  const signUp = banner.getByRole('link', { name: 'Зарегистрироваться', exact: true });
+  const signIn = banner.getByRole('link', { name: 'Войти', exact: true });
+  await expect(signUp).toHaveAttribute('href', '/signup');
+  await expect(signUp).toContainClass('bg-accent');
+  await expect(signIn).toHaveAttribute('href', '/login');
+  await expect(signIn).toContainClass('border-border-strong');
+});
+
+test('the hero offers Create account and Sign in', async ({ page }): Promise<void> => {
+  const main = page.getByRole('main');
+
+  await openWelcome(page);
+
+  const createAccount = main.getByRole('link', { name: 'Создать аккаунт', exact: true });
+  const signIn = main.getByRole('link', { name: 'Войти', exact: true });
+  await expect(createAccount).toHaveAttribute('href', '/signup');
+  await expect(createAccount).toContainClass('bg-accent');
+  await expect(signIn).toHaveAttribute('href', '/login');
+  await expect(signIn).toContainClass('border-border-strong');
 });
 
 for (const legalPage of [
