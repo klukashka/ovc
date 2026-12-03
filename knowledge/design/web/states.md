@@ -375,7 +375,7 @@ From slice 8 (pending owner review). A template's readiness ([validation](../../
 | Body too large (`413`) | This assignment is too large to save | Задание слишком большое, сохранить его нельзя |
 | Template JSON budget (`too_many` on a save) | Your assignments have reached their storage limit | Задания заняли всё отведённое им место |
 | Stale save (`conflict`) | This changed elsewhere / Reload | Задание изменили в другом месте / Обновить |
-| Block menu | Add block | Добавить блок |
+| Add block bar | Add block | Добавить блок |
 | Block types | Instruction / Material / Single choice / Multiple choice / Short text / Number / Long text / File | Инструкция / Материал / Один вариант / Несколько вариантов / Короткий ответ / Число / Развёрнутый ответ / Файл |
 | Block buttons and menu (pending owner review) | Move up / Move down / Actions for block {position}. {type} / Duplicate / Delete | Выше / Ниже / Действия с блоком {position}. {type} / Дублировать / Удалить |
 | Block navigation (pending owner review) | Block navigation / Blocks · {count} | Навигация по блокам / Блоки · {count} |
