@@ -1,9 +1,10 @@
-import { act, cleanup, render } from '@testing-library/react';
-import { type ReactElement, useEffect } from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { type ReactElement, StrictMode, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { Redirect } from './effectNavigation.ts';
 import { withSynchronousNavigation } from './router.tsx';
 
 afterEach(() => {
@@ -91,5 +92,75 @@ describe('client-side navigation', () => {
     const mountedAtChange = await mountedWhenTheAddressChanged(router, page, () => router.navigate(-1));
 
     expect(mountedAtChange).toBe(true);
+  });
+});
+
+function routerRedirecting(): ReturnType<typeof createMemoryRouter> {
+  return createMemoryRouter(
+    [
+      { path: '/today', element: <Redirect to="/review" /> },
+      { path: '/review', element: <h1>Review</h1> },
+    ],
+    { initialEntries: ['/today'] },
+  );
+}
+
+async function targetShownWhenTheAddressChanged(router: ReturnType<typeof createMemoryRouter>): Promise<boolean> {
+  let shownAtChange = false;
+  render(<RouterProvider router={router} flushSync={flushSync} />);
+  router.subscribe((state) => {
+    if (state.location.pathname === '/review') {
+      shownAtChange = screen.queryByRole('heading', { name: 'Review' }) !== null;
+    }
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return shownAtChange;
+}
+
+describe('redirects', () => {
+  test('a redirect commits its target page by the time the router reports the new address', async () => {
+    const router = withSynchronousNavigation(routerRedirecting());
+
+    const shownAtChange = await targetShownWhenTheAddressChanged(router);
+
+    expect(shownAtChange).toBe(true);
+  });
+
+  test('guards the reason: a redirect without the synchronous wrapper leaves its target unrendered at the address change', async () => {
+    const router = routerRedirecting();
+
+    const shownAtChange = await targetShownWhenTheAddressChanged(router);
+
+    expect(shownAtChange).toBe(false);
+  });
+
+  test('a redirect reaches its target under StrictMode', async () => {
+    const router = withSynchronousNavigation(routerRedirecting());
+
+    await act(async () => {
+      render(
+        <StrictMode>
+          <RouterProvider router={router} flushSync={flushSync} />
+        </StrictMode>,
+      );
+      await Promise.resolve();
+    });
+
+    expect(router.state.location.pathname).toBe('/review');
+    expect(screen.getByRole('heading', { name: 'Review' })).toBeDefined();
+  });
+
+  test('a redirect that unmounts before its microtask does not navigate', async () => {
+    const router = withSynchronousNavigation(routerRedirecting());
+    const { unmount } = render(<RouterProvider router={router} flushSync={flushSync} />);
+
+    await act(async () => {
+      unmount();
+      await Promise.resolve();
+    });
+
+    expect(router.state.location.pathname).toBe('/today');
   });
 });

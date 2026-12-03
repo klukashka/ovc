@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { type ReactElement, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 
 import { useDebouncedValue, useScheduler } from '../../app/clock.ts';
 import { Avatar } from '../../components/ui/Avatar.tsx';
@@ -41,6 +41,7 @@ import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { useNavigateAfterEffects } from '../../routes/effectNavigation.ts';
 import { fetchGroups, groupsKey } from '../groups/api.ts';
 import { compactTime } from '../messages/compactTime.ts';
 import { NextLessonLine, lessonWhen } from '../schedule/LessonList.tsx';
@@ -633,7 +634,7 @@ export function StudentsPage(): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const location = useLocation();
-  const navigate = useNavigate();
+  const scheduleNavigation = useNavigateAfterEffects();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = viewOf(searchParams);
   const address = listAddress(view);
@@ -675,10 +676,11 @@ export function StudentsPage(): ReactElement {
   }
 
   useEffect(() => {
-    if (hasNotice(location.state, withdrawnNotice)) {
-      void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    if (!hasNotice(location.state, withdrawnNotice)) {
+      return undefined;
     }
-  }, [location, navigate]);
+    return scheduleNavigation(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, scheduleNavigation]);
 
   const addButton =
     me.state === 'unverified' ? null : (
