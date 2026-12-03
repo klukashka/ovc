@@ -25,8 +25,7 @@ import { lastInputWasKeyboard } from './inputModality.ts';
 interface SidebarProps {
   readonly me: Me;
   readonly counts: SectionCounts;
-  readonly headerAction: ReactNode;
-  readonly footerAction?: (tipProps: RailTipProps) => ReactNode;
+  readonly toggle: ((tipProps: RailTipProps) => ReactNode) | null;
   readonly rail?: boolean;
   readonly fixed?: boolean;
   readonly onNavigate: () => void;
@@ -95,7 +94,7 @@ function railItemClass(rail: boolean, current: boolean): string {
   const state = current
     ? 'bg-accent-soft font-medium text-text shadow-[inset_3px_0_0_0_var(--color-accent)]'
     : 'text-text-muted hover:bg-hover hover:text-text';
-  const shape = rail ? 'relative size-11 justify-center' : 'min-h-11 gap-2.5 px-2.5 desktop:pointer-fine:min-h-8';
+  const shape = rail ? 'relative size-11 justify-center' : 'min-h-11 gap-2.5 ps-3.5 pe-2.5';
   return `flex items-center rounded-sm text-small transition-colors duration-(--duration-press) ease-quiet ${shape} ${state}`;
 }
 
@@ -266,7 +265,7 @@ function AccountMenu({
   }, [open, fixed]);
 
   return (
-    <div ref={container} className={rail ? 'relative' : 'relative min-w-0 flex-1'}>
+    <div ref={container} className={rail ? 'relative mt-2' : 'relative mt-2 min-w-0'}>
       <button
         ref={button}
         type="button"
@@ -285,7 +284,7 @@ function AccountMenu({
         className={
           rail
             ? 'flex size-11 items-center justify-center rounded-sm hover:bg-hover'
-            : 'flex min-h-11 w-full items-center gap-2.5 rounded-sm px-2 text-left hover:bg-hover desktop:pointer-fine:min-h-8'
+            : 'flex min-h-11 w-full items-center gap-2.5 rounded-sm ps-2.5 pe-2 text-left hover:bg-hover'
         }
       >
         <span
@@ -392,15 +391,7 @@ function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly 
   };
 }
 
-export function Sidebar({
-  me,
-  counts,
-  headerAction,
-  footerAction,
-  rail = false,
-  fixed = false,
-  onNavigate,
-}: SidebarProps): ReactElement {
+export function Sidebar({ me, counts, toggle, rail = false, fixed = false, onNavigate }: SidebarProps): ReactElement {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const linked = provisionallyLinked(useProvisionalLink(me));
@@ -411,13 +402,14 @@ export function Sidebar({
       onScroll={(event) => {
         tips?.scrolled(event.currentTarget);
       }}
-      className={`flex h-full flex-col gap-4 overflow-y-auto bg-sidebar py-3 ${rail ? 'items-center px-2.5' : 'px-3'}`}
+      className="flex h-full flex-col overflow-y-auto bg-sidebar px-2.5 py-3"
     >
-      <div className="flex items-center gap-1">
-        <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} tips={tips} fixed={fixed} />
-        {rail ? null : headerAction}
+      <div data-sidebar-top="" className="flex h-11 shrink-0 items-center gap-2">
+        {toggle === null ? null : toggle(railTipHandlers(tips, t('frame.expandSidebar')))}
+        {rail ? null : <span className="font-serif text-heading">{t('app.name')}</span>}
       </div>
-      <nav aria-label={t('frame.navigation')}>
+      <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} tips={tips} fixed={fixed} />
+      <nav aria-label={t('frame.navigation')} className="mt-4">
         <ul className="flex flex-col gap-0.5">
           {roleSections[me.role]
             .filter((section) => reachable(me, section.to, linked))
@@ -447,9 +439,6 @@ export function Sidebar({
             ))}
         </ul>
       </nav>
-      {rail && footerAction !== undefined ? (
-        <div className="mt-auto">{footerAction(railTipHandlers(tips, t('frame.expandSidebar')))}</div>
-      ) : null}
       {tip === null ? null : (
         <span
           id={tipId}
