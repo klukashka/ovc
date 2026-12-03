@@ -12,7 +12,6 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -54,11 +53,11 @@ func (m *manualNow) advance(by time.Duration) {
 }
 
 type liveTuning struct {
-	gateway         func(*realtime.Dependencies)
-	listener        func(*listener.Timing)
-	testControl     bool
-	lockContention  bool
-	smallSendBuffer bool
+	gateway        func(*realtime.Dependencies)
+	listener       func(*listener.Timing)
+	testControl    bool
+	lockContention bool
+	pipeSockets    bool
 }
 
 func (tuning liveTuning) database(t *testing.T) *testdb.Database {
@@ -74,6 +73,7 @@ type liveHarness struct {
 	gateway      *realtime.Gateway
 	adapter      *listener.Listener
 	realtimeDeps realtime.Dependencies
+	pipes        *pipeListener
 }
 
 func quietTiming() realtime.Timing {
@@ -108,8 +108,9 @@ func newLiveHarness(t *testing.T, tuning liveTuning) *liveHarness {
 				options.Mount = testcontrol.New(testcontrol.Dependencies{Logger: logger, Clock: shared, Realtime: created}).Mount
 			}
 		})
-	if tuning.smallSendBuffer {
-		h.server = smallSendBufferServer(t, h.server.Config.Handler)
+	var pipes *pipeListener
+	if tuning.pipeSockets {
+		pipes = pipeServer(t, h.server.Config.Handler)
 	}
 	instance, err := core.NewID[domain.InstanceID](core.CryptoRandom())
 	if err != nil {
@@ -145,7 +146,7 @@ func newLiveHarness(t *testing.T, tuning liveTuning) *liveHarness {
 			h.logCloseRecords(t)
 		}
 	})
-	live := &liveHarness{authHarness: h, gateway: gateway, adapter: adapter, realtimeDeps: captured}
+	live := &liveHarness{authHarness: h, gateway: gateway, adapter: adapter, realtimeDeps: captured, pipes: pipes}
 	live.awaitListener(t, func(_ listener.Generation, connected bool) bool { return connected })
 	return live
 }
@@ -206,13 +207,15 @@ func originHeader() http.Header {
 	return http.Header{"Origin": []string{publicOrigin}}
 }
 
-func (h *authHarness) dial(t *testing.T, header http.Header, dialer *net.Dialer) (*websocket.Conn, response, error) {
+type dialFunc func(ctx context.Context, network string, address string) (net.Conn, error)
+
+func (h *authHarness) dial(t *testing.T, header http.Header, dialContext dialFunc) (*websocket.Conn, response, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), socketDeadline)
 	defer cancel()
 	client := &http.Client{}
-	if dialer != nil {
-		client.Transport = &http.Transport{DialContext: dialer.DialContext}
+	if dialContext != nil {
+		client.Transport = &http.Transport{DialContext: dialContext}
 	}
 	conn, answer, err := websocket.Dial(ctx, h.socketURL(), &websocket.DialOptions{HTTPHeader: header, HTTPClient: client})
 	upgrade := response{}
@@ -540,39 +543,80 @@ func (b *authBarrier) awaitHeld(t *testing.T) {
 	}
 }
 
-func smallSendBufferServer(t *testing.T, handler http.Handler) *httptest.Server {
-	t.Helper()
-	config := net.ListenConfig{Control: func(_ string, _ string, raw syscall.RawConn) error {
-		var setErr error
-		if err := raw.Control(func(descriptor uintptr) {
-			setErr = syscall.SetsockoptInt(int(descriptor), syscall.SOL_SOCKET, syscall.SO_SNDBUF, 4096)
-		}); err != nil {
-			return err
-		}
-		return setErr
-	}}
-	bound, err := config.Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+type addressedConn struct {
+	net.Conn
+	local  net.Addr
+	remote net.Addr
+}
+
+func (c addressedConn) LocalAddr() net.Addr {
+	return c.local
+}
+
+func (c addressedConn) RemoteAddr() net.Addr {
+	return c.remote
+}
+
+type pipeListener struct {
+	accepted chan net.Conn
+	closed   chan struct{}
+	once     sync.Once
+	mu       sync.Mutex
+	port     uint16
+}
+
+func (l *pipeListener) nextPort() uint16 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.port++
+	return l.port
+}
+
+func loopbackAddress(port uint16) net.Addr {
+	return net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), port))
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.accepted:
+		return conn, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
 	}
+}
+
+func (l *pipeListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *pipeListener) Addr() net.Addr {
+	return loopbackAddress(0)
+}
+
+func (l *pipeListener) dial(ctx context.Context, _ string, _ string) (net.Conn, error) {
+	serverEnd, clientEnd := net.Pipe()
+	serverAddress := l.Addr()
+	clientAddress := loopbackAddress(l.nextPort())
+	select {
+	case l.accepted <- addressedConn{Conn: serverEnd, local: serverAddress, remote: clientAddress}:
+		return addressedConn{Conn: clientEnd, local: clientAddress, remote: serverAddress}, nil
+	case <-l.closed:
+		return nil, errors.Join(net.ErrClosed, serverEnd.Close(), clientEnd.Close())
+	case <-ctx.Done():
+		return nil, errors.Join(ctx.Err(), serverEnd.Close(), clientEnd.Close())
+	}
+}
+
+func pipeServer(t *testing.T, handler http.Handler) *pipeListener {
+	t.Helper()
+	pipes := &pipeListener{accepted: make(chan net.Conn), closed: make(chan struct{})}
 	server := httptest.NewUnstartedServer(handler)
 	if err := server.Listener.Close(); err != nil {
 		t.Fatal(err)
 	}
-	server.Listener = bound
+	server.Listener = pipes
 	server.Start()
 	t.Cleanup(server.Close)
-	return server
-}
-
-func smallReceiveBuffer() *net.Dialer {
-	return &net.Dialer{Control: func(_ string, _ string, raw syscall.RawConn) error {
-		var setErr error
-		if err := raw.Control(func(descriptor uintptr) {
-			setErr = syscall.SetsockoptInt(int(descriptor), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 4096)
-		}); err != nil {
-			return err
-		}
-		return setErr
-	}}
+	return pipes
 }
