@@ -224,14 +224,14 @@ export function GroupsPage(): ReactElement {
 
   if (!texts.ready) {
     return (
-      <Page>
+      <Page width="fluid">
         {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
       </Page>
     );
   }
 
   return (
-    <Page action={query.isSuccess && query.data.length > 0 ? addButton : null}>
+    <Page width="fluid" action={query.isSuccess && query.data.length > 0 ? addButton : null}>
       <GroupList query={query} addButton={addButton} searchInput={searchInput} search={search} onSearch={setSearch} />
       <NewGroupDialog
         open={dialogOpen}

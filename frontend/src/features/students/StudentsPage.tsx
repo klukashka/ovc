@@ -533,10 +533,32 @@ function StudentList({
   const { t } = useTranslation();
   const cards = query.data?.pages.flatMap((page) => page.items) ?? [];
   const columns: readonly TableColumn[] = [
-    { key: 'student', label: t('studentList.columns.student'), width: 'w-3/5 tablet:w-5/12' },
-    { key: 'lesson', label: t('studentList.columns.nextLesson'), width: 'w-2/5 tablet:w-3/12' },
-    { key: 'open', label: t('studentList.columns.openWork'), secondary: true, width: 'w-2/12' },
-    { key: 'messages', label: t('studentList.columns.messages'), secondary: true, width: 'w-2/12' },
+    {
+      key: 'student',
+      label: t('studentList.columns.student'),
+      width: 'w-3/5 tablet:w-5/12',
+      wideWidth: '@min-[1120px]:w-auto',
+    },
+    {
+      key: 'lesson',
+      label: t('studentList.columns.nextLesson'),
+      width: 'w-2/5 tablet:w-3/12',
+      wideWidth: '@min-[1120px]:w-[280px]',
+    },
+    {
+      key: 'open',
+      label: t('studentList.columns.openWork'),
+      secondary: true,
+      width: 'w-2/12',
+      wideWidth: '@min-[1120px]:w-[187px]',
+    },
+    {
+      key: 'messages',
+      label: t('studentList.columns.messages'),
+      secondary: true,
+      width: 'w-2/12',
+      wideWidth: '@min-[1120px]:w-[187px]',
+    },
   ];
   const { listRef, loadingMore } = useFocusOnFirstNewRow<HTMLTableSectionElement>(
     cards.length,
@@ -701,7 +723,7 @@ export function StudentsPage(): ReactElement {
 
   if (waitingTexts !== undefined) {
     return (
-      <Page>
+      <Page width="fluid">
         <LiveNotice message={null} />
         {waitingTexts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={retryTexts} /> : <DelayedLoading />}
       </Page>
@@ -709,7 +731,7 @@ export function StudentsPage(): ReactElement {
   }
 
   return (
-    <Page action={addButton ?? undefined}>
+    <Page width="fluid" action={addButton ?? undefined}>
       <LiveNotice message={withdrawnView === null ? status : t('studentList.withdrawn')} />
       <JoinRequests hideWhenEmpty />
       {controlsShown ? null : <DelayedLoading />}

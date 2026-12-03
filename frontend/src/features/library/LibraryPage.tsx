@@ -779,7 +779,7 @@ export function LibraryPage(): ReactElement {
 
   if (!texts.ready) {
     return (
-      <Page>
+      <Page width="fluid">
         {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
       </Page>
     );
@@ -787,7 +787,7 @@ export function LibraryPage(): ReactElement {
 
   if (notFound) {
     return (
-      <Page title="page.notFound" focusTitle>
+      <Page width="fluid" title="page.notFound" focusTitle>
         <NotFoundContent />
       </Page>
     );
@@ -795,6 +795,7 @@ export function LibraryPage(): ReactElement {
 
   return (
     <Page
+      width="fluid"
       action={homeworkTexts.ready ? <CreateTaskMenu opener="library-create" /> : undefined}
       menu={
         <ActionMenu

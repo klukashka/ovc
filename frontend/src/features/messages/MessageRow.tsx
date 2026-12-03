@@ -205,7 +205,7 @@ export function MessageRow({
         <p className="my-2 self-center rounded-full bg-hover px-3 py-0.5 text-caption text-text-muted">{place.day}</p>
       ) : null}
       <div
-        className={`flex max-w-[85%] items-end gap-1 desktop:max-w-[72%] ${own ? 'flex-row-reverse self-end' : 'self-start'}`}
+        className={`flex max-w-[85%] items-end gap-1 desktop:max-w-[min(72%,var(--container-reading))] ${own ? 'flex-row-reverse self-end' : 'self-start'}`}
       >
         <div
           ref={bubble}
