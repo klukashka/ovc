@@ -1,5 +1,7 @@
 import { Fragment, type ReactElement, createContext, useContext, useEffect, useState } from 'react';
-import { Outlet, useNavigate, useParams } from 'react-router';
+import { Outlet, useParams } from 'react-router';
+
+import { useNavigateAfterEffects } from '../../routes/effectNavigation.ts';
 
 export const invitationAddress = '/invite';
 
@@ -11,17 +13,18 @@ const InvitationTokenContext = createContext<HeldInvitation>({ token: null });
 
 export function InvitationTokenHolder(): ReactElement | null {
   const { token } = useParams();
-  const navigate = useNavigate();
+  const scheduleNavigation = useNavigateAfterEffects();
   const [held, setHeld] = useState(() => (token === undefined || token === '' ? null : token));
   if (token !== undefined && token !== '' && token !== held) {
     setHeld(token);
   }
 
   useEffect(() => {
-    if (token !== undefined) {
-      void navigate(invitationAddress, { replace: true });
+    if (token === undefined) {
+      return undefined;
     }
-  }, [token, navigate]);
+    return scheduleNavigation(invitationAddress, { replace: true });
+  }, [token, scheduleNavigation]);
 
   if (token !== undefined) {
     return null;

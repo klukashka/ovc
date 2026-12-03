@@ -1,5 +1,5 @@
 import { type ReactElement, useEffect, useRef } from 'react';
-import { Navigate, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 
 import { PublicFrame } from '../components/frame/PublicFrame.tsx';
 import { SessionPending, SessionUnavailable } from '../components/frame/SessionStatus.tsx';
@@ -7,6 +7,7 @@ import { SignedInFrame } from '../components/frame/SignedInFrame.tsx';
 import { focusHeadingIfLost } from '../components/ui/LoadState.tsx';
 import { useSession, useSessionState } from '../lib/api/session.ts';
 import { type Access, type Audience, needsProvisionalLink, routeAccess } from './access.ts';
+import { Redirect } from './effectNavigation.ts';
 import { NotFoundPage } from './NotFoundPage.tsx';
 import { type ProvisionalLink, provisionallyLinked, useProvisionalLink } from './provisionalLink.ts';
 
@@ -70,7 +71,7 @@ export function Gate({ audience }: { readonly audience: Audience }): ReactElemen
         />
       );
     case 'redirect':
-      return <Navigate to={access.to} replace />;
+      return <Redirect to={access.to} />;
     case 'public':
       return <PublicFrame />;
     case 'signedIn':

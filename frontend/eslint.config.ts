@@ -209,6 +209,14 @@ const forbiddenTestDoubleImports = {
 
 const testOnlyModuleImports = {
   ...forbiddenTestDoubleImports,
+  paths: [
+    ...forbiddenTestDoubleImports.paths,
+    {
+      name: 'react-router',
+      importNames: ['Navigate'],
+      message: 'Redirect with Redirect from src/routes/effectNavigation.ts, which navigates after the effects pass',
+    },
+  ],
   patterns: [
     ...forbiddenTestDoubleImports.patterns,
     {
