@@ -106,7 +106,7 @@ async function transitionDurations(page: Page): Promise<Record<string, string>> 
     for (const [name, selector] of [
       ['aside', 'aside[data-frame-only]'],
       ['content', '[data-frame-content]'],
-      ['main', 'main'],
+      ['page', 'main [data-page-width]'],
     ] as const) {
       const element = document.querySelector(selector);
       if (element !== null) {
@@ -127,7 +127,7 @@ test('collapsing the sidebar to the rail moves focus to Expand sidebar', async (
   expect(await transitionDurations(page)).toEqual({
     aside: 'width 0.2s',
     content: 'padding-inline-start 0.2s',
-    main: 'max-width 0.2s',
+    page: 'max-width, margin-inline-start 0.2s',
   });
 });
 

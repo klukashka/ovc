@@ -156,11 +156,40 @@ function IssuedList({
     );
   }
   const columns: readonly TableColumn[] = [
-    { key: 'assignment', label: t('homework.list.assignment'), width: 'w-full tablet:w-3/12' },
-    { key: 'audience', label: t('homework.list.audience'), secondary: true, width: 'w-2/12' },
-    { key: 'issued', label: t('homework.list.issued'), secondary: true, width: 'w-2/12' },
-    { key: 'deadline', label: t('homework.list.deadline'), secondary: true, width: 'w-2/12' },
-    { key: 'progress', label: t('homework.list.progress'), secondary: true, width: 'w-3/12' },
+    {
+      key: 'assignment',
+      label: t('homework.list.assignment'),
+      width: 'w-full tablet:w-3/12',
+      wideWidth: '@min-[1120px]:w-auto',
+    },
+    {
+      key: 'audience',
+      label: t('homework.list.audience'),
+      secondary: true,
+      width: 'w-2/12',
+      wideWidth: '@min-[1120px]:w-[187px]',
+    },
+    {
+      key: 'issued',
+      label: t('homework.list.issued'),
+      secondary: true,
+      width: 'w-2/12',
+      wideWidth: '@min-[1120px]:w-[187px]',
+    },
+    {
+      key: 'deadline',
+      label: t('homework.list.deadline'),
+      secondary: true,
+      width: 'w-2/12',
+      wideWidth: '@min-[1120px]:w-[187px]',
+    },
+    {
+      key: 'progress',
+      label: t('homework.list.progress'),
+      secondary: true,
+      width: 'w-3/12',
+      wideWidth: '@min-[1120px]:w-[280px]',
+    },
   ];
   return (
     <div className="flex flex-col items-start gap-4">
@@ -226,7 +255,7 @@ export function IssuedPage(): ReactElement {
   const activeLink = useRef<HTMLAnchorElement>(null);
 
   return (
-    <Page>
+    <Page width="fluid">
       {texts.ready ? (
         <>
           <HomeworkTabs current="issued" />

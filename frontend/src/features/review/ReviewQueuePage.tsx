@@ -190,10 +190,33 @@ function QueueTable({ filter }: { readonly filter: QueueFilter }): ReactElement 
   }
   const count = list.data.pages[0]?.count ?? 0;
   const columns: readonly TableColumn[] = [
-    { key: 'student', label: t('homework.issuePage.student'), width: 'w-full tablet:w-3/12' },
-    { key: 'assignment', label: t('homework.list.assignment'), secondary: true, width: 'w-4/12' },
-    { key: 'submitted', label: t('homework.queue.submitted'), secondary: true, width: 'w-3/12' },
-    { key: 'state', label: t('homework.issuePage.state'), secondary: true, width: 'w-2/12' },
+    {
+      key: 'student',
+      label: t('homework.issuePage.student'),
+      width: 'w-full tablet:w-3/12',
+      wideWidth: '@min-[1120px]:w-auto',
+    },
+    {
+      key: 'assignment',
+      label: t('homework.list.assignment'),
+      secondary: true,
+      width: 'w-4/12',
+      wideWidth: '@min-[1120px]:w-[373px]',
+    },
+    {
+      key: 'submitted',
+      label: t('homework.queue.submitted'),
+      secondary: true,
+      width: 'w-3/12',
+      wideWidth: '@min-[1120px]:w-[280px]',
+    },
+    {
+      key: 'state',
+      label: t('homework.issuePage.state'),
+      secondary: true,
+      width: 'w-2/12',
+      wideWidth: '@min-[1120px]:w-[187px]',
+    },
   ];
   return (
     <section aria-labelledby={headingId} className="flex flex-col items-start gap-4">
@@ -310,7 +333,7 @@ export function ReviewQueuePage(): ReactElement {
   const texts = useFeatureTexts('homework', homeworkTextLoaders);
   const me = useSignedInAccount();
   return (
-    <Page>
+    <Page width="fluid">
       {texts.ready ? (
         <>
           <HomeworkTabs current="review" />

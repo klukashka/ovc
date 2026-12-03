@@ -17,26 +17,38 @@ function page(path: string, title: RouteHandle['title'], element: ReactElement =
   return { path, element, handle };
 }
 
-const messagesPage = lazyPage(async () => (await import('../features/messages/MessagesPage.tsx')).MessagesPage);
+const messagesPage = lazyPage(
+  async () => (await import('../features/messages/MessagesPage.tsx')).MessagesPage,
+  'fluid',
+);
 const todayPage = lazyPage(async () => (await import('../features/home/TodayPage.tsx')).TodayPage);
-const studentsPage = lazyPage(async () => (await import('../features/students/StudentsPage.tsx')).StudentsPage);
+const studentsPage = lazyPage(
+  async () => (await import('../features/students/StudentsPage.tsx')).StudentsPage,
+  'fluid',
+);
 const studentCardPage = lazyPage(
   async () => (await import('../features/students/StudentCardPage.tsx')).StudentCardPage,
 );
-const groupsPage = lazyPage(async () => (await import('../features/groups/GroupsPage.tsx')).GroupsPage);
+const groupsPage = lazyPage(async () => (await import('../features/groups/GroupsPage.tsx')).GroupsPage, 'fluid');
 const groupPage = lazyPage(async () => (await import('../features/groups/GroupPage.tsx')).GroupPage);
-const libraryPage = lazyPage(async () => (await import('../features/library/LibraryPage.tsx')).LibraryPage);
+const libraryPage = lazyPage(async () => (await import('../features/library/LibraryPage.tsx')).LibraryPage, 'fluid');
 const builderPage = lazyPage(async () => (await import('../features/builder/BuilderPage.tsx')).BuilderPage);
-const issuedPage = lazyPage(async () => (await import('../features/homework/IssuedPage.tsx')).IssuedPage);
+const issuedPage = lazyPage(async () => (await import('../features/homework/IssuedPage.tsx')).IssuedPage, 'fluid');
 const issuePage = lazyPage(async () => (await import('../features/homework/IssuePage.tsx')).IssuePage);
-const reviewQueuePage = lazyPage(async () => (await import('../features/review/ReviewQueuePage.tsx')).ReviewQueuePage);
+const reviewQueuePage = lazyPage(
+  async () => (await import('../features/review/ReviewQueuePage.tsx')).ReviewQueuePage,
+  'fluid',
+);
 const reviewPage = lazyPage(async () => (await import('../features/review/ReviewPage.tsx')).ReviewPage);
 const homeworkPage = lazyPage(async () => (await import('../features/assignment/HomeworkPage.tsx')).HomeworkPage);
 const assignmentPage = lazyPage(async () => (await import('../features/assignment/AssignmentPage.tsx')).AssignmentPage);
 const teachingSettingsPage = lazyPage(
   async () => (await import('../features/settings/TeachingSettingsPage.tsx')).TeachingSettingsPage,
 );
-const schedulePage = lazyPage(async () => (await import('../features/schedule/SchedulePage.tsx')).SchedulePage);
+const schedulePage = lazyPage(
+  async () => (await import('../features/schedule/SchedulePage.tsx')).SchedulePage,
+  'fluid',
+);
 const newLessonPage = lazyPage(async () => (await import('../features/schedule/NewLessonPage.tsx')).NewLessonPage);
 const issueAssignmentPage = lazyPage(
   async () => (await import('../features/homework/IssueAssignmentPage.tsx')).IssueAssignmentPage,
