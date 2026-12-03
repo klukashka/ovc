@@ -5,14 +5,17 @@ import { Link } from 'react-router';
 
 import { linkClass } from '../../components/ui/Form.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
-import { useApiClient } from '../../lib/api/client.ts';
+import { DelayedLoading, LoadFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
+import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDateTime } from '../../lib/format/dates.ts';
 import { calendarDayHint, relativeHint } from '../../lib/format/relative.ts';
+import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { fetchGroups, groupsKey } from '../groups/api.ts';
 import { issueAddress } from '../homework/api.ts';
 import { AudienceLabel } from '../homework/IssueParts.tsx';
-import { HomeJoinRequestList } from '../students/JoinRequests.tsx';
+import { type HomeJoinRequests, HomeJoinRequestList } from '../students/JoinRequests.tsx';
+import { joinRequestTextLoaders } from '../students/joinRequestTexts.ts';
 import { type TutorHome, shownCount } from './api.ts';
 import { type HomeRefetch, useRefetchAt } from './refetchAt.ts';
 import { earliestDeadline } from './TutorHomeworkPanels.tsx';
@@ -32,6 +35,55 @@ function Names({ names, more }: { readonly names: readonly string[]; readonly mo
       ))}
       {distinct.length > 2 || more ? ', …' : null}
     </span>
+  );
+}
+
+function JoinRequestPart({
+  part,
+  loadedAt,
+  heading,
+  headingId,
+  list,
+}: {
+  readonly part: HomeJoinRequests | null;
+  readonly loadedAt: number;
+  readonly heading: RefObject<HTMLHeadingElement | null>;
+  readonly headingId: string;
+  readonly list: RefObject<HTMLUListElement | null>;
+}): ReactElement | null {
+  const texts = useFeatureTexts('joinRequests', joinRequestTextLoaders);
+  if (!texts.ready) {
+    if (part === null || part.items.length === 0) {
+      return null;
+    }
+    return (
+      <section aria-busy={texts.pending} className="flex flex-col gap-3">
+        {texts.failed ? (
+          <LoadFailed
+            error={asApiError(undefined)}
+            onRetry={texts.retry}
+            focusIfLost={() => {
+              if (focusIsLost()) {
+                heading.current?.focus();
+              }
+            }}
+          />
+        ) : (
+          <DelayedLoading />
+        )}
+      </section>
+    );
+  }
+  return (
+    <HomeJoinRequestList
+      part={part}
+      loadedAt={loadedAt}
+      embedded={{
+        heading,
+        headingId,
+        afterLastRemoved: () => list.current?.querySelector<HTMLElement>('[data-row-link]') ?? null,
+      }}
+    />
   );
 }
 
@@ -87,14 +139,12 @@ export function NeedsAttention({
       <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
         {t('homeworkPanels.attention')}
       </h2>
-      <HomeJoinRequestList
+      <JoinRequestPart
         part={home.join_requests}
         loadedAt={loadedAt}
-        embedded={{
-          heading,
-          headingId,
-          afterLastRemoved: () => list.current?.querySelector<HTMLElement>('[data-row-link]') ?? null,
-        }}
+        heading={heading}
+        headingId={headingId}
+        list={list}
       />
       <ul ref={list} aria-labelledby={headingId} className="divide-y divide-border">
         {hasChecking ? (

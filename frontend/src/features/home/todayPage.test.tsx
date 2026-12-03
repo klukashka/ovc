@@ -213,6 +213,9 @@ async function showToday({
   if (!firstLoadFails && state === 'active') {
     await screen.findByRole('link', { name: /1 work awaits checking/ });
   }
+  if (!firstLoadFails && state === 'active' && joinRequests > 0) {
+    await within(screen.getByRole('region', { name: 'Needs attention' })).findAllByRole('button', { name: /^Accept / });
+  }
   return { server, queryClient, tabs, scheduler };
 }
 

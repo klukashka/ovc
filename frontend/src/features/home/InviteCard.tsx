@@ -27,7 +27,7 @@ export function InviteCard({ code }: { readonly code: TutorCodeValue }): ReactEl
         <p className="font-mono text-heading tracking-wider">
           <bdi>{code.code}</bdi>
         </p>
-        <p className="text-small text-text-muted">{t(code.active ? 'joinRequests.codeHint' : 'teaching.inactive')}</p>
+        <p className="text-small text-text-muted">{t(code.active ? 'teaching.codeHint' : 'teaching.inactive')}</p>
         {notice === null ? null : notice.result === 'copied' ? (
           <FormNotice key={notice.count} takeFocus>
             {t('teaching.copied')}
