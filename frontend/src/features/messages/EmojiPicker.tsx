@@ -3,6 +3,7 @@ import { type ReactElement, type RefObject, useEffect, useId, useLayoutEffect, u
 import { emojiChoices } from './emoji.ts';
 import { EmojiIcon } from './icons.tsx';
 import type { ChatTexts } from './translations.ts';
+import { composerGlyphButtonClass } from './UploadComposer.tsx';
 
 export function EmojiPicker({
   texts,
@@ -67,7 +68,7 @@ export function EmojiPicker({
         aria-expanded={shown}
         aria-controls={id}
         aria-disabled={busy}
-        className="inline-flex size-11 items-center justify-center rounded-md text-icon hover:bg-hover aria-disabled:opacity-60 desktop:pointer-fine:size-10"
+        className={composerGlyphButtonClass}
         onMouseDown={(event) => {
           if (open) event.preventDefault();
         }}

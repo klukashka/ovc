@@ -305,7 +305,7 @@ test('attachments › type and quota refusals take focus and an unconfirmed stud
   await page.getByRole('alert').waitFor();
   const unsupportedText = await page.getByRole('alert').textContent();
   const unsupportedFocused = await page.getByRole('alert').evaluate((element) => element === document.activeElement);
-  await page.getByRole('button', { name: 'Remove file', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove invalid.png', exact: true }).click();
   deployment.administer(['tutors', 'set-quota', tutor.email, '--files', '1', '--recordings', '1']);
   diagnostics.expectFailure({
     method: 'POST',
