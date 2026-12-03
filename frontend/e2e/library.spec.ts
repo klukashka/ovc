@@ -247,7 +247,9 @@ test.describe('library folders', () => {
 
     await expect(dialog(page).getByText('Folders can be nested at most three levels deep.')).toBeVisible();
     await expect(dialog(page).getByRole('textbox', { name: 'Folder name' })).toBeFocused();
-    await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveText('Library/Grammar/Verbs/Irregular');
+    await expect(page.getByRole('navigation', { name: 'Folder path' })).toHaveText(
+      'All folders›Grammar›Verbs›Irregular',
+    );
   });
 
   test('Rename opens on the current name', async ({ page, deployment }) => {
@@ -438,27 +440,26 @@ test.describe('library folders', () => {
     await expect(heading(page)).toBeFocused();
   });
 
-  test('choosing a folder in the tree keeps focus on its tree item', async ({ page, deployment }) => {
+  test('opening a folder from its row names it as the current folder in the path and moves focus to the page heading', async ({
+    page,
+    deployment,
+  }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     await createFolder(deployment, tutor, 'Grammar');
     await createFolder(deployment, tutor, 'Reading');
     await openLibrary(page, tutor);
-    const treeItem = page
-      .getByRole('navigation', { name: 'Folders' })
-      .getByRole('link', { name: 'Reading', exact: true });
-    await treeItem.focus();
+    await items(page).getByRole('link', { name: 'Reading', exact: true }).focus();
 
     await page.keyboard.press('Enter');
 
     await expect(page.getByText('This folder is empty')).toBeVisible();
-    await expect(treeItem).toHaveAttribute('aria-current', 'page');
-    await expect(treeItem).toBeFocused();
+    const path = page.getByRole('navigation', { name: 'Folder path' });
+    await expect(path.locator('[aria-current="page"]')).toHaveText('Reading');
+    await expect(path.getByRole('link', { name: 'Reading', exact: true })).toHaveCount(0);
+    await expect(heading(page)).toBeFocused();
   });
 
-  test('the folder tree’s root reads All folders while the breadcrumbs and the Move picker say Library', async ({
-    page,
-    deployment,
-  }) => {
+  test('the folder path names the open folder after All folders', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const grammar = await createFolder(deployment, tutor, 'Grammar');
     await createFolder(deployment, tutor, 'Verbs', grammar);
@@ -466,12 +467,11 @@ test.describe('library folders', () => {
 
     await chooseRowAction(page, 'Verbs', 'Move');
 
-    const tree = page.getByRole('navigation', { name: 'Folders' });
-    await expect(tree.getByRole('link').first()).toHaveText('All folders');
-    await expect(tree.getByRole('link', { name: 'Library', exact: true })).toHaveCount(0);
-    await expect(
-      page.getByRole('navigation', { name: 'Folder path' }).getByRole('link', { name: 'Library', exact: true }),
-    ).toBeVisible();
+    const path = page.getByRole('navigation', { name: 'Folder path' });
+    await expect(path.getByRole('link').first()).toHaveText('All folders');
+    await expect(path.locator('[aria-current="page"]')).toHaveText('Grammar');
+    await expect(path.getByRole('link', { name: 'Library', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Folders' })).toHaveCount(0);
     await expect(dialog(page).getByRole('combobox', { name: 'Destination' }).locator('option').first()).toHaveText(
       'Library',
     );
@@ -581,7 +581,7 @@ test.describe('library materials', () => {
     await expect(items(page).getByRole('button', { name: 'Chapter one', exact: true })).toBeVisible();
   });
 
-  test('a folder created while searching gets focus on its tree item', async ({ page, deployment }) => {
+  test('a folder created while searching returns focus to More library actions', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     await createMaterial(deployment, tutor, 'Chapter one', null);
     await openLibrary(page, tutor);
@@ -590,9 +590,8 @@ test.describe('library materials', () => {
 
     await submitNewFolder(page, 'Archive');
 
-    await expect(
-      page.getByRole('navigation', { name: 'Folders' }).getByRole('link', { name: 'Archive', exact: true }),
-    ).toBeFocused();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(menuButton(page)).toBeFocused();
   });
 
   test('deleting the last material of a folder focuses the page heading and shows the empty folder', async ({

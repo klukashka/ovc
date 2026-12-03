@@ -1826,7 +1826,7 @@ describe('attachment sending and lifecycle', () => {
       target: { files: [new File(['lesson notes'], 'notes.txt', { type: 'text/plain' })] },
     });
     await screen.findByText('Uploaded');
-    const remove = screen.getByRole('button', { name: 'Remove file' });
+    const remove = screen.getByRole('button', { name: 'Remove notes.txt' });
     remove.focus();
 
     fireEvent.click(remove);
