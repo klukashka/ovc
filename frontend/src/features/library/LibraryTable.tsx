@@ -310,10 +310,28 @@ export function LibraryTable({
 }): ReactElement {
   const { t } = useTranslation();
   const columns: readonly TableColumn[] = [
-    { key: 'name', label: t('library.columns.name'), width: 'w-9/12 tablet:w-auto' },
-    { key: 'details', label: t('library.columns.details'), secondary: true, width: 'w-1/5' },
-    { key: 'state', label: t('library.columns.state'), secondary: true, width: 'w-1/6' },
-    { key: 'edited', label: t('library.columns.edited'), secondary: true, width: 'w-1/6' },
+    { key: 'name', label: t('library.columns.name'), width: 'w-9/12 tablet:w-auto', wideWidth: '@min-[1120px]:w-auto' },
+    {
+      key: 'details',
+      label: t('library.columns.details'),
+      secondary: true,
+      width: 'w-1/5',
+      wideWidth: '@min-[1120px]:w-[224px]',
+    },
+    {
+      key: 'state',
+      label: t('library.columns.state'),
+      secondary: true,
+      width: 'w-1/6',
+      wideWidth: '@min-[1120px]:w-[187px]',
+    },
+    {
+      key: 'edited',
+      label: t('library.columns.edited'),
+      secondary: true,
+      width: 'w-1/6',
+      wideWidth: '@min-[1120px]:w-[187px]',
+    },
     { key: 'actions', label: t('library.columns.actions'), visuallyHidden: true, width: 'w-3/12 tablet:w-40' },
   ];
   return (

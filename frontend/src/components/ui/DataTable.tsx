@@ -6,6 +6,7 @@ export interface TableColumn {
   readonly secondary?: boolean;
   readonly visuallyHidden?: boolean;
   readonly width?: string;
+  readonly wideWidth?: string;
 }
 
 export const rowLinkAttribute = 'data-row-link';
@@ -28,7 +29,7 @@ export const rowLinkClass =
   'rounded-sm font-medium text-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-desktop:inline-block max-desktop:min-h-11 max-desktop:py-2.5';
 
 function headerClass(column: TableColumn): string {
-  const base = `px-2 pb-2 text-left text-label break-words text-text-muted ${column.width ?? ''}`;
+  const base = `px-2 pb-2 text-left text-label break-words text-text-muted ${column.width ?? ''} ${column.wideWidth ?? ''}`;
   return column.secondary === true ? `${base} hidden tablet:table-cell` : base;
 }
 
@@ -45,7 +46,7 @@ export function DataTable({
   readonly busy?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
-  return (
+  const table = (
     <table aria-label={label} aria-busy={busy} className="w-full table-fixed border-collapse border-b border-border">
       <thead>
         <tr>
@@ -58,5 +59,12 @@ export function DataTable({
       </thead>
       <tbody ref={bodyRef}>{children}</tbody>
     </table>
+  );
+  return columns.some((column) => column.wideWidth !== undefined) ? (
+    <div data-wide-table="" className="@container w-full min-w-0">
+      {table}
+    </div>
+  ) : (
+    table
   );
 }
