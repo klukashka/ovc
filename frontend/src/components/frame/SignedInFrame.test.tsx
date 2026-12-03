@@ -643,3 +643,67 @@ test('an unconfirmed tutor does not request the Students count', async () => {
   expect(screen.getByRole('link', { name: 'Students' }).getAttribute('aria-label')).toBeNull();
   expect(reads).not.toContain('/api/v1/join-requests/count');
 });
+
+describe('the sidebar toggle', (): void => {
+  async function savedFrame(stored: 'shown' | 'hidden'): Promise<void> {
+    await renderFrame(account('tutor'), '/schedule', true, 'en', undefined, undefined, false, 0, {
+      'ovc.sidebar': stored,
+    });
+  }
+
+  function firstControl(): Element | null {
+    return document.querySelector('aside')?.querySelector('a[href], button') ?? null;
+  }
+
+  test('collapsing keeps the same toggle element focused, named Expand sidebar, with aria-expanded false', async (): Promise<void> => {
+    await savedFrame('shown');
+    const toggle = await screen.findByRole('button', { name: 'Collapse sidebar' });
+    toggle.focus();
+
+    await click(toggle);
+
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-label')).toBe('Expand sidebar');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(frameRail()).not.toBeNull();
+  });
+
+  test('expanding the rail keeps the same toggle element focused, named Collapse sidebar, with aria-expanded true', async (): Promise<void> => {
+    await savedFrame('hidden');
+    const toggle = await screen.findByRole('button', { name: 'Expand sidebar' });
+    toggle.focus();
+
+    await click(toggle);
+
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-label')).toBe('Collapse sidebar');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(frameRail()).toBeNull();
+  });
+
+  for (const { stored, name } of [
+    { stored: 'shown', name: 'Collapse sidebar' },
+    { stored: 'hidden', name: 'Expand sidebar' },
+  ] as const) {
+    test(`the toggle is the first control of the ${stored === 'shown' ? 'sidebar' : 'rail'}`, async (): Promise<void> => {
+      await savedFrame(stored);
+
+      const toggle = await screen.findByRole('button', { name });
+
+      expect(firstControl()).toBe(toggle);
+    });
+  }
+
+  for (const { stored, name, row } of [
+    { stored: 'shown', name: 'Collapse sidebar', row: 'OVC' },
+    { stored: 'hidden', name: 'Expand sidebar', row: '' },
+  ] as const) {
+    test(`the toggle's row in the ${stored === 'shown' ? 'expanded sidebar shows OVC beside it' : 'rail shows only the toggle'}`, async (): Promise<void> => {
+      await savedFrame(stored);
+
+      const toggle = await screen.findByRole('button', { name });
+
+      expect(toggle.parentElement?.textContent).toBe(row);
+    });
+  }
+});
