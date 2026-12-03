@@ -17,11 +17,12 @@ import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
 import { useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSessionState, useSignOut } from '../../lib/api/session.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
-import { ActionButton } from '../ui/Form.tsx';
+import { ActionButton, primaryButtonClass, quietButtonClass } from '../ui/Form.tsx';
 import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { SkipLink, mainContentId } from './SkipLink.tsx';
 import { ThemeSwitch } from './ThemeSwitch.tsx';
 
+const headerButtonSize = 'max-tablet:px-2 max-tablet:text-small desktop:pointer-fine:min-h-10';
 const headerClass = 'mx-auto flex w-full max-w-page flex-wrap items-center gap-4 px-4 py-4 tablet:px-8 desktop:px-14';
 
 function HomeLink(): ReactElement {
@@ -36,14 +37,11 @@ function HomeLink(): ReactElement {
 function SignInLinks(): ReactElement {
   const { t } = useTranslation();
   return (
-    <nav aria-label={t('frame.navigation')} className="flex items-center gap-1">
-      <Link
-        to={signInAddress}
-        className="inline-flex min-h-11 items-center px-2 text-small text-accent-text hover:underline"
-      >
+    <nav aria-label={t('frame.navigation')} className="flex items-center gap-1.5 tablet:gap-2">
+      <Link to={signInAddress} className={`${quietButtonClass} ${headerButtonSize}`}>
         {t('public.signIn')}
       </Link>
-      <Link to="/signup" className="inline-flex min-h-11 items-center px-2 text-small text-accent-text hover:underline">
+      <Link to="/signup" className={`${primaryButtonClass} ${headerButtonSize}`}>
         {t('public.signUp')}
       </Link>
     </nav>

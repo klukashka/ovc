@@ -44,7 +44,6 @@ export const libraryTexts: LibraryTexts = {
   confirmDeleteMaterial: 'Удалить материал',
   confirmDeleteTemplate: 'Удалить задание',
   gone: 'Этого элемента больше нет в библиотеке.',
-  folders: 'Папки',
   folderChoice: 'Папка',
   path: 'Путь к папке',
   list: 'Содержимое библиотеки',
