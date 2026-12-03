@@ -5,6 +5,7 @@ import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { trafficAfterReady, expectRefetchedAfterTheSocketIsReady } from './realtime.ts';
 import { channelOf, postMessage } from './messages.ts';
+import { seedPanelWidths } from './preferences.ts';
 import {
   accessToken,
   callApi,
@@ -398,12 +399,12 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(chats).toHaveCount(1);
     await expect(chats.first()).toContainText('Группа фильтров');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(filters.getByRole('button')).toHaveText(['Все', 'Ученики', 'Группы', 'Непрочитанные']);
+    await expect(filters.getByRole('button')).toHaveText(['Все', 'Ученики', 'Группы']);
     expect(
       await filters
         .getByRole('button')
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-pressed'))),
-    ).toEqual(['false', 'false', 'true', 'false']);
+    ).toEqual(['false', 'false', 'true']);
     expect(
       new Set(
         await filters
@@ -427,7 +428,10 @@ async function openConversationWithOneMessage(
   const saved = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', '/users/me', { theme });
   if (saved.status !== 200) throw new Error('theme was not saved');
   await signedInAt(page, tutor, `/messages/${channel}`);
-  await page.getByText('Сообщение для проверки', { exact: true }).waitFor();
+  await page
+    .getByRole('list', { name: 'Сообщения', exact: true })
+    .getByText('Сообщение для проверки', { exact: true })
+    .waitFor();
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -483,34 +487,66 @@ for (const theme of ['light', 'dark'] as const) {
 test.describe('the chat filters at 1280 px', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('opening Messages on the Unread filter shows the pressed Unread tab on one line', async ({
-    page,
-    deployment,
-  }) => {
+  test('the three chat filters fit on one line of the narrowest chat list', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Репетитор вкладок', 'ru');
     const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Ученик вкладок', 'ru');
     const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
     await postMessage(deployment, student, channel, 'Непрочитанное сообщение', null);
     await signInThroughTheApi(page, tutor);
+    await page.goto('/favicon.svg');
+    await seedPanelWidths(page, '232', '280');
     const ready = trafficAfterReady(page, ['/api/v1/channels']);
     await ready.initialize();
 
-    await page.goto('/messages?filter=unread');
+    await page.goto('/messages');
 
     await expectRefetchedAfterTheSocketIsReady(ready);
     const filters = page.getByRole('group', { name: 'Фильтр чатов', exact: true });
-    const unread = filters.getByRole('button', { name: 'Непрочитанные, 1', exact: true });
-    await expect(unread).toHaveAttribute('aria-pressed', 'true');
-    await expect(unread).toBeInViewport({ ratio: 1 });
-    expect(
-      new Set(
-        await filters
-          .getByRole('button')
-          .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top)),
-      ).size,
-    ).toBe(1);
+    await expect(filters.getByRole('button')).toHaveText(['Все', 'Ученики', 'Группы']);
+    expect((await page.locator('#messages-list').boundingBox())?.width).toBe(280);
+    const list = await page.locator('#messages-list').boundingBox();
+    const boxes = await filters.getByRole('button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const box = button.getBoundingClientRect();
+        return { top: box.top, right: box.right };
+      }),
+    );
+    expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+    expect(boxes.every((box) => box.right <= (list?.x ?? 0) + (list?.width ?? 0))).toBe(true);
+    for (const button of await filters.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
   });
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the conversation header names Chat actions and its menu items in the ${theme} theme`, async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор меню', 'ru');
+    const member = await seedActiveStudent(deployment, tutor, 'Ученик меню', 'ru');
+    const group = await createGroup(deployment, tutor, 'Группа меню', [member.cardId]);
+    const channel = await channelOf(deployment, tutor, `/groups/${group}`);
+    const saved = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', '/users/me', { theme });
+    if (saved.status !== 200) throw new Error('chat menu theme was not saved');
+    await signInThroughTheApi(page, tutor);
+    await page.goto(`/messages/${channel}`);
+    const actions = page.getByRole('button', { name: 'Действия чата', exact: true });
+    await actions.waitFor();
+
+    await actions.click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(actions).toHaveAttribute('aria-expanded', 'true');
+    const menu = page.locator(`[id="${(await actions.getAttribute('aria-controls')) ?? ''}"]`);
+    await expect(menu.getByRole('link', { name: 'Карточка группы', exact: true })).toBeFocused();
+    await expect(menu.getByRole('link', { name: 'Карточка группы', exact: true })).toHaveAttribute(
+      'href',
+      `/groups/${group}`,
+    );
+    await expect(menu.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Группа', exact: true })).toHaveAttribute('href', `/groups/${group}`);
+  });
+}
 
 for (const theme of ['light', 'dark'] as const) {
   test(`the schedule toolbar names its views group of three pressed-state buttons and its period heading in the ${theme} theme`, async ({

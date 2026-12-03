@@ -476,9 +476,14 @@ The Groups list's search texts load with the lazy `groups` feature section (chan
 | typing | animated dots plus text | {name} is typing… | {name} печатает… |
 | typing, another student (a student's view, slice 6) | animated dots plus text | Someone is typing… | Кто-то печатает… |
 | chat filters group (R3a, pending owner review) | the name of the filter group | Chat filters | Фильтр чатов |
-| chat filters (R3a) | pressed-state buttons; the second one per role | All · Students · Tutors · Groups · Unread | Все · Ученики · Репетиторы · Группы · Непрочитанные |
-| Unread filter name (R3a) | accessible name with the count | Unread, {count} | Непрочитанные, {count} |
-| empty filtered list (R3a) | `text-muted` inside the list | No unread chats · No group chats · No chats with students · No chats with tutors | Нет непрочитанных чатов · Нет групповых чатов · Нет чатов с учениками · Нет чатов с репетиторами |
+| chat filters (R3a; Unread removed by R15, pending owner review) | pressed-state buttons; the second one per role | All · Students · Tutors · Groups | Все · Ученики · Репетиторы · Группы |
+| empty filtered list (R3a; R15, pending owner review) | `text-muted` inside the list | No group chats · No chats with students · No chats with tutors | Нет групповых чатов · Нет чатов с учениками · Нет чатов с репетиторами |
+| unread row mark (R15, pending owner review) | 10 px `accent` dot at the end of the preview line, hidden from assistive technology, plus visually hidden text after the label | Unread | Не прочитано |
+| no chat open (R15, pending owner review) | centred plain text in the conversation pane, the hint in `text-muted` | Choose a chat / Open a conversation with a student or a group (tutor) · Open a conversation with a tutor or a group (student) | Выберите чат / Откройте переписку с учеником или группой (репетитор) · Откройте переписку с репетитором или группой (ученик) |
+| member count (R15, pending owner review, tutor's group header) | `text-muted` second line of the header | {n} member · {n} members | {n} участник · {n} участника · {n} участников |
+| online count (R15, pending owner review, tutor's group header) | appended to the member count after a comma | {m} online | {m} в сети |
+| chat actions (R15, pending owner review, tutor only) | the header's menu button | Chat actions | Действия чата |
+| group card (R15, pending owner review) | the group page link in Chat actions | Group card | Карточка группы |
 | edited | caption after the time | edited | изменено |
 | deleted | muted italic placeholder | Message deleted | Сообщение удалено |
 | erased by a purge (slice 6) | muted italic placeholder | Message removed | Сообщение стёрто |
@@ -489,7 +494,7 @@ The Groups list's search texts load with the lazy `groups` feature section (chan
 | read-only channel | banner above the composer, composer disabled | This chat is read-only | Чат доступен только для чтения |
 | chat no longer available (slice 6) | notice in place of the conversation, takes focus | This chat is no longer available. | Этот чат больше недоступен. |
 | attaching while unconfirmed (slice 6) | text in place of the attach button | Confirm your email to send files | Подтвердите email, чтобы отправлять файлы |
-| unread | count badge beside Messages, and a bold channel name in the channel list; counts above 99 show "99+" | — | — |
+| unread | count badge beside Messages, and a bold channel name with the unread row mark in the channel list; counts above 99 show "99+" (the row mark from R15, pending owner review) | — | — |
 | offline (slice 6) | banner in the signed-in frame; the reason on disabled chat writes | No connection — reconnecting… / No connection | Нет соединения — переподключаемся… / Нет соединения |
 
 The slice 6 texts are a proposal to confirm when the Messages pages are built (pending owner review).

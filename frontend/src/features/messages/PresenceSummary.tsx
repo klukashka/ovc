@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import type { Me } from '../../lib/api/session.ts';
 import type { ChannelItem } from './api.ts';
 import { type ChatPresenceSnapshot, useChatSignals } from './presence.ts';
+import type { ChatTexts } from './translations.ts';
 
 export function PresenceSummary({
   presence,
@@ -10,39 +11,37 @@ export function PresenceSummary({
   viewerRole,
   onlineLabel,
   membersLabel,
-  collapsed = false,
 }: {
   readonly presence: ChatPresenceSnapshot;
   readonly group: boolean;
   readonly viewerRole: Me['role'];
   readonly onlineLabel: string;
   readonly membersLabel: string;
-  readonly collapsed?: boolean;
 }): ReactElement | null {
-  if (group && viewerRole === 'tutor') {
-    if (presence.peers.length === 0) return null;
-    const members = (
-      <ul aria-label={membersLabel} className="flex flex-wrap gap-3 text-small">
-        {presence.peers.map((peer) => (
-          <li key={peer.id} className="min-w-0 [overflow-wrap:anywhere]">
-            <span dir="auto">{peer.label}</span>
-            {peer.online === true ? <span> · {onlineLabel}</span> : null}
-          </li>
-        ))}
-      </ul>
-    );
-    return collapsed ? (
-      <details className="w-full">
-        <summary className="min-h-11 cursor-pointer py-2.5 text-accent-text">{membersLabel}</summary>
-        {members}
-      </details>
-    ) : (
-      members
-    );
-  }
-  return !group && presence.peers.some((peer) => peer.online === true) ? (
-    <span className="block text-small">{onlineLabel}</span>
-  ) : null;
+  if (!group || viewerRole !== 'tutor' || presence.peers.length === 0) return null;
+  return (
+    <ul aria-label={membersLabel} className="flex flex-wrap gap-3 text-small">
+      {presence.peers.map((peer) => (
+        <li key={peer.id} className="min-w-0 [overflow-wrap:anywhere]">
+          <span dir="auto">{peer.label}</span>
+          {peer.online === true ? <span> · {onlineLabel}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function memberCountLine(texts: ChatTexts, language: string, members: number, online: number): string {
+  const forms: Readonly<Record<Intl.LDMLPluralRule, string>> = {
+    zero: texts.memberCountOther,
+    one: texts.memberCountOne,
+    two: texts.memberCountOther,
+    few: texts.memberCountFew,
+    many: texts.memberCountMany,
+    other: texts.memberCountOther,
+  };
+  const count = forms[new Intl.PluralRules(language).select(members)].replace('{n}', String(members));
+  return online > 0 ? `${count}, ${texts.onlineCount.replace('{m}', String(online))}` : count;
 }
 
 export function ChannelPresence({
