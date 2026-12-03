@@ -41,7 +41,6 @@ export const libraryTexts = {
   confirmDeleteMaterial: 'Delete material',
   confirmDeleteTemplate: 'Delete assignment',
   gone: 'This item is no longer in your library.',
-  folders: 'Folders',
   folderChoice: 'Folder',
   path: 'Folder path',
   list: 'Library items',

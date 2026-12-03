@@ -1117,7 +1117,7 @@ export function Conversation({
       }
       placeholder={texts.composer}
       rows={1}
-      className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 outline-none"
+      className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 outline-none tablet:py-[11px]"
       onChange={(event) => {
         changeDraft(event.target.value);
       }}
@@ -1516,6 +1516,8 @@ export function Conversation({
           remove={(key) => {
             uploads.queue.remove(key);
           }}
+          retry={(key) => uploads.queue.retry(key)}
+          language={me.language}
         />
       </form>
     </section>

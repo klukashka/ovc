@@ -1890,7 +1890,7 @@ test.describe('Maria in Russian', () => {
       .getByRole('table', { name: 'Содержимое библиотеки' })
       .getByRole('button', { name: 'Irregular verbs', exact: true })
       .waitFor();
-    await page.getByRole('navigation', { name: 'Путь к папке' }).getByRole('link', { name: 'Библиотека' }).click();
+    await page.getByRole('navigation', { name: 'Путь к папке' }).getByRole('link', { name: 'Все папки' }).click();
     await chooseFromPageMenu(page, 'Другие действия с библиотекой', 'Пустой шаблон');
     await expect(page.getByRole('heading', { level: 1, name: 'Новое задание' })).toBeFocused();
 
@@ -1986,7 +1986,7 @@ test.describe('Maria in Russian', () => {
     expect(previewText).not.toMatch(/балл/i);
     await preview.getByRole('button', { name: 'Закрыть', exact: true }).click();
 
-    await page.getByRole('navigation', { name: 'Путь к папке' }).getByRole('link', { name: 'Библиотека' }).click();
+    await page.getByRole('navigation', { name: 'Путь к папке' }).getByRole('link', { name: 'Все папки' }).click();
     const row = page
       .getByRole('table', { name: 'Содержимое библиотеки' })
       .locator('tr', { hasText: 'Past simple, week 1' });
