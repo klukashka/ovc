@@ -36,6 +36,11 @@ const captureLintCases: CaptureLintCase[] = [
   ]),
 ]);
 
+beforeAll(async (): Promise<void> => {
+  await eslint.lintText('export const warm = 1;\n', { filePath: componentPath });
+  await eslint.lintText('export const warm = 1;\n', { filePath: resolve(frontendRoot, 'e2e/schedule.spec.ts') });
+});
+
 describe('local capture restrictions', (): void => {
   test.each(captureLintCases)('refuses $name', async ({ source, rule }): Promise<void> => {
     const path = componentPath;
@@ -216,10 +221,6 @@ async function ruleIds(source: string, filePath: string = fixturePath): Promise<
 }
 
 describe('frontend lint configuration', () => {
-  beforeAll(async () => {
-    await eslint.lintText('export const warm = 1;\n', { filePath: fixturePath });
-  });
-
   test.each([
     ['importing vi', "import { vi } from 'vitest';\nexport const tools = vi;\n", 'no-restricted-imports'],
     [
