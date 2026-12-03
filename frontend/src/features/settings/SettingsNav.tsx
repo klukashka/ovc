@@ -4,7 +4,7 @@ import { NavLink } from 'react-router';
 
 import { useSignedInAccount } from '../../lib/api/session.ts';
 
-const sectionClass = 'inline-flex min-h-11 items-center rounded-sm px-3 text-small hover:bg-hover';
+const sectionClass = 'inline-flex min-h-11 items-center rounded-sm px-3 text-small';
 
 export function SettingsNav(): ReactElement {
   const { t } = useTranslation();
@@ -26,7 +26,7 @@ export function SettingsNav(): ReactElement {
           key={section.to}
           to={section.to}
           className={({ isActive }) =>
-            `${sectionClass} ${isActive ? 'bg-hover font-medium text-text' : 'text-text-muted'}`
+            `${sectionClass} ${isActive ? 'bg-accent-soft font-medium text-text shadow-[inset_3px_0_0_0_var(--color-accent)]' : 'text-text-muted hover:bg-hover'}`
           }
         >
           {section.label}

@@ -3416,7 +3416,7 @@ describe('Telegram-like Messages', () => {
     expect(row.querySelector('[data-preview]')?.textContent).toBe('Anna: Other 2');
   });
 
-  test('only the open chat’s row carries aria-current page, with the text colour on its preview and time', async () => {
+  test('only the open chat’s row carries aria-current page, and its preview and time keep the muted colour', async () => {
     const { server, cache } = await fixture(1, '/messages/channel-1', true, { readSeq: 1 });
     seedChannels(server, 1);
     server.chat.addMessage('pagination-1', message(1));
@@ -3434,8 +3434,7 @@ describe('Telegram-like Messages', () => {
     expect(current[0]).toBe(open);
     expect(other.hasAttribute('aria-current')).toBe(false);
     for (const part of [open.querySelector('[data-preview]'), open.querySelector('time')]) {
-      expect(part?.classList.contains('text-text')).toBe(true);
-      expect(part?.classList.contains('text-text-muted')).toBe(false);
+      expect(part?.classList.contains('text-text-muted')).toBe(true);
     }
     expect(other.querySelector('[data-preview]')?.classList.contains('text-text-muted')).toBe(true);
   });

@@ -6,7 +6,6 @@ import {
   type RefObject,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -47,6 +46,9 @@ const widthMotion = 'duration-(--duration-menu) ease-quiet';
 
 const iconButton =
   'relative inline-flex target items-center justify-center rounded-sm text-icon transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text';
+
+const toggleClass =
+  'relative inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-icon transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text';
 
 function NewsDot(): ReactElement {
   return <span aria-hidden="true" className="absolute top-1 right-1 size-news-dot rounded-full bg-accent-text" />;
@@ -279,14 +281,7 @@ export function SignedInFrame({
   }, [sheetOpen]);
   useFrameSwitchFocus(`${String(phone)}:${String(wide)}:${String(savedFormApplies)}`);
   const showButton = useRef<HTMLButtonElement>(null);
-  const collapseButton = useRef<HTMLButtonElement>(null);
-  const expandButton = useRef<HTMLButtonElement>(null);
-  const toggleAfterSwitch = useRef<RefObject<HTMLButtonElement | null> | null>(null);
-  useLayoutEffect(() => {
-    const target = toggleAfterSwitch.current;
-    toggleAfterSwitch.current = null;
-    target?.current?.focus();
-  }, [sidebarShown]);
+  const toggleButton = useRef<HTMLButtonElement>(null);
   const students = useJoinRequestCount(me);
   const linked = provisionallyLinked(useProvisionalLink(me));
   const chatUnread = useUnreadChannels(reachable(me, '/messages', linked));
@@ -321,39 +316,34 @@ export function SignedInFrame({
     setSheetOpen(false);
   }, []);
 
-  const collapseControl = (
-    <button
-      ref={collapseButton}
-      type="button"
-      aria-label={t('frame.collapseSidebar')}
-      data-frame-control="sidebarToggle"
-      onClick={() => {
-        toggleAfterSwitch.current = expandButton;
-        rememberSidebar(false);
-      }}
-      className={iconButton}
-    >
-      <SidebarIcon />
-    </button>
-  );
-
-  const expandControl = (tipProps: RailTipProps): ReactNode => (
+  const sidebarToggle = (tipProps: RailTipProps): ReactNode => (
     <button
       {...tipProps}
-      ref={expandButton}
+      ref={toggleButton}
       type="button"
-      aria-label={t('frame.expandSidebar')}
-      aria-expanded={automaticRail ? railOverlayOpen : undefined}
+      aria-label={rail ? t('frame.expandSidebar') : t('frame.collapseSidebar')}
+      aria-expanded={automaticRail ? railOverlayOpen : !rail}
       data-frame-control="sidebarToggle"
       onClick={() => {
         if (automaticRail) {
           setRailOverlayOpen(true);
           return;
         }
-        toggleAfterSwitch.current = collapseButton;
-        rememberSidebar(true);
+        rememberSidebar(rail);
       }}
-      className={`${iconButton} size-11`}
+      className={toggleClass}
+    >
+      <SidebarIcon />
+    </button>
+  );
+
+  const overlayToggle = (): ReactNode => (
+    <button
+      type="button"
+      aria-label={t('frame.collapseSidebar')}
+      data-frame-control="sidebarToggle"
+      onClick={closeRailOverlay}
+      className={toggleClass}
     >
       <SidebarIcon />
     </button>
@@ -363,8 +353,6 @@ export function SignedInFrame({
     setOverlayOpen(false);
     setRailOverlayOpen(false);
   };
-
-  const overlaySidebar = <Sidebar me={me} counts={counts} headerAction={null} onNavigate={closeOverlays} />;
 
   return (
     <div
@@ -387,15 +375,7 @@ export function SignedInFrame({
           data-frame-rail={rail ? '' : undefined}
           className={`fixed inset-y-0 left-0 z-20 border-r border-border ${motion ? `transition-[width] ${widthMotion}` : ''} ${rail ? 'w-rail' : 'w-(--sidebar-width)'}`}
         >
-          <Sidebar
-            me={me}
-            counts={counts}
-            headerAction={collapseControl}
-            footerAction={expandControl}
-            rail={rail}
-            fixed
-            onNavigate={closeOverlays}
-          />
+          <Sidebar me={me} counts={counts} toggle={sidebarToggle} rail={rail} fixed onNavigate={closeOverlays} />
           {rail ? null : (
             <PanelSeparator
               label={t('frame.sidebarWidth')}
@@ -418,11 +398,11 @@ export function SignedInFrame({
         <FrameDialog
           open={railOverlayOpen}
           onClose={closeRailOverlay}
-          returnFocus={expandButton}
+          returnFocus={toggleButton}
           label={t('frame.sidebar')}
           className="m-0 h-dvh max-h-none w-sidebar max-w-overlay-cap bg-transparent p-0 text-text"
         >
-          {overlaySidebar}
+          <Sidebar me={me} counts={counts} toggle={overlayToggle} onNavigate={closeOverlays} />
         </FrameDialog>
       ) : null}
       {wide || phone ? null : (
@@ -443,7 +423,7 @@ export function SignedInFrame({
             label={t('frame.sidebar')}
             className="m-0 h-dvh max-h-none w-sidebar max-w-overlay-cap bg-transparent p-0 text-text"
           >
-            {overlaySidebar}
+            <Sidebar me={me} counts={counts} toggle={null} onNavigate={closeOverlays} />
           </FrameDialog>
         </>
       )}

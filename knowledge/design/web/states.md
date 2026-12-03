@@ -606,7 +606,7 @@ The counted names of Chats begin with its visible label, as WCAG 2.5.3 requires;
 
 ## Sidebar rail
 
-Texts of the [icon rail](navigation.md#frames) (change R1a of the [visual redesign plan](../../plans/redesign.md), owner's decisions of 2026-11-27). The rail's items and tooltips reuse the section names, the counted names and the account menu's name; the interim frame keeps "Show sidebar" and "Show sidebar, new items".
+Texts of the [icon rail](navigation.md#frames) (change R1a of the [visual redesign plan](../../plans/redesign.md), owner's decisions of 2026-11-27). The rail's items and tooltips reuse the section names, the counted names and the account menu's name; the interim frame keeps "Show sidebar" and "Show sidebar, new items". Since redesign R18 (pending owner review) the two texts below name one sidebar toggle by its action: "Collapse sidebar" while the sidebar shows and "Expand sidebar" in the rail.
 
 | Key | English | Russian | Chunk |
 |---|---|---|---|
