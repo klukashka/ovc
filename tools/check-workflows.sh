@@ -486,6 +486,7 @@ END {
       report(job_line[name], "the job " name " runs on " (runs_on[name] == "" ? "nothing" : runs_on[name]) "; every job runs on ubuntu-24.04")
     }
     gitleaks[name] = (name == "backend-checks" || name == "docs-checks" || index(job_text[name], "bin/gitleaks")) ? 1 : 0
+    history[name] = (gitleaks[name] || name == "frontend-checks") ? 1 : 0
   }
   for (s = 1; s <= steps; s++) {
     name = step_job[s]
@@ -497,13 +498,14 @@ END {
     if (step_dir[s] ~ /^(\.\/)?candidate(\/|$)/ && step_run[s] ~ /(^|[ \t\n;&|(])(\.\/)?tools\/[^ \t\n"';|&)]*[.](sh|bash|py|js|mjs|cjs|ts)/) {
       report(step_line[s], "the step runs a script from candidate/tools/; harness scripts run from harness/")
     }
-    if (gitleaks[name] && uses ~ /^actions\/checkout@/ && step_with[s, "path"] == "candidate" && step_with[s, "fetch-depth"] == "0") {
+    if (history[name] && uses ~ /^actions\/checkout@/ && step_with[s, "path"] == "candidate" && step_with[s, "fetch-depth"] == "0") {
       deep[name] = 1
     }
   }
   for (i = 1; i <= jobs_count; i++) {
     name = job_names[i]
     if (gitleaks[name] && !deep[name]) report(job_line[name], "the job " name " runs Gitleaks but checks out the candidate without fetch-depth: 0")
+    else if (history[name] && !deep[name]) report(job_line[name], "the job " name " needs the history of the candidate but checks out the candidate without fetch-depth: 0")
   }
   if (!has_gate) {
     report(0, "the workflow has no gate job")

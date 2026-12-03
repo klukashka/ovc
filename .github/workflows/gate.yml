@@ -586,11 +586,12 @@ jobs:
           ref: ${{ github.sha }}
           path: harness
           persist-credentials: false
-      - name: Check out the candidate
+      - name: Check out the candidate with its history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ needs.prepare.outputs.candidate }}
           path: candidate
+          fetch-depth: 0
           persist-credentials: false
       - name: Confirm the candidate commit
         env:

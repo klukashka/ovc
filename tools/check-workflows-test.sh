@@ -159,6 +159,26 @@ IFS= read -r -d '' e2e_job <<'YAML' || true
 
 YAML
 
+IFS= read -r -d '' frontend_checks_job <<'YAML' || true
+  frontend-checks:
+    needs: prepare
+    if: contains(fromJSON(needs.prepare.outputs.jobs), 'frontend-checks')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the frontend candidate
+        uses: actions/checkout@PIN
+        with:
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run the job
+        run: |
+          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job frontend-checks --repo candidate
+
+YAML
+
 IFS= read -r -d '' evidence_job <<'YAML' || true
   evidence:
     needs: prepare
@@ -568,7 +588,26 @@ test_gitleaks_job_without_full_history_fails() {
   folder="$(new_fixture gitleaks-depth)"
   replace_line "$(workflow_of "$folder")" "          fetch-depth: 0" "          fetch-depth: 1"
 
-  expect_failure "Gitleaks job without full history" "$folder" "without fetch-depth: 0"
+  expect_failure "Gitleaks job without full history" "$folder" "runs Gitleaks but checks out the candidate without fetch-depth: 0"
+}
+
+test_frontend_checks_with_full_history_passes() {
+  local folder
+  folder="$(new_fixture frontend-checks-deep)"
+  add_job "$folder" frontend-checks "${frontend_checks_job//PIN/$pin}"
+
+  expect_pass "frontend-checks with full history" "$folder"
+}
+
+test_frontend_checks_without_full_history_fails() {
+  local folder
+  folder="$(new_fixture frontend-checks-shallow)"
+  add_job "$folder" frontend-checks "${frontend_checks_job//PIN/$pin}"
+  replace_line "$(workflow_of "$folder")" "      - name: Check out the frontend candidate" "      - name: Check out the shallow frontend candidate"
+  awk '/Check out the shallow frontend candidate/ { shallow = 1 } shallow && $0 == "          fetch-depth: 0" { print "          fetch-depth: 1"; shallow = 0; next } { print }' "$(workflow_of "$folder")" >"$folder/next.yml"
+  mv "$folder/next.yml" "$(workflow_of "$folder")"
+
+  expect_failure "frontend-checks without full history" "$folder" "frontend-checks needs the history of the candidate"
 }
 
 test_candidate_tools_script_fails() {
@@ -912,6 +951,8 @@ test_setup_go_cache_default_fails
 test_setup_node_cache_input_fails
 test_setup_node_package_manager_cache_on_fails
 test_gitleaks_job_without_full_history_fails
+test_frontend_checks_with_full_history_passes
+test_frontend_checks_without_full_history_fails
 test_candidate_tools_script_fails
 test_gate_checkout_fails
 test_trailing_comment_in_workflow_fails
