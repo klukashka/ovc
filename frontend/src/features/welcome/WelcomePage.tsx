@@ -2,11 +2,12 @@ import { type ReactElement, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { linkClass, primaryButtonClass } from '../../components/ui/Form.tsx';
+import { linkClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { asApiError } from '../../lib/api/client.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { signInAddress } from '../../routes/access.ts';
 import { welcomeTextLoaders } from './welcomeTexts.ts';
 
 function WelcomeContent(): ReactElement {
@@ -17,9 +18,14 @@ function WelcomeContent(): ReactElement {
       <div className="grid min-w-0 gap-6 desktop:grid-cols-2">
         <div className="flex min-w-0 flex-col items-start gap-6">
           <p className="text-body-phone text-text-muted tablet:text-body">{t('welcome.intro')}</p>
-          <Link to="/signup" className={primaryButtonClass}>
-            {t('welcome.primary')}
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link to="/signup" className={primaryButtonClass}>
+              {t('welcome.primary')}
+            </Link>
+            <Link to={signInAddress} className={quietButtonClass}>
+              {t('public.signIn')}
+            </Link>
+          </div>
         </div>
         <section
           aria-labelledby={exampleLabelId}

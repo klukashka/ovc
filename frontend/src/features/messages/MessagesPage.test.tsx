@@ -1797,7 +1797,7 @@ describe('attachment sending and lifecycle', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       await screen.findByRole('alert');
       const retainedBody = (field as HTMLTextAreaElement).value;
-      const retainedAttachment = within(screen.getByRole('list', { name: 'Attachments' })).getByText(
+      const retainedAttachment = within(screen.getByRole('list', { name: 'Attachments' })).getByTitle(
         'notes.txt',
       ).textContent;
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -1826,13 +1826,13 @@ describe('attachment sending and lifecycle', () => {
       target: { files: [new File(['lesson notes'], 'notes.txt', { type: 'text/plain' })] },
     });
     await screen.findByText('Uploaded');
-    const remove = screen.getByRole('button', { name: 'Remove file' });
+    const remove = screen.getByRole('button', { name: 'Remove notes.txt' });
     remove.focus();
 
     fireEvent.click(remove);
 
     expect(document.activeElement).toBe(field);
-    expect(screen.queryByText('notes.txt')).toBeNull();
+    expect(screen.queryByTitle('notes.txt')).toBeNull();
   });
 
   test('a read-only transition clears a focused refused upload onto the retained composer', async () => {

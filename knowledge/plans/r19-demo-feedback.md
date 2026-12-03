@@ -1,6 +1,6 @@
 # Task plan: R19, the owner's demo feedback of 2026-12-03
 
-Status: revision 1 (2026-12-03), approved by the owner on 2026-12-03 with its four previews and the answers recorded under "Decisions" below, including the pending attachment's thumbnail. It is committed in its own change, `docs/ui-rework-r19-demo-feedback`, together with:
+Status: revision 2 (2026-12-03) records, in "Implementation divergences" below, where the implementation on `feat/redesign-demo-feedback` departs from revision 1, pending the owner's approval; revision 1 (2026-12-03) was approved by the owner on 2026-12-03 with its four previews and the answers recorded under "Decisions" below, including the pending attachment's thumbnail. It is committed in its own change, `docs/ui-rework-r19-demo-feedback`, together with:
 
 - its study;
 - revision 26 of the [interface rework plan](ui-rework.md#7-changes-in-order), which adds rows R19 and RS-demo-feedback;
@@ -191,3 +191,17 @@ No assertion is loosened.
 - **Removing the folder column** removes one-click access to a sibling folder from inside a nested folder. On a computer, the path's links and the root's folder rows keep every folder reachable in at most one click per level. On phones the folder select still jumps to any folder.
 - **Retry** re-sends the `File` that the failed item keeps. If the browser can no longer read it, Retry shows the original error again, and the chip keeps ✕.
 - **Bundle:** the entry bundle is close to its budget. The new texts stay in lazy feature sections, and the change checks' bundle step measures it.
+
+## Implementation divergences (revision 2, pending owner approval)
+
+The implementation departs from revision 1 in these points, each found while building or in its reviews:
+
+- **Progress:** an uploading chip shows "Uploading… n %" and the 3 px bar, without the progress ring of the preview.
+- **Failed chip:** the status line shows the refusal itself (for example "File is larger than 25 MB") with "Retry", instead of «Ошибка», so the reason stays visible; the line wraps when the refusal is long. When the queue restarts the upload, Retry moves focus to the chip's remove button, so focus is never lost when Retry disappears; when the queue refuses (the file is gone, or the queue is stopped or no longer current), Retry stays and keeps focus.
+- **Type tile:** the tile uses the accent colour and the extension, as the sent file cards do, instead of a colour per type, and an image shows its extension rather than an image glyph.
+- **Field padding:** the textarea uses 10 px vertical padding below 768 px, where a line is 24 px, and 11 px from 768 px, where it is 22 px, so one line is centred in 44 px at both sizes.
+- **Retry target:** "Retry" keeps a 44 px target (40 px with a fine pointer from 1024 px) through negative margins, so the chip's line grows by at most a few pixels; below 768 px the list adds 8 px at its bottom so Retry's focus ring is not clipped by the sideways-scrolling list.
+- **Public header buttons:** 40 px with a fine pointer from 1024 px instead of 36 px, because the design tokens require buttons to be at least 40 px there.
+- **Library path at the root:** below 1024 px the path is hidden at the root, where the folder drop-down already names "All folders"; inside a folder it shows at every width.
+- **Library focus:** a folder created while a search is shown has no row, so focus returns to "More library actions", which opened the dialog, instead of a folder row; the test at `library.spec.ts:584` asserts that.
+- **Texts:** the Library's unused text key for the folder column's name is removed; the new Messages keys are `removeNamedFile`, `retryUpload`, `retryNamedUpload` and `uploadingPercent`, and no `uploadFailedShort` exists.

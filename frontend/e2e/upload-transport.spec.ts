@@ -217,14 +217,14 @@ test('upload transport › an expired multipart upload refreshes once, removal a
   await page.getByRole('list', { name: 'Attachments', exact: true }).getByText('Uploaded', { exact: true }).waitFor();
   const replayStatuses = [...uploads];
   const replayRefreshes = refreshes;
-  await page.getByRole('button', { name: 'Remove file', exact: true }).click();
+  await page.getByRole('button', { name: `Remove ${filePayload.name}`, exact: true }).click();
   const removed = await holdUpload(page);
   await page.locator('input[type=file]').setInputFiles({ ...filePayload, name: 'cancelled.txt' });
   await removed.reached;
   const removedFailure = page.waitForEvent('requestfailed', {
     predicate: (request) => new URL(request.url()).pathname === '/api/v1/uploads',
   });
-  await page.getByRole('button', { name: 'Remove file', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove cancelled.txt', exact: true }).click();
   await removed.release();
   const removalError = (await removedFailure).failure()?.errorText;
   const afterRemoval = await page.getByRole('list', { name: 'Attachments', exact: true }).getByRole('listitem').count();
