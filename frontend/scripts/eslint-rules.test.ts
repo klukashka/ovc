@@ -543,6 +543,25 @@ describe('frontend lint configuration', () => {
   });
 
   test.each([
+    ['a page', 'src/routes/NotFoundPage.tsx'],
+    ['a student view', 'src/features/assignment/StudentBlocks.tsx'],
+  ])('refuses importing Navigate into %s', async (_name, path) => {
+    const source = "import { Navigate } from 'react-router';\nexport const redirect = Navigate;\n";
+
+    const found = await ruleIds(source, resolve(frontendRoot, path));
+
+    expect(found).toContain('no-restricted-imports');
+  });
+
+  test('accepts useNavigate from react-router in a page', async () => {
+    const source = "import { useNavigate } from 'react-router';\nexport const hook = useNavigate;\n";
+
+    const found = await ruleIds(source, componentPath);
+
+    expect(found).not.toContain('no-restricted-imports');
+  });
+
+  test.each([
     ['a value import', "import { languages } from './languages.ts';\nexport const ru = { list: languages };\n"],
     ['a dynamic import', "export const ru = { later: import('./languages.ts') };\n"],
     ['a re-export', "export { languages } from './languages.ts';\n"],

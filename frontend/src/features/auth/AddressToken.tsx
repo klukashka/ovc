@@ -1,5 +1,7 @@
 import { Fragment, type ReactElement, createContext, useContext, useEffect, useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
+
+import { useNavigateAfterEffects } from '../../routes/effectNavigation.ts';
 
 interface HeldToken {
   readonly pathname: string;
@@ -14,7 +16,7 @@ function tokenIn(search: string): string | null {
 
 export function AddressTokenHolder(): ReactElement | null {
   const { pathname, search } = useLocation();
-  const navigate = useNavigate();
+  const scheduleNavigation = useNavigateAfterEffects();
   const carried = tokenIn(search);
   const [held, setHeld] = useState<HeldToken>({ pathname, token: carried });
   if (held.pathname !== pathname || (carried !== null && carried !== held.token)) {
@@ -22,10 +24,11 @@ export function AddressTokenHolder(): ReactElement | null {
   }
 
   useEffect(() => {
-    if (carried !== null) {
-      void navigate({ search: '' }, { replace: true });
+    if (carried === null) {
+      return undefined;
     }
-  }, [carried, navigate]);
+    return scheduleNavigation({ search: '' }, { replace: true });
+  }, [carried, scheduleNavigation]);
 
   if (carried !== null || held.pathname !== pathname) {
     return null;
