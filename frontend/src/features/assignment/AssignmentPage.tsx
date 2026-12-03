@@ -827,7 +827,7 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
 
   if (notFound) {
     return (
-      <Page title="page.notFound" focusTitle>
+      <Page width="reading" title="page.notFound" focusTitle>
         <NotFoundContent />
       </Page>
     );
@@ -900,7 +900,7 @@ export function AssignmentPage(): ReactElement {
   const texts = useFeatureTexts('assignment', assignmentTextLoaders);
   const me = useSignedInAccount();
   if (!texts.ready) {
-    return <TextsLoadingPage texts={texts} />;
+    return <TextsLoadingPage texts={texts} width="reading" />;
   }
   return <AssignmentContent key={`${me.id}:${submissionId}`} submissionId={submissionId} />;
 }

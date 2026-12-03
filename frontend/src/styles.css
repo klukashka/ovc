@@ -67,6 +67,8 @@
   --container-quick-create: 324px;
   --container-settings-label: 240px;
   --container-page: 1232px;
+  --container-wide: 1440px;
+  --container-fluid: 1920px;
   --container-overlay-cap: 85vw;
   --spacing-news-dot: 7px;
   --duration-press: 120ms;
@@ -110,7 +112,8 @@
 
 [data-panel-resizing] aside,
 [data-panel-resizing] [data-frame-content],
-[data-panel-resizing] main {
+[data-panel-resizing] main,
+[data-panel-resizing] [data-page-width] {
   transition: none;
 }
 

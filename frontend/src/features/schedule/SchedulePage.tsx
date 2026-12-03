@@ -321,7 +321,7 @@ export function SchedulePage(): ReactElement {
   ) : undefined;
 
   return (
-    <Page action={newLesson}>
+    <Page width="fluid" action={newLesson}>
       {tutorCanSchedule ? <QuickCreateTexts onReady={setTextsReady} /> : null}
       {quick === null ? null : (
         <QuickCreateLesson

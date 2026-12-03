@@ -166,7 +166,7 @@ test.describe('panel limits and reset', (): void => {
     expect(width).toBe(248);
     await expect(separator).toBeFocused();
   });
-  test('with a stored 300 px sidebar at 1920 px the page starts at 300 px and keeps its 1232 px cap', async ({
+  test('with a stored 300 px sidebar at 1920 px the page starts at 300 px and Today keeps its 1440 px cap', async ({
     page,
     tutor,
   }): Promise<void> => {
@@ -178,14 +178,19 @@ test.describe('panel limits and reset', (): void => {
     await page.goto('/today');
 
     await expect(page.getByRole('separator')).toHaveAttribute('aria-valuenow', '300');
-    expect(await page.locator('main').evaluate((element): number => element.getBoundingClientRect().width)).toBe(1232);
+    await expect(pageOfWidth(page, 'wide')).toBeVisible();
+    await pageLoaded(page);
+    expect(await page.locator('main').evaluate((element): number => element.getBoundingClientRect().width)).toBe(
+      await page.evaluate((): number => document.documentElement.clientWidth - 300),
+    );
+    expect((await pageArticle(page)).width).toBeCloseTo(1440, 0);
     expect(
       await page
         .locator('[data-frame-content]')
         .evaluate((element): string => getComputedStyle(element).paddingInlineStart),
     ).toBe('300px');
   });
-  test('collapsing a 300 px sidebar at 1920 px gives the page a 1468 px cap and animates width, padding and cap together over 0.2 s', async ({
+  test('collapsing a 300 px sidebar at 1920 px grows the cap of Today to 1676 px and animates width, padding and cap together over 0.2 s', async ({
     page,
     tutor,
   }): Promise<void> => {
@@ -197,14 +202,10 @@ test.describe('panel limits and reset', (): void => {
 
     await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
 
-    await expect
-      .poll(async (): Promise<number> =>
-        page.locator('main').evaluate((element): number => element.getBoundingClientRect().width),
-      )
-      .toBe(1468);
+    await expect.poll(async (): Promise<number> => Math.round((await pageArticle(page)).width)).toBe(1676);
     expect(
       await page.evaluate((): string[] =>
-        ['aside[data-frame-only]', '[data-frame-content]', 'main'].map((selector): string => {
+        ['aside[data-frame-only]', '[data-frame-content]', 'main [data-page-width]'].map((selector): string => {
           const element = document.querySelector(selector);
           if (element === null) throw new Error('missing_frame_part');
           return getComputedStyle(element).transitionDuration;
@@ -1874,8 +1875,9 @@ test.describe('rail reflow preserves focus', () => {
     const messages = mainNavigation(page).getByRole('link', { name: 'Сообщения, непрочитанных чатов: 1', exact: true });
     await expect(messages.locator('span').last()).toHaveText('1');
     await expect(messages.locator('span').last()).toBeVisible();
-    const expected = await page.evaluate(() => Math.min(document.documentElement.clientWidth - 64, 1400));
+    const expected = await page.evaluate(() => document.documentElement.clientWidth - 64);
     await expect.poll(async () => (await page.locator('main').boundingBox())?.width).toBe(expected);
+    expect((await pageArticle(page)).width).toBeCloseTo(Math.min(expected - 112, 1608), 0);
   });
 
   for (const width of [1024, 1279]) {
@@ -2135,5 +2137,206 @@ test.describe('rail reflow preserves focus', () => {
     expect(menu?.x).toBeGreaterThanOrEqual(64);
     expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(railWindow.width);
     await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
+  });
+});
+
+interface HorizontalEdges {
+  readonly left: number;
+  readonly right: number;
+  readonly width: number;
+}
+
+const largeComputer = { width: 1920, height: 900 } as const;
+const ultrawide = { width: 2560, height: 1000 } as const;
+const fluidPaths = [
+  '/schedule',
+  '/messages',
+  '/students',
+  '/groups',
+  '/homework/library',
+  '/homework/issued',
+  '/homework/review',
+] as const;
+
+function pageOfWidth(page: Page, width: 'fluid' | 'wide' | 'reading'): Locator {
+  return page.locator(`main [data-page-width="${width}"]`);
+}
+
+async function pageArticle(page: Page): Promise<HorizontalEdges> {
+  return page.locator('main [data-page-width]').evaluate((element): HorizontalEdges => {
+    const box = element.getBoundingClientRect();
+    return { left: box.left, right: box.right, width: box.width };
+  });
+}
+
+async function mainContent(page: Page): Promise<HorizontalEdges> {
+  return page.locator('main').evaluate((element): HorizontalEdges => {
+    const box = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const left = box.left + Number.parseFloat(style.paddingLeft);
+    const right = box.right - Number.parseFloat(style.paddingRight);
+    return { left, right, width: right - left };
+  });
+}
+
+async function expectCentredCap(page: Page, cap: number): Promise<void> {
+  await expect(pageOfWidth(page, 'wide')).toBeVisible();
+  await pageLoaded(page);
+  const article = await pageArticle(page);
+  const content = await mainContent(page);
+  expect(article.width).toBeCloseTo(cap, 0);
+  expect(Math.abs(article.left - content.left - (content.right - article.right))).toBeLessThanOrEqual(1);
+}
+
+async function expectContentWidth(page: Page, width: 'fluid' | 'wide'): Promise<void> {
+  await expect(pageOfWidth(page, width)).toBeVisible();
+  await pageLoaded(page);
+  expect((await pageArticle(page)).width).toBeCloseTo((await mainContent(page)).width, 0);
+}
+
+test.describe('content width by page type', () => {
+  test.use({ locale: 'ru-RU', viewport: largeComputer });
+
+  for (const path of fluidPaths) {
+    test(`${path} fills the content width at 1920 px`, async ({ page, tutor }) => {
+      await signInThroughTheApi(page, tutor);
+
+      await page.goto(path);
+
+      await expectContentWidth(page, 'fluid');
+    });
+  }
+
+  test('a fluid page stops at the safety cap and is centred at 2560 px', async ({ page, tutor }) => {
+    await page.setViewportSize(ultrawide);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/students');
+
+    await expect(pageOfWidth(page, 'fluid')).toBeVisible();
+    await pageLoaded(page);
+    const article = await pageArticle(page);
+    const content = await mainContent(page);
+    expect(article.width).toBeCloseTo(1920, 0);
+    expect(Math.abs(article.left - content.left - (content.right - article.right))).toBeLessThanOrEqual(1);
+  });
+
+  test('Today is 1440 px wide and centred at 1920 px', async ({ page, tutor }) => {
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/today');
+
+    await expectCentredCap(page, 1440);
+  });
+
+  test('a student card is 1440 px wide and centred at 1920 px', async ({ page, mariaAndAnna }) => {
+    await signInThroughTheApi(page, mariaAndAnna.maria);
+
+    await page.goto(`/students/${mariaAndAnna.cardId}`);
+
+    await expectCentredCap(page, 1440);
+  });
+
+  test('a group page is 1440 px wide and centred at 1920 px', async ({ page, pavelAndAGroup }) => {
+    await signInThroughTheApi(page, pavelAndAGroup.pavel);
+
+    await page.goto(`/groups/${pavelAndAGroup.groupId}`);
+
+    await expectCentredCap(page, 1440);
+  });
+
+  test('a template in the Builder is 1440 px wide and centred at 1920 px', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор с шаблоном');
+    const templateId = await createPastSimpleTemplate(deployment, tutor);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto(`/homework/templates/${templateId}`);
+
+    await expectCentredCap(page, 1440);
+  });
+
+  test('New lesson keeps 720 px and starts where a wide page starts at 1920 px', async ({ page, tutor }) => {
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/schedule/new');
+
+    await expect(pageOfWidth(page, 'reading')).toBeVisible();
+    await pageLoaded(page);
+    const lesson = await pageArticle(page);
+    const content = await mainContent(page);
+    expect(lesson.width).toBeCloseTo(720, 0);
+    expect(lesson.left).toBeCloseTo(content.left + Math.max(0, (content.width - 1440) / 2), 0);
+  });
+
+  test('Settings keeps a 218 px section list and a content column of at most 720 px at 1920 px', async ({
+    page,
+    tutor,
+  }) => {
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/settings/notifications');
+
+    const sections = page.getByRole('navigation', { name: 'Разделы настроек' });
+    await expect(sections).toBeVisible();
+    expect(
+      await sections.evaluate((element): string =>
+        element.parentElement === null ? '' : getComputedStyle(element.parentElement).gridTemplateColumns,
+      ),
+    ).toBe('218px 720px');
+  });
+
+  test('a long own message is at most 720 px wide at the end edge of the conversation at 2560 px', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор с длинным сообщением');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Ученик широкого экрана', 'ru');
+    const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+    await postMessage(
+      deployment,
+      await accessToken(deployment, tutor),
+      channel,
+      'Длинное сообщение репетитора. '.repeat(40),
+    );
+    await page.setViewportSize(ultrawide);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto(`/messages/${channel}`);
+
+    const bubble = page.locator('li[data-own] [data-bubble]').last();
+    await expect(bubble).toBeVisible();
+    const placement = await bubble.evaluate((element): { readonly width: number; readonly gap: number } => {
+      const wrapper = element.parentElement?.getBoundingClientRect();
+      const row = element.closest('li')?.getBoundingClientRect();
+      if (wrapper === undefined || row === undefined) throw new Error('missing_message_row');
+      return { width: wrapper.width, gap: row.right - wrapper.right };
+    });
+    expect(placement.width).toBeCloseTo(720, 0);
+    expect(placement.gap).toBeCloseTo(0, 0);
+  });
+
+  test('Schedule fills the content width for a student at 1920 px', async ({ page, mariaAndAnna }) => {
+    await signInThroughTheApi(page, mariaAndAnna.anna);
+
+    await page.goto('/schedule');
+
+    await expectContentWidth(page, 'fluid');
+  });
+
+  test('Home is 1440 px wide and centred for a student at 1920 px', async ({ page, mariaAndAnna }) => {
+    await signInThroughTheApi(page, mariaAndAnna.anna);
+
+    await page.goto('/home');
+
+    await expectCentredCap(page, 1440);
+  });
+
+  test('at 1440 px a student card fills the content width, as no cap binds there', async ({ page, mariaAndAnna }) => {
+    await page.setViewportSize(computer);
+    await signInThroughTheApi(page, mariaAndAnna.maria);
+
+    await page.goto(`/students/${mariaAndAnna.cardId}`);
+
+    await expectContentWidth(page, 'wide');
   });
 });
