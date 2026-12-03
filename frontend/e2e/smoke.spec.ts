@@ -63,7 +63,7 @@ test('the chosen language is remembered across reloads', async ({ page }) => {
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign up' })).toBeVisible();
 });
 
-test('the tutor frame shows the tutor sections without a server status block, with the current sidebar item in the primary text colour', async ({
+test('the tutor frame shows the tutor sections without a server status block, with the current sidebar item in the primary text colour on the soft accent', async ({
   signedInPage: page,
 }) => {
   const readinessRequests = recordRequestsTo(page, '/api/v1/health/ready');
@@ -80,7 +80,8 @@ test('the tutor frame shows the tutor sections without a server status block, wi
   expect(readinessRequests).toEqual([]);
   await expect(page).toHaveTitle('Сегодня · OVC');
   await expect(navigation.getByRole('link', { name: 'Сегодня' })).toHaveCSS('color', 'rgb(36, 34, 29)');
-  await expect(navigation.getByRole('link', { name: 'Расписание' })).toHaveCSS('color', 'rgb(106, 100, 88)');
+  await expect(navigation.getByRole('link', { name: 'Сегодня' })).toHaveCSS('background-color', 'rgb(226, 235, 202)');
+  await expect(navigation.getByRole('link', { name: 'Расписание' })).toHaveCSS('color', 'rgb(99, 93, 81)');
 });
 
 function recordRequestsTo(page: Page, path: string): readonly string[] {
@@ -516,7 +517,7 @@ test.describe('with the dark colour scheme', () => {
     const themeAtFirstBody = await page.evaluate(() => String(window.ovcFirstBodyTheme));
     expect(themeAtFirstBody).toBe('dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(27, 25, 20)');
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(38, 33, 25)');
     await expect(page.locator('html')).toHaveCSS('background-image', 'none');
     await expect(page.locator('body')).toHaveCSS('background-image', 'none');
   });

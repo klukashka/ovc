@@ -92,9 +92,11 @@ function railEdge(control: HTMLElement): number {
 }
 
 function railItemClass(rail: boolean, current: boolean): string {
-  const state = current ? 'bg-hover font-medium text-text' : 'text-text-muted';
+  const state = current
+    ? 'bg-accent-soft font-medium text-text shadow-[inset_3px_0_0_0_var(--color-accent)]'
+    : 'text-text-muted hover:bg-hover hover:text-text';
   const shape = rail ? 'relative size-11 justify-center' : 'min-h-11 gap-2.5 px-2.5 desktop:pointer-fine:min-h-8';
-  return `flex items-center rounded-sm text-small transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text ${shape} ${state}`;
+  return `flex items-center rounded-sm text-small transition-colors duration-(--duration-press) ease-quiet ${shape} ${state}`;
 }
 
 function railBadgeClass(rail: boolean): string {

@@ -36,7 +36,7 @@ Times, dates and counts use tabular figures (`font-variant-numeric: tabular-nums
 ## Spacing, radius, elevation, layout
 
 - **Spacing:** a 4 px base (`--spacing: 4px` in the Tailwind theme, independent of the root font size) with the steps 4, 8, 12, 16, 24, 32, 40, 48 and 64. Sections on a page are 40 apart; list rows have 13 px vertical padding.
-- **Radius:** `radius-s` 6 (sidebar items, small inputs, segmented controls), `radius-m` 8 (buttons, inputs), `radius-l` 10 (panels, dialogs), `radius-full` (avatars, state and tutor dots). Avatars are 32 px (small), 40 px (medium, the chat list rows; R3a, pending owner review) and 56 px (large); an initials avatar on a relationship colour uses that colour mixed 16 % into `surface` in sRGB with the initial in `text`. In the Tailwind theme they are `--radius-sm`, `--radius-md`, `--radius-lg` and `--radius-full` (utilities `rounded-sm`, `rounded-md`, `rounded-lg`, `rounded-full`), because `rounded-s` is Tailwind's start-side utility.
+- **Radius:** `radius-s` 6 (sidebar items, small inputs, segmented controls), `radius-m` 8 (buttons, inputs), `radius-l` 10 (panels, dialogs), `radius-full` (avatars, state and tutor dots). Avatars are 32 px (small), 40 px (medium, the chat list rows; R3a, pending owner review) and 56 px (large); an initials avatar on a relationship colour is filled with that colour, with the initial in `on-palette`; a presence dot drawn later on a filled avatar needs a `surface` ring, because `success` on the fills reaches only 1.00 to 1.69:1 (redesign R17, owner's decision of 2026-12-01, pending owner review). In the Tailwind theme they are `--radius-sm`, `--radius-md`, `--radius-lg` and `--radius-full` (utilities `rounded-sm`, `rounded-md`, `rounded-lg`, `rounded-full`), because `rounded-s` is Tailwind's start-side utility.
 - **Elevation:** `shadow-raised` `0 8px 24px rgba(36,34,29,.12)` for menus, popovers and dialogs only. Dark theme uses a `border-strong` outline instead.
 - **Targets:** from 1024 px with a fine pointer, buttons and inputs are at least 40 px tall, sidebar items 32 px tall and the sidebar's icon buttons 28 × 28 px; below 1024 px or with a coarse or absent pointer (`pointer: coarse` or `pointer: none`), every target is at least 44 × 44 px. Links inside running text are exempt, as WCAG 2.5.8 allows.
 - **Layout widths:** the sidebar is 200–320 px, default 232 px (redesign R1b, pending owner review) and its collapsed icon rail 64 px, with every rail control 44 × 44 px at any pointer (change R1a of the visual redesign plan); the content area keeps a side padding of 56 px, and each page caps its own width by its width type (next item); while the rail shows, the fluid and wide caps grow by the saved sidebar width minus 64 px, so such a page's end edge stays put, and a reading page moves with the wide column's start edge (redesign R14, pending owner review); reading width is at most 720 px, and running text inside it at most 68 `ch` (`--container-running-text`, utility `max-w-running-text`; interface rework stage, change U2, pending owner review); the main column and a 300 px side column (`--container-aside`) sit 64 px apart. The quick-create dialog is 324 px wide (`--container-quick-create`, `w-quick-create`), capped by the viewport (pending owner review). Breakpoints are 768, 1024 and 1280 px.
@@ -47,85 +47,86 @@ Times, dates and counts use tabular figures (`font-variant-numeric: tabular-nums
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `bg` | `#F5F1E8` | `#1B1914` | Page background (warm paper / night ink), one flat colour with no image, glow or gradient |
-| `surface` | `#FFFFFF` | `#24211B` | Highlighted panels, the review side panel, dialogs |
-| `field` | `#FFFFFF` | `#2A2720` | Inputs and text areas |
-| `sidebar` | `#EDE8DC` | `#1F1C17` | Sidebar background |
-| `hover` | `#E9E3D6` | `#2F2B24` | Hovered and current sidebar items, hovered rows, segmented control track |
-| `border` | `#DDD6C6` | `#3A362D` | Hairline rules between rows and around panels (decorative only) |
-| `border-strong` | `#857C6B` | `#7D7667` | Input and control boundaries (≥ 3:1) |
+| `bg` | `#F5F1E8` | `#262119` | Page background (warm paper / night ink), one flat colour with no image, glow or gradient |
+| `surface` | `#FFFFFF` | `#302B22` | Highlighted panels, the review side panel, dialogs |
+| `field` | `#FFFFFF` | `#363127` | Inputs and text areas |
+| `sidebar` | `#EDE8DC` | `#1E1A13` | Sidebar background; in the dark theme the lowest level, below the page |
+| `hover` | `#E9E3D6` | `#3D372E` | Hovered sidebar items, hovered rows, segmented control track |
+| `border` | `#DDD6C6` | `#4D473C` | Hairline rules between rows and around panels (decorative only) |
+| `border-strong` | `#857C6B` | `#9B917E` | Input and control boundaries (≥ 3:1) |
 | `text` | `#24221D` | `#EFE9DC` | Primary text |
-| `text-muted` | `#6A6458` | `#ADA593` | Secondary text, section labels, sidebar group labels and counts |
-| `icon` | `#736C60` | `#9C9587` | Outline icons; not for text |
-| `accent` | `#56632F` | `#A7B47A` | The one primary button per view, current-tab underline, selected radio and checkbox (olive); never a state colour |
-| `accent-hover` | `#4A5628` | `#B5C189` | Hovered primary button |
+| `text-muted` | `#635D51` | `#BCB3A1` | Secondary text, section labels, sidebar group labels and counts |
+| `icon` | `#6C6559` | `#ABA494` | Outline icons; not for text |
+| `accent` | `#4F6815` | `#B9D06B` | The one primary button per view, current-tab underline, selected radio and checkbox, the 3 px bar of the current sidebar item and Settings section (olive); never a state colour |
+| `accent-hover` | `#435905` | `#C7DD81` | Hovered primary button |
 | `on-accent` | `#FFFFFF` | `#1B1914` | Text on `accent` |
-| `accent-text` | `#4B5729` | `#BCC88F` | Links, accent text, and the state colour for states that invite the viewer to act (starting soon, needs checking, wants to join) |
-| `focus` | `#56632F` | `#A7B47A` | 2 px focus ring with 2 px offset |
-| `success` | `#2E6B4F` | `#86C3A4` | Checked, accepted (pine, distinct from the olive accent) |
-| `warning` | `#8A5A12` | `#D9A75E` | Due soon, late, needs attention |
-| `danger` | `#A3352A` | `#E58A7C` | Errors, destructive actions, wrong answers, cancelled |
-| `info` | `#3F5E7A` | `#93B3D1` | Submitted, informational |
-| `live` | `#B9442F` | `#E8907F` | Lesson live now, recording (always with its word and the live dot); as text only on `bg` and `surface` |
+| `accent-text` | `#485F0F` | `#C7DC88` | Links, accent text, and the state colour for states that invite the viewer to act (starting soon, needs checking, wants to join) |
+| `focus` | `#4F6815` | `#B9D06B` | 2 px focus ring with 2 px offset |
+| `success` | `#0B6F49` | `#6ED2A0` | Checked, accepted (pine, distinct from the olive accent) |
+| `warning` | `#8F5800` | `#F0B55D` | Due soon, late, needs attention |
+| `danger` | `#AE2F25` | `#F98F81` | Errors, destructive actions, wrong answers, cancelled |
+| `info` | `#1A609E` | `#88C0F9` | Submitted, informational |
+| `live` | `#B9442F` | `#FD8D78` | Lesson live now, recording (always with its word and the live dot); as text only on `bg` and `surface` |
 | `live-tint` | `#F8ECEA` | `#3F3129` | Background of a live lesson's block in Schedule, beside its audience edge; its status word is in `text` beside the live dot (redesign R5a of the [visual redesign plan](../../plans/redesign.md), pending owner review) |
 | `scrim` | `rgba(36,34,29,.32)` | `rgba(0,0,0,.5)` | The dimmed page behind a modal overlay (decorative); Schedule quick create alone uses a transparent backdrop while it is anchored to its slot, so the slot stays visible, and the scrim once it is centred, with the page still inert (pending owner review) |
-| `mine` | `#DDE0D5` | `#333727` | The bubble of the caller's own messages in Messages; others' bubbles use `surface` (interface rework stage, specified 2026-11-23 by change U1b from the prototype the owner approved, pending owner review; built by M1 on 2026-11-24) |
-| `accent-soft` | `#E2EBCA` | `#39421B` | The open chat's row in the Messages list. Introduced by R15 with R17's planned values; R17 owns the final values (pending owner review) |
+| `mine` | `#E0E7CD` | `#3D4328` | The bubble of the caller's own messages in Messages; others' bubbles use `surface` (interface rework stage, specified 2026-11-23 by change U1b from the prototype the owner approved, pending owner review; built by M1 on 2026-11-24; values from redesign R17, pending owner review) |
+| `accent-soft` | `#E2EBCA` | `#39421B` | The current sidebar item, the current Settings section and the open chat's row in the Messages list; a decorative fill (R15 introduced it for the chat row; redesign R17, owner's decision of 2026-12-01, pending owner review) |
+| `on-palette` | `#FFFFFF` | `#262119` | The initial of an avatar filled with a relationship colour (redesign R17, owner's decision of 2026-12-01, pending owner review) |
 
-The light and dark values come from the owner's two palettes of 2026-11-27, "Warm paper" and "Warm paper · night, ink"; `field`, `hover`, `border-strong` (light), `accent-hover`, `focus` and `scrim` are derived so that every pair below holds, and `icon` and the status colours (`success`, `warning`, `danger`, `info`) are unchanged and still hold their pairs (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review).
+The light and dark values come from the owner's two palettes of 2026-11-27, "Warm paper" and "Warm paper · night, ink"; `field`, `hover`, `border-strong` (light), `accent-hover`, `focus` and `scrim` were derived so that every pair held, and `icon` and the status colours (`success`, `warning`, `danger`, `info`) were left unchanged by R0 (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review). Redesign R17 revised the values within both palettes and kept their hue, after the owner found the interface too pale and the dark theme all black on 2026-11-30: the dark levels are lifted and spread (`sidebar` below `bg`, then `surface`, `field` and `hover`, each step at least 1.08:1), the accent and status colours are saturated, the own bubble and dark `moss` gain colour, and `accent-soft` and `on-palette` are added. The values are options A and C of the [palette study](../../research/ui-reference-palette-vividness-2026-12-01.md), which the owner chose on 2026-12-01 (redesign R17, owner's decision of 2026-12-01, pending owner review).
 
-Measured contrast:
+Measured contrast, computed unrounded from `styles.css` and shown to two decimals (redesign R17, owner's decision of 2026-12-01, pending owner review):
 
 | Pair | Light | Dark |
 |---|---|---|
-| `text` on `bg` / `surface` / `field` / `sidebar` / `hover` / `mine` | 14.1 / 15.9 / 15.9 / 13.0 / 12.4 / 11.9 | 14.5 / 13.3 / 12.3 / 14.0 / 11.6 / 10.1 |
-| `text-muted` on `bg` / `surface` / `field` / `sidebar` / `hover` | 5.2 / 5.9 / 5.9 / 4.8 / 4.6 | 7.2 / 6.6 / 6.1 / 6.9 / 5.8 |
-| `text-muted` on `mine` | 4.39, not used (see below) | 5.0 |
-| `text`, `text-muted`, `accent-text`, `accent`, `icon` on `accent-soft` (R15, against today's palette) | 12.84, 4.74, 6.30, 5.27, 4.20 | 8.82, 4.36 (fails, see below), 5.99, 4.80, 3.59 |
-| `accent-text` on `bg` / `surface` / `sidebar` / `hover` / `mine` | 6.9 / 7.8 / 6.4 / 6.1 / 5.8 | 9.9 / 9.0 / 9.5 / 7.9 / 6.9 |
-| `on-accent` on `accent` / `accent-hover` / `danger` | 6.5 / 7.9 / 6.8 | 7.9 / 9.2 / 6.9 |
-| `success` / `warning` / `info` on `bg` / `surface` / `sidebar` (lowest) | 5.2 / 4.8 / 5.6 | 8.4 / 7.8 / 7.8 |
-| `danger` on `bg` / `surface` / `field` / `sidebar` / `hover` | 6.0 / 6.8 / 6.8 / 5.5 / 5.3 | 6.9 / 6.3 / 5.9 / 6.7 / 5.5 |
-| `live` on `bg` / `surface` | 4.7 / 5.3 | 7.3 / 6.7 |
-| `text` / `text-muted` on `live-tint` (redesign R5a, computed 2026-11-27, pending owner review) | 13.8 / 5.1 | 10.3 / 5.1 |
-| the `live` dot on `live-tint`, a graphic at least 3:1 | 4.6 | 5.2 |
-| `icon` on `bg` / `surface` / `field` / `sidebar` / `hover` / `mine` | 4.6 / 5.2 / 5.2 / 4.3 / 4.1 / 3.9 | 5.9 / 5.4 / 5.0 / 5.7 / 4.7 / 4.1 |
-| `border-strong` on `bg` / `surface` / `field` / `sidebar` / `hover` | 3.7 / 4.1 / 4.1 / 3.4 / 3.2 | 3.9 / 3.6 / 3.3 / 3.8 / 3.1 |
-| `focus` on `bg` / `surface` / `field` / `sidebar` / `hover` / `mine` | 5.8 / 6.5 / 6.5 / 5.3 / 5.1 / 4.9 | 7.9 / 7.2 / 6.7 / 7.6 / 6.3 / 5.5 |
-| `accent` (checkbox, radio, current tab) on `bg` / `surface` / `field` / `mine` | 5.8 / 6.5 / 6.5 / 4.9 | 7.9 / 7.2 / 6.7 / 5.5 |
-| `bg` on `success` (the first-run checklist's check mark) | 5.6 | 8.7 |
+| `text` on `bg` / `surface` / `field` / `sidebar` / `hover` / `mine` / `accent-soft` | 14.10 / 15.89 / 15.89 / 13.00 / 12.43 / 12.47 / 12.84 | 13.21 / 11.62 / 10.68 / 14.32 / 9.73 / 8.54 / 8.82 |
+| `text-muted` on the same seven | 5.79 / 6.53 / 6.53 / 5.34 / 5.11 / 5.13 / 5.28 | 7.69 / 6.76 / 6.21 / 8.33 / 5.66 / 4.97 / 5.13 |
+| `accent-text` on the same seven | 6.38 / 7.19 / 7.19 / 5.88 / 5.63 / 5.65 / 5.81 | 10.67 / 9.38 / 8.63 / 11.57 / 7.86 / 6.90 / 7.12 |
+| `danger` on the same seven | 5.76 / 6.50 / 6.50 / 5.31 / 5.08 / 5.10 / 5.25 | 7.06 / 6.21 / 5.71 / 7.65 / 5.20 / 4.56 / 4.71 |
+| `success` on `bg` / `surface` / `sidebar` | 5.50 / 6.21 / 5.08 | 8.67 / 7.62 / 9.39 |
+| `warning` on `bg` / `surface` / `sidebar` | 5.23 / 5.89 / 4.82 | 8.73 / 7.68 / 9.46 |
+| `info` on `bg` / `surface` / `sidebar` | 5.80 / 6.54 / 5.35 | 8.34 / 7.33 / 9.04 |
+| `live` on `bg` / `surface` | 4.74 / 5.34 | 7.05 / 6.20 |
+| `text` / `text-muted` on `live-tint` (redesign R5a) | 13.75 / 5.65 | 10.32 / 6.00 |
+| the `live` dot on `live-tint`, a graphic at least 3:1 | 4.62 | 5.50 |
+| `on-accent` on `accent` / `accent-hover` / `danger` | 6.32 / 7.87 / 6.50 | 10.28 / 11.78 / 7.76 |
+| `icon` on the same seven | 5.11 / 5.76 / 5.76 / 4.71 / 4.51 / 4.52 / 4.66 | 6.45 / 5.67 / 5.21 / 6.99 / 4.75 / 4.17 / 4.30 |
+| `border-strong` on `bg` / `surface` / `field` / `sidebar` / `hover` | 3.66 / 4.12 / 4.12 / 3.37 / 3.22 | 5.13 / 4.51 / 4.15 / 5.56 / 3.78 |
+| `focus` on the same seven | 5.61 / 6.32 / 6.32 / 5.17 / 4.94 / 4.96 / 5.11 | 9.36 / 8.23 / 7.57 / 10.14 / 6.89 / 6.05 / 6.25 |
+| `accent` (checkbox, radio, current tab, the current item's bar) on `bg` / `surface` / `field` / `sidebar` / `mine` / `accent-soft` | 5.61 / 6.32 / 6.32 / 5.17 / 4.96 / 5.11 | 9.36 / 8.23 / 7.57 / 10.14 / 6.05 / 6.25 |
+| `bg` on `success` (the first-run checklist's check mark) | 5.50 | 8.67 |
+| the dark levels, `sidebar` → `bg` → `surface` → `field` → `hover` (at least 1.08:1 each) | — | 1.084 / 1.137 / 1.088 / 1.098 |
 
-Every text pair meets WCAG AA for normal text (4.5:1); `icon`, `border-strong` on every background a control sits on (`bg`, `surface`, `field`, `sidebar`, `hover`) and the focus ring meet 3:1, and `frontend/scripts/palette.test.ts` checks every pair in this table from `styles.css` except the one marked not used. Controls therefore never change their own fill to `hover`: a hovered quiet button fills with `surface`, and the segmented control's track is `hover` with its selected segment on `field` outlined by `border-strong` (4.1:1 light and 3.3:1 dark against the segment's own `field`, 3.2:1 and 3.1:1 against the track; the pressed segment also changes its label to `text` and weight 500). In the light theme `field` equals `surface`, so an input inside a panel or a dialog is marked by its `border-strong` outline alone, and a quiet button's hover fill is not visible inside a `surface` panel. The current sidebar item's `hover` fill is decorative (1.05:1 against `sidebar` light, 1.2:1 dark); it is identified by weight 500, `text` colour and `aria-current`. `border` (1.3:1 light and 1.5:1 dark on `bg`) is used only where the boundary carries no meaning (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review).
+Every text pair meets WCAG AA for normal text (4.5:1); `icon`, `border-strong` on every background a control sits on (`bg`, `surface`, `field`, `sidebar`, `hover`) and the focus ring meet 3:1, and `frontend/scripts/palette.test.ts` checks every pair in this table from `styles.css`, the dark level steps included. Controls therefore never change their own fill to `hover`: a hovered quiet button fills with `surface`, and the segmented control's track is `hover` with its selected segment on `field` outlined by `border-strong` (4.1:1 light and 4.2:1 dark against the segment's own `field`, 3.2:1 and 3.8:1 against the track; the pressed segment also changes its label to `text` and weight 500). In the light theme `field` equals `surface`, so an input inside a panel or a dialog is marked by its `border-strong` outline alone, and a quiet button's hover fill is not visible inside a `surface` panel. The current sidebar item's and the current Settings section's `accent-soft` fill is decorative (1.01:1 against `sidebar` light, 1.62:1 dark); the item is identified by its 3 px `accent` bar on the start edge (5.17:1 light and 10.14:1 dark on `sidebar`), weight 500, `text` colour and `aria-current` (redesign R17, owner's decision of 2026-12-01, pending owner review). `border` (1.3:1 light and 1.7:1 dark on `bg`) is used only where the boundary carries no meaning (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review).
 
 Usage rules that keep the pairs above (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review):
 
-- **Own bubbles in the light theme:** `text-muted` on light `mine` is 4.39:1, so inside one's own bubble (`[data-own] [data-bubble]`) secondary text (the time, edited mark and ticks, deleted, erased and reclaimed lines, the quoted snippet with its reclaimed note, attachment details) takes `text` in the light theme through one scoped rule in `styles.css`; the dark theme keeps `text-muted` (5.0:1).
-- **The open chat's row:** `text-muted` on dark `accent-soft` is 4.36:1 against today's dark palette, so on the selected row of the Messages list the preview line and the time take `text` in both themes (R15, pending owner review). R17 rechecks `text-muted` on `accent-soft` with its lifted palette before it restores `text-muted` on the selected row.
-- **`live` text** stands only on `bg` and `surface`; on `sidebar` or `hover` (4.37:1 and 4.18:1 light) the live label is in `text` beside the live dot. A tinted surface added later (a selected row, a live panel) states its own pairs in this table and keeps `live` text off it.
+- **The open chat's row:** with R17's palette `text-muted` on `accent-soft` is 5.28:1 light and 5.13:1 dark, so the selected row of the Messages list keeps `text-muted` for its preview line, ticks and time, like the other rows; R15 had used `text` there while the dark pair was 4.36:1 (redesign R17, owner's decision of 2026-12-01, pending owner review).
+- **`live` text** stands only on `bg` and `surface`; on `sidebar`, `hover` or `accent-soft` (4.37:1, 4.18:1 and 4.32:1 light) the live label is in `text` beside the live dot. A tinted surface added later (a selected row, a live panel) states its own pairs in this table and keeps `live` text off it.
 - **Control boundaries** use `border-strong`; the decorative `border` never marks a control.
 
 ### Tutor colours
 
-A relationship's colour labels a tutor's items in the student's views ([states](states.md#tutor-labels)) as an 8 px dot. It is always shown together with the tutor's name or initials, never alone. The palette is muted and earthy so it sits beside the olive accent without competing with it; `slate` is its most vivid blue, which keeps it apart from `info` (design slice step C, pending owner review).
+A relationship's colour labels a tutor's items in the student's views ([states](states.md#tutor-labels)) as an 8 px dot, and fills the avatar of a tutor, student or group without a photo. It is always shown together with the tutor's name or initials, never alone. The palette is distinct and moderately saturated, so it reads as colour beside the olive accent; `slate` is its most vivid blue, which keeps it apart from `info` (design slice step C; wording and dark `moss` from redesign R17, owner's decision of 2026-12-01, pending owner review).
 
 | Key | Word | Light | Dark | On `bg` / `surface` (light) | On `bg` / `surface` (dark) |
 |---|---|---|---|---|---|
-| `clay` | brown | `#6E3D22` | `#C29582` | 7.9 / 8.9 | 6.6 / 6.0 |
-| `slate` | blue | `#13759D` | `#5E9AC8` | 4.6 / 5.2 | 5.8 / 5.3 |
-| `moss` | green | `#2B5037` | `#848F7E` | 8.1 / 9.1 | 5.2 / 4.7 |
-| `plum` | purple | `#7A5E81` | `#B183AE` | 5.0 / 5.6 | 5.6 / 5.1 |
-| `ochre` | mustard | `#7F6B37` | `#CFB87C` | 4.6 / 5.2 | 9.0 / 8.3 |
-| `teal` | teal | `#2F7475` | `#54AEA4` | 4.8 / 5.4 | 6.7 / 6.1 |
-| `rust` | pink | `#9D5264` | `#F5ABBD` | 4.9 / 5.5 | 9.6 / 8.7 |
-| `ink` | grey | `#50555E` | `#BFC0CD` | 6.6 / 7.5 | 9.7 / 8.9 |
+| `clay` | brown | `#6E3D22` | `#C29582` | 7.92 / 8.92 | 6.02 / 5.30 |
+| `slate` | blue | `#13759D` | `#5E9AC8` | 4.59 / 5.17 | 5.28 / 4.64 |
+| `moss` | green | `#2B5037` | `#82AC79` | 8.08 / 9.11 | 6.18 / 5.44 |
+| `plum` | purple | `#7A5E81` | `#B183AE` | 4.97 / 5.61 | 5.12 / 4.50 |
+| `ochre` | mustard | `#7F6B37` | `#CFB87C` | 4.59 / 5.17 | 8.22 / 7.23 |
+| `teal` | teal | `#2F7475` | `#54AEA4` | 4.81 / 5.42 | 6.06 / 5.33 |
+| `rust` | pink | `#9D5264` | `#F5ABBD` | 4.87 / 5.49 | 8.71 / 7.66 |
+| `ink` | grey | `#50555E` | `#BFC0CD` | 6.65 / 7.49 | 8.86 / 7.79 |
 
-Measured on 2026-11-08 with CIE76 (sRGB to CIE Lab, D65): the closest palette pair is `plum`–`ink` at 21.7 in the light theme and `clay`–`ochre` at 24.4 in the dark theme; the closest value to a state colour (`info`, `success`, `warning`, `danger`, `live`, `accent`) is `moss`–`success` at 12.4 and `ink`–`info` at 14.9; the contrasts on the new `bg` and `surface` were recomputed on 2026-11-27, the lowest being 4.6 (`slate` and `ochre` on light `bg`) and 4.7 (`moss` on dark `surface`) (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review). The thresholds are at least 20 between palette values and at least 12 to a state colour in both themes, and `frontend/scripts/palette.test.ts` computes all three measures from `styles.css` (design slice step C, pending owner review). The keys keep their stored names; the words people hear and see in tooltips follow the colours.
+Measured on 2026-11-08 with CIE76 (sRGB to CIE Lab, D65): the closest palette pair is `plum`–`ink` at 21.7 in the light theme and `clay`–`ochre` at 24.4 in the dark theme; the closest value to a state colour (`info`, `success`, `warning`, `danger`, `live`, `accent`) is `moss`–`success` at 12.4 and `ink`–`info` at 14.9; the contrasts on the new `bg` and `surface` were recomputed on 2026-11-27, the lowest being 4.6 (`slate` and `ochre` on light `bg`) and 4.7 (`moss` on dark `surface`) (redesign R0 of the [visual redesign plan](../../plans/redesign.md), owner's palette decision of 2026-11-27, pending owner review). The thresholds are at least 20 between palette values and at least 12 to a state colour in both themes, and `frontend/scripts/palette.test.ts` computes all three measures from `styles.css` (design slice step C, pending owner review). The keys keep their stored names; the words people hear and see in tooltips follow the colours. With R17's palette the closest palette pair stays `plum`–`ink` at 21.7 (light) and `clay`–`ochre` at 24.4 (dark), and the closest value to a state colour is `slate`–`info` at 18.5 (light) and 15.5 (dark); the lowest contrasts are `slate` and `ochre` on light `bg` at 4.59 and `plum` on dark `surface` at 4.502. The initial in `on-palette` on each fill reaches the key's contrast on light `surface` (5.17 to 9.11) and on dark `bg` (5.12 to 8.86), and the palette test checks these eight pairs in both themes (redesign R17, owner's decision of 2026-12-01, pending owner review).
 
 Group colours use the same palette.
 
 ## Components
 
-- **Sidebar item:** 16 px outline icon in `icon`, label in `text-small`, optional count in `text-caption` `text-muted` aligned right; `radius-s`; `hover` background on hover and for the current page, where the label turns `text` and weight 500. Unavailable items are never shown.
+- **Sidebar item:** 16 px outline icon in `icon`, label in `text-small`, optional count in `text-caption` `text-muted` aligned right; `radius-s`; `hover` background on hover; the current page has the `accent-soft` background with a 3 px `accent` bar on its start edge, which hovering does not replace, and its label turns `text` and weight 500 (redesign R17, owner's decision of 2026-12-01, pending owner review). Unavailable items are never shown.
 - **Bottom bar** (slice 10 change G0, pending owner review; phones below 768 px, [navigation](navigation.md#frames)): 56 px plus the bottom safe area, `sidebar` background, a 1 px `border` rule above; equal-width items, each a 20 px outline icon in `icon` above a label in `text-caption` `text-muted`, at least 44 × 44 px; the current item's icon and label in `text`, the label at weight 600, on a 32 × 24 px `hover` pill behind the icon; a count is a badge at the icon's top right in `text-caption` `text` on `surface` with a 1 px `border-strong` outline and `radius-full`.
 - **Sheet** (slice 10 change G0, pending owner review): a modal dialog anchored to the bottom edge, `surface` background, `radius-l` on its top corners only, `shadow-raised` (a `border-strong` outline in the dark theme), at most 80 % of the window's height, over the same dimmed page as the sidebar overlay; rows at least 48 px high with a 20 px icon and a label in `text-body-phone`, separated by 1 px `border` hairlines.
 - **Row:** a grid of columns on one baseline, 1 px `border` above, the last row also closed by a rule below. A whole-row link highlights with `surface` on hover.
