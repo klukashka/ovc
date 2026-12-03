@@ -690,7 +690,7 @@ export function StudentsPage(): ReactElement {
 
   if (!texts.ready) {
     return (
-      <Page>
+      <Page width="fluid">
         <LiveNotice message={null} />
         {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
       </Page>
@@ -698,7 +698,7 @@ export function StudentsPage(): ReactElement {
   }
 
   return (
-    <Page action={addButton ?? undefined}>
+    <Page width="fluid" action={addButton ?? undefined}>
       <LiveNotice message={withdrawnView === null ? status : t('studentList.withdrawn')} />
       <JoinRequests hideWhenEmpty />
       {controlsShown ? null : <DelayedLoading />}

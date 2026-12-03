@@ -24,7 +24,7 @@ export function SettingsLayout({
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   return (
     <DialogContainerContext value={container}>
-      <div className="grid min-w-0 gap-6 desktop:grid-cols-[218px_minmax(0,1fr)] desktop:items-start">
+      <div className="grid min-w-0 gap-6 desktop:grid-cols-[218px_minmax(0,var(--container-reading))] desktop:items-start">
         {navigation ? <SettingsNav /> : <div />}
         <div className="flex min-w-0 flex-col gap-6">{children}</div>
       </div>

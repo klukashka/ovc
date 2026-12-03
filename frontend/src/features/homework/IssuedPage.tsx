@@ -226,7 +226,7 @@ export function IssuedPage(): ReactElement {
   const activeLink = useRef<HTMLAnchorElement>(null);
 
   return (
-    <Page>
+    <Page width="fluid">
       {texts.ready ? (
         <>
           <HomeworkTabs current="issued" />
