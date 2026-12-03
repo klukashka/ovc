@@ -1910,7 +1910,7 @@ test.describe('rail reflow preserves focus', () => {
     await expect.poll(async () => (await page.locator('aside[data-frame-only]').boundingBox())?.width).toBe(232);
   });
 
-  test('widening across 1280 px with the sidebar saved moves focus from Expand sidebar to Collapse sidebar', async ({
+  test('widening across 1280 px with the sidebar saved keeps focus on the toggle, now named Collapse sidebar', async ({
     page,
     tutor,
   }) => {
@@ -1937,7 +1937,7 @@ test.describe('rail reflow preserves focus', () => {
     await expect(page.locator('aside').getByRole('button', { name: /Меню аккаунта/ })).toBeFocused();
   });
 
-  test('narrowing across 1280 px moves focus from Collapse sidebar to Expand sidebar', async ({ page, tutor }) => {
+  test('narrowing across 1280 px keeps focus on the toggle, now named Expand sidebar', async ({ page, tutor }) => {
     await page.setViewportSize(savedWindow);
     await openWithStoredSidebar(page, tutor, 'shown');
     await page.getByRole('button', { name: 'Свернуть боковую панель' }).focus();
@@ -2011,14 +2011,20 @@ test.describe('rail reflow preserves focus', () => {
     await expect(page.getByRole('button', { name: 'Свернуть боковую панель' })).toBeFocused();
   });
 
-  test('opening the automatic-rail overlay writes nothing and focuses the current item', async ({ page, tutor }) => {
+  test('opening the automatic-rail overlay writes nothing, focuses the current item and shows its own toggle', async ({
+    page,
+    tutor,
+  }) => {
     await page.setViewportSize(railWindow);
     await openWithStoredSidebar(page, tutor, 'shown');
 
     await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
 
     await expect(railOverlay(page).getByRole('link', { name: 'Сегодня' })).toBeFocused();
-    await expect(railOverlay(page).getByRole('button', { name: 'Свернуть боковую панель' })).toHaveCount(0);
+    await expect(railOverlay(page).getByRole('button', { name: 'Свернуть боковую панель' })).toHaveCount(1);
+    await expect(railOverlay(page).getByRole('button', { name: 'Свернуть боковую панель' })).not.toHaveAttribute(
+      'aria-expanded',
+    );
     expect(await storedSidebar(page)).toBe('shown');
   });
 
@@ -2193,6 +2199,122 @@ async function expectContentWidth(page: Page, width: 'fluid' | 'wide'): Promise<
   await pageLoaded(page);
   expect((await pageArticle(page)).width).toBeCloseTo((await mainContent(page)).width, 0);
 }
+
+test.describe('the sidebar toggle stays in place', () => {
+  test.use({ locale: 'ru-RU' });
+
+  const toggleBox = { x: 10, y: 12, width: 44, height: 44 };
+
+  async function roundedBox(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+    const box = await locator.boundingBox();
+    if (box === null) throw new Error('sidebar_control_not_rendered');
+    return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
+  }
+
+  async function rowsAndIcons(page: Page): Promise<{ top: number; iconCentre: number }[]> {
+    return page.locator('#frame-sidebar').evaluate((aside) =>
+      Array.from(aside.querySelectorAll('[data-frame-control="account"], [data-sidebar-item]')).map((row) => {
+        const icon = row.querySelector('svg, span[aria-hidden="true"]');
+        if (icon === null) throw new Error('sidebar_row_without_icon');
+        const iconBox = icon.getBoundingClientRect();
+        return {
+          top: Math.round(row.getBoundingClientRect().top),
+          iconCentre: Math.round(iconBox.left + iconBox.width / 2),
+        };
+      }),
+    );
+  }
+
+  function sidebarToggle(page: Page): Locator {
+    return page.locator('#frame-sidebar button[data-frame-control="sidebarToggle"]');
+  }
+
+  async function settledWidth(page: Page, width: number): Promise<void> {
+    await expect.poll(async () => (await page.locator('aside[data-frame-only]').boundingBox())?.width).toBe(width);
+  }
+
+  for (const { stored, from, name, width } of [
+    { stored: 'shown', from: 'collapsing the sidebar', name: 'Свернуть боковую панель', width: 64 },
+    { stored: 'hidden', from: 'expanding the rail', name: 'Развернуть боковую панель', width: 232 },
+  ] as const) {
+    test(`${from} leaves the toggle at 10, 12 and 44 × 44 px`, async ({ page, tutor }) => {
+      await page.setViewportSize(computer);
+      await openWithStoredSidebar(page, tutor, stored);
+      const before = await roundedBox(sidebarToggle(page));
+
+      await page.getByRole('button', { name }).click();
+
+      await settledWidth(page, width);
+      await expect.poll(async () => roundedBox(sidebarToggle(page))).toEqual(before);
+      expect(before).toEqual(toggleBox);
+    });
+
+    test(`${from} keeps the account and section rows' tops and their icons' centres`, async ({ page, tutor }) => {
+      await page.setViewportSize(computer);
+      await openWithStoredSidebar(page, tutor, stored);
+      const before = await rowsAndIcons(page);
+
+      await page.getByRole('button', { name }).click();
+
+      await settledWidth(page, width);
+      await expect.poll(async () => rowsAndIcons(page)).toEqual(before);
+      expect(new Set(before.map((row) => row.iconCentre))).toEqual(new Set([32]));
+    });
+  }
+
+  test('collapsing the sidebar keeps focus on the same toggle element', async ({ page, tutor }) => {
+    await page.setViewportSize(computer);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await sidebarToggle(page).evaluate((element) => {
+      element.setAttribute('data-arranged-toggle', '');
+    });
+    await sidebarToggle(page).focus();
+
+    await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
+
+    await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-arranged-toggle') === true)).toBe(true);
+  });
+
+  test('the automatic-rail overlay’s toggle sits at 10, 12 over the rail’s toggle', async ({ page, tutor }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    const railToggle = await roundedBox(sidebarToggle(page));
+
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+
+    const overlayToggle = railOverlay(page).getByRole('button', { name: 'Свернуть боковую панель' });
+    await expect.poll(async () => roundedBox(overlayToggle)).toEqual(toggleBox);
+    expect(railToggle).toEqual(toggleBox);
+  });
+
+  test('the automatic-rail overlay’s toggle closes it, writes nothing and returns focus to the rail’s toggle', async ({
+    page,
+    tutor,
+  }) => {
+    await page.setViewportSize(railWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+    await page.getByRole('button', { name: 'Развернуть боковую панель' }).click();
+    await railOverlay(page).getByRole('link', { name: 'Сегодня' }).waitFor();
+
+    await railOverlay(page).getByRole('button', { name: 'Свернуть боковую панель' }).click();
+
+    await expect(railOverlay(page)).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
+    expect(await storedSidebar(page)).toBe('shown');
+  });
+
+  test('the interim overlay’s top row shows OVC and no toggle', async ({ page, tutor }) => {
+    await page.setViewportSize(interimWindow);
+    await openWithStoredSidebar(page, tutor, 'shown');
+
+    await page.getByRole('button', { name: 'Показать боковую панель' }).click();
+
+    const top = railOverlay(page).locator('[data-sidebar-top]');
+    await expect(top).toHaveText('OVC');
+    await expect(top.getByRole('button')).toHaveCount(0);
+  });
+});
 
 test.describe('content width by page type', () => {
   test.use({ locale: 'ru-RU', viewport: largeComputer });

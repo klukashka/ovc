@@ -119,7 +119,9 @@ async function transitionDurations(page: Page): Promise<Record<string, string>> 
   });
 }
 
-test('collapsing the sidebar to the rail moves focus to Expand sidebar', async ({ signedInPage: page }) => {
+test('collapsing the sidebar to the rail keeps focus on the toggle, now named Expand sidebar', async ({
+  signedInPage: page,
+}) => {
   await openSettledToday(page);
 
   await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
@@ -545,7 +547,7 @@ async function boxSizes(locators: Locator[]): Promise<{ width: number; height: n
   return sizes;
 }
 
-test('expanding the rail moves focus to Collapse sidebar', async ({ signedInPage: page }) => {
+test('expanding the rail keeps focus on the toggle, now named Collapse sidebar', async ({ signedInPage: page }) => {
   await page.goto('/today');
   await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
 
@@ -564,13 +566,18 @@ test('the public frame’s controls on a computer follow the token sizes', async
   expect(logo[0]?.height).toBeGreaterThanOrEqual(44);
 });
 
-test('the sidebar items on a computer follow the token sizes', async ({ page, tutor }) => {
+test('the sidebar items, the account row and the toggle on a computer are 44 px tall', async ({ page, tutor }) => {
   await signInThroughTheApi(page, tutor);
 
   await page.goto('/today');
 
-  const sidebarItems = await boxSizes([page.getByRole('navigation').getByRole('link', { name: 'Сегодня' })]);
-  expect(sidebarItems[0]?.height).toBe(32);
+  const sizes = await boxSizes([
+    page.getByRole('navigation').getByRole('link', { name: 'Сегодня' }),
+    page.getByRole('navigation').getByRole('link', { name: 'Настройки' }),
+    page.getByRole('button', { name: /Меню аккаунта/ }),
+    page.getByRole('button', { name: 'Свернуть боковую панель' }),
+  ]);
+  expect(sizes.map((size) => Math.round(size.height))).toEqual([44, 44, 44, 44]);
 });
 
 test.describe('at 1440 px', () => {
