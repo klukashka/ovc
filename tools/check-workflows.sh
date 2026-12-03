@@ -31,6 +31,7 @@ if [[ "$self_tests" == yes ]]; then
     bash "$tools/check-github-settings-test.sh"
   fi
   bash "$tools/ci-settings-test.sh"
+  bash "$tools/ci-system-packages-test.sh"
 fi
 
 read -r -d '' comment_program <<'AWK' || true

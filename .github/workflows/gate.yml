@@ -657,7 +657,8 @@ jobs:
       - name: Install the Chromium of the documentation tools
         run: |
           pnpm --dir candidate/tools/docs install --frozen-lockfile
-          pnpm --dir candidate/tools/docs exec playwright-core install --with-deps chromium
+          pnpm --dir candidate/tools/docs exec playwright-core install chromium
+          harness/tools/ci-system-packages.sh -- pnpm --dir candidate/tools/docs exec playwright-core install-deps chromium
       - name: Build the pinned tools into bin/
         working-directory: candidate
         run: |
@@ -768,7 +769,8 @@ jobs:
       - name: Install the frontend dependencies and the Playwright browsers
         run: |
           pnpm --dir candidate/frontend install --frozen-lockfile
-          pnpm --dir candidate/frontend exec playwright install --with-deps
+          pnpm --dir candidate/frontend exec playwright install
+          harness/tools/ci-system-packages.sh -- pnpm --dir candidate/frontend exec playwright install-deps
       - name: Generate the throwaway settings
         run: harness/tools/ci-settings.sh "$GITHUB_WORKSPACE/candidate"
       - name: Start the Compose services
@@ -926,7 +928,8 @@ jobs:
       - name: Install the Chromium of the documentation tools
         run: |
           pnpm --dir candidate/tools/docs install --frozen-lockfile
-          pnpm --dir candidate/tools/docs exec playwright-core install --with-deps chromium
+          pnpm --dir candidate/tools/docs exec playwright-core install chromium
+          harness/tools/ci-system-packages.sh -- pnpm --dir candidate/tools/docs exec playwright-core install-deps chromium
       - name: Build the pinned tools into bin/
         working-directory: candidate
         run: |
@@ -1062,12 +1065,14 @@ jobs:
         if: inputs.kind == 'check'
         run: |
           pnpm --dir candidate/tools/docs install --frozen-lockfile
-          pnpm --dir candidate/tools/docs exec playwright-core install --with-deps chromium
+          pnpm --dir candidate/tools/docs exec playwright-core install chromium
+          harness/tools/ci-system-packages.sh -- pnpm --dir candidate/tools/docs exec playwright-core install-deps chromium
       - name: Install the frontend dependencies and the Playwright browsers
         if: inputs.kind == 'playwright'
         run: |
           pnpm --dir candidate/frontend install --frozen-lockfile
-          pnpm --dir candidate/frontend exec playwright install --with-deps
+          pnpm --dir candidate/frontend exec playwright install
+          harness/tools/ci-system-packages.sh -- pnpm --dir candidate/frontend exec playwright install-deps
       - name: Build the pinned tools into bin/
         working-directory: candidate
         run: |
