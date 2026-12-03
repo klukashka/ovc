@@ -57,7 +57,7 @@ Times, dates and counts use tabular figures (`font-variant-numeric: tabular-nums
 | `text` | `#24221D` | `#EFE9DC` | Primary text |
 | `text-muted` | `#635D51` | `#BCB3A1` | Secondary text, section labels, sidebar group labels and counts |
 | `icon` | `#6C6559` | `#ABA494` | Outline icons; not for text |
-| `accent` | `#4F6815` | `#B9D06B` | The one primary button per view, current-tab underline, selected radio and checkbox, the 3 px bar of the current sidebar item and Settings section (olive); never a state colour |
+| `accent` | `#4F6815` | `#B9D06B` | The one primary button per view (one exception: the public header's Sign up button may repeat the page's primary action; redesign R19, pending owner review), current-tab underline, selected radio and checkbox, the 3 px bar of the current sidebar item and Settings section (olive); never a state colour |
 | `accent-hover` | `#435905` | `#C7DD81` | Hovered primary button |
 | `on-accent` | `#FFFFFF` | `#1B1914` | Text on `accent` |
 | `accent-text` | `#485F0F` | `#C7DC88` | Links, accent text, and the state colour for states that invite the viewer to act (starting soon, needs checking, wants to join) |

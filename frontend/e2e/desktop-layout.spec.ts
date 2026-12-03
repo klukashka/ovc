@@ -2361,3 +2361,95 @@ test.describe('content width by page type', () => {
     await expectContentWidth(page, 'wide');
   });
 });
+
+async function composerGlyphOffsets(page: Page, line: 'first' | 'last'): Promise<readonly number[]> {
+  return page.evaluate((which): number[] => {
+    const field = document.querySelector('main form textarea');
+    const shell = field?.parentElement;
+    if (!(field instanceof HTMLTextAreaElement) || shell === null || shell === undefined) {
+      throw new Error('missing_composer');
+    }
+    const style = getComputedStyle(field);
+    const box = field.getBoundingClientRect();
+    const lineHeight = Number.parseFloat(style.lineHeight);
+    const centre =
+      which === 'first'
+        ? box.top + Number.parseFloat(style.paddingTop) + lineHeight / 2
+        : box.bottom - Number.parseFloat(style.paddingBottom) - lineHeight / 2;
+    return Array.from(shell.querySelectorAll('button svg'), (glyph) => {
+      const rect = glyph.getBoundingClientRect();
+      return Math.abs(rect.top + rect.height / 2 - centre);
+    });
+  }, line);
+}
+
+async function openTutorConversation(
+  page: Page,
+  deployment: Deployment,
+  size: { readonly width: number; readonly height: number },
+): Promise<void> {
+  const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+  const { cardId } = await seedActiveStudent(deployment, tutor, 'Student', 'en');
+  const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+  await page.setViewportSize(size);
+  await signInThroughTheApi(page, tutor);
+  await page.goto(`/messages/${channel}`);
+  await settledComposer(page);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+}
+
+test.describe('the composer’s glyphs and the Library width', () => {
+  for (const size of [computer, { width: 390, height: 844 }] as const) {
+    test(`the composer’s attach and Emoji glyphs share the text line’s centre within 1 px at ${String(size.width)} px`, async ({
+      page,
+      deployment,
+    }) => {
+      await openTutorConversation(page, deployment, size);
+
+      const offsets = await composerGlyphOffsets(page, 'first');
+
+      expect(offsets).toHaveLength(2);
+      expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  test('with a three-line draft the composer’s glyphs share the last line’s centre within 1 px', async ({
+    page,
+    deployment,
+  }) => {
+    await openTutorConversation(page, deployment, computer);
+
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill('First line\nSecond line\nThird line');
+
+    const offsets = await composerGlyphOffsets(page, 'last');
+    const grown = await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate((field): boolean => {
+      const style = getComputedStyle(field);
+      const lines = 3 * Number.parseFloat(style.lineHeight);
+      const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+      return field.getBoundingClientRect().height >= lines + padding - 1;
+    });
+    expect(grown).toBe(true);
+    expect(offsets).toHaveLength(2);
+    expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+  });
+
+  test('the Library table fills the article’s width at 1440 px', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    await createPastSimpleTemplate(deployment, tutor);
+    await signInThroughTheApi(page, tutor);
+
+    await openAt(page, computer, '/homework/library');
+
+    const articleContentWidth = await page.locator('main [data-page-width]').evaluate((element): number => {
+      const style = getComputedStyle(element);
+      return element.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    });
+    const tableWidth = await page
+      .getByRole('table', { name: 'Library items', exact: true })
+      .evaluate((element): number => element.getBoundingClientRect().width);
+    expect(Math.abs(tableWidth - articleContentWidth)).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('navigation', { name: 'Folders' })).toHaveCount(0);
+  });
+});
