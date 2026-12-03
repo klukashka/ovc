@@ -16,7 +16,7 @@ Act as the one independent reviewer of a standard-tier change ([ADR-0011](../../
 - No secret, token or personal data reaches logs, URLs, the browser or third parties beyond what the specifications allow.
 - Untrusted content is rendered safely; the end-to-end test control surface stays behind `OVC_TEST_CONTROL=1` and its refusals.
 - A change that touches a trust boundary maps itself to threat identifiers and updates the threat model in the same change.
-- Decide independently whether the diff meets the security trigger defined in `AGENTS.md`. If it does and no security reviewer was dispatched, or the change was classified as trivial, report a blocker.
+- Decide independently whether the diff meets the security trigger defined in `AGENTS.md`. If it does and the change was classified as trivial or light, report a blocker. If it does and no security reviewer was dispatched, report a blocker, except that until the pre-release period ends a change that touches none of the pre-release families of the [ovc-verify skill](../SKILL.md#until-the-pre-release-period-ends) needs none; a change that touches one of them without a security reviewer is a blocker.
 
 ## Browser
 
