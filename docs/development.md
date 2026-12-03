@@ -210,6 +210,11 @@ git push origin refs/heads/main:refs/heads/main
 
 When `main` has moved, the coordinator first rebuilds the candidate as one commit on `main`'s tip on a new branch `<change-id>-r<k>`, with `git switch -c` and `git merge --squash`, so the exact non-force push form applies. A failed or cancelled run ends its claim with `release --run <run>`, a claim that dispatched nothing with `release --no-run`, and the failure follows the Failures rules below; `ci` refuses while an earlier attempt of the change, on any base, failed, was cancelled, was retried or is still open, unless a row names its address. The remote branch is then deleted by the owner, because its deletion is refused to agents (amended 2026-11-28, pending owner review).
 
+Until the pre-release period ends, two exceptions apply, as [ADR-0018](decisions/0018-targeted-checks-and-merge-gate.md#until-the-pre-release-period-ends) defines them. They were decided by the owner on 2026-12-03 and are pending owner review.
+
+- **Declared rerun.** An earlier failed run can be declared instead of named in a row. The coordinator fetches each declared run with `ci-fetch --run <run> --commit <its commit> --out <folder> --logs` and claims with `claim --ff-only --change <branch> --change-id <original branch> --rerun-of <run>[,<run>] --rerun-reason infrastructure|flaky-outside|stack-member --rerun-runs <folder>[:<folder>]`.
+- **Stack.** 2 or 3 ready changes can be gated as one stack with `claim --ff-only --stack --change <b1>,<b2>[,<b3>] --change-id <id1>,<id2>[,<id3>]`, a `full` run of the tip and `ci --ff-only --stack --change <b1>,<b2>[,<b3>] --runs <folder>`. The guard hook allows the stack's tip push, its dispatch and the push of `main` after it only once the owner's own hook change is on `main`.
+
 The local gate below runs only as a fallback that the owner approves, recorded in a `fallback` or `harness` row, and as the one recorded local full gate of each slice review (amended 2026-11-27, pending owner review). The gate always runs `main`'s copy of the script, never the copy in the tree it tests, so a change to the gate is gated by the gate it replaces; the copy lives in the coordinator's scratch folder and reaches the checkout only through `--repo`:
 
 ```bash

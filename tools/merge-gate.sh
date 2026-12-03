@@ -226,12 +226,14 @@ usage() {
     '       merge-gate.sh gate --ff-only --change BRANCH --change-id ID ...   (takes over a fallback lock)' \
     '       merge-gate.sh finish [--repo PATH] [--lock-dir PATH]' \
     '       merge-gate.sh release [--run RUN_ID | --no-run | --evidence] [--repo PATH] [--lock-dir PATH]' \
-    '       merge-gate.sh claim --ff-only --change BRANCH --change-id ID [--repo PATH] [--lock-dir PATH]' \
+    '       merge-gate.sh claim --ff-only --change BRANCH --change-id ID [--rerun-of RUN_ID[,RUN_ID...] --rerun-reason infrastructure|flaky-outside --rerun-runs FOLDER[:FOLDER...]] [--repo PATH] [--lock-dir PATH]' \
+    '       merge-gate.sh claim --ff-only --stack --change BRANCH,BRANCH[,BRANCH] --change-id ID,ID[,ID] [--rerun-of RUN_ID[,RUN_ID...] --rerun-reason infrastructure|flaky-outside --rerun-runs FOLDER[:FOLDER...]] [--repo PATH] [--lock-dir PATH]' \
     '       merge-gate.sh claim --catch-up --change-id ID [--repo PATH] [--lock-dir PATH]' \
     '       merge-gate.sh claim --evidence --change BRANCH --change-id ID --failed-run RUN_ID --kind go --package PACKAGE --test TEST [--repo PATH] [--lock-dir PATH]' \
     '       merge-gate.sh claim --evidence ... --kind playwright --project PROJECT --title TITLE | --kind check --entry JOB:N' \
     '       merge-gate.sh claim --after-fix --change BRANCH --change-id ID [--repo PATH] [--lock-dir PATH]' \
     '       merge-gate.sh ci --ff-only --change BRANCH --runs FOLDER [--repo PATH] [--lock-dir PATH]' \
+    '       merge-gate.sh ci --ff-only --stack --change BRANCH,BRANCH[,BRANCH] --runs FOLDER [--repo PATH] [--lock-dir PATH]' \
     '       merge-gate.sh ci --catch-up --runs FOLDER [--repo PATH] [--lock-dir PATH]' \
     '       merge-gate.sh fallback --from-claim --reason TEXT [--stalled-runs ID[,ID...]] [--repo PATH] [--lock-dir PATH]' \
     '       merge-gate.sh series-open --series before-first|before-rest|after --commit SHA [--repo PATH] [--lock-dir PATH]' \
@@ -410,11 +412,11 @@ read_lock_file() {
     *) fail "$file is not a merge gate lock; remove it by hand once no gate is active" ;;
   esac
   case "$holder_kind" in
-    "" | gate | catch-up | after-fix | fallback) ;;
+    "" | gate | catch-up | after-fix | fallback | stack) ;;
     *) fail "$file is not a merge gate lock; remove it by hand once no gate is active" ;;
   esac
   case "$holder_record" in
-    "" | gate | ci | ci-catch-up) ;;
+    "" | gate | ci | ci-catch-up | ci-stack) ;;
     *) fail "$file is not a merge gate lock; remove it by hand once no gate is active" ;;
   esac
   return 0
@@ -1836,7 +1838,7 @@ finish() {
     hash_problem="the tree of $main_branch $main_tree differs from the tested tree $holder_tree"
   fi
   case "$record|$holder_checks|$holder_scope" in
-    gate\|full\|full | gate\|full\|docs-only | gate\|docs-only\|docs-only | ci\|ci\|full | ci\|ci\|docs-only) ;;
+    gate\|full\|full | gate\|full\|docs-only | gate\|docs-only\|docs-only | ci\|ci\|full | ci\|ci\|docs-only | ci-stack\|ci\|full) ;;
     *) checks_problem="the $record record ran the $holder_checks check list for a $holder_scope scope, not the full run" ;;
   esac
   printf 'merge gate finish\n'
@@ -2466,6 +2468,15 @@ SELECTION_VALUES = {
 }
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 RUN_LIST = re.compile(r"[0-9]{1,20}(,[0-9]{1,20})*")
+RERUN_REASONS = ("infrastructure", "flaky-outside", "stack-member")
+TEST_JOB = re.compile(r"(backend-tests|e2e) \([0-9]+\)")
+AGGREGATE_JOBS = ("gate",)
+FAILED_CONCLUSIONS = ("failure", "cancelled", "timed_out")
+GO_FAIL = re.compile(r"--- FAIL: (Test[A-Za-z0-9_/]+)")
+FAILED_ENTRY = re.compile(r"exit [1-9][0-9]*: .*|result: failed.*|FAIL\s.*|panic: test timed out.*|.*\bTest Files\s+[0-9]+ failed.*")
+PLAYWRIGHT_POSITION = re.compile(r":[0-9]+:[0-9]+(?= › )")
+PLAYWRIGHT_FAIL = re.compile(r"\s*[0-9]+\) \[([A-Za-z0-9_.-]+)\] › (.+?)[\s─]*")
+TEST_KEYS = re.compile(r"[0-9]{1,20}:(none|[0-9a-f]{16}(\+[0-9a-f]{16})*)(,[0-9]{1,20}:(none|[0-9a-f]{16}(\+[0-9a-f]{16})*))*")
 LOG_LIMIT = 1073741824
 
 
@@ -2631,17 +2642,202 @@ def related_claims(claims, candidate, base, require_open):
             fail("the merge gate log holds no open claim of " + candidate + " on " + base + "; run merge-gate.sh claim before the dispatch")
         return None, []
     current = claims[current_index]
-    change_id = current.get("change_id") or ""
-    patch_id = current.get("patch_id") or "none"
-    related = []
-    for index, claim in enumerate(claims):
-        if index == current_index:
-            continue
-        same_change = change_id != "" and claim.get("change_id") == change_id
-        same_patch = patch_id != "none" and claim.get("patch_id") == patch_id
-        if same_change or same_patch:
-            related.append(claim)
+    ids, patches = claim_identity(current)
+    related = [claim for index, claim in enumerate(claims) if index != current_index and relates(claim, ids, patches)]
     return current, related
+
+
+def patch_by_change(claim):
+    ids = (claim.get("change_id") or "").split(",")
+    if claim.get("kind") == "stack":
+        patches = (claim.get("patch_ids") or "").split(",")
+    else:
+        patches = [claim.get("patch_id") or "none"]
+    return dict(zip(ids, patches)) if len(ids) == len(patches) else {}
+
+
+def claim_identity(claim):
+    ids = set(value for value in (claim.get("change_id") or "").split(",") if value)
+    patches = set(value for value in [claim.get("patch_id") or "none"] + (claim.get("patch_ids") or "").split(",") if value and value != "none")
+    return ids, patches
+
+
+def relates(claim, ids, patches):
+    other_ids, other_patches = claim_identity(claim)
+    return bool(ids & other_ids) or bool(patches & other_patches)
+
+
+def stackable(o):
+    ids = set(o["change_ids"].split(","))
+    patches = set(value for value in o["patch_ids"].split(",") if value != "none")
+    for claim in claims_from_log(o.get("log", "")):
+        if claim.get("kind") != "stack" or not relates(claim, ids, patches):
+            continue
+        runs, without_run = claim_runs(claim)
+        if runs:
+            fail("the stack claim of " + str(claim.get("head")) + " (changes " + str(claim.get("change_id")) + ") ended with the run " + ",".join(runs) + "; after a stack run its members are gated one at a time")
+    print("value: stackable=yes")
+
+
+def declared_reruns(claim):
+    runs = claim.get("rerun_of", "none")
+    reason = claim.get("rerun_reason", "none")
+    if runs == "none" and reason == "none":
+        return {}, "none"
+    if not RUN_LIST.fullmatch(runs) or reason not in RERUN_REASONS:
+        fail("the claim line of " + str(claim.get("head")) + " in the merge gate log holds the malformed declared rerun " + runs + " (" + reason + ")")
+    return {int(text): reason for text in runs.split(",")}, reason
+
+
+def failing_tests(folder, run_text):
+    root_folder = os.path.join(folder, "logs", "run-" + run_text)
+    if not os.path.isdir(root_folder):
+        fail("the folder " + folder + " holds no extracted logs of the run " + run_text + "; fetch it with merge-gate.sh ci-fetch --logs")
+    names = set()
+    entries = set()
+    for directory, subdirectories, files in os.walk(root_folder):
+        for name in files:
+            with open(os.path.join(directory, name), encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    text = harness_text(line)
+                    if FAILED_ENTRY.fullmatch(text):
+                        entries.add(text)
+                    match = GO_FAIL.search(text)
+                    if match:
+                        names.add("go:" + match.group(1))
+                        continue
+                    match = PLAYWRIGHT_FAIL.fullmatch(text)
+                    if match:
+                        names.add("playwright:" + match.group(1) + " › " + match.group(2))
+    return names, entries
+
+
+def test_key(name):
+    return hashlib.sha256(PLAYWRIGHT_POSITION.sub("", name).encode("utf-8")).hexdigest()[:16]
+
+
+def recorded_test_keys(claim):
+    value = claim.get("rerun_tests", "none")
+    if value == "none":
+        return {}
+    if not TEST_KEYS.fullmatch(value):
+        fail("the claim line of " + str(claim.get("head")) + " in the merge gate log holds the malformed rerun_tests " + value)
+    recorded = {}
+    for part in value.split(","):
+        run, keys = part.split(":")
+        recorded[run] = [] if keys == "none" else keys.split("+")
+    return recorded
+
+
+def declared_run(o, text, folder, claim, reason):
+    url = o["prefix"] + text
+    sums_digest, listed = verify_sums(folder)
+    fetched = fetch_record(folder)
+    if fetched.get("run") != text or fetched.get("logs") != "yes":
+        fail("the folder " + folder + " is not a ci-fetch --logs folder of the run " + text)
+    run = read_json(folder, "run.json")
+    if run.get("id") != int(text):
+        fail("run.json of " + folder + " is not the run " + text)
+    check_claimed_run(run, claim, o, url)
+    if run.get("status") != "completed" or run.get("conclusion") == "success":
+        fail("the declared run " + url + " is " + json.dumps(run.get("status")) + ", " + json.dumps(run.get("conclusion")) + "; only a completed run that did not succeed is declared as a rerun")
+    jobs = complete_list(read_json(folder, "jobs.json"), "jobs", "jobs.json of " + folder)
+    failed = sorted(str(job.get("name")) for job in jobs if job.get("conclusion") in FAILED_CONCLUSIONS and job.get("name") not in AGGREGATE_JOBS)
+    archive = "logs/run-" + text + ".zip"
+    if archive not in listed:
+        fail("the folder " + folder + " holds no logs archive of the run " + text)
+    tests, failed_entries = failing_tests(folder, text)
+    if reason == "stack-member":
+        stack_ids = set((claim.get("change_id") or "").split(","))
+        attributed = after_fix_changes(o.get("log", ""), url)
+        own = set(o["change_id"].split(",")) & attributed
+        if own:
+            fail("the declared run " + url + " has an evidence claim of " + ", ".join(sorted(own)) + " itself, so its failure is attributed to the candidate; the stack-member reason is for the members that did not cause it")
+        causes = sorted(change for change in attributed if change in stack_ids)
+        if claim.get("kind") != "stack" or not causes:
+            fail("the declared run " + url + " is not a stack run whose failure another member took into the after-fix rule; claim --evidence --failed-run of the member that caused it comes first")
+        print("report: declared rerun " + url + " failure caused by the stack member " + ", ".join(causes))
+    if reason == "infrastructure" and (tests or failed_entries):
+        fail("the declared run " + url + " records failing tests or entries (" + ", ".join(sorted(tests) + sorted(failed_entries)) + "); a failed assertion or check is never an infrastructure error")
+    if reason == "flaky-outside":
+        others = [name for name in failed if not TEST_JOB.fullmatch(name)]
+        if others:
+            fail("the declared run " + url + " failed in jobs that run no tests (" + ", ".join(others) + "); a lint, format, type, documentation or scan failure is never a flaky test")
+        if not tests:
+            fail("the declared run " + url + " records no failing Go or Playwright test, so it is not a flaky test outside the change")
+    for name in sorted(tests):
+        print("report: declared rerun " + url + " failing test: " + name)
+        if reason == "flaky-outside":
+            print("report: suspected-flaky entry: " + name + " | " + url + " | " + o["change_id"])
+    print("report: declared rerun " + url + " failed jobs: " + (", ".join(failed) or "none"))
+    print("report: declared rerun " + url + " logs archive SHA-256: " + listed[archive])
+    keys = [] if reason == "stack-member" else sorted(set(test_key(name) for name in tests))
+    return failed, listed[archive], keys, {test_key(name): name for name in tests}
+
+
+def after_fix_changes(log, url):
+    changes = set()
+    if not log or not os.path.isfile(log) or os.path.islink(log):
+        return changes
+    with open(log, encoding="utf-8", errors="replace") as handle:
+        lines = handle.read().splitlines()
+    for line in lines:
+        if not line.startswith("evidence claim: "):
+            continue
+        fields = dict(part.split("=", 1) for part in line.split(" ") if "=" in part)
+        if fields.get("failed_run") == url:
+            changes.add(fields.get("change_id", ""))
+    return changes
+
+
+def declared(o):
+    wanted = o["runs"].split(",")
+    folders = o.get("folders", "").split(":") if o.get("folders") else []
+    if len(folders) != len(wanted):
+        fail("--rerun-runs names " + str(len(folders)) + " folders for the " + str(len(wanted)) + " runs of --rerun-of; fetch each declared run with merge-gate.sh ci-fetch --logs")
+    ended = {}
+    ids = set(value for value in o["change_id"].split(",") if value)
+    patches = set(value for value in o["patch_id"].split(",") if value != "none")
+    earlier_keys = {}
+    for claim in claims_from_log(o.get("log", "")):
+        if not relates(claim, ids, patches):
+            continue
+        ids_of_claim, without_run = claim_runs(claim)
+        for text in ids_of_claim or []:
+            ended[text] = claim
+        earlier_keys.update(recorded_test_keys(claim))
+    failed_parts = []
+    logs_parts = []
+    tests_parts = []
+    current_keys = {}
+    names = {}
+    for text, folder in zip(wanted, folders):
+        if text not in ended:
+            fail("--rerun-of " + text + " is not a run of an ended earlier claim of the change ID " + o["change_id"] + " or of its patch-id in the merge gate log")
+        ran_ids, ran_patches = claim_identity(ended[text])
+        ran_by_change = patch_by_change(ended[text])
+        shared = ids & ran_ids
+        candidate_by_change = dict(zip(o["change_id"].split(","), o["patch_id"].split(",")))
+        changed = [change for change in sorted(shared) if ran_by_change.get(change) in (None, "none") or ran_by_change.get(change) != candidate_by_change.get(change)]
+        if changed or (not shared and not ran_patches <= patches) or not patches & ran_patches:
+            fail("--rerun-of " + text + " names a run of another diff: a change it shares with the candidate has another patch-id, or the candidate lacks a patch-id of the claim that ran it; a changed diff is gated again only as an after-fix gate")
+        failed, logs_digest, keys, named = declared_run(o, text, folder, ended[text], o["reason"])
+        names.update(named)
+        current_keys[text] = keys
+        failed_parts.append(text + ":" + ("+".join(name.replace(" ", "") for name in failed) or "none"))
+        logs_parts.append(text + ":" + logs_digest)
+        tests_parts.append(text + ":" + ("+".join(keys) or "none"))
+    runs_by_key = {}
+    for run, keys in list(earlier_keys.items()) + list(current_keys.items()):
+        for key in keys:
+            runs_by_key.setdefault(key, set()).add(run)
+    for key in sorted(runs_by_key):
+        if len(runs_by_key[key]) >= 2:
+            fail("the failing test " + names.get(key, key) + " fails in the declared reruns " + ", ".join(sorted(runs_by_key[key])) + " of this change; the same test in two declared reruns stops the change: open a fix task or ask the owner")
+    print("value: rerun_of=" + ",".join(wanted))
+    print("value: rerun_failed=" + ",".join(failed_parts))
+    print("value: rerun_logs=" + ",".join(logs_parts))
+    print("value: rerun_tests=" + ",".join(tests_parts))
 
 
 def claim_runs(claim):
@@ -2933,6 +3129,13 @@ def verify(o):
     execution, queue, job_queue = run_times(run, seen, url)
     claims = claims_from_log(o["log"])
     current, related = related_claims(claims, candidate, base, True)
+    declared_runs, declared_reason = declared_reruns(current)
+    current_patches = claim_identity(current)[1]
+    for claim in related:
+        if claim is not current and claim_identity(claim)[1] == current_patches:
+            earlier_runs, earlier_reason = declared_reruns(claim)
+            for run in earlier_runs:
+                declared_runs.setdefault(run, earlier_runs[run])
     related_heads = set(claim.get("head") for claim in related if claim.get("head"))
     attempts = {}
     history = complete_list(read_json(folder, "history.json"), "workflow_runs", "history.json of " + folder)
@@ -2983,6 +3186,9 @@ def verify(o):
             continue
         if status != "completed":
             fail("the earlier attempt " + attempt_url + " is still " + json.dumps(status) + "; wait for it or cancel it, and name it in a rerun, after-fix or fallback row of the slice known-limitations file")
+        if attempt_id in declared_runs:
+            print("report: earlier attempt: " + attempt_url + ": " + description + ", declared rerun (" + declared_runs[attempt_id] + ")")
+            continue
         fail("the earlier attempt " + attempt_url + " ended " + description + ", and the candidate tree holds no rerun, after-fix or fallback row of a known-limitations file naming it")
     print("value: run_id=" + str(run_id))
     print("value: run_url=" + url)
@@ -2992,6 +3198,10 @@ def verify(o):
     print("value: job_queue=" + str(job_queue))
     print("value: sums=" + sums_digest)
     print("value: attempts=" + str(len(attempts)))
+    reruns = ",".join(str(run) + ":" + declared_runs[run] for run in sorted(declared_runs))
+    print("value: reruns=" + (reruns or "none"))
+    print("value: rerun_failed=" + current.get("rerun_failed", "none"))
+    print("value: rerun_logs=" + current.get("rerun_logs", "none"))
 
 
 def harness_text(line):
@@ -3128,7 +3338,7 @@ def evidence(o):
     print("value: sums=" + sums_digest)
 
 
-modes = {"verify": verify, "evidence": evidence, "selection": selection, "claimed": claimed, "pages": pages, "extract": extract, "sums": write_sums, "field": json_field}
+modes = {"verify": verify, "declared": declared, "stackable": stackable, "evidence": evidence, "selection": selection, "claimed": claimed, "pages": pages, "extract": extract, "sums": write_sums, "field": json_field}
 if len(sys.argv) < 2 or sys.argv[1] not in modes:
     fail("internal error: unknown helper mode")
 modes[sys.argv[1]](options(sys.argv[2:]))
@@ -3210,7 +3420,27 @@ patch_id_of() {
 }
 
 write_claim_line() {
-  write_log_line "claim: time=$(utc_now) change_id=$lock_change_id change=$change kind=$1 head=$head tree=$tree base=$base patch_id=$2 run=open"
+  write_log_line "claim: time=$(utc_now) change_id=$lock_change_id change=$change kind=$1 head=$head tree=$tree base=$base patch_id=$2${3:+ $3} run=open"
+}
+
+declared_rerun_output() {
+  [[ -n "$rerun_of_arg" ]] || return 0
+  [[ "$rerun_of_arg" =~ ^[0-9]{1,20}(,[0-9]{1,20})*$ ]] || fail "--rerun-of $rerun_of_arg is not a comma-separated list of run IDs of 1 to 20 digits"
+  case "$rerun_reason_arg" in
+    infrastructure | flaky-outside | stack-member) ;;
+    *) fail "--rerun-reason $rerun_reason_arg is not infrastructure, flaky-outside or stack-member" ;;
+  esac
+  [[ -n "$rerun_runs_arg" ]] || fail "--rerun-of needs --rerun-runs with the merge-gate.sh ci-fetch --logs folder of each declared run"
+  has_control_character "$rerun_runs_arg" && fail "--rerun-runs holds a control character"
+  prepare_log
+  ci_python declared log="$log_path" change_id="$lock_change_id" patch_id="$1" runs="$rerun_of_arg" reason="$rerun_reason_arg" \
+    folders="$rerun_runs_arg" repository="$ci_repository" workflow="$ci_workflow_path" prefix="$ci_run_url_prefix"
+}
+
+declared_rerun_fields_from() {
+  [[ -n "$1" ]] || return 0
+  printf 'rerun_of=%s rerun_reason=%s rerun_failed=%s rerun_logs=%s rerun_tests=%s' "$(helper_value "$1" rerun_of)" "$rerun_reason_arg" \
+    "$(helper_value "$1" rerun_failed)" "$(helper_value "$1" rerun_logs)" "$(helper_value "$1" rerun_tests)"
 }
 
 open_claim_line_exists() {
@@ -3302,10 +3532,19 @@ print_claim_report() {
 }
 
 claim() {
+  local id ids
   started_at="$(utc_now)"
-  validate_change_id "$change_id_arg"
+  if [[ "$claim_form" == stack ]]; then
+    IFS=, read -r -a ids <<<"$change_id_arg"
+    for id in "${ids[@]}"; do
+      validate_change_id "$id"
+    done
+  else
+    validate_change_id "$change_id_arg"
+  fi
   case "$claim_form" in
     gate) claim_gate ;;
+    stack) claim_stack ;;
     catch-up) claim_catch_up ;;
     evidence) claim_evidence ;;
     after-fix) claim_after_fix ;;
@@ -3314,7 +3553,7 @@ claim() {
 }
 
 claim_gate() {
-  local patch
+  local patch rerun_fields declared_output
   derived_change_name "$change_id_arg" "$change_arg" "" ||
     fail "the branch $change_arg is neither the change ID $change_id_arg nor a rebuild of it named $change_id_arg-r<k>"
   mode=ff-only
@@ -3329,15 +3568,87 @@ claim_gate() {
   lock_change_id="$change_id_arg"
   lock_kind=gate
   patch="$(patch_id_of "$head")" || exit 1
+  declared_output="$(declared_rerun_output "$patch")" || exit 1
+  rerun_fields="$(declared_rerun_fields_from "$declared_output")"
   take_lock dispatched
-  write_claim_line gate "$patch"
+  write_claim_line gate "$patch" "$rerun_fields"
   print_claim_report gate dispatched
   printf 'patch-id: %s\n' "$patch"
+  [[ -z "$rerun_fields" ]] || printf 'declared rerun: %s\n' "$rerun_fields"
+  [[ -z "$declared_output" ]] || print_helper_report "$declared_output"
   if [[ "$scope" == docs-only ]]; then
     printf 'next: push %s, dispatch gate.yml from %s with scope docs (or full) and sha %s, then run merge-gate.sh ci-fetch and merge-gate.sh ci\n' "$change" "$main_branch" "$head"
   else
     printf 'next: push %s, dispatch gate.yml from %s with scope full and sha %s, then run merge-gate.sh ci-fetch and merge-gate.sh ci\n' "$change" "$main_branch" "$head"
   fi
+}
+
+split_stack_lists() {
+  local joined_ids joined_branches
+  has_control_character "$change_id_arg$change_arg" && fail "--change and --change-id of a stack: an argument holds a control character"
+  [[ "$change_id_arg" =~ ^[^,]+(,[^,]+)*$ && "$change_arg" =~ ^[^,]+(,[^,]+)*$ ]] ||
+    fail "--change and --change-id of a stack are comma-separated lists without empty entries"
+  IFS=, read -r -a stack_ids <<<"$change_id_arg"
+  IFS=, read -r -a stack_branches <<<"$change_arg"
+  joined_ids="$(IFS=,; printf '%s' "${stack_ids[*]}")"
+  joined_branches="$(IFS=,; printf '%s' "${stack_branches[*]}")"
+  [[ "$joined_ids" == "$change_id_arg" && "$joined_branches" == "$change_arg" ]] ||
+    fail "--change and --change-id of a stack do not split into their own entries"
+  [[ -z "$(printf '%s\n' "${stack_ids[@]}" | sort | uniq -d)" ]] || fail "a stack names a change ID twice"
+  [[ ${#stack_ids[@]} -eq ${#stack_branches[@]} ]] ||
+    fail "a stack names ${#stack_branches[@]} branches in --change but ${#stack_ids[@]} change IDs in --change-id"
+  [[ ${#stack_ids[@]} -ge 2 && ${#stack_ids[@]} -le 3 ]] ||
+    fail "a stack holds 2 or 3 changes, not ${#stack_ids[@]}; gate a single change with claim --ff-only"
+}
+
+stack_chain() {
+  local index parent commit
+  stack_commits=()
+  parent="$base"
+  for index in "${!stack_branches[@]}"; do
+    derived_change_name "${stack_ids[$index]}" "${stack_branches[$index]}" "" ||
+      fail "the branch ${stack_branches[$index]} is neither the change ID ${stack_ids[$index]} nor a rebuild of it named ${stack_ids[$index]}-r<k>"
+    commit="$(branch_commit "${stack_branches[$index]}")" || exit 1
+    require_one_commit_on "$commit" "$parent" "${stack_branches[$index]}"
+    stack_commits+=("$commit")
+    parent="$commit"
+  done
+  head="$parent"
+}
+
+claim_stack() {
+  local index patch patches="" rerun_fields output declared_output
+  split_stack_lists
+  mode=ff-only
+  change="$change_arg"
+  base="$(main_commit_now)"
+  stack_chain
+  tree="$(in_repo rev-parse --verify "$head^{tree}")"
+  require_origin_main "$base"
+  scope=full
+  check_list=ci
+  lock_change_id="$change_id_arg"
+  lock_kind=stack
+  for index in "${!stack_commits[@]}"; do
+    patch="$(patch_id_of "${stack_commits[$index]}")" || exit 1
+    patches="$patches${patches:+,}$patch"
+  done
+  [[ -z "$(printf '%s\n' "$patches" | tr ',' '\n' | sort | uniq -d)" ]] || fail "two members of the stack have the same patch-id"
+  prepare_log
+  ci_python stackable log="$log_path" change_ids="$change_id_arg" patch_ids="$patches" >/dev/null || exit 1
+  declared_output="$(declared_rerun_output "$patches")" || exit 1
+  rerun_fields="$(declared_rerun_fields_from "$declared_output")"
+  take_lock dispatched
+  write_claim_line stack none "patch_ids=$patches${rerun_fields:+ $rerun_fields}"
+  print_claim_report stack dispatched
+  for index in "${!stack_commits[@]}"; do
+    printf 'member %s: %s %s %s patch-id %s\n' "$((index + 1))" "${stack_ids[$index]}" "${stack_branches[$index]}" "${stack_commits[$index]}" \
+      "$(printf '%s' "$patches" | cut -d, -f"$((index + 1))")"
+  done
+  [[ -z "$rerun_fields" ]] || printf 'declared rerun: %s\n' "$rerun_fields"
+  [[ -z "$declared_output" ]] || print_helper_report "$declared_output"
+  printf 'next: send %s to origin, dispatch gate.yml from %s with scope full and sha %s, then run merge-gate.sh ci-fetch and merge-gate.sh ci --stack\n' \
+    "${stack_branches[$((${#stack_branches[@]} - 1))]}" "$main_branch" "$head"
 }
 
 claim_catch_up() {
@@ -3400,13 +3711,13 @@ evidence_series_count() {
 refuse_second_evidence_series() {
   local counts
   prepare_log
-  counts="$(awk -v url="$1" '
-    $0 ~ /^evidence claim: / && index($0 " ", " failed_run=" url " ") { claims++ }
-    $0 ~ /^evidence end: / && index($0 " ", " failed_run=" url " ") && index($0, " by=release-evidence ") { ended++ }
+  counts="$(awk -v url="$1" -v change="$2" '
+    $0 ~ /^evidence claim: / && index($0 " ", " failed_run=" url " ") && index($0 " ", " change_id=" change " ") { claims++ }
+    $0 ~ /^evidence end: / && index($0 " ", " failed_run=" url " ") && index($0 " ", " change_id=" change " ") && index($0, " by=release-evidence ") { ended++ }
     END { printf "%d %d", claims, ended }
   ' "$log_path")"
   [[ "${counts% *}" == 0 || "${counts% *}" == "${counts#* }" ]] ||
-    fail "the merge gate log already holds an evidence series for $1; a second series is allowed only after every earlier one recorded a run that ran no test and ended with release --evidence"
+    fail "the merge gate log already holds an evidence series for $1 of change $2; a second series is allowed only after every earlier one recorded a run that ran no test and ended with release --evidence"
 }
 
 earlier_after_trees() {
@@ -3439,6 +3750,20 @@ claim_line_field() {
   printf '%s\n' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -n 1
 }
 
+require_stack_member_patch() {
+  local member_ids member_patches index
+  IFS=, read -r -a member_ids <<<"$(claim_line_field "$1" change_id)"
+  IFS=, read -r -a member_patches <<<"$(claim_line_field "$1" patch_ids)"
+  for index in "${!member_ids[@]}"; do
+    if [[ "${member_ids[index]}" == "$change_id_arg" ]]; then
+      [[ "$(patch_id_of "$2")" == "${member_patches[index]:-none}" ]] ||
+        fail "the before commit of $change_id_arg has another patch-id than its member of the stack run $failed_run_arg"
+      return 0
+    fi
+  done
+  fail "the stack run $failed_run_arg has no member $change_id_arg"
+}
+
 claim_evidence() {
   local selection failed_claim failed_change_id failed_base failed_tree
   [[ "$failed_run_arg" =~ ^[0-9]{1,20}$ ]] || fail "--failed-run $failed_run_arg is not a run ID of 1 to 20 digits"
@@ -3458,11 +3783,15 @@ claim_evidence() {
   failed_change_id="$(claim_line_field "$failed_claim" change_id)"
   failed_base="$(claim_line_field "$failed_claim" base)"
   failed_tree="$(claim_line_field "$failed_claim" tree)"
-  [[ "$failed_change_id" == "$change_id_arg" ]] ||
-    fail "the run $failed_run_arg ended the claim of change $failed_change_id, not of $change_id_arg"
-  [[ "$failed_base" != "$base" || "$failed_tree" == "$tree" ]] ||
-    fail "the run $failed_run_arg tested the tree $failed_tree on the current $main_branch, not the before tree $tree"
-  refuse_second_evidence_series "$ci_run_url_prefix$failed_run_arg"
+  if [[ "$(claim_line_field "$failed_claim" kind)" == stack ]]; then
+    require_stack_member_patch "$failed_claim" "$head"
+  else
+    [[ "$failed_change_id" == "$change_id_arg" ]] ||
+      fail "the run $failed_run_arg ended the claim of change $failed_change_id, not of $change_id_arg"
+    [[ "$failed_base" != "$base" || "$failed_tree" == "$tree" ]] ||
+      fail "the run $failed_run_arg tested the tree $failed_tree on the current $main_branch, not the before tree $tree"
+  fi
+  refuse_second_evidence_series "$ci_run_url_prefix$failed_run_arg" "$change_id_arg"
   check_list=evidence
   scope=evidence
   lock_change_id="$change_id_arg"
@@ -3646,7 +3975,7 @@ fallback_from_claim() {
 }
 
 ci_record() {
-  local main_now origin scopes expected output run_id execution queue job_queue sums attempts title_scope record label
+  local main_now origin scopes expected output run_id execution queue job_queue sums attempts reruns rerun_failed rerun_logs title_scope record label
   read_held_lock "run merge-gate.sh claim before dispatching a full or docs run"
   case "$holder_state" in
     dispatched) ;;
@@ -3661,7 +3990,17 @@ ci_record() {
     base="$(origin_main_commit)" || exit 1
     label="local $main_branch"
     record=ci-catch-up
+  elif [[ "$stack" == yes ]]; then
+    [[ "$holder_kind" == stack ]] || fail "the claim is of kind $holder_kind; ci --stack continues only a claim --stack"
+    [[ "$change_arg" == "$holder_change" ]] || fail "the claim is for $holder_change, not for $change_arg"
+    change_id_arg="$holder_change_id"
+    split_stack_lists
+    base="$main_now"
+    stack_chain
+    label="${stack_branches[$((${#stack_branches[@]} - 1))]}"
+    record=ci-stack
   else
+    [[ "$holder_kind" != stack ]] || fail "the claim is a stack of $holder_change; continue it with ci --stack"
     [[ "$holder_kind" == gate || "$holder_kind" == after-fix ]] ||
       fail "the claim is of kind $holder_kind; continue it with ci --catch-up"
     [[ "$change_arg" == "$holder_change" ]] || fail "the claim is for $holder_change, not for $change_arg"
@@ -3673,8 +4012,15 @@ ci_record() {
   tree="$(in_repo rev-parse --verify "$head^{tree}")"
   [[ "$head" == "$holder_head" && "$tree" == "$holder_tree" && "$base" == "$holder_base" ]] ||
     fail "the claim names head $holder_head, tree $holder_tree and base $holder_base, not head $head, tree $tree and base $base"
-  require_one_commit_on "$head" "$base" "$label"
+  if [[ "$stack" != yes ]]; then
+    require_one_commit_on "$head" "$base" "$label"
+  fi
   if [[ "$catch_up" == yes ]]; then
+    scope=full
+    scopes=full
+  elif [[ "$stack" == yes ]]; then
+    require_origin_main "$base"
+    mode=ff-only
     scope=full
     scopes=full
   else
@@ -3700,6 +4046,9 @@ ci_record() {
   job_queue="$(helper_value "$output" job_queue)"
   sums="$(helper_value "$output" sums)"
   attempts="$(helper_value "$output" attempts)"
+  reruns="$(helper_value "$output" reruns)"
+  rerun_failed="$(helper_value "$output" rerun_failed)"
+  rerun_logs="$(helper_value "$output" rerun_logs)"
   adopt_holder
   started_at="$(utc_now)"
   lock_record="$record"
@@ -3707,7 +4056,7 @@ ci_record() {
   check_list=ci
   replace_lock passed
   end_claim_line "$head" "$base" "$run_id" "$record"
-  write_log_line "ci: time=$(utc_now) type=$record change_id=$lock_change_id change=$change head=$head tree=$tree base=$base scope=$title_scope run=$run_id execution=$execution queue=$queue job_queue=$job_queue sums=$sums attempts=$attempts"
+  write_log_line "ci: time=$(utc_now) type=$record change_id=$lock_change_id change=$change head=$head tree=$tree base=$base scope=$title_scope run=$run_id execution=$execution queue=$queue job_queue=$job_queue sums=$sums attempts=$attempts reruns=$reruns rerun_failed=$rerun_failed rerun_logs=$rerun_logs"
   if [[ "$record" == ci-catch-up ]]; then
     finish_log_line ci-catch-up "$head" "$tree"
   fi
@@ -3724,12 +4073,15 @@ ci_record() {
   printf 'queue time: %s s (longest job queue %s s)\n' "$queue" "$job_queue"
   printf 'fetched files SHA256SUMS: %s\n' "$sums"
   printf 'counted earlier attempts: %s\n' "$attempts"
+  printf 'declared reruns: %s\n' "$reruns"
+  printf 'declared reruns failed jobs: %s\n' "$rerun_failed"
+  printf 'declared reruns logs archive SHA-256: %s\n' "$rerun_logs"
   printf 'result: passed record=%s\n' "$record"
   if [[ "$record" == ci-catch-up ]]; then
     printf 'finish: record=ci-catch-up head=%s tree=%s result=passed\n' "$head" "$tree"
     printf 'next: push %s to origin, then run merge-gate.sh release\n' "$main_branch"
   else
-    printf 'next: in the checkout of %s run git merge --ff-only %s, then merge-gate.sh finish\n' "$main_branch" "$change"
+    printf 'next: in the checkout of %s run git merge --ff-only %s, then merge-gate.sh finish\n' "$main_branch" "$label"
   fi
 }
 
@@ -3958,16 +4310,26 @@ main() {
   project_arg=""
   title_arg=""
   entry_arg=""
+  rerun_of_arg=""
+  rerun_reason_arg=""
+  rerun_runs_arg=""
+  stack=no
+  for argument in "$@"; do
+    if has_control_character "$argument"; then
+      fail "an argument holds a control character"
+    fi
+  done
   while [[ $# -gt 0 ]]; do
     given_options="$given_options $1"
     case "$1" in
       --ff-only) mode=ff-only ;;
       --squash) mode=squash ;;
       --catch-up) catch_up=yes ;;
+      --stack) stack=yes ;;
       --evidence | --after-fix | --no-run | --from-claim) ;;
       --skip-tool-probes) tool_probes=no ;;
       --skip-power-log) power_log=no ;;
-      --repo | --lock-dir | --change | --change-id | --checks | --lane-grace | --failed-run | --runs | --run | --series | --commit | --reproduced | --reason | --stalled-runs | --kind | --package | --test | --project | --title | --entry)
+      --repo | --lock-dir | --change | --change-id | --checks | --lane-grace | --failed-run | --runs | --run | --series | --commit | --reproduced | --reason | --stalled-runs | --kind | --package | --test | --project | --title | --entry | --rerun-of | --rerun-reason | --rerun-runs)
         [[ $# -ge 2 ]] || usage
         case "$1" in
           --repo) repo_arg="$2" ;;
@@ -4007,6 +4369,9 @@ main() {
           --project) project_arg="$2" ;;
           --title) title_arg="$2" ;;
           --entry) entry_arg="$2" ;;
+          --rerun-of) rerun_of_arg="$2" ;;
+          --rerun-reason) rerun_reason_arg="$2" ;;
+          --rerun-runs) rerun_runs_arg="$2" ;;
         esac
         shift
         ;;
@@ -4050,9 +4415,22 @@ main() {
           require_options "--change"
           claim_form=after-fix
           ;;
-        *)
-          allow_options "--ff-only --change --change-id --repo --lock-dir"
+        *" --stack "*)
+          allow_options "--ff-only --stack --change --change-id --rerun-of --rerun-reason --rerun-runs --repo --lock-dir"
           require_options "--ff-only --change"
+          case " $given_options " in
+            *" --rerun-of "*) require_options "--rerun-reason --rerun-runs" ;;
+            *" --rerun-reason "* | *" --rerun-runs "*) usage ;;
+          esac
+          claim_form=stack
+          ;;
+        *)
+          allow_options "--ff-only --change --change-id --rerun-of --rerun-reason --rerun-runs --repo --lock-dir"
+          require_options "--ff-only --change"
+          case " $given_options " in
+            *" --rerun-of "*) require_options "--rerun-reason --rerun-runs" ;;
+            *" --rerun-reason "* | *" --rerun-runs "*) usage ;;
+          esac
           claim_form=gate
           ;;
       esac
@@ -4062,7 +4440,7 @@ main() {
       if [[ "$catch_up" == yes ]]; then
         allow_options "--catch-up --runs --repo --lock-dir"
       else
-        allow_options "--ff-only --change --runs --repo --lock-dir"
+        allow_options "--ff-only --stack --change --runs --repo --lock-dir"
         require_options "--ff-only --change"
       fi
       require_options "--runs"
