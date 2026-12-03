@@ -25,12 +25,12 @@ export const paletteEdgeClass: Readonly<Record<PaletteColour, string>> = {
 };
 
 export const paletteAvatarClass: Readonly<Record<PaletteColour, string>> = {
-  clay: 'bg-[color-mix(in_srgb,var(--color-clay)_16%,var(--color-surface))] text-text',
-  slate: 'bg-[color-mix(in_srgb,var(--color-slate)_16%,var(--color-surface))] text-text',
-  moss: 'bg-[color-mix(in_srgb,var(--color-moss)_16%,var(--color-surface))] text-text',
-  plum: 'bg-[color-mix(in_srgb,var(--color-plum)_16%,var(--color-surface))] text-text',
-  ochre: 'bg-[color-mix(in_srgb,var(--color-ochre)_16%,var(--color-surface))] text-text',
-  teal: 'bg-[color-mix(in_srgb,var(--color-teal)_16%,var(--color-surface))] text-text',
-  rust: 'bg-[color-mix(in_srgb,var(--color-rust)_16%,var(--color-surface))] text-text',
-  ink: 'bg-[color-mix(in_srgb,var(--color-ink)_16%,var(--color-surface))] text-text',
+  clay: 'bg-clay text-on-palette',
+  slate: 'bg-slate text-on-palette',
+  moss: 'bg-moss text-on-palette',
+  plum: 'bg-plum text-on-palette',
+  ochre: 'bg-ochre text-on-palette',
+  teal: 'bg-teal text-on-palette',
+  rust: 'bg-rust text-on-palette',
+  ink: 'bg-ink text-on-palette',
 };

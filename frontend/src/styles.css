@@ -83,22 +83,23 @@
   --color-border: #ddd6c6;
   --color-border-strong: #857c6b;
   --color-text: #24221d;
-  --color-text-muted: #6a6458;
-  --color-icon: #736c60;
-  --color-accent: #56632f;
-  --color-accent-hover: #4a5628;
+  --color-text-muted: #635d51;
+  --color-icon: #6c6559;
+  --color-accent: #4f6815;
+  --color-accent-hover: #435905;
   --color-on-accent: #ffffff;
-  --color-accent-text: #4b5729;
-  --color-focus: #56632f;
-  --color-success: #2e6b4f;
-  --color-warning: #8a5a12;
-  --color-danger: #a3352a;
-  --color-info: #3f5e7a;
+  --color-accent-text: #485f0f;
+  --color-focus: #4f6815;
+  --color-success: #0b6f49;
+  --color-warning: #8f5800;
+  --color-danger: #ae2f25;
+  --color-info: #1a609e;
   --color-live: #b9442f;
   --color-live-tint: #f8ecea;
   --color-scrim: rgba(36, 34, 29, 0.32);
-  --color-mine: #dde0d5;
+  --color-mine: #e0e7cd;
   --color-accent-soft: #e2ebca;
+  --color-on-palette: #ffffff;
 
   --color-clay: #6e3d22;
   --color-slate: #13759d;
@@ -159,33 +160,34 @@
 }
 
 [data-theme='dark'] {
-  --color-bg: #1b1914;
-  --color-surface: #24211b;
-  --color-field: #2a2720;
-  --color-sidebar: #1f1c17;
-  --color-hover: #2f2b24;
-  --color-border: #3a362d;
-  --color-border-strong: #7d7667;
+  --color-bg: #262119;
+  --color-surface: #302b22;
+  --color-field: #363127;
+  --color-sidebar: #1e1a13;
+  --color-hover: #3d372e;
+  --color-border: #4d473c;
+  --color-border-strong: #9b917e;
   --color-text: #efe9dc;
-  --color-text-muted: #ada593;
-  --color-icon: #9c9587;
-  --color-accent: #a7b47a;
-  --color-accent-hover: #b5c189;
+  --color-text-muted: #bcb3a1;
+  --color-icon: #aba494;
+  --color-accent: #b9d06b;
+  --color-accent-hover: #c7dd81;
   --color-on-accent: #1b1914;
-  --color-accent-text: #bcc88f;
-  --color-focus: #a7b47a;
-  --color-success: #86c3a4;
-  --color-warning: #d9a75e;
-  --color-danger: #e58a7c;
-  --color-info: #93b3d1;
-  --color-live: #e8907f;
+  --color-accent-text: #c7dc88;
+  --color-focus: #b9d06b;
+  --color-success: #6ed2a0;
+  --color-warning: #f0b55d;
+  --color-danger: #f98f81;
+  --color-info: #88c0f9;
+  --color-live: #fd8d78;
   --color-live-tint: #3f3129;
   --color-scrim: rgba(0, 0, 0, 0.5);
-  --color-mine: #333727;
+  --color-mine: #3d4328;
   --color-accent-soft: #39421b;
+  --color-on-palette: #262119;
   --color-clay: #c29582;
   --color-slate: #5e9ac8;
-  --color-moss: #848f7e;
+  --color-moss: #82ac79;
   --color-plum: #b183ae;
   --color-ochre: #cfb87c;
   --color-teal: #54aea4;
@@ -219,10 +221,6 @@
 
   dialog::backdrop {
     background-color: var(--color-scrim);
-  }
-
-  [data-theme='light'] [data-own] [data-bubble] {
-    --color-text-muted: var(--color-text);
   }
 
   html {

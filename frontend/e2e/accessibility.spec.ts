@@ -794,12 +794,15 @@ test('the automatic-rail overlay has no sidebar separator', async ({ page, tutor
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('separator', { name: 'Ширина боковой панели' })).toHaveCount(0);
 });
-test('Tab to Expand sidebar on the rail shows its tooltip', async ({ page, tutor }): Promise<void> => {
+test('Shift+Tab from the account menu to Expand sidebar on the rail shows its tooltip', async ({
+  page,
+  tutor,
+}): Promise<void> => {
   await openCollapsedRail(page, tutor);
-  await page.getByRole('navigation').getByRole('link', { name: 'Настройки', exact: true }).focus();
+  await page.getByRole('button', { name: /Меню аккаунта/ }).focus();
   await page.keyboard.press('Escape');
 
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
 
   await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
   await expect(railTip(page)).toHaveText('Развернуть боковую панель');

@@ -63,7 +63,7 @@ test('the chosen language is remembered across reloads', async ({ page }) => {
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign up' })).toBeVisible();
 });
 
-test('the tutor frame shows the tutor sections without a server status block, with the current sidebar item in the primary text colour', async ({
+test('the tutor frame shows the tutor sections without a server status block, with the current sidebar item in the primary text colour on the soft accent', async ({
   signedInPage: page,
 }) => {
   const readinessRequests = recordRequestsTo(page, '/api/v1/health/ready');
@@ -80,7 +80,8 @@ test('the tutor frame shows the tutor sections without a server status block, wi
   expect(readinessRequests).toEqual([]);
   await expect(page).toHaveTitle('Сегодня · OVC');
   await expect(navigation.getByRole('link', { name: 'Сегодня' })).toHaveCSS('color', 'rgb(36, 34, 29)');
-  await expect(navigation.getByRole('link', { name: 'Расписание' })).toHaveCSS('color', 'rgb(106, 100, 88)');
+  await expect(navigation.getByRole('link', { name: 'Сегодня' })).toHaveCSS('background-color', 'rgb(226, 235, 202)');
+  await expect(navigation.getByRole('link', { name: 'Расписание' })).toHaveCSS('color', 'rgb(99, 93, 81)');
 });
 
 function recordRequestsTo(page: Page, path: string): readonly string[] {
@@ -118,7 +119,9 @@ async function transitionDurations(page: Page): Promise<Record<string, string>> 
   });
 }
 
-test('collapsing the sidebar to the rail moves focus to Expand sidebar', async ({ signedInPage: page }) => {
+test('collapsing the sidebar to the rail keeps focus on the toggle, now named Expand sidebar', async ({
+  signedInPage: page,
+}) => {
   await openSettledToday(page);
 
   await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
@@ -516,7 +519,7 @@ test.describe('with the dark colour scheme', () => {
     const themeAtFirstBody = await page.evaluate(() => String(window.ovcFirstBodyTheme));
     expect(themeAtFirstBody).toBe('dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(27, 25, 20)');
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(38, 33, 25)');
     await expect(page.locator('html')).toHaveCSS('background-image', 'none');
     await expect(page.locator('body')).toHaveCSS('background-image', 'none');
   });
@@ -544,7 +547,7 @@ async function boxSizes(locators: Locator[]): Promise<{ width: number; height: n
   return sizes;
 }
 
-test('expanding the rail moves focus to Collapse sidebar', async ({ signedInPage: page }) => {
+test('expanding the rail keeps focus on the toggle, now named Collapse sidebar', async ({ signedInPage: page }) => {
   await page.goto('/today');
   await page.getByRole('button', { name: 'Свернуть боковую панель' }).click();
 
@@ -563,13 +566,18 @@ test('the public frame’s controls on a computer follow the token sizes', async
   expect(logo[0]?.height).toBeGreaterThanOrEqual(44);
 });
 
-test('the sidebar items on a computer follow the token sizes', async ({ page, tutor }) => {
+test('the sidebar items, the account row and the toggle on a computer are 44 px tall', async ({ page, tutor }) => {
   await signInThroughTheApi(page, tutor);
 
   await page.goto('/today');
 
-  const sidebarItems = await boxSizes([page.getByRole('navigation').getByRole('link', { name: 'Сегодня' })]);
-  expect(sidebarItems[0]?.height).toBe(32);
+  const sizes = await boxSizes([
+    page.getByRole('navigation').getByRole('link', { name: 'Сегодня' }),
+    page.getByRole('navigation').getByRole('link', { name: 'Настройки' }),
+    page.getByRole('button', { name: /Меню аккаунта/ }),
+    page.getByRole('button', { name: 'Свернуть боковую панель' }),
+  ]);
+  expect(sizes.map((size) => Math.round(size.height))).toEqual([44, 44, 44, 44]);
 });
 
 test.describe('at 1440 px', () => {

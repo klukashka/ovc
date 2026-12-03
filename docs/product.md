@@ -1,6 +1,6 @@
 # Product
 
-Status: draft written 2026-10-20, visual language revised the same day after the owner chose a direction on the prototype; recordings and analytics marked as after the MVP on 2026-10-22 by the owner's decision, and the tutor-code wording amended the same day by ADR-0014, pending owner review; web push moved into the first release on 2026-10-26 by ADR-0015, pending owner review; calendar export removed from the list of things outside the first release on 2026-11-23, because every user's data export holds an iCalendar file of their lessons (FR-18, proposal 0007), while a subscribed calendar feed stays outside it, pending owner review; pending line-by-line owner review.
+Status: draft written 2026-10-20, visual language revised the same day after the owner chose a direction on the prototype; recordings and analytics marked as after the MVP on 2026-10-22 by the owner's decision, and the tutor-code wording amended the same day by ADR-0014, pending owner review; web push moved into the first release on 2026-10-26 by ADR-0015, pending owner review; calendar export removed from the list of things outside the first release on 2026-11-23, because every user's data export holds an iCalendar file of their lessons (FR-18, proposal 0007), while a subscribed calendar feed stays outside it, pending owner review; "one muted olive accent" became "one olive accent" on 2026-12-01 by the owner's palette decision for redesign R17, pending owner review; pending line-by-line owner review.
 
 This page explains what OVC is, who it serves and how it feels to use. It is not normative: the binding statements are the [functional requirements](requirements/functional.md), and where this page and a requirement differ, the requirement wins.
 
@@ -58,7 +58,7 @@ Element-by-element descriptions are in [the page design](../knowledge/design/web
 
 ## Visual language
 
-- **Quiet and warm, like a good book on a desk.** Warm paper background, near-black ink text, book-style serif titles over a calm sans-serif interface, hairline rules instead of boxes, and one muted olive accent: filled only on the main action of each screen, and otherwise used sparingly for links, focus, selection and the few states that ask for action. Light and dark themes ([ADR-0010](decisions/0010-quiet-visual-language.md)).
+- **Quiet and warm, like a good book on a desk.** Warm paper background, near-black ink text, book-style serif titles over a calm sans-serif interface, hairline rules instead of boxes, and one olive accent (wording amended 2026-12-01 for redesign R17, pending owner review): filled only on the main action of each screen, and otherwise used sparingly for links, focus, selection and the few states that ask for action. Light and dark themes ([ADR-0010](decisions/0010-quiet-visual-language.md)).
 - **Calm about status.** One vocabulary of states (scheduled, live, needs checking, late, checked…) shown as a word with a small coloured dot, never colour alone and never loud pills.
 - **A sidebar like a document tool.** Both tutors and students navigate with a collapsible left sidebar: their name on top, sections with simple icons and counts.
 - **Computer first, phone later.** Every screen, including the student's, is designed for a computer first; phone layouts are adapted in a later step, and until then every page still works on a phone in one column.

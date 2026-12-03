@@ -11,6 +11,8 @@ const backgroundKeys = ['bg', 'surface'] as const;
 const minimumPaletteDistance = 20;
 const minimumStateDistance = 12;
 const minimumContrast = 4.5;
+const minimumDarkStep = 1.08;
+const darkLevels = ['sidebar', 'bg', 'surface', 'field', 'hover'] as const;
 
 type Theme = 'light' | 'dark';
 
@@ -93,20 +95,12 @@ function closestStateDistance(theme: Theme): number {
   );
 }
 
-function lowestContrast(theme: Theme): number {
-  return Math.min(
-    ...paletteKeys.flatMap((key) =>
-      backgroundKeys.map((background) => contrast(colourOf(theme, key), colourOf(theme, background))),
-    ),
-  );
-}
-
 interface ColourPair {
   readonly foreground: string;
   readonly background: string;
 }
 
-const textSurfaces = ['bg', 'surface', 'field', 'sidebar', 'hover'] as const;
+const textSurfaces = ['bg', 'surface', 'field', 'sidebar', 'hover', 'mine', 'accent-soft'] as const;
 const controlBackgrounds = ['bg', 'surface', 'field', 'sidebar', 'hover'] as const;
 const minimumBoundaryContrast = 3;
 
@@ -114,14 +108,10 @@ function pairs(foregrounds: readonly string[], backgrounds: readonly string[]): 
   return foregrounds.flatMap((foreground) => backgrounds.map((background) => ({ foreground, background })));
 }
 
-function textPairs(theme: Theme): ColourPair[] {
-  const mutedOnMine = theme === 'dark' ? pairs(['text-muted'], ['mine']) : [];
+function textPairs(): ColourPair[] {
   return [
-    ...pairs(['text', 'text-muted', 'accent-text'], textSurfaces),
-    ...pairs(['text', 'accent-text'], ['mine']),
-    ...mutedOnMine,
+    ...pairs(['text', 'text-muted', 'accent-text', 'danger'], textSurfaces),
     ...pairs(['success', 'warning', 'info'], ['bg', 'surface', 'sidebar']),
-    ...pairs(['danger'], ['bg', 'surface', 'field', 'sidebar', 'hover']),
     ...pairs(['live'], ['bg', 'surface']),
     ...pairs(['text', 'text-muted'], ['live-tint']),
     ...pairs(['on-accent'], ['accent', 'accent-hover', 'danger']),
@@ -131,9 +121,8 @@ function textPairs(theme: Theme): ColourPair[] {
 function boundaryPairs(): ColourPair[] {
   return [
     ...pairs(['border-strong'], controlBackgrounds),
-    ...pairs(['icon'], ['bg', 'surface', 'field', 'sidebar', 'hover', 'mine']),
-    ...pairs(['focus'], ['bg', 'surface', 'field', 'sidebar', 'hover', 'mine']),
-    ...pairs(['accent'], ['bg', 'surface', 'field', 'mine']),
+    ...pairs(['icon', 'focus'], textSurfaces),
+    ...pairs(['accent'], ['bg', 'surface', 'field', 'sidebar', 'mine', 'accent-soft']),
     ...pairs(['bg'], ['success']),
     ...pairs(['live'], ['live-tint']),
   ];
@@ -195,7 +184,7 @@ describe('the semantic colours', () => {
   test.each(['light', 'dark'] as const)(
     'every text colour keeps 4.5:1 on each surface it sits on in the %s theme',
     (theme) => {
-      const failing = failingPairs(theme, textPairs(theme), minimumContrast);
+      const failing = failingPairs(theme, textPairs(), minimumContrast);
 
       expect(failing).toEqual([]);
     },
@@ -232,28 +221,32 @@ describe('the tutor and group palette', () => {
   test.each(['light', 'dark'] as const)(
     'every palette value keeps 4.5:1 on bg and surface in the %s theme',
     (theme) => {
-      const lowest = lowestContrast(theme);
+      const failing = failingPairs(theme, pairs(paletteKeys, backgroundKeys), minimumContrast);
 
-      expect(lowest).toBeGreaterThanOrEqual(minimumContrast);
+      expect(failing).toEqual([]);
+    },
+  );
+
+  test.each(['light', 'dark'] as const)(
+    'each relationship colour keeps 4.5:1 with the avatar initials colour in the %s theme',
+    (theme) => {
+      const failing = failingPairs(theme, pairs(['on-palette'], paletteKeys), minimumContrast);
+
+      expect(failing).toEqual([]);
     },
   );
 });
 
-test.each(['light', 'dark'] as const)(
-  "the text colour on each relationship colour's 16 percent sRGB tint of surface reaches 4.5:1 in the %s theme",
-  (theme) => {
-    const surface = colourOf(theme, 'surface');
-    const text = colourOf(theme, 'text');
+test('the dark surface levels step at least 1.08:1 from sidebar to bg to surface to field to hover', () => {
+  const levels = darkLevels.map((key) => ({ key, colour: colourOf('dark', key) }));
 
-    const ratios = paletteKeys.map((key) => {
-      const colour = colourOf(theme, key);
-      return contrast(text, {
-        red: colour.red * 0.16 + surface.red * 0.84,
-        green: colour.green * 0.16 + surface.green * 0.84,
-        blue: colour.blue * 0.16 + surface.blue * 0.84,
-      });
-    });
+  const steps = levels.slice(1).map((level, index) => {
+    const previous = levels[index];
+    return {
+      step: `${previous?.key ?? ''} to ${level.key}`,
+      ratio: previous === undefined ? 0 : contrast(previous.colour, level.colour),
+    };
+  });
 
-    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(minimumContrast);
-  },
-);
+  expect(steps.filter(({ ratio }) => ratio < minimumDarkStep).map(({ step }) => step)).toEqual([]);
+});

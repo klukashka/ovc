@@ -1275,7 +1275,7 @@ test.describe('secondary text inside the bubbles', () => {
     colorScheme: 'light',
   });
 
-  test("the time and quoted snippet of one's own message use the primary text colour, and another's keep the muted colour", async ({
+  test("the time and quoted snippet of one's own and another's message both use the muted colour in the light theme", async ({
     page,
     deployment,
   }) => {
@@ -1283,10 +1283,10 @@ test.describe('secondary text inside the bubbles', () => {
 
     await openSettledConversation(page, channel, 'with the chat list');
 
-    await expect(ownAnswer(page).locator('time')).toHaveCSS('color', 'rgb(36, 34, 29)');
-    await expect(ownAnswer(page).getByText('A question from the student')).toHaveCSS('color', 'rgb(36, 34, 29)');
-    await expect(othersThanks(page).locator('time')).toHaveCSS('color', 'rgb(106, 100, 88)');
-    await expect(othersThanks(page).getByText('An answer from the tutor')).toHaveCSS('color', 'rgb(106, 100, 88)');
+    await expect(ownAnswer(page).locator('time')).toHaveCSS('color', 'rgb(99, 93, 81)');
+    await expect(ownAnswer(page).getByText('A question from the student')).toHaveCSS('color', 'rgb(99, 93, 81)');
+    await expect(othersThanks(page).locator('time')).toHaveCSS('color', 'rgb(99, 93, 81)');
+    await expect(othersThanks(page).getByText('An answer from the tutor')).toHaveCSS('color', 'rgb(99, 93, 81)');
   });
 });
 
@@ -1303,8 +1303,8 @@ test.describe('secondary text inside the bubbles with the dark colour scheme', (
 
     await openSettledConversation(page, channel, 'with the chat list');
 
-    await expect(ownAnswer(page).locator('time')).toHaveCSS('color', 'rgb(173, 165, 147)');
-    await expect(ownAnswer(page).getByText('A question from the student')).toHaveCSS('color', 'rgb(173, 165, 147)');
+    await expect(ownAnswer(page).locator('time')).toHaveCSS('color', 'rgb(188, 179, 161)');
+    await expect(ownAnswer(page).getByText('A question from the student')).toHaveCSS('color', 'rgb(188, 179, 161)');
   });
 });
 
