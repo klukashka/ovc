@@ -144,7 +144,7 @@ func newScheduledHarness(t *testing.T, timing realtime.Timing) (*liveHarness, *m
 	return scheduledHarness(t, timing, false)
 }
 
-func scheduledHarness(t *testing.T, timing realtime.Timing, smallSendBuffer bool) (*liveHarness, *manualScheduler) {
+func scheduledHarness(t *testing.T, timing realtime.Timing, pipeSockets bool) (*liveHarness, *manualScheduler) {
 	t.Helper()
 	scheduler := &manualScheduler{}
 	h := newLiveHarness(t, liveTuning{
@@ -152,7 +152,7 @@ func scheduledHarness(t *testing.T, timing realtime.Timing, smallSendBuffer bool
 			deps.Scheduler = scheduler
 			deps.Timing = timing
 		},
-		smallSendBuffer: smallSendBuffer,
+		pipeSockets: pipeSockets,
 	})
 	return h, scheduler
 }

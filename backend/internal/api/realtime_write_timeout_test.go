@@ -12,7 +12,7 @@ import (
 
 const (
 	stalledWriteTimeout = 750 * time.Millisecond
-	stalledFlood        = 240
+	stalledWrites       = 2
 	stalledPolls        = 20
 )
 
@@ -29,7 +29,7 @@ func newStalledHarness(t *testing.T) (*liveHarness, *manualScheduler) {
 
 func (h *liveHarness) stalledSocket(t *testing.T, token string) *socketClient {
 	t.Helper()
-	conn, _, err := h.dial(t, originHeader(), smallReceiveBuffer())
+	conn, _, err := h.dial(t, originHeader(), h.pipes.dial)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,10 +43,10 @@ func (h *liveHarness) stalledSocket(t *testing.T, token string) *socketClient {
 	return stalled
 }
 
-func (h *liveHarness) floodStalledSocket(t *testing.T, user domain.UserID) {
+func (h *liveHarness) signalStalledSocket(t *testing.T, user domain.UserID) {
 	t.Helper()
-	h.floodEntities(t, user, stalledFlood)
-	h.awaitLogs(t, stalledFlood, `"realtime.delivery"`, `"kind":"entity"`)
+	h.entityChanged(t, []domain.UserID{user}, 1)
+	h.awaitLogs(t, 1, `"realtime.delivery"`, `"kind":"entity"`)
 }
 
 func (s *manualScheduler) pendingTimer(after time.Duration) *manualTimer {
@@ -62,12 +62,12 @@ func (s *manualScheduler) pendingTimer(after time.Duration) *manualTimer {
 
 func (h *liveHarness) awaitStalledWrite(t *testing.T, scheduler *manualScheduler, user domain.UserID) {
 	t.Helper()
-	h.floodStalledSocket(t, user)
+	h.signalStalledSocket(t, user)
 	var previous *manualTimer
 	samePolls := 0
 	h.waitFor(t, "a write that stays pending across many polls while frames remain queued", func() bool {
 		pending := scheduler.pendingTimer(stalledWriteTimeout)
-		if pending == nil || pending != previous || scheduler.createdTimers(stalledWriteTimeout) > stalledFlood {
+		if pending == nil || pending != previous || scheduler.createdTimers(stalledWriteTimeout) > stalledWrites {
 			previous = pending
 			samePolls = 0
 			return false
@@ -79,7 +79,7 @@ func (h *liveHarness) awaitStalledWrite(t *testing.T, scheduler *manualScheduler
 
 func (h *liveHarness) fireWriteTimersUntilClosed(t *testing.T, scheduler *manualScheduler, user domain.UserID) {
 	t.Helper()
-	h.floodStalledSocket(t, user)
+	h.signalStalledSocket(t, user)
 	h.waitFor(t, "a socket closed by its write timer", func() bool {
 		if h.countLogs(`"ws.connection.closed"`) > 0 {
 			return true
