@@ -221,7 +221,6 @@ function ChannelPages({
       <ul ref={list} className="flex flex-col border-t border-border">
         {channels.map((channel) => {
           const selected = channel.id === openChannelId;
-          const secondary = selected ? 'text-text' : 'text-text-muted';
           return (
             <li key={channel.id} data-row={channel.id}>
               <Link
@@ -257,7 +256,7 @@ function ChannelPages({
                     {channel.last_message?.peer_read == null ? null : (
                       <span
                         data-ticks={channel.last_message.peer_read ? 'read' : 'sent'}
-                        className={`flex shrink-0 items-center ${secondary}`}
+                        className="flex shrink-0 items-center text-text-muted"
                       >
                         <ReadTicksIcon read={channel.last_message.peer_read} />
                         <span className="sr-only">
@@ -266,12 +265,15 @@ function ChannelPages({
                       </span>
                     )}
                     {channel.last_message === null ? null : (
-                      <time dateTime={channel.last_message.created_at} className={`shrink-0 text-caption ${secondary}`}>
+                      <time
+                        dateTime={channel.last_message.created_at}
+                        className="shrink-0 text-caption text-text-muted"
+                      >
                         {compactTime(channel.last_message.created_at, me.language, me.timezone, scheduler.wallClock())}
                       </time>
                     )}
                   </span>
-                  <span data-preview="" className={`flex min-w-0 items-center gap-1 text-small ${secondary}`}>
+                  <span data-preview="" className="flex min-w-0 items-center gap-1 text-small text-text-muted">
                     <span dir="auto" className="min-w-0 flex-1 truncate">
                       {channel.tutor === null || tutorWroteLast(channel) ? null : (
                         <>

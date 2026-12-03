@@ -19,6 +19,15 @@ test.each([
   expect(container.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
 });
 
+test('an initials avatar on a relationship colour fills with that colour and draws its initial in on-palette', () => {
+  const avatar = <Avatar name="Plum Tutor" avatarId={null} colour="plum" size="medium" />;
+
+  const { container } = render(avatar);
+
+  expect(container.firstElementChild?.classList.contains('bg-plum')).toBe(true);
+  expect(container.firstElementChild?.classList.contains('text-on-palette')).toBe(true);
+});
+
 test('a label-kind row shows the person glyph', () => {
   const avatar = <Avatar name="" avatarId={null} colour="moss" />;
 
