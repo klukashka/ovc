@@ -874,7 +874,7 @@ test('under reduced motion collapsing the sidebar has no transition', async ({ p
 
   await page.getByRole('button', { name: 'Развернуть боковую панель' }).waitFor();
   const durations = await page.evaluate(() =>
-    ['aside[data-frame-only]', '[data-frame-content]', 'main'].map((selector) => {
+    ['aside[data-frame-only]', '[data-frame-content]', 'main [data-page-width]'].map((selector) => {
       const element = document.querySelector(selector);
       return element === null ? null : getComputedStyle(element).transitionDuration;
     }),

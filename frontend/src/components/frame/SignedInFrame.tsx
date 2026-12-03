@@ -108,7 +108,7 @@ function ConfirmationBanner({ me }: { readonly me: Me }): ReactElement {
   const { t } = useTranslation();
   return (
     <section aria-label={t('frame.confirmationLabel')} className="border-b border-border bg-surface">
-      <div className="mx-auto flex w-full max-w-page flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-small tablet:px-8 desktop:px-14">
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-small tablet:px-8 desktop:px-14">
         {me.role === 'student' ? (
           <StudentConfirmation email={me.email} />
         ) : (
@@ -370,7 +370,13 @@ export function SignedInFrame({
     <div
       ref={frameRoot}
       data-panel-frame=""
-      style={{ '--sidebar-width': `${String(sidebarWidth)}px` } as CSSProperties}
+      data-cap-motion={wide && motion ? '' : undefined}
+      style={
+        {
+          '--sidebar-width': `${String(sidebarWidth)}px`,
+          '--page-cap-growth': wide && rail ? 'calc(var(--sidebar-width) - var(--container-rail))' : '0px',
+        } as CSSProperties
+      }
       className="min-h-dvh bg-bg text-text"
     >
       <SkipLink />
@@ -460,7 +466,7 @@ export function SignedInFrame({
         <main
           id={mainContentId}
           tabIndex={-1}
-          className={`mx-auto w-full px-4 outline-none tablet:px-8 desktop:px-14 ${wide ? `${motion ? `transition-[max-width] ${widthMotion}` : ''} ${rail ? 'max-w-[calc(var(--container-page)-var(--container-rail)+var(--sidebar-width))]' : 'max-w-page'}` : 'max-w-page'} ${mainPadding(phone, phoneBars)}`}
+          className={`w-full px-4 outline-none tablet:px-8 desktop:px-14 ${mainPadding(phone, phoneBars)}`}
         >
           {children ?? <Outlet />}
         </main>

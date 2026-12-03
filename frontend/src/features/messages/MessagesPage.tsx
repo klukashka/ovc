@@ -333,7 +333,7 @@ export function MessagesPage(): ReactElement {
   const phone = useMediaQuery(phoneLayoutQuery);
   return (
     <div className={phone && channelId !== undefined && texts !== null ? '[&>article>header]:sr-only' : undefined}>
-      <Page titleHiddenOnDesktop>
+      <Page width="fluid" titleHiddenOnDesktop>
         {failed ? <LoadFailed error={asApiError(undefined)} onRetry={retry} /> : null}
         {texts === null ? <DelayedLoading /> : <MessagesContent texts={texts} />}
       </Page>
