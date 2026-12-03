@@ -7,6 +7,7 @@ import { redactPath } from './diagnostic-redaction.ts';
 import { type TestControl, diagnosedTest as test, expect, seedVerifiedUser, tableRows } from './fixtures.ts';
 import { issueThroughTheApi } from './homework.ts';
 import { channelOf, settledComposer } from './messages.ts';
+import { DocumentReads } from './pendingReads.ts';
 import { publishReview, saveReviewDraft, scoreFormsIn } from './results.ts';
 import { answerTextAndSubmit } from './review.ts';
 import {
@@ -418,24 +419,49 @@ async function frameFollowsWidth(page: Page): Promise<boolean> {
   );
 }
 
-const apiReadsInFlight = new WeakMap<Page, Set<Request>>();
+const apiReadsInFlight = new WeakMap<Page, DocumentReads<Request>>();
 
-function trackedApiReads(page: Page): Set<Request> {
+function documentRequest(page: Page, request: Request): boolean {
+  return request.isNavigationRequest() && request.frame() === page.mainFrame();
+}
+
+function trackedApiReads(page: Page): DocumentReads<Request> {
   const known = apiReadsInFlight.get(page);
   if (known !== undefined) {
     return known;
   }
-  const reads = new Set<Request>();
+  const reads = new DocumentReads<Request>();
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/api/')) {
-      reads.add(request);
+    if (documentRequest(page, request)) {
+      reads.documentRequestStarted();
+      return;
+    }
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/api/')) {
+      reads.started(
+        request,
+        `${request.method()} ${redactPath(pathname)}`,
+        redactPath(new URL(page.url()).pathname),
+        Date.now(),
+      );
     }
   });
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) {
+      reads.mainFrameNavigated();
+    }
+  });
+  page.on('response', (response) => {
+    reads.answered(response.request(), response.status());
+  });
   page.on('requestfinished', (request) => {
-    reads.delete(request);
+    reads.ended(request);
   });
   page.on('requestfailed', (request) => {
-    reads.delete(request);
+    if (documentRequest(page, request)) {
+      reads.documentRequestFailed();
+    }
+    reads.ended(request);
   });
   apiReadsInFlight.set(page, reads);
   return reads;
@@ -446,11 +472,7 @@ async function resizeTo(page: Page, size: { readonly width: number; readonly hei
   await page.setViewportSize(size);
   await expect.poll(async () => frameFollowsWidth(page)).toBe(true);
   await pageLoaded(page);
-  await expect.poll(() => pendingReadsOf(reads)).toEqual([]);
-}
-
-function pendingReadsOf(reads: ReadonlySet<Request>): string[] {
-  return [...reads].map((request) => `${request.method()} ${redactPath(new URL(request.url()).pathname)}`);
+  await expect.poll(() => reads.pending(Date.now())).toEqual([]);
 }
 
 async function widthsScrollingSideways(page: Page, path: string, ready: (page: Page) => Locator): Promise<string[]> {
