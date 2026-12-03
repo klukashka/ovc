@@ -43,6 +43,7 @@ import { BackLink } from '../../components/ui/BackLink.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
+import { useNavigateAfterEffects } from '../../routes/effectNavigation.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import { groupsKey } from '../groups/api.ts';
 import { LessonList } from '../schedule/LessonList.tsx';
@@ -1174,6 +1175,7 @@ export function StudentCardPage(): ReactElement {
   const client = useApiClient();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const scheduleNavigation = useNavigateAfterEffects();
   const phone = useMediaQuery(phoneLayoutQuery);
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -1235,10 +1237,11 @@ export function StudentCardPage(): ReactElement {
   }
 
   useEffect(() => {
-    if (hasNotice(location.state, removedNotice)) {
-      void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    if (!hasNotice(location.state, removedNotice)) {
+      return undefined;
     }
-  }, [location, navigate]);
+    return scheduleNavigation(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, scheduleNavigation]);
   const [leavingCard, setLeavingCard] = useState<string | null>(null);
   const query = useQuery({
     queryKey: key,

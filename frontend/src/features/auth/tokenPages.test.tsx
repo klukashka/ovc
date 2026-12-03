@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { i18n as I18n } from 'i18next';
-import type { ReactElement } from 'react';
+import { type ReactElement, StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import { I18nextProvider } from 'react-i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -142,6 +143,43 @@ afterEach(() => {
 });
 
 describe('token pages', () => {
+  test.each([
+    [
+      'a confirmation, reset or unsubscribe token',
+      (): ReturnType<typeof createMemoryRouter> => routerAt(<p>Reset</p>, '/reset-password?token=secret-token-value'),
+      '/reset-password',
+    ],
+    [
+      'an invitation token',
+      (): ReturnType<typeof createMemoryRouter> =>
+        createMemoryRouter(
+          [
+            {
+              path: '/invite/:token?',
+              element: <InvitationTokenHolder />,
+              children: [{ index: true, element: <p>Invitation</p> }],
+            },
+          ],
+          { initialEntries: ['/invite/secret-token-value'] },
+        ),
+      '/invite',
+    ],
+  ])('%s leaves the address under StrictMode', async (_name, createRouter, expected) => {
+    const router = createRouter();
+
+    await act(async () => {
+      render(
+        <StrictMode>
+          <RouterProvider router={router} flushSync={flushSync} />
+        </StrictMode>,
+      );
+      await Promise.resolve();
+    });
+
+    const location = router.state.location;
+    expect(`${location.pathname}${location.search}`).toBe(expected);
+  });
+
   test('a confirmation, reset or unsubscribe token leaves the address before the page module is loaded', async () => {
     const holder = <AddressTokenHolder />;
 
