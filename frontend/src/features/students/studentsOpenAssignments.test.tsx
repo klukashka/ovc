@@ -12,6 +12,8 @@ import { createI18n } from '../../lib/i18n/i18n.ts';
 import { StudentsPage } from './StudentsPage.tsx';
 import { studentListTexts as englishStudentListTexts } from './listTexts.en.ts';
 import { studentListTexts as russianStudentListTexts } from './listTexts.ru.ts';
+import { joinRequestTexts as englishJoinRequestTexts } from './joinRequestTexts.en.ts';
+import { joinRequestTexts as russianJoinRequestTexts } from './joinRequestTexts.ru.ts';
 
 afterEach(() => {
   cleanup();
@@ -36,6 +38,8 @@ async function showStudents(): Promise<void> {
   const i18n = await createI18n('en');
   i18n.addResourceBundle('en', 'translation', { studentList: englishStudentListTexts }, true, true);
   i18n.addResourceBundle('ru', 'translation', { studentList: russianStudentListTexts }, true, true);
+  i18n.addResourceBundle('en', 'translation', { joinRequests: englishJoinRequestTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { joinRequests: russianJoinRequestTexts }, true, true);
   const router = createMemoryRouter(
     [{ path: '/students', element: <StudentsPage />, handle: { title: 'page.students' } satisfies RouteHandle }],
     { initialEntries: ['/students?state=invited'] },
