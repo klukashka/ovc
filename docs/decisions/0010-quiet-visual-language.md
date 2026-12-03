@@ -1,7 +1,7 @@
 # ADR-0010: Quiet visual language, designed for computers first
 
 - Status: accepted, 2026-10-20
-- Reviewed: direction chosen by the project owner on 2026-10-20 from a clickable prototype; wording pending line-by-line owner review
+- Reviewed: direction chosen by the project owner on 2026-10-20 from a clickable prototype; wording pending line-by-line owner review; the colour bullet amended on 2026-12-01 by the owner's palette decision for redesign R17 (pending owner review)
 - Deciders: project owner
 - Related: NFR-5.2, FR-15.3, [product overview](../product.md#visual-language), [design tokens](../../knowledge/design/web/tokens.md), [navigation](../../knowledge/design/web/navigation.md), [ADR-0008](0008-hosting-and-data-residency.md)
 
@@ -15,7 +15,7 @@ Three alternative directions were compared on the prototype: a notebook look wit
 
 - **Quiet, text-first interface.** Hierarchy comes from typography, alignment and space. Lists are rows divided by hairline rules; a bordered panel is reserved for the one element per page that must stand out; page content has no shadows.
 - **Typefaces:** Golos Text for the interface, Literata only for page titles and quoted feedback, JetBrains Mono for codes; all self-hosted.
-- **Colour:** warm paper background, near-black ink text, one muted olive accent whose filled form marks only the primary action of a view (its other uses are the tab underline, selected radios and checkboxes and the focus ring; its darker text shade colours links, the news dot and the states that invite action); statuses are words with a small dot, never filled pills; tutors are told apart by an 8 px dot from a muted earthy palette. Light and dark themes both follow this language.
+- **Colour** (amended 2026-12-01 for redesign R17, pending owner review): warm paper background and near-black ink text, with a warm night-ink dark theme whose surface levels stay distinct; one olive accent, saturated enough to read as colour in both themes, whose filled form marks only the primary action of a view (its other uses are the tab underline, selected radios and checkboxes, the focus ring, and a soft accent tint with a 3 px accent bar on the current sidebar item and the current Settings section; its text shade colours links, the news dot and the states that invite action); statuses are words with a small dot, never filled pills; tutors are told apart by a colour from a distinct, moderately saturated palette, shown as an 8 px dot or as the fill of an avatar without a photo, always beside the name. Light and dark themes both follow this language.
 - **Navigation:** both roles use a collapsible left sidebar in the manner of document tools: the user's name at the top, sections with outline icons and counts, notifications and settings in the same list.
 - **Student Home uses the computer width.** Besides the next lesson, work to do and recently checked work (now with the opening of the feedback and a corrected-file note), Home gains a side column with the lessons of the next seven days and the student's tutors; FR-15.3 and the `/home` response are amended accordingly.
 - **Computers first for both roles.** Every page, including the student's, is designed for a computer screen first. Phone layouts are an adaptation designed in a later slice; until then pages degrade to one column and stay usable from 360 px.
