@@ -12,6 +12,7 @@ import {
   narrowOnlyClass,
   primaryCellClass,
   rowLinkClass,
+  rowLinkSelector,
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
@@ -19,6 +20,7 @@ import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { fieldClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
+import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
@@ -139,6 +141,13 @@ function GroupList({
   readonly onSearch: (search: string) => void;
 }): ReactElement {
   const { t } = useTranslation();
+  const listRef = useRef<HTMLTableSectionElement>(null);
+  const shown = (query.data ?? []).filter((group) => groupNameMatches(group.name, search));
+  useFocusAfterRemovedRow(
+    listRef,
+    shown.map((group) => group.id),
+    rowLinkSelector,
+  );
   if (query.isPending) {
     return <DelayedLoading />;
   }
@@ -171,7 +180,6 @@ function GroupList({
     { key: 'lesson', label: t('groups.columns.nextLesson'), secondary: true, width: 'w-3/12' },
     { key: 'state', label: t('groups.columns.state'), secondary: true, width: 'w-2/12' },
   ];
-  const shown = query.data.filter((group) => groupNameMatches(group.name, search));
   return (
     <>
       <GroupSearch input={searchInput} search={search} found={shown.length} onSearch={onSearch} />
@@ -183,7 +191,7 @@ function GroupList({
           }}
         />
       ) : (
-        <DataTable label={t('groups.list')} columns={columns}>
+        <DataTable label={t('groups.list')} columns={columns} bodyRef={listRef}>
           {shown.map((group) => (
             <GroupRow key={group.id} group={group} />
           ))}
