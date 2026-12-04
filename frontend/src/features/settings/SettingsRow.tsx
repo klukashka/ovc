@@ -67,11 +67,15 @@ export function SettingsSection({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className={`${rowClass} tablet:items-start`}>
-      <div data-settings-label className="flex flex-col gap-1">
+      <div data-settings-label className={fullWidth ? 'flex flex-col gap-1 tablet:col-span-2' : 'flex flex-col gap-1'}>
         <h2 id={headingId} className="text-heading">
           {heading}
         </h2>
-        {description === undefined ? null : <p className="text-small text-text-muted">{description}</p>}
+        {description === undefined ? null : (
+          <p className={fullWidth ? 'max-w-running-text text-small text-text-muted' : 'text-small text-text-muted'}>
+            {description}
+          </p>
+        )}
       </div>
       <div
         data-settings-value

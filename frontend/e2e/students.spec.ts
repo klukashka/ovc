@@ -1779,3 +1779,56 @@ test.describe('the redesigned student card', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'New requests · 2' })).toBeVisible();
   });
 });
+
+async function tutorWithAGroup(deployment: Deployment): Promise<TestAccount> {
+  const tutor = await seedVerifiedUser(deployment, 'Мария');
+  const { cardId } = await seedActiveStudent(deployment, tutor, 'Вера Студентова', 'ru');
+  await createGroup(deployment, tutor, 'Вечерняя группа', [cardId]);
+  return tutor;
+}
+
+test.describe('the Students controls', () => {
+  test.use({ locale: 'ru-RU', colorScheme: 'light' });
+
+  for (const width of [1024, 1280, 1440]) {
+    test(`students › at ${String(width)} px the tabs sit above one row of search, group and chips`, async ({
+      page,
+      deployment,
+    }) => {
+      const tutor = await tutorWithAGroup(deployment);
+      await signInThroughTheApi(page, tutor);
+      await page.setViewportSize({ width, height: 900 });
+
+      await page.goto('/students');
+
+      const controls = page.getByRole('search', { name: 'Поиск учеников' });
+      await expect(controls.getByRole('combobox', { name: 'Группа' })).toBeVisible();
+      const tabs = await page.getByRole('navigation', { name: 'Списки учеников' }).boundingBox();
+      const search = await page.getByRole('searchbox', { name: 'Имя или email' }).boundingBox();
+      const group = await controls.getByRole('combobox', { name: 'Группа' }).boundingBox();
+      const chips = await controls.getByRole('group', { name: 'Фильтры' }).boundingBox();
+      if (tabs === null || search === null || group === null || chips === null) {
+        throw new Error('a Students control has no layout box');
+      }
+      expect(search.y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
+      expect(Math.abs(search.x - tabs.x)).toBeLessThanOrEqual(1);
+      expect(search.width).toBeGreaterThanOrEqual(240);
+      expect(Math.abs(group.y + group.height - (search.y + search.height))).toBeLessThanOrEqual(1);
+      expect(Math.abs(chips.y + chips.height - (search.y + search.height))).toBeLessThanOrEqual(1);
+      expect(chips.x + chips.width).toBeLessThanOrEqual(tabs.x + tabs.width + 1);
+    });
+  }
+
+  test('students › at 360 px the list tabs stay on one line', async ({ page, deployment }) => {
+    const tutor = await tutorWithAGroup(deployment);
+    await signInThroughTheApi(page, tutor);
+    await page.setViewportSize({ width: 360, height: 780 });
+
+    await page.goto('/students');
+
+    const tabs = page.getByRole('navigation', { name: 'Списки учеников' }).getByRole('link');
+    await expect(tabs).toHaveCount(3);
+    const tops = await tabs.evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+  });
+});
