@@ -2526,6 +2526,41 @@ async function composerGlyphOffsets(page: Page, line: 'first' | 'last'): Promise
   }, line);
 }
 
+async function resizeAroundComposer(
+  page: Page,
+  size: { readonly width: number; readonly height: number },
+): Promise<void> {
+  const field = page.getByRole('textbox', { name: 'Message', exact: true });
+  await page.setViewportSize(size);
+  const fieldWidth = async (): Promise<number> =>
+    field.evaluate((element): number => element.getBoundingClientRect().width);
+  if (size.width < 768) {
+    await expect.poll(fieldWidth).toBeGreaterThan(size.width / 2);
+    await expect.poll(fieldWidth).toBeLessThan(size.width);
+  } else {
+    await expect(page.locator('[data-messages-layout="two"]')).toBeVisible();
+    await expect.poll(fieldWidth).toBeGreaterThan(size.width / 3);
+  }
+}
+
+async function settledComposerRows(page: Page): Promise<{ readonly rows: number; readonly height: number }> {
+  return page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(async (field) => {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      });
+    });
+    if (!(field instanceof HTMLTextAreaElement)) {
+      throw new Error('missing_composer');
+    }
+    return { rows: field.rows, height: field.getBoundingClientRect().height };
+  });
+}
+
 async function openTutorConversation(
   page: Page,
   deployment: Deployment,
@@ -2576,6 +2611,36 @@ test.describe('the composer’s glyphs and the Library width', () => {
     expect(grown).toBe(true);
     expect(offsets).toHaveLength(2);
     expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+  });
+
+  test('an empty composer is one row after the window narrows from 1440 to 390 px with the conversation open', async ({
+    page,
+    deployment,
+  }) => {
+    await openTutorConversation(page, deployment, computer);
+
+    await resizeAroundComposer(page, { width: 390, height: 844 });
+
+    const composer = await settledComposerRows(page);
+    expect(composer.rows).toBe(1);
+    expect(Math.abs(composer.height - 44)).toBeLessThanOrEqual(1);
+  });
+
+  test('a three-line draft keeps three rows after the window widens from 390 to 1440 px', async ({
+    page,
+    deployment,
+  }) => {
+    await openTutorConversation(page, deployment, { width: 390, height: 844 });
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill('First line\nSecond line\nThird line');
+    await page.waitForFunction(() => {
+      const field = document.querySelector('main form textarea');
+      return field instanceof HTMLTextAreaElement && field.rows === 3;
+    });
+
+    await resizeAroundComposer(page, computer);
+
+    const composer = await settledComposerRows(page);
+    expect(composer.rows).toBe(3);
   });
 
   test('the Library table fills the article’s width at 1440 px', async ({ page, deployment }) => {

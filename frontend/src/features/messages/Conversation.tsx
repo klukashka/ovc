@@ -489,20 +489,33 @@ export function Conversation({
         pane.scrollTop = pane.scrollHeight;
       }
     };
-    const windowResized = (): void => {
-      const field = composer.current;
-      if (field !== null) {
-        fitComposerRows(field);
-      }
-      keepPinned();
-    };
-    window.addEventListener('resize', windowResized);
+    window.addEventListener('resize', keepPinned);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(keepPinned);
     observer?.observe(pane);
     observer?.observe(content);
     return (): void => {
       observer?.disconnect();
-      window.removeEventListener('resize', windowResized);
+      window.removeEventListener('resize', keepPinned);
+    };
+  }, [unavailable]);
+  useEffect(() => {
+    const field = composer.current;
+    if (unavailable || field === null || typeof ResizeObserver === 'undefined') return undefined;
+    let fittedWidth: number | null = null;
+    let pendingFit = 0;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries.at(-1)?.contentBoxSize[0]?.inlineSize;
+      if (width === undefined || width === fittedWidth) return;
+      fittedWidth = width;
+      cancelAnimationFrame(pendingFit);
+      pendingFit = requestAnimationFrame(() => {
+        fitComposerRows(field);
+      });
+    });
+    observer.observe(field);
+    return (): void => {
+      cancelAnimationFrame(pendingFit);
+      observer.disconnect();
     };
   }, [unavailable]);
   useEffect(() => {
