@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { pageHeading, useFocusAfterRemovedControl } from '../../components/ui/liveRows.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { lessonWhen } from '../schedule/LessonList.tsx';
 import type { StudentCardDetail } from './api.ts';
@@ -24,6 +25,20 @@ function Tile({ title, children }: { readonly title: string; readonly children: 
   );
 }
 
+function OpenLessonLink({ lessonId }: { readonly lessonId: string }): ReactElement {
+  const { t } = useTranslation();
+  const link = useFocusAfterRemovedControl<HTMLAnchorElement>(pageHeading);
+  return (
+    <Link
+      ref={link}
+      to={`/lessons/${encodeURIComponent(lessonId)}`}
+      className={`${quietButtonClass} whitespace-nowrap`}
+    >
+      {t('studentCard.openLesson')}
+    </Link>
+  );
+}
+
 function LessonTile({ card }: { readonly card: StudentCardDetail }): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
@@ -38,9 +53,7 @@ function LessonTile({ card }: { readonly card: StudentCardDetail }): ReactElemen
           </span>
           <span className="tabular">{lessonWhen(t, current, me)}</span>
         </span>
-        <Link to={`/lessons/${encodeURIComponent(current.id)}`} className={`${quietButtonClass} whitespace-nowrap`}>
-          {t('studentCard.openLesson')}
-        </Link>
+        <OpenLessonLink lessonId={current.id} />
       </div>
     );
   }
