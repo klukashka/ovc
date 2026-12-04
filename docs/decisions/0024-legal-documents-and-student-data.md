@@ -3,6 +3,7 @@
 - Status: accepted, 2026-11-23; its retention rules gain the export's 3-day retention, added 2026-11-23 by change U1b of the interface rework plan (pending owner review)
 - Reviewed: decided by the project owner on 2026-11-22 and 2026-11-23 with [proposal 0006](../proposals/0006-legal-documents-and-student-data.md); wording pending owner review
 - Deciders: project owner
+- Amended by: [ADR-0027](0027-operator-curated-task-bank.md): the user agreement gains a task bank section and names the notice channel, both drafts for the lawyer (2026-12-04, pending owner review)
 - Amends: [ADR-0008](0008-hosting-and-data-residency.md): the privacy policy, the consent text and the user agreement live in the repository as public pages, while registration with the data-protection authority stays an owner obligation; retention bounds are added and the data still without a bound is listed below as open against ADR-0008's retention consequence
 - Related: [ADR-0005](0005-tutor-centric-domain.md) and [ADR-0014](0014-students-join-through-their-tutor.md), refined and not superseded; [ADR-0015](0015-web-push.md), [proposal 0003](../proposals/0003-students-aged-14-and-over.md), FR-1.1, FR-1.7, FR-2.7, NFR-1.3, [threat model](../threat-model.md), [legal gap analysis](../../knowledge/analysis/legal-gaps-2026-11-22.md), [outline of the legal documents](../../knowledge/analysis/legal-documents-outline-2026-11-23.md)
 

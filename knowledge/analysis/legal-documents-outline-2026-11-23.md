@@ -112,3 +112,16 @@ A check of the policy's purposes against the specifications on 2026-11-23 brough
 Student data in a tutor's records after the student's purge, withdrawn and merged cards and removed links' display names are decided in proposal 0006, with their specification pending.
 
 Each needs a decided period recorded in the threat model (T-18, T-34, and T-22 for the audit trail) and the deployment plan before the policy can state it; no period relaxes the token redaction of T-27.
+
+## The task bank's questions for the lawyer
+
+Added 2026-12-04 by change B1 of the [task bank stage plan](../plans/task-bank.md) (pending owner review). Each item is `[verify]` and is worded in full under Consequences in [ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences); the bank's content is imported only after the lawyer answers them.
+
+- Copying an open bank of a state testing institute into OVC, and the operator's rights in keys and solutions it writes ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
+- OVC as an information intermediary under article 1253.1 of the Civil Code, and a rights holder's notice ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
+- OVC as a hosting provider under 149-FZ, and a regulator's notice ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
+- Erasing a shared task from issued snapshots on a lawful demand, and the fallback command for named issues ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
+- A substantially edited copy as the tutor's own work ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
+- The user agreement's task bank section in a public offer of a free service ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
+- The notice channel named in the user agreement and the privacy policy ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
+- The takedown target times: one working day for an authority's notice, three working days otherwise ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
