@@ -975,7 +975,13 @@ WHERE relationships.tutor_id = $1
                 SELECT 1 FROM group_members
                 JOIN lessons AS shared ON shared.group_id = group_members.group_id
                 WHERE group_members.relationship_id = relationships.id AND group_members.tutor_id = relationships.tutor_id
-                    AND shared.status IN ('scheduled', 'live')
+                    AND shared.status = 'scheduled'
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM lesson_roster
+                JOIN lessons AS attended ON attended.id = lesson_roster.lesson_id
+                WHERE lesson_roster.student_id = relationships.student_id AND attended.tutor_id = relationships.tutor_id
+                    AND attended.group_id IS NOT NULL AND attended.status = 'live'
             )
         )
     )
