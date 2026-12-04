@@ -1,8 +1,16 @@
 import type { Page } from '@playwright/test';
 
-import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
+import {
+  type TestAccount,
+  newTestAccount,
+  pageSettled,
+  registerTutor,
+  seedAccount,
+  signInThroughTheApi,
+} from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import { type Diagnostics, diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
+import { holdThePageModule } from './held-module.ts';
 import {
   accountId,
   expectReadyForNavigation,
@@ -236,6 +244,30 @@ test.describe('Today', () => {
     expect(dismissals).toBe(1);
     const settings = await callApi(deployment, await accessToken(deployment, tutor), 'GET', '/tutor/settings');
     expect(settings.body).toMatchObject({ onboarding_dismissed: true });
+  });
+
+  test('Dismiss before the Needs attention texts load moves focus to the page heading', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Early dismissing tutor', 'en');
+    await signInThroughTheApi(page, tutor);
+    const held = await holdThePageModule(page, 'panelTexts.en');
+    try {
+      await page.goto('/today');
+      await held.requested;
+      const dismiss = checklist(page).getByRole('button', { name: 'Dismiss' });
+      await dismiss.waitFor();
+
+      await dismiss.click();
+
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+      await expect(checklist(page)).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Needs attention' })).toHaveCount(0);
+    } finally {
+      held.release();
+      await pageSettled(page);
+    }
   });
 
   test('unread messages show the channel name and count without a preview', async ({ page, deployment }) => {
