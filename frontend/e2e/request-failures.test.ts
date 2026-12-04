@@ -2,9 +2,12 @@ import { describe, expect, test } from 'vitest';
 
 import {
   type FailedRequest,
+  type FailedRequestAt,
+  type NoticeAt,
   type PageActivity,
   PageActivityRecorder,
   frameLookupFailureCounts,
+  unforgivenNotices,
   unexpectedFailures,
 } from './request-failures.ts';
 
@@ -276,5 +279,108 @@ describe('a request whose page the diagnostics cannot find', () => {
       nameless: true,
       notAnError: true,
     });
+  });
+});
+
+const groupsAddress = 'https://ovc.example/api/v1/groups';
+const reloadActivity: PageActivity = { documents: [1, 3], routeChanges: [], requests: [2], closes: [] };
+
+function failedAt(address: string, failed: FailedRequest): FailedRequestAt {
+  return { address, failed };
+}
+
+function noticeOf(text: string): NoticeAt {
+  return { text, pageAddress: 'https://ovc.example/homework/new-task' };
+}
+
+const groupsNotice = noticeOf(`${groupsAddress} due to access control checks.`);
+
+describe('a WebKit notice of a fetch cancelled by a navigation', () => {
+  test('is forgiven when the same address failed as a cancellation left by the navigation', () => {
+    const failures = [failedAt(groupsAddress, cancelled(2, 4))];
+
+    const unforgiven = unforgivenNotices([groupsNotice], failures, reloadActivity);
+
+    expect(unforgiven).toEqual([]);
+  });
+
+  test('is forgiven with the Fetch API prefix', () => {
+    const failures = [failedAt(groupsAddress, cancelled(2, 4))];
+
+    const unforgiven = unforgivenNotices(
+      [noticeOf(`Fetch API cannot load ${groupsAddress} due to access control checks.`)],
+      failures,
+      reloadActivity,
+    );
+
+    expect(unforgiven).toEqual([]);
+  });
+
+  test('counts when no request to its address failed', () => {
+    const failures = [failedAt('https://ovc.example/api/v1/students?state=active', cancelled(2, 4))];
+
+    const unforgiven = unforgivenNotices([groupsNotice], failures, reloadActivity);
+
+    expect(unforgiven).toEqual([groupsNotice]);
+  });
+
+  test('counts when the request failed for a reason other than a cancellation', () => {
+    const failures = [failedAt(groupsAddress, { ...cancelled(2, 4), reason: 'net::ERR_FAILED' })];
+
+    const unforgiven = unforgivenNotices([groupsNotice], failures, reloadActivity);
+
+    expect(unforgiven).toEqual([groupsNotice]);
+  });
+
+  test('counts when the request had been answered', () => {
+    const failures = [failedAt(groupsAddress, { ...cancelled(2, 4), answered: true })];
+
+    const unforgiven = unforgivenNotices([groupsNotice], failures, reloadActivity);
+
+    expect(unforgiven).toEqual([groupsNotice]);
+  });
+
+  test('counts when the cancelled request started after the navigation', () => {
+    const activity: PageActivity = { documents: [1, 3], routeChanges: [], requests: [2, 4], closes: [] };
+    const failures = [failedAt(groupsAddress, cancelled(4, 5))];
+
+    const unforgiven = unforgivenNotices([groupsNotice], failures, activity);
+
+    expect(unforgiven).toEqual([groupsNotice]);
+  });
+
+  test('counts when its address is on another origin than the page', () => {
+    const elsewhere = 'https://elsewhere.example/api/v1/groups';
+    const notice = noticeOf(`${elsewhere} due to access control checks.`);
+    const failures = [failedAt(elsewhere, cancelled(2, 4))];
+
+    const unforgiven = unforgivenNotices([notice], failures, reloadActivity);
+
+    expect(unforgiven).toEqual([notice]);
+  });
+
+  test('counts when its text differs by a word', () => {
+    const notice = noticeOf(`${groupsAddress} due to access control check.`);
+    const failures = [failedAt(groupsAddress, cancelled(2, 4))];
+
+    const unforgiven = unforgivenNotices([notice], failures, reloadActivity);
+
+    expect(unforgiven).toEqual([notice]);
+  });
+
+  test('pairs each notice with the failure of its address in the same order, so one cancellation forgives one notice', () => {
+    const later = {
+      text: `${groupsAddress} due to access control checks.`,
+      pageAddress: 'https://ovc.example/homework/library',
+    };
+    const activity: PageActivity = { documents: [1, 3], routeChanges: [], requests: [2, 5], closes: [] };
+    const failures = [
+      failedAt(groupsAddress, cancelled(2, 4)),
+      failedAt(groupsAddress, { ...cancelled(5, 6), reason: 'net::ERR_FAILED' }),
+    ];
+
+    const unforgiven = unforgivenNotices([groupsNotice, later], failures, activity);
+
+    expect(unforgiven).toEqual([later]);
   });
 });

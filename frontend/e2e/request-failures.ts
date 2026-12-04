@@ -79,6 +79,55 @@ export function isUnexpectedFailure(failed: FailedRequest, activity: PageActivit
   );
 }
 
+export interface FailedRequestAt {
+  readonly address: string;
+  readonly failed: FailedRequest;
+}
+
+const navigationCancellationNotice = /^(?:Fetch API cannot load )?(\S+) due to access control checks\.$/u;
+
+export function navigationCancellationNoticeAddress(text: string): string | undefined {
+  return navigationCancellationNotice.exec(text)?.[1];
+}
+
+export interface NoticeAt {
+  readonly text: string;
+  readonly pageAddress: string;
+}
+
+function forgivenBy(
+  notice: NoticeAt,
+  address: string,
+  failure: FailedRequestAt | undefined,
+  activity: PageActivity,
+): boolean {
+  return (
+    failure !== undefined &&
+    !failure.failed.answered &&
+    URL.canParse(address) &&
+    URL.canParse(notice.pageAddress) &&
+    new URL(address).origin === new URL(notice.pageAddress).origin &&
+    isCancellation(failure.failed) &&
+    !isUnexpectedFailure(failure.failed, activity)
+  );
+}
+
+export function unforgivenNotices(
+  notices: readonly NoticeAt[],
+  failures: readonly FailedRequestAt[],
+  activity: PageActivity,
+): NoticeAt[] {
+  const noticesSoFar = new Map<string, number>();
+  return notices.filter((notice) => {
+    const address = navigationCancellationNoticeAddress(notice.text);
+    if (address === undefined) return true;
+    const position = noticesSoFar.get(address) ?? 0;
+    noticesSoFar.set(address, position + 1);
+    const paired = failures.filter((entry) => entry.address === address)[position];
+    return !forgivenBy(notice, address, paired, activity);
+  });
+}
+
 export function unexpectedFailures(failures: readonly FailedRequest[], activity: PageActivity): string[] {
   return failures
     .filter((failed) => isUnexpectedFailure(failed, activity))

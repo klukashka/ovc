@@ -1,6 +1,13 @@
 import type { ReadinessFailure, ReadinessPhase } from './navigation-readiness.ts';
 import { HttpNegativePhase, LanguageFailurePhase, type HttpNegative } from './diagnostic-expectations.ts';
-import { frameLookupFailureCounts } from './request-failures.ts';
+import {
+  type FailedRequestAt,
+  type NoticeAt,
+  PageActivityRecorder,
+  frameLookupFailureCounts,
+  navigationCancellationNoticeAddress,
+  unforgivenNotices,
+} from './request-failures.ts';
 import {
   type RedactedFailedRequest,
   redactAddress,
@@ -88,6 +95,13 @@ export interface ConsoleExpectation {
   readonly abortedPaths: RegExp[];
   readonly expectedWarnings: Map<string, number>;
 }
+interface PageNavigations {
+  readonly recorder: PageActivityRecorder;
+  readonly failures: FailedRequestAt[];
+  readonly notices: NoticeAt[];
+  readonly settled: Set<NoticeAt>;
+}
+
 export interface ObservedBrowser {
   readonly newContext: (options?: BrowserContextOptions) => Promise<BrowserContext>;
 }
@@ -175,6 +189,36 @@ export function observeBrowserContext(
     if (!valid && (phase.expectedWarningMissing() || phase.unexpectedWarnings() === 0))
       record('expectation_failure', page);
   };
+  const navigations = new Map<Page, PageNavigations>();
+  const startedAt = new WeakMap<Request, number>();
+  const answered = new WeakSet<Request>();
+  const navigationsOf = (page: Page): PageNavigations => {
+    const existing = navigations.get(page);
+    if (existing !== undefined) return existing;
+    const created: PageNavigations = {
+      recorder: new PageActivityRecorder(),
+      failures: [],
+      notices: [],
+      settled: new Set(),
+    };
+    navigations.set(page, created);
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) created.recorder.mainFrameNavigated(frame.url());
+    });
+    return created;
+  };
+  const settleNotices = (): void => {
+    for (const [page, tracked] of navigations) {
+      const unsettled = new Set(tracked.notices.filter((notice) => !tracked.settled.has(notice)));
+      if (unsettled.size === 0) continue;
+      for (const notice of unforgivenNotices(tracked.notices, tracked.failures, tracked.recorder.activity()))
+        if (unsettled.has(notice)) record('page_error', page, { text: notice.text, source: '' }, notice.pageAddress);
+      for (const notice of unsettled) tracked.settled.add(notice);
+    }
+  };
+  context.on('page', (page) => {
+    navigationsOf(page);
+  });
   const issuedBeforeItsFrame = new WeakSet<Request>();
   const pageOf = (request: Request): Page | null => {
     try {
@@ -191,6 +235,10 @@ export function observeBrowserContext(
   context.on('request', (request) => {
     const page = pageOf(request);
     if (page === null) return;
+    startedAt.set(
+      request,
+      navigationsOf(page).recorder.request(request.isNavigationRequest() && request.frame() === page.mainFrame()),
+    );
     const phase = phases.get(page);
     languages.get(page)?.request(request.url());
     if (phase !== undefined) {
@@ -214,9 +262,22 @@ export function observeBrowserContext(
         });
       return;
     }
+    const tracked = navigationsOf(page);
+    tracked.failures.push({
+      address: request.url(),
+      failed: {
+        method: request.method(),
+        description: request.method(),
+        reason: request.failure()?.errorText ?? '',
+        answered: answered.has(request),
+        started: startedAt.get(request) ?? Number.POSITIVE_INFINITY,
+        failed: tracked.recorder.failed(),
+      },
+    });
     languages.get(page)?.failure(request.url(), request.failure() !== null);
   });
   context.on('response', (response) => {
+    answered.add(response.request());
     if (response.status() < 400) return;
     const request = response.request();
     const page = pageOf(request);
@@ -310,14 +371,23 @@ export function observeBrowserContext(
   });
   context.on('weberror', (error) => {
     const thrown = error.error();
-    record('page_error', error.page(), { text: thrown.message === '' ? thrown.name : thrown.message, source: '' });
+    const text = thrown.message === '' ? thrown.name : thrown.message;
+    const page = error.page();
+    if (page !== null && navigationCancellationNoticeAddress(text) !== undefined) {
+      navigationsOf(page).notices.push({ text, pageAddress: page.url() });
+      return;
+    }
+    record('page_error', page, { text, source: '' });
   });
   const result = {
     finish: async (): Promise<void> => {
       await Promise.all([...pending.values()].flatMap((entries) => [...entries]));
       result.verify();
     },
-    records: (): readonly DiagnosticRecord[] => [...records.values()],
+    records: (): readonly DiagnosticRecord[] => {
+      settleNotices();
+      return [...records.values()];
+    },
     details: (): DiagnosticDetails => ({ details: [...details], omitted: omittedDetails }),
     expect: (page: Page): ConsoleExpectation => {
       const existing = expectations.get(page);
@@ -355,10 +425,12 @@ export function observeBrowserContext(
         .filter((entry) => entry.category === 'console_warning')
         .reduce((sum, entry) => sum + entry.count, 0),
     errors: (): number =>
-      [...records.values()]
+      result
+        .records()
         .filter((entry) => entry.category !== 'console_warning')
         .reduce((sum, entry) => sum + entry.count, 0),
     verify: (): void => {
+      settleNotices();
       for (const page of phases.keys()) finishPhase(page);
       for (const [page, phase] of languages) {
         finishLanguage(page, phase);
