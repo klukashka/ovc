@@ -1631,6 +1631,31 @@ add_base_history() {
   printf '{"total_count": %s, "workflow_runs": [%s]}\n' "$#" "$entries" >"$runs/bases/$base.json"
 }
 
+make_declared_runs() {
+  local id="$1" commit="$2" base="$3" failed_job="$4" log_text="$5" conclusion="${6:-failure}"
+  new_runs_folder
+  fill_runs full "$id" "$commit" "$base"
+  edit_json "$runs/run.json" 'data["conclusion"] = extra' "\"$conclusion\""
+  edit_json "$runs/jobs.json" 'next(job for job in data["jobs"] if job["name"] == extra)["conclusion"] = "failure"' "\"$failed_job\""
+  sed -i.bak 's/^logs=no$/logs=yes/' "$runs/fetch.txt"
+  rm -f "$runs/fetch.txt.bak"
+  mkdir -p "$runs/logs"
+  python3 -I -c '
+import sys
+import zipfile
+
+with zipfile.ZipFile(sys.argv[1], "w") as archive:
+    archive.writestr("5_tests.txt", sys.argv[2])
+    archive.writestr("tests/4_Run the tests.txt", sys.argv[2])
+' "$runs/logs/run-$id.zip" "$log_text"
+  parse_with_gate ci_python extract zip="$runs/logs/run-$id.zip" destination="$runs/logs/run-$id"
+  seal_runs "$runs"
+}
+
+infrastructure_log="2026-12-03T10:00:00.0000000Z The runner has received a shutdown signal and lost its connection"
+go_failure_log="2026-12-03T10:00:00.0000000Z --- FAIL: TestChatSearchTimeout (2.10s)"
+playwright_failure_log="2026-12-03T10:00:00.0000000Z   1) [chromium] › e2e/chat.spec.ts:10:3 › chat › sends a message ──────────"
+
 ci_refuses() {
   local label="$1" wanted="$2" file="$3" code="$4"
   make_runs full 6100 "$ci_candidate" "$ci_main"
@@ -2082,6 +2107,399 @@ check "$(grep '^claim: ' "$ci_log" | tail -n 1 | awk '{ print $(NF - 1), $NF }')
 run_ci_gate release --run 4243
 
 check "$status" "1" "release --run refuses when no claim is held"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4299 --rerun-reason infrastructure --rerun-runs "$work/no-folder"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses a run of another change"
+contains "$output" "--rerun-of 4299 is not a run of an ended earlier claim" "the refusal names the undeclarable run"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242
+
+check "$status|$(ci_lock_state)" "2|released" "claim --rerun-of refuses a declared rerun without its reason"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason sunspots --rerun-runs "$work/no-folder"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses an unknown rerun reason"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason infrastructure
+
+check "$status|$(ci_lock_state)" "2|released" "claim --rerun-of refuses a declared rerun without the folders of its fetched logs"
+
+make_declared_runs 4242 "$ci_shape" "$ci_main" "backend-tests (2)" "$infrastructure_log"
+sed -i.bak 's/^logs=yes$/logs=no/' "$runs/fetch.txt"
+rm -f "$runs/fetch.txt.bak"
+seal_runs "$runs"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason infrastructure --rerun-runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses a run folder fetched without its logs"
+contains "$output" "is not a ci-fetch --logs folder of the run 4242" "the refusal asks for the logs"
+
+make_declared_runs 4242 "$ci_shape" "$ci_main" "backend-tests (2)" "$go_failure_log"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason infrastructure --rerun-runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses an infrastructure reason for a run with a failing test"
+contains "$output" "a failed assertion or check is never an infrastructure error" "the refusal names the failed assertion"
+
+make_declared_runs 4242 "$ci_shape" "$ci_main" "backend-tests (2)" "2026-12-03T10:00:00.0000000Z exit 1: 12 s: backend: go vet ./..."
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason infrastructure --rerun-runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses an infrastructure reason for a run with a failed check entry"
+contains "$output" "exit 1: 12 s: backend: go vet ./..." "the refusal names the failed entry"
+
+make_declared_runs 4242 "$ci_shape" "$ci_main" "backend-tests (2)" "2026-12-03T10:00:00.0000000Z panic: test timed out after 10m0s"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason infrastructure --rerun-runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses an infrastructure reason for a run with a hung test"
+
+make_declared_runs 4242 "$ci_shape" "$ci_main" "frontend-checks" "$go_failure_log"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason flaky-outside --rerun-runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses flaky-outside when a job without tests failed"
+contains "$output" "failed in jobs that run no tests (frontend-checks)" "the refusal names the job"
+
+make_declared_runs 4242 "$ci_shape" "$ci_main" "e2e (3)" "$infrastructure_log"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason flaky-outside --rerun-runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses flaky-outside for a run without a failing test"
+contains "$output" "records no failing Go or Playwright test" "the refusal names the missing test"
+
+make_declared_runs 4242 "$ci_shape" "$ci_main" "backend-tests (2)" "$infrastructure_log" success
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason infrastructure --rerun-runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses a run that succeeded"
+
+make_declared_runs 4242 "$ci_shape" "$ci_main" "backend-tests (2)" "$infrastructure_log"
+declared_4242="$runs"
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r1 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason infrastructure --rerun-runs "$declared_4242"
+
+check "$status|$(ci_lock_state)" "0|dispatched" "claim --rerun-of declares a rerun of an ended run of the same change"
+declared_line="$(grep '^claim: ' "$ci_log" | tail -n 1)"
+contains "$declared_line" "rerun_of=4242 rerun_reason=infrastructure rerun_failed=4242:backend-tests(2) rerun_logs=4242:" \
+  "the claim line records the declared rerun, its failed jobs and its logs"
+contains "$declared_line" "rerun_tests=4242:none run=open" "the claim line records that the declared run has no failing test"
+contains "$output" "declared rerun ${run_url}4242 logs archive SHA-256: " "the claim report gives the logs archive SHA-256"
+
+declared_failed="$(history_entry 4242 "gate full $ci_shape" completed failure 1 "$ci_main")"
+make_runs full 6410 "$ci_shape" "$ci_main"
+add_history "$declared_failed"
+add_history "$(history_entry 4244 "gate full $ci_shape" completed failure 1 "$ci_main")"
+add_claimed_run 4242 "$declared_failed"
+seal_runs "$runs"
+
+run_ci_gate ci --ff-only --change fix/ci-shape-r1 --runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|dispatched" "ci still refuses an undeclared failed attempt"
+contains "$output" "the earlier attempt ${run_url}4244 ended" "the refusal names the undeclared attempt"
+
+declared_running="$(history_entry 4242 "gate full $ci_shape" in_progress null 1 "$ci_main")"
+make_runs full 6411 "$ci_shape" "$ci_main"
+add_history "$declared_running"
+add_claimed_run 4242 "$declared_running"
+seal_runs "$runs"
+
+run_ci_gate ci --ff-only --change fix/ci-shape-r1 --runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|dispatched" "ci refuses a declared rerun still in progress"
+contains "$output" "the earlier attempt ${run_url}4242 is still \"in_progress\"" "the refusal names the running declared attempt"
+
+make_runs full 6412 "$ci_shape" "$ci_main"
+add_history "$declared_failed"
+add_claimed_run 4242 "$declared_failed"
+seal_runs "$runs"
+
+run_ci_gate ci --ff-only --change fix/ci-shape-r1 --runs "$runs"
+
+check "$status|$(ci_lock_state)" "0|passed" "ci accepts a failed earlier attempt declared by --rerun-of without a row"
+contains "$output" "earlier attempt: ${run_url}4242: \"completed\", \"failure\", attempt 1, declared rerun (infrastructure)" \
+  "the report marks the declared rerun with its reason"
+contains "$output" "declared reruns: 4242:infrastructure" "the report lists the declared reruns"
+contains "$(tail -n 1 "$ci_log")" "reruns=4242:infrastructure rerun_failed=4242:backend-tests(2) rerun_logs=4242:" "the ci line records the declared reruns, their jobs and logs"
+
+run_ci_gate release
+
+check "$status|$(ci_lock_state)" "0|released" "a ci record of a declared rerun is released"
+
+ci_branch fix/ci-shape-r2
+ci_commit_file tools/shape.sh "echo shape changed" "Change the shape script differently"
+ci_git switch --quiet main
+
+run_ci_gate claim --ff-only --change fix/ci-shape-r2 --change-id fix/ci-shape --rerun-of 4242 --rerun-reason infrastructure --rerun-runs "$declared_4242"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses a changed patch-id"
+contains "$output" "--rerun-of 4242 names a run of another diff" "the refusal names the changed diff"
+
+ci_branch fix/st-a
+ci_commit_file tools/st-a.sh "echo a" "Add stack member a"
+st_a="$(ci_git rev-parse HEAD)"
+ci_branch fix/st-b fix/st-a
+ci_commit_file tools/st-b.sh "echo b" "Add stack member b"
+st_b="$(ci_git rev-parse HEAD)"
+st_b_tree="$(ci_git rev-parse 'HEAD^{tree}')"
+ci_branch fix/st-c fix/st-b
+ci_commit_file docs/st-c.md "c" "Add stack member c"
+st_c="$(ci_git rev-parse HEAD)"
+ci_branch fix/st-d fix/st-c
+ci_commit_file docs/st-d.md "d" "Add stack member d"
+ci_branch fix/st-side fix/st-a
+ci_commit_file tools/st-side.sh "echo side" "Add a side commit"
+ci_branch fix/st-m fix/st-a
+ci_git merge --quiet --no-ff -m "Merge the side commit" fix/st-side
+ci_branch fix/st-a-r1 fix/st-a
+ci_commit_file tools/st-a.sh "echo a2" "Change stack member a"
+ci_branch fix/st-p1
+ci_commit_file tools/st-p.sh "echo p" "Add a repeated script"
+ci_branch fix/st-p2 fix/st-p1
+ci_git rm --quiet tools/st-p.sh
+ci_git commit --quiet -m "Remove the repeated script"
+ci_branch fix/st-p3 fix/st-p2
+ci_commit_file tools/st-p.sh "echo p" "Add the repeated script again"
+ci_git switch --quiet main
+
+run_ci_gate claim --ff-only --stack --change fix/st-a --change-id fix/st-a
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses 1 member"
+contains "$output" "a stack holds 2 or 3 changes, not 1" "the refusal names the member count"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-b,fix/st-c,fix/st-d --change-id fix/st-a,fix/st-b,fix/st-c,fix/st-d
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses 4 members"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-b --change-id fix/st-a,fix/st-b,fix/st-c
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses unequal --change and --change-id lists"
+contains "$output" "names 2 branches in --change but 3 change IDs" "the refusal names both counts"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-c --change-id fix/st-a,fix/st-b
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses a member branch not named after its change ID"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-m --change-id fix/st-a,fix/st-m
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses a merge commit in the chain"
+contains "$output" "or a merge commit" "the refusal names the merge commit"
+
+run_ci_gate claim --ff-only --stack --change fix/st-b,fix/st-c --change-id fix/st-b,fix/st-c
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses a chain whose first commit's parent is not main"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-c --change-id fix/st-a,fix/st-c
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses a member whose parent is not the previous member"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-a-r1 --change-id fix/st-a,fix/st-a
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses a change ID named twice"
+contains "$output" "a stack names a change ID twice" "the refusal names the repeated change ID"
+
+run_ci_gate claim --ff-only --stack --change fix/st-p1,fix/st-p2,fix/st-p3 --change-id fix/st-p1,fix/st-p2,fix/st-p3
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses two members with the same patch-id"
+contains "$output" "two members of the stack have the same patch-id" "the refusal names the repeated patch-id"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-b --change-id "fix/st-a,fix/st-b"$'\n'"kind=ci"
+
+check "$status|$(ci_lock_state)" "1|released" "claim refuses a change ID with a control character"
+contains "$output" "holds a control character" "the refusal names the control character"
+
+run_ci_gate claim --ff-only --change fix/st-a --change-id fix/st-a
+
+run_ci_gate release --run 6700
+
+check "$status|$(ci_lock_state)" "0|released" "a member's own claim ends with a failed run"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-b --change-id fix/st-a,fix/st-b
+
+check "$status" "0" "claim --stack accepts a 2-commit chain on main"
+check "$(ci_lock_state)|$(ci_lock_field kind)|$(ci_lock_field change_id)|$(ci_lock_field change)|$(ci_lock_field head)|$(ci_lock_field tree)|$(ci_lock_field base)|$(ci_lock_field scope)" \
+  "dispatched|stack|fix/st-a,fix/st-b|fix/st-a,fix/st-b|$st_b|$st_b_tree|$ci_main|full" "the stack claim locks the tip, its tree, main and the full scope"
+stack_line="$(grep '^claim: ' "$ci_log" | tail -n 1)"
+contains "$stack_line" "change_id=fix/st-a,fix/st-b change=fix/st-a,fix/st-b kind=stack head=$st_b tree=$st_b_tree base=$ci_main patch_id=none patch_ids=" \
+  "the stack claim line records kind=stack, the change IDs and patch_ids"
+check "$(printf '%s\n' "$stack_line" | sed -n 's/.* patch_ids=\([^ ]*\) .*/\1/p' | tr ',' '\n' | grep -c '^[0-9a-f]\{40\}$')" "2" "the stack claim line holds one patch-id per member"
+contains "$output" "member 2: fix/st-b fix/st-b $st_b patch-id " "the claim report lists each member with its patch-id"
+
+make_runs full 6500 "$st_b" "$ci_main"
+
+run_ci_gate ci --ff-only --change fix/st-a,fix/st-b --runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|dispatched" "ci refuses a stack claim without --stack"
+contains "$output" "continue it with ci --stack" "the refusal names ci --stack"
+
+member_failed="$(history_entry 6700 "gate full $st_a" completed failure 1 "$ci_main")"
+make_runs full 6501 "$st_b" "$ci_main"
+add_history "$member_failed"
+add_claimed_run 6700 "$member_failed"
+seal_runs "$runs"
+
+run_ci_gate ci --ff-only --stack --change fix/st-a,fix/st-b --runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|dispatched" "a stack counts a member's earlier failed run"
+contains "$output" "the earlier attempt ${run_url}6700 ended" "the refusal names the member's run"
+
+run_ci_gate release --no-run
+
+make_declared_runs 6700 "$st_a" "$ci_main" "e2e (3)" "$playwright_failure_log"
+
+run_ci_gate claim --ff-only --stack --change fix/st-a,fix/st-b --change-id fix/st-a,fix/st-b --rerun-of 6700 --rerun-reason flaky-outside --rerun-runs "$runs"
+
+check "$status" "0" "claim --stack declares a rerun of a member's run"
+
+ci_git update-ref refs/heads/main "$st_a"
+
+run_ci_gate ci --ff-only --stack --change fix/st-a,fix/st-b --runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|dispatched" "ci --stack refuses after main moved"
+
+ci_git update-ref refs/heads/main "$ci_main"
+
+run_ci_gate fallback --from-claim --reason "GitHub status: Actions degraded"
+
+check "$status|$(ci_lock_state)" "1|dispatched" "fallback --from-claim refuses a stack claim"
+contains "$output" "a stack claim does not fall back to a local gate" "the refusal names the stack kind"
+
+make_runs full 6502 "$st_b" "$ci_main"
+add_history "$member_failed"
+add_claimed_run 6700 "$member_failed"
+seal_runs "$runs"
+
+run_ci_gate ci --ff-only --stack --change fix/st-a,fix/st-b --runs "$runs"
+
+check "$status|$(ci_lock_state)|$(ci_lock_field record)" "0|passed|ci-stack" "ci --stack accepts a valid run of the stack tip"
+contains "$output" "declared rerun (flaky-outside)" "the stack's report marks the member's declared rerun"
+contains "$output" "git merge --ff-only fix/st-b" "the report names the tip branch to merge"
+
+ci_git merge --quiet --ff-only fix/st-a
+
+run_ci_gate finish
+
+check "$status|$(ci_lock_state)" "1|passed" "finish refuses a fast-forward to an intermediate member"
+
+ci_git merge --quiet --ff-only fix/st-b
+
+run_ci_gate finish
+
+check "$status|$(ci_lock_state)" "0|released" "finish accepts a 2-commit fast-forward and writes record=ci-stack"
+check "$(tail -n 1 "$ci_log")" "finish: record=ci-stack head=$st_b tree=$st_b_tree result=passed" "the finish line names the stack record"
+ci_main="$st_b"
+ci_git update-ref refs/remotes/origin/main "$ci_main"
+
+ci_branch fix/st-e fix/st-c
+ci_commit_file docs/st-e.md "e" "Add stack member e"
+ci_branch fix/st-f fix/st-e
+ci_commit_file docs/st-f.md "f" "Add stack member f"
+st_f="$(ci_git rev-parse HEAD)"
+ci_git switch --quiet main
+
+run_ci_gate claim --ff-only --stack --change fix/st-c,fix/st-e,fix/st-f --change-id fix/st-c,fix/st-e,fix/st-f
+
+check "$status|$(ci_lock_field kind)|$(ci_lock_field scope)" "0|stack|full" "claim --stack accepts a 3-commit chain on main and gates even a Markdown-only stack in full"
+
+run_ci_gate release --run 6800
+
+check "$status|$(ci_lock_state)" "0|released" "release --run ends a stack claim"
+check "$(grep '^claim: ' "$ci_log" | tail -n 1 | awk '{ print $(NF - 1), $NF }')" "run=6800 ended=release" "release --run records the stack's run"
+
+run_ci_gate claim --ff-only --stack --change fix/st-c,fix/st-e --change-id fix/st-c,fix/st-e
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses a member of an ended stack run"
+contains "$output" "after a stack run its members are gated one at a time" "the refusal says the members are gated alone"
+
+ci_git branch --quiet fix/other-c "$st_c"
+ci_git branch --quiet fix/other-e fix/st-e
+
+run_ci_gate claim --ff-only --stack --change fix/other-c,fix/other-e --change-id fix/other-c,fix/other-e
+
+check "$status|$(ci_lock_state)" "1|released" "claim --stack refuses an ended-stack member matched only by patch-id"
+
+run_ci_gate claim --ff-only --change fix/st-c --change-id fix/st-c
+
+check "$status" "0" "a member of a failed stack is claimed alone"
+
+stack_failed="$(history_entry 6800 "gate full $st_f" completed failure 1 "$ci_main")"
+make_runs docs 6801 "$st_c" "$ci_main"
+add_history "$stack_failed"
+add_claimed_run 6800 "$stack_failed"
+seal_runs "$runs"
+
+run_ci_gate ci --ff-only --change fix/st-c --runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|dispatched" "a failed stack run is an attempt of a split member"
+contains "$output" "the earlier attempt ${run_url}6800 ended" "the refusal names the stack run"
+
+run_ci_gate release --no-run
+
+stack_runs="$runs"
+make_declared_runs 6800 "$st_f" "$ci_main" "backend-tests (1)" "$infrastructure_log"
+runs="$stack_runs"
+
+run_ci_gate claim --ff-only --change fix/st-c --change-id fix/st-c --rerun-of 6800 --rerun-reason stack-member --rerun-runs "$work/runs-$runs_count"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses stack-member before the causing member took the after-fix rule"
+contains "$output" "of the member that caused it comes first" "the refusal names the after-fix claim of the causing member"
+
+printf 'evidence claim: time=2026-12-03T10:00:00Z change_id=fix/st-f change=fix/st-f-before failed_run=%s6800 before_tree=%s base=%s head=%s selection=go\n' \
+  "$run_url" "$st_b_tree" "$ci_main" "$st_f" >>"$ci_log"
+
+run_ci_gate claim --ff-only --change fix/st-c --change-id fix/st-c --rerun-of 6800 --rerun-reason stack-member --rerun-runs "$work/runs-$runs_count"
+
+check "$status" "0" "claim --rerun-of accepts stack-member once the causing member took the after-fix rule"
+contains "$output" "failure caused by the stack member fix/st-f" "the claim report names the causing member"
+contains "$(grep '^claim: ' "$ci_log" | tail -n 1)" "rerun_tests=6800:none" "a stack-member rerun adds no test to the stop rule"
+
+run_ci_gate release --no-run
+
+printf 'evidence claim: time=2026-12-03T10:00:00Z change_id=fix/st-c change=fix/st-c-before failed_run=%s6800 before_tree=%s base=%s head=%s selection=go\n' \
+  "$run_url" "$st_b_tree" "$ci_main" "$st_c" >>"$ci_log"
+
+run_ci_gate claim --ff-only --change fix/st-c --change-id fix/st-c --rerun-of 6800 --rerun-reason stack-member --rerun-runs "$work/runs-$runs_count"
+
+check "$status|$(ci_lock_state)" "1|released" "claim --rerun-of refuses stack-member for a member with its own evidence claim on the run"
+contains "$output" "so its failure is attributed to the candidate" "the refusal names the attribution"
+
+run_ci_gate claim --ff-only --change fix/st-c --change-id fix/st-c --rerun-of 6800 --rerun-reason infrastructure --rerun-runs "$work/runs-$runs_count"
+
+check "$status" "0" "a split member declares the failed stack run as its rerun"
+
+run_ci_gate ci --ff-only --change fix/st-c --runs "$runs"
+
+check "$status|$(ci_lock_field record)" "0|ci" "ci accepts a split member whose stack run is declared"
+contains "$output" "earlier attempt: ${run_url}6800: \"completed\", \"failure\", attempt 1, declared rerun (infrastructure)" \
+  "the split member's report marks the stack run as its declared rerun"
+
+run_ci_gate release
+
+check "$status|$(ci_lock_state)" "0|released" "the split member's ci record is released"
+
+ci_branch fix/qa-flaky
+ci_commit_file tools/qa.sh "echo qa" "Add a script with a flaky test"
+qa_head="$(ci_git rev-parse HEAD)"
+ci_git switch --quiet main
+
+run_ci_gate claim --ff-only --change fix/qa-flaky --change-id fix/qa-flaky
+run_ci_gate release --run 6901
+make_declared_runs 6901 "$qa_head" "$ci_main" "e2e (3)" "$playwright_failure_log"
+
+run_ci_gate claim --ff-only --change fix/qa-flaky --change-id fix/qa-flaky --rerun-of 6901 --rerun-reason flaky-outside --rerun-runs "$runs"
+
+check "$status" "0" "claim --rerun-of declares a first flaky test outside the change"
+contains "$output" "suspected-flaky entry: playwright:chromium › e2e/chat.spec.ts:10:3 › chat › sends a message | ${run_url}6901 | fix/qa-flaky" \
+  "the claim report gives the suspected-flaky entry"
+
+run_ci_gate release --run 6902
+make_declared_runs 6902 "$qa_head" "$ci_main" "e2e (5)" "$playwright_failure_log"
+
+run_ci_gate claim --ff-only --change fix/qa-flaky --change-id fix/qa-flaky --rerun-of 6902 --rerun-reason flaky-outside --rerun-runs "$runs"
+
+check "$status|$(ci_lock_state)" "1|released" "the same failing test in two declared reruns stops the change"
+contains "$output" "fails in the declared reruns 6901, 6902 of this change" "the refusal names both declared runs"
 
 ci_branch fix/ev-before
 ci_commit_file tools/ev.sh "echo broken" "Rebuild the failed change"
