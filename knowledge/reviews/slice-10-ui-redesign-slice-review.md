@@ -371,7 +371,20 @@ The tooling reviewer read the gate attempts of all 49 redesign commits:
 - No check was weakened without an owner decision. The rule changes of R2a, R1b, R4a, R6b, R9 and R15 tighten checks or are recorded exceptions.
 - The entry bundle was 184.7 of 185.0 KB at R15. Its value at `c3a32783` is unverified: it is in CI run 47210968693's `check:bundle` line.
 
-**The recorded local full gate of this slice review** has not run. By the owner's decision of 2026-12-04, it runs as the gate of the polish change `fix/messages-gutter-image-button`, a local full gate the owner runs on an idle machine, as [ADR-0018](../../docs/decisions/0018-targeted-checks-and-merge-gate.md#ci-as-the-merge-gate) requires. Its record is that change's merge report, and the task bank stage's records follow-up adds it to this record by reference.
+**The recorded local full gate of this slice review** ran on 2026-12-04, by the owner's decision of that day, as the local full gate of the polish change `fix/messages-gutter-image-button` (candidate `97f9e8fb`, base `6d149fbf`, tested tree `0e3714df19adbe3eb1a20b3132af3bb4eef5b3f3`), run by the owner with `main`'s `tools/merge-gate.sh`, as [ADR-0018](../../docs/decisions/0018-targeted-checks-and-merge-gate.md#ci-as-the-merge-gate) requires. It failed three times; the end lines below are quoted from the merge gate's log, and the failing lines from the logs named with their SHA-256:
+
+1. **Attempt 1, an infrastructure error.** The worktree had no `bin/`, so `tools/check-tool-binaries.sh` failed in the `pre` phase and no check ran. The gate started on battery power.
+   - `gate start: power: battery; load: 1.11 1.59 1.53; other containers: 0`
+   - `time=2026-12-04T12:41:58Z base=6d149fbfbc29473fafbd2d8f9e8e3b8944a51e87 tree=0e3714df19adbe3eb1a20b3132af3bb4eef5b3f3 checks=full scope=full result=failed wall=2.1 phases=pre:0.9`
+2. **Attempt 2, an infrastructure error.** The worktree had no environment files, so the storage tests refused to run. Four packages failed with 1192 failing test lines, all from the missing storage settings: `ovc/backend/cmd/internal/startup`, `ovc/backend/internal/adapters/storage`, `ovc/backend/internal/api` and `ovc/backend/internal/services/files`. Every other check passed. The owner then copied the owner's environment files into the worktree and approved the rerun by a multiple-choice question on 2026-12-04.
+   - Lane A's log, SHA-256 `b35acd2a6d190517ea1c2d601b07849c3705016c299738901b3d1d85a99c78db`, line 2: `panic: OVC_DEV_STORAGE_ACCESS_KEY: and OVC_DEV_STORAGE_SECRET_KEY are required to run the storage tests; run them through tools/dev-env.sh`
+   - `time=2026-12-04T12:49:06Z base=6d149fbfbc29473fafbd2d8f9e8e3b8944a51e87 tree=0e3714df19adbe3eb1a20b3132af3bb4eef5b3f3 checks=full scope=full result=failed wall=225.1 phases=pre:0.2,ABC:223.4`
+3. **Attempt 3, the end-to-end tests under overload.** Lanes `pre`, A, B and C passed. The end-to-end tests failed in 521.4 s with 10 failed, 5 interrupted, 493 not run and 3383 passed, while the load rose from 3.34 at the start to 18.41 at the end. Eight of the failures are WebKit focus assertions, in `accessibility.spec.ts:757`, `:797`, `:835` and `:846`, `desktop-layout.spec.ts:134`, `:1415` and `:2286`, and `schedule.spec.ts:1774`; the others are `[chromium] students.spec.ts:1180` and `[firefox-4] lesson-lobby.spec.ts:179`. The five interrupted tests are WebKit tests in `groups.spec.ts`.
+   - The end-to-end log, SHA-256 `d30dd7f3884a1c62cad1c023b8c904fbc394c7ad72258fb1a89d4bcde55b3f0f`, lines 3946, 3957, 3963 and 3964: `10 failed`, `5 interrupted`, `493 did not run`, `3383 passed (8.7m)`
+   - `gate phase e2e end: load: 18.41 16.53 11.68`
+   - `time=2026-12-04T13:12:16Z base=6d149fbfbc29473fafbd2d8f9e8e3b8944a51e87 tree=0e3714df19adbe3eb1a20b3132af3bb4eef5b3f3 checks=full scope=full result=failed wall=798.9 phases=pre:0.3,ABC:275.5,e2e:521.4`
+
+The owner decided on 2026-12-04, by a multiple-choice question, to gate the polish change in CI instead (run 47341619320), and accepted as a deviation that the slice review's local full gate is recorded as run with its end-to-end tests failing under the laptop's overload. The polish change's own rows for these failed gates belong to that change. CI run 47341619320 failed on a test outside the change: `[chromium] schedule.spec.ts:802:5` ("pressing in the quick create title and releasing outside keeps it open", `toBeFocused` reported "inactive") in job e2e (3); its logs archive has SHA-256 `6fc5bd0ecca39ce184d2dd0556111985a66d123051414b7caecc081f241593e4`. The declared rerun 47343440179, for a flaky test outside the change, passed on the same tested tree `0e3714df` in 579 s of execution and 4 s of queue, and the polish change merged at `97f9e8fb`.
 
 ## Threats examined
 
@@ -401,7 +414,7 @@ The owner answered on 2026-12-04:
 - **R9's manual camera and microphone checks in real browsers (lines 211 and 214):** carried into 10.5, before the pilot.
 - **The known-limitations entries:** the list above is accepted with the corrected sub-slice labels of finding 11, and the minor findings become follow-ups of the task bank stage.
 - **The Students controls (finding 20):** fixed in the task bank stage's frontend follow-up.
-- **The recorded local full gate of this slice review:** it runs as the gate of the polish change `fix/messages-gutter-image-button` (see Gate record).
+- **The recorded local full gate of this slice review:** it runs as the gate of the polish change `fix/messages-gutter-image-button`. After it failed three times, the owner decided on 2026-12-04 to gate that change in CI instead, and accepted the local full gate as run with its end-to-end tests failing under the laptop's overload (see Gate record).
 
 No owner question of this review remains open.
 
