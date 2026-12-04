@@ -736,7 +736,7 @@ async function thrownBy(action: () => unknown): Promise<string> {
   return 'nothing thrown';
 }
 
-test('the diagnostics fixture records an unexpected request failure in the redacted details', async ({
+test('the diagnostics fixture records an unexpected request failure in the redacted details and its failure message', async ({
   browser,
   browserName,
 }, testInfo) => {
@@ -775,6 +775,16 @@ test('the diagnostics fixture records an unexpected request failure in the redac
   expect(pageFailure).toContain('request_failure');
   expect(pageFailure).not.toContain('/api/v1/invitations');
   expect(registryFailure).not.toBe('nothing thrown');
+  const redactedDetail = {
+    category: 'request_failure',
+    engine: browserName,
+    stage: 'journey',
+    route: 'unknown',
+    page: `${server.origin}/diagnostics`,
+    method: 'GET',
+    path: '/api/v1/invitations/:redacted',
+    failure: 'cancellation',
+  };
   expect(JSON.parse(registryFailure)).toEqual({
     event: 'browser.diagnostics_failed',
     records: [
@@ -788,20 +798,11 @@ test('the diagnostics fixture records an unexpected request failure in the redac
       },
     ],
     missingExpectedErrors: 0,
+    details: [redactedDetail],
+    omittedDetails: 0,
   });
   expect(JSON.parse(attached)).toEqual({
-    details: [
-      {
-        category: 'request_failure',
-        engine: browserName,
-        stage: 'journey',
-        route: 'unknown',
-        page: `${server.origin}/diagnostics`,
-        method: 'GET',
-        path: '/api/v1/invitations/:redacted',
-        failure: 'cancellation',
-      },
-    ],
+    details: [redactedDetail],
     omitted: 0,
   });
   for (const evidence of [pageFailure, registryFailure, attached]) {

@@ -50,26 +50,38 @@ export function useFocusAfterRemovedRow(
   const currentKeys = useRef<readonly string[]>([]);
   const joinedKeys = keys.join('\n');
 
-  useEffect(() => {
-    const follow = (event: FocusEvent): void => {
-      const row = rowOf(event.target, listRef.current);
+  useLayoutEffect(() => {
+    const track = (target: EventTarget | null): boolean => {
+      const row = rowOf(target, listRef.current);
       const key = row?.getAttribute(rowKeyAttribute) ?? null;
-      if (row !== null && key !== null) {
-        focused.current = {
-          key,
-          keys: currentKeys.current,
-          element: row,
-          target: event.target instanceof Element ? event.target : null,
-          inDialog: false,
-        };
+      if (row === null || key === null) {
+        return false;
+      }
+      focused.current = {
+        key,
+        keys: currentKeys.current,
+        element: row,
+        target: target instanceof Element ? target : null,
+        inDialog: false,
+      };
+      return true;
+    };
+    const follow = (event: FocusEvent): void => {
+      if (track(event.target)) {
         return;
       }
       const origin = focused.current;
       focused.current = origin !== null && inDialog(event.target) ? { ...origin, inDialog: true } : null;
     };
     document.addEventListener('focusin', follow);
+    track(document.activeElement);
     return (): void => {
       document.removeEventListener('focusin', follow);
+    };
+  }, [listRef]);
+
+  useEffect(
+    () => (): void => {
       if (focused.current === null) {
         return;
       }
@@ -79,8 +91,9 @@ export function useFocusAfterRemovedRow(
           pageHeading()?.focus();
         }
       });
-    };
-  }, [listRef]);
+    },
+    [],
+  );
 
   useLayoutEffect(() => {
     const row = focused.current;

@@ -541,7 +541,13 @@ test.describe('builder heading and readiness', () => {
   }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
-    await openBuilder(page, tutor, template.id, { pageClock: true });
+    await installPageClock(page, { pageClock: true });
+    await signInThroughTheApi(page, tutor);
+    const traffic = trafficAfterReady(page, [`/api/v1/library/templates/${template.id}`]);
+    await traffic.initialize();
+    await page.goto(`/homework/templates/${template.id}`);
+    await titleField(page).waitFor();
+    await expectRefetchedAfterTheSocketIsReady(traffic);
     await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
     await titleField(page).fill('Past simple');
     const requests = issueRequests(page);

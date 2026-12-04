@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { returnFocusTo } from './Dialog.tsx';
@@ -131,6 +131,48 @@ function RowsWithDialog({
   );
 }
 
+function SelfFocusingButton({ label }: { readonly label: string }): ReactElement {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    button.current?.focus();
+  }, []);
+  return (
+    <button ref={button} type="button">
+      {label}
+    </button>
+  );
+}
+
+function RowFocusedBeforeTracking(): ReactElement {
+  const list = useRef<HTMLUListElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [keys, setKeys] = useState<readonly string[]>(['request']);
+  useFocusAfterRemovedRow(list, keys, 'button', heading);
+  return (
+    <main>
+      <h1>Today</h1>
+      <h2 ref={heading} tabIndex={-1}>
+        Needs attention
+      </h2>
+      <ul ref={list}>
+        {keys.map((key) => (
+          <li key={key} {...{ [rowKeyAttribute]: key }}>
+            <SelfFocusingButton label={key} />
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={() => {
+          setKeys([]);
+        }}
+      >
+        Decline elsewhere
+      </button>
+    </main>
+  );
+}
+
 function openTheDialogFrom(key: string): void {
   const row = screen.getByRole('button', { name: key });
   row.focus();
@@ -196,5 +238,13 @@ describe('the focus after a removed row', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'third' }));
+  });
+
+  test('a row that took focus before the list began tracking focus hands focus to the heading when it is removed', () => {
+    render(<RowFocusedBeforeTracking />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decline elsewhere' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Needs attention' }));
   });
 });

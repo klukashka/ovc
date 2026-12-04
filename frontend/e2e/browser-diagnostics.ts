@@ -74,6 +74,7 @@ export interface DiagnosticDetails {
   readonly omitted: number;
 }
 const detailLimit = 50;
+const failureDetailLimit = 10;
 
 function redactedEvidence(evidence: DiagnosticEvidence | undefined): RedactedEvidence | { evidence: 'counted_only' } {
   if (evidence === undefined) return { evidence: 'counted_only' };
@@ -368,14 +369,18 @@ export function observeBrowserContext(
           sum + entry.expected.length + [...entry.expectedWarnings.values()].filter((seen) => seen === 0).length,
         0,
       );
-      if (records.size !== 0 || missing !== 0)
+      if (records.size !== 0 || missing !== 0) {
+        const shown = details.slice(0, failureDetailLimit);
         throw new Error(
           JSON.stringify({
             event: 'browser.diagnostics_failed',
             records: result.records(),
             missingExpectedErrors: missing,
+            details: shown,
+            omittedDetails: omittedDetails + details.length - shown.length,
           }),
         );
+      }
     },
   };
   return result;
