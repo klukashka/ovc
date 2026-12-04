@@ -202,6 +202,28 @@ describe('local capture restrictions', (): void => {
     expect(found).toContain('no-restricted-imports');
   });
 
+  test.each([
+    ['a non-test helper', 'src/lib/api/fakeTransport.ts', './fakeMediaCapture.ts'],
+    ['the controlled capture module itself', 'src/features/schedule/fakeMediaCapture.ts', './fakeMediaCapture.ts'],
+    ['an end-to-end spec', 'e2e/schedule.spec.ts', '../src/features/schedule/fakeMediaCapture.ts'],
+    ['a lesson-lobby end-to-end spec', 'e2e/lesson-lobby.spec.ts', '../src/features/schedule/fakeMediaCapture.ts'],
+    ['a script', 'scripts/check-tailwind-classes.ts', '../src/features/schedule/fakeMediaCapture.ts'],
+  ])('%s cannot import the controlled capture', async (_name, path, specifier): Promise<void> => {
+    const source = `import { ControlledCapture } from '${specifier}';\nexport const capture = new ControlledCapture();`;
+
+    const found = await messageTexts(source, resolve(frontendRoot, path));
+
+    expect(found).toContainEqual(expect.stringContaining('confines the controlled capture'));
+  });
+
+  test('a non-test helper cannot import the controlled capture dynamically', async (): Promise<void> => {
+    const source = "export const capture = await import('../../features/schedule/fakeMediaCapture.ts');\n";
+
+    const found = await messageTexts(source, resolve(frontendRoot, 'src/lib/api/fakeTransport.ts'));
+
+    expect(found).toContainEqual(expect.stringContaining('confines the controlled capture'));
+  });
+
   test.each(['src/features/schedule/LessonLobby.test.tsx', 'src/features/schedule/mediaPreview.test.ts'])(
     'the controlled capture may be imported in %s',
     async (path): Promise<void> => {
@@ -218,6 +240,11 @@ describe('local capture restrictions', (): void => {
 async function ruleIds(source: string, filePath: string = fixturePath): Promise<string[]> {
   const [result] = await eslint.lintText(source, { filePath });
   return (result?.messages ?? []).map((message) => message.ruleId ?? 'fatal');
+}
+
+async function messageTexts(source: string, filePath: string): Promise<string[]> {
+  const [result] = await eslint.lintText(source, { filePath });
+  return (result?.messages ?? []).map((message) => message.message);
 }
 
 describe('frontend lint configuration', () => {

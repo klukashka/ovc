@@ -27,14 +27,6 @@ function statusToneOf({ status, took_place }: LessonState): string {
   }
 }
 
-function isLive({ status }: LessonState): boolean {
-  return status === 'live';
-}
-
-function isCancelled({ status }: LessonState): boolean {
-  return status === 'cancelled';
-}
-
 function shownStatusWord(t: TFunction, { status, took_place }: LessonState): string | null {
   if (status === 'scheduled') {
     return null;
@@ -191,8 +183,9 @@ function HiddenDetails({ item, times }: { readonly item: CalendarItem; readonly 
   const { t } = useTranslation();
   return (
     <span className="sr-only">
-      {times} <LessonTitle title={item.title} cancelled={isCancelled(item)} /> {audienceLabel(t, item.audience)}{' '}
-      {item.tutor?.name ?? ''} {shownStatusWord(t, item) ?? ''} {item.moved ? t('lesson.moved') : ''}
+      {times} <LessonTitle title={item.title} cancelled={item.status === 'cancelled'} />{' '}
+      {audienceLabel(t, item.audience)} {item.tutor?.name ?? ''} {shownStatusWord(t, item) ?? ''}{' '}
+      {item.moved ? t('lesson.moved') : ''}
     </span>
   );
 }
@@ -280,7 +273,7 @@ function GridMarks({ item }: { readonly item: CalendarItem }): ReactElement | nu
       {word === null ? null : (
         <span
           data-part="word"
-          className={`flex min-w-0 items-center gap-1 ${isLive(item) ? 'text-text' : statusToneOf(item)}`}
+          className={`flex min-w-0 items-center gap-1 ${item.status === 'live' ? 'text-text' : statusToneOf(item)}`}
         >
           <StatusIcon status={item.status} took_place={item.took_place} />
           <span className="truncate">{word}</span>
@@ -316,7 +309,7 @@ function FillBlock({ item, times }: { readonly item: CalendarItem; readonly time
           {item.tutor === null ? (
             audienceLabel(t, item.audience)
           ) : (
-            <span className={isCancelled(item) ? 'line-through' : undefined}>{item.title}</span>
+            <span className={item.status === 'cancelled' ? 'line-through' : undefined}>{item.title}</span>
           )}
         </span>
       </span>
@@ -324,7 +317,11 @@ function FillBlock({ item, times }: { readonly item: CalendarItem; readonly time
         {times}
       </span>
       {item.tutor === null ? (
-        <span dir="auto" data-part="title" className={`shrink-0 truncate ${isCancelled(item) ? 'line-through' : ''}`}>
+        <span
+          dir="auto"
+          data-part="title"
+          className={`shrink-0 truncate ${item.status === 'cancelled' ? 'line-through' : ''}`}
+        >
           {item.title}
         </span>
       ) : (
@@ -350,7 +347,7 @@ export function LessonBlock({
   readonly layout?: BlockLayout;
 }): ReactElement {
   const { t } = useTranslation();
-  const struck = isCancelled(item);
+  const struck = item.status === 'cancelled';
   const start = formatClock(item.starts_at, language, timeZone);
   const times = t('lesson.timeRange', { start, end: formatClock(item.ends_at, language, timeZone) });
   const focused = useContext(LessonFocusContext);
@@ -382,7 +379,7 @@ export function LessonBlock({
         {audienceLabel(t, item.audience)}
       </span>
       <TutorLabel item={item} />
-      <LessonStatusWord lesson={item} tinted={isLive(item)} />
+      <LessonStatusWord lesson={item} tinted={item.status === 'live'} />
       <LessonMovedWord moved={item.moved} />
     </Link>
   );

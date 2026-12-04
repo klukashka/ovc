@@ -38,7 +38,6 @@ const runningTextFiles: ReadonlySet<string> = new Set([
   'src/features/auth/SignUpPages.tsx',
   'src/features/auth/CheckEmail.tsx',
 ]);
-const pendingInR3: ReadonlySet<string> = new Set(['src/features/messages/Quote.tsx']);
 const underlineExplanations: Readonly<Record<UnderlineProblemKind, string>> = {
   underlined: 'underlined at rest outside running text; use a text button, a link or BackLink',
   textDecoration: 'sets text decoration through an arbitrary value',
@@ -48,7 +47,7 @@ const underlineExplanations: Readonly<Record<UnderlineProblemKind, string>> = {
 const missing = missingClasses(uses, builtCss());
 const underlines = underlineProblems(
   uses.map((use) => ({ token: use.token, file: relative(frontendRoot, use.file) })),
-  { runningText: runningTextFiles, pending: pendingInR3 },
+  { runningText: runningTextFiles, pending: new Set<string>() },
 );
 if (missing.length > 0) {
   const lines = missing.map((use) => `${relative(frontendRoot, use.file)}: ${use.token}`);

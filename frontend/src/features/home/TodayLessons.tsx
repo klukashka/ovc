@@ -10,10 +10,6 @@ import { formatClock } from '../schedule/calendarFormat.ts';
 import { JoinControl } from '../schedule/JoinControl.tsx';
 import { LessonMovedWord, LessonStatusWord, audienceLabel } from '../schedule/LessonParts.tsx';
 
-function isCancelled(lesson: CalendarItem): boolean {
-  return lesson.status === 'cancelled';
-}
-
 export function TodayLessons({
   me,
   lessons,
@@ -63,7 +59,9 @@ export function TodayLessons({
                 </span>
                 <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
                   <bdi className="text-strong">{audienceLabel(t, item.audience)}</bdi>
-                  <bdi className={isCancelled(item) ? 'text-small line-through' : 'text-small'}>{item.title}</bdi>
+                  <bdi className={item.status === 'cancelled' ? 'text-small line-through' : 'text-small'}>
+                    {item.title}
+                  </bdi>
                   <span className="text-small text-text-muted">
                     {t('homeworkPanels.duration', {
                       count: Math.round((Date.parse(item.ends_at) - Date.parse(item.starts_at)) / 60_000),
