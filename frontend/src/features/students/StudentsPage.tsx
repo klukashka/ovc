@@ -33,7 +33,7 @@ import {
 } from '../../components/ui/Form.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
-import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
+import { nameLinkOfRow, useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
 import { useSettledOnce } from '../../components/ui/settledOnce.ts';
@@ -116,7 +116,7 @@ function Tabs({ view, query }: { readonly view: ListView; readonly query: Studen
   return (
     <RouteTabs
       label={t('studentList.lists')}
-      inFilterRow
+      spreadOnPhones
       current={view.state}
       tabs={studentListStates.map((state) => ({
         key: state,
@@ -214,7 +214,7 @@ function SearchField({
   }, [settled]);
 
   return (
-    <div className="flex w-full flex-col gap-1 tablet:w-auto tablet:min-w-60 tablet:flex-1 desktop:min-w-40">
+    <div className="flex w-full flex-col gap-1 tablet:w-auto tablet:min-w-60 tablet:flex-1">
       <label htmlFor={inputId} className="text-label">
         {t('studentList.searchLabel')}
       </label>
@@ -328,6 +328,25 @@ function lessonShown(card: StudentCardSummary): boolean {
   return card.next_lesson !== null || card.state === 'active' || card.state === 'provisional';
 }
 
+function rowNameLink(control: HTMLElement): HTMLElement | null {
+  return nameLinkOfRow(control, rowLinkSelector);
+}
+
+function OpenLessonLink({ lessonId }: { readonly lessonId: string }): ReactElement {
+  const { t } = useTranslation();
+  const link = useFocusAfterRemovedControl<HTMLAnchorElement>(rowNameLink);
+  return (
+    <Link
+      ref={link}
+      to={`/lessons/${encodeURIComponent(lessonId)}`}
+      data-part="open-lesson"
+      className={`${quietButtonClass} text-center`}
+    >
+      {t('studentList.openLesson')}
+    </Link>
+  );
+}
+
 function LessonCell({ card }: { readonly card: StudentCardSummary }): ReactElement | null {
   const { t } = useTranslation();
   const me = useSignedInAccount();
@@ -342,13 +361,7 @@ function LessonCell({ card }: { readonly card: StudentCardSummary }): ReactEleme
           </span>
           <span className="tabular">{lessonWhen(t, current, me)}</span>
         </span>
-        <Link
-          to={`/lessons/${encodeURIComponent(current.id)}`}
-          data-part="open-lesson"
-          className={`${quietButtonClass} text-center`}
-        >
-          {t('studentList.openLesson')}
-        </Link>
+        <OpenLessonLink lessonId={current.id} />
       </span>
     );
   }
@@ -384,14 +397,16 @@ function MessagesCell({ card }: { readonly card: StudentCardSummary }): ReactEle
   );
 }
 
-function StudentRow({ card }: { readonly card: StudentCardSummary }): ReactElement {
+export function StudentRow({ card }: { readonly card: StudentCardSummary }): ReactElement {
   const { t } = useTranslation();
   const email = card.email ?? card.account?.email ?? null;
   return (
     <tr data-row={card.id} className={tableRowClass}>
       <th scope="row" className={primaryCellClass}>
         <span className="flex min-w-0 items-center gap-3">
-          <Avatar name={card.display_name} avatarId={card.account?.avatar_id ?? null} />
+          <span className="hidden tablet:contents">
+            <Avatar name={card.display_name} avatarId={card.account?.avatar_id ?? null} />
+          </span>
           <span className="flex min-w-0 flex-col">
             <Link
               data-row-link=""
@@ -738,7 +753,7 @@ export function StudentsPage(): ReactElement {
       <JoinRequests hideWhenEmpty />
       {controlsShown ? null : <DelayedLoading />}
       <div hidden={!controlsShown} className="flex flex-col gap-6">
-        <div className="flex flex-col gap-4 desktop:flex-row desktop:items-end desktop:gap-8">
+        <div className="flex flex-col gap-4">
           <Tabs view={view} query={query} />
           <Filters
             view={view}
