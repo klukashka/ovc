@@ -15,22 +15,24 @@ export function RouteTabs<K extends string>({
   label,
   tabs,
   current,
-  inFilterRow = false,
+  spreadOnPhones = false,
   busy = false,
 }: {
   readonly label: string;
   readonly tabs: readonly RouteTab<K>[];
   readonly current: K | null;
-  readonly inFilterRow?: boolean;
+  readonly spreadOnPhones?: boolean;
   readonly busy?: boolean;
 }): ReactElement {
   return (
-    <nav
-      aria-label={label}
-      aria-busy={busy}
-      className={inFilterRow ? 'shrink-0 border-b border-border desktop:border-b-0' : 'border-b border-border'}
-    >
-      <ul className="flex flex-wrap gap-6">
+    <nav aria-label={label} aria-busy={busy} className="border-b border-border">
+      <ul
+        className={
+          spreadOnPhones
+            ? 'flex flex-wrap justify-between gap-x-2 tablet:justify-start tablet:gap-6'
+            : 'flex flex-wrap gap-6'
+        }
+      >
         {tabs.map((tab) => (
           <li key={tab.key}>
             <Link
