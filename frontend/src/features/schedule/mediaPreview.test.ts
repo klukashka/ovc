@@ -88,6 +88,59 @@ describe('media preview lifecycle', (): void => {
     expect(capture.tones).toHaveLength(1);
   });
 
+  test('a track that ends during a check fails it, releases every device and drops the device choices', async (): Promise<void> => {
+    const { capture, preview, reports } = setup();
+    preview.start();
+    capture.grant();
+    await settle();
+    const [camera, microphone] = capture.media[0]?.tracks ?? [];
+    if (camera === undefined || microphone === undefined) throw new Error('Expected a camera and a microphone track');
+
+    camera.end();
+
+    expect(preview.snapshot().kind).toBe('failed');
+    expect(preview.snapshot().media).toBeNull();
+    expect(preview.snapshot().devices).toEqual([]);
+    expect(preview.snapshot().kinds.camera).toBe('');
+    expect(microphone.stops).toBe(1);
+    expect(capture.meters.every((meter): boolean => meter.stops === 1)).toBe(true);
+    expect(reports).toEqual(['track_ended']);
+  });
+
+  test('a track that ended before the check could watch it fails the check', async (): Promise<void> => {
+    const { capture, preview, reports } = setup();
+    preview.start();
+    await settle();
+
+    const media = capture.grantEnded('video');
+    await settle();
+
+    expect(preview.snapshot().kind).toBe('failed');
+    expect(preview.snapshot().media).toBeNull();
+    expect(media.tracks.map((track): number => track.stops)).toEqual([1, 1]);
+    expect(capture.meters).toEqual([]);
+    expect(capture.closes).toBe(1);
+    expect(reports).toEqual(['track_ended']);
+  });
+
+  test('a track of an earlier check that ends later changes nothing', async (): Promise<void> => {
+    const { capture, preview, reports } = setup();
+    preview.start();
+    capture.grant();
+    await settle();
+    const earlier = capture.media[0]?.tracks[0];
+    if (earlier === undefined) throw new Error('Expected a track');
+    preview.choose({ ...preview.snapshot().kinds, camera: 'camera-two' });
+    await settle();
+    capture.grant();
+    await settle();
+
+    earlier.end();
+
+    expect(preview.snapshot().kind).toBe('active');
+    expect(reports).toEqual([]);
+  });
+
   test.each([
     ['NotAllowedError', 'denied'],
     ['SecurityError', 'denied'],

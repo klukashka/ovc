@@ -196,7 +196,7 @@ export function UploadComposer({
       {editing ? null : (
         <ul
           ref={list}
-          className="-m-1 flex gap-2 overflow-x-auto p-1 empty:hidden max-tablet:-mb-2 max-tablet:pb-2 tablet:flex-wrap tablet:overflow-visible"
+          className="-m-1 flex gap-2 overflow-x-auto p-1 empty:hidden max-tablet:-mb-2 max-tablet:pb-2 tablet:max-h-33 tablet:flex-wrap tablet:overflow-y-auto"
           aria-label={texts.attachments}
         >
           {items.map((item) => (

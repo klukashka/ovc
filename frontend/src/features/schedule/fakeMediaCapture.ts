@@ -16,6 +16,7 @@ export class ControlledTrack implements CapturedTrack {
   readonly deviceId: string;
   readyState: 'live' | 'ended' = 'live';
   stops = 0;
+  private readonly endListeners = new Set<() => void>();
   constructor(kind: CaptureKind, deviceId: string) {
     this.kind = kind;
     this.deviceId = deviceId;
@@ -23,6 +24,16 @@ export class ControlledTrack implements CapturedTrack {
   stop(): void {
     this.stops += 1;
     this.readyState = 'ended';
+  }
+  onEnded(listener: () => void): () => void {
+    this.endListeners.add(listener);
+    return (): void => {
+      this.endListeners.delete(listener);
+    };
+  }
+  end(): void {
+    this.readyState = 'ended';
+    for (const listener of [...this.endListeners]) listener();
   }
 }
 
@@ -140,6 +151,15 @@ export class ControlledCapture implements MediaCapture {
     const acquisition = this.acquisitions.shift();
     if (acquisition === undefined) throw new Error('No acquisition is pending');
     const media = new ControlledMedia(acquisition.kinds, this.deviceList);
+    this.media.push(media);
+    acquisition.grant(media);
+    return media;
+  }
+  grantEnded(kind: CaptureKind): ControlledMedia {
+    const acquisition = this.acquisitions.shift();
+    if (acquisition === undefined) throw new Error('No acquisition is pending');
+    const media = new ControlledMedia(acquisition.kinds, this.deviceList);
+    for (const track of media.tracks) if (track.kind === kind) track.end();
     this.media.push(media);
     acquisition.grant(media);
     return media;

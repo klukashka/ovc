@@ -71,6 +71,7 @@ export class MediaPreview {
   private toneAttempt = 0;
   private cancelTone: (() => void) | null = null;
   private unwatch: (() => void) | null = null;
+  private unwatchTracks: readonly (() => void)[] = [];
   private readonly capture: MediaCapture;
   private readonly scheduler: Scheduler;
   private readonly report: (kind: string) => void;
@@ -120,6 +121,8 @@ export class MediaPreview {
 
   release(): void {
     this.generation += 1;
+    for (const unwatchTrack of this.unwatchTracks) unwatchTrack();
+    this.unwatchTracks = [];
     for (const track of this.state.media?.tracks ?? []) track.stop();
     this.meter?.stop();
     this.meter = null;
@@ -163,6 +166,13 @@ export class MediaPreview {
     if (kind === 'failed') this.report(error instanceof DOMException ? error.name : 'unknown');
   }
 
+  private trackEnded(generation: number, epoch: number): void {
+    if (!this.current(generation, epoch)) return;
+    this.stop();
+    this.update({ kind: 'failed' });
+    this.report('track_ended');
+  }
+
   start(): void {
     if (!this.state.kinds.audio && !this.state.kinds.video) return;
     this.release();
@@ -192,6 +202,16 @@ export class MediaPreview {
       const media = await this.capture.acquire(this.state.kinds);
       if (!this.current(generation, epoch)) {
         for (const track of media.tracks) track.stop();
+        return;
+      }
+      this.unwatchTracks = media.tracks.map((track): (() => void) =>
+        track.onEnded((): void => {
+          this.trackEnded(generation, epoch);
+        }),
+      );
+      if (media.tracks.some((track): boolean => track.readyState === 'ended')) {
+        for (const track of media.tracks) track.stop();
+        this.trackEnded(generation, epoch);
         return;
       }
       this.update({ media });

@@ -15,6 +15,7 @@ export interface CapturedTrack {
   readonly readyState: 'live' | 'ended';
   readonly deviceId: string;
   stop(): void;
+  onEnded(listener: () => void): () => void;
 }
 
 export interface CapturedMedia {
@@ -69,6 +70,12 @@ class BrowserMedia implements CapturedMedia {
       },
       stop: (): void => {
         track.stop();
+      },
+      onEnded: (listener: () => void): (() => void) => {
+        track.addEventListener('ended', listener);
+        return (): void => {
+          track.removeEventListener('ended', listener);
+        };
       },
     }));
   }

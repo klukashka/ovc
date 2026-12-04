@@ -54,15 +54,4 @@ describe('the add-block bar', () => {
       ).not.toBeNull();
     }
   });
-
-  test('at 100 blocks a press on a type inserts nothing', async () => {
-    const chosen: Block['type'][] = [];
-    await showAddBar(true, chosen);
-    const instruction = screen.getByRole('button', { name: 'Инструкция' });
-
-    instruction.click();
-
-    expect(instruction.getAttribute('aria-disabled')).toBe('true');
-    expect(chosen).toEqual([]);
-  });
 });

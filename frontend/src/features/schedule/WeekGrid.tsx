@@ -32,8 +32,6 @@ const shortBlockMinutes = 45;
 const fullBlockMinutes = 60;
 const minimumBlockMinutes = 30;
 const minimumLanePixels = 64;
-const hourPixels = 84;
-const minutePixels = hourPixels / 60;
 
 export function openingHour(
   range: CalendarRange,
@@ -85,7 +83,7 @@ function NowLine({
       aria-hidden="true"
       data-part="now-line"
       className="pointer-events-none absolute inset-x-0 z-10 flex -translate-y-1/2 items-center"
-      style={{ top: `${String(minutes * minutePixels)}px` }}
+      style={{ top: percent(minutes) }}
     >
       <span className="w-12 pr-1 text-right text-label font-medium text-live">{localTimeOf(minutes)}</span>
       <span data-part="now-bar" className="relative h-0.5 flex-1 bg-live">
@@ -116,7 +114,7 @@ function DayColumn({
   const segments = daySegments(items, day, timeZone, minimumBlockMinutes);
   const lanes = Math.max(1, ...segments.map((segment) => segment.lanes));
   return (
-    <div data-day={day} className="relative h-[126rem] overflow-x-auto overflow-y-hidden border-l border-border">
+    <div data-day={day} className="relative h-504 overflow-x-auto overflow-y-hidden border-l border-border">
       <h3 className="sr-only">{formatLongDay(day, language)}</h3>
       <div className="relative h-full" style={{ minWidth: `${String(lanes * minimumLanePixels)}px` }}>
         {onSlot === null

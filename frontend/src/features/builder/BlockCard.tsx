@@ -33,6 +33,7 @@ export interface BlockActions {
   readonly dismissUpload: (key: string) => void;
   readonly focus: (id: string) => void;
   readonly dragStart: () => void;
+  readonly dragEnd: () => void;
   readonly drop: () => void;
 }
 
@@ -737,13 +738,22 @@ export function BlockCard({
     if (element === null) {
       return undefined;
     }
+    function carriesBlock(event: DragEvent): boolean {
+      return event.dataTransfer?.types.includes(draggedBlockType) === true;
+    }
     function dragOver(event: DragEvent): void {
+      if (!carriesBlock(event)) {
+        return;
+      }
       event.preventDefault();
       if (event.dataTransfer !== null) {
         event.dataTransfer.dropEffect = 'move';
       }
     }
     function drop(event: DragEvent): void {
+      if (!carriesBlock(event)) {
+        return;
+      }
       event.preventDefault();
       latestActions.current.drop();
     }
@@ -771,6 +781,9 @@ export function BlockCard({
             event.dataTransfer.effectAllowed = 'move';
             event.dataTransfer.setData(draggedBlockType, block.id);
             actions.dragStart();
+          }}
+          onDragEnd={() => {
+            actions.dragEnd();
           }}
           className="inline-flex min-h-11 min-w-11 cursor-grab items-center justify-center text-icon select-none"
         >

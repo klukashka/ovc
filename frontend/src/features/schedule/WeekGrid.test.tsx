@@ -295,7 +295,7 @@ describe('week grid', () => {
     expect(link.className.split(' ')).toEqual(expect.arrayContaining(['bg-live-tint', 'border-l-moss']));
   });
 
-  test('the now-line sits at the current minute in today\u2019s column and moves by 1.4 px a minute', async () => {
+  test('the now-line sits at the current minute in today\u2019s column and moves with each minute', async () => {
     const scheduler = schedulerAt('2026-10-21T16:26:00Z');
     await showWeek([], scheduler);
     const before = nowLine().style.top;
@@ -304,8 +304,8 @@ describe('week grid', () => {
       scheduler.pass(60_000);
     });
 
-    expect(before).toBe(`${String((18 * 60 + 26) * 1.4)}px`);
-    expect(nowLine().style.top).toBe(`${String((18 * 60 + 27) * 1.4)}px`);
+    expect(before).toBe(`${String(((18 * 60 + 26) / (24 * 60)) * 100)}%`);
+    expect(nowLine().style.top).toBe(`${String(((18 * 60 + 27) / (24 * 60)) * 100)}%`);
     expect(nowLine().getAttribute('aria-hidden')).toBe('true');
     expect(nowLine().textContent).toBe('18:27');
   });
@@ -315,7 +315,16 @@ describe('week grid', () => {
 
     await showWeek([], scheduler);
 
-    expect(nowLine().style.top).toBe(`${String(18 * 60 * 1.4)}px`);
+    expect(nowLine().style.top).toBe(`${String((18 / 24) * 100)}%`);
+  });
+
+  test('the now-line and a lesson that starts at the current minute share one scale', async () => {
+    const scheduler = schedulerAt('2026-10-21T16:00:00Z');
+    const current = lesson('c', 'Текущий урок', '2026-10-21T16:00:00Z', '2026-10-21T17:00:00Z');
+
+    await showWeek([current], scheduler);
+
+    expect(nowLine().style.top).toBe(blockOf('Текущий урок').style.top);
   });
 
   test('unmounting the week stops the now-line timer', async () => {
