@@ -617,6 +617,22 @@ export async function addToGroup(
   expectStatus(changed, 200, 'adding to the group');
 }
 
+export async function renameGroup(
+  deployment: Deployment,
+  tutor: TestAccount,
+  groupId: string,
+  name: string,
+): Promise<void> {
+  const renamed = await callApi(
+    deployment,
+    await accessToken(deployment, tutor),
+    'PATCH',
+    `/groups/${encodeURIComponent(groupId)}`,
+    { name },
+  );
+  expectStatus(renamed, 200, 'renaming the group');
+}
+
 export async function archiveGroup(deployment: Deployment, tutor: TestAccount, groupId: string): Promise<void> {
   const archived = await callApi(
     deployment,

@@ -12,6 +12,7 @@ import {
   seedActiveStudent,
   decideJoinRequest,
   removeStudent,
+  renameGroup,
   seedJoinRequests,
   signUpOnInvitation,
 } from './tutoring.ts';
@@ -201,4 +202,97 @@ test('live updates › removing the focused group member moves focus to the next
 
   await expect(members.getByRole('link', { name: nextName })).toBeFocused();
   await expect(members.getByRole('listitem')).toHaveCount(1);
+});
+
+interface SearchedGroups {
+  readonly pavel: TestAccount;
+  readonly cardId: string;
+  readonly ids: ReadonlyMap<string, string>;
+  readonly shown: readonly string[];
+}
+
+async function groupsSearchedFor(
+  page: Page,
+  deployment: Deployment,
+  names: readonly string[],
+  search: string,
+): Promise<SearchedGroups> {
+  const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+  const { cardId } = await seedActiveStudent(deployment, pavel, 'Anna');
+  const created = await Promise.all(
+    names.map(async (name) => [name, await createGroup(deployment, pavel, name, [])] as const),
+  );
+  const ids = new Map(created);
+  await signInThroughTheApi(page, pavel);
+  await page.goto('/groups');
+  const list = groupList(page);
+  await expect(list.getByRole('link')).toHaveCount(names.length);
+  await waitForSockets(deployment, await accountId(deployment, pavel), 1);
+  await page.getByRole('searchbox', { name: 'Group name' }).fill(search);
+  const matching = names.filter((name) => name.toLowerCase().includes(search.toLowerCase()));
+  await expect(list.getByRole('link')).toHaveCount(matching.length);
+  const shown = await list.getByRole('link').allTextContents();
+  return { pavel, cardId, ids, shown };
+}
+
+function groupList(page: Page): Locator {
+  return page.getByRole('table', { name: 'Groups' });
+}
+
+function shownGroupAt(shown: readonly string[], index: number): string {
+  const found = shown[index];
+  if (found === undefined) {
+    throw new Error(`no group is shown at ${String(index)}`);
+  }
+  return found;
+}
+
+async function renameElsewhere(
+  page: Page,
+  deployment: Deployment,
+  searched: SearchedGroups,
+  from: string,
+  to: string,
+): Promise<void> {
+  const id = searched.ids.get(from);
+  if (id === undefined) {
+    throw new Error(`no group named ${from} was seeded`);
+  }
+  await renameGroup(deployment, searched.pavel, id, to);
+  await expect(groupList(page).getByRole('link', { name: from })).toBeVisible();
+}
+
+test('live updates › a groups refetch that removes the focused row moves focus to the row that took its place', async ({
+  page,
+  deployment,
+}) => {
+  const searched = await groupsSearchedFor(
+    page,
+    deployment,
+    ['Evening algebra', 'Algebra club', 'Chemistry'],
+    'algebra',
+  );
+  const focused = shownGroupAt(searched.shown, 0);
+  const next = shownGroupAt(searched.shown, 1);
+  await renameElsewhere(page, deployment, searched, focused, 'Geometry club');
+  await groupList(page).getByRole('link', { name: focused }).focus();
+
+  await endRelationship(deployment, searched.pavel, searched.cardId);
+
+  await expect(groupList(page).getByRole('link', { name: next })).toBeFocused();
+  await expect(groupList(page).getByRole('link')).toHaveCount(1);
+});
+
+test('live updates › a groups refetch that removes the last shown row moves focus to the page heading', async ({
+  page,
+  deployment,
+}) => {
+  const searched = await groupsSearchedFor(page, deployment, ['Evening algebra', 'Chemistry'], 'algebra');
+  await renameElsewhere(page, deployment, searched, 'Evening algebra', 'Evening physics');
+  await groupList(page).getByRole('link', { name: 'Evening algebra' }).focus();
+
+  await endRelationship(deployment, searched.pavel, searched.cardId);
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Groups' })).toBeFocused();
+  await expect(page.getByText('No groups match')).toBeVisible();
 });
