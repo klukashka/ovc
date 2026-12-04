@@ -637,3 +637,65 @@ func TestStudentsAReclaimPendingCardShowsOnlyTheTutorsOwnMemberRowInItsSummary(t
 		t.Fatalf("the reclaim-pending card is %+v", row)
 	}
 }
+
+func (h *authHarness) liveGroupLessonOf(t *testing.T, token string, members []string) (string, string) {
+	t.Helper()
+	group := h.newGroup(t, token, "Live group", members).ID
+	lesson := h.scheduled(t, token, groupLessonFor(group, firstLessonDate, firstLessonLocal)).Lessons[0].ID
+	h.joined(t, token, lesson)
+	return group, lesson
+}
+
+func (h *authHarness) changedMembers(t *testing.T, token string, group string, change string, cards []string) {
+	t.Helper()
+	result := h.groupCall(t, token, http.MethodPatch, group, "", `{"`+change+`":`+idList(cards)+`}`)
+	if result.status != http.StatusOK {
+		t.Fatalf("changing the group's members answered %s", describe(result))
+	}
+}
+
+func TestStudentsAMemberRemovedDuringALiveGroupLessonKeepsItAsTheCurrentLesson(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.sharedStudent(t)
+	group, lesson := h.liveGroupLessonOf(t, parties.ownerToken, []string{parties.ownerCard})
+	h.changedMembers(t, parties.ownerToken, group, "remove", []string{parties.ownerCard})
+
+	rows := h.summaryRows(t, parties.ownerToken, url.Values{"summary": {"1"}})
+
+	row, found := rows[parties.ownerCard]
+	if !found || row.CurrentLesson == nil || row.CurrentLesson.ID != lesson {
+		t.Fatalf("the removed member's row is %+v (listed %t), not the live lesson %s", row, found, lesson)
+	}
+}
+
+func TestStudentsAMemberRemovedDuringALiveGroupLessonIsNotWithoutALesson(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.sharedStudent(t)
+	group, _ := h.liveGroupLessonOf(t, parties.ownerToken, []string{parties.ownerCard})
+	h.changedMembers(t, parties.ownerToken, group, "remove", []string{parties.ownerCard})
+
+	rows := h.summaryRows(t, parties.ownerToken, url.Values{"no_lesson": {"1"}})
+
+	if _, found := rows[parties.ownerCard]; found {
+		t.Fatalf("the no-lesson list holds the member removed during the live lesson: %v", idsOf(rows))
+	}
+}
+
+func TestStudentsAMemberAddedDuringALiveGroupLessonHasNoCurrentLessonUntilTheyJoin(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.sharedStudent(t)
+	owner := h.userID(t, tutorEmail)
+	earlier := h.linkedCard(t, owner, 11, domain.RelationshipActive)
+	group, _ := h.liveGroupLessonOf(t, parties.ownerToken, []string{earlier})
+	h.changedMembers(t, parties.ownerToken, group, "add", []string{parties.ownerCard})
+
+	rows := h.summaryRows(t, parties.ownerToken, url.Values{"no_lesson": {"1"}, "summary": {"1"}})
+
+	row, found := rows[parties.ownerCard]
+	if !found || row.CurrentLesson != nil {
+		t.Fatalf("the member added during the live lesson is %+v (listed without a lesson %t)", row, found)
+	}
+}
