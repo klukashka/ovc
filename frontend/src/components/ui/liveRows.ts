@@ -26,7 +26,7 @@ function inDialog(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('dialog[open]') !== null;
 }
 
-function pageHeading(): HTMLElement | null {
+export function pageHeading(): HTMLElement | null {
   return document.querySelector<HTMLElement>('main h1');
 }
 
@@ -35,6 +35,39 @@ function rowOf(target: EventTarget | null, list: HTMLElement | null): Element | 
     return null;
   }
   return target.closest(`[${rowKeyAttribute}]`);
+}
+
+export function nameLinkOfRow(control: HTMLElement, rowLinkSelector: string): HTMLElement | null {
+  return control.closest(`[${rowKeyAttribute}]`)?.querySelector<HTMLElement>(rowLinkSelector) ?? null;
+}
+
+export function useFocusAfterRemovedControl<T extends HTMLElement>(
+  target: (removed: T) => HTMLElement | null,
+): RefObject<T | null> {
+  const control = useRef<T | null>(null);
+  const latestTarget = useRef(target);
+
+  useEffect(() => {
+    latestTarget.current = target;
+  });
+
+  useLayoutEffect(
+    () => (): void => {
+      const removed = control.current;
+      if (removed === null || document.activeElement !== removed) {
+        return;
+      }
+      const next = latestTarget.current(removed);
+      queueMicrotask(() => {
+        if (next?.isConnected === true && focusIsLost()) {
+          next.focus();
+        }
+      });
+    },
+    [],
+  );
+
+  return control;
 }
 
 export function useFocusAfterRemovedRow(
