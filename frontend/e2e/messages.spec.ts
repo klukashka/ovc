@@ -76,7 +76,7 @@ test.describe('Messages panes', (): void => {
     deployment,
   }): Promise<void> => {
     await paneFixture(page, deployment);
-    await seedPanelWidths(page, '232', '480');
+    await seedPanelWidths(page, '296', '480');
     await page.reload();
     await listSeparator(page).waitFor();
 
@@ -91,6 +91,9 @@ test.describe('Messages panes', (): void => {
     deployment,
   }): Promise<void> => {
     await paneFixture(page, deployment, 1280);
+    await seedPanelWidths(page, '296', '340');
+    await page.reload();
+    await listSeparator(page).waitFor();
 
     await listSeparator(page).press('End');
 

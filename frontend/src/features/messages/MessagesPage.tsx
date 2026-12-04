@@ -267,7 +267,7 @@ function MessagesContent({ texts }: { readonly texts: ChatTexts }): ReactElement
       style={{ '--chat-list-width': `${String(savedWidth)}px` } as CSSProperties}
       className={
         !phone
-          ? `grid tablet:h-[calc(100dvh-(--spacing(45)))] desktop:h-[calc(100dvh-(--spacing(24)))] ${two ? 'grid-cols-[clamp(280px,min(var(--chat-list-width),100%_-_480px),480px)_minmax(0,1fr)]' : 'grid-cols-1'}`
+          ? `grid tablet:h-[calc(100dvh-(--spacing(45)))] desktop:-mx-8 desktop:h-[calc(100dvh-(--spacing(24)))] ${two ? 'grid-cols-[clamp(280px,min(var(--chat-list-width),100%_-_480px),480px)_minmax(0,1fr)]' : 'grid-cols-1'}`
           : channelId === undefined
             ? 'flex flex-col gap-3'
             : 'flex h-[calc(100dvh-(--spacing(4)))] flex-col'
