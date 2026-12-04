@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Locator, Page, Response, TestInfo } from '@playwright/test';
+import type { Locator, Page, Request, Response, TestInfo } from '@playwright/test';
 
 import {
   type TestAccount,
@@ -568,7 +568,7 @@ test.describe('builder heading and readiness', () => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
     await signInThroughTheApi(page, tutor);
-    const traffic = trafficAfterReady(page, [`/api/v1/library/templates/${template.id}`]);
+    const traffic = trafficAfterReady(page, [`/api/v1/library/templates/${template.id}`, '/api/v1/library/folders']);
     await traffic.initialize();
     await page.goto(`/homework/templates/${template.id}`);
     await titleField(page).waitFor();
@@ -576,6 +576,7 @@ test.describe('builder heading and readiness', () => {
     await titleField(page).focus();
     await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
     diagnostics.expectFailure({ method: 'GET', path: `/api/v1/library/templates/${template.id}`, status: 404 });
+    const releaseFolders = await holdTheFolderRefetch(page);
 
     await page.evaluate(() => {
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
@@ -583,6 +584,7 @@ test.describe('builder heading and readiness', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found', exact: true })).toBeFocused();
     await expect(titleField(page)).toHaveCount(0);
+    if (await releaseFolders()) diagnostics.expectAbortedRequest(/^\/api\/v1\/library\/folders$/);
   });
 
   test('a builder opened on a deleted template shows Page not found as its heading and tab title', async ({
@@ -2001,3 +2003,54 @@ test.describe('Maria in Russian', () => {
     await expect(row).toContainText('10 баллов');
   });
 });
+
+async function holdTheFolderRefetch(page: Page): Promise<() => Promise<boolean>> {
+  const folders = /\/api\/v1\/library\/folders$/;
+  let release = (): void => {
+    throw new Error('folder release is not initialized');
+  };
+  let complete = (): void => {
+    throw new Error('folder completion is not initialized');
+  };
+  let fail: (error: unknown) => void = (): void => {
+    throw new Error('folder failure is not initialized');
+  };
+  const resumed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const completed = new Promise<void>((resolve, reject) => {
+    complete = resolve;
+    fail = reject;
+  });
+  let held: Request | null = null;
+  let aborted = false;
+  const finished = (request: Request): void => {
+    if (request === held) complete();
+  };
+  const failed = (request: Request): void => {
+    if (request === held) {
+      aborted = true;
+      complete();
+    }
+  };
+  page.on('requestfinished', finished);
+  page.on('requestfailed', failed);
+  await page.route(folders, async (route) => {
+    held ??= route.request();
+    await resumed;
+    try {
+      await route.continue();
+    } catch (error) {
+      fail(error);
+      throw error;
+    }
+  });
+  return async (): Promise<boolean> => {
+    release();
+    await completed;
+    page.off('requestfinished', finished);
+    page.off('requestfailed', failed);
+    await page.unroute(folders);
+    return aborted;
+  };
+}
