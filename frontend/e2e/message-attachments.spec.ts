@@ -424,6 +424,46 @@ async function holdFileDownloads(
   return { firstHeld, release };
 }
 
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1024, height: 640 },
+]) {
+  test(`attachments › ten queued files at ${String(viewport.width)}×${String(viewport.height)} scroll in two chip rows and keep Send and the history in view`, async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Anna');
+    const channel = await channelOf(deployment, tutor, `/students/${cardId}`);
+    await page.setViewportSize(viewport);
+    await openChat(page, tutor, channel);
+    await send(page, 'Notes for the next lesson');
+
+    await page.locator('input[type=file]').setInputFiles(
+      Array.from({ length: 10 }, (_, index) => ({
+        name: `lesson-notes-${String(index + 1)}.pdf`,
+        mimeType: 'application/pdf',
+        buffer: documentBytes,
+      })),
+    );
+
+    const chips = page.getByRole('list', { name: 'Attachments', exact: true });
+    await expect(chips.getByRole('listitem')).toHaveCount(10);
+    const chipBox = await chips.boundingBox();
+    const firstChip = await chips.getByRole('listitem').first().boundingBox();
+    if (chipBox === null || firstChip === null) throw new Error('the chip list is not rendered');
+    expect(chipBox.height).toBeLessThan(firstChip.height * 3);
+    expect(await chips.evaluate((list) => list.scrollHeight > list.clientHeight)).toBe(true);
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole('list', { name: 'Messages', exact: true }).getByText('Notes for the next lesson', { exact: true }),
+    ).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(
+      0,
+    );
+  });
+}
+
 test('attachments › three pictures of one message form one album that keeps its boxes before loading, beside a file card that covers no other control', async ({
   page,
   deployment,

@@ -609,6 +609,9 @@ function Editor({
       dragStart: (): void => {
         dragged.current = block.id;
       },
+      dragEnd: (): void => {
+        dragged.current = null;
+      },
       drop: (): void => {
         const from = dragged.current;
         dragged.current = null;

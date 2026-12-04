@@ -386,6 +386,35 @@ async function dragOnto(page: Page, handle: Locator, target: Locator): Promise<v
   await handle.dispatchEvent('dragend', { dataTransfer });
 }
 
+async function dropIsTaken(target: Locator, type: 'dragover' | 'drop', dataType: string): Promise<boolean> {
+  return target.evaluate(
+    (element, event) => {
+      const transfer = new DataTransfer();
+      transfer.setData(event.dataType, 'dragged');
+      return !element.dispatchEvent(
+        new DragEvent(event.type, { dataTransfer: transfer, bubbles: true, cancelable: true }),
+      );
+    },
+    { type, dataType },
+  );
+}
+
+async function cancelBlockDrag(page: Page, handle: Locator): Promise<void> {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await handle.dispatchEvent('dragstart', { dataTransfer });
+  await handle.dispatchEvent('dragend', { dataTransfer });
+}
+
+function templateSaves(page: Page, id: string): Request[] {
+  const saves: Request[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'PUT' && new URL(request.url()).pathname === `/api/v1/library/templates/${id}`) {
+      saves.push(request);
+    }
+  });
+  return saves;
+}
+
 async function textareaValues(page: Page, label: string): Promise<string[]> {
   return page
     .getByRole('textbox', { name: label, exact: true })
@@ -672,6 +701,23 @@ test.describe('builder block actions', () => {
     await page.keyboard.press('Escape');
 
     await expect(page.getByRole('button', { name: 'Actions for block 1. Instruction', exact: true })).toBeFocused();
+  });
+
+  test('at 100 blocks a press on a type in the add bar inserts nothing', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(
+      deployment,
+      tutor,
+      'Verbs',
+      Array.from({ length: 100 }, () => instruction('Read')),
+    );
+    await openBuilder(page, tutor, template.id);
+    const instructionButton = addBar(page).getByRole('button', { name: 'Instruction', exact: true });
+
+    await instructionButton.dispatchEvent('click');
+
+    await expect(instructionButton).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toHaveCount(100);
   });
 
   test('Duplicate is unavailable in the block menu at 100 blocks', async ({ page, deployment }) => {
@@ -1292,6 +1338,87 @@ test.describe('builder order and focus', () => {
     await saved;
 
     expect(await textareaValues(page, 'Text')).toEqual(['Third', 'First', 'Second']);
+  });
+
+  test('a cancelled block drag followed by a drop of outside text moves no block and saves nothing', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', [
+      instruction('First'),
+      instruction('Second'),
+      instruction('Third'),
+    ]);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const saves = templateSaves(page, template.id);
+    await cancelBlockDrag(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+
+    const taken = await dropIsTaken(block(page, '3. Instruction').getByRole('heading'), 'drop', 'text/plain');
+    await skipSaveDelay(page);
+    await afterTwoFrames(page);
+
+    expect(taken).toBe(false);
+    expect(await textareaValues(page, 'Text')).toEqual(['First', 'Second', 'Third']);
+    expect(saves).toEqual([]);
+  });
+
+  test('a block drag ended without a drop is forgotten by a later drop of block data', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', [
+      instruction('First'),
+      instruction('Second'),
+      instruction('Third'),
+    ]);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const saves = templateSaves(page, template.id);
+    await cancelBlockDrag(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+
+    await dropIsTaken(block(page, '3. Instruction').getByRole('heading'), 'drop', 'application/x-ovc-block');
+    await skipSaveDelay(page);
+    await afterTwoFrames(page);
+
+    expect(await textareaValues(page, 'Text')).toEqual(['First', 'Second', 'Third']);
+    expect(saves).toEqual([]);
+  });
+
+  test('a drag of outside text over a block is left to the browser', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
+    await openBuilder(page, tutor, template.id);
+
+    const taken = await dropIsTaken(block(page, '2. Instruction').getByRole('heading'), 'dragover', 'text/plain');
+
+    expect(taken).toBe(false);
+  });
+
+  test('a drag of block data over a block is taken as a move', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
+    await openBuilder(page, tutor, template.id);
+
+    const taken = await dropIsTaken(
+      block(page, '2. Instruction').getByRole('heading'),
+      'dragover',
+      'application/x-ovc-block',
+    );
+
+    expect(taken).toBe(true);
+  });
+
+  test('a text dropped into a block field is left to the browser', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
+    await openBuilder(page, tutor, template.id);
+
+    const taken = await dropIsTaken(
+      block(page, '2. Instruction').getByRole('textbox', { name: 'Text', exact: true }),
+      'drop',
+      'text/plain',
+    );
+
+    expect(taken).toBe(false);
+    expect(await textareaValues(page, 'Text')).toEqual(['First', 'Second']);
   });
 
   test('a dragged block handle carries no text that a field would take on a drop', async ({ page, deployment }) => {

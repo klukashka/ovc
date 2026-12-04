@@ -40,7 +40,7 @@ Redesign R10, pending owner review. The heading is the global `page.welcome` tex
 
 ## Lessons
 
-Device check (redesign R9, pending owner review): `idle`, `requesting`, `active`, `denied`, `noDevice`, `busy`, `insecure`, `unsupported`, `failed`. The button is Check devices when idle/stopped, Stop device check when requesting/active, and Check again after failure. Both switches off disables it. All device-check texts are loaded with the lesson feature in `lobbyTexts.ts`; the bilingual contract follows.
+Device check (redesign R9, pending owner review): `idle`, `requesting`, `active`, `denied`, `noDevice`, `busy`, `insecure`, `unsupported`, `failed`. The button is Check devices when idle/stopped, Stop device check when requesting/active, and Check again after failure. A camera or microphone track that ends during a check, because access was revoked or the device was disconnected, fails the check (`failed`), releases the devices and drops the device choices until the next check (follow-ups of the visual redesign's supplementary slice review, owner's decision of 2026-12-04, pending owner review). Both switches off disables it. All device-check texts are loaded with the lesson feature in `lobbyTexts.ts`; the bilingual contract follows.
 
 | Purpose | English | Русский |
 |---|---|---|

@@ -1870,6 +1870,43 @@ test.describe('schedule for a tutor in Russian', () => {
     expect(Math.abs(offset - (18 * 84 + 26 * 1.4))).toBeLessThanOrEqual(1);
   });
 
+  test('schedule › at a 20 px root font size the now-line still sits at its hour label', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    const target = await clockAtMoscowMinute(control, date, '18:26');
+    await signInThroughTheApi(page, maria);
+    await page.clock.install({ time: target });
+    await page.goto(weekAddress(date));
+    const line = page.locator('[data-part="now-line"]');
+    await line.waitFor();
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '20px';
+    });
+
+    const placement = await line.evaluate((element) => {
+      const bar = element.querySelector('[data-part="now-bar"]');
+      const grid = element.parentElement;
+      const label = [...(grid?.querySelectorAll('span') ?? [])].find((span) => span.textContent === '18:00');
+      const day = grid?.querySelector('[data-day]');
+      if (bar === null || grid === null || label === undefined || day === null || day === undefined) {
+        throw new Error('the week grid is missing a part');
+      }
+      const barBox = bar.getBoundingClientRect();
+      return {
+        fromLabel: barBox.top + barBox.height / 2 - label.getBoundingClientRect().top,
+        labelHeight: label.getBoundingClientRect().height,
+        dayHeight: day.getBoundingClientRect().height,
+      };
+    });
+    expect(Math.abs(placement.fromLabel - (26 / 60) * placement.labelHeight)).toBeLessThanOrEqual(1);
+    expect(placement.dayHeight).toBeCloseTo(24 * placement.labelHeight, 0);
+  });
+
   test('schedule › a live lesson keeps its audience edge and gains the live tint', async ({
     page,
     deployment,

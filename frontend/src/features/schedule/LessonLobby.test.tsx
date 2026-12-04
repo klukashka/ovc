@@ -363,6 +363,22 @@ test('removing the focused camera choice moves focus to the device-check button'
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stop device check' }));
 });
 
+test('a camera track that ends during a check shows the failure with Check again and no camera choice', async (): Promise<void> => {
+  const shown = await showLobby();
+  const media = await active(shown);
+  const camera = media.tracks.find((track): boolean => track.kind === 'video');
+  if (camera === undefined) throw new Error('Expected a camera track');
+
+  act((): void => {
+    camera.end();
+  });
+
+  expect(screen.getByRole('alert').textContent).toBe('The devices could not be checked. Try again.');
+  expect(screen.getByRole('button', { name: 'Check again' })).toBeDefined();
+  expect(screen.queryByRole('combobox', { name: 'Camera to check' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Test sound' })).toBeNull();
+});
+
 test('a camera switched off keeps focus on its switch', async (): Promise<void> => {
   const shown = await showLobby();
   await active(shown);
