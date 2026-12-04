@@ -52,10 +52,6 @@ export function useLeadLesson(lessons: readonly CalendarItem[], now: number): Ca
   return lead;
 }
 
-function isLive(lesson: CalendarItem): boolean {
-  return lesson.status === 'live';
-}
-
 export function LeadLesson({
   lesson,
   me,
@@ -66,7 +62,7 @@ export function LeadLesson({
   readonly now: number;
 }): ReactElement {
   const { t } = useTranslation();
-  const live = isLive(lesson);
+  const live = lesson.status === 'live';
   const phase = phaseOf(lesson, now);
   const available = phase === 'live' || phase === 'window';
   const [announcement, setAnnouncement] = useState({ live, available, text: '' });

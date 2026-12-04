@@ -27,8 +27,12 @@ const forbiddenTestDoubles = [
   { object: 'vitest', property, message: testDoubleMessage },
 ]);
 
+const controlledCaptureMessage =
+  'ADR-0009 item 17 confines the controlled capture to LessonLobby.test.tsx and mediaPreview.test.ts.';
+
 const forbiddenDynamicImports = [
   { selector: 'ImportExpression[source.value=/^vitest(\\/|$)/]', message: testDoubleMessage },
+  { selector: 'ImportExpression[source.value=/fakeMediaCapture/]', message: controlledCaptureMessage },
 ];
 
 const forbiddenFetchReplacement = [
@@ -195,7 +199,17 @@ const forbiddenStorageGlobals = [
   { name: 'cookieStore', message: cookieMessage },
 ];
 
-const forbiddenTestDoubleImports = {
+const controlledCaptureFiles = [
+  'src/features/schedule/LessonLobby.test.tsx',
+  'src/features/schedule/mediaPreview.test.ts',
+];
+
+const controlledCapturePattern = {
+  group: ['./fakeMediaCapture', '**/fakeMediaCapture*'],
+  message: controlledCaptureMessage,
+};
+
+const testDoubleImports = {
   paths: [
     { name: 'vitest', importNames: ['vi', 'vitest'], message: testDoubleMessage },
     { name: 'msw', message: testDoubleMessage },
@@ -205,6 +219,11 @@ const forbiddenTestDoubleImports = {
     { name: 'tinyspy', message: testDoubleMessage },
   ],
   patterns: [{ group: ['*mock*', 'msw/*', 'sinon/*', 'testdouble/*'], message: testDoubleMessage }],
+};
+
+const forbiddenTestDoubleImports = {
+  ...testDoubleImports,
+  patterns: [...testDoubleImports.patterns, controlledCapturePattern],
 };
 
 const testOnlyModuleImports = {
@@ -342,13 +361,6 @@ const forbiddenSyntheticOptions = [
 const forbiddenSyntheticLaunch = [
   ...forbiddenSyntheticOptions,
   { selector: "Property[key.name='channel'][value.type='Literal']", message: syntheticMessage },
-];
-
-const controlledCaptureMessage =
-  'ADR-0009 item 17 confines the controlled capture to LessonLobby.test.tsx and mediaPreview.test.ts.';
-const controlledCaptureFiles = [
-  'src/features/schedule/LessonLobby.test.tsx',
-  'src/features/schedule/mediaPreview.test.ts',
 ];
 
 export default defineConfig(
@@ -585,20 +597,8 @@ export default defineConfig(
     rules: { 'no-restricted-imports': ['error', forbiddenTestDoubleImports] },
   },
   {
-    files: ['src/**/*.test.{ts,tsx}'],
-    ignores: controlledCaptureFiles,
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          ...forbiddenTestDoubleImports,
-          patterns: [
-            ...forbiddenTestDoubleImports.patterns,
-            { group: ['./fakeMediaCapture', '**/fakeMediaCapture*'], message: controlledCaptureMessage },
-          ],
-        },
-      ],
-    },
+    files: controlledCaptureFiles,
+    rules: { 'no-restricted-imports': ['error', testDoubleImports] },
   },
   {
     files: ['eslint.config.ts'],
