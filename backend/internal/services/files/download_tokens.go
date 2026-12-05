@@ -50,11 +50,12 @@ var referenceKindCodes = []referenceKindCode{
 	{domain.ReferenceIssueSnapshot, 4},
 	{domain.ReferenceAnswer, 5},
 	{domain.ReferenceReviewItem, 6},
+	{domain.ReferenceBankTask, 7},
 }
 
 var addressableKinds = []domain.ReferenceKind{
 	domain.ReferenceMaterial, domain.ReferenceTemplate, domain.ReferenceLesson, domain.ReferenceIssueSnapshot, domain.ReferenceAnswer,
-	domain.ReferenceReviewItem,
+	domain.ReferenceReviewItem, domain.ReferenceBankTask,
 }
 
 func codeOfKind(kind domain.ReferenceKind) (byte, bool) {

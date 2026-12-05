@@ -7,6 +7,7 @@ import (
 
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/homework"
 	"ovc/backend/internal/services/library"
 	"ovc/backend/internal/services/schedule"
@@ -305,4 +306,38 @@ func (s tutorSource) library(
 		}
 	}
 	return nil
+}
+
+func (s tutorSource) bankTasks(
+	ctx context.Context, within func(repositories.Repositories, time.Time, []bank.Task) error, visit func([]bank.Task) error,
+) error {
+	var after domain.BankTaskID
+	for {
+		var tasks []bank.Task
+		err := s.reader.page(ctx, func(repos repositories.Repositories, now time.Time) ([]domain.UserID, error) {
+			found, err := s.content.Bank.TaskPageIn(ctx, repos, s.tutor, after, s.pageSize, now)
+			if err != nil {
+				return nil, err
+			}
+			tasks = found
+			if within != nil {
+				if err := within(repos, now, tasks); err != nil {
+					return nil, err
+				}
+			}
+			return nil, nil
+		})
+		if err != nil {
+			return err
+		}
+		if visit != nil {
+			if err := visit(tasks); err != nil {
+				return err
+			}
+		}
+		if len(tasks) < int(s.pageSize) {
+			return nil
+		}
+		after = tasks[len(tasks)-1].ID
+	}
 }

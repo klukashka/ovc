@@ -266,7 +266,7 @@ From slice 9 ([issued work](homework.md#issued-work)). The issue, review-queue a
 
 ## Task bank
 
-From the task bank stage ([task bank](homework.md#task-bank), [ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md)), specified by change B2 (pending owner review; pending implementation in B3a, B3b, B3c and B4).
+From the task bank stage ([task bank](homework.md#task-bank), [ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md)), specified by change B2 (pending owner review; the taxonomy read and the own bank's task routes implemented by B3a, the rest pending implementation in B3b, B3c and B4).
 
 - **Who:** every bank route is a tutor route for a tutor who is `active` and whose email is confirmed (`confirmed tutor`). A student gets `404` for the role, as for an unknown route.
 - **Refusal order:** `401 unauthenticated` without a valid token; the role (`404`); `403 email_not_verified`; parsing and schema validation (`400`, `413` for a body over 1 MiB, `422`); the replay of a repeated `Idempotency-Key`; the session and state under the profile lock for writes (`401`); `429 rate_limited`; the identifiers' scope (`404`, with the same body as a random identifier: an own-bank task, folder or template outside the caller's library, a shared task that is not `listed`, a basket entry of another tutor, except on its deletion, which answers `204` and deletes nothing); the state refusals (`409`); the service's remaining validation (`422`, `too_many` included); then the quota (`507`).

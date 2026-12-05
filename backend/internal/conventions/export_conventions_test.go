@@ -328,7 +328,8 @@ var tutorSheetRoots = map[core.ExportSheet]string{
 	core.ExportSheetStudents: "TutorExportCard", core.ExportSheetGroups: "TutorExportGroup", core.ExportSheetGroupMembers: "TutorExportGroup",
 	core.ExportSheetLessons: "TutorExportLesson", core.ExportSheetSeries: "LessonSeries", core.ExportSheetIssues: "TutorExportIssue",
 	core.ExportSheetSubmissions: "TutorExportSubmission", core.ExportSheetAnswers: "TutorExportSubmission", core.ExportSheetReviews: "TutorExportSubmission",
-	core.ExportSheetLibrary: "TutorExportLibraryItem", core.ExportSheetMessages: "TutorExportChannelHistory", core.ExportSheetFiles: "TutorExportFileEntry",
+	core.ExportSheetLibrary: "TutorExportLibraryItem", core.ExportSheetBankTasks: "TutorExportBankTask",
+	core.ExportSheetMessages: "TutorExportChannelHistory", core.ExportSheetFiles: "TutorExportFileEntry",
 }
 
 var pinnedTutorExportEmbeddings = map[string]string{
@@ -343,6 +344,7 @@ var pinnedTutorExportEmbeddings = map[string]string{
 	"TutorExportSubmission":    "TutorSubmission",
 	"TutorExportTemplateBlock": "TemplateBlock",
 	"TutorExportTemplate":      "Template",
+	"TutorExportBankTask":      "BankTask",
 	"TutorExportMessage":       "Message",
 }
 

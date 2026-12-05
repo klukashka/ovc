@@ -96,18 +96,20 @@ type TemplateListItem struct {
 	Version       int64
 }
 
-type preparedContent struct {
-	content repositories.TemplateContent
-	checked domain.CheckedTemplate
+type PreparedContent struct {
+	Content repositories.TemplateContent
+	Checked domain.CheckedTemplate
 }
 
-type referencePlan struct {
-	added   []domain.AttachmentID
-	removed []domain.AttachmentID
-	pending []domain.AttachmentID
+type ReferencePlan struct {
+	Added   []domain.AttachmentID
+	Removed []domain.AttachmentID
+	Pending []domain.AttachmentID
 }
 
-func prepareContent(title string, blocks []domain.TemplateBlock) (preparedContent, error) {
+type FileAddress func(attachment domain.AttachmentID, disposition domain.Disposition, now time.Time) (string, time.Time)
+
+func PrepareContent(title string, blocks []domain.TemplateBlock) (PreparedContent, error) {
 	normalised, code, valid := domain.LibraryTitleLimits.Check(title)
 	issues := []domain.FieldIssue{}
 	if !valid {
@@ -120,20 +122,20 @@ func prepareContent(title string, blocks []domain.TemplateBlock) (preparedConten
 		for _, issue := range issues {
 			problems = append(problems, FieldProblem{Path: issue.Path, Code: issue.Code})
 		}
-		return preparedContent{}, &ValidationError{Fields: problems}
+		return PreparedContent{}, &ValidationError{Fields: problems}
 	}
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(checked.Blocks); err != nil {
-		return preparedContent{}, fmt.Errorf("encode template blocks: %w", err)
+		return PreparedContent{}, fmt.Errorf("encode template blocks: %w", err)
 	}
 	stored := bytes.TrimSuffix(encoded.Bytes(), []byte("\n"))
-	return preparedContent{
-		content: repositories.TemplateContent{
+	return PreparedContent{
+		Content: repositories.TemplateContent{
 			Title: title, NormalisedTitle: normalised, Blocks: stored, BlocksBytes: int64(len(stored)), Summary: checked.Summary,
 		},
-		checked: checked,
+		Checked: checked,
 	}, nil
 }
 
@@ -161,7 +163,7 @@ func (s *Service) CreateTemplate(ctx context.Context, actor domain.TutorActor, r
 		if err := requireFolder(tree, request.Folder); err != nil {
 			return err
 		}
-		prepared, err := prepareContent(request.Title, request.Blocks)
+		prepared, err := PrepareContent(request.Title, request.Blocks)
 		if err != nil {
 			return err
 		}
@@ -169,18 +171,18 @@ func (s *Service) CreateTemplate(ctx context.Context, actor domain.TutorActor, r
 		if err != nil {
 			return err
 		}
-		plan, err := s.planReferences(ctx, repos, tutor, nil, prepared.checked, now)
+		plan, err := s.planReferences(ctx, repos, tutor, nil, prepared.Checked, now)
 		if err != nil {
 			return err
 		}
 		if err := s.refuseBeyondTemplateCaps(ctx, repos, tutor); err != nil {
 			return err
 		}
-		if err := s.refuseBeyondBudget(ctx, repos, tutor, nil, prepared.content.BlocksBytes); err != nil {
+		if err := s.refuseBeyondBudget(ctx, repos, tutor, nil, prepared.Content.BlocksBytes); err != nil {
 			return err
 		}
 		if err := repos.Library.CreateTemplate(ctx, repositories.NewTemplate{
-			ID: id, Tutor: tutor, Folder: request.Folder, CreateKey: request.CreateKey, Content: prepared.content, Now: now,
+			ID: id, Tutor: tutor, Folder: request.Folder, CreateKey: request.CreateKey, Content: prepared.Content, Now: now,
 		}); err != nil {
 			return err
 		}
@@ -279,19 +281,19 @@ func (s *Service) SaveTemplate(ctx context.Context, actor domain.TutorActor, id 
 			s.deps.Logger.LogAttrs(ctx, slog.LevelDebug, "library.save_conflict", tutorAttribute(tutor), templateAttribute(id))
 			return ErrConflict
 		}
-		prepared, err := prepareContent(save.Title, save.Blocks)
+		prepared, err := PrepareContent(save.Title, save.Blocks)
 		if err != nil {
 			return err
 		}
-		plan, err := s.planReferences(ctx, repos, tutor, &id, prepared.checked, now)
+		plan, err := s.planReferences(ctx, repos, tutor, &id, prepared.Checked, now)
 		if err != nil {
 			return err
 		}
-		if err := s.refuseBeyondBudget(ctx, repos, tutor, &id, prepared.content.BlocksBytes); err != nil {
+		if err := s.refuseBeyondBudget(ctx, repos, tutor, &id, prepared.Content.BlocksBytes); err != nil {
 			return err
 		}
 		if _, err := repos.Library.SaveTemplate(ctx, repositories.TemplateSave{
-			ID: id, Tutor: tutor, SaveID: save.SaveID, Content: prepared.content, Now: now,
+			ID: id, Tutor: tutor, SaveID: save.SaveID, Content: prepared.Content, Now: now,
 		}); err != nil {
 			return err
 		}
@@ -304,8 +306,8 @@ func (s *Service) SaveTemplate(ctx context.Context, actor domain.TutorActor, id 
 		}
 		repos.AfterCommit(ctx, func(ctx context.Context) {
 			s.deps.Logger.LogAttrs(ctx, slog.LevelDebug, "library.template.saved", tutorAttribute(tutor), templateAttribute(id),
-				slog.Int("block_count", len(prepared.checked.Blocks)), slog.Bool("ready", prepared.checked.Summary.Ready),
-				slog.Int("references_added", len(plan.added)), slog.Int("references_removed", len(plan.removed)))
+				slog.Int("block_count", len(prepared.Checked.Blocks)), slog.Bool("ready", prepared.Checked.Summary.Ready),
+				slog.Int("references_added", len(plan.Added)), slog.Int("references_removed", len(plan.Removed)))
 		})
 		return nil
 	})
@@ -314,10 +316,19 @@ func (s *Service) SaveTemplate(ctx context.Context, actor domain.TutorActor, id 
 }
 
 func (s *Service) reserveSave(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, template domain.TemplateID, now time.Time) error {
+	err := s.ReserveSaveSlot(ctx, repos, tutor, template.String(), now)
+	var throttled *ThrottledError
+	if errors.As(err, &throttled) {
+		s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "library.rate_limited", tutorAttribute(tutor), slog.String("limit", limitTemplateSave))
+	}
+	return err
+}
+
+func (s *Service) ReserveSaveSlot(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, item string, now time.Time) error {
 	second, secondRetry := domain.FixedWindow(now, domain.TemplateSaveSecondWindow)
 	perTemplate, err := repos.RateLimits.Reserve(ctx, repositories.RateLimitSlot{
 		Purpose:     domain.PurposeTemplateSavesSecond,
-		Subject:     s.deps.Keys.ThrottleSubject(string(domain.PurposeTemplateSavesSecond), tutor.String()+":"+template.String()),
+		Subject:     s.deps.Keys.ThrottleSubject(string(domain.PurposeTemplateSavesSecond), tutor.String()+":"+item),
 		WindowStart: second,
 	})
 	if err != nil {
@@ -342,7 +353,6 @@ func (s *Service) reserveSave(ctx context.Context, repos repositories.Repositori
 	if retryAfter == 0 {
 		return nil
 	}
-	s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "library.rate_limited", tutorAttribute(tutor), slog.String("limit", limitTemplateSave))
 	return &ThrottledError{RetryAfter: retryAfter}
 }
 
@@ -479,18 +489,55 @@ func (s *Service) refuseBeyondTemplateCaps(ctx context.Context, repos repositori
 	if err != nil {
 		return err
 	}
-	if templates.Live >= s.deps.Caps.Templates || templates.Total+materials.Total >= s.deps.Caps.Rows {
+	tasks, err := repos.Bank.CountTasks(ctx, tutor)
+	if err != nil {
+		return err
+	}
+	if templates.Live >= s.deps.Caps.Templates || templates.Total+materials.Total+tasks.Total >= s.deps.Caps.Rows {
+		return invalid(fieldBody, domain.FieldTooMany)
+	}
+	return nil
+}
+
+func (s *Service) RefuseBeyondBankTaskCaps(ctx context.Context, repos repositories.Repositories, tutor domain.UserID) error {
+	tasks, err := repos.Bank.CountTasks(ctx, tutor)
+	if err != nil {
+		return err
+	}
+	templates, err := repos.Library.CountTemplates(ctx, tutor)
+	if err != nil {
+		return err
+	}
+	materials, err := repos.Library.CountMaterials(ctx, tutor)
+	if err != nil {
+		return err
+	}
+	if tasks.Live >= s.deps.Caps.BankTasks || templates.Total+materials.Total+tasks.Total >= s.deps.Caps.Rows {
 		return invalid(fieldBody, domain.FieldTooMany)
 	}
 	return nil
 }
 
 func (s *Service) refuseBeyondBudget(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, excluded *domain.TemplateID, size int64) error {
-	used, err := repos.Library.TemplateBlockBytes(ctx, tutor, excluded)
+	return s.refuseBeyondSharedBudget(ctx, repos, tutor, excluded, nil, size)
+}
+
+func (s *Service) RefuseBeyondBudget(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, excluded *domain.BankTaskID, size int64) error {
+	return s.refuseBeyondSharedBudget(ctx, repos, tutor, nil, excluded, size)
+}
+
+func (s *Service) refuseBeyondSharedBudget(
+	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, template *domain.TemplateID, task *domain.BankTaskID, size int64,
+) error {
+	templates, err := repos.Library.TemplateBlockBytes(ctx, tutor, template)
 	if err != nil {
 		return err
 	}
-	if used+size > s.deps.Caps.TemplateBlockBytes {
+	tasks, err := repos.Bank.TaskBlockBytes(ctx, tutor, task)
+	if err != nil {
+		return err
+	}
+	if templates+tasks+size > s.deps.Caps.TemplateBlockBytes {
 		return invalid(fieldBody, domain.FieldTooMany)
 	}
 	return nil
@@ -499,36 +546,43 @@ func (s *Service) refuseBeyondBudget(ctx context.Context, repos repositories.Rep
 func (s *Service) planReferences(
 	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, template *domain.TemplateID, checked domain.CheckedTemplate,
 	now time.Time,
-) (referencePlan, error) {
+) (ReferencePlan, error) {
 	var existing []domain.AttachmentID
 	if template != nil {
 		var err error
 		if existing, err = repos.Library.TemplateReferences(ctx, *template); err != nil {
-			return referencePlan{}, err
+			return ReferencePlan{}, err
 		}
 	}
+	return s.PlanReferences(ctx, repos, tutor, existing, checked, now)
+}
+
+func (s *Service) PlanReferences(
+	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, existing []domain.AttachmentID, checked domain.CheckedTemplate,
+	now time.Time,
+) (ReferencePlan, error) {
 	wanted, pending, err := s.wantedImages(ctx, repos, tutor, existing, checked, now)
 	if err != nil {
-		return referencePlan{}, err
+		return ReferencePlan{}, err
 	}
 	materialFiles, err := s.wantedMaterialFiles(ctx, repos, tutor, existing, checked)
 	if err != nil {
-		return referencePlan{}, err
+		return ReferencePlan{}, err
 	}
 	for _, file := range materialFiles {
 		if !slices.Contains(wanted, file) {
 			wanted = append(wanted, file)
 		}
 	}
-	plan := referencePlan{pending: pending}
+	plan := ReferencePlan{Pending: pending}
 	for _, attachment := range wanted {
 		if !slices.Contains(existing, attachment) {
-			plan.added = append(plan.added, attachment)
+			plan.Added = append(plan.Added, attachment)
 		}
 	}
 	for _, attachment := range existing {
 		if !slices.Contains(wanted, attachment) {
-			plan.removed = append(plan.removed, attachment)
+			plan.Removed = append(plan.Removed, attachment)
 		}
 	}
 	return plan, nil
@@ -596,29 +650,29 @@ func (s *Service) wantedMaterialFiles(
 }
 
 func (s *Service) applyReferences(
-	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, template domain.TemplateID, plan referencePlan, now time.Time,
+	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, template domain.TemplateID, plan ReferencePlan, now time.Time,
 ) error {
-	removed, err := repos.Library.RemoveTemplateReferences(ctx, template, plan.removed)
+	removed, err := repos.Library.RemoveTemplateReferences(ctx, template, plan.Removed)
 	if err != nil {
 		return err
 	}
 	if err := s.release(domain.ReferenceTemplate).attachments(ctx, repos, removed, now); err != nil {
 		return err
 	}
-	if err := repos.Library.BindUploads(ctx, plan.pending, now); err != nil {
+	if err := repos.Library.BindUploads(ctx, plan.Pending, now); err != nil {
 		return err
 	}
-	if err := repos.Library.AddTemplateReferences(ctx, template, plan.added, now); err != nil {
+	if err := repos.Library.AddTemplateReferences(ctx, template, plan.Added, now); err != nil {
 		return err
 	}
-	charged, err := repos.Library.ChargeAll(ctx, tutor, plan.pending, now)
+	charged, err := repos.Library.ChargeAll(ctx, tutor, plan.Pending, now)
 	if err != nil {
 		return err
 	}
 	if !charged {
 		return ErrQuotaExceeded
 	}
-	repos.AfterCommit(ctx, func(ctx context.Context) { s.logReferencesAdded(ctx, plan.added) })
+	repos.AfterCommit(ctx, func(ctx context.Context) { s.logReferencesAdded(ctx, plan.Added) })
 	return nil
 }
 
@@ -647,7 +701,7 @@ func (s *Service) templateOf(ctx context.Context, repos repositories.Repositorie
 	if err := json.Unmarshal(row.Blocks, &stored); err != nil {
 		return Template{}, fmt.Errorf("decode stored template blocks: %w", err)
 	}
-	blocks, err := s.describeBlocks(ctx, repos, tutor, id, stored, now)
+	blocks, err := s.DescribeBlocks(ctx, repos, tutor, stored, s.templateAddress(id), now)
 	if err != nil {
 		return Template{}, err
 	}
@@ -658,9 +712,14 @@ func (s *Service) templateOf(ctx context.Context, repos repositories.Repositorie
 	}, nil
 }
 
-func (s *Service) describeBlocks(
-	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, template domain.TemplateID, stored []domain.TemplateBlock,
-	now time.Time,
+func (s *Service) templateAddress(template domain.TemplateID) FileAddress {
+	return func(attachment domain.AttachmentID, disposition domain.Disposition, now time.Time) (string, time.Time) {
+		return s.deps.Addresses.TemplateAddress(attachment, template, disposition, now)
+	}
+}
+
+func (s *Service) DescribeBlocks(
+	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, stored []domain.TemplateBlock, address FileAddress, now time.Time,
 ) ([]TemplateBlock, error) {
 	var materialIDs []domain.MaterialID
 	var imageIDs []domain.AttachmentID
@@ -690,7 +749,7 @@ func (s *Service) describeBlocks(
 	for _, block := range stored {
 		view := TemplateBlock{TemplateBlock: block}
 		if block.MaterialID != nil {
-			material, err := s.describeMaterial(materials, template, *block.MaterialID, now)
+			material, err := describeMaterial(materials, address, *block.MaterialID, now)
 			if err != nil {
 				return nil, err
 			}
@@ -699,7 +758,7 @@ func (s *Service) describeBlocks(
 		if block.ImageIDs != nil {
 			view.Images = make([]TemplateFile, 0, len(*block.ImageIDs))
 			for _, text := range *block.ImageIDs {
-				image, err := s.describeImage(images, template, text, now)
+				image, err := describeImage(images, address, text, now)
 				if err != nil {
 					return nil, err
 				}
@@ -711,9 +770,7 @@ func (s *Service) describeBlocks(
 	return described, nil
 }
 
-func (s *Service) describeMaterial(
-	rows []repositories.TemplateMaterialFile, template domain.TemplateID, text string, now time.Time,
-) (TemplateMaterial, error) {
+func describeMaterial(rows []repositories.TemplateMaterialFile, address FileAddress, text string, now time.Time) (TemplateMaterial, error) {
 	index := slices.IndexFunc(rows, func(row repositories.TemplateMaterialFile) bool { return row.ID.String() == text })
 	if index < 0 {
 		return TemplateMaterial{}, errStoredMaterialGone
@@ -722,11 +779,11 @@ func (s *Service) describeMaterial(
 	file := TemplateFile{
 		Attachment: row.AttachmentID, Filename: row.Filename, MediaType: row.MediaType, SizeBytes: row.SizeBytes, Width: row.Width, Height: row.Height,
 	}
-	file.URL, file.ExpiresAt = s.deps.Addresses.TemplateAddress(row.AttachmentID, template, dispositionOf(row.Width), now)
+	file.URL, file.ExpiresAt = address(row.AttachmentID, dispositionOf(row.Width), now)
 	return TemplateMaterial{Material: row.ID, Title: row.Title, Deleted: row.Deleted, File: file}, nil
 }
 
-func (s *Service) describeImage(rows []repositories.TemplateImageFile, template domain.TemplateID, text string, now time.Time) (TemplateFile, error) {
+func describeImage(rows []repositories.TemplateImageFile, address FileAddress, text string, now time.Time) (TemplateFile, error) {
 	index := slices.IndexFunc(rows, func(row repositories.TemplateImageFile) bool { return row.ID.String() == text })
 	if index < 0 {
 		return TemplateFile{}, errStoredImageGone
@@ -735,7 +792,7 @@ func (s *Service) describeImage(rows []repositories.TemplateImageFile, template 
 	file := TemplateFile{
 		Attachment: row.ID, Filename: row.Filename, MediaType: row.MediaType, SizeBytes: row.SizeBytes, Width: row.Width, Height: row.Height,
 	}
-	file.URL, file.ExpiresAt = s.deps.Addresses.TemplateAddress(row.ID, template, dispositionOf(row.Width), now)
+	file.URL, file.ExpiresAt = address(row.ID, dispositionOf(row.Width), now)
 	return file, nil
 }
 

@@ -9,6 +9,7 @@ import (
 	"ovc/backend/internal/exportformat"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/files"
 	"ovc/backend/internal/services/homework"
@@ -92,18 +93,36 @@ func libraryFiles(entries []libraryEntry) []wantedFile {
 			wanted = append(wanted, wantedFile{attachment: material.Attachment, at: reference(domain.ReferenceMaterial, material.ID)})
 		}
 		if template := entry.template; template != nil {
-			at := reference(domain.ReferenceTemplate, template.ID)
-			for _, block := range template.Blocks {
-				if block.Material != nil {
-					wanted = append(wanted, wantedFile{attachment: block.Material.File.Attachment, at: at})
-				}
-				for _, image := range block.Images {
-					wanted = append(wanted, wantedFile{attachment: image.Attachment, at: at})
-				}
-			}
+			wanted = append(wanted, templateBlockFiles(template.Blocks, reference(domain.ReferenceTemplate, template.ID))...)
 		}
 	}
 	return wanted
+}
+
+func templateBlockFiles(blocks []library.TemplateBlock, at files.DownloadReference) []wantedFile {
+	var wanted []wantedFile
+	for _, block := range blocks {
+		if block.Material != nil {
+			wanted = append(wanted, wantedFile{attachment: block.Material.File.Attachment, at: at})
+		}
+		for _, image := range block.Images {
+			wanted = append(wanted, wantedFile{attachment: image.Attachment, at: at})
+		}
+	}
+	return wanted
+}
+
+func (b *tutorBuild) admitBankTasks(ctx context.Context, repos repositories.Repositories, now time.Time, tasks []bank.Task) error {
+	for _, task := range tasks {
+		for _, file := range templateBlockFiles(task.Blocks, reference(domain.ReferenceBankTask, task.ID)) {
+			if err := b.inventory.admitAs(
+				ctx, repos, b.admitter(), b.claim.Export.UserID, file.attachment, file.at, exportformat.FileKindBank, now,
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (b *tutorBuild) admitAll(ctx context.Context, repos repositories.Repositories, now time.Time, wanted []wantedFile) error {
@@ -171,6 +190,11 @@ func (b *tutorBuild) takeInventory(ctx context.Context) error {
 	if err := b.source.library(ctx, b.folders, func(repos repositories.Repositories, now time.Time, entries []libraryEntry) error {
 		return b.admitAll(ctx, repos, now, libraryFiles(entries))
 	}, func(entries []libraryEntry) error { return b.count(len(entries)) }); err != nil {
+		return err
+	}
+	if err := b.source.bankTasks(ctx, func(repos repositories.Repositories, now time.Time, tasks []bank.Task) error {
+		return b.admitBankTasks(ctx, repos, now, tasks)
+	}, func(tasks []bank.Task) error { return b.count(len(tasks)) }); err != nil {
 		return err
 	}
 	chats := b.source.chat()

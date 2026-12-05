@@ -179,7 +179,7 @@ func TestDownloadTokenV2Layout(t *testing.T) {
 		{"a signed payload one byte long", lengthened},
 		{"a signed version two payload carrying version one", asVersionOne},
 		{"a signed kind byte zero, which no kind uses", withCode(0)},
-		{"a signed unknown kind byte", withCode(7)},
+		{"a signed unknown kind byte", withCode(9)},
 		{"a signed kind byte of the highest value", withCode(0xFF)},
 	}
 	for _, testCase := range cases {
@@ -220,7 +220,7 @@ func TestDownloadTokenV2KindsRoundTripWithTheirFixedBytes(t *testing.T) {
 	signer := codec(t, "download-signing-material-for-tests")
 	want := map[domain.ReferenceKind]byte{
 		domain.ReferenceMaterial: 1, domain.ReferenceTemplate: 2, domain.ReferenceLesson: 3,
-		domain.ReferenceIssueSnapshot: 4, domain.ReferenceAnswer: 5, domain.ReferenceReviewItem: 6,
+		domain.ReferenceIssueSnapshot: 4, domain.ReferenceAnswer: 5, domain.ReferenceReviewItem: 6, domain.ReferenceBankTask: 7,
 	}
 	for kind, code := range want {
 		t.Run(string(kind), func(t *testing.T) {
@@ -251,6 +251,7 @@ func TestReferenceParameterNamesOneAddressableKindAndAUUID(t *testing.T) {
 		"issue_snapshot:" + item.String(): {Kind: domain.ReferenceIssueSnapshot, Item: item},
 		"answer:" + item.String():         {Kind: domain.ReferenceAnswer, Item: item},
 		"review_item:" + item.String():    {Kind: domain.ReferenceReviewItem, Item: item},
+		"bank_task:" + item.String():      {Kind: domain.ReferenceBankTask, Item: item},
 	}
 	refused := [][]string{
 		nil,

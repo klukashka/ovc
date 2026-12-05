@@ -3,6 +3,7 @@ package export
 import (
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/files"
 	"ovc/backend/internal/services/homework"
@@ -294,8 +295,12 @@ func templateBody(template library.Template, path filePaths) schemas.TutorExport
 	for _, problem := range template.Problems {
 		base.Problems = append(base.Problems, schemas.TemplateProblem{BlockID: problem.Block, Code: problem.Code})
 	}
-	body := schemas.TutorExportTemplate{Template: base, Blocks: make([]schemas.TutorExportTemplateBlock, 0, len(template.Blocks))}
-	for _, block := range template.Blocks {
+	return schemas.TutorExportTemplate{Template: base, Blocks: tutorTemplateBlocks(template.Blocks, at, path)}
+}
+
+func tutorTemplateBlocks(blocks []library.TemplateBlock, at files.DownloadReference, path filePaths) []schemas.TutorExportTemplateBlock {
+	exportedBlocks := make([]schemas.TutorExportTemplateBlock, 0, len(blocks))
+	for _, block := range blocks {
 		view := schemas.TemplateBlock{
 			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
 			Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
@@ -324,9 +329,31 @@ func templateBody(template library.Template, path filePaths) schemas.TutorExport
 			}
 			exported.Images = &images
 		}
-		body.Blocks = append(body.Blocks, exported)
+		exportedBlocks = append(exportedBlocks, exported)
 	}
-	return body
+	return exportedBlocks
+}
+
+func bankNodeNameBody(node bank.Node) schemas.BankNodeName {
+	return schemas.BankNodeName{ID: node.ID.String(), Name: node.Name}
+}
+
+func bankTaskBody(task bank.Task, path filePaths) schemas.TutorExportBankTask {
+	base := schemas.BankTask{
+		Bank: schemas.BankOwn, ID: task.ID.String(), Title: task.Title, FolderID: optionalString(task.Folder), Version: task.Version,
+		Subject: bankNodeNameBody(task.Subject), Section: bankNodeNameBody(task.Section), Topic: bankNodeNameBody(task.Topic), Part: task.Part,
+		Line: task.Line, Blocks: []schemas.TemplateBlock{}, SourceNames: []string{}, Ready: task.Ready,
+		Problems: make([]schemas.TemplateProblem, 0, len(task.Problems)), QuestionCount: task.QuestionCount, MaxPoints: task.MaxPoints,
+		CreatedAt: task.CreatedAt.UTC(), UpdatedAt: task.UpdatedAt.UTC(),
+	}
+	if task.Exam != nil {
+		exam := bankNodeNameBody(*task.Exam)
+		base.Exam = &exam
+	}
+	for _, problem := range task.Problems {
+		base.Problems = append(base.Problems, schemas.TemplateProblem{BlockID: problem.Block, Code: problem.Code})
+	}
+	return schemas.TutorExportBankTask{BankTask: base, Blocks: tutorTemplateBlocks(task.Blocks, reference(domain.ReferenceBankTask, task.ID), path)}
 }
 
 func tutorMessageBody(message chat.Message, path filePaths) schemas.TutorExportMessage {

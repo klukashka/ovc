@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"ovc/backend/internal/adapters/clock"
@@ -102,6 +103,16 @@ func (s *Service) withoutAddresses() *Service {
 }
 
 func (s *Service) lockTutor(ctx context.Context, repos repositories.Repositories, actor domain.TutorActor) (time.Time, error) {
+	return s.lockTutorIn(ctx, repos, actor, domain.AccountActive, domain.AccountUnverified)
+}
+
+func (s *Service) LockConfirmedTutor(ctx context.Context, repos repositories.Repositories, actor domain.TutorActor) (time.Time, error) {
+	return s.lockTutorIn(ctx, repos, actor, domain.AccountActive)
+}
+
+func (s *Service) lockTutorIn(
+	ctx context.Context, repos repositories.Repositories, actor domain.TutorActor, writable ...domain.AccountState,
+) (time.Time, error) {
 	account, err := repos.Users.LockCredentials(ctx, actor.UserID)
 	if errors.Is(err, repositories.ErrNotFound) {
 		return time.Time{}, ErrUnauthenticated
@@ -130,7 +141,7 @@ func (s *Service) lockTutor(ctx context.Context, repos repositories.Repositories
 	if session.UserID != actor.UserID || session.RevokedAt != nil || !checkedAt.Before(session.ExpiresAt) {
 		return time.Time{}, ErrUnauthenticated
 	}
-	if account.State != domain.AccountActive && account.State != domain.AccountUnverified {
+	if !slices.Contains(writable, account.State) {
 		return time.Time{}, ErrUnauthenticated
 	}
 	return checkedAt, nil
@@ -161,6 +172,15 @@ func (s *Service) release(kind domain.ReferenceKind) release {
 }
 
 func (s *Service) reserveWrite(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, now time.Time) error {
+	err := s.ReserveWriteSlot(ctx, repos, tutor, now)
+	var throttled *ThrottledError
+	if errors.As(err, &throttled) {
+		s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "library.rate_limited", tutorAttribute(tutor), slog.String("limit", limitWrites))
+	}
+	return err
+}
+
+func (s *Service) ReserveWriteSlot(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, now time.Time) error {
 	window, retryAfter := domain.FixedWindow(now, domain.LibraryWriteWindow)
 	count, err := repos.RateLimits.Reserve(ctx, repositories.RateLimitSlot{
 		Purpose:     domain.PurposeLibraryWrites,
@@ -171,7 +191,6 @@ func (s *Service) reserveWrite(ctx context.Context, repos repositories.Repositor
 		return err
 	}
 	if count > domain.LibraryWritesPerHour {
-		s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "library.rate_limited", tutorAttribute(tutor), slog.String("limit", limitWrites))
 		return &ThrottledError{RetryAfter: retryAfter}
 	}
 	return nil
@@ -187,6 +206,17 @@ func (s *Service) folderTree(ctx context.Context, repos repositories.Repositorie
 		tree[row.ID] = row.ParentID
 	}
 	return rows, tree, nil
+}
+
+func (s *Service) RequireFolder(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, folder *domain.FolderID) error {
+	if folder == nil {
+		return nil
+	}
+	_, tree, err := s.folderTree(ctx, repos, tutor)
+	if err != nil {
+		return err
+	}
+	return requireFolder(tree, folder)
 }
 
 func requireFolder(tree domain.FolderTree, folder *domain.FolderID) error {

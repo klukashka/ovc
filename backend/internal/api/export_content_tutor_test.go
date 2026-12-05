@@ -36,7 +36,7 @@ const (
 )
 
 var tutorDataKeys = []string{
-	"account", "exported_at", "files", "format_version", "groups", "issues", "lessons", "library_folders", "library_items", "messages", "role",
+	"account", "bank_tasks", "exported_at", "files", "format_version", "groups", "issues", "lessons", "library_folders", "library_items", "messages", "role",
 	"series", "students", "submissions", "templates",
 }
 
@@ -53,6 +53,7 @@ type tutorDataCopy struct {
 	LibraryFolders []json.RawMessage              `json:"library_folders"`
 	LibraryItems   []json.RawMessage              `json:"library_items"`
 	Templates      []json.RawMessage              `json:"templates"`
+	BankTasks      []json.RawMessage              `json:"bank_tasks"`
 	Messages       []exportHistory                `json:"messages"`
 	Files          []schemas.TutorExportFileEntry `json:"files"`
 }

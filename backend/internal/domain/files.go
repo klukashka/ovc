@@ -48,6 +48,7 @@ const (
 	ReferenceLesson        ReferenceKind = "lesson"
 	ReferenceSeries        ReferenceKind = "series"
 	ReferenceAvatar        ReferenceKind = "avatar"
+	ReferenceBankTask      ReferenceKind = "bank_task"
 )
 
 var ErrInvalidAvatar = errors.New("the attachment cannot become this account's avatar")

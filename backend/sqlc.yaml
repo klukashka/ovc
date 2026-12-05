@@ -804,6 +804,59 @@ sql:
               import: ovc/backend/internal/domain
               type: TemplateSaveID
               pointer: true
+          - column: bank_nodes.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+          - column: bank_nodes.kind
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeKind
+          - column: bank_nodes.parent_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+              pointer: true
+          - column: bank_nodes.exam_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+              pointer: true
+          - column: bank_tasks.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankTaskID
+          - column: bank_tasks.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: bank_tasks.folder_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: FolderID
+              pointer: true
+          - column: bank_tasks.subject_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+          - column: bank_tasks.section_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+          - column: bank_tasks.topic_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+          - column: bank_tasks.exam_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+              pointer: true
+          - column: bank_tasks.last_save_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: TemplateSaveID
+              pointer: true
           - column: lesson_materials.lesson_id
             go_type:
               import: ovc/backend/internal/domain

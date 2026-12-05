@@ -19,6 +19,7 @@ import (
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/schemas"
 	"ovc/backend/internal/services/accounts"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
@@ -94,6 +95,7 @@ type router struct {
 	inbox       *notifications.Inbox
 	chat        *chat.Service
 	library     *library.Service
+	bank        *bank.Service
 	homework    *homework.Service
 	exports     *export.Service
 	meetings    *meetings.Lifecycle

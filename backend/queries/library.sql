@@ -28,6 +28,9 @@ SELECT EXISTS (
     UNION ALL
     SELECT 1 FROM templates
     WHERE templates.folder_id = sqlc.arg(folder_id)::uuid AND templates.tutor_id = sqlc.arg(tutor_id)::uuid AND templates.deleted_at IS NULL
+    UNION ALL
+    SELECT 1 FROM bank_tasks
+    WHERE bank_tasks.folder_id = sqlc.arg(folder_id)::uuid AND bank_tasks.tutor_id = sqlc.arg(tutor_id)::uuid AND bank_tasks.deleted_at IS NULL
 );
 
 -- name: DeleteFolder :execrows

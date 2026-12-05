@@ -170,6 +170,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	if err != nil {
 		return err
 	}
+	bankService := startup.NewBank(logging.Logger, database, source, random, fileService, libraryService)
 	homeworkService, err := startup.NewHomework(logging.Logger, settings, database, source, random, fileService, libraryService)
 	if err != nil {
 		return err
@@ -210,6 +211,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		Inbox:       startup.NewInbox(logging.Logger, database, source),
 		Chat:        chatService,
 		Library:     libraryService,
+		Bank:        bankService,
 		Homework:    homeworkService,
 		Exports:     exportService,
 		Meetings:    lifecycle,

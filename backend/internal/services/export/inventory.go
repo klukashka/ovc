@@ -62,6 +62,13 @@ func (i *inventory) admit(
 	ctx context.Context, repos repositories.Repositories, authorizer FileAuthorizer, viewer domain.UserID, attachment domain.AttachmentID,
 	at files.DownloadReference, now time.Time,
 ) error {
+	return i.admitAs(ctx, repos, authorizer, viewer, attachment, at, "", now)
+}
+
+func (i *inventory) admitAs(
+	ctx context.Context, repos repositories.Repositories, authorizer FileAuthorizer, viewer domain.UserID, attachment domain.AttachmentID,
+	at files.DownloadReference, folder exportformat.FileKind, now time.Time,
+) error {
 	file, err := authorizer.ExportableFile(ctx, repos, viewer, attachment, at, now)
 	if errors.Is(err, repositories.ErrNotFound) {
 		return nil
@@ -74,6 +81,9 @@ func (i *inventory) admit(
 		kind, err := fileKindOf(file.Context)
 		if err != nil {
 			return err
+		}
+		if folder != "" {
+			kind = folder
 		}
 		name, err := exportformat.FileEntryName(kind, attachment, file.Filename)
 		if err != nil {

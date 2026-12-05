@@ -20,6 +20,7 @@ import (
 	"ovc/backend/internal/realtime"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/services/accounts"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
@@ -120,6 +121,14 @@ func NewLibrary(
 	return library.New(library.Dependencies{
 		Store: repositories.NewStore(database.Pool), Clock: source, Random: random, Keys: keys, Addresses: fileService, Logger: logger,
 	}), nil
+}
+
+func NewBank(logger *slog.Logger, database *core.Database, source clock.Source, random core.RandomSource, fileService *files.Service,
+	libraryService *library.Service,
+) *bank.Service {
+	return bank.New(bank.Dependencies{
+		Store: repositories.NewStore(database.Pool), Clock: source, Random: random, Logger: logger, Library: libraryService, Addresses: fileService,
+	})
 }
 
 func NewHomework(
@@ -254,11 +263,12 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		Store: store, Clock: source, Random: random, Keys: keys, Addresses: fileService, Templates: libraryService, Logger: logger,
 	})
 	scheduleService := schedule.New(schedule.Dependencies{Store: store, Clock: source, Random: random, Keys: keys, Logger: logger, Addresses: fileService})
+	bankService := bank.New(bank.Dependencies{Store: store, Clock: source, Random: random, Logger: logger, Library: libraryService, Addresses: fileService})
 	exportBuilder := export.NewBuilder(export.Dependencies{
 		Store: store, Clock: source, Wall: clock.System{}.Now, Random: random, Logger: logger, Objects: objects, Cleanup: fileService,
 		PublicHost: host, Content: export.Content{
 			Tutors: tutoringService, Lessons: scheduleService, Homework: homeworkService, Chat: chatService, Files: fileService,
-			Cards: tutoringService, TutorLessons: scheduleService, Issues: homeworkService, Library: libraryService,
+			Cards: tutoringService, TutorLessons: scheduleService, Issues: homeworkService, Library: libraryService, Bank: bankService,
 		},
 	})
 	inbox := notifications.NewInbox(notifications.InboxDependencies{Store: store, Clock: source, Logger: logger})

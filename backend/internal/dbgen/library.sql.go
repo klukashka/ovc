@@ -162,6 +162,9 @@ SELECT EXISTS (
     UNION ALL
     SELECT 1 FROM templates
     WHERE templates.folder_id = $1::uuid AND templates.tutor_id = $2::uuid AND templates.deleted_at IS NULL
+    UNION ALL
+    SELECT 1 FROM bank_tasks
+    WHERE bank_tasks.folder_id = $1::uuid AND bank_tasks.tutor_id = $2::uuid AND bank_tasks.deleted_at IS NULL
 )
 `
 

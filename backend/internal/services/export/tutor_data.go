@@ -8,6 +8,7 @@ import (
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/exportformat"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/homework"
 	"ovc/backend/internal/services/schedule"
@@ -49,7 +50,7 @@ func (b *tutorBuild) writeDataParts(ctx context.Context, stream *jsonStream) err
 	}
 	for _, part := range []func(context.Context, *jsonStream) error{
 		b.dataStudents, b.dataGroups, b.dataLessons, b.dataSeries, b.dataIssues, b.dataSubmissions, b.dataFolders, b.dataLibraryItems,
-		b.dataTemplates, b.dataMessages, b.dataFiles,
+		b.dataTemplates, b.dataBankTasks, b.dataMessages, b.dataFiles,
 	} {
 		if err := part(ctx, stream); err != nil {
 			return err
@@ -194,6 +195,24 @@ func (b *tutorBuild) dataTemplates(ctx context.Context, stream *jsonStream) erro
 				continue
 			}
 			if err := writeItem(stream, templateBody(*entry.template, b.inventory.path)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return stream.raw("]")
+}
+
+func (b *tutorBuild) dataBankTasks(ctx context.Context, stream *jsonStream) error {
+	if err := stream.startArray("bank_tasks"); err != nil {
+		return err
+	}
+	err := b.source.bankTasks(ctx, nil, func(tasks []bank.Task) error {
+		for _, task := range tasks {
+			if err := writeItem(stream, bankTaskBody(task, b.inventory.path)); err != nil {
 				return err
 			}
 		}

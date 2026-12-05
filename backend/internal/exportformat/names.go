@@ -17,6 +17,7 @@ const (
 	FileKindChat         FileKind = "chat"
 	FileKindAnswers      FileKind = "answers"
 	FileKindCorrected    FileKind = "corrected"
+	FileKindBank         FileKind = "bank"
 )
 
 const (
@@ -39,7 +40,7 @@ var (
 
 func (kind FileKind) valid() bool {
 	switch kind {
-	case FileKindLibrary, FileKindPromptImages, FileKindChat, FileKindAnswers, FileKindCorrected:
+	case FileKindLibrary, FileKindPromptImages, FileKindChat, FileKindAnswers, FileKindCorrected, FileKindBank:
 		return true
 	}
 	return false

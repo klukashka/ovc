@@ -127,7 +127,11 @@ func (s *Service) refuseBeyondMaterialCaps(ctx context.Context, repos repositori
 	if err != nil {
 		return err
 	}
-	if counts.Live >= s.deps.Caps.Materials || counts.Total+templates.Total >= s.deps.Caps.Rows {
+	tasks, err := repos.Bank.CountTasks(ctx, tutor)
+	if err != nil {
+		return err
+	}
+	if counts.Live >= s.deps.Caps.Materials || counts.Total+templates.Total+tasks.Total >= s.deps.Caps.Rows {
 		return invalid(fieldBody, domain.FieldTooMany)
 	}
 	return nil

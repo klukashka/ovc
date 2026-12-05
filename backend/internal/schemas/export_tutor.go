@@ -147,6 +147,11 @@ type TutorExportTemplate struct {
 	Blocks []TutorExportTemplateBlock `json:"blocks" nullable:"false"`
 }
 
+type TutorExportBankTask struct {
+	BankTask
+	Blocks []TutorExportTemplateBlock `json:"blocks" nullable:"false"`
+}
+
 type TutorExportMessageAttachment struct {
 	ID        string  `json:"id" format:"uuid"`
 	Filename  string  `json:"filename"`

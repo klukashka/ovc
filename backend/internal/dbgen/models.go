@@ -71,6 +71,55 @@ type AttachmentReference struct {
 	CreatedAt    time.Time
 }
 
+type BankExamStructure struct {
+	ExamID    pgtype.UUID
+	SubjectID pgtype.UUID
+	Line      int32
+	Part      int32
+	Count     int32
+	TopicIds  []pgtype.UUID
+	UpdatedAt time.Time
+}
+
+type BankNode struct {
+	ID        domain.BankNodeID
+	Kind      domain.BankNodeKind
+	ParentID  *domain.BankNodeID
+	ExamID    *domain.BankNodeID
+	Slug      string
+	NameRu    string
+	NameEn    string
+	Position  int32
+	RetiredAt *time.Time
+	UpdatedAt time.Time
+}
+
+type BankTask struct {
+	ID              domain.BankTaskID
+	TutorID         domain.UserID
+	FolderID        *domain.FolderID
+	Title           string
+	NormalisedTitle string
+	SubjectID       domain.BankNodeID
+	SectionID       domain.BankNodeID
+	TopicID         domain.BankNodeID
+	ExamID          *domain.BankNodeID
+	Part            *int32
+	Line            *int32
+	Blocks          []byte
+	SchemaVersion   int32
+	Version         int64
+	LastSaveID      *domain.TemplateSaveID
+	CreateKey       *string
+	QuestionCount   int32
+	MaxPoints       int32
+	Ready           bool
+	BlocksBytes     int64
+	DeletedAt       *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type BlockedRequester struct {
 	TutorID   domain.UserID
 	StudentID domain.UserID

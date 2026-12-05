@@ -26,6 +26,7 @@ import (
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/services/accounts"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
@@ -279,12 +280,15 @@ func newAuthHarnessTimed(
 	homeworkService := homework.New(homework.Dependencies{
 		Store: store, Clock: shared, Random: random, Keys: keys, Addresses: fileService, Templates: libraryService, Logger: logger,
 	})
+	bankService := bank.New(bank.Dependencies{
+		Store: store, Clock: shared, Random: random, Logger: logger, Library: libraryService, Addresses: fileService,
+	})
 	exportService := export.New(export.Dependencies{
 		Store: store, Clock: shared, Wall: wall.Now, Random: random, Keys: keys, Logger: logger, Objects: serving,
 		Signer: storage.NewPresigner(local.Settings, local.Settings.Endpoint), Passwords: service, Cleanup: fileService,
 		PublicHost: "ovc.example", Timing: exportTiming, Content: export.Content{
 			Tutors: tutoringService, Lessons: scheduleService, Homework: homeworkService, Chat: chatService, Files: fileService,
-			Cards: tutoringService, TutorLessons: scheduleService, Issues: homeworkService, Library: libraryService,
+			Cards: tutoringService, TutorLessons: scheduleService, Issues: homeworkService, Library: libraryService, Bank: bankService,
 		},
 	})
 	createGate := &providerClockGate{source: shared}
@@ -317,6 +321,11 @@ func newAuthHarnessTimed(
 	}
 	for _, hook := range hooks {
 		hook(&options, shared, logger, database)
+	}
+	if options.Bank == nil {
+		options.Bank = bank.New(bank.Dependencies{
+			Store: store, Clock: shared, Random: random, Logger: logger, Library: options.Library, Addresses: fileService,
+		})
 	}
 	handler, err := newHandler(options)
 	if err != nil {

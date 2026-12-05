@@ -10,6 +10,7 @@ import (
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/exportformat"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/homework"
 	"ovc/backend/internal/services/schedule"
 	"ovc/backend/internal/services/tutoring"
@@ -32,7 +33,8 @@ func (b *tutorBuild) writeTables(ctx context.Context, archive *exportformat.Arch
 		core.ExportSheetStudents: b.writeStudents, core.ExportSheetGroups: b.writeGroups, core.ExportSheetGroupMembers: b.writeGroupMembers,
 		core.ExportSheetLessons: b.writeLessons, core.ExportSheetSeries: b.writeSeries, core.ExportSheetIssues: b.writeIssues,
 		core.ExportSheetSubmissions: b.writeSubmissions, core.ExportSheetAnswers: b.writeAnswers, core.ExportSheetReviews: b.writeReviews,
-		core.ExportSheetLibrary: b.writeLibrary, core.ExportSheetMessages: b.writeMessages, core.ExportSheetFiles: b.writeFilesSheet,
+		core.ExportSheetLibrary: b.writeLibrary, core.ExportSheetBankTasks: b.writeBankTasks, core.ExportSheetMessages: b.writeMessages,
+		core.ExportSheetFiles: b.writeFilesSheet,
 	}
 	for _, name := range core.TutorExportSheets() {
 		sheet, err := workbook.StartSheet(b.text.TutorSheets[name].Title, b.headers(name))
@@ -378,6 +380,25 @@ func (b *tutorBuild) writeLibrary(ctx context.Context, sheet *exportformat.Sheet
 			}
 		}
 		return b.advance(len(entries))
+	})
+}
+
+func (b *tutorBuild) writeBankTasks(ctx context.Context, sheet *exportformat.Sheet) error {
+	return b.source.bankTasks(ctx, nil, func(tasks []bank.Task) error {
+		for _, task := range tasks {
+			item := bankTaskBody(task, b.inventory.path)
+			var exam string
+			if item.Exam != nil {
+				exam = item.Exam.Name
+			}
+			if err := b.row(sheet, core.ExportSheetBankTasks, exportformat.Text(item.Title), exportformat.Text(b.folderPath(item.FolderID)),
+				exportformat.Text(item.Subject.Name), exportformat.Text(exam), exportformat.Text(item.Section.Name), exportformat.Text(item.Topic.Name),
+				optionalInteger(item.Part), optionalInteger(item.Line), exportformat.Integer(int64(len(item.Blocks))),
+				exportformat.Text(strings.Join(item.SourceNames, ", "))); err != nil {
+				return err
+			}
+		}
+		return b.advance(len(tasks))
 	})
 }
 

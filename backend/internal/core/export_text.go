@@ -26,6 +26,7 @@ const (
 	ExportSheetSubmissions  ExportSheet = "submissions"
 	ExportSheetReviews      ExportSheet = "reviews"
 	ExportSheetLibrary      ExportSheet = "library"
+	ExportSheetBankTasks    ExportSheet = "bank_tasks"
 )
 
 type ExportColumn struct {
@@ -87,7 +88,7 @@ func StudentExportColumns(sheet ExportSheet) []ExportColumn {
 	case ExportSheetFiles:
 		return []ExportColumn{{Key: "path"}, {Key: "filename"}, {Key: "media_type"}, {Key: "size_bytes"}, {Key: "sha256"}, {Key: "references"}}
 	case ExportSheetStudents, ExportSheetGroups, ExportSheetGroupMembers, ExportSheetSeries, ExportSheetIssues, ExportSheetSubmissions,
-		ExportSheetReviews, ExportSheetLibrary:
+		ExportSheetReviews, ExportSheetLibrary, ExportSheetBankTasks:
 	}
 	return nil
 }
@@ -95,7 +96,8 @@ func StudentExportColumns(sheet ExportSheet) []ExportColumn {
 func TutorExportSheets() []ExportSheet {
 	return []ExportSheet{
 		ExportSheetStudents, ExportSheetGroups, ExportSheetGroupMembers, ExportSheetLessons, ExportSheetSeries, ExportSheetIssues,
-		ExportSheetSubmissions, ExportSheetAnswers, ExportSheetReviews, ExportSheetLibrary, ExportSheetMessages, ExportSheetFiles,
+		ExportSheetSubmissions, ExportSheetAnswers, ExportSheetReviews, ExportSheetLibrary, ExportSheetBankTasks, ExportSheetMessages,
+		ExportSheetFiles,
 	}
 }
 
@@ -147,6 +149,11 @@ func TutorExportColumns(sheet ExportSheet) []ExportColumn {
 		return []ExportColumn{
 			{Key: "kind"}, {Key: "title"}, {Key: "path.name"}, {Key: "filename"}, {Key: "file_path"}, {Key: "question_count"}, {Key: "max_points"},
 			{Key: "updated_at", Date: true},
+		}
+	case ExportSheetBankTasks:
+		return []ExportColumn{
+			{Key: "title"}, {Key: "folder_id"}, {Key: "subject.name"}, {Key: "exam.name"}, {Key: "section.name"}, {Key: "topic.name"}, {Key: "part"},
+			{Key: "line"}, {Key: "blocks"}, {Key: "source_names"},
 		}
 	case ExportSheetMessages, ExportSheetFiles:
 		return StudentExportColumns(sheet)
@@ -215,6 +222,9 @@ var exportTexts = map[domain.Language]ExportText{
 			}},
 			ExportSheetLibrary: {Title: "Library", Headers: []string{
 				"Kind", "Title", "Folder", "File name", "File", "Questions", "Maximum points", "Updated (%s)",
+			}},
+			ExportSheetBankTasks: {Title: "Bank tasks", Headers: []string{
+				"Title", "Folder", "Subject", "Exam", "Section", "Topic", "Part", "Line", "Blocks", "Sources",
 			}},
 			ExportSheetMessages: {Title: "Messages", Headers: []string{
 				"Chat", "Sent (%s)", "Sender", "Text", "Edited (%s)", "Reply to", "Files", "Reactions",
@@ -289,6 +299,9 @@ var exportTexts = map[domain.Language]ExportText{
 			}},
 			ExportSheetLibrary: {Title: "Библиотека", Headers: []string{
 				"Вид", "Название", "Папка", "Имя файла", "Файл", "Вопросов", "Максимум баллов", "Изменено (%s)",
+			}},
+			ExportSheetBankTasks: {Title: "Задачи банка", Headers: []string{
+				"Название", "Папка", "Предмет", "Экзамен", "Раздел", "Тема", "Часть", "Номер", "Блоков", "Источники",
 			}},
 			ExportSheetMessages: {Title: "Сообщения", Headers: []string{
 				"Чат", "Отправлено (%s)", "Отправитель", "Текст", "Изменено (%s)", "Ответ на", "Файлы", "Реакции",

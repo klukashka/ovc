@@ -16,6 +16,7 @@ import (
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/realtime"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
@@ -86,6 +87,7 @@ type Options struct {
 	Inbox         *notifications.Inbox
 	Chat          *chat.Service
 	Library       *library.Service
+	Bank          *bank.Service
 	Homework      *homework.Service
 	Exports       *export.Service
 	Meetings      *meetings.Lifecycle
@@ -105,7 +107,7 @@ func newHandler(options Options, registerExtra func(*router)) (http.Handler, err
 	downloads := options.Downloads.withDefaults()
 	routes := &router{
 		api: api, auth: options.Auth, files: options.Files, tutoring: options.Tutoring, schedule: options.Schedule, preferences: options.Preferences,
-		inbox: options.Inbox, chat: options.Chat, library: options.Library, homework: options.Homework, exports: options.Exports, meetings: options.Meetings, uploads: options.Uploads.withDefaults(),
+		inbox: options.Inbox, chat: options.Chat, library: options.Library, bank: options.Bank, homework: options.Homework, exports: options.Exports, meetings: options.Meetings, uploads: options.Uploads.withDefaults(),
 		downloads: downloads, addresses: newAddressDownloads(downloads.PerAddress, downloads.ActivePerAddress), now: options.Now, logger: options.Logger,
 	}
 	routes.registerAll(readiness.run)
@@ -198,6 +200,7 @@ func (r *router) registerAll(readiness ReadinessFunc) {
 	r.registerSchedule()
 	r.registerChat()
 	r.registerLibrary()
+	r.registerBank()
 	r.registerIssues()
 	r.registerSubmissions()
 	r.registerReviews()

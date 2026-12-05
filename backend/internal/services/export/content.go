@@ -7,6 +7,7 @@ import (
 
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/files"
 	"ovc/backend/internal/services/homework"
@@ -72,6 +73,12 @@ type LibraryReader interface {
 	TemplateIn(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, id domain.TemplateID, now time.Time) (library.Template, error)
 }
 
+type BankReader interface {
+	TaskPageIn(
+		ctx context.Context, repos repositories.Repositories, tutor domain.UserID, after domain.BankTaskID, limit int32, now time.Time,
+	) ([]bank.Task, error)
+}
+
 type FileAuthorizer interface {
 	ExportableFile(
 		ctx context.Context, repos repositories.Repositories, viewer domain.UserID, id domain.AttachmentID, reference files.DownloadReference, now time.Time,
@@ -89,6 +96,7 @@ type Content struct {
 	TutorLessons TutorLessonReader
 	Issues       IssueReader
 	Library      LibraryReader
+	Bank         BankReader
 }
 
 func (c Content) completeForStudents() bool {
@@ -96,7 +104,7 @@ func (c Content) completeForStudents() bool {
 }
 
 func (c Content) completeForTutors() bool {
-	return c.Cards != nil && c.TutorLessons != nil && c.Issues != nil && c.Library != nil && c.Chat != nil && c.Files != nil
+	return c.Cards != nil && c.TutorLessons != nil && c.Issues != nil && c.Library != nil && c.Bank != nil && c.Chat != nil && c.Files != nil
 }
 
 func (c Content) complete() bool {

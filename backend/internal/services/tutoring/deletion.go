@@ -14,6 +14,7 @@ import (
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/services/accounts"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/homework"
 	"ovc/backend/internal/services/library"
@@ -557,8 +558,9 @@ func (s *Service) PurgeTutorBatch(ctx context.Context, repos repositories.Reposi
 		repos.Notifications.DeleteBatchNaming,
 	}
 	homeworkSteps := (homework.Purge{Random: s.deps.Random, Logger: s.deps.Logger}).TutorSteps()
+	bankSteps := (bank.Purge{Random: s.deps.Random, Logger: s.deps.Logger}).TutorSteps()
 	librarySteps := (library.Purge{Random: s.deps.Random, Logger: s.deps.Logger}).TutorSteps()
-	for _, step := range append(homeworkSteps, librarySteps...) {
+	for _, step := range slices.Concat(homeworkSteps, bankSteps, librarySteps) {
 		deleted, err := step(ctx, repos, tutor, s.purgeBatchRows(), now)
 		if err != nil || deleted > 0 {
 			return deleted, err
