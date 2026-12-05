@@ -46,6 +46,7 @@ export interface SessionDependencies {
 }
 
 const refreshLock = 'ovc-refresh';
+const endingLock = 'ovc-ending';
 const refreshShare = 0.8;
 const refreshTimeoutMilliseconds = 15_000;
 const readsBeforeEndingMilliseconds = 15_000;
@@ -215,6 +216,7 @@ export class Session {
   private epoch = 0;
   private pendingRefresh: Promise<RefreshResult> | null = null;
   private readonly endingActions = new Set<Promise<unknown>>();
+  private endingGrant: Promise<void> | null = null;
   private readonly requestsInFlight = new Set<Promise<unknown>>();
   private cancelScheduled: (() => void) | null = null;
   private readonly listeners = new Set<() => void>();
@@ -247,6 +249,7 @@ export class Session {
     endsWith: (result: Result) => EndingReason | null = () => null,
   ): Promise<Result> => {
     const running = this.settleRequestsInFlight()
+      .then(() => this.endingLockGranted())
       .then(() => work(this.sendWhileEnding))
       .then((result) => {
         const reason = endsWith(result);
@@ -261,8 +264,12 @@ export class Session {
     }
   };
 
-  readonly refreshAfterSocketRefusal = async (): Promise<RefreshResult> =>
-    (await this.survivesOwnEnding()) ? this.refresh() : superseded;
+  readonly refreshAfterSocketRefusal = async (): Promise<RefreshResult> => {
+    if (!(await this.survivesOwnEnding())) return superseded;
+    const epoch = this.epoch;
+    await this.deps.locks.request(endingLock, () => Promise.resolve());
+    return epoch === this.epoch ? this.refresh() : superseded;
+  };
 
   readonly freshToken = async (minimumValidityMilliseconds: number, epoch: number): Promise<string | null> => {
     if (epoch !== this.epoch) {
@@ -288,6 +295,26 @@ export class Session {
 
   private readonly sendWhileEnding = (request: Request): Promise<Response> =>
     this.authorizedRequest(request, undefined, 'ending');
+
+  private endingLockGranted(): Promise<void> {
+    if (this.endingGrant !== null) return this.endingGrant;
+    const grant = new Promise<void>((granted, refused) => {
+      void this.deps.locks
+        .request(endingLock, async () => {
+          granted();
+          while (this.endingActions.size > 0) {
+            await Promise.allSettled([...this.endingActions]);
+          }
+          if (this.endingGrant === grant) this.endingGrant = null;
+        })
+        .catch((error: unknown) => {
+          if (this.endingGrant === grant) this.endingGrant = null;
+          refused(error instanceof Error ? error : new Error('the ending lock was refused'));
+        });
+    });
+    this.endingGrant = grant;
+    return grant;
+  }
 
   private async survivesOwnEnding(): Promise<boolean> {
     const epoch = this.epoch;
