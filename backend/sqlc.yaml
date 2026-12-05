@@ -857,6 +857,46 @@ sql:
               import: ovc/backend/internal/domain
               type: TemplateSaveID
               pointer: true
+          - column: bank_tasks.search
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: TSVector
+              pointer: true
+          - column: shared_tasks.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: SharedTaskID
+          - column: shared_tasks.subject_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+          - column: shared_tasks.section_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+          - column: shared_tasks.topic_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+          - column: shared_tasks.exam_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankNodeID
+              pointer: true
+          - column: shared_tasks.state
+            go_type:
+              import: ovc/backend/internal/domain
+              type: SharedTaskState
+          - column: shared_tasks.taken_down_kind
+            go_type:
+              import: ovc/backend/internal/domain
+              type: SharedTaskTakedownKind
+              pointer: true
+          - column: shared_tasks.search
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: TSVector
+              pointer: true
           - column: lesson_materials.lesson_id
             go_type:
               import: ovc/backend/internal/domain
