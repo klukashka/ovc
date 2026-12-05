@@ -76,6 +76,9 @@ The legal document addresses and links below follow [ADR-0024](../../../docs/dec
 | `/homework/issued/{id}` | Issue page with its submissions; from slice 9. The Analytics tab comes after the MVP; a foreign or unknown issue shows Not found |
 | `/homework/review?issue=&group=&student=` | Needs checking; from slice 9. A filter the API refuses shows "This filter is not available." |
 | `/homework/review/{submissionId}?issue=&group=&student=` | Review; from slice 9. The filters are the queue's, kept for "Back to the queue" and "Next submission"; a submission of another tutor shows Not found |
+| `/bank?bank=shared\|own` | [Task bank](pages.md#task-bank), in the Homework section; `shared` when no bank is given; an unconfirmed tutor sees the "Confirm your email" notice in its place (task bank stage, designed by change B2, pending implementation and owner review) |
+| `/bank/tasks/new`, `/bank/tasks/{id}` | [Own-bank task editor](pages.md#own-bank-task-editor); a task that is not the tutor's, or deleted, shows Not found (task bank stage, designed by change B2, pending implementation and owner review) |
+| `/bank/basket` | [Basket and variants](pages.md#basket-and-variants) (task bank stage, designed by change B2, pending implementation and owner review) |
 | `/messages`, `/messages/{channelId}` | Messages |
 | `/settings/profile`, `/settings/account`, `/settings/notifications`, `/settings/teaching` | Settings sections; `/settings/notifications` holds the email notification settings (the `/notifications` page was removed by the change that replaces the notification bell with needs-attention panels, lesson marks and recent updates, pending owner review) |
 | `/settings/data` | My data: request, follow, download and delete the export of the tutor's data (interface rework stage, specified 2026-11-23 by change U1b, pending owner review) |
