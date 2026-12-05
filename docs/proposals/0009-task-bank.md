@@ -1,6 +1,6 @@
 # Proposal 0009: A task bank for building assignments by subject and topic
 
-- Status: proposed (pending owner review); decided in principle by the owner's decisions and answers of 2026-12-01, with the decision record and specification changes to follow
+- Status: accepted, 2026-12-05, with [ADR-0027](../decisions/0027-operator-curated-task-bank.md) and the specifications of change B2: [task bank](../../knowledge/specs/homework.md#task-bank), [task bank routes](../../knowledge/specs/api.md#task-bank) and [task bank tables](../../knowledge/specs/data-model.md#task-bank) (pending owner review); decided in principle by the owner's decisions and answers of 2026-12-01
 - Reviewed: the owner's decisions and answers of 2026-12-01, which answer every question this proposal asked of him (listed under "Decision"); wording pending owner review
 - Author: agent, from the owner's review of the local demo of 2026-11-30 and his decisions and answers of 2026-12-01
 - Date: 2026-12-01, revised the same day with the owner's decisions and answers

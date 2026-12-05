@@ -73,7 +73,7 @@ Specified in [video](../../knowledge/specs/realtime-and-video.md#video), [record
 - **FR-6.6** A tutor collects up to 100 tasks from either bank in a basket and builds an assignment template from it, from a draw per exam line or topic, or as a full exam variant (task bank stage, pending owner review).
 - **FR-6.7** The builder copies tasks from either bank into the template being edited (task bank stage, pending owner review).
 
-Specified in [library](../../knowledge/specs/homework.md#library); the task bank is decided in [ADR-0027](../decisions/0027-operator-curated-task-bank.md) and specified by change B2 of the [task bank stage plan](../../knowledge/plans/task-bank.md) (pending owner review).
+Specified in [library](../../knowledge/specs/homework.md#library); the task bank is decided in [ADR-0027](../decisions/0027-operator-curated-task-bank.md) and specified in [task bank](../../knowledge/specs/homework.md#task-bank) by change B2 of the [task bank stage plan](../../knowledge/plans/task-bank.md) (pending owner review).
 
 ## FR-7 Assignment builder
 

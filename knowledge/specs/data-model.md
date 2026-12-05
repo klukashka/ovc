@@ -45,6 +45,9 @@ erDiagram
   TUTOR_PROFILE ||--o{ FOLDER : organises
   TUTOR_PROFILE ||--o{ TEMPLATE : authors
   TUTOR_PROFILE ||--o{ MATERIAL : uploads
+  TUTOR_PROFILE ||--o{ BANK_TASK : files
+  SHARED_TASK ||--o{ BANK_SOURCE_LINK : "copied as"
+  TUTOR_PROFILE ||--o{ BANK_BASKET_ENTRY : collects
   FOLDER ||--o{ FOLDER : contains
   LESSON ||--o{ LESSON_MATERIAL : shows
   MATERIAL ||--o{ LESSON_MATERIAL : "attached as"
@@ -606,6 +609,116 @@ Cleanup deletes at most 500 rows of each kind per transaction and retains marker
 - **Release markers:** an ending, and each ending of a tutor deletion, closes every `not_started`, `draft` and `returned` submission of the relationship and sets `release_pending_since` on each closed submission whose answers hold `answer` references created after its latest `submitted_at` (all of them when it was never submitted), compared through the reference's `created_at`; the ending releases no charge itself, and the files submitted before stay referenced.
 - **`homework.cleanup`** runs every minute within 20 seconds and selects only marked rows through the two partial indexes, so an empty run is two index probes. It erases marked issues with their submissions, answers, review revisions and every reference they hold (`issue_snapshot`, `answer`, `review_item`), and releases the never-submitted `answer` references of submissions marked for release, 500 rows per batch; each batch locks the charged tutor's profile first, under the charge lock order, decreases `snapshot_bytes_total` by the erased issues' `snapshot_bytes`, deletes the in-app notification rows whose subject is an erased submission (the `issue.*` and `submission.*` events, for both roles) through the homework subject index of [notification](#notification), so a later holder of the account never sees rows of the earlier holder's work, and queues each file's `storage_delete` with its last reference, as `chat.erase_channels` does for channels. Pending `answer` and `corrected` uploads scoped to an erased submission go through the intent-routed deletion of the [upload flow](files.md#upload-flow).
 
+## Task bank
+
+From the task bank stage ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md), [task bank](homework.md#task-bank)), specified by change B2 (pending owner review). B3a adds the taxonomy tables and `bank_tasks`, B3b `shared_tasks`, B3c the links, copy keys and basket, and B4 the tombstones and the import tables, each table with its [purge](#purge) batches in the change that creates it. Every link of an own-bank task or a basket entry to another tutor-owned row is a composite foreign key against that row's `(id, tutor_id)`, as for the library ([T-5](../../docs/threat-model.md#threats-and-controls)); source links and copy keys are polymorphic (`item_kind`, `item_id`), so the bank service checks under the profile lock that their item belongs to the tutor, and denial tests prove it.
+
+The search columns are stored generated `tsvector` columns built from the prompts, instruction texts and option texts of the blocks as `to_tsvector('russian', …) || to_tsvector('simple', …)`, each with a GIN index, so a query matches Russian word forms and exact tokens such as numbers and formulas. They need no extension or dependency.
+
+### Bank node
+
+`bank_nodes`:
+
+| Column | Notes |
+|---|---|
+| `id` | |
+| `kind` | `subject`, `exam`, `section`, `topic` |
+| `parent_id` | null for a subject and an exam; a section's subject; a topic's section; references `bank_nodes(id)` with `ON DELETE RESTRICT`; indexed |
+| `exam_id` | a section's optional exam scope, referencing an `exam` node; null otherwise |
+| `slug` | 1 to 64 characters of `^[a-z0-9-]+$`; unique `(kind, parent_id, slug)` with `NULLS NOT DISTINCT` |
+| `name_ru`, `name_en` | 1 to 200 code points each, plain text |
+| `position` | the order among siblings |
+| `retired_at` | nullable; a retired node is hidden from the filters and from new filings |
+| `updated_at` | |
+
+An exam node's slug is `oge` or `ege` in this stage, held as data. Nodes are never deleted while a task is filed under them; the foreign keys of the task tables restrict it.
+
+### Bank exam structure
+
+`bank_exam_structures` has primary key `(exam_id, subject_id, line)`, with `part` (1 to 3), `count` (1 to 10) and `topic_ids`, a non-empty array of topic nodes. The full variant follows it in line order. `ovc-admin bank structures set` replaces one exam and subject's rows in one transaction.
+
+### Shared task
+
+`shared_tasks`:
+
+| Column | Notes |
+|---|---|
+| `id` | |
+| `source_key` | 1 to 200 characters of `^[A-Za-z0-9._:-]+$`, unique; the import's idempotency key |
+| `source_name` | the source collection's name, 1 to 200 code points, plain text; never a person's name |
+| `subject_id`, `section_id`, `topic_id` | required, referencing `bank_nodes` with `ON DELETE RESTRICT` |
+| `exam_id`, `part`, `line` | nullable; `part` 1 to 3 and `line` 1 to 40 need an exam |
+| `blocks` | JSON of 1 to 10 blocks of `instruction` and the six question types under the [block schema](homework.md#block-schema), with keys and explanations |
+| `schema_version` | `1` |
+| `source_order` | the import's order, the listing's keyset order with `id` |
+| `state` | `unlisted`, `listed`, `taken_down` |
+| `taken_down_kind` | `ordinary` or `legal`, set exactly when `state` is `taken_down` |
+| `published_at`, `taken_down_at` | nullable |
+| `search` | the stored generated `tsvector` above |
+| `updated_at` | |
+
+Indexes: `(state, subject_id, exam_id, section_id, topic_id, source_order, id)` and `(state, source_order, id)` for listing; a GIN index on `search`.
+
+### Own-bank task
+
+`bank_tasks`:
+
+| Column | Notes |
+|---|---|
+| `id` | |
+| `tutor_id` | references the tutor profile, `ON DELETE RESTRICT`; unique `(id, tutor_id)` |
+| `folder_id` | as for materials |
+| `title`, `normalised_title` | as for templates |
+| `subject_id`, `section_id`, `topic_id`, `exam_id`, `part`, `line` | as for shared tasks |
+| `blocks`, `schema_version` | 1 to 10 blocks of the eight types, emptied on deletion |
+| `version`, `last_save_id`, `create_key` | as for templates; unique `(tutor_id, create_key)` where not null |
+| `question_count`, `ready`, `blocks_bytes` | written by every save; `blocks_bytes` counts in the library's block budget, summed through a partial index `(tutor_id) INCLUDE (blocks_bytes)` where `deleted_at` is null |
+| `deleted_at` | soft deletion, until the tutor purge |
+| `search` | the stored generated `tsvector` above, over the blocks that are not deleted |
+| `updated_at` | |
+
+Indexes as for templates, where `deleted_at` is null, plus `(tutor_id, normalised_title, id)` for the own bank's listing, `(tutor_id, subject_id, section_id, topic_id)` for its filters, and a GIN index on `search`.
+
+### Bank source link
+
+`bank_source_links`:
+
+| Column | Notes |
+|---|---|
+| `item_kind`, `item_id`, `block_id` | the primary key: `template` or `bank_task`, the item and the block identifier within it |
+| `tutor_id` | the item's tutor, for the purge |
+| `shared_task_id` | references `shared_tasks(id)` with `ON DELETE RESTRICT`; indexed for takedown |
+| `removed_at` | nullable; set when a save removes the block or the item is deleted, cleared when the block comes back within 30 days |
+| `created_at` | |
+
+A partial index on `removed_at` where it is not null serves `bank.link_expiry`, which deletes links removed more than 30 days ago in batches of 500.
+
+### Bank copy key
+
+`bank_copy_keys` has the primary key of its link `(item_kind, item_id, block_id)` and references it with `ON DELETE CASCADE`. It holds `key`, the shared task's key at copy time for an automatically scored block in the copy's own option identifiers, and `fingerprint`, the SHA-256 of that key's canonical JSON. No route reads it into a response.
+
+### Bank basket entry
+
+`bank_basket_entries`:
+
+| Column | Notes |
+|---|---|
+| `id` | |
+| `tutor_id` | references the tutor profile, `ON DELETE RESTRICT` |
+| `position` | the tutor's order; unique `(tutor_id, position)` |
+| `shared_task_id`, `bank_task_id` | an xor pair: a shared task with `ON DELETE CASCADE`, or the tutor's own task through `(bank_task_id, tutor_id)` against `bank_tasks(id, tutor_id)`; unique per tutor and task |
+
+The service keeps at most 100 entries per tutor, counted under the profile lock.
+
+### Bank tombstone
+
+`bank_tombstones` has primary key `source_key`, with `created_at` and `restored_at`. A tombstone whose `restored_at` is null keeps any import from bringing the key back.
+
+### Bank import run and picture
+
+- `bank_import_runs`: `id`, the operator's system user name, `started_at`, `finished_at`, and the counts of imported, updated, unchanged and skipped tasks, the skips by reason. It holds no file path and no task text.
+- `bank_import_pictures`: `id`, `run_id`, `shared_task_id`, the picture's position, `bytes` (`bytea`, at most 5 MB), the detected `media_type`, `size_bytes`, `sha256`, `width`, `height`, and `state` (`staged`, `moved`, `failed`). The worker's `bank.picture_move` job moves each staged picture to storage under a random key as an attachment of the `bank_import` context, binds its `shared_task` reference, sets `moved` and empties `bytes` in the same transaction as the attachment's `bound` state. A partial index on `id` where `staged` serves it.
+
 ## Files
 
 ### Attachment
@@ -614,7 +727,7 @@ Cleanup deletes at most 500 rows of each kind per transaction and retains marker
 |---|---|
 | `id` | |
 | `uploader_id` | nullable, references `users(id)` with `ON DELETE SET NULL`; new uploads require an uploader and binding without one is refused. Final purge retains bound answer files without uploader identity until homework cleanup releases their references and charges (owner decision, 2026-11-13). Slice 8: a partial index on `uploader_id` where the state is `pending` and the context is `library` or `prompt_image` serves the hourly `uploads.expire` sweep of uploads whose tutor is blocked or deleted ([upload flow](files.md#upload-flow)); from slice 9 the per-user bound of 20 open uploads and 60 starts per hour counts the `answer` and `corrected` contexts together |
-| `context` | `avatar`, `prompt_image`, `library`, `chat`, `answer`, `corrected` |
+| `context` | `avatar`, `prompt_image`, `library`, `chat`, `answer`, `corrected`, and from the task bank stage `bank_import`, written only by the worker's `bank.picture_move` with no uploader and no quota tutor (pending owner review) |
 | `scope_kind`, `scope_id`, `scope_question_id` | the upload scope: `channel` or `submission`; both kind and identifier or neither; a question only within a submission; neither for the `avatar`, `library` and `prompt_image` contexts, whose scope is the uploader's own account or library; from slice 9 the `answer` and `corrected` contexts always carry `submission` with the submission and question (`submission:<submission id>:<question id>`), stored at creation and checked again at completion and at binding; the partial index on `(scope_kind, scope_id)` of `pending` rows also finds a submission's pending uploads for its erasure and the purges |
 | `quota_tutor_id` | slice 6: a partial index `(uploader_id, quota_tutor_id, created_at)` where `context = 'chat'` serves retained-upload backfill and the uploading-row check of [daily accounting cleanup](files.md#durable-daily-upload-accounting); from slice 9 `answer` and `corrected` uploads are charged to the issue's tutor, and a partial index `(uploader_id, quota_tutor_id, created_at)` where `context = 'answer'` and the state is `uploading` or `pending` serves the per-student and tutor bound of 100 MB `uploading` or `pending` and the uploading-row check of the daily answer-bytes cleanup, and a partial index on `id` of `pending` `answer` and `corrected` rows serves the hourly expiry of homework uploads that are no longer bindable |
 | `storage_key` | random, never returned |
@@ -652,11 +765,11 @@ Operator receipts have an immutable `(attachment_id, attempt_id UUID)` identity,
 ### Attachment reference and quota charge
 
 - **Attachment reference:**
-  - columns: `attachment_id`, `ref_kind` (`message`, `answer`, `review_item`, `material`, `template`, `issue_snapshot`, `lesson`, `series`, `avatar`; `series` from slice 8, for the files of a series' materials), `ref_id`, `question_id` (for answers and review items);
+  - columns: `attachment_id`, `ref_kind` (`message`, `answer`, `review_item`, `material`, `template`, `issue_snapshot`, `lesson`, `series`, `avatar`; `series` from slice 8, for the files of a series' materials; `bank_task` and `shared_task` from the task bank stage, pending owner review), `ref_id`, `question_id` (for answers and review items);
   - a unique constraint on all four with `NULLS NOT DISTINCT`, because `question_id` is null for most kinds, an index on `(ref_kind, ref_id)`, and a unique partial index on `ref_id` where `ref_kind = 'avatar'`, so a user has at most one avatar; replacing an avatar deletes the old reference before inserting the new one in the same transaction.
 - **Item identifiers** (slice 9): an `issue_snapshot` reference's `ref_id` is the issue, an `answer` reference's the submission with `question_id` the question, and a `review_item` reference's the review revision with `question_id` the question; the reference's `created_at` decides which answer files an ending leaves unsubmitted ([homework cleanup](#homework-cleanup)).
-- **Quota charge:** `tutor_id`, `attachment_id`, `size_bytes`; primary key on the pair. It is created with the first reference that charges the tutor and deleted with the last one. Every `material`, `template`, `lesson` and `series` reference charges the material's, template's, lesson's or series' tutor; from slice 9 every `issue_snapshot`, `answer` and `review_item` reference charges the issue's tutor.
-- **Same-tutor rule:** a `material`, `template`, `lesson` or `series` reference names a file of that item's own tutor: an attachment the tutor uploaded in the `library` or `prompt_image` context, or the file of one of the tutor's own materials; from slice 9 an `issue_snapshot` reference names a file the issued template references, an `answer` reference a file uploaded in the `answer` context scoped to that submission and question, and a `review_item` reference a file uploaded in the `corrected` context scoped to that submission and question, or one the latest published revision already references; the services check it before inserting, because the reference is polymorphic and has no composite key, and denial tests prove it.
+- **Quota charge:** `tutor_id`, `attachment_id`, `size_bytes`; primary key on the pair. It is created with the first reference that charges the tutor and deleted with the last one. Every `material`, `template`, `lesson` and `series` reference charges the material's, template's, lesson's or series' tutor; from slice 9 every `issue_snapshot`, `answer` and `review_item` reference charges the issue's tutor; from the task bank stage every `bank_task` reference charges its tutor, and no reference to an attachment of the `bank_import` context charges anyone (pending owner review).
+- **Same-tutor rule:** a `material`, `template`, `lesson` or `series` reference names a file of that item's own tutor: an attachment the tutor uploaded in the `library` or `prompt_image` context, or the file of one of the tutor's own materials; from slice 9 an `issue_snapshot` reference names a file the issued template references, an `answer` reference a file uploaded in the `answer` context scoped to that submission and question, and a `review_item` reference a file uploaded in the `corrected` context scoped to that submission and question, or one the latest published revision already references; from the task bank stage a `bank_task`, `template` or `issue_snapshot` reference may also name an attachment of the `bank_import` context, but only through a server-side copy from an item that references it ([task bank](homework.md#copies), pending owner review); the services check it before inserting, because the reference is polymorphic and has no composite key, and denial tests prove it.
 
 ### Export
 
@@ -781,6 +894,8 @@ Slice 9 adds, each table's batches in the change that creates the table:
 | User presence summary and instance leases, digest pending, digest state | Removed: presence with the user row (`ON DELETE CASCADE`), the digest rows in the final transaction | Same |
 | Folder, material, template | — | Deleted in batches with their references and charges, before lessons and series, folders deepest first |
 | Lesson material, series material | — | Deleted in batches with their `lesson` and `series` references and charges, before the other library batches |
+| Own-bank task, basket entry, source link, copy key: `bank_tasks`, `bank_basket_entries`, `bank_source_links`, `bank_copy_keys` (from the task bank stage, pending owner review) | — | Deleted in batches before the library batches: basket entries, then source links with their copy keys, then `bank_task` references and charges, then tasks; a reference to an operator picture is removed without queueing its deletion while any other reference remains |
+| Shared task, bank node, exam structure, tombstone, import run and picture | — | — (operator data, never a tutor's) |
 | Issue | — (the tutor's issues stay in the tutor's history) | Deleted in batches with their `issue_snapshot` references and charges, after the submission batches and before the library batches |
 | Submission, answer, review revision | Deleted in batches through `submissions.student_id` with their `answer` and `review_item` references, each batch locking the charged tutors' profiles first, before the final transaction | Deleted in batches: `review_item` and `answer` references and charges, review revisions, answers, submissions |
 | Attachment, reference, quota charge | References from deleted rows removed; unreferenced files deleted | Same |
@@ -801,6 +916,7 @@ Slice 9 adds, each table's batches in the change that creates the table:
   - `lesson_series.tutor_id`, `lesson_series.relationship_id`, `lesson_series.group_id` and `lesson_series.split_from_series_id`, as the rule below requires, and the lesson indexes above, which lead with `tutor_id`, `relationship_id`, `group_id` and `series_id`;
   - `folder.tutor_id` and `folder.parent_id`, `material.tutor_id` and `material.folder_id`, `template.tutor_id` and `template.folder_id`, `lesson_material.material_id` and `series_material.material_id` (slice 8);
   - `issue.tutor_id`, `issue.relationship_id`, `issue.group_id`, `issue.template_id`, `issue.lesson_id` (slice 9);
+  - `bank_tasks.tutor_id` and `bank_tasks.folder_id`, `bank_source_links.shared_task_id` and `bank_source_links.tutor_id`, `bank_basket_entries.tutor_id`, `bank_basket_entries.shared_task_id` and `bank_basket_entries.bank_task_id` (task bank stage, pending owner review);
   - `submission.student_id`, `submission.issue_id` (through its unique key with `student_id`), `submission.relationship_id`, `submission.published_revision_id`, `answer.submission_id` and `review_revision.submission_id` (through their keys) (slice 9);
   - `lesson_roster.student_id`;
   - `channel.tutor_id`, `channel.relationship_id`, `channel.group_id`, `channel_member.user_id`, `message.channel_id` (through its unique key with `seq`) and `message.sender_id`.
@@ -809,4 +925,4 @@ Slice 9 adds, each table's batches in the change that creates the table:
 - Message pagination, the student list, join-request lists, the library listing and search (from slice 8), and from slice 9 the tutor's issue list, the student's assignment lists and the review queue use keyset ordering on indexed columns, never `OFFSET`.
 - Every periodic job reads through the partial index on its due column named above and processes a bounded batch per run.
 
-A null attachment uploader is valid only for `answer` context in `bound` or `deleted` state. Migration `00042_attachment_uploader_retention.sql` enforces this with a check constraint; other orphan uploads cause deletion to fail transactionally. Its downgrade restores `NOT NULL` before removing the constraint and refuses while retained null uploaders exist.
+A null attachment uploader is valid only for `answer` context in `bound` or `deleted` state, and from the task bank stage for every row of the `bank_import` context, whose files have no uploader (pending owner review). Migration `00042_attachment_uploader_retention.sql` enforces this with a check constraint; other orphan uploads cause deletion to fail transactionally. Its downgrade restores `NOT NULL` before removing the constraint and refuses while retained null uploaders exist.
