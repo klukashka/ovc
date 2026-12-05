@@ -439,8 +439,15 @@ JOIN LATERAL (
         (SELECT shared.id, shared.starts_at FROM group_members
         JOIN lessons AS shared ON shared.group_id = group_members.group_id
         WHERE group_members.relationship_id = requested.id AND group_members.tutor_id = requested.tutor_id
-            AND (shared.status = 'live' OR (shared.status = 'scheduled' AND shared.starts_at <= sqlc.arg(now)::timestamptz))
+            AND shared.status = 'scheduled' AND shared.starts_at <= sqlc.arg(now)::timestamptz
         ORDER BY shared.starts_at, shared.id
+        LIMIT 1)
+        UNION ALL
+        (SELECT attended.id, attended.starts_at FROM lesson_roster
+        JOIN lessons AS attended ON attended.id = lesson_roster.lesson_id
+        WHERE lesson_roster.student_id = requested.student_id AND attended.tutor_id = requested.tutor_id
+            AND attended.group_id IS NOT NULL AND attended.status = 'live'
+        ORDER BY attended.starts_at, attended.id
         LIMIT 1)
     ) AS candidates
     ORDER BY candidates.starts_at, candidates.id
