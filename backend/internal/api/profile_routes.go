@@ -197,6 +197,8 @@ func (r *router) upload(ctx context.Context, input *uploadInput) (*uploadOutput,
 		return r.uploadLibrary(ctx, uploaded, request)
 	case domain.ContextAnswer, domain.ContextCorrected:
 		return r.uploadHomework(ctx, uploaded, request)
+	case domain.ContextBankImport:
+		return nil, NewError(ctx, domain.ErrorNotFound)
 	case domain.ContextAvatar:
 	}
 	mediaType, parameters, err := mime.ParseMediaType(request.Header.Get("Content-Type"))

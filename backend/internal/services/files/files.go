@@ -152,7 +152,7 @@ func New(dependencies Dependencies) *Service {
 		homeworkHourly: newHourlyUploads(domain.HomeworkUploadsPerHour), tokens: downloadTokens{keys: dependencies.Keys},
 		references: []referenceAuthorization{
 			materialAuthorization{}, templateAuthorization{}, lessonAuthorization{}, issueSnapshotAuthorization{}, answerAuthorization{}, reviewItemAuthorization{},
-			bankTaskAuthorization{},
+			bankTaskAuthorization{}, sharedTaskAuthorization{},
 		},
 	}
 }

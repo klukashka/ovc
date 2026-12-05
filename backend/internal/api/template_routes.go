@@ -267,38 +267,42 @@ func templateBlockBody(block library.TemplateBlock) schemas.TemplateBlock {
 func studentTemplateBody(view library.StudentTemplate) schemas.StudentTemplate {
 	body := schemas.StudentTemplate{Title: view.Title, Blocks: make([]schemas.StudentTemplateBlock, 0, len(view.Blocks))}
 	for _, block := range view.Blocks {
-		student := schemas.StudentTemplateBlock{ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, MaxLength: block.MaxLength, MaxFiles: block.MaxFiles}
-		if block.Options != nil {
-			options := make([]schemas.StudentTemplateOption, 0, len(block.Options))
-			for _, option := range block.Options {
-				options = append(options, schemas.StudentTemplateOption{ID: option.ID, Text: option.Text})
-			}
-			student.Options = &options
-		}
-		if block.AllowedKinds != nil {
-			kinds := block.AllowedKinds
-			student.AllowedKinds = &kinds
-		}
-		if block.Material != nil {
-			file := block.Material.File
-			student.Material = &schemas.StudentTemplateMaterial{
-				Title: block.Material.Title, Filename: file.Filename, MediaType: file.MediaType, SizeBytes: file.SizeBytes, Width: file.Width,
-				Height: file.Height, URL: file.URL, ExpiresAt: file.ExpiresAt.UTC(),
-			}
-		}
-		if block.Images != nil {
-			images := make([]schemas.StudentTemplateFile, 0, len(block.Images))
-			for _, image := range block.Images {
-				images = append(images, schemas.StudentTemplateFile{
-					Filename: image.Filename, MediaType: image.MediaType, SizeBytes: image.SizeBytes, Width: image.Width, Height: image.Height,
-					URL: image.URL, ExpiresAt: image.ExpiresAt.UTC(),
-				})
-			}
-			student.Images = &images
-		}
-		body.Blocks = append(body.Blocks, student)
+		body.Blocks = append(body.Blocks, studentBlockBody(block))
 	}
 	return body
+}
+
+func studentBlockBody(block library.StudentBlock) schemas.StudentTemplateBlock {
+	student := schemas.StudentTemplateBlock{ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, MaxLength: block.MaxLength, MaxFiles: block.MaxFiles}
+	if block.Options != nil {
+		options := make([]schemas.StudentTemplateOption, 0, len(block.Options))
+		for _, option := range block.Options {
+			options = append(options, schemas.StudentTemplateOption{ID: option.ID, Text: option.Text})
+		}
+		student.Options = &options
+	}
+	if block.AllowedKinds != nil {
+		kinds := block.AllowedKinds
+		student.AllowedKinds = &kinds
+	}
+	if block.Material != nil {
+		file := block.Material.File
+		student.Material = &schemas.StudentTemplateMaterial{
+			Title: block.Material.Title, Filename: file.Filename, MediaType: file.MediaType, SizeBytes: file.SizeBytes, Width: file.Width,
+			Height: file.Height, URL: file.URL, ExpiresAt: file.ExpiresAt.UTC(),
+		}
+	}
+	if block.Images != nil {
+		images := make([]schemas.StudentTemplateFile, 0, len(block.Images))
+		for _, image := range block.Images {
+			images = append(images, schemas.StudentTemplateFile{
+				Filename: image.Filename, MediaType: image.MediaType, SizeBytes: image.SizeBytes, Width: image.Width, Height: image.Height,
+				URL: image.URL, ExpiresAt: image.ExpiresAt.UTC(),
+			})
+		}
+		student.Images = &images
+	}
+	return student
 }
 
 func templateItemBody(template library.TemplateListItem) schemas.LibraryItem {
