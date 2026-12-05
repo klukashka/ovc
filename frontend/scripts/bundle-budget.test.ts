@@ -85,18 +85,18 @@ describe('bundle check', () => {
     const report = checkBundle(
       manifest,
       pageModules,
-      sizes({ ...withinBudget, 'assets/index.js': 46, 'assets/HomePage.js': 59 }),
+      sizes({ ...withinBudget, 'assets/index.js': 47, 'assets/HomePage.js': 58 }),
     );
 
     expect(report.failures).toEqual([
-      'the entry and its static imports with the largest language chunk are 186.0 KB gzip of JavaScript, above 185.0 KB',
+      'the entry and its static imports with the largest language chunk are 187.0 KB gzip of JavaScript, above 186.0 KB',
       "the first load of a student's Home is 260.0 KB gzip, above 250.0 KB",
     ]);
   });
 
   test('counts the largest language chunk in the entry and page budgets', () => {
     const manifest = manifestWith(['_vendor', ...firstLoadChunks]);
-    const languageSizes = { 'assets/language-ru-a1.js': 7, 'assets/language-en-b2.js': 5 };
+    const languageSizes = { 'assets/language-ru-a1.js': 8, 'assets/language-en-b2.js': 5 };
 
     const report = checkBundle(
       manifest,
@@ -105,13 +105,13 @@ describe('bundle check', () => {
     );
 
     expect(report.lines).toEqual([
-      'entry and its static imports: 179.0 KB gzip of JavaScript, with the largest language chunk 7.0 KB: 186.0 KB (limit 185.0 KB)',
-      "first load of a student's Home: 201.0 KB gzip (limit 250.0 KB)",
-      "first load of a tutor's Today: 196.0 KB gzip (limit 400.0 KB)",
+      'entry and its static imports: 179.0 KB gzip of JavaScript, with the largest language chunk 8.0 KB: 187.0 KB (limit 186.0 KB)',
+      "first load of a student's Home: 202.0 KB gzip (limit 250.0 KB)",
+      "first load of a tutor's Today: 197.0 KB gzip (limit 400.0 KB)",
       '2 page modules load on demand',
     ]);
     expect(report.failures).toEqual([
-      'the entry and its static imports with the largest language chunk are 186.0 KB gzip of JavaScript, above 185.0 KB',
+      'the entry and its static imports with the largest language chunk are 187.0 KB gzip of JavaScript, above 186.0 KB',
     ]);
   });
 

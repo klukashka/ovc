@@ -62,6 +62,32 @@ function sentSince(shared: Browser, mark: number): readonly string[] {
   return shared.server.sentTokens.slice(mark);
 }
 
+interface ObservedLocks extends LockManagerLike {
+  readonly requested: (name: string, count: number) => Promise<void>;
+}
+
+function observedLocks(): ObservedLocks {
+  const inner = memoryLocks();
+  const counts = new Map<string, number>();
+  const waiters: { readonly name: string; readonly count: number; readonly reached: () => void }[] = [];
+  return {
+    request: <Result>(name: string, callback: () => Promise<Result>): Promise<Result> => {
+      const count = (counts.get(name) ?? 0) + 1;
+      counts.set(name, count);
+      for (const waiter of waiters.filter((each) => each.name === name && each.count <= count)) {
+        waiter.reached();
+      }
+      return inner.request(name, callback);
+    },
+    requested: (name: string, count: number): Promise<void> =>
+      (counts.get(name) ?? 0) >= count
+        ? Promise.resolve()
+        : new Promise((reached) => {
+            waiters.push({ name, count, reached });
+          }),
+  };
+}
+
 describe('the session refresh', () => {
   test('concurrent requests with an expired token share one refresh', async () => {
     const shared = browser();
@@ -388,6 +414,53 @@ describe('session', () => {
     expect(results.slice(0, 2)).toEqual([{ kind: 'superseded' }, { kind: 'renewed' }]);
     expect(ended.server.refreshes).toBe(refreshesBeforeEnding);
     expect(failed.server.refreshes).toBe(refreshesBeforeFailure + 1);
+  });
+
+  test('a socket refusal in another tab while this tab signs out refreshes only after the sign-out is answered', async () => {
+    const locks = observedLocks();
+    const shared = browser(locks);
+    const signingOutTab = await signedInTab(shared);
+    const otherTab = tab(shared);
+    await otherTab.start();
+    const paused = shared.server.pauseSignOuts();
+    const signingOut = signingOutTab.signOut();
+    await paused.answered;
+    await locks.requested('ovc-ending', 1);
+    const refreshesBeforeRefusal = shared.server.refreshes;
+    const refusal = otherTab.refreshAfterSocketRefusal();
+    await locks.requested('ovc-ending', 2);
+
+    paused.resume();
+    await signingOut;
+    const result = await refusal;
+
+    expect(result).toEqual({ kind: 'ended', reason: 'sessionEnded' });
+    expect(shared.server.refreshes).toBe(refreshesBeforeRefusal + 1);
+    expect(otherTab.snapshot()).toEqual({ kind: 'signedOut', reason: 'sessionEnded' });
+  });
+
+  test('a socket refusal in another tab stops waiting for a stalled sign-out after 15 seconds and refreshes', async () => {
+    const locks = observedLocks();
+    const shared = browser(locks);
+    const signingOutTab = await signedInTab(shared);
+    const scheduler = manualScheduler();
+    const otherTab = tab(shared, scheduler);
+    await otherTab.start();
+    const paused = shared.server.pauseSignOuts();
+    const signingOut = signingOutTab.signOut();
+    await paused.answered;
+    const refreshesBeforeRefusal = shared.server.refreshes;
+    const refusal = otherTab.refreshAfterSocketRefusal();
+    await locks.requested('ovc-ending', 2);
+
+    scheduler.pass(15_000);
+    const result = await refusal;
+    const refreshesBeforeSignOutAnswer = shared.server.refreshes;
+    paused.resume();
+    await signingOut;
+
+    expect(result).toEqual({ kind: 'renewed' });
+    expect(refreshesBeforeSignOutAnswer).toBe(refreshesBeforeRefusal + 1);
   });
 
   test('a request made while the tab signs out waits and is never sent once the sign-out ended the session', async () => {
