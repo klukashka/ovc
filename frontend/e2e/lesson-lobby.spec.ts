@@ -33,6 +33,8 @@ function knownReads(lessonId: string): readonly string[] {
   ];
 }
 
+const browserReads: readonly string[] = ['/favicon.svg'];
+
 function checkButton(page: Page): ReturnType<Page['getByRole']> {
   return page.getByRole('button', { name: 'Check devices', exact: true });
 }
@@ -110,7 +112,7 @@ test(
       expect(request.method()).toBe('GET');
       expect(request.postData()).toBeNull();
       expect(address.search).toBe('');
-      expect(knownReads(lobby.lessonId)).toContain(address.pathname);
+      expect([...knownReads(lobby.lessonId), ...browserReads]).toContain(address.pathname);
     }
     for (const frame of frames) {
       const value: unknown = JSON.parse(frame);
