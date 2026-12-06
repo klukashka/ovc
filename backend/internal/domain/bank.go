@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 type BankTaskID [16]byte
 
 type BankNodeID [16]byte
@@ -11,6 +13,64 @@ func (id BankTaskID) String() string {
 func (id BankNodeID) String() string {
 	return formatUUID(id)
 }
+
+type SharedTaskID [16]byte
+
+func (id SharedTaskID) String() string {
+	return formatUUID(id)
+}
+
+type SharedTaskState string
+
+const (
+	SharedTaskUnlisted  SharedTaskState = "unlisted"
+	SharedTaskListed    SharedTaskState = "listed"
+	SharedTaskTakenDown SharedTaskState = "taken_down"
+)
+
+type SharedTaskTakedownKind string
+
+const (
+	SharedTaskTakedownOrdinary SharedTaskTakedownKind = "ordinary"
+	SharedTaskTakedownLegal    SharedTaskTakedownKind = "legal"
+)
+
+type BankKind string
+
+const (
+	BankShared BankKind = "shared"
+	BankOwn    BankKind = "own"
+)
+
+type BankLimit string
+
+const (
+	BankLimitSearches  BankLimit = "searches"
+	BankLimitChecks    BankLimit = "checks"
+	BankLimitSolutions BankLimit = "solutions"
+)
+
+type BankCheckOutcome string
+
+const (
+	BankCheckCorrect   BankCheckOutcome = "correct"
+	BankCheckIncorrect BankCheckOutcome = "incorrect"
+)
+
+const (
+	BankSearchPage          = 20
+	BankSearchMaxQuery      = 200
+	BankSearchesPerMinute   = 30
+	BankSearchSlots         = 4
+	BankSearchTimeout       = 2 * time.Second
+	BankSearchQueueWait     = time.Second
+	BankSearchRetryAfter    = 5 * time.Second
+	BankChecksPerMinute     = 60
+	BankSolutionsPerMinute  = 30
+	BankRateWindow          = time.Minute
+	BankCheckMaxTextRunes   = 500
+	BankCheckMaxOptionCount = 10
+)
 
 type BankNodeKind string
 

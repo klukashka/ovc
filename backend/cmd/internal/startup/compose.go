@@ -128,6 +128,7 @@ func NewBank(logger *slog.Logger, database *core.Database, source clock.Source, 
 ) *bank.Service {
 	return bank.New(bank.Dependencies{
 		Store: repositories.NewStore(database.Pool), Clock: source, Random: random, Logger: logger, Library: libraryService, Addresses: fileService,
+		Scheduler: core.SystemScheduler{}, Monotonic: clock.System{}.Now, Search: bank.DefaultSearchSettings(),
 	})
 }
 
@@ -263,7 +264,10 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		Store: store, Clock: source, Random: random, Keys: keys, Addresses: fileService, Templates: libraryService, Logger: logger,
 	})
 	scheduleService := schedule.New(schedule.Dependencies{Store: store, Clock: source, Random: random, Keys: keys, Logger: logger, Addresses: fileService})
-	bankService := bank.New(bank.Dependencies{Store: store, Clock: source, Random: random, Logger: logger, Library: libraryService, Addresses: fileService})
+	bankService := bank.New(bank.Dependencies{
+		Store: store, Clock: source, Random: random, Logger: logger, Library: libraryService, Addresses: fileService, Scheduler: core.SystemScheduler{},
+		Monotonic: clock.System{}.Now, Search: bank.DefaultSearchSettings(),
+	})
 	exportBuilder := export.NewBuilder(export.Dependencies{
 		Store: store, Clock: source, Wall: clock.System{}.Now, Random: random, Logger: logger, Objects: objects, Cleanup: fileService,
 		PublicHost: host, Content: export.Content{
