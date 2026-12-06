@@ -51,11 +51,15 @@ func (s *Service) StudentView(ctx context.Context, tutor domain.UserID, id domai
 	if err != nil {
 		return StudentTemplate{}, err
 	}
-	view := StudentTemplate{Title: template.Title, Blocks: make([]StudentBlock, 0, len(template.Blocks))}
-	for _, block := range template.Blocks {
-		view.Blocks = append(view.Blocks, studentBlockOf(block))
+	return StudentTemplate{Title: template.Title, Blocks: StudentBlocks(template.Blocks)}, nil
+}
+
+func StudentBlocks(blocks []TemplateBlock) []StudentBlock {
+	student := make([]StudentBlock, 0, len(blocks))
+	for _, block := range blocks {
+		student = append(student, studentBlockOf(block))
 	}
-	return view, nil
+	return student
 }
 
 func studentBlockOf(block TemplateBlock) StudentBlock {

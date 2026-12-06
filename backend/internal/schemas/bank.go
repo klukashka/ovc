@@ -10,7 +10,10 @@ import (
 
 type BankKind string
 
-const BankOwn BankKind = "own"
+const (
+	BankShared BankKind = "shared"
+	BankOwn    BankKind = "own"
+)
 
 type BankNode struct {
 	ID       string              `json:"id" format:"uuid"`
@@ -90,4 +93,92 @@ type BankTaskMove struct {
 type BankTaskDuplicate struct {
 	Title    string  `json:"title"`
 	FolderID *string `json:"folder_id" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+}
+
+type BankSharedTask struct {
+	Bank       BankKind               `json:"bank" enum:"shared"`
+	ID         string                 `json:"id" format:"uuid"`
+	SourceName string                 `json:"source_name"`
+	Subject    BankNodeName           `json:"subject"`
+	Exam       *BankNodeName          `json:"exam"`
+	Section    BankNodeName           `json:"section"`
+	Topic      BankNodeName           `json:"topic"`
+	Part       *int32                 `json:"part" nullable:"true"`
+	Line       *int32                 `json:"line" nullable:"true"`
+	Blocks     []StudentTemplateBlock `json:"blocks" nullable:"false"`
+}
+
+func (BankSharedTask) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	return nullableReferences(schema, "exam")
+}
+
+type BankSearch struct {
+	SubjectID *string           `json:"subject_id,omitempty" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	ExamID    *string           `json:"exam_id,omitempty" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	SectionID *string           `json:"section_id,omitempty" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	TopicID   *string           `json:"topic_id,omitempty" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	Part      *int32            `json:"part,omitempty" nullable:"true"`
+	Line      *int32            `json:"line,omitempty" nullable:"true"`
+	BlockType *domain.BlockType `json:"block_type,omitempty" nullable:"true" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
+	Q         *string           `json:"q,omitempty" nullable:"true" maxLength:"1000"`
+	Cursor    *string           `json:"cursor,omitempty" nullable:"true" maxLength:"2048"`
+}
+
+type BankOwnSearch struct {
+	BankSearch
+	FolderID *string `json:"folder_id,omitempty" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+}
+
+type BankSharedSearchPage struct {
+	Items      []BankSharedTask `json:"items" nullable:"false"`
+	NextCursor *string          `json:"next_cursor" nullable:"true"`
+	Total      int64            `json:"total"`
+}
+
+type BankOwnSearchPage struct {
+	Items      []BankTask `json:"items" nullable:"false"`
+	NextCursor *string    `json:"next_cursor" nullable:"true"`
+	Total      int64      `json:"total"`
+}
+
+type BankCheck struct {
+	BlockID   string    `json:"block_id" maxLength:"64"`
+	OptionIDs *[]string `json:"option_ids,omitempty" nullable:"false"`
+	Text      *string   `json:"text,omitempty" nullable:"false"`
+}
+
+type BankCheckResult struct {
+	BlockID string                  `json:"block_id"`
+	Result  domain.BankCheckOutcome `json:"result" enum:"correct,incorrect"`
+}
+
+type BankSolutionOption struct {
+	ID      string `json:"id"`
+	Correct bool   `json:"correct"`
+}
+
+type BankSolutionBlock struct {
+	BlockID         string                `json:"block_id"`
+	Options         *[]BankSolutionOption `json:"options,omitempty"`
+	AcceptedAnswers *[]string             `json:"accepted_answers,omitempty"`
+	Value           *string               `json:"value,omitempty"`
+	Tolerance       *string               `json:"tolerance,omitempty"`
+	Scoring         *domain.ScoringMode   `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	Explanation     *string               `json:"explanation,omitempty"`
+}
+
+type BankSolution struct {
+	Blocks []BankSolutionBlock `json:"blocks" nullable:"false"`
+}
+
+type BankStructureLine struct {
+	Part      int32          `json:"part"`
+	Line      int32          `json:"line"`
+	Topics    []BankNodeName `json:"topics" nullable:"false"`
+	Count     int32          `json:"count"`
+	Available int32          `json:"available"`
+}
+
+type BankExamStructure struct {
+	Lines []BankStructureLine `json:"lines" nullable:"false"`
 }

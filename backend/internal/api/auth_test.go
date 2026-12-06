@@ -281,7 +281,8 @@ func newAuthHarnessTimed(
 		Store: store, Clock: shared, Random: random, Keys: keys, Addresses: fileService, Templates: libraryService, Logger: logger,
 	})
 	bankService := bank.New(bank.Dependencies{
-		Store: store, Clock: shared, Random: random, Logger: logger, Library: libraryService, Addresses: fileService,
+		Store: store, Clock: shared, Random: random, Logger: logger, Library: libraryService, Addresses: fileService, Scheduler: core.SystemScheduler{},
+		Monotonic: clock.System{}.Now,
 	})
 	exportService := export.New(export.Dependencies{
 		Store: store, Clock: shared, Wall: wall.Now, Random: random, Keys: keys, Logger: logger, Objects: serving,
@@ -325,6 +326,7 @@ func newAuthHarnessTimed(
 	if options.Bank == nil {
 		options.Bank = bank.New(bank.Dependencies{
 			Store: store, Clock: shared, Random: random, Logger: logger, Library: options.Library, Addresses: fileService,
+			Scheduler: core.SystemScheduler{}, Monotonic: clock.System{}.Now,
 		})
 	}
 	handler, err := newHandler(options)

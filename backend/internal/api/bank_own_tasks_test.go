@@ -188,6 +188,17 @@ func TestBankRoutesRefuseStudentsAndUnconfirmedTutors(t *testing.T) {
 	_, studentToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 3, studentEmail)
 	_, unconfirmedToken := h.signedInAs(t, domain.RoleTutor, domain.AccountUnverified, 4, unconfirmedBankEmail)
 	body := newBankTaskJSON(t, "Task", nil, bankPlainPlace, instructionBlock(blockID(44, 1), "Read"))
+	shared := h.listedSharedTask(t, 44, 1, bankPlainPlace, sharedChoiceBlock(44))
+	check := encodedBankCheck(t, bankCheckJSON{BlockID: blockID(44, 1), OptionIDs: textList(optionID(44, 1))})
+	reads := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, bankSharedSearchRoute, "{}"}, {http.MethodPost, bankOwnSearchRoute, "{}"}, {http.MethodGet, bankSharedTasksRoute + "/" + shared, ""},
+		{http.MethodPost, bankSharedTasksRoute + "/" + shared + "/check", check}, {http.MethodGet, bankSharedTasksRoute + "/" + shared + "/solution", ""},
+		{http.MethodGet, bankExamStructuresRoute + "?exam_id=" + bankExam + "&subject_id=" + bankSubject, ""},
+	}
 
 	answers := map[string]response{
 		"a student's taxonomy":            h.libraryCall(t, studentToken, http.MethodGet, bankNodesRoute, ""),
@@ -197,6 +208,12 @@ func TestBankRoutesRefuseStudentsAndUnconfirmedTutors(t *testing.T) {
 		"an unconfirmed tutor's create":   h.createBankTaskAnswer(t, unconfirmedToken, "", body),
 		"an anonymous taxonomy":           h.send(t, http.MethodGet, bankNodesRoute, "", nil),
 		"an anonymous create":             h.send(t, http.MethodPost, bankOwnTasksRoute, body, map[string]string{"Content-Type": "application/json", "Origin": publicOrigin}),
+	}
+	for _, read := range reads {
+		answers["a student's "+read.method+" "+read.path] = h.libraryCall(t, studentToken, read.method, read.path, read.body)
+		answers["an unconfirmed tutor's "+read.method+" "+read.path] = h.libraryCall(t, unconfirmedToken, read.method, read.path, read.body)
+		answers["an anonymous "+read.method+" "+read.path] = h.send(t, read.method, read.path, read.body,
+			map[string]string{"Content-Type": "application/json", "Origin": publicOrigin})
 	}
 
 	for name, answer := range answers {
@@ -213,6 +230,9 @@ func TestBankRoutesRefuseStudentsAndUnconfirmedTutors(t *testing.T) {
 	}
 	if h.countRows(t, "SELECT count(id) FROM bank_tasks WHERE title = $1", "Task") != 0 {
 		t.Fatal("a refused caller stored a task")
+	}
+	if h.countLogs(`"msg":"bank.solution_read"`) != 0 || h.countLogs(`"msg":"bank.checked"`) != 0 || h.countLogs(`"msg":"bank.searched"`) != 0 {
+		t.Fatal("a refused caller searched, checked an answer or read a solution")
 	}
 }
 
@@ -397,14 +417,31 @@ func TestBankRecordsCarryNoContent(t *testing.T) {
 	duplicate := h.duplicateBankTask(t, token, task.ID, copySentinel, nil)
 	h.mustAnswer(t, duplicate, http.StatusCreated)
 	h.mustAnswer(t, h.libraryCall(t, token, http.MethodGet, bankNodesRoute, ""), http.StatusOK)
+	const sourceSentinel, sharedPromptSentinel, optionSentinel, sharedExplanationSentinel, querySentinel, checkSentinel = "Source sentinel",
+		"Shared prompt sentinel", "Option sentinel", "Shared explanation sentinel", "querysentinel", "checkanswersentinel"
+	sharedOptions := []templateOptionJSON{{ID: optionID(48, 1), Text: optionSentinel, Correct: flag(true)}, {ID: optionID(48, 2), Text: "Other", Correct: flag(false)}}
+	shared := sharedTaskID(48)
+	h.createSharedTask(t, sharedTaskFixture{id: shared, order: 1, state: domain.SharedTaskListed, place: bankPlainPlace, source: sourceSentinel,
+		blocks: []templateBlockJSON{
+			{ID: blockID(48, 2), Type: "single_choice", Prompt: text(sharedPromptSentinel), Options: &sharedOptions, Points: points(1)},
+			{ID: blockID(48, 3), Type: "short_text", Prompt: text(sharedPromptSentinel), AcceptedAnswers: textList("кошка"), Points: points(1),
+				Explanation: text(sharedExplanationSentinel)},
+		}})
 
 	deleted := h.deleteBankTask(t, token, task.ID)
+	searched := h.searchBank(t, token, bankSharedSearchRoute, bankSearchJSON{Q: text(querySentinel)})
+	checked := h.checkSharedBankTask(t, token, shared, bankCheckJSON{BlockID: blockID(48, 3), Text: text(checkSentinel)})
+	solution := h.sharedBankSolution(t, token, shared)
 	records := h.logs.String()
 
 	h.mustAnswer(t, deleted, http.StatusNoContent)
+	h.mustAnswer(t, searched, http.StatusOK)
+	h.mustAnswer(t, checked, http.StatusOK)
+	h.mustAnswer(t, solution, http.StatusOK)
 	for _, value := range []string{
 		titleSentinel, promptSentinel, answerSentinel, explanationSentinel, keySentinel, copySentinel, "prompt.png", "/api/v1/files/", "?t=",
-		"Maths", "Математика", "Algebra", "Equations",
+		"Maths", "Математика", "Algebra", "Equations", sourceSentinel, sharedPromptSentinel, optionSentinel, sharedExplanationSentinel, querySentinel,
+		checkSentinel, "кошка", "query_length", `"length"`,
 	} {
 		if strings.Contains(records, value) {
 			t.Fatalf("a record carries %q", value)
@@ -417,6 +454,9 @@ func TestBankRecordsCarryNoContent(t *testing.T) {
 		"bank.save_conflict": {task.ID},
 		"bank.copied":        {copied.ID, `"source":"own"`, `"target":"bank"`, `"task_count":1`},
 		"bank.task.deleted":  {task.ID},
+		"bank.searched":      {tutor.String(), `"bank":"shared"`, `"result_count":0`, `"has_more":false`, `"duration_ms":`},
+		"bank.checked":       {tutor.String(), shared, `"outcome":"incorrect"`},
+		"bank.solution_read": {tutor.String(), shared},
 	} {
 		if h.countLogs(append([]string{`"msg":"` + event + `"`}, fragments...)...) != 1 {
 			t.Errorf("no single %s record with %v", event, fragments)

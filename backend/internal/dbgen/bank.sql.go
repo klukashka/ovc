@@ -30,6 +30,22 @@ func (q *Queries) AddBankTaskReferences(ctx context.Context, arg AddBankTaskRefe
 	return err
 }
 
+const addSharedTaskReference = `-- name: AddSharedTaskReference :exec
+INSERT INTO attachment_references (attachment_id, ref_kind, ref_id, question_id, created_at)
+VALUES ($1, 'shared_task', $2::uuid, NULL, $3)
+`
+
+type AddSharedTaskReferenceParams struct {
+	AttachmentID domain.AttachmentID
+	SharedTaskID pgtype.UUID
+	Now          time.Time
+}
+
+func (q *Queries) AddSharedTaskReference(ctx context.Context, arg AddSharedTaskReferenceParams) error {
+	_, err := q.db.Exec(ctx, addSharedTaskReference, arg.AttachmentID, arg.SharedTaskID, arg.Now)
+	return err
+}
+
 const bankTaskBlockBytesOfTutor = `-- name: BankTaskBlockBytesOfTutor :one
 SELECT COALESCE(sum(blocks_bytes), 0)::bigint AS used FROM bank_tasks
 WHERE tutor_id = $1 AND deleted_at IS NULL AND id <> $2::uuid
@@ -47,6 +63,18 @@ func (q *Queries) BankTaskBlockBytesOfTutor(ctx context.Context, arg BankTaskBlo
 	return used, err
 }
 
+const countBankQueryNodes = `-- name: CountBankQueryNodes :one
+SELECT numnode(websearch_to_tsquery('russian'::regconfig, $1::text) || websearch_to_tsquery('simple'::regconfig, $1::text))::integer
+    AS nodes
+`
+
+func (q *Queries) CountBankQueryNodes(ctx context.Context, q_ string) (int32, error) {
+	row := q.db.QueryRow(ctx, countBankQueryNodes, q_)
+	var nodes int32
+	err := row.Scan(&nodes)
+	return nodes, err
+}
+
 const countBankTasksOfTutor = `-- name: CountBankTasksOfTutor :one
 SELECT count(id) FILTER (WHERE deleted_at IS NULL) AS live, count(id) AS total FROM bank_tasks WHERE tutor_id = $1
 `
@@ -61,6 +89,99 @@ func (q *Queries) CountBankTasksOfTutor(ctx context.Context, tutorID domain.User
 	var i CountBankTasksOfTutorRow
 	err := row.Scan(&i.Live, &i.Total)
 	return i, err
+}
+
+const countOwnBankTasks = `-- name: CountOwnBankTasks :one
+SELECT count(id) AS total
+FROM bank_tasks
+WHERE tutor_id = $1 AND deleted_at IS NULL
+    AND ($2::uuid IS NULL OR folder_id = $2::uuid)
+    AND ($3::uuid IS NULL OR subject_id = $3::uuid)
+    AND ($4::uuid IS NULL OR exam_id = $4::uuid)
+    AND ($5::uuid IS NULL OR section_id = $5::uuid)
+    AND ($6::uuid IS NULL OR topic_id = $6::uuid)
+    AND ($7::integer IS NULL OR part = $7::integer)
+    AND ($8::integer IS NULL OR line = $8::integer)
+    AND ($9::text IS NULL OR blocks @> jsonb_build_array(jsonb_build_object('type', $9::text)))
+    AND (
+        $10::text IS NULL
+        OR search @@ (websearch_to_tsquery('russian'::regconfig, $10::text) || websearch_to_tsquery('simple'::regconfig, $10::text))
+    )
+`
+
+type CountOwnBankTasksParams struct {
+	TutorID   domain.UserID
+	FolderID  pgtype.UUID
+	SubjectID pgtype.UUID
+	ExamID    pgtype.UUID
+	SectionID pgtype.UUID
+	TopicID   pgtype.UUID
+	Part      *int32
+	Line      *int32
+	BlockType *string
+	Q         *string
+}
+
+func (q *Queries) CountOwnBankTasks(ctx context.Context, arg CountOwnBankTasksParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countOwnBankTasks,
+		arg.TutorID,
+		arg.FolderID,
+		arg.SubjectID,
+		arg.ExamID,
+		arg.SectionID,
+		arg.TopicID,
+		arg.Part,
+		arg.Line,
+		arg.BlockType,
+		arg.Q,
+	)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countSharedTasks = `-- name: CountSharedTasks :one
+SELECT count(id) AS total
+FROM shared_tasks
+WHERE state = 'listed'
+    AND ($1::uuid IS NULL OR subject_id = $1::uuid)
+    AND ($2::uuid IS NULL OR exam_id = $2::uuid)
+    AND ($3::uuid IS NULL OR section_id = $3::uuid)
+    AND ($4::uuid IS NULL OR topic_id = $4::uuid)
+    AND ($5::integer IS NULL OR part = $5::integer)
+    AND ($6::integer IS NULL OR line = $6::integer)
+    AND ($7::text IS NULL OR blocks @> jsonb_build_array(jsonb_build_object('type', $7::text)))
+    AND (
+        $8::text IS NULL
+        OR search @@ (websearch_to_tsquery('russian'::regconfig, $8::text) || websearch_to_tsquery('simple'::regconfig, $8::text))
+    )
+`
+
+type CountSharedTasksParams struct {
+	SubjectID pgtype.UUID
+	ExamID    pgtype.UUID
+	SectionID pgtype.UUID
+	TopicID   pgtype.UUID
+	Part      *int32
+	Line      *int32
+	BlockType *string
+	Q         *string
+}
+
+func (q *Queries) CountSharedTasks(ctx context.Context, arg CountSharedTasksParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSharedTasks,
+		arg.SubjectID,
+		arg.ExamID,
+		arg.SectionID,
+		arg.TopicID,
+		arg.Part,
+		arg.Line,
+		arg.BlockType,
+		arg.Q,
+	)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
 }
 
 const createBankNode = `-- name: CreateBankNode :exec
@@ -159,6 +280,94 @@ func (q *Queries) CreateBankTask(ctx context.Context, arg CreateBankTaskParams) 
 	return err
 }
 
+const createBoundBankImportPicture = `-- name: CreateBoundBankImportPicture :exec
+INSERT INTO attachments (id, uploader_id, context, storage_key, filename, media_type, size_bytes, sha256, state, width, height, created_at, updated_at)
+VALUES (
+    $1, NULL, 'bank_import', $2, $3, $4::text, $5::bigint, $6::bytea, 'bound',
+    $7::integer, $8::integer, $9, $9
+)
+`
+
+type CreateBoundBankImportPictureParams struct {
+	ID         domain.AttachmentID
+	StorageKey string
+	Filename   string
+	MediaType  string
+	SizeBytes  int64
+	Sha256     []byte
+	Width      int32
+	Height     int32
+	Now        time.Time
+}
+
+func (q *Queries) CreateBoundBankImportPicture(ctx context.Context, arg CreateBoundBankImportPictureParams) error {
+	_, err := q.db.Exec(ctx, createBoundBankImportPicture,
+		arg.ID,
+		arg.StorageKey,
+		arg.Filename,
+		arg.MediaType,
+		arg.SizeBytes,
+		arg.Sha256,
+		arg.Width,
+		arg.Height,
+		arg.Now,
+	)
+	return err
+}
+
+const createSharedTask = `-- name: CreateSharedTask :exec
+INSERT INTO shared_tasks (
+    id, source_key, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks, schema_version, source_order, state, taken_down_kind,
+    published_at, taken_down_at, updated_at
+)
+VALUES (
+    $1, $2, $3, $4, $5, $6, $7::uuid, $8::integer,
+    $9::integer, $10, 1, $11, $12, $13, $14::timestamptz,
+    $15::timestamptz, $16
+)
+`
+
+type CreateSharedTaskParams struct {
+	ID            domain.SharedTaskID
+	SourceKey     string
+	SourceName    string
+	SubjectID     domain.BankNodeID
+	SectionID     domain.BankNodeID
+	TopicID       domain.BankNodeID
+	ExamID        pgtype.UUID
+	Part          *int32
+	Line          *int32
+	Blocks        []byte
+	SourceOrder   int64
+	State         domain.SharedTaskState
+	TakenDownKind *domain.SharedTaskTakedownKind
+	PublishedAt   *time.Time
+	TakenDownAt   *time.Time
+	Now           time.Time
+}
+
+func (q *Queries) CreateSharedTask(ctx context.Context, arg CreateSharedTaskParams) error {
+	_, err := q.db.Exec(ctx, createSharedTask,
+		arg.ID,
+		arg.SourceKey,
+		arg.SourceName,
+		arg.SubjectID,
+		arg.SectionID,
+		arg.TopicID,
+		arg.ExamID,
+		arg.Part,
+		arg.Line,
+		arg.Blocks,
+		arg.SourceOrder,
+		arg.State,
+		arg.TakenDownKind,
+		arg.PublishedAt,
+		arg.TakenDownAt,
+		arg.Now,
+	)
+	return err
+}
+
 const deleteTutorBankTasksBatch = `-- name: DeleteTutorBankTasksBatch :execrows
 DELETE FROM bank_tasks
 WHERE id IN (SELECT candidate.id FROM bank_tasks AS candidate WHERE candidate.tutor_id = $1 ORDER BY candidate.id LIMIT $2)
@@ -212,6 +421,39 @@ func (q *Queries) GetBankTaskLastSave(ctx context.Context, arg GetBankTaskLastSa
 	var last_save_id *domain.TemplateSaveID
 	err := row.Scan(&last_save_id)
 	return last_save_id, err
+}
+
+const getListedSharedTask = `-- name: GetListedSharedTask :one
+SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks FROM shared_tasks WHERE id = $1 AND state = 'listed'
+`
+
+type GetListedSharedTaskRow struct {
+	ID         domain.SharedTaskID
+	SourceName string
+	SubjectID  domain.BankNodeID
+	SectionID  domain.BankNodeID
+	TopicID    domain.BankNodeID
+	ExamID     *domain.BankNodeID
+	Part       *int32
+	Line       *int32
+	Blocks     []byte
+}
+
+func (q *Queries) GetListedSharedTask(ctx context.Context, id domain.SharedTaskID) (GetListedSharedTaskRow, error) {
+	row := q.db.QueryRow(ctx, getListedSharedTask, id)
+	var i GetListedSharedTaskRow
+	err := row.Scan(
+		&i.ID,
+		&i.SourceName,
+		&i.SubjectID,
+		&i.SectionID,
+		&i.TopicID,
+		&i.ExamID,
+		&i.Part,
+		&i.Line,
+		&i.Blocks,
+	)
+	return i, err
 }
 
 const getLiveBankTask = `-- name: GetLiveBankTask :one
@@ -312,6 +554,106 @@ func (q *Queries) GetServableBankTaskFile(ctx context.Context, arg GetServableBa
 		&i.Context,
 	)
 	return i, err
+}
+
+const getServableSharedTaskFile = `-- name: GetServableSharedTaskFile :one
+SELECT attachments.storage_key, attachments.media_type::text AS media_type, attachments.size_bytes::bigint AS size_bytes,
+    attachments.filename, attachments.width, attachments.context
+FROM attachments
+JOIN attachment_references
+    ON attachment_references.attachment_id = attachments.id AND attachment_references.ref_kind = 'shared_task'
+        AND attachment_references.ref_id = $1::uuid
+JOIN shared_tasks ON shared_tasks.id = attachment_references.ref_id AND shared_tasks.state = 'listed'
+WHERE attachments.id = $2 AND attachments.state = 'bound'
+`
+
+type GetServableSharedTaskFileParams struct {
+	SharedTaskID pgtype.UUID
+	ID           domain.AttachmentID
+}
+
+type GetServableSharedTaskFileRow struct {
+	StorageKey string
+	MediaType  string
+	SizeBytes  int64
+	Filename   string
+	Width      *int32
+	Context    domain.AttachmentContext
+}
+
+func (q *Queries) GetServableSharedTaskFile(ctx context.Context, arg GetServableSharedTaskFileParams) (GetServableSharedTaskFileRow, error) {
+	row := q.db.QueryRow(ctx, getServableSharedTaskFile, arg.SharedTaskID, arg.ID)
+	var i GetServableSharedTaskFileRow
+	err := row.Scan(
+		&i.StorageKey,
+		&i.MediaType,
+		&i.SizeBytes,
+		&i.Filename,
+		&i.Width,
+		&i.Context,
+	)
+	return i, err
+}
+
+const listBankExamStructureLines = `-- name: ListBankExamStructureLines :many
+WITH shared_counts AS (
+    SELECT shared.line, count(shared.id) AS listed FROM shared_tasks AS shared
+    WHERE shared.state = 'listed' AND shared.exam_id = $1::uuid AND shared.subject_id = $2::uuid
+        AND shared.line IS NOT NULL
+    GROUP BY shared.line
+), own_counts AS (
+    SELECT own.line, count(own.id) AS owned FROM bank_tasks AS own
+    WHERE own.tutor_id = $3::uuid AND own.deleted_at IS NULL AND own.exam_id = $1::uuid
+        AND own.subject_id = $2::uuid AND own.line IS NOT NULL
+    GROUP BY own.line
+)
+SELECT structure.line, structure.part, structure.count, structure.topic_ids,
+    (COALESCE(shared_counts.listed, 0) + COALESCE(own_counts.owned, 0))::integer AS available
+FROM bank_exam_structures AS structure
+LEFT JOIN shared_counts ON shared_counts.line = structure.line
+LEFT JOIN own_counts ON own_counts.line = structure.line
+WHERE structure.exam_id = $1::uuid AND structure.subject_id = $2::uuid
+ORDER BY structure.line
+`
+
+type ListBankExamStructureLinesParams struct {
+	ExamID    pgtype.UUID
+	SubjectID pgtype.UUID
+	TutorID   pgtype.UUID
+}
+
+type ListBankExamStructureLinesRow struct {
+	Line      int32
+	Part      int32
+	Count     int32
+	TopicIds  []pgtype.UUID
+	Available int32
+}
+
+func (q *Queries) ListBankExamStructureLines(ctx context.Context, arg ListBankExamStructureLinesParams) ([]ListBankExamStructureLinesRow, error) {
+	rows, err := q.db.Query(ctx, listBankExamStructureLines, arg.ExamID, arg.SubjectID, arg.TutorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankExamStructureLinesRow
+	for rows.Next() {
+		var i ListBankExamStructureLinesRow
+		if err := rows.Scan(
+			&i.Line,
+			&i.Part,
+			&i.Count,
+			&i.TopicIds,
+			&i.Available,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listBankNodes = `-- name: ListBankNodes :many
@@ -709,6 +1051,246 @@ func (q *Queries) SaveBankTask(ctx context.Context, arg SaveBankTaskParams) (int
 	return result.RowsAffected(), nil
 }
 
+const searchOwnBankTasks = `-- name: SearchOwnBankTasks :many
+SELECT id, folder_id, title, normalised_title, subject_id, section_id, topic_id, exam_id, part, line, blocks, version, question_count, max_points,
+    ready, created_at, updated_at
+FROM bank_tasks
+WHERE tutor_id = $1 AND deleted_at IS NULL
+    AND ($2::uuid IS NULL OR folder_id = $2::uuid)
+    AND ($3::uuid IS NULL OR subject_id = $3::uuid)
+    AND ($4::uuid IS NULL OR exam_id = $4::uuid)
+    AND ($5::uuid IS NULL OR section_id = $5::uuid)
+    AND ($6::uuid IS NULL OR topic_id = $6::uuid)
+    AND ($7::integer IS NULL OR part = $7::integer)
+    AND ($8::integer IS NULL OR line = $8::integer)
+    AND ($9::text IS NULL OR blocks @> jsonb_build_array(jsonb_build_object('type', $9::text)))
+    AND (
+        $10::text IS NULL
+        OR search @@ (websearch_to_tsquery('russian'::regconfig, $10::text) || websearch_to_tsquery('simple'::regconfig, $10::text))
+    )
+    AND ($11::text IS NULL OR (normalised_title, id) > ($11::text, $12::uuid))
+ORDER BY normalised_title, id
+LIMIT $13
+`
+
+type SearchOwnBankTasksParams struct {
+	TutorID    domain.UserID
+	FolderID   pgtype.UUID
+	SubjectID  pgtype.UUID
+	ExamID     pgtype.UUID
+	SectionID  pgtype.UUID
+	TopicID    pgtype.UUID
+	Part       *int32
+	Line       *int32
+	BlockType  *string
+	Q          *string
+	AfterTitle *string
+	AfterID    pgtype.UUID
+	RowLimit   int32
+}
+
+type SearchOwnBankTasksRow struct {
+	ID              domain.BankTaskID
+	FolderID        *domain.FolderID
+	Title           string
+	NormalisedTitle string
+	SubjectID       domain.BankNodeID
+	SectionID       domain.BankNodeID
+	TopicID         domain.BankNodeID
+	ExamID          *domain.BankNodeID
+	Part            *int32
+	Line            *int32
+	Blocks          []byte
+	Version         int64
+	QuestionCount   int32
+	MaxPoints       int32
+	Ready           bool
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+func (q *Queries) SearchOwnBankTasks(ctx context.Context, arg SearchOwnBankTasksParams) ([]SearchOwnBankTasksRow, error) {
+	rows, err := q.db.Query(ctx, searchOwnBankTasks,
+		arg.TutorID,
+		arg.FolderID,
+		arg.SubjectID,
+		arg.ExamID,
+		arg.SectionID,
+		arg.TopicID,
+		arg.Part,
+		arg.Line,
+		arg.BlockType,
+		arg.Q,
+		arg.AfterTitle,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchOwnBankTasksRow
+	for rows.Next() {
+		var i SearchOwnBankTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FolderID,
+			&i.Title,
+			&i.NormalisedTitle,
+			&i.SubjectID,
+			&i.SectionID,
+			&i.TopicID,
+			&i.ExamID,
+			&i.Part,
+			&i.Line,
+			&i.Blocks,
+			&i.Version,
+			&i.QuestionCount,
+			&i.MaxPoints,
+			&i.Ready,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchSharedTasks = `-- name: SearchSharedTasks :many
+SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks, source_order
+FROM shared_tasks
+WHERE state = 'listed'
+    AND ($1::uuid IS NULL OR subject_id = $1::uuid)
+    AND ($2::uuid IS NULL OR exam_id = $2::uuid)
+    AND ($3::uuid IS NULL OR section_id = $3::uuid)
+    AND ($4::uuid IS NULL OR topic_id = $4::uuid)
+    AND ($5::integer IS NULL OR part = $5::integer)
+    AND ($6::integer IS NULL OR line = $6::integer)
+    AND ($7::text IS NULL OR blocks @> jsonb_build_array(jsonb_build_object('type', $7::text)))
+    AND (
+        $8::text IS NULL
+        OR search @@ (websearch_to_tsquery('russian'::regconfig, $8::text) || websearch_to_tsquery('simple'::regconfig, $8::text))
+    )
+    AND ($9::bigint IS NULL OR (source_order, id) > ($9::bigint, $10::uuid))
+ORDER BY source_order, id
+LIMIT $11
+`
+
+type SearchSharedTasksParams struct {
+	SubjectID  pgtype.UUID
+	ExamID     pgtype.UUID
+	SectionID  pgtype.UUID
+	TopicID    pgtype.UUID
+	Part       *int32
+	Line       *int32
+	BlockType  *string
+	Q          *string
+	AfterOrder *int64
+	AfterID    pgtype.UUID
+	RowLimit   int32
+}
+
+type SearchSharedTasksRow struct {
+	ID          domain.SharedTaskID
+	SourceName  string
+	SubjectID   domain.BankNodeID
+	SectionID   domain.BankNodeID
+	TopicID     domain.BankNodeID
+	ExamID      *domain.BankNodeID
+	Part        *int32
+	Line        *int32
+	Blocks      []byte
+	SourceOrder int64
+}
+
+func (q *Queries) SearchSharedTasks(ctx context.Context, arg SearchSharedTasksParams) ([]SearchSharedTasksRow, error) {
+	rows, err := q.db.Query(ctx, searchSharedTasks,
+		arg.SubjectID,
+		arg.ExamID,
+		arg.SectionID,
+		arg.TopicID,
+		arg.Part,
+		arg.Line,
+		arg.BlockType,
+		arg.Q,
+		arg.AfterOrder,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchSharedTasksRow
+	for rows.Next() {
+		var i SearchSharedTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceName,
+			&i.SubjectID,
+			&i.SectionID,
+			&i.TopicID,
+			&i.ExamID,
+			&i.Part,
+			&i.Line,
+			&i.Blocks,
+			&i.SourceOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setLocalCustomPlans = `-- name: SetLocalCustomPlans :exec
+SELECT set_config('plan_cache_mode', 'force_custom_plan', true)
+`
+
+func (q *Queries) SetLocalCustomPlans(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, setLocalCustomPlans)
+	return err
+}
+
+const setSharedTaskState = `-- name: SetSharedTaskState :execrows
+UPDATE shared_tasks
+SET state = $1, taken_down_kind = $2, published_at = $3::timestamptz,
+    taken_down_at = $4::timestamptz, updated_at = $5
+WHERE id = $6
+`
+
+type SetSharedTaskStateParams struct {
+	State         domain.SharedTaskState
+	TakenDownKind *domain.SharedTaskTakedownKind
+	PublishedAt   *time.Time
+	TakenDownAt   *time.Time
+	Now           time.Time
+	ID            domain.SharedTaskID
+}
+
+func (q *Queries) SetSharedTaskState(ctx context.Context, arg SetSharedTaskStateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSharedTaskState,
+		arg.State,
+		arg.TakenDownKind,
+		arg.PublishedAt,
+		arg.TakenDownAt,
+		arg.Now,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const softDeleteBankTask = `-- name: SoftDeleteBankTask :execrows
 UPDATE bank_tasks
 SET deleted_at = $1::timestamptz, folder_id = NULL, blocks = '[]'::jsonb, blocks_bytes = 0, updated_at = $1::timestamptz
@@ -758,6 +1340,47 @@ func (q *Queries) VisibleBankTaskReferences(ctx context.Context, arg VisibleBank
 	var items []VisibleBankTaskReferencesRow
 	for rows.Next() {
 		var i VisibleBankTaskReferencesRow
+		if err := rows.Scan(&i.ID, &i.Width); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const visibleSharedTaskReferences = `-- name: VisibleSharedTaskReferences :many
+SELECT shared_tasks.id, attachments.width
+FROM attachment_references
+JOIN shared_tasks ON shared_tasks.id = attachment_references.ref_id AND shared_tasks.state = 'listed'
+JOIN attachments ON attachments.id = attachment_references.attachment_id AND attachments.state = 'bound'
+JOIN users
+    ON users.id = $1::uuid AND users.role = 'tutor' AND users.state = 'active' AND users.email_verified_at IS NOT NULL
+WHERE attachment_references.attachment_id = $2 AND attachment_references.ref_kind = 'shared_task'
+ORDER BY shared_tasks.id
+`
+
+type VisibleSharedTaskReferencesParams struct {
+	Viewer       pgtype.UUID
+	AttachmentID domain.AttachmentID
+}
+
+type VisibleSharedTaskReferencesRow struct {
+	ID    domain.SharedTaskID
+	Width *int32
+}
+
+func (q *Queries) VisibleSharedTaskReferences(ctx context.Context, arg VisibleSharedTaskReferencesParams) ([]VisibleSharedTaskReferencesRow, error) {
+	rows, err := q.db.Query(ctx, visibleSharedTaskReferences, arg.Viewer, arg.AttachmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VisibleSharedTaskReferencesRow
+	for rows.Next() {
+		var i VisibleSharedTaskReferencesRow
 		if err := rows.Scan(&i.ID, &i.Width); err != nil {
 			return nil, err
 		}

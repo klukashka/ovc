@@ -25,6 +25,7 @@ const (
 	ContextChat        AttachmentContext = "chat"
 	ContextAnswer      AttachmentContext = "answer"
 	ContextCorrected   AttachmentContext = "corrected"
+	ContextBankImport  AttachmentContext = "bank_import"
 )
 
 type AttachmentState string
@@ -49,6 +50,7 @@ const (
 	ReferenceSeries        ReferenceKind = "series"
 	ReferenceAvatar        ReferenceKind = "avatar"
 	ReferenceBankTask      ReferenceKind = "bank_task"
+	ReferenceSharedTask    ReferenceKind = "shared_task"
 )
 
 var ErrInvalidAvatar = errors.New("the attachment cannot become this account's avatar")
