@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -210,4 +211,205 @@ func (r Bank) ExportableTaskIDs(ctx context.Context, tutor domain.UserID, after 
 		TutorID: tutor, After: pgtype.UUID{Bytes: after, Valid: true}, BatchSize: batch,
 	})
 	return one(ids, err, "a page of the tutor's exportable bank tasks")
+}
+
+type (
+	SharedTaskRow     = dbgen.GetListedSharedTaskRow
+	SharedSearchRow   = dbgen.SearchSharedTasksRow
+	OwnSearchRow      = dbgen.SearchOwnBankTasksRow
+	VisibleSharedTask = dbgen.VisibleSharedTaskReferencesRow
+)
+
+type BankSearchFilters struct {
+	Subject   *domain.BankNodeID
+	Exam      *domain.BankNodeID
+	Section   *domain.BankNodeID
+	Topic     *domain.BankNodeID
+	Part      *int32
+	Line      *int32
+	BlockType *domain.BlockType
+	Query     *string
+}
+
+type SharedSearchAfter struct {
+	Order int64
+	ID    domain.SharedTaskID
+}
+
+type OwnSearchAfter struct {
+	Title string
+	ID    domain.BankTaskID
+}
+
+type NewSharedTask struct {
+	ID          domain.SharedTaskID
+	SourceKey   string
+	SourceName  string
+	Place       domain.BankPlace
+	Blocks      []byte
+	SourceOrder int64
+	State       domain.SharedTaskState
+	Takedown    *domain.SharedTaskTakedownKind
+	PublishedAt *time.Time
+	TakenDownAt *time.Time
+	Now         time.Time
+}
+
+type SharedTaskStateChange struct {
+	ID          domain.SharedTaskID
+	State       domain.SharedTaskState
+	Takedown    *domain.SharedTaskTakedownKind
+	PublishedAt *time.Time
+	TakenDownAt *time.Time
+	Now         time.Time
+}
+
+type BankExamStructureLine struct {
+	Line      int32
+	Part      int32
+	Count     int32
+	Topics    []domain.BankNodeID
+	Available int32
+}
+
+type NewBankImportPicture struct {
+	ID         domain.AttachmentID
+	StorageKey string
+	Filename   string
+	MediaType  string
+	SizeBytes  int64
+	SHA256     []byte
+	Width      int32
+	Height     int32
+	Now        time.Time
+}
+
+func blockTypeText(blockType *domain.BlockType) *string {
+	if blockType == nil {
+		return nil
+	}
+	text := string(*blockType)
+	return &text
+}
+
+func (r Bank) LimitStatements(ctx context.Context, timeout time.Duration) error {
+	if err := r.queries.SetLocalStatementTimeout(ctx, strconv.FormatInt(timeout.Milliseconds(), 10)+"ms"); err != nil {
+		return done(err, "limit bank statement time")
+	}
+	return done(r.queries.SetLocalCustomPlans(ctx), "plan bank statements for their own parameters")
+}
+
+func (r Bank) QueryNodes(ctx context.Context, query string) (int32, error) {
+	nodes, err := r.queries.CountBankQueryNodes(ctx, query)
+	return one(nodes, err, "count the nodes of a bank query")
+}
+
+func (r Bank) SearchShared(ctx context.Context, filters BankSearchFilters, after *SharedSearchAfter, limit int32) ([]SharedSearchRow, error) {
+	params := dbgen.SearchSharedTasksParams{
+		SubjectID: optionalUUID(filters.Subject), ExamID: optionalUUID(filters.Exam), SectionID: optionalUUID(filters.Section),
+		TopicID: optionalUUID(filters.Topic), Part: filters.Part, Line: filters.Line, BlockType: blockTypeText(filters.BlockType), Q: filters.Query,
+		RowLimit: limit,
+	}
+	if after != nil {
+		params.AfterOrder = &after.Order
+		params.AfterID = pgtype.UUID{Bytes: after.ID, Valid: true}
+	}
+	rows, err := r.queries.SearchSharedTasks(ctx, params)
+	return one(rows, err, "search shared tasks")
+}
+
+func (r Bank) CountShared(ctx context.Context, filters BankSearchFilters) (int64, error) {
+	total, err := r.queries.CountSharedTasks(ctx, dbgen.CountSharedTasksParams{
+		SubjectID: optionalUUID(filters.Subject), ExamID: optionalUUID(filters.Exam), SectionID: optionalUUID(filters.Section),
+		TopicID: optionalUUID(filters.Topic), Part: filters.Part, Line: filters.Line, BlockType: blockTypeText(filters.BlockType), Q: filters.Query,
+	})
+	return one(total, err, "count shared tasks")
+}
+
+func (r Bank) SearchOwn(
+	ctx context.Context, tutor domain.UserID, folder *domain.FolderID, filters BankSearchFilters, after *OwnSearchAfter, limit int32,
+) ([]OwnSearchRow, error) {
+	params := dbgen.SearchOwnBankTasksParams{
+		TutorID: tutor, FolderID: optionalUUID(folder), SubjectID: optionalUUID(filters.Subject), ExamID: optionalUUID(filters.Exam),
+		SectionID: optionalUUID(filters.Section), TopicID: optionalUUID(filters.Topic), Part: filters.Part, Line: filters.Line,
+		BlockType: blockTypeText(filters.BlockType), Q: filters.Query, RowLimit: limit,
+	}
+	if after != nil {
+		params.AfterTitle = &after.Title
+		params.AfterID = pgtype.UUID{Bytes: after.ID, Valid: true}
+	}
+	rows, err := r.queries.SearchOwnBankTasks(ctx, params)
+	return one(rows, err, "search own bank tasks")
+}
+
+func (r Bank) CountOwn(ctx context.Context, tutor domain.UserID, folder *domain.FolderID, filters BankSearchFilters) (int64, error) {
+	total, err := r.queries.CountOwnBankTasks(ctx, dbgen.CountOwnBankTasksParams{
+		TutorID: tutor, FolderID: optionalUUID(folder), SubjectID: optionalUUID(filters.Subject), ExamID: optionalUUID(filters.Exam),
+		SectionID: optionalUUID(filters.Section), TopicID: optionalUUID(filters.Topic), Part: filters.Part, Line: filters.Line,
+		BlockType: blockTypeText(filters.BlockType), Q: filters.Query,
+	})
+	return one(total, err, "count own bank tasks")
+}
+
+func (r Bank) ListedSharedTask(ctx context.Context, id domain.SharedTaskID) (SharedTaskRow, error) {
+	row, err := r.queries.GetListedSharedTask(ctx, id)
+	return one(row, err, "listed shared task")
+}
+
+func (r Bank) ExamStructureLines(ctx context.Context, tutor domain.UserID, exam domain.BankNodeID, subject domain.BankNodeID) ([]BankExamStructureLine, error) {
+	rows, err := r.queries.ListBankExamStructureLines(ctx, dbgen.ListBankExamStructureLinesParams{
+		TutorID: pgtype.UUID{Bytes: tutor, Valid: true}, ExamID: pgtype.UUID{Bytes: exam, Valid: true},
+		SubjectID: pgtype.UUID{Bytes: subject, Valid: true},
+	})
+	return convertRows(rows, err, "the lines of a bank exam structure", func(row dbgen.ListBankExamStructureLinesRow) BankExamStructureLine {
+		topics := make([]domain.BankNodeID, 0, len(row.TopicIds))
+		for _, topic := range row.TopicIds {
+			topics = append(topics, domain.BankNodeID(topic.Bytes))
+		}
+		return BankExamStructureLine{Line: row.Line, Part: row.Part, Count: row.Count, Topics: topics, Available: row.Available}
+	})
+}
+
+func (r Bank) VisibleSharedTasks(ctx context.Context, viewer domain.UserID, attachment domain.AttachmentID) ([]VisibleSharedTask, error) {
+	rows, err := r.queries.VisibleSharedTaskReferences(ctx, dbgen.VisibleSharedTaskReferencesParams{
+		Viewer: pgtype.UUID{Bytes: viewer, Valid: true}, AttachmentID: attachment,
+	})
+	return one(rows, err, "visible shared task references")
+}
+
+func (r Bank) ServableSharedTaskFile(ctx context.Context, attachment domain.AttachmentID, task domain.EntityID) (ServableFile, error) {
+	row, err := r.queries.GetServableSharedTaskFile(ctx, dbgen.GetServableSharedTaskFileParams{
+		SharedTaskID: pgtype.UUID{Bytes: task, Valid: true}, ID: attachment,
+	})
+	return one(ServableFile(row), err, "servable shared task file")
+}
+
+func (r Bank) CreateSharedTask(ctx context.Context, task NewSharedTask) error {
+	return done(r.queries.CreateSharedTask(ctx, dbgen.CreateSharedTaskParams{
+		ID: task.ID, SourceKey: task.SourceKey, SourceName: task.SourceName, SubjectID: task.Place.Subject, SectionID: task.Place.Section,
+		TopicID: task.Place.Topic, ExamID: optionalUUID(task.Place.Exam), Part: task.Place.Part, Line: task.Place.Line, Blocks: task.Blocks,
+		SourceOrder: task.SourceOrder, State: task.State, TakenDownKind: task.Takedown, PublishedAt: task.PublishedAt, TakenDownAt: task.TakenDownAt,
+		Now: task.Now,
+	}), "create a shared task")
+}
+
+func (r Bank) SetSharedTaskState(ctx context.Context, change SharedTaskStateChange) (bool, error) {
+	rows, err := r.queries.SetSharedTaskState(ctx, dbgen.SetSharedTaskStateParams{
+		State: change.State, TakenDownKind: change.Takedown, PublishedAt: change.PublishedAt, TakenDownAt: change.TakenDownAt, Now: change.Now,
+		ID: change.ID,
+	})
+	return applied(rows, err, "set a shared task's state")
+}
+
+func (r Bank) CreateBankImportPicture(ctx context.Context, picture NewBankImportPicture) error {
+	return done(r.queries.CreateBoundBankImportPicture(ctx, dbgen.CreateBoundBankImportPictureParams{
+		ID: picture.ID, StorageKey: picture.StorageKey, Filename: picture.Filename, MediaType: picture.MediaType, SizeBytes: picture.SizeBytes,
+		Sha256: picture.SHA256, Width: picture.Width, Height: picture.Height, Now: picture.Now,
+	}), "create a bound bank import picture")
+}
+
+func (r Bank) AddSharedTaskReference(ctx context.Context, task domain.SharedTaskID, attachment domain.AttachmentID, now time.Time) error {
+	return done(r.queries.AddSharedTaskReference(ctx, dbgen.AddSharedTaskReferenceParams{
+		AttachmentID: attachment, SharedTaskID: pgtype.UUID{Bytes: task, Valid: true}, Now: now,
+	}), "add a shared task reference")
 }

@@ -233,7 +233,7 @@ func uploadPolicyOf(uploaded domain.AttachmentContext) (uploadPolicy, bool) {
 		return answerPolicy(), true
 	case domain.ContextCorrected:
 		return correctedPolicy(), true
-	case domain.ContextAvatar:
+	case domain.ContextAvatar, domain.ContextBankImport:
 		return uploadPolicy{}, false
 	}
 	return uploadPolicy{}, false
@@ -249,7 +249,7 @@ func (s *Service) libraryTarget(uploaded domain.AttachmentContext) (uploadTarget
 		return uploadTarget{policy: libraryPolicy(), scope: ownLibraryScope{}, hourly: s.libraryHourly}, nil
 	case domain.ContextPromptImage:
 		return uploadTarget{policy: promptImagePolicy(), scope: ownLibraryScope{}, hourly: s.libraryHourly}, nil
-	case domain.ContextAvatar, domain.ContextChat, domain.ContextAnswer, domain.ContextCorrected:
+	case domain.ContextAvatar, domain.ContextChat, domain.ContextAnswer, domain.ContextCorrected, domain.ContextBankImport:
 		return uploadTarget{}, errUnregisteredContext
 	}
 	return uploadTarget{}, errUnregisteredContext
@@ -262,7 +262,7 @@ func (s *Service) homeworkTarget(uploaded domain.AttachmentContext, submission d
 		return uploadTarget{policy: answerPolicy(), scope: scope, hourly: s.homeworkHourly}, nil
 	case domain.ContextCorrected:
 		return uploadTarget{policy: correctedPolicy(), scope: scope, hourly: s.homeworkHourly}, nil
-	case domain.ContextAvatar, domain.ContextChat, domain.ContextLibrary, domain.ContextPromptImage:
+	case domain.ContextAvatar, domain.ContextChat, domain.ContextLibrary, domain.ContextPromptImage, domain.ContextBankImport:
 		return uploadTarget{}, errUnregisteredContext
 	}
 	return uploadTarget{}, errUnregisteredContext
