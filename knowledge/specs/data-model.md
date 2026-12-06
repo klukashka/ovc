@@ -611,9 +611,9 @@ Cleanup deletes at most 500 rows of each kind per transaction and retains marker
 
 ## Task bank
 
-From the task bank stage ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md), [task bank](homework.md#task-bank)), specified by change B2 (pending owner review). B3a adds the taxonomy tables and `bank_tasks` (implemented, pending owner review), B3b `shared_tasks`, B3c the links, copy keys and basket, and B4 the tombstones and the import tables, each table with its [purge](#purge) batches in the change that creates it. Every link of an own-bank task or a basket entry to another tutor-owned row is a composite foreign key against that row's `(id, tutor_id)`, as for the library ([T-5](../../docs/threat-model.md#threats-and-controls)); source links and copy keys are polymorphic (`item_kind`, `item_id`), so the bank service checks under the profile lock that their item belongs to the tutor, and denial tests prove it.
+From the task bank stage ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md), [task bank](homework.md#task-bank)), specified by change B2 (pending owner review). B3a adds the taxonomy tables and `bank_tasks` (implemented, pending owner review), B3b `shared_tasks` and the `search` columns (implemented, pending owner review), B3c the links, copy keys and basket, and B4 the tombstones and the import tables, each table with its [purge](#purge) batches in the change that creates it. Every link of an own-bank task or a basket entry to another tutor-owned row is a composite foreign key against that row's `(id, tutor_id)`, as for the library ([T-5](../../docs/threat-model.md#threats-and-controls)); source links and copy keys are polymorphic (`item_kind`, `item_id`), so the bank service checks under the profile lock that their item belongs to the tutor, and denial tests prove it.
 
-The search columns are stored generated `tsvector` columns built from the prompts, instruction texts and option texts of the blocks as `to_tsvector('russian', …) || to_tsvector('simple', …)`, each with a GIN index, so a query matches Russian word forms and exact tokens such as numbers and formulas. They need no extension or dependency.
+The search columns are stored generated `tsvector` columns built from the blocks as `jsonb_to_tsvector('russian', …, '["string"]') || jsonb_to_tsvector('simple', …, '["string"]')` over `jsonb_path_query_array` of the blocks' prompts (`$[*].prompt`), instruction texts (`$[*].text`) and option texts (`$[*].options[*].text`), never their keys or explanations, each with a GIN index, so a query matches Russian word forms and exact tokens such as numbers and formulas. They need no extension or dependency.
 
 ### Bank node
 
@@ -657,7 +657,7 @@ An exam node's slug is `oge` or `ege` in this stage, held as data. Nodes are nev
 | `search` | the stored generated `tsvector` above |
 | `updated_at` | |
 
-Indexes: `(state, subject_id, exam_id, section_id, topic_id, source_order, id)` and `(state, source_order, id)` for listing; a GIN index on `search`.
+Indexes: `(state, subject_id, exam_id, section_id, topic_id, source_order, id)` and `(state, source_order, id)` for listing; `(state, exam_id, subject_id, line)` for the exam structure's counts of available tasks; a GIN index on `search`.
 
 ### Own-bank task
 
@@ -674,10 +674,10 @@ Indexes: `(state, subject_id, exam_id, section_id, topic_id, source_order, id)` 
 | `version`, `last_save_id`, `create_key` | as for templates; unique `(tutor_id, create_key)` where not null |
 | `question_count`, `max_points`, `ready`, `blocks_bytes` | written by every save; `blocks_bytes` counts in the library's block budget, summed through a partial index `(tutor_id) INCLUDE (blocks_bytes, id)` where `deleted_at` is null, so that a save's sum without its own task reads only the index (pending owner review) |
 | `deleted_at` | soft deletion, until the tutor purge |
-| `search` | the stored generated `tsvector` above, over the blocks that are not deleted; added by B3b with the search routes, not by B3a (owner's decision of 2026-12-05, pending owner review) |
+| `search` | the stored generated `tsvector` above, over the blocks that are not deleted; added by B3b with the search routes, not by B3a (owner's decision of 2026-12-05, implemented by B3b, pending owner review) |
 | `updated_at` | |
 
-Indexes as for templates, where `deleted_at` is null, plus `(tutor_id, normalised_title, id)` for the own bank's listing, `(tutor_id, subject_id, section_id, topic_id)` for its filters, and, from B3b, a GIN index on `search`. Its `(tutor_id, id)` index includes `deleted_at`, so that the caps' count of live and all tasks reads only the index (pending owner review).
+Indexes as for templates, where `deleted_at` is null, plus `(tutor_id, normalised_title, id)` for the own bank's listing, `(tutor_id, subject_id, section_id, topic_id)` for its filters, and, from B3b, `(tutor_id, exam_id, subject_id, line)` for the exam structure's counts of available tasks and a GIN index on `search`. Its `(tutor_id, id)` index includes `deleted_at`, so that the caps' count of live and all tasks reads only the index (pending owner review).
 
 ### Bank source link
 

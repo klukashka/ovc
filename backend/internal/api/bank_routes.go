@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strconv"
 
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/schemas"
@@ -10,8 +12,9 @@ import (
 )
 
 const (
-	bankPath         = "/api/v1/bank"
-	bankOwnTasksPath = bankPath + "/own/tasks"
+	bankPath            = "/api/v1/bank"
+	bankOwnTasksPath    = bankPath + "/own/tasks"
+	bankSharedTasksPath = bankPath + "/shared/tasks"
 )
 
 type createBankTaskInput struct {
@@ -41,6 +44,57 @@ type duplicateBankTaskInput struct {
 type bankTaskOutput struct {
 	CacheControl string `header:"Cache-Control"`
 	Body         schemas.BankTask
+}
+
+type bankSharedSearchInput struct {
+	ContentType string `header:"Content-Type"`
+	Body        schemas.BankSearch
+}
+
+type bankOwnSearchInput struct {
+	ContentType string `header:"Content-Type"`
+	Body        schemas.BankOwnSearch
+}
+
+type bankCheckInput struct {
+	ID          string `path:"id"`
+	ContentType string `header:"Content-Type"`
+	Body        schemas.BankCheck
+}
+
+type bankExamStructureInput struct {
+	ExamID    string `query:"exam_id" required:"true" maxLength:"64"`
+	SubjectID string `query:"subject_id" required:"true" maxLength:"64"`
+}
+
+type bankSharedSearchOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         schemas.BankSharedSearchPage
+}
+
+type bankOwnSearchOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         schemas.BankOwnSearchPage
+}
+
+type bankSharedTaskOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         schemas.BankSharedTask
+}
+
+type bankCheckOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         schemas.BankCheckResult
+}
+
+type bankSolutionOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         schemas.BankSolution
+}
+
+type bankExamStructureOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         schemas.BankExamStructure
 }
 
 type bankNodesOutput struct {
@@ -81,6 +135,34 @@ func (r *router) registerBank() {
 	remove.DefaultStatus = http.StatusNoContent
 	remove.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests)
 	register(r, remove, AudienceTutor, r.deleteBankTask)
+
+	r.registerBankReads()
+}
+
+func (r *router) registerBankReads() {
+	sharedSearch := operation("bank-shared-search", http.MethodPost, bankPath+"/shared/search")
+	sharedSearch.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
+	register(r, sharedSearch, AudienceTutor, r.searchSharedBank)
+
+	ownSearch := operation("bank-own-search", http.MethodPost, bankPath+"/own/search")
+	ownSearch.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
+	register(r, ownSearch, AudienceTutor, r.searchOwnBank)
+
+	shared := operation("bank-shared-tasks-get", http.MethodGet, bankSharedTasksPath+"/{id}")
+	shared.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, shared, AudienceTutor, r.sharedBankTask)
+
+	check := operation("bank-shared-tasks-check", http.MethodPost, bankSharedTasksPath+"/{id}/check")
+	check.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests)
+	register(r, check, AudienceTutor, r.checkSharedBankTask)
+
+	solution := operation("bank-shared-tasks-solution", http.MethodGet, bankSharedTasksPath+"/{id}/solution")
+	solution.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests)
+	register(r, solution, AudienceTutor, r.sharedBankSolution)
+
+	structures := operation("bank-exam-structures", http.MethodGet, bankPath+"/exam-structures")
+	structures.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, structures, AudienceTutor, r.bankExamStructure)
 }
 
 func (r *router) bankNodes(ctx context.Context, _ *struct{}) (*bankNodesOutput, error) {
@@ -261,6 +343,167 @@ func bankTaskBody(task bank.Task) schemas.BankTask {
 	}
 	for _, problem := range task.Problems {
 		body.Problems = append(body.Problems, schemas.TemplateProblem{BlockID: problem.Block, Code: problem.Code})
+	}
+	return body
+}
+
+func (r *router) bankError(ctx context.Context, event string, err error) error {
+	if errors.Is(err, bank.ErrSearchBusy) || errors.Is(err, bank.ErrSearchTimedOut) {
+		retryAfter := strconv.FormatInt(int64(domain.BankSearchRetryAfter.Seconds()), 10)
+		return NewError(ctx, domain.ErrorServiceUnavailable).withHeader("Retry-After", retryAfter)
+	}
+	return r.libraryError(ctx, event, err)
+}
+
+func searchFiltersOf(body schemas.BankSearch) (bank.SearchRequest, error) {
+	request := bank.SearchRequest{
+		Filters: bank.SearchFilters{Part: body.Part, Line: body.Line, BlockType: body.BlockType}, Query: body.Q, Cursor: body.Cursor,
+	}
+	for _, field := range []struct {
+		text   *string
+		target **domain.BankNodeID
+	}{
+		{body.SubjectID, &request.Filters.Subject}, {body.ExamID, &request.Filters.Exam}, {body.SectionID, &request.Filters.Section},
+		{body.TopicID, &request.Filters.Topic},
+	} {
+		id, err := optionalLibraryID[domain.BankNodeID](field.text)
+		if err != nil {
+			return bank.SearchRequest{}, err
+		}
+		*field.target = id
+	}
+	return request, nil
+}
+
+func (r *router) searchSharedBank(ctx context.Context, input *bankSharedSearchInput) (*bankSharedSearchOutput, error) {
+	if err := requireJSON(ctx, input.ContentType); err != nil {
+		return nil, err
+	}
+	request, err := searchFiltersOf(input.Body)
+	if err != nil {
+		return nil, r.internal(ctx, "bank.shared.search.failed", err)
+	}
+	page, err := r.bank.SearchShared(ctx, principalFrom(ctx).UserID, request)
+	if err != nil {
+		return nil, r.bankError(ctx, "bank.shared.search.failed", err)
+	}
+	body := schemas.BankSharedSearchPage{Items: make([]schemas.BankSharedTask, 0, len(page.Items)), NextCursor: page.NextCursor, Total: page.Total}
+	for _, task := range page.Items {
+		body.Items = append(body.Items, sharedBankTaskBody(task))
+	}
+	return &bankSharedSearchOutput{CacheControl: noStore, Body: body}, nil
+}
+
+func (r *router) searchOwnBank(ctx context.Context, input *bankOwnSearchInput) (*bankOwnSearchOutput, error) {
+	if err := requireJSON(ctx, input.ContentType); err != nil {
+		return nil, err
+	}
+	request, err := searchFiltersOf(input.Body.BankSearch)
+	if err != nil {
+		return nil, r.internal(ctx, "bank.own.search.failed", err)
+	}
+	request.Filters.Folder, err = optionalLibraryID[domain.FolderID](input.Body.FolderID)
+	if err != nil {
+		return nil, r.internal(ctx, "bank.own.search.failed", err)
+	}
+	page, err := r.bank.SearchOwn(ctx, principalFrom(ctx).UserID, request)
+	if err != nil {
+		return nil, r.bankError(ctx, "bank.own.search.failed", err)
+	}
+	body := schemas.BankOwnSearchPage{Items: make([]schemas.BankTask, 0, len(page.Items)), NextCursor: page.NextCursor, Total: page.Total}
+	for _, task := range page.Items {
+		body.Items = append(body.Items, bankTaskBody(task))
+	}
+	return &bankOwnSearchOutput{CacheControl: noStore, Body: body}, nil
+}
+
+func (r *router) sharedBankTask(ctx context.Context, input *libraryItemInput) (*bankSharedTaskOutput, error) {
+	id, valid := domain.ParseUUID[domain.SharedTaskID](input.ID)
+	if !valid {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
+	task, err := r.bank.SharedTask(ctx, principalFrom(ctx).UserID, id)
+	if err != nil {
+		return nil, r.bankError(ctx, "bank.shared_tasks.get.failed", err)
+	}
+	return &bankSharedTaskOutput{CacheControl: noStore, Body: sharedBankTaskBody(task)}, nil
+}
+
+func (r *router) checkSharedBankTask(ctx context.Context, input *bankCheckInput) (*bankCheckOutput, error) {
+	if err := requireJSON(ctx, input.ContentType); err != nil {
+		return nil, err
+	}
+	id, valid := domain.ParseUUID[domain.SharedTaskID](input.ID)
+	if !valid {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
+	request := bank.CheckRequest{Block: input.Body.BlockID, OptionIDs: input.Body.OptionIDs, Text: input.Body.Text}
+	result, err := r.bank.Check(ctx, principalFrom(ctx).UserID, id, request)
+	if err != nil {
+		return nil, r.bankError(ctx, "bank.shared_tasks.check.failed", err)
+	}
+	return &bankCheckOutput{CacheControl: noStore, Body: schemas.BankCheckResult{BlockID: result.Block, Result: result.Outcome}}, nil
+}
+
+func (r *router) sharedBankSolution(ctx context.Context, input *libraryItemInput) (*bankSolutionOutput, error) {
+	id, valid := domain.ParseUUID[domain.SharedTaskID](input.ID)
+	if !valid {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
+	solution, err := r.bank.Solution(ctx, principalFrom(ctx).UserID, id)
+	if err != nil {
+		return nil, r.bankError(ctx, "bank.shared_tasks.solution.failed", err)
+	}
+	body := schemas.BankSolution{Blocks: make([]schemas.BankSolutionBlock, 0, len(solution.Blocks))}
+	for _, block := range solution.Blocks {
+		entry := schemas.BankSolutionBlock{
+			BlockID: block.ID, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, Scoring: block.Scoring,
+			Explanation: block.Explanation,
+		}
+		if block.Options != nil {
+			options := make([]schemas.BankSolutionOption, 0, len(block.Options))
+			for _, option := range block.Options {
+				options = append(options, schemas.BankSolutionOption{ID: option.ID, Correct: option.Correct})
+			}
+			entry.Options = &options
+		}
+		body.Blocks = append(body.Blocks, entry)
+	}
+	return &bankSolutionOutput{CacheControl: noStore, Body: body}, nil
+}
+
+func (r *router) bankExamStructure(ctx context.Context, input *bankExamStructureInput) (*bankExamStructureOutput, error) {
+	exam, examValid := domain.ParseUUID[domain.BankNodeID](input.ExamID)
+	subject, subjectValid := domain.ParseUUID[domain.BankNodeID](input.SubjectID)
+	if !examValid || !subjectValid {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
+	structure, err := r.bank.ExamStructure(ctx, principalFrom(ctx).UserID, exam, subject)
+	if err != nil {
+		return nil, r.bankError(ctx, "bank.exam_structures.get.failed", err)
+	}
+	body := schemas.BankExamStructure{Lines: make([]schemas.BankStructureLine, 0, len(structure.Lines))}
+	for _, line := range structure.Lines {
+		topics := make([]schemas.BankNodeName, 0, len(line.Topics))
+		for _, topic := range line.Topics {
+			topics = append(topics, bankNodeName(topic))
+		}
+		body.Lines = append(body.Lines, schemas.BankStructureLine{Part: line.Part, Line: line.Line, Topics: topics, Count: line.Count, Available: line.Available})
+	}
+	return &bankExamStructureOutput{CacheControl: noStore, Body: body}, nil
+}
+
+func sharedBankTaskBody(task bank.SharedTask) schemas.BankSharedTask {
+	body := schemas.BankSharedTask{
+		Bank: schemas.BankShared, ID: task.ID.String(), SourceName: task.SourceName, Subject: bankNodeName(task.Subject), Section: bankNodeName(task.Section),
+		Topic: bankNodeName(task.Topic), Part: task.Part, Line: task.Line, Blocks: make([]schemas.StudentTemplateBlock, 0, len(task.Blocks)),
+	}
+	if task.Exam != nil {
+		exam := bankNodeName(*task.Exam)
+		body.Exam = &exam
+	}
+	for _, block := range task.Blocks {
+		body.Blocks = append(body.Blocks, studentBlockBody(block))
 	}
 	return body
 }

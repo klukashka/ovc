@@ -118,6 +118,7 @@ type BankTask struct {
 	DeletedAt       *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Search          *pgtype.TSVector
 }
 
 type BlockedRequester struct {
@@ -638,6 +639,27 @@ type Session struct {
 	RevokedAt   *time.Time
 	LastUsedAt  time.Time
 	CreatedAt   time.Time
+}
+
+type SharedTask struct {
+	ID            domain.SharedTaskID
+	SourceKey     string
+	SourceName    string
+	SubjectID     domain.BankNodeID
+	SectionID     domain.BankNodeID
+	TopicID       domain.BankNodeID
+	ExamID        *domain.BankNodeID
+	Part          *int32
+	Line          *int32
+	Blocks        []byte
+	SchemaVersion int32
+	SourceOrder   int64
+	State         domain.SharedTaskState
+	TakenDownKind *domain.SharedTaskTakedownKind
+	PublishedAt   *time.Time
+	TakenDownAt   *time.Time
+	Search        *pgtype.TSVector
+	UpdatedAt     time.Time
 }
 
 type Submission struct {

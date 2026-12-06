@@ -221,6 +221,7 @@ func TestDownloadTokenV2KindsRoundTripWithTheirFixedBytes(t *testing.T) {
 	want := map[domain.ReferenceKind]byte{
 		domain.ReferenceMaterial: 1, domain.ReferenceTemplate: 2, domain.ReferenceLesson: 3,
 		domain.ReferenceIssueSnapshot: 4, domain.ReferenceAnswer: 5, domain.ReferenceReviewItem: 6, domain.ReferenceBankTask: 7,
+		domain.ReferenceSharedTask: 8,
 	}
 	for kind, code := range want {
 		t.Run(string(kind), func(t *testing.T) {
@@ -252,6 +253,7 @@ func TestReferenceParameterNamesOneAddressableKindAndAUUID(t *testing.T) {
 		"answer:" + item.String():         {Kind: domain.ReferenceAnswer, Item: item},
 		"review_item:" + item.String():    {Kind: domain.ReferenceReviewItem, Item: item},
 		"bank_task:" + item.String():      {Kind: domain.ReferenceBankTask, Item: item},
+		"shared_task:" + item.String():    {Kind: domain.ReferenceSharedTask, Item: item},
 	}
 	refused := [][]string{
 		nil,

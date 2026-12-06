@@ -194,7 +194,7 @@ From slice 9. Every rule of [quotas](#quotas) applies; this section names the ho
 
 ### Task bank references
 
-From the task bank stage ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md) decision 9, [task bank](homework.md#task-bank)), specified by change B2 (pending owner review; the `bank_task` references and downloads implemented by B3a, the rest pending implementation in B3b and B3c):
+From the task bank stage ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md) decision 9, [task bank](homework.md#task-bank)), specified by change B2 (pending owner review; the `bank_task` references and downloads implemented by B3a, the `shared_task` references and downloads and the `bank_import` context implemented by B3b, the rest pending implementation in B3c):
 
 - **Operator files:** a picture of the `bank_import` context has no uploader and counts against no tutor's quota. `ovc-admin bank import` stages it in PostgreSQL after the [type detection](#contexts-and-limits) and the [picture metadata filter](#pictures) of the `prompt_image` context, and the worker's `bank.picture_move` job stores it under a random key, so `ovc-admin` holds no storage credentials. Its name is generated, `image-<n>.<ext>`, numbered from 1 per task in block and image order with the extension of its detected type, and it is that name in every response, download, copy, snapshot built from a copy and export entry; the imported file's own name is never stored.
 - **Kinds:** a `shared_task` reference names a shared task, and a `bank_task` reference an own-bank task. Neither charges anyone for an operator picture; a `bank_task` reference to a file the tutor uploaded charges the tutor as a `template` reference does.
