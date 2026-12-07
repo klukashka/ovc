@@ -1,5 +1,5 @@
 export const homeworkTexts = {
-  tabs: { library: 'Library', issued: 'Issued', review: 'Needs checking' },
+  tabs: { library: 'Library', issued: 'Issued', review: 'Needs checking', bank: 'Task bank' },
   confirmEmail: 'Confirm your email to issue and check assignments.',
   issue: 'Issue assignment',
   issueForm: {

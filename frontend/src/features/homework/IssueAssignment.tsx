@@ -120,10 +120,11 @@ export function CreateTaskMenu({ opener }: { readonly opener: string }): ReactEl
   );
 }
 
-export type HomeworkTab = 'library' | 'issued' | 'review';
+export type HomeworkTab = 'library' | 'bank' | 'issued' | 'review';
 
 const tabs: readonly { readonly key: HomeworkTab; readonly to: string }[] = [
   { key: 'library', to: '/homework/library' },
+  { key: 'bank', to: '/bank' },
   { key: 'issued', to: '/homework/issued' },
   { key: 'review', to: '/homework/review' },
 ];

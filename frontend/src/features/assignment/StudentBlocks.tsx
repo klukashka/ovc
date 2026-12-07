@@ -25,7 +25,7 @@ export interface Answering {
   readonly correctOptions: (block: QuestionBlock) => ReadonlySet<string>;
 }
 
-function Pictures({
+export function Pictures({
   images,
   origin,
   onAddressFailed,
@@ -64,7 +64,7 @@ function Pictures({
   );
 }
 
-function MaterialEntry({
+export function MaterialEntry({
   material,
   origin,
 }: {

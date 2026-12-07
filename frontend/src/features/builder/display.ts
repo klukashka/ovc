@@ -32,7 +32,7 @@ export interface DisplayEntries {
   readonly images: ReadonlyMap<string, ImageInfo>;
 }
 
-export function displayEntries(template: Template, previous: DisplayEntries): DisplayEntries {
+export function displayEntries(template: Pick<Template, 'blocks'>, previous: DisplayEntries): DisplayEntries {
   const materials = new Map(previous.materials);
   const images = new Map(previous.images);
   for (const block of template.blocks) {
@@ -69,7 +69,9 @@ export function earliestExpiry(entries: DisplayEntries): number | null {
   return times.length === 0 ? null : Math.min(...times);
 }
 
-export function problemsByBlock(template: Template): ReadonlyMap<string | null, readonly ProblemCode[]> {
+export function problemsByBlock(
+  template: Pick<Template, 'problems'>,
+): ReadonlyMap<string | null, readonly ProblemCode[]> {
   const problems = new Map<string | null, ProblemCode[]>();
   for (const problem of template.problems) {
     const codes = problems.get(problem.block_id) ?? [];
