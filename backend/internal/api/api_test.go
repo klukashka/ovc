@@ -69,7 +69,7 @@ func newHarness(t *testing.T, readiness api.ReadinessFunc, mount func(*http.Serv
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
+	closeReleasingHandler(t, server)
 	return &harness{server: server, handler: handler, logging: logging, logs: logs}
 }
 

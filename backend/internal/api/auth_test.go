@@ -334,7 +334,7 @@ func newAuthHarnessTimed(
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
+	closeReleasingHandler(t, server)
 	sink := mail.NewSink(database.Pool, random)
 	mailer := testmail.New(sink)
 	accountEmails, err := notifications.NewAccountEmails(store, random, publicOrigin)

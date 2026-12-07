@@ -617,6 +617,6 @@ func pipeServer(t *testing.T, handler http.Handler) *pipeListener {
 	}
 	server.Listener = pipes
 	server.Start()
-	t.Cleanup(server.Close)
+	closeReleasingHandler(t, server)
 	return pipes
 }

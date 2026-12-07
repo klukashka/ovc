@@ -365,7 +365,7 @@ func TestReadinessReportsAnUnreachableBucket(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
+	closeReleasingHandler(t, server)
 
 	request, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL+"/api/v1/health/ready", nil)
 	if err != nil {

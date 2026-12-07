@@ -203,7 +203,7 @@ func TestAuthenticationReadDeadlineIsNotAClientCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
+	closeReleasingHandler(t, server)
 	pause := h.authenticationClock.PauseNextInstant()
 	t.Cleanup(pause.Resume)
 	ctx, cancel := context.WithTimeout(t.Context(), pauseDeadline)

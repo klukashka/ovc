@@ -330,7 +330,7 @@ func (h *authHarness) serve(t *testing.T, options api.Options) string {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
+	closeReleasingHandler(t, server)
 	return server.URL
 }
 
