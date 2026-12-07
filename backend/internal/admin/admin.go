@@ -12,6 +12,7 @@ import (
 
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/services/bankimport"
 	"ovc/backend/internal/services/files"
 	"ovc/backend/internal/services/meetings"
 	"ovc/backend/internal/services/operators"
@@ -32,7 +33,16 @@ const (
   ovc-admin uploads retry-cleanup <attachment-id> --attempt <uuid>
   ovc-admin meetings status [--after <provider-id>]
   ovc-admin meetings inspect <provider-id> [--after <cycle-number>]
-  ovc-admin meetings retry-cleanup <provider-id> --revision <revision>`
+  ovc-admin meetings retry-cleanup <provider-id> --revision <revision>
+  ovc-admin bank import <file> [--run <uuid>]
+  ovc-admin bank publish <source-key>...
+  ovc-admin bank unpublish <source-key>...
+  ovc-admin bank status
+  ovc-admin bank nodes list
+  ovc-admin bank nodes add --kind subject|exam|section|topic [--parent <node-id>] [--exam <node-id>] --slug <slug> --name-ru <name> --name-en <name>
+  ovc-admin bank nodes rename <node-id> --name-ru <name> --name-en <name>
+  ovc-admin bank nodes retire <node-id>
+  ovc-admin bank structures set <exam-id> <subject-id> <file>`
 )
 
 var errUsage = errors.New("the command line is not a known command")
@@ -46,6 +56,7 @@ type Command struct {
 	Meetings *meetings.Operator
 	Service  *operators.Service
 	Uploads  *files.Service
+	Bank     *bankimport.Service
 	Operator Operator
 	Logger   *slog.Logger
 	Stdout   io.Writer
@@ -88,6 +99,9 @@ func failureReason(err error) string {
 func subcommandOf(args []string) string {
 	if len(args) < 2 {
 		return "unknown"
+	}
+	if args[0] == "bank" {
+		return bankSubcommandOf(args)
 	}
 	switch subcommand := args[0] + " " + args[1]; subcommand {
 	case "users list", "users block", "users unblock", "users restore", "tutors set-quota", "uploads inspect", "uploads retry-cleanup", "meetings status", "meetings inspect", "meetings retry-cleanup":
@@ -147,6 +161,9 @@ func (c Command) dispatch(ctx context.Context, args []string) outcome {
 		return c.upload(ctx, subcommand, rest)
 	case "tutors set-quota":
 		return c.setQuota(ctx, subcommand, rest)
+	}
+	if args[0] == "bank" {
+		return c.bank(ctx, args)
 	}
 	return outcome{subcommand: "unknown", err: errUsage}
 }
@@ -242,7 +259,7 @@ func refusal(err error) error {
 			return candidate
 		}
 	}
-	return nil
+	return bankRefusal(err)
 }
 
 func refused(err error) bool {

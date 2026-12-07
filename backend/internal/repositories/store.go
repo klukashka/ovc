@@ -41,6 +41,7 @@ type Repositories struct {
 	Presence        Presence
 	Library         Library
 	Bank            Bank
+	BankImport      BankImport
 	LessonMaterials LessonMaterials
 	Homework        Homework
 	Exports         Exports
@@ -139,6 +140,7 @@ func newRepositories(queries *dbgen.Queries, invalidations *exportInvalidations)
 		Presence:        Presence{queries: queries},
 		Library:         Library{queries: queries},
 		Bank:            Bank{queries: queries},
+		BankImport:      BankImport{queries: queries},
 		LessonMaterials: LessonMaterials{queries: queries},
 		Homework:        Homework{queries: queries},
 		TestClock:       TestClock{queries: queries},

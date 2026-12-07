@@ -21,6 +21,7 @@ import (
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/services/accounts"
 	"ovc/backend/internal/services/bank"
+	"ovc/backend/internal/services/bankimport"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
@@ -271,6 +272,9 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		Store: store, Clock: source, Random: random, Logger: logger, Library: libraryService, Addresses: fileService, Scheduler: core.SystemScheduler{},
 		Monotonic: clock.System{}.Now, Search: bank.DefaultSearchSettings(),
 	})
+	bankImports := bankimport.New(bankimport.Dependencies{
+		Store: store, Clock: source, Random: random, Logger: logger, Files: fileService, StorageBytes: settings.BankStorage,
+	})
 	exportBuilder := export.NewBuilder(export.Dependencies{
 		Store: store, Clock: source, Wall: clock.System{}.Now, Random: random, Logger: logger, Objects: objects, Cleanup: fileService,
 		PublicHost: host, Content: export.Content{
@@ -346,6 +350,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		{Name: domain.JobExportsRecover, Every: time.Minute, Run: exportBuilder.Recover},
 		{Name: domain.JobExportsExpire, Every: time.Hour, Run: exportBuilder.Expire},
 		{Name: domain.JobBankLinkExpiry, Every: time.Hour, Run: bank.LinkExpiry{Store: store}.Run},
+		{Name: domain.JobBankPictureMove, Every: time.Minute, Run: bankImports.MovePictures},
 	}
 	exportLane := worker.ClaimLane{Name: "export", Slots: domain.ExportLaneSlots, Poll: domain.ExportLanePoll, Claim: exportBuilder.ClaimBuild}
 	return worker.New(logger, source, queue, lanes, jobs, worker.DefaultTiming(), exportLane), nil

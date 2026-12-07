@@ -27,6 +27,7 @@ import (
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/services/accounts"
 	"ovc/backend/internal/services/bank"
+	"ovc/backend/internal/services/bankimport"
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
@@ -139,6 +140,7 @@ type authHarness struct {
 	exports   *export.Service
 	effects   export.Effects
 	wall      *steppedWall
+	bankMoves *bankMoves
 
 	authenticationClock *testclock.Holding
 
@@ -164,6 +166,29 @@ func (j *lessonJobs) run(job func(*schedule.Jobs, context.Context, time.Time) (i
 		j.mutex.Unlock()
 		return job(current, ctx, now)
 	}
+}
+
+const testBankStorageBytes = 64 << 20
+
+type bankMoves struct {
+	mutex   sync.Mutex
+	current *bankimport.Service
+}
+
+func (m *bankMoves) use(service *bankimport.Service) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	m.current = service
+}
+
+func (m *bankMoves) service() *bankimport.Service {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	return m.current
+}
+
+func (m *bankMoves) run(ctx context.Context, now time.Time) (int64, error) {
+	return m.service().MovePictures(ctx, now)
 }
 
 func newAuthHarness(t *testing.T) *authHarness {
@@ -374,6 +399,9 @@ func newAuthHarnessTimed(
 		t.Fatal(err)
 	}
 	jobs := &lessonJobs{current: schedule.NewJobs(scheduleService, schedule.DefaultJobSettings())}
+	moves := &bankMoves{current: bankimport.New(bankimport.Dependencies{
+		Store: store, Clock: shared, Random: random, Logger: logger, Files: fileService, StorageBytes: testBankStorageBytes,
+	})}
 	lanes := []worker.Lane{
 		{Name: domain.LaneEmail, Concurrency: 10, Perform: notifier.Deliver},
 		{Name: domain.LaneStorageDelete, Concurrency: 4, Perform: fileService.DeleteObject},
@@ -400,6 +428,7 @@ func newAuthHarnessTimed(
 		{Name: domain.JobExportsRecover, Every: time.Minute, Run: options.Exports.Recover},
 		{Name: domain.JobExportsExpire, Every: time.Hour, Run: options.Exports.Expire},
 		{Name: domain.JobBankLinkExpiry, Every: time.Hour, Run: bank.LinkExpiry{Store: store}.Run},
+		{Name: domain.JobBankPictureMove, Every: time.Minute, Run: moves.run},
 	}
 	exportLane := worker.ClaimLane{Name: "export", Slots: domain.ExportLaneSlots, Poll: domain.ExportLanePoll, Claim: options.Exports.ClaimBuild}
 	background := worker.New(logger, shared, outbox.New(store, random, logger), lanes, scheduled, worker.DefaultTiming(), exportLane)
@@ -408,7 +437,7 @@ func newAuthHarnessTimed(
 		database: database, sink: sink, worker: background, objects: objects, storage: local.Settings, links: links,
 		accounts: options.Auth.Accounts, tutoring: options.Tutoring, chat: options.Chat, reads: reads, keys: keys, cipher: cipher, mailer: mailer, schedule: scheduleService, jobs: jobs, files: fileService, purger: purger,
 		logger: logger, options: options, provider: provider, lifecycle: lifecycle, random: random, createGate: createGate, linkGate: linkGate,
-		exports: options.Exports, effects: effects, wall: wall,
+		exports: options.Exports, effects: effects, wall: wall, bankMoves: moves,
 	}
 }
 

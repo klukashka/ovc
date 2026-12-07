@@ -162,7 +162,7 @@ Snapshots are never touched.
   - `rename` changes names.
   - `retire` sets `retired_at`, and nothing deletes a node.
   - `structures set` reads a local JSON file of lines and replaces the exam and subject's rows in one transaction.
-- **D10. Audit.** Each subcommand writes `admin.command` plus its own `bank.*` audit, with source keys allowed only there, counts, and never task text, names of pictures or file paths.
+- **D10. Audit.** Each subcommand that changes the bank writes `admin.command` plus its own `bank.*` audit, with source keys allowed only there, counts, and never task text, names of pictures or file paths; the read-only `status` and `nodes list` write only `admin.command` (the owner's decision of 2026-12-07, pending owner review).
 
 ## Components, contracts and documents
 
@@ -249,7 +249,7 @@ As Scope lists. `TestBankRecordsCarryNoContent` asserts over every `ovc-admin ba
    - `nodes add|rename|retire` keep the tree's rules (a topic under a section, a section under a subject, unique slugs), and nothing deletes a node.
    - `structures set` replaces one exam and subject's lines atomically, and refuses unknown topics.
 8. **Escaped output.** Every class of C0, C1, ESC and Cf (including U+202E) in a slug, name or source key prints as `\u{…}`, through each subcommand that prints it.
-9. **Audit and records.** Every subcommand writes `admin.command` and its `bank.*` audit with the operator's system user name. `TestBankRecordsCarryNoContent` covers every subcommand and the move.
+9. **Audit and records.** Every subcommand writes `admin.command`, and every subcommand that changes the bank also its `bank.*` audit, with the operator's system user name; the read-only `status` and `nodes list` write only `admin.command`. The separate `TestBankOperatorRecordsCarryNoContent` covers every operator subcommand and the move, beside `TestBankRecordsCarryNoContent` (the owner's decision of 2026-12-07, pending owner review).
 10. **Exit codes.** `0`, `1` with `refused: <reason>` for each refusal `accounts.md` lists, and `2` with usage, each by a test through `admin.Command.Run`.
 11. **Change checks:** a `change` run of every CI job passes.
 
@@ -285,7 +285,7 @@ Backend Go, SQL, migrations, `.env.example` and Markdown change, so the full che
 Each part is a standard-tier change that meets the security trigger, with its own standard and security-profile reviewers, change checks and gate.
 
 - **B4-a** (`feat/bank-import`), after B3b: the migration's `bank_import_runs`, `bank_import_pictures` and `bank_tombstones` (import skips tombstoned keys), the attachment context and uploader checks, `OVC_BANK_STORAGE_BYTES`, D1 to D6, D9 and D10, and the `import`, `publish`, `unpublish`, `nodes`, `structures` and `status` subcommands. Criteria 1 to 3 and 7 to 11 apply.
-- **B4-b** (`feat/bank-takedown`), after B3c-b and B4-a: D7 and D8, the `takedown` and `restore` subcommands, and the export invalidation cause. Criteria 4 to 6 and 8 to 11 apply to its subcommands.
+- **B4-b** (`feat/bank-takedown`), after B3c-b and B4-a: D7 and D8, the `takedown` and `restore` subcommands, and the export invalidation cause. Criteria 4 to 6 and 8 to 11 apply to its subcommands. An import line whose task has been taken down is skipped and reported with its own skip reason, and leaves the task's content unchanged (the owner's decision of 2026-12-07, pending owner review); B4-a applies such a line, a known limitation carried into B4-b.
 
 B4-a and B3c-a both depend only on B3b. They may run in parallel only if their files are disjoint, which each change's plan checks at its cut; both touch `queries/bank.sql`, the bank repository and `compose.go`, so B4-a puts its queries in `queries/bankimport.sql` and its own repository file to keep them apart.
 

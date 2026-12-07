@@ -10,6 +10,7 @@ import (
 	"ovc/backend/internal/admin"
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/services/bankimport"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
 	"ovc/backend/internal/services/meetings"
@@ -51,6 +52,10 @@ func run() int {
 	command := admin.Command{
 		Meetings: meetings.NewOperator(repositories.NewStore(database.Pool), source(settings, database), core.CryptoRandom(), logging.Logger.With(slog.String("operator_uid", operator.UID), slog.String("operator", operator.Name))),
 		Uploads:  uploads,
+		Bank: bankimport.New(bankimport.Dependencies{
+			Store: repositories.NewStore(database.Pool), Clock: source(settings, database), Random: core.CryptoRandom(), Logger: logging.Logger,
+			Files: uploads, StorageBytes: settings.BankStorage,
+		}),
 		Service:  operators.New(repositories.NewStore(database.Pool), source(settings, database), logging.Logger, exportEffects),
 		Operator: operator,
 		Logger:   logging.Logger,

@@ -89,6 +89,52 @@ type BankExamStructure struct {
 	UpdatedAt time.Time
 }
 
+type BankImportPicture struct {
+	ID           pgtype.UUID
+	RunID        pgtype.UUID
+	SharedTaskID pgtype.UUID
+	Position     int32
+	Bytes        []byte
+	MediaType    string
+	SizeBytes    int64
+	Sha256       []byte
+	Width        *int32
+	Height       *int32
+	State        string
+	ClaimedAt    *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type BankImportRun struct {
+	ID              pgtype.UUID
+	Operator        string
+	StartedAt       time.Time
+	FinishedAt      *time.Time
+	LinesDone       int64
+	Imported        int64
+	Updated         int64
+	Unchanged       int64
+	Skipped         int64
+	SkippedByReason []byte
+	PicturesStaged  int64
+}
+
+type BankImportUpdate struct {
+	SharedTaskID pgtype.UUID
+	RunID        pgtype.UUID
+	SourceName   string
+	SubjectID    pgtype.UUID
+	SectionID    pgtype.UUID
+	TopicID      pgtype.UUID
+	ExamID       pgtype.UUID
+	Part         *int32
+	Line         *int32
+	Blocks       []byte
+	Digest       []byte
+	CreatedAt    time.Time
+}
+
 type BankNode struct {
 	ID        domain.BankNodeID
 	Kind      domain.BankNodeKind
@@ -137,6 +183,12 @@ type BankTask struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Search          *pgtype.TSVector
+}
+
+type BankTombstone struct {
+	SourceKey  string
+	CreatedAt  time.Time
+	RestoredAt *time.Time
 }
 
 type BlockedRequester struct {
@@ -678,6 +730,7 @@ type SharedTask struct {
 	TakenDownAt   *time.Time
 	Search        *pgtype.TSVector
 	UpdatedAt     time.Time
+	ImportDigest  []byte
 }
 
 type Submission struct {

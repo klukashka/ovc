@@ -90,6 +90,7 @@ const (
 	varRecordingQuota  = "OVC_DEFAULT_RECORDING_QUOTA_BYTES"
 	varFieldKey        = "OVC_FIELD_ENCRYPTION_KEY"
 	varUnsubscribeKey  = "OVC_UNSUBSCRIBE_SIGNING_SECRET"
+	varBankStorage     = "OVC_BANK_STORAGE_BYTES"
 
 	minimumTrustedIPv4Bits = 8
 	minimumTrustedIPv6Bits = 32
@@ -101,7 +102,7 @@ func VariableNames() []string {
 		varTestControl, varClock, varMeetingProvider, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
-		varOperatorName, varOperatorEmail,
+		varOperatorName, varOperatorEmail, varBankStorage,
 	}, storageVariableNames()...)
 }
 
@@ -134,6 +135,7 @@ type Settings struct {
 	FieldKey        Secret
 	UnsubscribeKey  Secret
 	Operator        Operator
+	BankStorage     int64
 }
 
 type TutorQuotas struct {
@@ -278,6 +280,14 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 		problems = append(problems, mailProblems...)
 		settings.SMTP = smtp
 		settings.MailFrom = from
+	}
+
+	if process == ProcessWorker || process == ProcessAdmin {
+		bankStorage, err := bytesOr(lookup, varBankStorage, defaultBankStorageBytes)
+		if err != nil {
+			problems = append(problems, err)
+		}
+		settings.BankStorage = bankStorage
 	}
 
 	if process == ProcessWorker || (process == ProcessAPI && settings.TestControl) {
@@ -516,6 +526,7 @@ func (s *Settings) loadSessionSettings(lookup Lookup) []error {
 const (
 	defaultFileQuotaBytes      = 5_000_000_000
 	defaultRecordingQuotaBytes = 50_000_000_000
+	defaultBankStorageBytes    = 10 << 30
 	maximumQuotaBytes          = 1 << 50
 )
 
