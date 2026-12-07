@@ -54,7 +54,7 @@ func run() int {
 		Uploads:  uploads,
 		Bank: bankimport.New(bankimport.Dependencies{
 			Store: repositories.NewStore(database.Pool), Clock: source(settings, database), Random: core.CryptoRandom(), Logger: logging.Logger,
-			Files: uploads, StorageBytes: settings.BankStorage,
+			Files: uploads, Exports: exportEffects, StorageBytes: settings.BankStorage,
 		}),
 		Service:  operators.New(repositories.NewStore(database.Pool), source(settings, database), logging.Logger, exportEffects),
 		Operator: operator,

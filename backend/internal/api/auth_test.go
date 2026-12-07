@@ -400,7 +400,7 @@ func newAuthHarnessTimed(
 	}
 	jobs := &lessonJobs{current: schedule.NewJobs(scheduleService, schedule.DefaultJobSettings())}
 	moves := &bankMoves{current: bankimport.New(bankimport.Dependencies{
-		Store: store, Clock: shared, Random: random, Logger: logger, Files: fileService, StorageBytes: testBankStorageBytes,
+		Store: store, Clock: shared, Random: random, Logger: logger, Files: fileService, Exports: effects, StorageBytes: testBankStorageBytes,
 	})}
 	lanes := []worker.Lane{
 		{Name: domain.LaneEmail, Concurrency: 10, Perform: notifier.Deliver},

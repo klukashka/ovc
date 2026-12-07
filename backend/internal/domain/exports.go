@@ -48,13 +48,14 @@ const (
 	ExportCauseGroupMemberRemoved    ExportInvalidationCause = "group_member_removed"
 	ExportCauseCardErased            ExportInvalidationCause = "card_erased"
 	ExportCauseCardEmailErased       ExportInvalidationCause = "card_email_erased"
+	ExportCauseBankLegalTakedown     ExportInvalidationCause = "bank_legal_takedown"
 )
 
 func exportCausePrecedence() []ExportInvalidationCause {
 	return []ExportInvalidationCause{
 		ExportCauseAccountDeleted, ExportCauseAccountBlocked, ExportCauseTutorDeleted, ExportCausePurgeDue, ExportCauseRelationshipDiscarded,
 		ExportCauseRelationshipEnded, ExportCauseReclaimPending, ExportCauseGroupMemberRemoved, ExportCauseCardErased,
-		ExportCauseCardEmailErased,
+		ExportCauseCardEmailErased, ExportCauseBankLegalTakedown,
 	}
 }
 

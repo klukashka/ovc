@@ -273,7 +273,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		Monotonic: clock.System{}.Now, Search: bank.DefaultSearchSettings(),
 	})
 	bankImports := bankimport.New(bankimport.Dependencies{
-		Store: store, Clock: source, Random: random, Logger: logger, Files: fileService, StorageBytes: settings.BankStorage,
+		Store: store, Clock: source, Random: random, Logger: logger, Files: fileService, Exports: exportEffects, StorageBytes: settings.BankStorage,
 	})
 	exportBuilder := export.NewBuilder(export.Dependencies{
 		Store: store, Clock: source, Wall: clock.System{}.Now, Random: random, Logger: logger, Objects: objects, Cleanup: fileService,

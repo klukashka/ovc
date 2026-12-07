@@ -1,11 +1,11 @@
 -- name: CreateBankImportRun :exec
 INSERT INTO bank_import_runs (
-    id, operator, started_at, lines_done, imported, updated, unchanged, skipped, skipped_by_reason, pictures_staged
+    id, operator, started_at, lines_done, imported, updated, unchanged, skipped, skipped_by_reason, pictures_staged, file_digest
 )
-VALUES (@id, @operator, @now, 0, 0, 0, 0, 0, '{}'::jsonb, 0);
+VALUES (@id, @operator, @now, 0, 0, 0, 0, 0, '{}'::jsonb, 0, sqlc.arg(file_digest)::bytea);
 
 -- name: LockBankImportRun :one
-SELECT id, lines_done, imported, updated, unchanged, skipped, skipped_by_reason, pictures_staged, finished_at
+SELECT id, lines_done, imported, updated, unchanged, skipped, skipped_by_reason, pictures_staged, finished_at, file_digest
 FROM bank_import_runs WHERE id = @id FOR UPDATE;
 
 -- name: SaveBankImportRunProgress :exec

@@ -216,19 +216,25 @@ func (q *Queries) CreateBankImportPicture(ctx context.Context, arg CreateBankImp
 
 const createBankImportRun = `-- name: CreateBankImportRun :exec
 INSERT INTO bank_import_runs (
-    id, operator, started_at, lines_done, imported, updated, unchanged, skipped, skipped_by_reason, pictures_staged
+    id, operator, started_at, lines_done, imported, updated, unchanged, skipped, skipped_by_reason, pictures_staged, file_digest
 )
-VALUES ($1, $2, $3, 0, 0, 0, 0, 0, '{}'::jsonb, 0)
+VALUES ($1, $2, $3, 0, 0, 0, 0, 0, '{}'::jsonb, 0, $4::bytea)
 `
 
 type CreateBankImportRunParams struct {
-	ID       pgtype.UUID
-	Operator string
-	Now      time.Time
+	ID         pgtype.UUID
+	Operator   string
+	Now        time.Time
+	FileDigest []byte
 }
 
 func (q *Queries) CreateBankImportRun(ctx context.Context, arg CreateBankImportRunParams) error {
-	_, err := q.db.Exec(ctx, createBankImportRun, arg.ID, arg.Operator, arg.Now)
+	_, err := q.db.Exec(ctx, createBankImportRun,
+		arg.ID,
+		arg.Operator,
+		arg.Now,
+		arg.FileDigest,
+	)
 	return err
 }
 
@@ -611,7 +617,7 @@ func (q *Queries) LockBankImportPicture(ctx context.Context, id pgtype.UUID) (Lo
 }
 
 const lockBankImportRun = `-- name: LockBankImportRun :one
-SELECT id, lines_done, imported, updated, unchanged, skipped, skipped_by_reason, pictures_staged, finished_at
+SELECT id, lines_done, imported, updated, unchanged, skipped, skipped_by_reason, pictures_staged, finished_at, file_digest
 FROM bank_import_runs WHERE id = $1 FOR UPDATE
 `
 
@@ -625,6 +631,7 @@ type LockBankImportRunRow struct {
 	SkippedByReason []byte
 	PicturesStaged  int64
 	FinishedAt      *time.Time
+	FileDigest      []byte
 }
 
 func (q *Queries) LockBankImportRun(ctx context.Context, id pgtype.UUID) (LockBankImportRunRow, error) {
@@ -640,6 +647,7 @@ func (q *Queries) LockBankImportRun(ctx context.Context, id pgtype.UUID) (LockBa
 		&i.SkippedByReason,
 		&i.PicturesStaged,
 		&i.FinishedAt,
+		&i.FileDigest,
 	)
 	return i, err
 }

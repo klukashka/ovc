@@ -42,7 +42,9 @@ const (
   ovc-admin bank nodes add --kind subject|exam|section|topic [--parent <node-id>] [--exam <node-id>] --slug <slug> --name-ru <name> --name-en <name>
   ovc-admin bank nodes rename <node-id> --name-ru <name> --name-en <name>
   ovc-admin bank nodes retire <node-id>
-  ovc-admin bank structures set <exam-id> <subject-id> <file>`
+  ovc-admin bank structures set <exam-id> <subject-id> <file>
+  ovc-admin bank takedown <source-key> --ordinary|--legal
+  ovc-admin bank restore <source-key>`
 )
 
 var errUsage = errors.New("the command line is not a known command")

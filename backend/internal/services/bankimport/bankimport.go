@@ -21,6 +21,7 @@ var (
 	ErrStorageBound     = errors.New("the bank's stored bytes would pass OVC_BANK_STORAGE_BYTES")
 	ErrUnknownRun       = errors.New("no import run has this identifier")
 	ErrRunFinished      = errors.New("the import run has already finished")
+	ErrRunFile          = errors.New("the import file is not the file the run started with")
 	ErrUnknownNode      = errors.New("no bank node has this identifier")
 	ErrInvalidNode      = errors.New("the node breaks the taxonomy's rules")
 	ErrSlugTaken        = errors.New("a sibling node already has this slug")
@@ -35,6 +36,7 @@ type Dependencies struct {
 	Random       core.RandomSource
 	Logger       *slog.Logger
 	Files        *files.Service
+	Exports      ExportWithdrawer
 	StorageBytes int64
 }
 
@@ -43,8 +45,8 @@ type Service struct {
 }
 
 func New(dependencies Dependencies) *Service {
-	if dependencies.Files == nil {
-		panic("the bank import service needs the file service")
+	if dependencies.Files == nil || dependencies.Exports == nil {
+		panic("the bank import service needs the file service and the export effects")
 	}
 	return &Service{deps: dependencies}
 }

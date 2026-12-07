@@ -127,6 +127,7 @@ type BankImportRun struct {
 	Skipped         int64
 	SkippedByReason []byte
 	PicturesStaged  int64
+	FileDigest      []byte
 }
 
 type BankImportUpdate struct {

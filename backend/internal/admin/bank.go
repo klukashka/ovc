@@ -14,7 +14,7 @@ import (
 
 var bankSubcommands = []string{
 	"bank import", "bank publish", "bank unpublish", "bank status", "bank nodes list", "bank nodes add", "bank nodes rename", "bank nodes retire",
-	"bank structures set",
+	"bank structures set", "bank takedown", "bank restore",
 }
 
 func bankSubcommandOf(args []string) string {
@@ -71,6 +71,10 @@ func (c Command) bank(ctx context.Context, args []string) outcome {
 		err = c.bankRetireNode(ctx, args[3:])
 	case "bank structures set":
 		err = c.bankStructure(ctx, args[3:])
+	case "bank takedown":
+		err = c.bankTakedown(ctx, args[2:])
+	case "bank restore":
+		err = c.bankRestore(ctx, args[2:])
 	default:
 		err = errUsage
 	}
@@ -287,9 +291,69 @@ func (c Command) bankStructure(ctx context.Context, args []string) error {
 	return nil
 }
 
+func takedownKindOf(args []string) (domain.SharedTaskTakedownKind, bool) {
+	if len(args) != 1 {
+		return "", false
+	}
+	switch args[0] {
+	case "--ordinary":
+		return domain.SharedTaskTakedownOrdinary, true
+	case "--legal":
+		return domain.SharedTaskTakedownLegal, true
+	}
+	return "", false
+}
+
+func (c Command) bankTakedown(ctx context.Context, args []string) error {
+	if len(args) < 1 || args[0] == "" || strings.HasPrefix(args[0], "-") {
+		return errUsage
+	}
+	kind, valid := takedownKindOf(args[1:])
+	if !valid {
+		return errUsage
+	}
+	key := args[0]
+	result, err := c.Bank.TakeDown(ctx, key, kind)
+	if err != nil {
+		if result.Committed {
+			c.bankAudit(ctx, "bank.takedown", slog.String("kind", string(kind)), slog.String("source_key", key), slog.String("outcome", outcomeName(err)))
+		}
+		return err
+	}
+	c.write(c.Stdout, string(domain.SharedTaskTakenDown)+"\t"+Escape(key))
+	attributes := []slog.Attr{slog.String("kind", string(kind)), slog.String("source_key", key), slog.String("outcome", "ok")}
+	if kind == domain.SharedTaskTakedownLegal {
+		for _, line := range []struct {
+			name  string
+			value int64
+		}{
+			{"templates", result.Counts.Templates}, {"bank_tasks", result.Counts.BankTasks}, {"basket_entries", result.Counts.BasketEntries},
+			{"exports", result.Counts.Exports},
+		} {
+			c.write(c.Stdout, line.name+"\t"+strconv.FormatInt(line.value, 10))
+			attributes = append(attributes, slog.Int64(line.name, line.value))
+		}
+	}
+	c.bankAudit(ctx, "bank.takedown", attributes...)
+	return nil
+}
+
+func (c Command) bankRestore(ctx context.Context, args []string) error {
+	if len(args) != 1 || args[0] == "" || strings.HasPrefix(args[0], "-") {
+		return errUsage
+	}
+	key := args[0]
+	if err := c.Bank.Restore(ctx, key); err != nil {
+		return err
+	}
+	c.write(c.Stdout, string(domain.SharedTaskUnlisted)+"\t"+Escape(key))
+	c.bankAudit(ctx, "bank.restore", slog.String("source_key", key))
+	return nil
+}
+
 var bankRefusals = []error{
 	bankimport.ErrUnknownSourceKey, bankimport.ErrTombstoned, bankimport.ErrWrongState, bankimport.ErrPicturesStaged, bankimport.ErrStorageBound,
-	bankimport.ErrUnknownRun, bankimport.ErrRunFinished, bankimport.ErrUnknownNode, bankimport.ErrInvalidNode, bankimport.ErrSlugTaken, bankimport.ErrInvalidStructure,
+	bankimport.ErrUnknownRun, bankimport.ErrRunFinished, bankimport.ErrRunFile, bankimport.ErrUnknownNode, bankimport.ErrInvalidNode, bankimport.ErrSlugTaken, bankimport.ErrInvalidStructure,
 	bankimport.ErrImportFile, bankimport.ErrPictureFolder,
 }
 

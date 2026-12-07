@@ -41,6 +41,7 @@ type BankImportRunProgress struct {
 	SkippedByReason []byte
 	PicturesStaged  int64
 	Finished        bool
+	FileDigest      []byte
 }
 
 type BankImportContent struct {
@@ -145,15 +146,17 @@ func optionalNode(id pgtype.UUID) *domain.BankNodeID {
 	return &node
 }
 
-func (r BankImport) CreateRun(ctx context.Context, id domain.BankImportRunID, operator string, now time.Time) error {
-	return done(r.queries.CreateBankImportRun(ctx, dbgen.CreateBankImportRunParams{ID: uuidOf(id), Operator: operator, Now: now}), "create a bank import run")
+func (r BankImport) CreateRun(ctx context.Context, id domain.BankImportRunID, operator string, fileDigest []byte, now time.Time) error {
+	return done(r.queries.CreateBankImportRun(ctx, dbgen.CreateBankImportRunParams{
+		ID: uuidOf(id), Operator: operator, Now: now, FileDigest: fileDigest,
+	}), "create a bank import run")
 }
 
 func (r BankImport) LockRun(ctx context.Context, id domain.BankImportRunID) (BankImportRunProgress, error) {
 	row, err := r.queries.LockBankImportRun(ctx, uuidOf(id))
 	return one(BankImportRunProgress{
 		ID: id, LinesDone: row.LinesDone, Imported: row.Imported, Updated: row.Updated, Unchanged: row.Unchanged, Skipped: row.Skipped,
-		SkippedByReason: row.SkippedByReason, PicturesStaged: row.PicturesStaged, Finished: row.FinishedAt != nil,
+		SkippedByReason: row.SkippedByReason, PicturesStaged: row.PicturesStaged, Finished: row.FinishedAt != nil, FileDigest: row.FileDigest,
 	}, err, "lock a bank import run")
 }
 

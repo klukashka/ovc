@@ -133,7 +133,7 @@ func writeBankFile(t *testing.T, name string, content string) string {
 
 func (h *authHarness) bankImportService(files *files.Service, storageBytes int64) *bankimport.Service {
 	return bankimport.New(bankimport.Dependencies{
-		Store: h.store, Clock: h.clock, Random: h.random, Logger: h.logger, Files: files, StorageBytes: storageBytes,
+		Store: h.store, Clock: h.clock, Random: h.random, Logger: h.logger, Files: files, Exports: h.effects, StorageBytes: storageBytes,
 	})
 }
 
@@ -807,9 +807,18 @@ func TestBankCommandExitCodes(t *testing.T) {
 	h.seedBankTaxonomy(t)
 	finishedFile := writeBankImport(t, map[string][]byte{"diagram.png": pngBytes(t, 3, 3)},
 		encodedImportLine(t, withPictures(importedQuestion("pictured", "Pictured?"), "diagram.png")),
-		encodedImportLine(t, importedQuestion("plain", "Plain?")), encodedImportLine(t, importedQuestion("tombstoned", "Gone?")))
+		encodedImportLine(t, importedQuestion("plain", "Plain?")), encodedImportLine(t, importedQuestion("tombstoned", "Gone?")),
+		encodedImportLine(t, importedQuestion("down", "Down?")))
 	finishedRun := bankCounts(h.mustImport(t, finishedFile).stdout)["run"]
 	h.tombstone(t, "tombstoned", false)
+	h.mustBank(t, "bank", "takedown", "down", "--ordinary")
+	stoppedFile := writeBankImport(t, map[string][]byte{"stopped.png": pngBytes(t, 4, 4)},
+		encodedImportLine(t, withPictures(importedQuestion("stopped", "Stopped?"), "stopped.png")))
+	stoppedRun := bankCounts(h.bankCommandWith(h.bankImportService(h.files, 1), "bank", "import", stoppedFile).stdout)["run"]
+	undigestedFile := writeBankImport(t, map[string][]byte{"undigested.png": pngBytes(t, 4, 4)},
+		encodedImportLine(t, withPictures(importedQuestion("undigested", "Undigested?"), "undigested.png")))
+	undigestedRun := bankCounts(h.bankCommandWith(h.bankImportService(h.files, 1), "bank", "import", undigestedFile).stdout)["run"]
+	h.exec(t, "UPDATE bank_import_runs SET file_digest = NULL WHERE id = $1::uuid", undigestedRun)
 	linkedFolder := writeBankImport(t, nil, encodedImportLine(t, importedQuestion("linked-folder", "Linked?")))
 	if err := os.Symlink(t.TempDir(), linkedFolder+".pictures"); err != nil {
 		t.Fatal(err)
@@ -819,22 +828,30 @@ func TestBankCommandExitCodes(t *testing.T) {
 		args []string
 		err  error
 	}{
-		"an unknown source key":   {[]string{"bank", "publish", "missing"}, bankimport.ErrUnknownSourceKey},
-		"a tombstoned key":        {[]string{"bank", "publish", "tombstoned"}, bankimport.ErrTombstoned},
-		"a wrong state":           {[]string{"bank", "unpublish", "plain"}, bankimport.ErrWrongState},
-		"a staged picture":        {[]string{"bank", "publish", "pictured"}, bankimport.ErrPicturesStaged},
-		"an unknown node":         {[]string{"bank", "nodes", "retire", randomCardID}, bankimport.ErrUnknownNode},
-		"an invalid node":         {[]string{"bank", "nodes", "add", "--kind", "exam", "--parent", bankSubject, "--slug", "x", "--name-ru", "Э", "--name-en", "E"}, bankimport.ErrInvalidNode},
-		"a taken slug":            {[]string{"bank", "nodes", "add", "--kind", "exam", "--slug", "olympiad", "--name-ru", "Э", "--name-en", "E"}, bankimport.ErrSlugTaken},
-		"an invalid structure":    {[]string{"bank", "structures", "set", bankExam, bankSubject, structure}, bankimport.ErrInvalidStructure},
-		"a missing import file":   {[]string{"bank", "import", filepath.Join(t.TempDir(), "absent.jsonl")}, bankimport.ErrImportFile},
-		"a linked picture folder": {[]string{"bank", "import", linkedFolder}, bankimport.ErrPictureFolder},
-		"a finished run":          {[]string{"bank", "import", finishedFile, "--run", finishedRun}, bankimport.ErrRunFinished},
-		"an unknown run":          {[]string{"bank", "import", writeBankImport(t, nil, encodedImportLine(t, importedQuestion("x", "X?"))), "--run", randomCardID}, bankimport.ErrUnknownRun},
+		"an unknown source key":    {[]string{"bank", "publish", "missing"}, bankimport.ErrUnknownSourceKey},
+		"a tombstoned key":         {[]string{"bank", "publish", "tombstoned"}, bankimport.ErrTombstoned},
+		"a wrong state":            {[]string{"bank", "unpublish", "plain"}, bankimport.ErrWrongState},
+		"a staged picture":         {[]string{"bank", "publish", "pictured"}, bankimport.ErrPicturesStaged},
+		"an unknown node":          {[]string{"bank", "nodes", "retire", randomCardID}, bankimport.ErrUnknownNode},
+		"an invalid node":          {[]string{"bank", "nodes", "add", "--kind", "exam", "--parent", bankSubject, "--slug", "x", "--name-ru", "Э", "--name-en", "E"}, bankimport.ErrInvalidNode},
+		"a taken slug":             {[]string{"bank", "nodes", "add", "--kind", "exam", "--slug", "olympiad", "--name-ru", "Э", "--name-en", "E"}, bankimport.ErrSlugTaken},
+		"an invalid structure":     {[]string{"bank", "structures", "set", bankExam, bankSubject, structure}, bankimport.ErrInvalidStructure},
+		"a missing import file":    {[]string{"bank", "import", filepath.Join(t.TempDir(), "absent.jsonl")}, bankimport.ErrImportFile},
+		"a linked picture folder":  {[]string{"bank", "import", linkedFolder}, bankimport.ErrPictureFolder},
+		"a finished run":           {[]string{"bank", "import", finishedFile, "--run", finishedRun}, bankimport.ErrRunFinished},
+		"an unknown run":           {[]string{"bank", "import", writeBankImport(t, nil, encodedImportLine(t, importedQuestion("x", "X?"))), "--run", randomCardID}, bankimport.ErrUnknownRun},
+		"another file for a run":   {[]string{"bank", "import", writeBankImport(t, nil, encodedImportLine(t, importedQuestion("stopped", "Other?"))), "--run", stoppedRun}, bankimport.ErrRunFile},
+		"a run before the digest":  {[]string{"bank", "import", undigestedFile, "--run", undigestedRun}, bankimport.ErrRunFile},
+		"an unknown takedown":      {[]string{"bank", "takedown", "missing", "--legal"}, bankimport.ErrUnknownSourceKey},
+		"a repeated takedown":      {[]string{"bank", "takedown", "down", "--ordinary"}, bankimport.ErrWrongState},
+		"a restore of no takedown": {[]string{"bank", "restore", "plain"}, bankimport.ErrWrongState},
+		"an unknown restore":       {[]string{"bank", "restore", "missing"}, bankimport.ErrUnknownSourceKey},
 	}
 	usages := [][]string{
 		{"bank"}, {"bank", "nodes"}, {"bank", "import"}, {"bank", "publish"}, {"bank", "status", "extra"}, {"bank", "nodes", "add", "--kind", "topic"},
 		{"bank", "import", "file", "--run", "not-an-identifier"}, {"bank", "structures", "set", bankExam, bankSubject}, {"bank", "takedown", "plain"},
+		{"bank", "takedown"}, {"bank", "takedown", "plain", "--ordinary", "--legal"}, {"bank", "takedown", "plain", "--soft"}, {"bank", "takedown", "--legal"},
+		{"bank", "restore"}, {"bank", "restore", "plain", "extra"},
 	}
 
 	refused := map[string]bankCommandResult{}
@@ -889,6 +906,8 @@ func TestBankOperatorRecordsCarryNoContent(t *testing.T) {
 		h.bankCommand("bank", "nodes", "rename", bankSpareTopic, "--name-ru", "Новое имя-метка", "--name-en", "Renamed sentinel"),
 		h.bankCommand("bank", "nodes", "retire", bankSpareTopic),
 		h.bankCommand("bank", "structures", "set", bankExam, bankSubject, structure),
+		h.bankCommand("bank", "takedown", "recorded", "--legal"),
+		h.bankCommand("bank", "restore", "recorded"),
 	}
 	records := h.logs.String()
 
@@ -905,7 +924,8 @@ func TestBankOperatorRecordsCarryNoContent(t *testing.T) {
 			t.Errorf("the records hold %q", value)
 		}
 	}
-	for _, record := range []string{`"msg":"bank.picture_moved"`, `"msg":"bank.import"`, `"msg":"bank.structures"`, `"subcommand":"bank status"`, `"subcommand":"bank nodes list"`} {
+	for _, record := range []string{`"msg":"bank.picture_moved"`, `"msg":"bank.import"`, `"msg":"bank.structures"`, `"subcommand":"bank status"`, `"subcommand":"bank nodes list"`,
+		`"msg":"bank.takedown"`, `"msg":"bank.restore"`} {
 		if !strings.Contains(records, record) {
 			t.Errorf("the records lack %s", record)
 		}

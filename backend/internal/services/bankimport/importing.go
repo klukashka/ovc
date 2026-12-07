@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,7 +77,11 @@ func (s *Service) Import(ctx context.Context, request ImportRequest) (result Imp
 		return ImportResult{}, err
 	}
 	defer closeWith(&err, folder)
-	run, done, err := s.beginRun(ctx, request)
+	digest, err := fileDigest(file)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	run, done, err := s.beginRun(ctx, request, digest)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -123,14 +128,25 @@ func openRegular(directory *os.Root, name string) (*os.File, error) {
 	return file, nil
 }
 
-func (s *Service) beginRun(ctx context.Context, request ImportRequest) (domain.BankImportRunID, int64, error) {
+func fileDigest(file *os.File) ([]byte, error) {
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrImportFile, err)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrImportFile, err)
+	}
+	return hash.Sum(nil), nil
+}
+
+func (s *Service) beginRun(ctx context.Context, request ImportRequest, digest []byte) (domain.BankImportRunID, int64, error) {
 	if request.Run == nil {
 		run, err := core.NewID[domain.BankImportRunID](s.deps.Random)
 		if err != nil {
 			return run, 0, err
 		}
 		return run, 0, s.write(ctx, func(repos repositories.Repositories, now time.Time) error {
-			return repos.BankImport.CreateRun(ctx, run, request.Operator, now)
+			return repos.BankImport.CreateRun(ctx, run, request.Operator, digest, now)
 		})
 	}
 	var done int64
@@ -144,6 +160,9 @@ func (s *Service) beginRun(ctx context.Context, request ImportRequest) (domain.B
 		}
 		if progress.Finished {
 			return ErrRunFinished
+		}
+		if !bytes.Equal(progress.FileDigest, digest) {
+			return ErrRunFile
 		}
 		done = progress.LinesDone
 		return nil
@@ -317,6 +336,9 @@ func (s *Service) upsert(
 	existing, found, err := lockExisting(ctx, repos, line.sourceKey)
 	if err != nil {
 		return recorded{}, err
+	}
+	if found && existing.row.State == domain.SharedTaskTakenDown {
+		return recorded{}, skipped(domain.BankSkipTakenDown)
 	}
 	if err := checkLockedPlace(ctx, repos, place); err != nil {
 		return recorded{}, err

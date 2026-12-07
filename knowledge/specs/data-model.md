@@ -731,6 +731,8 @@ As implemented in B4-a (pending owner review):
 - A partial index on `attachments (state) INCLUDE (size_bytes)` where the context is `bank_import` serves the storage bound, which sums the pending and bound `bank_import` attachments and the staged pictures under a transaction-scoped advisory lock.
 - A rollback of the migration is refused while any import run, picture or tombstone exists.
 
+As implemented in B4-b (pending owner review): migration `00057_bank_import_run_file.sql` adds `bank_import_runs.file_digest` (nullable, 32 bytes), the SHA-256 of the run's import file, which `--run` must match; a run begun before it holds none and cannot be resumed. It also adds the index `bank_source_links_task_tutor_idx` on `(shared_task_id, tutor_id)`, through which a legal takedown reads one tutor's links to the task, so a batch does not read every link of a widely copied task; the basket entries are read through `bank_basket_entries_shared_task_idx`. It adds no table.
+
 ## Files
 
 ### Attachment

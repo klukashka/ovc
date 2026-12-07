@@ -39,12 +39,13 @@ const (
 	BankSkipPictureType    BankImportSkip = "picture_type"
 	BankSkipPictureLarge   BankImportSkip = "picture_too_large"
 	BankSkipTombstoned     BankImportSkip = "tombstoned"
+	BankSkipTakenDown      BankImportSkip = "taken_down"
 )
 
 var BankImportSkips = []BankImportSkip{
 	BankSkipLineTooLong, BankSkipMalformed, BankSkipSourceKey, BankSkipFieldTooLong, BankSkipMarkup, BankSkipAnswerType, BankSkipBlocks,
 	BankSkipUnknownNode, BankSkipRetiredNode, BankSkipPlace, BankSkipPictureName, BankSkipPictureMissing, BankSkipPictureType,
-	BankSkipPictureLarge, BankSkipTombstoned,
+	BankSkipPictureLarge, BankSkipTombstoned, BankSkipTakenDown,
 }
 
 type BankNodeChange string
