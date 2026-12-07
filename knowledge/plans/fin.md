@@ -1,6 +1,6 @@
 # The finance stage of slice 10
 
-Status: revision 11 (2026-12-01), approved by the owner on 2026-12-01, written against `main` at `903593e3` and rebased without change of substance onto `b9930aa9` ("Keep BigBlueButton live captions off so no participant's speech reaches a cloud speech recognition service"). It plans the finance stage (`FIN`) that D63 of the [slice 10 plan](slice-10.md) names, from part 4 of [proposal 0007](../../docs/proposals/0007-tutor-crm-scope.md), which absorbed [proposal 0001](../../docs/proposals/0001-payment-ledger.md). The owner answered section 4 and approved this revision on 2026-12-01; the wording of its decisions stays pending owner review where it lands in `docs/`. The stage's implementation starts only after the interface rework stage (`UI`) closes with its supplementary slice review, row RX of the [interface rework plan](ui-rework.md), as the [redesign review scope plan](ui-redesign-review-scope.md) orders it. On 2026-12-01 the owner decided to insert a task-bank stage between the interface rework stage and this one. Once the change that inserts it into the sub-slice order merges, this stage's predecessor is the task-bank stage: `FIN` starts after that stage closes, and section 2's list rule takes that stage's closing record in place of RX's.
+Status: revision 12 (2026-12-07); revision 11 approved by the owner on 2026-12-01, and revision 12's rewording of the predecessor stage pending owner review. Written against `main` at `903593e3` and rebased without change of substance onto `b9930aa9` ("Keep BigBlueButton live captions off so no participant's speech reaches a cloud speech recognition service"). It plans the finance stage (`FIN`) that D63 of the [slice 10 plan](slice-10.md) names, from part 4 of [proposal 0007](../../docs/proposals/0007-tutor-crm-scope.md), which absorbed [proposal 0001](../../docs/proposals/0001-payment-ledger.md). The owner answered section 4 and approved revision 11 on 2026-12-01; the wording of its decisions stays pending owner review where it lands in `docs/`. On 2026-12-01 the owner decided to insert the task bank stage (`BANK`, the [task bank plan](task-bank.md)) between the interface rework stage (`UI`) and this one, and `AGENTS.md` now orders the sub-slices that way. This stage's predecessor is therefore the task bank stage: the stage's implementation starts only after `BANK` closes with its slice review, row BX of the task bank plan, and section 2's list takes BX's closing record and the follow-ups of its review (pending owner review).
 
 ## 1. Problem, outcome and scope
 
@@ -65,11 +65,11 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
   - Every new page, dialog or layout change cites F1b's reference study, as `AGENTS.md` requires.
 - **Each row gets its own task plan,** approved by the owner before its code, as the interface rework stage's rows did. This plan fixes scope, order and decisions; a task plan that needs a decision changed says so.
 - **The stage's list.** Under `AGENTS.md` and D63 it holds:
-  - RX's record, the first `UI` review's record (row R), and the follow-ups of both reviews that merge after those reviews started. Once the task-bank stage is inserted before `FIN` (status line), its closing record and the follow-ups of its review take this place instead, as `AGENTS.md` then states;
-  - the commits RX's record sends to `FIN` and every commit on `main` after RX's start commit that is in no other list;
+  - BX's record, the task bank stage's closing record, and the follow-ups of its review that merge after that review started (pending owner review);
+  - the commits BX's record sends to `FIN` and every commit on `main` after BX's start commit that is in no other list (pending owner review);
   - this plan's commit and rows F1a to F12.
 
-  The stage's slice review, row FX, writes the closing record. That record lists the commits RX's record sent to `FIN`, and maps every commit on `main` after RX's start commit up to its own start commit to exactly one sub-slice's list. FX's record and the follow-ups of its review go to the booking stage's list. The stage's known limitations go under `FIN` in `knowledge/reviews/slice-10-known-limitations.md`.
+  The stage's slice review, row FX, writes the closing record. That record lists the commits BX's record sent to `FIN`, and maps every commit on `main` after BX's start commit up to its own start commit to exactly one sub-slice's list (pending owner review). FX's record and the follow-ups of its review go to the booking stage's list. The stage's known limitations go under `FIN` in `knowledge/reviews/slice-10-known-limitations.md`.
 
 ## 3. Decisions the plan proposes
 
@@ -418,7 +418,7 @@ Every new or changed statement in `docs/` is marked pending owner review.
 | Change | Branch | Content | Trigger | Depends on |
 |---|---|---|---|---|
 | F0 | `docs/fin-plan` | This plan, with the owner's answers to section 4 | met: plans every boundary of section 2 | none |
-| F1a | `docs/fin-contracts` | Section 6: FR-19 and the other requirement amendments, ADR-0027 to ADR-0029, the specifications, T-50, T-51 and the amendments, the legal record, the `AGENTS.md` and ADR-0009 amendment, `docs/product.md`, the proposals' statuses | met: agent configuration, authorization, personal data, uploads | F0; the previous stage closed (`UI` with RX, or the task-bank stage once it is inserted); the owner accepts proposal 0007's part 4 |
+| F1a | `docs/fin-contracts` | Section 6: FR-19 and the other requirement amendments, ADR-0027 to ADR-0029, the specifications, T-50, T-51 and the amendments, the legal record, the `AGENTS.md` and ADR-0009 amendment, `docs/product.md`, the proposals' statuses | met: agent configuration, authorization, personal data, uploads | F0; the previous stage closed (the task bank stage, `BANK`, with BX; pending owner review); the owner accepts proposal 0007's part 4 |
 | F1b | `docs/fin-reference-study` | `knowledge/research/ui-reference-finance-<date>.md`: at least three comparable products' finance page, payment and mark dialogs, student balance, report and lesson notes | not met | F0 |
 | F2a | `feat/unverified-content-gate` | D1's provisional gate for every existing provisional link: the route check, each lesson-rule copy, suspended chat membership, the homework and notification predicates, the removal frame, the frontend's unconfirmed navigation, a test per surface, a rendered-screen review, and T-44 rewritten | met: authorization and relationship scope, frames and chat membership (T-6, T-21, T-23, T-29, T-44, T-51) | F1a |
 | F2 | `feat/cards-without-account-lessons` | D1 (lessons on `invited` cards) and D2 for lessons: the scheduling rule, the calendar colour, merge and discard hand-over of future lessons, join requests | met: authorization, acceptance (T-7, T-44, T-51) | F2a |
@@ -526,7 +526,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
 12. **F11:** the tutor's `tables.xlsx` holds the four finance sheets, `data.json` says `"format_version": 2`, and no receipt file is in the archive.
 13. **F12:** `frontend/e2e/finance.spec.ts` passes in CI's `e2e` job.
 14. **Logging:** a test of F4 and F6 proves that no diagnostic record carries an amount or a note.
-15. **FX:** the stage's record lists the commits RX's record sent to `FIN`, and maps every commit on `main` after RX's start commit up to its own start commit to exactly one sub-slice's list.
+15. **FX:** the stage's record lists the commits BX's record sent to `FIN`, and maps every commit on `main` after BX's start commit up to its own start commit to exactly one sub-slice's list (pending owner review).
 
 ## 9. Risks
 
@@ -540,6 +540,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
 
 ## Changelog
 
+- **Revision 12, 2026-12-07:** the task bank stage (`BANK`) is now inserted before this stage, so the status line, section 2's list, F1a's dependency and criterion 15 name `BANK` and its slice review BX as the predecessor in place of `UI` and RX, and the conditional wording is dropped (pending owner review). This is the stage insertion's follow-up that row BX of the task bank plan depends on.
 - **Revision 11, 2026-12-01:** resolves the minor findings of the review of the gate and F2a (Q21):
   - suspension, reclaim and lift rules for the chat member row, and a migration for existing provisional links;
   - Settings kept in the unconfirmed frontend;
