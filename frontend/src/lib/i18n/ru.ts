@@ -133,6 +133,8 @@ export const ru = {
     group: 'Группа',
     library: 'Библиотека',
     builder: 'Конструктор задания',
+    bank: 'Банк заданий',
+    bankTask: 'Задание банка',
     issued: 'Выданные',
     issue: 'Выдача',
     review: 'На проверке',

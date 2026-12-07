@@ -1,0 +1,135 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { useApiClient } from '../../lib/api/client.ts';
+import { type BankKind, type BankRefusal, type SearchFilters, asBankRefusal, searchBank } from './api.ts';
+import { type TaskView, taskView } from './taskView.ts';
+
+export interface SearchResults {
+  readonly bank: BankKind;
+  readonly filters: SearchFilters;
+  readonly tasks: readonly TaskView[];
+  readonly nextCursor: string | null;
+  readonly total: number;
+  readonly pages: number;
+  readonly searchId: number;
+}
+
+export type SearchLoad = 'search' | 'more' | 'refresh';
+
+export type SearchOutcome =
+  | { readonly kind: 'shown' }
+  | { readonly kind: 'superseded' }
+  | { readonly kind: 'refused'; readonly refusal: BankRefusal };
+
+export interface BankSearch {
+  readonly results: SearchResults | null;
+  readonly loading: SearchLoad | null;
+  readonly search: (bank: BankKind, filters: SearchFilters) => Promise<SearchOutcome>;
+  readonly more: () => Promise<SearchOutcome>;
+  readonly refresh: () => Promise<SearchOutcome>;
+}
+
+const superseded: SearchOutcome = { kind: 'superseded' };
+
+export function useBankSearch(): BankSearch {
+  const client = useApiClient();
+  const [results, setResults] = useState<SearchResults | null>(null);
+  const [loading, setLoading] = useState<SearchLoad | null>(null);
+  const running = useRef<AbortController | null>(null);
+  const shown = useRef<SearchResults | null>(null);
+  const searches = useRef(0);
+
+  useEffect(
+    () => (): void => {
+      running.current?.abort();
+    },
+    [],
+  );
+
+  const run = useCallback(
+    async (load: SearchLoad, work: (signal: AbortSignal) => Promise<SearchResults>): Promise<SearchOutcome> => {
+      running.current?.abort();
+      const controller = new AbortController();
+      running.current = controller;
+      setLoading(load);
+      try {
+        const next = await work(controller.signal);
+        if (controller.signal.aborted) {
+          return superseded;
+        }
+        shown.current = next;
+        setResults(next);
+        return { kind: 'shown' };
+      } catch (thrown: unknown) {
+        return controller.signal.aborted ? superseded : { kind: 'refused', refusal: asBankRefusal(thrown) };
+      } finally {
+        if (running.current === controller) {
+          running.current = null;
+          setLoading(null);
+        }
+      }
+    },
+    [],
+  );
+
+  const pages = useCallback(
+    async (
+      bank: BankKind,
+      filters: SearchFilters,
+      count: number,
+      searchId: number,
+      signal: AbortSignal,
+    ): Promise<SearchResults> => {
+      let tasks: readonly TaskView[] = [];
+      let cursor: string | null = null;
+      let total = 0;
+      let loaded = 0;
+      do {
+        const page = await searchBank(client, bank, filters, cursor, signal);
+        tasks = [...tasks, ...page.tasks.map(taskView)];
+        cursor = page.nextCursor;
+        total = page.total;
+        loaded += 1;
+      } while (loaded < count && cursor !== null);
+      return { bank, filters, tasks, nextCursor: cursor, total, pages: loaded, searchId };
+    },
+    [client],
+  );
+
+  const search = useCallback(
+    (bank: BankKind, filters: SearchFilters): Promise<SearchOutcome> => {
+      searches.current += 1;
+      const searchId = searches.current;
+      return run('search', (signal) => pages(bank, filters, 1, searchId, signal));
+    },
+    [run, pages],
+  );
+
+  const more = useCallback(async (): Promise<SearchOutcome> => {
+    const current = shown.current;
+    const cursor = current?.nextCursor ?? null;
+    if (current === null || cursor === null) {
+      return superseded;
+    }
+    return run('more', async (signal) => {
+      const page = await searchBank(client, current.bank, current.filters, cursor, signal);
+      return {
+        ...current,
+        tasks: [...current.tasks, ...page.tasks.map(taskView)],
+        nextCursor: page.nextCursor,
+        total: page.total,
+        pages: current.pages + 1,
+      };
+    });
+  }, [run, client]);
+
+  const refresh = useCallback(async (): Promise<SearchOutcome> => {
+    const current = shown.current;
+    if (current === null) {
+      return superseded;
+    }
+    return run('refresh', (signal) => pages(current.bank, current.filters, current.pages, current.searchId, signal));
+  }, [run, pages]);
+
+  return { results, loading, search, more, refresh };
+}

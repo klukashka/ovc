@@ -17,6 +17,11 @@ const groups = [
   { name: 'tutor', types: ['long_text', 'file'] },
 ] as const;
 
+export interface AddBlockCapacity {
+  readonly label: string;
+  readonly fullHint: string | null;
+}
+
 const icons: Readonly<Record<Block['type'], (props: IconProps) => ReactElement>> = {
   instruction: DocumentIcon,
   material: AttachIcon,
@@ -32,24 +37,36 @@ export function AddBlockChoices({
   barRef,
   controlId,
   unavailable,
+  capacity,
   onChoose,
 }: {
   readonly barRef?: RefObject<HTMLElement | null>;
   readonly controlId: string;
   readonly unavailable: boolean;
+  readonly capacity?: AddBlockCapacity;
   readonly onChoose: (type: Block['type'], opener: HTMLElement | null) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const prefix = useId();
+  const fullHintId = `${prefix}-full`;
+  const fullHint = capacity?.fullHint ?? null;
   return (
     <section
       ref={barRef}
       aria-labelledby={controlId}
       className="flex min-w-0 flex-col gap-2 rounded-lg border border-border-strong bg-surface p-3 desktop:sticky desktop:bottom-3 desktop:z-10"
     >
-      <h2 id={controlId} tabIndex={-1} className="text-small text-strong outline-none">
-        {t('builder.addBlock')}
-      </h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 id={controlId} tabIndex={-1} className="text-small text-strong outline-none">
+          {t('builder.addBlock')}
+        </h2>
+        {capacity === undefined ? null : <span className="text-small text-text-muted">{capacity.label}</span>}
+      </div>
+      {fullHint === null ? null : (
+        <p id={fullHintId} className="text-small text-text-muted">
+          {fullHint}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {groups.map((group) => (
           <div
@@ -70,7 +87,9 @@ export function AddBlockChoices({
                     type="button"
                     title={hint}
                     aria-labelledby={`${prefix}-${type}-label`}
-                    aria-describedby={`${prefix}-${type}-hint`}
+                    aria-describedby={
+                      fullHint === null ? `${prefix}-${type}-hint` : `${prefix}-${type}-hint ${fullHintId}`
+                    }
                     aria-disabled={unavailable}
                     onClick={(event) => {
                       if (!unavailable) {

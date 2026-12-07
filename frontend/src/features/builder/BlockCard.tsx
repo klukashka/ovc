@@ -48,6 +48,7 @@ export interface BlockContext {
   readonly uploads: readonly PictureUpload[];
   readonly canAddPictures: boolean;
   readonly full: boolean;
+  readonly fullHint?: string;
   readonly addressFailed: (url: string) => void;
 }
 
@@ -821,7 +822,12 @@ export function BlockCard({
             unavailable={false}
             align="fit"
             items={[
-              { label: t('builder.duplicate'), unavailable: context.full, onChoose: actions.duplicate },
+              {
+                label: t('builder.duplicate'),
+                unavailable: context.full,
+                ...(context.full && context.fullHint !== undefined ? { hint: context.fullHint } : {}),
+                onChoose: actions.duplicate,
+              },
               { label: t('builder.delete'), danger: true, onChoose: actions.remove },
             ]}
           >

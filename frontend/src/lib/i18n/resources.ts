@@ -1,4 +1,5 @@
 import type { assignmentTexts } from '../../features/assignment/texts.en.ts';
+import type { bankTexts } from '../../features/bank/texts.en.ts';
 import type { invitationPageTexts } from '../../features/auth/invitationTexts.en.ts';
 import type { reclaimTexts } from '../../features/auth/reclaimTexts.en.ts';
 import type { builderTexts } from '../../features/builder/texts.en.ts';
@@ -28,6 +29,7 @@ export interface FeatureSections {
   readonly welcome: Shape<typeof welcomeTexts>;
   readonly library: Shape<typeof libraryTexts>;
   readonly builder: Shape<typeof builderTexts>;
+  readonly bank: Shape<typeof bankTexts>;
   readonly assignment: Shape<typeof assignmentTexts>;
   readonly recentUpdates: Shape<typeof recentUpdateTexts>;
   readonly homework: Shape<typeof homeworkTexts>;

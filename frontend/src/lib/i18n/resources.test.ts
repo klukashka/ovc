@@ -5,6 +5,8 @@ import { assignmentTexts as assignmentEnglish } from '../../features/assignment/
 import { assignmentTexts as assignmentRussian } from '../../features/assignment/texts.ru.ts';
 import { invitationPageTexts as invitationPageEnglish } from '../../features/auth/invitationTexts.en.ts';
 import { invitationPageTexts as invitationPageRussian } from '../../features/auth/invitationTexts.ru.ts';
+import { bankTexts as bankEnglish } from '../../features/bank/texts.en.ts';
+import { bankTexts as bankRussian } from '../../features/bank/texts.ru.ts';
 import { builderTexts as builderEnglish } from '../../features/builder/texts.en.ts';
 import { builderTexts as builderRussian } from '../../features/builder/texts.ru.ts';
 import { groupsTexts as groupsEnglish } from '../../features/groups/texts.en.ts';
@@ -60,6 +62,7 @@ const catalogues = {
     ...ru,
     library: libraryRussian,
     builder: builderRussian,
+    bank: bankRussian,
     assignment: assignmentRussian,
     studentCard: studentCardRussian,
     groups: groupsRussian,
@@ -80,6 +83,7 @@ const catalogues = {
     ...en,
     library: libraryEnglish,
     builder: builderEnglish,
+    bank: bankEnglish,
     assignment: assignmentEnglish,
     studentCard: studentCardEnglish,
     groups: groupsEnglish,

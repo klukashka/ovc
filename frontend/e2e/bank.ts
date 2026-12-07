@@ -1,0 +1,295 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { type TestAccount, testNetAddress } from './accounts.ts';
+import type { Deployment } from './deployment.ts';
+import { accessToken } from './tutoring.ts';
+
+export interface SeededNode {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+}
+
+export interface SeededTask {
+  readonly key: string;
+  readonly prompt: string;
+  readonly right: string;
+  readonly wrong: string;
+  readonly explanation: string;
+  readonly line: number;
+}
+
+export interface SharedBank {
+  readonly subject: SeededNode;
+  readonly exam: SeededNode;
+  readonly section: SeededNode;
+  readonly topic: SeededNode;
+  readonly sourceName: string;
+  readonly choice: SeededTask;
+  readonly vanishing: SeededTask;
+  readonly fillerCount: number;
+}
+
+const choiceLine = 3;
+const vanishingLine = 7;
+const fillerLine = 1;
+const fillerCount = 21;
+
+interface NodeRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string;
+}
+
+async function send(
+  deployment: Deployment,
+  account: TestAccount,
+  method: 'GET' | 'POST' | 'PUT',
+  path: string,
+  expected: number,
+  body?: unknown,
+): Promise<unknown> {
+  const response = await fetch(`${deployment.apiUrl}/api/v1${path}`, {
+    signal: AbortSignal.timeout(10_000),
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: deployment.origin,
+      'X-Forwarded-For': testNetAddress(),
+      Authorization: `Bearer ${await accessToken(deployment, account)}`,
+      ...(method === 'POST' ? { 'Idempotency-Key': randomUUID() } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (response.status !== expected) {
+    throw new Error(`${method} ${path} answered ${String(response.status)}`);
+  }
+  const text = await response.text();
+  return text === '' ? null : (JSON.parse(text) as unknown);
+}
+
+function record(value: unknown, what: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`${what} is not an object`);
+  }
+  return Object.fromEntries(Object.entries(value));
+}
+
+function textOf(value: unknown, name: string): string {
+  const found = record(value, 'the answer')[name];
+  if (typeof found !== 'string') {
+    throw new Error(`${name} is not a string`);
+  }
+  return found;
+}
+
+function numberOf(value: unknown, name: string): number {
+  const found = record(value, 'the answer')[name];
+  if (typeof found !== 'number') {
+    throw new Error(`${name} is not a number`);
+  }
+  return found;
+}
+
+async function nodeRows(deployment: Deployment, account: TestAccount): Promise<readonly NodeRow[]> {
+  const answer = record(await send(deployment, account, 'GET', '/bank/nodes', 200), 'the node list');
+  const nodes = answer['nodes'];
+  if (!Array.isArray(nodes)) {
+    throw new Error('the node list has no nodes');
+  }
+  return nodes.map((node: unknown) => ({
+    id: textOf(node, 'id'),
+    kind: textOf(node, 'kind'),
+    name: textOf(node, 'name'),
+  }));
+}
+
+async function nodeNamed(
+  deployment: Deployment,
+  account: TestAccount,
+  kind: string,
+  name: string,
+  slug: string,
+): Promise<SeededNode> {
+  const found = (await nodeRows(deployment, account)).find((node) => node.kind === kind && node.name === name);
+  if (found === undefined) {
+    throw new Error(`the ${kind} node was not added`);
+  }
+  return { id: found.id, name: found.name, slug };
+}
+
+async function addNode(
+  deployment: Deployment,
+  account: TestAccount,
+  kind: 'subject' | 'exam' | 'section' | 'topic',
+  name: string,
+  parent: SeededNode | null,
+): Promise<SeededNode> {
+  const slug = `${kind}-${randomBytes(6).toString('hex')}`;
+  deployment.administer([
+    'bank',
+    'nodes',
+    'add',
+    '--kind',
+    kind,
+    ...(parent === null ? [] : ['--parent', parent.id]),
+    '--slug',
+    slug,
+    '--name-ru',
+    name,
+    '--name-en',
+    name,
+  ]);
+  return nodeNamed(deployment, account, kind, name, slug);
+}
+
+function choiceTask(suffix: string, label: string, line: number): SeededTask {
+  return {
+    key: `${label}-${suffix}`,
+    prompt: `Какой органоид вырабатывает энергию, вопрос ${label} ${suffix}?`,
+    right: `Митохондрия ${label}`,
+    wrong: `Рибосома ${label}`,
+    explanation: `Энергию клетки вырабатывают митохондрии, пояснение ${label} ${suffix}.`,
+    line,
+  };
+}
+
+function choiceLineOf(task: SeededTask, place: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...place,
+    source_key: task.key,
+    line: task.line,
+    blocks: [
+      {
+        id: randomUUID(),
+        type: 'single_choice',
+        prompt: task.prompt,
+        points: 1,
+        explanation: task.explanation,
+        options: [
+          { id: randomUUID(), text: task.right, correct: true },
+          { id: randomUUID(), text: task.wrong, correct: false },
+        ],
+      },
+    ],
+  };
+}
+
+function fillerLineOf(index: number, suffix: string, place: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...place,
+    source_key: `filler-${String(index)}-${suffix}`,
+    line: fillerLine,
+    blocks: [
+      {
+        id: randomUUID(),
+        type: 'short_text',
+        prompt: `Назовите органоид номер ${String(index)}, набор ${suffix}.`,
+        points: 1,
+        accepted_answers: ['ядро'],
+      },
+    ],
+  };
+}
+
+export async function seedSharedBank(deployment: Deployment, operator: TestAccount): Promise<SharedBank> {
+  const suffix = randomBytes(4).toString('hex');
+  const subject = await addNode(deployment, operator, 'subject', `Биология ${suffix}`, null);
+  const exam = await addNode(deployment, operator, 'exam', `ОГЭ ${suffix}`, null);
+  const section = await addNode(deployment, operator, 'section', `Клетка ${suffix}`, subject);
+  const topic = await addNode(deployment, operator, 'topic', `Органоиды ${suffix}`, section);
+  const sourceName = `Сборник ${suffix}`;
+  const place = {
+    source_name: sourceName,
+    subject: subject.slug,
+    exam: exam.slug,
+    section: section.slug,
+    topic: topic.slug,
+    part: 1,
+  };
+  const choice = choiceTask(suffix, 'основной', choiceLine);
+  const vanishing = choiceTask(suffix, 'исчезающий', vanishingLine);
+  const lines = [
+    choiceLineOf(choice, place),
+    choiceLineOf(vanishing, place),
+    ...Array.from({ length: fillerCount }, (_, index) => fillerLineOf(index + 1, suffix, place)),
+  ];
+  const folder = await mkdtemp(join(tmpdir(), 'ovc-bank-import-'));
+  try {
+    const file = join(folder, 'tasks.jsonl');
+    await writeFile(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`, { mode: 0o600 });
+    deployment.administer(['bank', 'import', file]);
+    const structure = join(folder, 'structure.json');
+    await writeFile(
+      structure,
+      JSON.stringify({
+        lines: [fillerLine, choiceLine, vanishingLine].map((line) => ({ part: 1, line, count: 1, topics: [topic.id] })),
+      }),
+      { mode: 0o600 },
+    );
+    deployment.administer(['bank', 'structures', 'set', exam.id, subject.id, structure]);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+  deployment.administer(['bank', 'publish', ...lines.map((line) => textOf(line, 'source_key'))]);
+  return { subject, exam, section, topic, sourceName, choice, vanishing, fillerCount };
+}
+
+export function unpublish(deployment: Deployment, task: SeededTask): void {
+  deployment.administer(['bank', 'unpublish', task.key]);
+}
+
+export interface OwnTaskPlace {
+  readonly subject: SeededNode;
+  readonly section: SeededNode;
+  readonly topic: SeededNode;
+}
+
+export interface SavedOwnTask {
+  readonly id: string;
+  readonly version: number;
+}
+
+function instructionBlock(text: string): Record<string, unknown> {
+  return { id: randomUUID(), type: 'instruction', text };
+}
+
+function ownTaskBody(title: string, place: OwnTaskPlace, blockCount: number): Record<string, unknown> {
+  return {
+    title,
+    folder_id: null,
+    subject_id: place.subject.id,
+    section_id: place.section.id,
+    topic_id: place.topic.id,
+    blocks: Array.from({ length: blockCount }, (_, index) => instructionBlock(`Шаг ${String(index + 1)}.`)),
+  };
+}
+
+export async function createOwnTask(
+  deployment: Deployment,
+  tutor: TestAccount,
+  title: string,
+  place: OwnTaskPlace,
+  blockCount: number,
+): Promise<SavedOwnTask> {
+  const created = await send(deployment, tutor, 'POST', '/bank/own/tasks', 201, ownTaskBody(title, place, blockCount));
+  return { id: textOf(created, 'id'), version: numberOf(created, 'version') };
+}
+
+export async function renameOwnTask(
+  deployment: Deployment,
+  tutor: TestAccount,
+  task: SavedOwnTask,
+  title: string,
+  place: OwnTaskPlace,
+  blockCount: number,
+): Promise<void> {
+  await send(deployment, tutor, 'PUT', `/bank/own/tasks/${task.id}`, 200, {
+    ...ownTaskBody(title, place, blockCount),
+    version: task.version,
+    save_id: randomUUID(),
+  });
+}
