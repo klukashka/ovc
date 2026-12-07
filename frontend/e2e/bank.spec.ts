@@ -1,0 +1,541 @@
+import type { Locator, Page } from '@playwright/test';
+
+import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
+import { type OwnTaskPlace, type SharedBank, createOwnTask, renameOwnTask, seedSharedBank, unpublish } from './bank.ts';
+import type { Deployment } from './deployment.ts';
+import { diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
+
+const searchPath = '/api/v1/bank/shared/search';
+const seededBanks = new WeakMap<Deployment, Promise<SharedBank>>();
+
+async function sharedBank(deployment: Deployment): Promise<SharedBank> {
+  const known = seededBanks.get(deployment);
+  if (known !== undefined) {
+    return known;
+  }
+  const seeding = seedVerifiedUser(deployment, 'Оператор').then((operator) => seedSharedBank(deployment, operator));
+  seededBanks.set(deployment, seeding);
+  return seeding;
+}
+
+function ownPlace(bank: SharedBank): OwnTaskPlace {
+  return { subject: bank.subject, section: bank.section, topic: bank.topic };
+}
+
+function editorBlock(page: Page, name: string): Locator {
+  return page.getByRole('region', { name, exact: true });
+}
+
+function addBar(page: Page): Locator {
+  return page.getByRole('region', { name: 'Добавить блок', exact: true });
+}
+
+async function chooseBlockAction(page: Page, name: string, action: string): Promise<void> {
+  const region = editorBlock(page, name);
+  await region.getByRole('button', { name: `Действия с блоком ${name}`, exact: true }).click();
+  await region.getByRole('button', { name: action, exact: true }).click();
+}
+
+function showButton(page: Page): Locator {
+  return page.getByRole('search').getByRole('button', { name: 'Показать' });
+}
+
+async function openBank(page: Page, tutor: TestAccount, address = '/bank', heading = 'Банк заданий'): Promise<void> {
+  await signInThroughTheApi(page, tutor);
+  await page.goto(address);
+  await page.getByRole('heading', { level: 1, name: heading }).waitFor();
+}
+
+async function choose(page: Page, label: string, option: string): Promise<void> {
+  await page.getByLabel(label, { exact: true }).selectOption({ label: option });
+}
+
+async function chooseLine(page: Page, bank: SharedBank, line: number): Promise<void> {
+  await choose(page, 'Предмет', bank.subject.name);
+  await choose(page, 'Экзамен', bank.exam.name);
+  await page
+    .getByLabel('Линия', { exact: true })
+    .locator('option', { hasText: new RegExp(`^Линия ${String(line)}$`) })
+    .waitFor({
+      state: 'attached',
+    });
+  await choose(page, 'Линия', `Линия ${String(line)}`);
+}
+
+async function showLine(page: Page, bank: SharedBank, line: number): Promise<void> {
+  await chooseLine(page, bank, line);
+  await showButton(page).click();
+  await page.getByText('Найдено 1 задание').waitFor();
+}
+
+function firstTaskId(body: unknown): string {
+  if (typeof body !== 'object' || body === null || !('items' in body) || !Array.isArray(body.items)) {
+    throw new Error('the search answer has no items');
+  }
+  const first: unknown = body.items[0];
+  if (typeof first !== 'object' || first === null || !('id' in first) || typeof first.id !== 'string') {
+    throw new Error('the search answer has no first task');
+  }
+  return first.id;
+}
+
+async function showLineOfOneTask(page: Page, bank: SharedBank, line: number): Promise<string> {
+  await chooseLine(page, bank, line);
+  const answer = page.waitForResponse(
+    (response) => response.url().endsWith(searchPath) && response.request().method() === 'POST',
+  );
+  await showButton(page).click();
+  const id = firstTaskId(await (await answer).json());
+  await page.getByText('Найдено 1 задание').waitFor();
+  return id;
+}
+
+function taskSection(page: Page, number: number): Locator {
+  return page.getByRole('region', { name: `Задание ${String(number)}`, exact: true });
+}
+
+function checkButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Проверить: вопрос 1, задание 1' });
+}
+
+function solutionButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Решение: задание 1' });
+}
+
+async function storedBankData(page: Page, bank: SharedBank): Promise<boolean> {
+  const stored = await page.evaluate(() => {
+    const values = (storage: Storage): (string | null)[] =>
+      Array.from({ length: storage.length }, (_, index) => storage.key(index)).flatMap((key) =>
+        key === null ? [] : [key, storage.getItem(key)],
+      );
+    return JSON.stringify({ local: values(globalThis.localStorage), session: values(globalThis.sessionStorage) });
+  });
+  return [bank.choice.explanation, bank.choice.right, bank.subject.id, bank.exam.id].some((text) =>
+    stored.includes(text),
+  );
+}
+
+test.describe('общий банк', () => {
+  test('a search by subject, exam and line shows only the matching task, announces the count and keeps focus on «Показать»', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await chooseLine(page, bank, bank.choice.line);
+
+    await showButton(page).click();
+
+    await expect(page.getByText('Найдено 1 задание')).toBeVisible();
+    await expect(taskSection(page, 1)).toContainText(bank.choice.prompt);
+    await expect(taskSection(page, 1)).toContainText(`Линия ${String(bank.choice.line)}`);
+    await expect(taskSection(page, 1)).toContainText(bank.sourceName);
+    await expect(taskSection(page, 2)).toHaveCount(0);
+    await expect(showButton(page)).toBeFocused();
+    await expect(page).toHaveURL(/\/bank$/);
+    expect(await page.content()).not.toContain(bank.choice.explanation);
+  });
+
+  test('a wrong answer shows «Неверно» beside Check, which keeps focus', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showLine(page, bank, bank.choice.line);
+    await taskSection(page, 1).getByLabel(bank.choice.wrong).check();
+
+    await checkButton(page).click();
+
+    await expect(taskSection(page, 1).getByRole('status')).toHaveText(/Неверно/);
+    await expect(checkButton(page)).toBeFocused();
+    expect(await page.content()).not.toContain(bank.choice.explanation);
+  });
+
+  test('a right answer shows «Верно»', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showLine(page, bank, bank.choice.line);
+    await taskSection(page, 1).getByLabel(bank.choice.right).check();
+
+    await checkButton(page).click();
+
+    await expect(taskSection(page, 1).getByRole('status')).toHaveText(/Верно/);
+    await expect(taskSection(page, 1).getByRole('status')).not.toHaveText(/Неверно/);
+  });
+
+  test('opening Solution fetches the keys and explanation once and keeps focus on the button', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showLine(page, bank, bank.choice.line);
+    const solutionRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/solution')) {
+        solutionRequests.push(request.url());
+      }
+    });
+
+    await solutionButton(page).click();
+
+    const panel = page.getByRole('region', { name: 'Решение задания 1' });
+    await expect(panel).toContainText(bank.choice.explanation);
+    await expect(panel).toContainText(bank.choice.right);
+    await expect(solutionButton(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(solutionButton(page)).toBeFocused();
+    expect(solutionRequests).toHaveLength(1);
+  });
+
+  test('closing and reopening Solution sends no second request and leaves no bank data in browser storage', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showLine(page, bank, bank.choice.line);
+    await solutionButton(page).click();
+    const panel = page.getByRole('region', { name: 'Решение задания 1' });
+    await panel.getByText(bank.choice.explanation).waitFor();
+    await solutionButton(page).click();
+    await panel.waitFor({ state: 'hidden' });
+    const solutionRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/solution')) {
+        solutionRequests.push(request.url());
+      }
+    });
+
+    await solutionButton(page).click();
+
+    await expect(panel).toContainText(bank.choice.explanation);
+    expect(solutionRequests).toHaveLength(0);
+    expect(await storedBankData(page, bank)).toBe(false);
+  });
+
+  test('"Reset filters" clears the applied filters and keeps focus on itself', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showLine(page, bank, bank.choice.line);
+    const reset = page.getByRole('button', { name: 'Сбросить фильтры' });
+
+    await reset.click();
+
+    await expect(reset).toBeFocused();
+    await expect(reset).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByLabel('Предмет', { exact: true })).toHaveValue('');
+  });
+
+  test('"Show more" loads the next page and moves focus to the first new task heading', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await choose(page, 'Предмет', bank.subject.name);
+    await showButton(page).click();
+    await page.getByText(`Найдено ${String(bank.fillerCount + 2)} задания`).waitFor();
+
+    await page.getByRole('button', { name: 'Показать ещё' }).click();
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Задание 21', exact: true })).toBeFocused();
+    await expect(
+      page.getByRole('heading', { level: 2, name: `Задание ${String(bank.fillerCount + 2)}` }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0);
+  });
+
+  test('a task taken down between the list and Check is replaced by a notice that takes focus', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const operator = await seedVerifiedUser(deployment, 'Оператор');
+    const bank = await seedSharedBank(deployment, operator);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    const taskId = await showLineOfOneTask(page, bank, bank.vanishing.line);
+    await taskSection(page, 1).getByLabel(bank.vanishing.right).check();
+    unpublish(deployment, bank.vanishing);
+    diagnostics.expectFailure({ method: 'POST', path: `/api/v1/bank/shared/tasks/${taskId}/check`, status: 404 });
+
+    await checkButton(page).click();
+
+    const notice = page.getByText('Это задание больше недоступно.');
+    await expect(notice).toBeFocused();
+    await expect(taskSection(page, 1)).toHaveCount(0);
+  });
+});
+
+test.describe('доступ к банку', () => {
+  test('an unconfirmed tutor sees the confirmation prompt and sends no search', async ({ page, deployment }) => {
+    const tutor = newTestAccount('Павел');
+    await registerTutor(deployment, tutor, 'ru');
+    const searches: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/api/v1/bank/')) {
+        searches.push(request.url());
+      }
+    });
+
+    await openBank(page, tutor);
+
+    await expect(page.getByText('Подтвердите адрес почты, чтобы открыть банк заданий.')).toBeVisible();
+    await expect(page.getByRole('search')).toHaveCount(0);
+    expect(searches.filter((address) => address.includes(searchPath))).toEqual([]);
+  });
+
+  test('a student gets Not found on the bank page', async ({ page, deployment }) => {
+    const student = await seedAccount(deployment, 'Анна', 'student', 'ru');
+    await signInThroughTheApi(page, student);
+
+    await page.goto('/bank');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Страница не найдена' })).toBeVisible();
+  });
+});
+
+test.describe('мой банк', () => {
+  test('"Новое задание" on My bank opens the editor', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor, '/bank?bank=own');
+    await page.getByRole('heading', { level: 2, name: 'Ваш банк пуст' }).waitFor();
+
+    await page.getByRole('link', { name: 'Новое задание' }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Новое задание' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Место в банке' })).toBeVisible();
+    await expect(page.getByText('0 из 10')).toBeVisible();
+  });
+
+  test('Save without a topic shows the error summary, which takes focus', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor, '/bank/tasks/new', 'Новое задание');
+    await page.getByLabel('Название', { exact: true }).fill('Органоиды клетки');
+    await choose(page, 'Предмет', bank.subject.name);
+    await choose(page, 'Раздел', bank.section.name);
+    await page.getByRole('button', { name: 'Инструкция', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Сохранить' }).click();
+
+    const summary = page.getByRole('alert').filter({ hasText: 'Выберите тему.' });
+    await expect(summary).toBeFocused();
+    await expect(page).toHaveURL(/\/bank\/tasks\/new$/);
+  });
+
+  test('a complete Save of a new task replaces the address and moves focus to the page heading', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor, '/bank/tasks/new', 'Новое задание');
+    await page.getByLabel('Название', { exact: true }).fill('Органоиды клетки');
+    await choose(page, 'Предмет', bank.subject.name);
+    await choose(page, 'Раздел', bank.section.name);
+    await choose(page, 'Тема', bank.topic.name);
+    await page.getByRole('button', { name: 'Инструкция', exact: true }).click();
+    await page.keyboard.type('Прочитайте параграф.');
+
+    await page.getByRole('button', { name: 'Сохранить' }).click();
+
+    await expect(page).toHaveURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Органоиды клетки' })).toBeFocused();
+  });
+
+  test('saving an existing task keeps focus on Save and announces «Сохранено»', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Клетка', ownPlace(bank), 1);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Клетка');
+    await page.getByLabel('Название', { exact: true }).fill('Клетка и органоиды');
+    const save = page.getByRole('button', { name: 'Сохранить' });
+
+    await save.click();
+
+    await expect(page.getByRole('status').filter({ hasText: 'Сохранено' })).toBeVisible();
+    await expect(save).toBeFocused();
+  });
+
+  test('adding the tenth block makes every add button unavailable and shows «10 из 10»', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Девять шагов', ownPlace(bank), 9);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Девять шагов');
+    const bar = addBar(page);
+    await bar.getByText('9 из 10').waitFor();
+
+    await bar.getByRole('button', { name: 'Инструкция', exact: true }).click();
+
+    await expect(bar).toContainText('10 из 10');
+    await expect(bar).toContainText('В задании банка не больше 10 блоков.');
+    for (const button of await bar.getByRole('button').all()) {
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+    }
+  });
+
+  test('at ten blocks Duplicate is unavailable in the block menu', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Десять шагов', ownPlace(bank), 10);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Десять шагов');
+
+    await editorBlock(page, '1. Инструкция')
+      .getByRole('button', { name: 'Действия с блоком 1. Инструкция', exact: true })
+      .click();
+
+    await expect(page.getByRole('button', { name: 'Дублировать', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  test('a new block takes focus on its first field', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Порядок', ownPlace(bank), 1);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Порядок');
+
+    await addBar(page).getByRole('button', { name: 'Инструкция', exact: true }).click();
+
+    await expect(editorBlock(page, '2. Инструкция').getByRole('textbox', { name: 'Текст', exact: true })).toBeFocused();
+  });
+
+  test('Move down keeps focus on the pressed button, also when it becomes unavailable at the bottom', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Порядок', ownPlace(bank), 2);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Порядок');
+    await editorBlock(page, '1. Инструкция').getByRole('button', { name: 'Ниже', exact: true }).focus();
+
+    await page.keyboard.press('Enter');
+
+    const atBottom = editorBlock(page, '2. Инструкция').getByRole('button', { name: 'Ниже', exact: true });
+    await expect(atBottom).toBeFocused();
+    await expect(atBottom).toHaveAttribute('aria-disabled', 'true');
+    await expect(editorBlock(page, '2. Инструкция').getByRole('textbox', { name: 'Текст', exact: true })).toHaveValue(
+      'Шаг 1.',
+    );
+  });
+
+  test('Duplicate focuses the first field of the copy', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Копии', ownPlace(bank), 1);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Копии');
+
+    await chooseBlockAction(page, '1. Инструкция', 'Дублировать');
+
+    await expect(editorBlock(page, '2. Инструкция').getByRole('textbox', { name: 'Текст', exact: true })).toBeFocused();
+  });
+
+  test('Delete focuses the heading of the block that took its place', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Удаление', ownPlace(bank), 3);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Удаление');
+    await chooseBlockAction(page, '2. Инструкция', 'Удалить');
+
+    await page.getByRole('dialog').getByRole('button', { name: 'Удалить блок', exact: true }).click();
+
+    await expect(editorBlock(page, '2. Инструкция').getByRole('heading', { level: 2 })).toBeFocused();
+    await expect(editorBlock(page, '2. Инструкция').getByRole('textbox', { name: 'Текст', exact: true })).toHaveValue(
+      'Шаг 3.',
+    );
+  });
+
+  test("deleting the only block focuses the add bar's heading", async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Удаление', ownPlace(bank), 1);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Удаление');
+    await chooseBlockAction(page, '1. Инструкция', 'Удалить');
+
+    await page.getByRole('dialog').getByRole('button', { name: 'Удалить блок', exact: true }).click();
+
+    await expect(addBar(page).getByRole('heading', { name: 'Добавить блок', exact: true })).toBeFocused();
+  });
+
+  test('a stale version shows the conflict notice with «Обновить» and keeps the unsaved title', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Клетка', ownPlace(bank), 1);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Клетка');
+    await page.getByLabel('Название', { exact: true }).fill('Мой вариант');
+    await renameOwnTask(deployment, tutor, task, 'Чужой вариант', ownPlace(bank), 1);
+    diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/bank/own/tasks/${task.id}`, status: 409 });
+
+    await page.getByRole('button', { name: 'Сохранить' }).click();
+
+    await expect(page.getByText('Задание изменили в другом месте. Обновите его, чтобы продолжить.')).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Обновить' })).toBeVisible();
+    await expect(page.getByLabel('Название', { exact: true })).toHaveValue('Мой вариант');
+  });
+
+  test('a successful «Обновить» after a conflict loads the other version and focuses the page heading', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Клетка', ownPlace(bank), 1);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Клетка');
+    await page.getByLabel('Название', { exact: true }).fill('Мой вариант');
+    await renameOwnTask(deployment, tutor, task, 'Чужой вариант', ownPlace(bank), 1);
+    diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/bank/own/tasks/${task.id}`, status: 409 });
+    await page.getByRole('button', { name: 'Сохранить' }).click();
+    await page.getByRole('button', { name: 'Обновить' }).waitFor();
+
+    await page.getByRole('button', { name: 'Обновить' }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Чужой вариант', exact: true })).toBeFocused();
+    await expect(page.getByLabel('Название', { exact: true })).toHaveValue('Чужой вариант');
+  });
+
+  test('a second successful «Обновить» also focuses the page heading', async ({ page, deployment, diagnostics }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Клетка', ownPlace(bank), 1);
+    const path = `/api/v1/bank/own/tasks/${task.id}`;
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Клетка');
+    await renameOwnTask(deployment, tutor, task, 'Первый чужой', ownPlace(bank), 1);
+    diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+    await page.getByRole('button', { name: 'Сохранить' }).click();
+    await page.getByRole('button', { name: 'Обновить' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Первый чужой', exact: true }).waitFor();
+    await diagnostics.finishHttpPhase();
+    await testControl(deployment).advance(1);
+    await renameOwnTask(
+      deployment,
+      tutor,
+      { id: task.id, version: task.version + 1 },
+      'Второй чужой',
+      ownPlace(bank),
+      1,
+    );
+    diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+    await page.getByRole('button', { name: 'Сохранить' }).click();
+    await page.getByRole('button', { name: 'Обновить' }).waitFor();
+
+    await page.getByRole('button', { name: 'Обновить' }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Второй чужой', exact: true })).toBeFocused();
+  });
+});

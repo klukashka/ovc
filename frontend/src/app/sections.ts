@@ -33,7 +33,7 @@ export const roleSections: Readonly<Record<Role, readonly Section[]>> = {
     { key: 'schedule', to: '/schedule', matches: ['/schedule', '/lessons'], Icon: CalendarIcon },
     { key: 'students', to: '/students', matches: ['/students'], Icon: PeopleIcon },
     { key: 'groups', to: '/groups', matches: ['/groups'], Icon: GroupIcon },
-    { key: 'homework', to: '/homework/library', matches: ['/homework'], Icon: TaskIcon },
+    { key: 'homework', to: '/homework/library', matches: ['/homework', '/bank'], Icon: TaskIcon },
     { key: 'messages', to: '/messages', matches: ['/messages'], Icon: ChatIcon },
   ],
   student: [

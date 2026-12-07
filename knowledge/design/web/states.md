@@ -202,7 +202,7 @@ From slice 9. Each table names the text section it belongs to: the global langua
 
 | Element | English | Русский |
 |---|---|---|
-| Tutor's Homework tabs | Library / Issued / Needs checking | Библиотека / Выданные / На проверке |
+| Tutor's Homework tabs (Task bank from the task bank stage, pending owner review) | Library / Task bank / Issued / Needs checking | Библиотека / Банк заданий / Выданные / На проверке |
 | Headings of the Issued and Needs checking pages, equal to their tabs (R7a, pending owner review) | Issued / Needs checking | Выданные / На проверке |
 | Library's Create menu (R7a, pending owner review) | Create | Создать |
 | Create entries and their hints (R7a, pending owner review) | Task with questions: Checked automatically and answers you check / Simple task: Instructions, materials and the student’s answer | Задание с вопросами: Автопроверка и ответы для вашей проверки / Простое задание: Инструкция, материалы и ответ ученика |

@@ -127,6 +127,8 @@ export const en: Resources = {
     group: 'Group',
     library: 'Library',
     builder: 'Assignment builder',
+    bank: 'Task bank',
+    bankTask: 'Bank task',
     issued: 'Issued',
     issue: 'Issue',
     review: 'Needs checking',

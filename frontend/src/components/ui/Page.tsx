@@ -31,6 +31,7 @@ export function Page({
   titleSize = 'title',
   titleHiddenOnDesktop = false,
   focusTitle = false,
+  focusRequest = 0,
   actionsBelowTitleOnPhones = false,
   action,
   menu,
@@ -44,6 +45,7 @@ export function Page({
   readonly titleSize?: TitleSize;
   readonly titleHiddenOnDesktop?: boolean;
   readonly focusTitle?: boolean;
+  readonly focusRequest?: number;
   readonly actionsBelowTitleOnPhones?: boolean;
   readonly action?: ReactNode;
   readonly menu?: ReactNode;
@@ -62,7 +64,7 @@ export function Page({
     if (focusTitle) {
       heading.current?.focus();
     }
-  }, [focusTitle]);
+  }, [focusTitle, focusRequest]);
 
   const headingElement = (
     <h1

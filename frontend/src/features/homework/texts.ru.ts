@@ -1,7 +1,7 @@
 import type { HomeworkTexts } from './texts.ts';
 
 export const homeworkTexts: HomeworkTexts = {
-  tabs: { library: 'Библиотека', issued: 'Выданные', review: 'На проверке' },
+  tabs: { library: 'Библиотека', issued: 'Выданные', review: 'На проверке', bank: 'Банк заданий' },
   confirmEmail: 'Подтвердите адрес почты, чтобы выдавать и проверять задания.',
   issue: 'Выдать задание',
   issueForm: {
