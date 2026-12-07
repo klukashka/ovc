@@ -1,6 +1,12 @@
 import { type ReactElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 
-import { ActionButton, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import {
+  ActionButton,
+  SelectChevron,
+  primaryButtonClass,
+  quietButtonClass,
+  selectClass,
+} from '../../components/ui/Form.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
 import { type LobbyTexts, useLobbyTexts } from './lobbyTexts.ts';
@@ -45,21 +51,24 @@ function DeviceChoice({ label, devices, kind, value, onChoose, onRemoved }: Choi
   return (
     <label className="flex min-w-0 flex-col gap-1 text-small">
       {label}
-      <select
-        ref={select}
-        value={value === '' ? choices[0]?.id : value}
-        dir="auto"
-        className="min-h-11 min-w-0 rounded-md border border-border bg-surface px-3 text-text"
-        onChange={(event): void => {
-          onChoose(event.currentTarget.value);
-        }}
-      >
-        {choices.map((device): ReactElement => (
-          <option key={device.id} value={device.id} dir="auto">
-            {device.label}
-          </option>
-        ))}
-      </select>
+      <span className="relative min-w-0">
+        <select
+          ref={select}
+          value={value === '' ? choices[0]?.id : value}
+          dir="auto"
+          className={selectClass}
+          onChange={(event): void => {
+            onChoose(event.currentTarget.value);
+          }}
+        >
+          {choices.map((device): ReactElement => (
+            <option key={device.id} value={device.id} dir="auto">
+              {device.label}
+            </option>
+          ))}
+        </select>
+        <SelectChevron />
+      </span>
     </label>
   );
 }
