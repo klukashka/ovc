@@ -39,6 +39,7 @@ export type AutosaveStatus =
 export interface AutosaveOptions {
   readonly scheduler: Scheduler;
   readonly version: number;
+  readonly storedBlockIds: readonly string[];
   readonly newSaveId: () => string;
   readonly send: (request: SaveRequest) => Promise<SaveOutcome>;
   readonly onSaved: (template: Template) => void;
@@ -53,9 +54,21 @@ function blank(title: string): boolean {
   return title.trim() === '';
 }
 
+function withoutStoredLinks(blocks: readonly TemplateBlockInput[], stored: ReadonlySet<string>): TemplateBlockInput[] {
+  return blocks.map((block) => {
+    if (block.link_from === undefined || !stored.has(block.id)) {
+      return block;
+    }
+    const unlinked = { ...block };
+    delete unlinked.link_from;
+    return unlinked;
+  });
+}
+
 export class TemplateAutosave {
   private readonly options: AutosaveOptions;
   private version: number;
+  private stored: Set<string>;
   private latest: SaveBody | null = null;
   private dirty = false;
   private sending = false;
@@ -71,6 +84,7 @@ export class TemplateAutosave {
   constructor(options: AutosaveOptions) {
     this.options = options;
     this.version = options.version;
+    this.stored = new Set(options.storedBlockIds);
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -81,6 +95,14 @@ export class TemplateAutosave {
   };
 
   readonly snapshot = (): AutosaveStatus => this.status;
+
+  get savedVersion(): number {
+    return this.version;
+  }
+
+  holds(blockId: string): boolean {
+    return this.stored.has(blockId);
+  }
 
   get unsaved(): boolean {
     return this.dirty || this.sending || this.retained !== null;
@@ -144,9 +166,10 @@ export class TemplateAutosave {
     return settled;
   }
 
-  reloaded(version: number): void {
+  reloaded(version: number, storedBlockIds: readonly string[]): void {
     this.stopTimer();
     this.version = version;
+    this.stored = new Set(storedBlockIds);
     this.latest = null;
     this.dirty = false;
     this.retained = null;
@@ -211,7 +234,8 @@ export class TemplateAutosave {
     this.sending = true;
     this.retained = attempt;
     this.setStatus({ kind: 'saving' });
-    void this.options.send({ ...attempt.body, version: this.version, saveId: attempt.saveId }).then(
+    const blocks = withoutStoredLinks(attempt.body.blocks, this.stored);
+    void this.options.send({ title: attempt.body.title, blocks, version: this.version, saveId: attempt.saveId }).then(
       (outcome) => {
         this.settle(outcome);
       },
@@ -223,6 +247,7 @@ export class TemplateAutosave {
 
   private settle(outcome: SaveOutcome): void {
     this.sending = false;
+    const sent = this.retained;
     if (this.stopped) {
       return;
     }
@@ -235,6 +260,9 @@ export class TemplateAutosave {
     switch (outcome.kind) {
       case 'saved':
         this.version = outcome.template.version;
+        for (const block of sent?.body.blocks ?? []) {
+          this.stored.add(block.id);
+        }
         this.options.onSaved(outcome.template);
         this.afterSaved();
         return;

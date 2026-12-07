@@ -353,3 +353,117 @@ export async function copyToOwnBank(deployment: Deployment, tutor: TestAccount, 
   });
   return textOf(task, 'id');
 }
+
+export interface SeededTemplate {
+  readonly id: string;
+  readonly version: number;
+}
+
+export interface TemplateBlockState {
+  readonly id: string;
+  readonly text: string;
+  readonly bankLinked: boolean;
+}
+
+export async function createInstructionTemplate(
+  deployment: Deployment,
+  tutor: TestAccount,
+  title: string,
+  blockCount: number,
+): Promise<SeededTemplate> {
+  const created = await send(deployment, tutor, 'POST', '/library/templates', 201, {
+    title,
+    folder_id: null,
+    blocks: Array.from({ length: blockCount }, (_, index) => instructionBlock(`Шаг ${String(index + 1)}.`)),
+  });
+  return { id: textOf(created, 'id'), version: numberOf(created, 'version') };
+}
+
+export async function retitleTemplate(
+  deployment: Deployment,
+  tutor: TestAccount,
+  template: SeededTemplate,
+  title: string,
+): Promise<void> {
+  await send(deployment, tutor, 'PUT', `/library/templates/${template.id}`, 200, {
+    title,
+    version: template.version,
+    save_id: randomUUID(),
+    blocks: [instructionBlock('Шаг с другого устройства.')],
+  });
+}
+
+export async function pickIntoTemplate(
+  deployment: Deployment,
+  tutor: TestAccount,
+  template: SeededTemplate,
+  picks: readonly { readonly bank: 'shared' | 'own'; readonly taskId: string }[],
+): Promise<SeededTemplate> {
+  const saved = await send(deployment, tutor, 'POST', `/bank/templates/${template.id}/bank-picks`, 200, {
+    version: template.version,
+    picks: picks.map((pick) => ({ bank: pick.bank, task_id: pick.taskId })),
+  });
+  return { id: template.id, version: numberOf(saved, 'version') };
+}
+
+export async function templateBlocks(
+  deployment: Deployment,
+  tutor: TestAccount,
+  templateId: string,
+): Promise<readonly TemplateBlockState[]> {
+  const template = await send(deployment, tutor, 'GET', `/library/templates/${templateId}`, 200);
+  return listOf(template, 'blocks').map((block) => ({
+    id: textOf(block, 'id'),
+    text: optionalTextOf(block, 'prompt') ?? optionalTextOf(block, 'text') ?? '',
+    bankLinked: record(block, 'a block').bank_linked === true,
+  }));
+}
+
+export async function sharedTaskOnLine(
+  deployment: Deployment,
+  tutor: TestAccount,
+  bank: SharedBank,
+  line: number,
+): Promise<string> {
+  const page = await send(deployment, tutor, 'POST', '/bank/shared/search', 200, {
+    subject_id: bank.subject.id,
+    exam_id: bank.exam.id,
+    line,
+  });
+  const [first] = listOf(page, 'items');
+  if (first === undefined) {
+    throw new Error(`no shared task on line ${String(line)}`);
+  }
+  return textOf(first, 'id');
+}
+
+export interface OwnChoiceTask {
+  readonly prompt: string;
+  readonly right: string;
+  readonly wrong: string;
+  readonly explanation: string;
+}
+
+export async function createOwnChoiceTask(
+  deployment: Deployment,
+  tutor: TestAccount,
+  place: OwnTaskPlace,
+  task: OwnChoiceTask,
+): Promise<void> {
+  await send(deployment, tutor, 'POST', '/bank/own/tasks', 201, {
+    ...ownTaskBody('Своё задание с выбором', place, 0),
+    blocks: [
+      {
+        id: randomUUID(),
+        type: 'single_choice',
+        prompt: task.prompt,
+        points: 1,
+        explanation: task.explanation,
+        options: [
+          { id: randomUUID(), text: task.right, correct: true },
+          { id: randomUUID(), text: task.wrong, correct: false },
+        ],
+      },
+    ],
+  });
+}

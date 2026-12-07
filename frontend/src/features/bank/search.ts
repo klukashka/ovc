@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useScheduler } from '../../app/clock.ts';
 import { useApiClient } from '../../lib/api/client.ts';
 import { type BankKind, type BankRefusal, type SearchFilters, asBankRefusal, searchBank } from './api.ts';
-import { type TaskView, taskView } from './taskView.ts';
+import { type TaskView, earliestExpiry, taskView } from './taskView.ts';
 
 export interface SearchResults {
   readonly bank: BankKind;
@@ -30,6 +31,9 @@ export interface BankSearch {
 }
 
 const superseded: SearchOutcome = { kind: 'superseded' };
+
+const expiryMarginMilliseconds = 30_000;
+const minimumRefreshMilliseconds = 30_000;
 
 export function useBankSearch(): BankSearch {
   const client = useApiClient();
@@ -132,4 +136,35 @@ export function useBankSearch(): BankSearch {
   }, [run, pages]);
 
   return { results, loading, search, more, refresh };
+}
+
+export function useAddressRefresh(
+  results: SearchResults | null,
+  refresh: () => Promise<SearchOutcome>,
+  onRefused: (refusal: BankRefusal | null) => void,
+): (address: string) => void {
+  const scheduler = useScheduler();
+  const failedAddresses = useRef(new Set<string>());
+
+  useEffect(() => {
+    const expiry = results === null ? null : earliestExpiry(results.tasks);
+    if (expiry === null) {
+      return undefined;
+    }
+    const wait = Math.max(minimumRefreshMilliseconds, expiry - expiryMarginMilliseconds - scheduler.wallClock());
+    return scheduler.schedule(wait, () => {
+      void refresh().then((outcome) => {
+        onRefused(outcome.kind === 'refused' ? outcome.refusal : null);
+      });
+    });
+  }, [results, refresh, scheduler, onRefused]);
+
+  return (address: string): void => {
+    if (!failedAddresses.current.has(address)) {
+      failedAddresses.current.add(address);
+      void refresh().then((outcome) => {
+        onRefused(outcome.kind === 'refused' ? outcome.refusal : null);
+      });
+    }
+  };
 }

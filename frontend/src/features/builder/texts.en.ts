@@ -13,6 +13,7 @@ export const builderTexts = {
     materials: 'Materials',
     automatic: 'Checked automatically',
     tutor: 'Checked by you',
+    bank: 'From the bank',
   },
   hints: {
     instruction: 'Text and instructions for students',
@@ -40,6 +41,10 @@ export const builderTexts = {
   preview: 'Preview',
   blocks: 'Blocks',
   addBlock: 'Add block',
+  fromBank: 'From the task bank',
+  fromBankHint: 'Tasks from the shared bank and yours',
+  waitForPictures: 'Wait for the pictures to upload',
+  bankAdded: '{count, plural, one {# task added} other {# tasks added}}',
   blockHeading: '{position}. {type}',
   types: {
     instruction: 'Instruction',

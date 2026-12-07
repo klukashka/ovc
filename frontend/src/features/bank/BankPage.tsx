@@ -4,7 +4,6 @@ import { type ReactElement, type RefObject, useEffect, useRef, useState } from '
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
-import { useScheduler } from '../../app/clock.ts';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { FormAlert, linkClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
@@ -36,12 +35,9 @@ import { useBasket } from './basket.ts';
 import { ConfirmBankPrompt } from './ConfirmBankPrompt.tsx';
 import { placeNames } from './nodes.ts';
 import { bankRefusalText } from './refusals.ts';
-import { type SearchOutcome, type SearchResults, useBankSearch } from './search.ts';
+import { type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
 import { bankTextLoaders } from './texts.ts';
-import { earliestExpiry } from './taskView.ts';
 
-const expiryMarginMilliseconds = 30_000;
-const minimumRefreshMilliseconds = 30_000;
 const banks: readonly BankKind[] = ['shared', 'own'];
 
 function appliedEntries(t: TFunction, nodes: readonly BankNode[], filters: SearchFilters): readonly string[] {
@@ -91,37 +87,6 @@ function AppliedFilters({
       </button>
     </div>
   );
-}
-
-function useAddressRefresh(
-  results: SearchResults | null,
-  refresh: () => Promise<SearchOutcome>,
-  onRefused: (refusal: BankRefusal | null) => void,
-): (address: string) => void {
-  const scheduler = useScheduler();
-  const failedAddresses = useRef(new Set<string>());
-
-  useEffect(() => {
-    const expiry = results === null ? null : earliestExpiry(results.tasks);
-    if (expiry === null) {
-      return undefined;
-    }
-    const wait = Math.max(minimumRefreshMilliseconds, expiry - expiryMarginMilliseconds - scheduler.wallClock());
-    return scheduler.schedule(wait, () => {
-      void refresh().then((outcome) => {
-        onRefused(outcome.kind === 'refused' ? outcome.refusal : null);
-      });
-    });
-  }, [results, refresh, scheduler, onRefused]);
-
-  return (address: string): void => {
-    if (!failedAddresses.current.has(address)) {
-      failedAddresses.current.add(address);
-      void refresh().then((outcome) => {
-        onRefused(outcome.kind === 'refused' ? outcome.refusal : null);
-      });
-    }
-  };
 }
 
 function TaskList({

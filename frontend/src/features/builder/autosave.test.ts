@@ -86,6 +86,14 @@ function body(title: string): SaveBody {
   return { title, blocks: [] };
 }
 
+function duplicateBody(title: string): SaveBody {
+  return { title, blocks: [{ id: 'copy', type: 'instruction', text: title, link_from: 'stored-block' }] };
+}
+
+function linkOf(save: PendingSave): string | undefined {
+  return save.request.blocks[0]?.link_from;
+}
+
 function setUp(version = 1): {
   readonly scheduler: ManualScheduler;
   readonly server: TemplateServer;
@@ -99,6 +107,7 @@ function setUp(version = 1): {
   const autosave = new TemplateAutosave({
     scheduler,
     version,
+    storedBlockIds: ['stored-block'],
     newSaveId: (): string => {
       counter += 1;
       return `save-${String(counter)}`;
@@ -198,7 +207,7 @@ describe('template autosave', () => {
     const sentDuringConflict = server.received.length;
     const unsavedDuringConflict = autosave.unsaved;
 
-    autosave.reloaded(2);
+    autosave.reloaded(2, []);
 
     expect(sentDuringConflict).toBe(1);
     expect(unsavedDuringConflict).toBe(true);
@@ -284,5 +293,29 @@ describe('template autosave', () => {
 
     expect(await flushed).toBe(true);
     expect(server.title).toBe('AB');
+  });
+
+  test('the save after the one that stored a duplicate sends it without its link_from', async () => {
+    const { scheduler, server, autosave } = setUp(1);
+    autosave.changed(duplicateBody('Copy'));
+    scheduler.pass(autosaveDelayMilliseconds);
+    const first = server.pending(0);
+    await first.answer(server.apply(first.request));
+
+    autosave.changed(duplicateBody('Copy, edited'));
+    scheduler.pass(autosaveDelayMilliseconds);
+
+    expect(server.pending(1).request.blocks).toEqual([{ id: 'copy', type: 'instruction', text: 'Copy, edited' }]);
+  });
+
+  test('a duplicate whose first save failed is sent again with its link_from', async () => {
+    const { scheduler, server, autosave } = setUp(1);
+    autosave.changed(duplicateBody('Copy'));
+    scheduler.pass(autosaveDelayMilliseconds);
+    await server.pending(0).answer({ kind: 'uncertain', error: networkError });
+
+    autosave.retry();
+
+    expect(linkOf(server.pending(1))).toBe('stored-block');
   });
 });

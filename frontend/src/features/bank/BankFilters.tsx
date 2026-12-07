@@ -19,6 +19,7 @@ export function BankFilters({
   stale,
   queryProblem,
   showButton,
+  searchField,
   onChange,
   onShow,
 }: {
@@ -27,6 +28,7 @@ export function BankFilters({
   readonly stale: boolean;
   readonly queryProblem: string | null;
   readonly showButton: RefObject<HTMLButtonElement | null>;
+  readonly searchField?: RefObject<HTMLInputElement | null>;
   readonly onChange: (filters: SearchFilters) => void;
   readonly onShow: () => void;
 }): ReactElement {
@@ -76,6 +78,7 @@ export function BankFilters({
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <input
+            ref={searchField}
             type="search"
             value={draft.query}
             aria-label={t('bank.search')}

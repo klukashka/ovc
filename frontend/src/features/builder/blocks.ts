@@ -53,7 +53,9 @@ interface QuestionFields {
   readonly explanation: string;
 }
 
-export type Block =
+export type BlockLink = { readonly kind: 'linked' } | { readonly kind: 'from'; readonly blockId: string };
+
+type BlockContent =
   | { readonly type: 'instruction'; readonly id: string; readonly text: string }
   | { readonly type: 'material'; readonly id: string; readonly materialId: string }
   | (QuestionFields & { readonly type: 'single_choice'; readonly options: readonly ChoiceOption[] })
@@ -70,6 +72,8 @@ export type Block =
       readonly allowedKinds: readonly FileKind[];
       readonly maxFiles: number;
     });
+
+export type Block = BlockContent & { readonly link?: BlockLink };
 
 export type QuestionBlock = Exclude<Block, { readonly type: 'instruction' } | { readonly type: 'material' }>;
 
@@ -120,6 +124,11 @@ function questionFields(block: TemplateBlockResponse): QuestionFields {
 }
 
 export function parseBlock(block: TemplateBlockResponse): Block {
+  const content = parseContent(block);
+  return block.bank_linked === true ? { ...content, link: { kind: 'linked' } } : content;
+}
+
+function parseContent(block: TemplateBlockResponse): BlockContent {
   switch (block.type) {
     case 'instruction':
       return { type: 'instruction', id: block.id, text: required(block.text, 'text') };
@@ -176,6 +185,11 @@ function optionInputs(options: readonly ChoiceOption[]): components['schemas']['
 }
 
 export function blockInput(block: Block): TemplateBlockInput {
+  const input = contentInput(block);
+  return block.link?.kind === 'from' ? { ...input, link_from: block.link.blockId } : input;
+}
+
+function contentInput(block: Block): TemplateBlockInput {
   switch (block.type) {
     case 'instruction':
       return { id: block.id, type: block.type, text: block.text };
@@ -237,11 +251,28 @@ export function newMaterialBlock(materialId: string, newId: () => string): Block
   return { type: 'material', id: newId(), materialId };
 }
 
-export function duplicateBlock(block: Block, newId: () => string): Block {
-  if (isChoice(block)) {
-    return { ...block, id: newId(), options: block.options.map((option) => ({ ...option, id: newId() })) };
+function duplicateLink(link: BlockLink | undefined, blockId: string): BlockLink | null {
+  switch (link?.kind) {
+    case 'linked':
+      return { kind: 'from', blockId };
+    case 'from':
+      return link;
+    case undefined:
+      return null;
   }
-  return { ...block, id: newId() };
+}
+
+export function duplicateBlock(block: Block, newId: () => string): Block {
+  const { link, ...content } = block;
+  const copy: Block = isChoice(content)
+    ? { ...content, id: newId(), options: content.options.map((option) => ({ ...option, id: newId() })) }
+    : { ...content, id: newId() };
+  const copyLink = duplicateLink(link, block.id);
+  return copyLink === null ? copy : { ...copy, link: copyLink };
+}
+
+export function storedCopy(block: Block): Block {
+  return block.link?.kind === 'from' ? { ...block, link: { kind: 'linked' } } : block;
 }
 
 export function cutToCodePoints(text: string, limit: number): string {

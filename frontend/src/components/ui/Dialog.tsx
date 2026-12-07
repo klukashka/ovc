@@ -10,6 +10,9 @@ export const dialogClass = `m-auto w-full max-w-md rounded-lg border border-bord
 
 const wideDialogClass = `m-auto w-full max-w-5xl rounded-lg border border-border bg-surface p-6 text-text shadow-raised backdrop:bg-scrim dark:border-border-strong dark:shadow-none ${phoneDialogClass}`;
 
+const sideDialogClass =
+  'fixed my-0 me-0 ms-auto h-dvh max-h-none w-[520px] max-w-full overflow-hidden border-s border-border bg-surface p-0 text-text shadow-raised backdrop:bg-scrim dark:border-border-strong dark:shadow-none max-tablet:w-full max-tablet:border-0';
+
 const anchoredDialogClass = `fixed m-auto max-h-[calc(100dvh-2rem)] w-quick-create max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-border bg-surface p-4 text-text shadow-raised backdrop:bg-scrim data-anchored:backdrop:bg-transparent dark:border-border-strong dark:shadow-none ${phoneDialogClass}`;
 
 function outside(element: HTMLDialogElement, x: number, y: number): boolean {
@@ -36,6 +39,16 @@ function positionDialog(element: HTMLDialogElement, anchor: HTMLElement): void {
   element.style.top = `${String(Math.max(margin, Math.min(slot.top, window.innerHeight - box.height - margin)))}px`;
 }
 
+function dialogClassFor(anchored: boolean, side: boolean, wide: boolean): string {
+  if (anchored) {
+    return anchoredDialogClass;
+  }
+  if (side) {
+    return sideDialogClass;
+  }
+  return wide ? wideDialogClass : dialogClass;
+}
+
 export function returnFocusTo(target: HTMLElement | null): void {
   if (target?.isConnected === true) {
     target.focus();
@@ -57,6 +70,7 @@ export function ModalDialog({
   returnFocus,
   initialFocus,
   wide = false,
+  side = false,
   anchor,
   closeOnOutsideClick = false,
   onClose,
@@ -69,6 +83,7 @@ export function ModalDialog({
   readonly returnFocus: RefObject<HTMLElement | null>;
   readonly initialFocus?: RefObject<HTMLElement | null>;
   readonly wide?: boolean;
+  readonly side?: boolean;
   readonly anchor?: HTMLElement;
   readonly closeOnOutsideClick?: boolean;
   readonly onClose: () => void;
@@ -178,7 +193,7 @@ export function ModalDialog({
         }
         returnFocusTo(returnFocus.current);
       }}
-      className={anchor === undefined ? (wide ? wideDialogClass : dialogClass) : anchoredDialogClass}
+      className={dialogClassFor(anchor !== undefined, side, wide)}
     >
       {open ? children : null}
     </dialog>

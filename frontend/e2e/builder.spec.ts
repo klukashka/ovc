@@ -450,14 +450,15 @@ const choices = [
   ['Number', 'A number with an allowed tolerance'],
   ['Long text', 'A written answer for you to check'],
   ['File', 'Files for you to check'],
+  ['From the task bank', 'Tasks from the shared bank and yours'],
 ] as const;
 
 async function expectChoices(container: Locator): Promise<void> {
-  await expect(container.getByRole('button')).toHaveCount(8);
+  await expect(container.getByRole('button')).toHaveCount(choices.length);
   for (const [name, hint] of choices) {
     await expect(container.getByRole('button', { name, exact: true })).toHaveAccessibleDescription(hint);
   }
-  for (const group of ['Materials', 'Checked automatically', 'Checked by you']) {
+  for (const group of ['Materials', 'Checked automatically', 'Checked by you', 'From the bank']) {
     await expect(container.getByText(group, { exact: true })).toBeVisible();
   }
 }
@@ -495,7 +496,10 @@ test.describe('builder heading and readiness', () => {
     await expect(page).toHaveTitle('Assignment builder · OVC');
   });
 
-  test('the add bar offers the eight types in three groups, each with its hint', async ({ page, deployment }) => {
+  test('the add bar offers the eight types and the task bank in four groups, each with its hint', async ({
+    page,
+    deployment,
+  }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
 
@@ -740,7 +744,7 @@ test.describe('builder block actions', () => {
 test.describe('wide builder', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('the add bar offers the same eight types at 1440 px', async ({ page, deployment }) => {
+  test('the add bar offers the same choices at 1440 px', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
 
@@ -1020,7 +1024,7 @@ test.describe('builder add bar', () => {
       const tops = await addBar(page)
         .getByRole('button')
         .evaluateAll((buttons): number[] => buttons.map((button): number => button.getBoundingClientRect().top));
-      expect(tops).toHaveLength(8);
+      expect(tops).toHaveLength(choices.length);
       for (const top of tops) expect(top).toBeGreaterThanOrEqual(heading.bottom);
     });
   }

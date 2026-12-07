@@ -1,0 +1,452 @@
+import type { Locator, Page, Request, Response } from '@playwright/test';
+
+import { type TestAccount, signInThroughTheApi } from './accounts.ts';
+import {
+  type SeededTemplate,
+  type SharedBank,
+  createInstructionTemplate,
+  createOwnChoiceTask,
+  createOwnTask,
+  pickIntoTemplate,
+  retitleTemplate,
+  seedSharedBank,
+  sharedTaskOnLine,
+  templateBlocks,
+} from './bank.ts';
+import type { Deployment } from './deployment.ts';
+import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
+
+const seededBanks = new WeakMap<Deployment, Promise<SharedBank>>();
+const sharedTaskCount = 23;
+
+async function sharedBank(deployment: Deployment): Promise<SharedBank> {
+  const known = seededBanks.get(deployment);
+  if (known !== undefined) {
+    return known;
+  }
+  const seeding = seedVerifiedUser(deployment, 'Оператор').then((operator) => seedSharedBank(deployment, operator));
+  seededBanks.set(deployment, seeding);
+  return seeding;
+}
+
+function picksPath(templateId: string): string {
+  return `/api/v1/bank/templates/${templateId}/bank-picks`;
+}
+
+function requestsTo(page: Page, path: string, method: string): Request[] {
+  const sent: Request[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === path && request.method() === method) {
+      sent.push(request);
+    }
+  });
+  return sent;
+}
+
+function isTemplateSave(response: Response, templateId: string): boolean {
+  return (
+    response.request().method() === 'PUT' &&
+    new URL(response.url()).pathname === `/api/v1/library/templates/${templateId}`
+  );
+}
+
+async function openBuilder(page: Page, tutor: TestAccount, templateId: string): Promise<void> {
+  await signInThroughTheApi(page, tutor);
+  await page.goto(`/homework/templates/${templateId}`);
+  await titleField(page).waitFor();
+}
+
+function titleField(page: Page): Locator {
+  return page.getByRole('textbox', { name: 'Название', exact: true });
+}
+
+function entry(page: Page): Locator {
+  return page.getByRole('button', { name: 'Из банка заданий', exact: true });
+}
+
+function sheet(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Из банка заданий' });
+}
+
+function searchField(page: Page): Locator {
+  return sheet(page).getByRole('searchbox', { name: 'Поиск по тексту заданий' });
+}
+
+function task(page: Page, number: number): Locator {
+  return sheet(page).getByRole('checkbox', { name: `Задание ${String(number)}`, exact: true });
+}
+
+function block(page: Page, name: string): Locator {
+  return page.getByRole('region', { name, exact: true });
+}
+
+function bankSearched(page: Page): Promise<Response> {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      /^\/api\/v1\/bank\/(shared|own)\/search$/.test(new URL(response.url()).pathname),
+  );
+}
+
+async function openSheet(page: Page): Promise<void> {
+  const searched = bankSearched(page);
+  await entry(page).click();
+  await searchField(page).waitFor();
+  await searched;
+}
+
+async function chooseOwnBank(page: Page): Promise<void> {
+  const searched = bankSearched(page);
+  await sheet(page).getByRole('button', { name: 'Мой банк', exact: true }).click();
+  await searched;
+}
+
+async function choose(scope: Locator, label: string, option: string): Promise<void> {
+  await scope.getByLabel(label, { exact: true }).selectOption({ label: option });
+}
+
+async function show(page: Page, found: string): Promise<void> {
+  const searched = bankSearched(page);
+  await sheet(page).getByRole('search').getByRole('button', { name: 'Показать' }).click();
+  await searched;
+  await sheet(page).getByText(found, { exact: true }).waitFor();
+}
+
+async function showLine(page: Page, bank: SharedBank, line: number): Promise<void> {
+  await choose(sheet(page), 'Предмет', bank.subject.name);
+  await choose(sheet(page), 'Экзамен', bank.exam.name);
+  await sheet(page)
+    .getByLabel('Линия', { exact: true })
+    .locator('option', { hasText: new RegExp(`^Линия ${String(line)}$`) })
+    .waitFor({ state: 'attached' });
+  await choose(sheet(page), 'Линия', `Линия ${String(line)}`);
+  await show(page, 'Найдено 1 задание');
+}
+
+async function showSubject(page: Page, bank: SharedBank): Promise<void> {
+  await choose(sheet(page), 'Предмет', bank.subject.name);
+  await show(page, `Найдено ${String(sharedTaskCount)} задания`);
+}
+
+async function builderWithLinkedBlock(
+  deployment: Deployment,
+  tutor: TestAccount,
+  bank: SharedBank,
+): Promise<SeededTemplate> {
+  const template = await createInstructionTemplate(deployment, tutor, 'Вариант с банком', 1);
+  const choiceId = await sharedTaskOnLine(deployment, tutor, bank, bank.choice.line);
+  return pickIntoTemplate(deployment, tutor, template, [{ bank: 'shared', taskId: choiceId }]);
+}
+
+async function duplicateSecondBlock(page: Page): Promise<void> {
+  await block(page, '2. Один вариант')
+    .getByRole('button', { name: 'Действия с блоком 2. Один вариант', exact: true })
+    .click();
+  await block(page, '2. Один вариант').getByRole('button', { name: 'Дублировать', exact: true }).click();
+}
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+test.describe('лист «Из банка заданий» в конструкторе', () => {
+  test('«Из банка заданий» opens the sheet on its search field', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+
+    await entry(page).click();
+
+    await expect(sheet(page)).toBeVisible();
+    await expect(searchField(page)).toBeFocused();
+  });
+
+  test('Escape closes the sheet and returns focus to «Из банка заданий»', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    const picks = requestsTo(page, picksPath(template.id), 'POST');
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+
+    await page.keyboard.press('Escape');
+
+    await expect(sheet(page)).toBeHidden();
+    await expect(entry(page)).toBeFocused();
+    expect(picks).toEqual([]);
+  });
+
+  test('Close returns focus to «Из банка заданий»', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    const picks = requestsTo(page, picksPath(template.id), 'POST');
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+
+    await sheet(page).getByRole('button', { name: 'Закрыть', exact: true }).click();
+
+    await expect(sheet(page)).toBeHidden();
+    await expect(entry(page)).toBeFocused();
+    expect(picks).toEqual([]);
+  });
+
+  test('adding two tasks inserts them at the end and focuses the first one', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await showLine(page, bank, bank.choice.line);
+    await task(page, 1).check();
+    await choose(sheet(page), 'Линия', `Линия ${String(bank.vanishing.line)}`);
+    await sheet(page).getByRole('search').getByRole('button', { name: 'Показать' }).click();
+    await sheet(page).getByText(bank.vanishing.prompt, { exact: true }).waitFor();
+    await task(page, 1).check();
+
+    await sheet(page).getByRole('button', { name: 'Добавить 2', exact: true }).click();
+
+    await expect(sheet(page)).toBeHidden();
+    await expect(block(page, '2. Один вариант').getByRole('heading', { level: 2 })).toBeFocused();
+    await expect(page.getByText('Добавлено заданий: 2', { exact: true })).toBeVisible();
+    await expect(block(page, '2. Один вариант').getByRole('textbox', { name: 'Вопрос', exact: true })).toHaveValue(
+      bank.choice.prompt,
+    );
+    await expect(block(page, '3. Один вариант').getByRole('textbox', { name: 'Вопрос', exact: true })).toHaveValue(
+      bank.vanishing.prompt,
+    );
+    const saved = await templateBlocks(deployment, tutor, template.id);
+    expect(saved.map((stored) => [stored.text, stored.bankLinked])).toEqual([
+      ['Шаг 1.', false],
+      [bank.choice.prompt, true],
+      [bank.vanishing.prompt, true],
+    ]);
+  });
+
+  test('the first added task is focused clear of the add bar', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 4);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await showLine(page, bank, bank.choice.line);
+    await task(page, 1).check();
+
+    await sheet(page).getByRole('button', { name: 'Добавить 1', exact: true }).click();
+
+    const heading = block(page, '5. Один вариант').getByRole('heading', { level: 2 });
+    await expect(heading).toBeFocused();
+    const headingBox = await heading.boundingBox();
+    const barBox = await page.getByRole('region', { name: 'Добавить блок', exact: true }).boundingBox();
+    expect(headingBox).not.toBeNull();
+    expect(barBox).not.toBeNull();
+    expect((headingBox?.y ?? 0) + (headingBox?.height ?? 0)).toBeLessThanOrEqual(barBox?.y ?? 0);
+    expect(headingBox?.y ?? -1).toBeGreaterThanOrEqual(0);
+  });
+
+  test('«Показать задание» expands a shared task without its key or explanation', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await showLine(page, bank, bank.choice.line);
+
+    await sheet(page).getByRole('button', { name: 'Показать задание 1', exact: true }).click();
+
+    await expect(sheet(page).getByRole('button', { name: 'Скрыть задание 1', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(sheet(page).getByText(bank.choice.right, { exact: true })).toBeVisible();
+    await expect(sheet(page).getByText(bank.choice.wrong, { exact: true })).toBeVisible();
+    await expect(sheet(page)).not.toContainText(bank.choice.explanation);
+    await expect(sheet(page)).not.toContainText('Верный');
+  });
+
+  test('«Показать задание» expands an own task without its correct mark or explanation', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const own = {
+      prompt: 'Какой органоид хранит наследственную информацию?',
+      right: 'Ядро',
+      wrong: 'Вакуоль',
+      explanation: 'Наследственная информация хранится в ядре, своё пояснение.',
+    };
+    await createOwnChoiceTask(deployment, tutor, bank, own);
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await chooseOwnBank(page);
+    await sheet(page).getByText('Найдено 1 задание', { exact: true }).waitFor();
+
+    await sheet(page).getByRole('button', { name: 'Показать задание 1', exact: true }).click();
+
+    await expect(sheet(page).getByText(own.right, { exact: true })).toBeVisible();
+    await expect(sheet(page).getByText(own.wrong, { exact: true })).toBeVisible();
+    await expect(sheet(page)).not.toContainText(own.explanation);
+    await expect(sheet(page)).not.toContainText('Верный');
+  });
+
+  test('the sheet keeps its bank and filters between openings', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await chooseOwnBank(page);
+    await choose(sheet(page), 'Предмет', bank.subject.name);
+    const shown = bankSearched(page);
+    await sheet(page).getByRole('search').getByRole('button', { name: 'Показать' }).click();
+    await shown;
+    await sheet(page).getByRole('button', { name: 'Закрыть', exact: true }).click();
+    await sheet(page).waitFor({ state: 'hidden' });
+
+    await entry(page).click();
+
+    await expect(searchField(page)).toBeFocused();
+    await expect(sheet(page).getByRole('button', { name: 'Мой банк', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(sheet(page).getByLabel('Предмет', { exact: true })).toHaveValue(bank.subject.id);
+  });
+
+  test('a pick that does not fit shows the sheet alert and sends nothing', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnTask(deployment, tutor, 'Два шага', bank, 2);
+    const template = await createInstructionTemplate(deployment, tutor, 'Длинный вариант', 99);
+    const picks = requestsTo(page, picksPath(template.id), 'POST');
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await chooseOwnBank(page);
+    await sheet(page).getByText('Найдено 1 задание', { exact: true }).waitFor();
+    await task(page, 1).check();
+
+    await sheet(page).getByRole('button', { name: 'Добавить 1', exact: true }).click();
+
+    await expect(
+      sheet(page).getByText('Задания не добавлены: в задании не больше 100 блоков, выбранные добавят 2 блока.', {
+        exact: true,
+      }),
+    ).toBeFocused();
+    await expect(sheet(page).getByText('Поместится ещё 1 блок', { exact: true })).toBeVisible();
+    await expect(task(page, 1)).toBeChecked();
+    expect(picks).toEqual([]);
+  });
+
+  test('at 20 checked tasks an unchecked task is unavailable and says why', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await showSubject(page, bank);
+    await sheet(page).getByRole('button', { name: 'Показать ещё', exact: true }).click();
+    await task(page, 21).waitFor();
+    for (let number = 1; number < 20; number += 1) {
+      await task(page, number).check();
+    }
+
+    await task(page, 20).check();
+
+    await expect(task(page, 21)).toHaveAttribute('aria-disabled', 'true');
+    await expect(task(page, 21)).toHaveAccessibleDescription('Не больше 20 заданий за раз.');
+    await expect(task(page, 21)).not.toBeChecked();
+    await expect(sheet(page).getByRole('button', { name: 'Добавить 20', exact: true })).toBeVisible();
+  });
+
+  test('a template changed elsewhere shows the conflict in the sheet', async ({ page, deployment, diagnostics }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await showLine(page, bank, bank.choice.line);
+    await task(page, 1).check();
+    await retitleTemplate(deployment, tutor, template, 'Вариант с другого устройства');
+    diagnostics.expectFailure({
+      method: 'POST',
+      path: `/api/v1/bank/templates/${template.id}/bank-picks`,
+      status: 409,
+    });
+
+    await sheet(page).getByRole('button', { name: 'Добавить 1', exact: true }).click();
+
+    await expect(sheet(page).getByText('Задание изменили в другом месте', { exact: true })).toBeFocused();
+    await expect(task(page, 1)).toBeChecked();
+  });
+
+  test('«Обновить» in the sheet reloads the builder with the other device’s title', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await showLine(page, bank, bank.choice.line);
+    await task(page, 1).check();
+    await retitleTemplate(deployment, tutor, template, 'Вариант с другого устройства');
+    diagnostics.expectFailure({
+      method: 'POST',
+      path: `/api/v1/bank/templates/${template.id}/bank-picks`,
+      status: 409,
+    });
+    await sheet(page).getByRole('button', { name: 'Добавить 1', exact: true }).click();
+    await sheet(page).getByText('Задание изменили в другом месте', { exact: true }).waitFor();
+
+    await sheet(page).getByRole('button', { name: 'Обновить', exact: true }).click();
+
+    await expect(sheet(page)).toBeHidden();
+    await expect(titleField(page)).toBeFocused();
+    await expect(titleField(page)).toHaveValue('Вариант с другого устройства');
+  });
+});
+
+test.describe('связь скопированного блока с банком', () => {
+  test('Duplicate of a linked block keeps its link', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await builderWithLinkedBlock(deployment, tutor, bank);
+    await openBuilder(page, tutor, template.id);
+    const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await duplicateSecondBlock(page);
+    const answer = await saved;
+
+    expect(answer.status()).toBe(200);
+    const blocks = await templateBlocks(deployment, tutor, template.id);
+    expect(blocks.map((stored) => [stored.text, stored.bankLinked])).toEqual([
+      ['Шаг 1.', false],
+      [bank.choice.prompt, true],
+      [bank.choice.prompt, true],
+    ]);
+  });
+
+  test('a later edit of the duplicate still saves', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await builderWithLinkedBlock(deployment, tutor, bank);
+    await openBuilder(page, tutor, template.id);
+    const duplicated = page.waitForResponse((response) => isTemplateSave(response, template.id));
+    await duplicateSecondBlock(page);
+    await duplicated;
+    const edited = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await block(page, '3. Один вариант')
+      .getByRole('textbox', { name: 'Вопрос', exact: true })
+      .fill('Какой органоид делит клетку?');
+    const answer = await edited;
+
+    expect(answer.status()).toBe(200);
+    const blocks = await templateBlocks(deployment, tutor, template.id);
+    expect(blocks.map((stored) => [stored.text, stored.bankLinked])).toEqual([
+      ['Шаг 1.', false],
+      [bank.choice.prompt, true],
+      ['Какой органоид делит клетку?', true],
+    ]);
+  });
+});

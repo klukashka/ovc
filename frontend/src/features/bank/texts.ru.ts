@@ -146,6 +146,21 @@ export const bankTexts: BankTexts = {
     saved: 'Сохранено в ваш банк: {title}.',
     open: 'Открыть',
   },
+  sheet: {
+    heading: 'Из банка заданий',
+    close: 'Закрыть',
+    show: 'Показать задание',
+    showLabel: 'Показать задание {task}',
+    hide: 'Скрыть задание',
+    hideLabel: 'Скрыть задание {task}',
+    add: 'Добавить {count}',
+    fits: 'Поместится ещё {count, plural, one {# блок} few {# блока} many {# блоков} other {# блока}}',
+    picksFull: 'Не больше 20 заданий за раз.',
+    conflict: 'Задание изменили в другом месте',
+    reload: 'Обновить',
+    tooMany:
+      'Задания не добавлены: в задании не больше 100 блоков, выбранные добавят {count, plural, one {# блок} few {# блока} many {# блоков} other {# блока}}.',
+  },
   editor: {
     back: 'Назад в банк',
     title: 'Название',

@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactElement,
   type RefObject,
+  Suspense,
+  lazy,
   useEffect,
   useId,
   useLayoutEffect,
@@ -40,7 +42,8 @@ import { useNavigateAfterEffects } from '../../routes/effectNavigation.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import { parseStudentView, type StudentAssignment } from '../assignment/studentView.ts';
 import { assignmentTextLoaders } from '../assignment/texts.ts';
-import { ownTaskAddress } from '../bank/api.ts';
+import { type PickedTemplate, noFilters, ownTaskAddress } from '../bank/api.ts';
+import type { BankSheetProps, SheetChoice } from '../bank/BankSheet.tsx';
 import { type Place, emptyPlace } from '../bank/nodes.ts';
 import { type SaveToBankTarget, type SavedToBank, SaveToBankDialog } from '../bank/SaveToBankDialog.tsx';
 import { issueAssignmentAddress } from '../homework/api.ts';
@@ -66,6 +69,7 @@ import {
   newMaterialBlock,
   parseBlock,
   placeBlock,
+  storedCopy,
 } from './blocks.ts';
 import {
   type DisplayEntries,
@@ -82,6 +86,23 @@ import { PreviewDialog } from './PreviewDialog.tsx';
 import { builderTextLoaders } from './texts.ts';
 
 const builderIssueOpener = 'builder-issue';
+
+type BankSheetComponent = (props: BankSheetProps) => ReactElement;
+
+let bankSheetLoad: Promise<BankSheetComponent> | null = null;
+
+function loadBankSheet(): Promise<BankSheetComponent> {
+  const loading = bankSheetLoad ?? import('../bank/BankSheet.tsx').then((module) => module.BankSheet);
+  bankSheetLoad = loading;
+  void loading.catch(() => {
+    if (bankSheetLoad === loading) {
+      bankSheetLoad = null;
+    }
+  });
+  return loading;
+}
+
+const LazyBankSheet = lazy(async () => ({ default: await loadBankSheet() }));
 
 function IssueButton({
   busy,
@@ -131,6 +152,7 @@ function useFocusRequests(): { readonly request: (id: string) => void } {
     if (element !== null) {
       pending.current = null;
       element.focus();
+      element.scrollIntoView({ block: 'nearest' });
     }
   });
   return {
@@ -255,6 +277,9 @@ function Editor({
   revealed,
   onReveal,
   focusBlock,
+  bankChoice,
+  onBankChoice,
+  onBankAdded,
 }: {
   readonly initial: Template;
   readonly latest: Template;
@@ -264,6 +289,9 @@ function Editor({
   readonly onTitle: (title: string) => void;
   readonly revealed: boolean;
   readonly onReveal: () => void;
+  readonly bankChoice: SheetChoice;
+  readonly onBankChoice: (choice: SheetChoice) => void;
+  readonly onBankAdded: (template: PickedTemplate, count: number, firstBlockId: string | null) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
@@ -291,6 +319,12 @@ function Editor({
   const [saveTarget, setSaveTarget] = useState<SaveToBankTarget | null>(null);
   const [savedToBank, setSavedToBank] = useState<SavedToBank | null>(null);
   const [lastPlace, setLastPlace] = useState<Place>(emptyPlace);
+  const bankEntry = useRef<HTMLButtonElement>(null);
+  const [bankLoaded, setBankLoaded] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [bankOpening, setBankOpening] = useState(false);
+  const [bankVersion, setBankVersion] = useState(initial.version);
+  const [bankFailed, setBankFailed] = useState(0);
   const saveOpener = useRef<HTMLElement | null>(null);
   const pickerOpener = useRef<HTMLElement | null>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
@@ -333,6 +367,7 @@ function Editor({
       new TemplateAutosave({
         scheduler,
         version: initial.version,
+        storedBlockIds: initial.blocks.map((block) => block.id),
         newSaveId: (): string => crypto.randomUUID(),
         send: (request): Promise<SaveOutcome> => saveTemplate(client, initial.id, request),
         onSaved: (template): void => {
@@ -601,7 +636,7 @@ function Editor({
         focus(focusId(prefix, block.id, button));
       },
       duplicate: (): void => {
-        const copy = duplicateBlock(block, () => crypto.randomUUID());
+        const copy = duplicateBlock(autosave.holds(block.id) ? storedCopy(block) : block, () => crypto.randomUUID());
         changeBlocks((current) => {
           const position = current.findIndex((entry) => entry.id === block.id);
           return [...current.slice(0, position + 1), copy, ...current.slice(position + 1)];
@@ -669,6 +704,23 @@ function Editor({
     const clean = await autosave.flush();
     if (clean) {
       setSaveTarget({ templateId: initial.id, blockId: block.id, position: index + 1, prompt: blockPrompt(block) });
+    }
+  }
+
+  async function openBankSheet(): Promise<void> {
+    setBankOpening(true);
+    try {
+      const [clean] = await Promise.all([autosave.flush(), loadBankSheet()]);
+      setBankLoaded(true);
+      if (clean) {
+        setBankVersion(autosave.savedVersion);
+        setBankOpen(true);
+      }
+    } catch (error: unknown) {
+      console.error('bank_sheet_load_failed', error instanceof Error ? error.name : typeof error);
+      setBankFailed((count) => count + 1);
+    } finally {
+      setBankOpening(false);
     }
   }
 
@@ -855,8 +907,21 @@ function Editor({
             barRef={addBar}
             controlId={`${prefix}-add-block`}
             unavailable={blocks.length >= limits.blocks}
+            bankButton={bankEntry}
+            bank={
+              me.email_verified
+                ? {
+                    waitReason: uploads.length > 0 ? t('builder.waitForPictures') : null,
+                    busy: bankOpening,
+                    onOpen: (): void => {
+                      void openBankSheet();
+                    },
+                  }
+                : undefined
+            }
             onChoose={addBlock}
           />
+          {bankFailed === 0 ? null : <FormAlert key={bankFailed}>{t('errors.internal')}</FormAlert>}
         </div>
       </div>
       <SaveToBankDialog
@@ -913,6 +978,26 @@ function Editor({
         onChoose={chooseMaterial}
         onClose={closePicker}
       />
+      {bankLoaded ? (
+        <Suspense fallback={null}>
+          <LazyBankSheet
+            open={bankOpen}
+            templateId={initial.id}
+            version={bankVersion}
+            blockCount={blocks.length}
+            choice={bankChoice}
+            returnFocus={bankEntry}
+            onChoice={onBankChoice}
+            onClose={() => {
+              setBankOpen(false);
+            }}
+            onAdded={(template, count) => {
+              onBankAdded(template, count, template.blocks[blocksValue.current.length]?.id ?? null);
+            }}
+            onReload={onReload}
+          />
+        </Suspense>
+      ) : null}
       <PreviewDialog
         assignment={preview}
         returnFocus={previewButton}
@@ -922,6 +1007,12 @@ function Editor({
       />
     </div>
   );
+}
+
+interface Reloaded {
+  readonly epoch: number;
+  readonly template: Template;
+  readonly added: { readonly count: number; readonly firstBlockId: string | null } | null;
 }
 
 interface BuilderArrival {
@@ -969,14 +1060,17 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
   const client = useApiClient();
   const builderTexts = useFeatureTexts('builder', builderTextLoaders);
   const assignmentTexts = useFeatureTexts('assignment', assignmentTextLoaders);
-  const [reloaded, setReloaded] = useState<{ readonly epoch: number; readonly template: Template } | null>(null);
+  const queryClient = useQueryClient();
+  const [reloaded, setReloaded] = useState<Reloaded | null>(null);
+  const [bankChoice, setBankChoice] = useState<SheetChoice>({ bank: 'shared', filters: noFilters });
   const template = useQuery({
     queryKey: templateKey(templateId),
     queryFn: ({ signal }) => fetchTemplate(client, templateId, signal),
     retry: false,
   });
 
-  const loaded = reloaded ?? (template.data === undefined ? null : { epoch: 0, template: template.data });
+  const loaded: Reloaded | null =
+    reloaded ?? (template.data === undefined ? null : { epoch: 0, template: template.data, added: null });
 
   const textsFailed = builderTexts.failed || assignmentTexts.failed;
   const missing = template.isError && asApiError(template.error).status === 404;
@@ -998,10 +1092,15 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
     >
       {missing ? <NotFoundContent /> : null}
       <LiveNotice
+        key={`notice-${String(loaded?.epoch ?? 0)}`}
         message={
-          arrival.variantTasks === null || missing || !builderTexts.ready
+          missing || !builderTexts.ready
             ? null
-            : t('builder.variantCreated', { count: arrival.variantTasks })
+            : loaded !== null && loaded.added !== null
+              ? t('builder.bankAdded', { count: loaded.added.count })
+              : arrival.variantTasks === null || (loaded?.epoch ?? 0) > 0
+                ? null
+                : t('builder.variantCreated', { count: arrival.variantTasks })
         }
       />
       {loaded === null || missing || !builderTexts.ready ? null : <Breadcrumbs folderId={loaded.template.folder_id} />}
@@ -1031,8 +1130,15 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
           key={loaded.epoch}
           initial={loaded.template}
           latest={template.data}
-          focusTitle={loaded.epoch > 0}
-          focusBlock={loaded.epoch > 0 ? null : arrival.focusBlock}
+          focusTitle={loaded.epoch > 0 && loaded.added === null}
+          focusBlock={loaded.epoch > 0 ? (loaded.added?.firstBlockId ?? null) : arrival.focusBlock}
+          bankChoice={bankChoice}
+          onBankChoice={setBankChoice}
+          onBankAdded={(added, count, firstBlockId) => {
+            queryClient.setQueryData(templateKey(templateId), added);
+            void queryClient.invalidateQueries({ queryKey: libraryListsKey });
+            setReloaded({ epoch: loaded.epoch + 1, template: added, added: { count, firstBlockId } });
+          }}
           onTitle={setHeadingTitle}
           revealed={revealed}
           onReveal={() => {
@@ -1043,7 +1149,7 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
             if (result.isError || result.data === undefined) {
               return false;
             }
-            setReloaded({ epoch: loaded.epoch + 1, template: result.data });
+            setReloaded({ epoch: loaded.epoch + 1, template: result.data, added: null });
             return true;
           }}
         />

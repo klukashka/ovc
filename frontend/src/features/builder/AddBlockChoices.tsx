@@ -17,6 +17,12 @@ const groups = [
   { name: 'tutor', types: ['long_text', 'file'] },
 ] as const;
 
+export interface AddBlockBank {
+  readonly waitReason: string | null;
+  readonly busy: boolean;
+  readonly onOpen: () => void;
+}
+
 export interface AddBlockCapacity {
   readonly label: string;
   readonly fullHint: string | null;
@@ -38,12 +44,16 @@ export function AddBlockChoices({
   controlId,
   unavailable,
   capacity,
+  bank,
+  bankButton,
   onChoose,
 }: {
   readonly barRef?: RefObject<HTMLElement | null>;
   readonly controlId: string;
   readonly unavailable: boolean;
   readonly capacity?: AddBlockCapacity;
+  readonly bank?: AddBlockBank | undefined;
+  readonly bankButton?: RefObject<HTMLButtonElement | null>;
   readonly onChoose: (type: Block['type'], opener: HTMLElement | null) => void;
 }): ReactElement {
   const { t } = useTranslation();
@@ -111,7 +121,71 @@ export function AddBlockChoices({
             })}
           </div>
         ))}
+        {bank === undefined ? null : (
+          <BankEntry
+            bank={bank}
+            buttonRef={bankButton}
+            unavailable={unavailable}
+            prefix={prefix}
+            fullHintId={fullHint === null ? null : fullHintId}
+          />
+        )}
       </div>
     </section>
+  );
+}
+
+function BankEntry({
+  bank,
+  buttonRef,
+  unavailable,
+  prefix,
+  fullHintId,
+}: {
+  readonly bank: AddBlockBank;
+  readonly buttonRef: RefObject<HTMLButtonElement | null> | undefined;
+  readonly unavailable: boolean;
+  readonly prefix: string;
+  readonly fullHintId: string | null;
+}): ReactElement {
+  const { t } = useTranslation();
+  const refused = unavailable || bank.busy || bank.waitReason !== null;
+  const hint = t('builder.fromBankHint');
+  const described = [`${prefix}-bank-hint`, fullHintId, bank.waitReason === null ? null : `${prefix}-bank-wait`]
+    .filter((id) => id !== null)
+    .join(' ');
+  return (
+    <div role="group" aria-labelledby={`${prefix}-bank`} className="flex flex-wrap items-center gap-1">
+      <span id={`${prefix}-bank`} className="mr-1 w-full text-small text-text-muted tablet:w-auto">
+        {t('builder.groups.bank')}
+      </span>
+      <button
+        ref={buttonRef}
+        type="button"
+        title={bank.waitReason ?? hint}
+        aria-describedby={described}
+        aria-disabled={refused}
+        aria-busy={bank.busy}
+        onClick={() => {
+          if (!refused) {
+            bank.onOpen();
+          }
+        }}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border px-2.5 text-small text-text hover:bg-hover aria-disabled:opacity-60 desktop:pointer-fine:min-h-9"
+      >
+        <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center text-icon">
+          <TaskIcon />
+        </span>
+        {t('builder.fromBank')}
+      </button>
+      <span id={`${prefix}-bank-hint`} hidden>
+        {hint}
+      </span>
+      {bank.waitReason === null ? null : (
+        <span id={`${prefix}-bank-wait`} className="text-small text-text-muted">
+          {bank.waitReason}
+        </span>
+      )}
+    </div>
   );
 }

@@ -14,6 +14,7 @@ export const builderTexts: BuilderTexts = {
     materials: 'Материалы',
     automatic: 'Проверяются автоматически',
     tutor: 'Проверяете вы',
+    bank: 'Из банка',
   },
   hints: {
     instruction: 'Текст и инструкции для учеников',
@@ -41,6 +42,10 @@ export const builderTexts: BuilderTexts = {
   preview: 'Предпросмотр',
   blocks: 'Блоки',
   addBlock: 'Добавить блок',
+  fromBank: 'Из банка заданий',
+  fromBankHint: 'Задания из общего банка и вашего',
+  waitForPictures: 'Дождитесь загрузки рисунков',
+  bankAdded: 'Добавлено заданий: {count}',
   blockHeading: '{position}. {type}',
   types: {
     instruction: 'Инструкция',

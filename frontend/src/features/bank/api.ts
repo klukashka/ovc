@@ -372,6 +372,40 @@ export async function saveBlockToBank(
   return data;
 }
 
+export type PickedTemplate = components['schemas']['Template'];
+
+export interface BankPick {
+  readonly bank: BankKind;
+  readonly taskId: string;
+}
+
+export const picksLimit = 20;
+
+export type PicksAnswer =
+  | { readonly kind: 'added'; readonly template: PickedTemplate }
+  | { readonly kind: 'conflict' }
+  | { readonly kind: 'refused'; readonly refusal: BankRefusal };
+
+export async function addBankPicks(
+  client: ApiClient,
+  templateId: string,
+  version: number,
+  picks: readonly BankPick[],
+): Promise<PicksAnswer> {
+  try {
+    const { data, error, response } = await client.POST('/api/v1/bank/templates/{id}/bank-picks', {
+      params: { path: { id: templateId } },
+      body: { version, picks: picks.map((pick) => ({ bank: pick.bank, task_id: pick.taskId })) },
+    });
+    if (data !== undefined) {
+      return { kind: 'added', template: data };
+    }
+    return response.status === 409 ? { kind: 'conflict' } : { kind: 'refused', refusal: refusal(response, error) };
+  } catch (thrown: unknown) {
+    return { kind: 'refused', refusal: asBankRefusal(thrown) };
+  }
+}
+
 export function bankWarningKey(templateId: string): readonly unknown[] {
   return ['bank', 'warning', templateId];
 }

@@ -141,6 +141,21 @@ export const bankTexts = {
     saved: 'Saved to your bank: {title}.',
     open: 'Open',
   },
+  sheet: {
+    heading: 'From the task bank',
+    close: 'Close',
+    show: 'Show task',
+    showLabel: 'Show task {task}',
+    hide: 'Hide task',
+    hideLabel: 'Hide task {task}',
+    add: 'Add {count}',
+    fits: 'Up to {count, plural, one {# more block fits} other {# more blocks fit}}',
+    picksFull: 'At most 20 tasks at a time.',
+    conflict: 'This changed elsewhere',
+    reload: 'Reload',
+    tooMany:
+      'Tasks not added: an assignment holds at most 100 blocks, and the chosen tasks add {count, plural, one {# block} other {# blocks}}.',
+  },
   editor: {
     back: 'Back to the bank',
     title: 'Title',
