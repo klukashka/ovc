@@ -45,7 +45,7 @@ func fileKindOf(context domain.AttachmentContext) (exportformat.FileKind, error)
 	switch context {
 	case domain.ContextLibrary:
 		return exportformat.FileKindLibrary, nil
-	case domain.ContextPromptImage:
+	case domain.ContextPromptImage, domain.ContextBankImport:
 		return exportformat.FileKindPromptImages, nil
 	case domain.ContextChat:
 		return exportformat.FileKindChat, nil
@@ -53,7 +53,7 @@ func fileKindOf(context domain.AttachmentContext) (exportformat.FileKind, error)
 		return exportformat.FileKindAnswers, nil
 	case domain.ContextCorrected:
 		return exportformat.FileKindCorrected, nil
-	case domain.ContextAvatar, domain.ContextBankImport:
+	case domain.ContextAvatar:
 	}
 	return "", errUnexpectedFileContext
 }

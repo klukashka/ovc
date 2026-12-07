@@ -611,7 +611,7 @@ Cleanup deletes at most 500 rows of each kind per transaction and retains marker
 
 ## Task bank
 
-From the task bank stage ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md), [task bank](homework.md#task-bank)), specified by change B2 (pending owner review). B3a adds the taxonomy tables and `bank_tasks` (implemented, pending owner review), B3b `shared_tasks` and the `search` columns (implemented, pending owner review), B3c-a the links and copy keys (implemented, pending owner review), B3c-b the basket, and B4-a the tombstones and the import tables (implemented, pending owner review), each table with its [purge](#purge) batches in the change that creates it. Every link of an own-bank task or a basket entry to another tutor-owned row is a composite foreign key against that row's `(id, tutor_id)`, as for the library ([T-5](../../docs/threat-model.md#threats-and-controls)); source links and copy keys are polymorphic (`item_kind`, `item_id`), so the bank service checks under the profile lock that their item belongs to the tutor, and denial tests prove it.
+From the task bank stage ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md), [task bank](homework.md#task-bank)), specified by change B2 (pending owner review). B3a adds the taxonomy tables and `bank_tasks` (implemented, pending owner review), B3b `shared_tasks` and the `search` columns (implemented, pending owner review), B3c-a the links and copy keys (implemented, pending owner review), B3c-b the basket (implemented, pending owner review), and B4-a the tombstones and the import tables (implemented, pending owner review), each table with its [purge](#purge) batches in the change that creates it. Every link of an own-bank task or a basket entry to another tutor-owned row is a composite foreign key against that row's `(id, tutor_id)`, as for the library ([T-5](../../docs/threat-model.md#threats-and-controls)); source links and copy keys are polymorphic (`item_kind`, `item_id`), so the bank service checks under the profile lock that their item belongs to the tutor, and denial tests prove it.
 
 The search columns are stored generated `tsvector` columns built from the blocks as `jsonb_to_tsvector('russian', …, '["string"]') || jsonb_to_tsvector('simple', …, '["string"]')` over `jsonb_path_query_array` of the blocks' prompts (`$[*].prompt`), instruction texts (`$[*].text`) and option texts (`$[*].options[*].text`), never their keys or explanations, each with a GIN index, so a query matches Russian word forms and exact tokens such as numbers and formulas. They need no extension or dependency.
 
@@ -708,7 +708,9 @@ A partial index on `removed_at` where it is not null serves `bank.link_expiry`, 
 | `position` | the tutor's order; unique `(tutor_id, position)` |
 | `shared_task_id`, `bank_task_id` | an xor pair: a shared task with `ON DELETE CASCADE`, or the tutor's own task through `(bank_task_id, tutor_id)` against `bank_tasks(id, tutor_id)`; unique per tutor and task |
 
-The service keeps at most 100 entries per tutor, counted under the profile lock.
+| `created_at` | |
+
+The service keeps at most 100 entries per tutor, counted under the profile lock. The position constraint is deferrable, so one reorder statement renumbers every entry. B3c-b also adds the draw indexes `shared_tasks (state, topic_id, id)` and `shared_tasks (state, exam_id, subject_id, line, id)`, and `bank_tasks (tutor_id, topic_id, id)` and `bank_tasks (tutor_id, exam_id, subject_id, line, id)` where `deleted_at` is null, so a draw's candidate read stops at its limit (pending owner review).
 
 ### Bank tombstone
 

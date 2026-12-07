@@ -197,6 +197,13 @@ func (b *tutorBuild) takeInventory(ctx context.Context) error {
 	}, func(tasks []bank.Task) error { return b.count(len(tasks)) }); err != nil {
 		return err
 	}
+	basket, err := b.source.basket(ctx)
+	if err != nil {
+		return err
+	}
+	if err := b.count(len(basket)); err != nil {
+		return err
+	}
 	chats := b.source.chat()
 	channels, err := chats.channels(ctx)
 	if err != nil {

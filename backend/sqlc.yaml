@@ -901,6 +901,24 @@ sql:
             go_type:
               import: ovc/backend/internal/domain
               type: SharedTaskID
+          - column: bank_basket_entries.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankBasketEntryID
+          - column: bank_basket_entries.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: bank_basket_entries.shared_task_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: SharedTaskID
+              pointer: true
+          - column: bank_basket_entries.bank_task_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: BankTaskID
+              pointer: true
           - column: lesson_materials.lesson_id
             go_type:
               import: ovc/backend/internal/domain

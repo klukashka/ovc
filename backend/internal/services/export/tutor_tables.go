@@ -33,8 +33,9 @@ func (b *tutorBuild) writeTables(ctx context.Context, archive *exportformat.Arch
 		core.ExportSheetStudents: b.writeStudents, core.ExportSheetGroups: b.writeGroups, core.ExportSheetGroupMembers: b.writeGroupMembers,
 		core.ExportSheetLessons: b.writeLessons, core.ExportSheetSeries: b.writeSeries, core.ExportSheetIssues: b.writeIssues,
 		core.ExportSheetSubmissions: b.writeSubmissions, core.ExportSheetAnswers: b.writeAnswers, core.ExportSheetReviews: b.writeReviews,
-		core.ExportSheetLibrary: b.writeLibrary, core.ExportSheetBankTasks: b.writeBankTasks, core.ExportSheetMessages: b.writeMessages,
-		core.ExportSheetFiles: b.writeFilesSheet,
+		core.ExportSheetLibrary: b.writeLibrary, core.ExportSheetBankTasks: b.writeBankTasks, core.ExportSheetBasket: b.writeBasket,
+		core.ExportSheetMessages: b.writeMessages,
+		core.ExportSheetFiles:    b.writeFilesSheet,
 	}
 	for _, name := range core.TutorExportSheets() {
 		sheet, err := workbook.StartSheet(b.text.TutorSheets[name].Title, b.headers(name))
@@ -400,6 +401,36 @@ func (b *tutorBuild) writeBankTasks(ctx context.Context, sheet *exportformat.She
 		}
 		return b.advance(len(tasks))
 	})
+}
+
+func basketNodeName(node *schemas.BankNodeName) string {
+	if node == nil {
+		return ""
+	}
+	return node.Name
+}
+
+func optionalText(value *string) exportformat.Cell {
+	if value == nil {
+		return exportformat.Text("")
+	}
+	return exportformat.Text(*value)
+}
+
+func (b *tutorBuild) writeBasket(ctx context.Context, sheet *exportformat.Sheet) error {
+	entries, err := b.source.basket(ctx)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		item := basketEntryBody(entry)
+		if err := b.row(sheet, core.ExportSheetBasket, exportformat.Integer(int64(item.Position)), exportformat.Text(string(item.Bank)),
+			optionalText(item.Title), exportformat.Text(basketNodeName(item.Subject)), exportformat.Text(basketNodeName(item.Section)),
+			exportformat.Text(basketNodeName(item.Topic)), optionalText(item.SourceName)); err != nil {
+			return err
+		}
+	}
+	return b.advance(len(entries))
 }
 
 func (b *tutorBuild) writeMessages(ctx context.Context, sheet *exportformat.Sheet) error {

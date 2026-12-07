@@ -202,6 +202,9 @@ func TestBankRoutesRefuseStudentsAndUnconfirmedTutors(t *testing.T) {
 		{http.MethodPost, bankTemplatesRoute + "/" + randomCardID + "/bank-picks", picksJSON(t, 1, sharedPick(shared))},
 		{http.MethodPost, bankTemplatesRoute + "/" + randomCardID + "/blocks/" + blockID(44, 1) + "/save-to-bank", blockToBankJSONOf(t, "Task", nil, bankPlainPlace)},
 		{http.MethodGet, bankTemplatesRoute + "/" + randomCardID + "/bank-warning", ""},
+		{http.MethodGet, bankBasketRoute, ""}, {http.MethodPost, bankBasketRoute, basketAdditionJSON(sharedPick(shared))},
+		{http.MethodPatch, bankBasketRoute, `{"entry_ids":[]}`}, {http.MethodDelete, bankBasketRoute + "/" + randomCardID, ""},
+		{http.MethodDelete, bankBasketRoute, ""}, {http.MethodPost, bankBasketBuildRoute, basketBuildJSON(t)},
 	}
 
 	answers := map[string]response{
@@ -436,6 +439,9 @@ func TestBankRecordsCarryNoContent(t *testing.T) {
 	h.mustAnswer(t, toBank, http.StatusCreated)
 	sharedCopy := h.copiedShared(t, token, shared)
 	h.bankWarningOf(t, token, pickedTemplate.ID)
+	entry := h.basketAdded(t, token, sharedPick(shared))
+	h.mustAnswer(t, h.buildAnswer(t, token, "", basketBuildJSON(t)), http.StatusConflict)
+	build := h.built(t, token, basketBuildJSON(t, entry.ID))
 
 	deleted := h.deleteBankTask(t, token, task.ID)
 	searched := h.searchBank(t, token, bankSharedSearchRoute, bankSearchJSON{Q: text(querySentinel)})
@@ -450,7 +456,7 @@ func TestBankRecordsCarryNoContent(t *testing.T) {
 	for _, value := range []string{
 		titleSentinel, promptSentinel, answerSentinel, explanationSentinel, keySentinel, copySentinel, "prompt.png", "/api/v1/files/", "?t=",
 		"Maths", "Математика", "Algebra", "Equations", sourceSentinel, sharedPromptSentinel, optionSentinel, sharedExplanationSentinel, querySentinel,
-		checkSentinel, "кошка", "query_length", `"length"`,
+		checkSentinel, "кошка", "query_length", `"length"`, "Variant of", "Вариант от",
 	} {
 		if strings.Contains(records, value) {
 			t.Fatalf("a record carries %q", value)
@@ -458,14 +464,17 @@ func TestBankRecordsCarryNoContent(t *testing.T) {
 	}
 	copied := decodeLibrary[bankTaskBody](t, duplicate)
 	for event, fragments := range map[string][]string{
-		"bank.task.created":  {task.ID, tutor.String()},
-		"bank.task.saved":    {task.ID, `"block_count":1`, `"references_added":0`, `"references_removed":0`},
-		"bank.save_conflict": {task.ID},
-		"bank.copied":        {copied.ID, `"source":"own"`, `"target":"bank"`, `"task_count":1`},
-		"bank.task.deleted":  {task.ID},
-		"bank.searched":      {tutor.String(), `"bank":"shared"`, `"result_count":0`, `"has_more":false`, `"duration_ms":`},
-		"bank.checked":       {tutor.String(), shared, `"outcome":"incorrect"`},
-		"bank.solution_read": {tutor.String(), shared},
+		"bank.task.created":   {task.ID, tutor.String()},
+		"bank.task.saved":     {task.ID, `"block_count":1`, `"references_added":0`, `"references_removed":0`},
+		"bank.save_conflict":  {task.ID},
+		"bank.copied":         {copied.ID, `"source":"own"`, `"target":"bank"`, `"task_count":1`},
+		"bank.task.deleted":   {task.ID},
+		"bank.searched":       {tutor.String(), `"bank":"shared"`, `"result_count":0`, `"has_more":false`, `"duration_ms":`},
+		"bank.checked":        {tutor.String(), shared, `"outcome":"incorrect"`},
+		"bank.solution_read":  {tutor.String(), shared},
+		"bank.basket.changed": {tutor.String(), `"level":"DEBUG"`, `"change":"add"`, `"entry_count":1`},
+		"bank.basket_built":   {tutor.String(), build.ID, `"mode":"basket"`, `"task_count":1`},
+		"bank.build_refused":  {tutor.String(), `"level":"DEBUG"`, `"reason":"changed"`},
 	} {
 		if h.countLogs(append([]string{`"msg":"` + event + `"`}, fragments...)...) != 1 {
 			t.Errorf("no single %s record with %v", event, fragments)
@@ -477,6 +486,7 @@ func TestBankRecordsCarryNoContent(t *testing.T) {
 	for _, fragments := range [][]string{
 		{pickedTemplate.ID, `"source":"shared"`, `"target":"template"`, `"task_count":1`, `"block_count":2`, `"links_created":2`},
 		{sharedCopy.ID, `"source":"shared"`, `"target":"bank"`, `"task_count":1`, `"links_created":2`},
+		{build.ID, `"source":"shared"`, `"target":"basket_build"`, `"task_count":1`, `"block_count":2`, `"links_created":2`},
 		{decodeLibrary[bankTaskBody](t, toBank).ID, `"source":"own"`, `"target":"bank"`, `"block_count":1`, `"links_created":1`},
 	} {
 		if h.countLogs(append([]string{`"msg":"bank.copied"`}, fragments...)...) != 1 {

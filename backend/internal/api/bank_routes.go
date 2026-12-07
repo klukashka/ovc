@@ -138,6 +138,7 @@ func (r *router) registerBank() {
 
 	r.registerBankReads()
 	r.registerBankCopies()
+	r.registerBankBasket()
 }
 
 func (r *router) registerBankReads() {

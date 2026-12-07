@@ -1,6 +1,7 @@
 package schemas
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -210,4 +211,60 @@ type BankBlockToBank struct {
 
 type BankWarning struct {
 	BlockIDs []string `json:"block_ids" nullable:"false"`
+}
+
+type BankBasketTask struct {
+	Shared *BankSharedTask
+	Own    *BankTask
+}
+
+func (t BankBasketTask) MarshalJSON() ([]byte, error) {
+	if t.Shared != nil {
+		return json.Marshal(t.Shared)
+	}
+	return json.Marshal(t.Own)
+}
+
+func (BankBasketTask) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{OneOf: []*huma.Schema{{Ref: "#/components/schemas/BankSharedTask"}, {Ref: "#/components/schemas/BankTask"}}}
+}
+
+type BankBasketEntry struct {
+	ID   string         `json:"id" format:"uuid"`
+	Task BankBasketTask `json:"task"`
+}
+
+type BankBasket struct {
+	Entries []BankBasketEntry `json:"entries" nullable:"false"`
+	Dropped int               `json:"dropped"`
+}
+
+type BankBasketAddition struct {
+	Bank   BankKind `json:"bank" enum:"shared,own"`
+	TaskID string   `json:"task_id" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+}
+
+type BankBasketOrder struct {
+	EntryIDs []string `json:"entry_ids" nullable:"false" maxItems:"100"`
+}
+
+type BankDrawRow struct {
+	TopicID   *string `json:"topic_id,omitempty" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	ExamID    *string `json:"exam_id,omitempty" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	SubjectID *string `json:"subject_id,omitempty" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	Line      *int32  `json:"line,omitempty" minimum:"1" maximum:"40"`
+	Count     int     `json:"count" minimum:"1" maximum:"10"`
+}
+
+type BankBuild struct {
+	Mode      string        `json:"mode" enum:"basket,draw,full"`
+	EntryIDs  []string      `json:"entry_ids,omitempty" nullable:"false" maxItems:"100"`
+	Rows      []BankDrawRow `json:"rows,omitempty" nullable:"false" maxItems:"40"`
+	ExamID    *string       `json:"exam_id,omitempty" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	SubjectID *string       `json:"subject_id,omitempty" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+}
+
+type BankBuildResult struct {
+	Template
+	Dropped int `json:"dropped"`
 }

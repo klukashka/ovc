@@ -328,7 +328,7 @@ var tutorSheetRoots = map[core.ExportSheet]string{
 	core.ExportSheetStudents: "TutorExportCard", core.ExportSheetGroups: "TutorExportGroup", core.ExportSheetGroupMembers: "TutorExportGroup",
 	core.ExportSheetLessons: "TutorExportLesson", core.ExportSheetSeries: "LessonSeries", core.ExportSheetIssues: "TutorExportIssue",
 	core.ExportSheetSubmissions: "TutorExportSubmission", core.ExportSheetAnswers: "TutorExportSubmission", core.ExportSheetReviews: "TutorExportSubmission",
-	core.ExportSheetLibrary: "TutorExportLibraryItem", core.ExportSheetBankTasks: "TutorExportBankTask",
+	core.ExportSheetLibrary: "TutorExportLibraryItem", core.ExportSheetBankTasks: "TutorExportBankTask", core.ExportSheetBasket: "TutorExportBasketEntry",
 	core.ExportSheetMessages: "TutorExportChannelHistory", core.ExportSheetFiles: "TutorExportFileEntry",
 }
 

@@ -375,3 +375,108 @@ WHERE (item_kind, item_id, block_id) IN (
     WHERE candidate.tutor_id = @tutor_id
     LIMIT sqlc.arg(batch_size)
 ) AND tutor_id = @tutor_id;
+
+-- name: ListBankBasketEntries :many
+SELECT id, position, shared_task_id, bank_task_id FROM bank_basket_entries WHERE tutor_id = @tutor_id ORDER BY position;
+
+-- name: DeleteDroppedBankBasketEntries :many
+DELETE FROM bank_basket_entries AS entry
+WHERE entry.tutor_id = @tutor_id AND (
+    EXISTS (SELECT 1 FROM shared_tasks AS shared WHERE shared.id = entry.shared_task_id AND shared.state <> 'listed')
+    OR EXISTS (SELECT 1 FROM bank_tasks AS own WHERE own.id = entry.bank_task_id AND own.deleted_at IS NOT NULL)
+)
+RETURNING entry.id;
+
+-- name: GetBankBasketEntryOfTask :one
+SELECT id, position, shared_task_id, bank_task_id FROM bank_basket_entries
+WHERE tutor_id = @tutor_id AND (shared_task_id = sqlc.narg(shared_task_id)::uuid OR bank_task_id = sqlc.narg(bank_task_id)::uuid);
+
+-- name: CountBankBasketEntries :one
+SELECT count(id) AS entries, COALESCE(max(position), 0)::integer AS last_position FROM bank_basket_entries WHERE tutor_id = @tutor_id;
+
+-- name: CreateBankBasketEntry :exec
+INSERT INTO bank_basket_entries (id, tutor_id, position, shared_task_id, bank_task_id, created_at)
+VALUES (@id, @tutor_id, @position, sqlc.narg(shared_task_id)::uuid, sqlc.narg(bank_task_id)::uuid, @now);
+
+-- name: DeleteBankBasketEntry :execrows
+DELETE FROM bank_basket_entries WHERE tutor_id = @tutor_id AND id = @id;
+
+-- name: ClearBankBasket :execrows
+DELETE FROM bank_basket_entries WHERE tutor_id = @tutor_id;
+
+-- name: ReorderBankBasket :execrows
+UPDATE bank_basket_entries AS entry
+SET position = ordered.position
+FROM (SELECT unnest(sqlc.arg(ids)::uuid[]) AS id, unnest(sqlc.arg(positions)::integer[]) AS position) AS ordered
+WHERE entry.tutor_id = @tutor_id AND entry.id = ordered.id;
+
+-- name: ListLiveBankTasksByID :many
+SELECT id, folder_id, title, normalised_title, subject_id, section_id, topic_id, exam_id, part, line, blocks, version, question_count, max_points,
+    ready, created_at, updated_at
+FROM bank_tasks
+WHERE tutor_id = @tutor_id AND deleted_at IS NULL AND id = ANY (sqlc.arg(ids)::uuid[]);
+
+-- name: ListListedSharedTasksByID :many
+SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks FROM shared_tasks
+WHERE id = ANY (sqlc.arg(ids)::uuid[]) AND state = 'listed';
+
+-- name: ListBankDrawCandidatesOfTopic :many
+SELECT candidate.bank, candidate.id
+FROM (
+    (
+        SELECT 'shared'::text AS bank, shared.id FROM shared_tasks AS shared
+        WHERE shared.state = 'listed' AND shared.topic_id = sqlc.arg(topic_id)::uuid
+        ORDER BY shared.id
+        LIMIT sqlc.arg(row_limit)
+    )
+    UNION ALL
+    (
+        SELECT 'own'::text AS bank, own.id FROM bank_tasks AS own
+        WHERE own.tutor_id = sqlc.arg(tutor_id)::uuid AND own.deleted_at IS NULL AND own.topic_id = sqlc.arg(topic_id)::uuid
+        ORDER BY own.id
+        LIMIT sqlc.arg(row_limit)
+    )
+) AS candidate
+ORDER BY candidate.id
+LIMIT sqlc.arg(row_limit);
+
+-- name: ListBankDrawCandidatesOfLine :many
+SELECT candidate.bank, candidate.id
+FROM (
+    (
+        SELECT 'shared'::text AS bank, shared.id FROM shared_tasks AS shared
+        WHERE shared.state = 'listed' AND shared.exam_id = sqlc.arg(exam_id)::uuid AND shared.subject_id = sqlc.arg(subject_id)::uuid
+            AND shared.line = sqlc.arg(line)::integer
+        ORDER BY shared.id
+        LIMIT sqlc.arg(row_limit)
+    )
+    UNION ALL
+    (
+        SELECT 'own'::text AS bank, own.id FROM bank_tasks AS own
+        WHERE own.tutor_id = sqlc.arg(tutor_id)::uuid AND own.deleted_at IS NULL AND own.exam_id = sqlc.arg(exam_id)::uuid
+            AND own.subject_id = sqlc.arg(subject_id)::uuid AND own.line = sqlc.arg(line)::integer
+        ORDER BY own.id
+        LIMIT sqlc.arg(row_limit)
+    )
+) AS candidate
+ORDER BY candidate.id
+LIMIT sqlc.arg(row_limit);
+
+-- name: ListBankExamStructureDraws :many
+SELECT line, count FROM bank_exam_structures
+WHERE exam_id = sqlc.arg(exam_id)::uuid AND subject_id = sqlc.arg(subject_id)::uuid
+ORDER BY line;
+
+-- name: DeleteTutorBankBasketBatch :execrows
+DELETE FROM bank_basket_entries
+WHERE id IN (
+    SELECT candidate.id FROM bank_basket_entries AS candidate WHERE candidate.tutor_id = @tutor_id ORDER BY candidate.position LIMIT sqlc.arg(batch_size)
+) AND tutor_id = @tutor_id;
+
+-- name: ListExportableBankBasket :many
+SELECT entry.position, entry.shared_task_id, entry.bank_task_id, shared.source_name AS shared_source_name, own.title AS own_title
+FROM bank_basket_entries AS entry
+LEFT JOIN shared_tasks AS shared ON shared.id = entry.shared_task_id AND shared.state = 'listed'
+LEFT JOIN bank_tasks AS own ON own.id = entry.bank_task_id AND own.tutor_id = entry.tutor_id AND own.deleted_at IS NULL
+WHERE entry.tutor_id = @tutor_id AND (shared.id IS NOT NULL OR own.id IS NOT NULL)
+ORDER BY entry.position;

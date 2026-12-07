@@ -168,6 +168,11 @@ func TestCopiesHoldingALinkToALegallyTakenDownTaskAreRefused(t *testing.T) {
 		{"a template duplicate", func(t *testing.T, h *authHarness, fixture copyFixture, picked templateBody) func() response {
 			return func() response { return h.duplicateTemplate(t, fixture.token, picked.ID, "Copy", nil) }
 		}},
+		{"a basket build of an own task", func(t *testing.T, h *authHarness, fixture copyFixture, _ templateBody) func() response {
+			own := h.copiedShared(t, fixture.token, fixture.shared)
+			entry := h.basketAdded(t, fixture.token, ownPick(own.ID))
+			return func() response { return h.buildAnswer(t, fixture.token, "", basketBuildJSON(t, entry.ID)) }
+		}},
 	}
 	for _, copied := range cases {
 		t.Run(copied.name, func(t *testing.T) {
@@ -283,5 +288,50 @@ func TestASharedCopyPastTheBankCapIsRefused(t *testing.T) {
 
 	if path, field := fieldOf(t, answer); path != "body" || field != "too_many" {
 		t.Fatalf("a shared copy past the bank cap answered %s at %s", field, path)
+	}
+}
+
+func TestALegalTakedownOutranksAnInvalidLinkFromInTheSameSave(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	fixture, picked := h.pickedFixture(t, 99)
+	blocks := blocksOfBody(picked)
+	duplicate := blocks[1]
+	duplicate.ID = blockID(99, 8)
+	duplicate.LinkFrom = text(blocks[1].ID)
+	borrowed := instructionBlock(blockID(99, 9), "Borrowed")
+	borrowed.LinkFrom = text(randomCardID)
+	h.nextSecond(t)
+	h.takeDownShared(t, fixture.shared, domain.SharedTaskTakedownLegal)
+	before := h.countRows(t, tutorCopyState, fixture.tutor.String())
+
+	answer := h.saveTemplateAnswer(t, fixture.token, picked.ID, saveJSON(t, "Quiz", picked.Version, saveA, append(blocks, duplicate, borrowed)...))
+
+	if answer.status != http.StatusConflict || code(t, answer) != "conflict" {
+		t.Fatalf("a save with a legally taken down link and an invalid link_from answered %s", describe(answer))
+	}
+	if h.countRows(t, tutorCopyState, fixture.tutor.String()) != before {
+		t.Error("the refused save changed the tutor's items or links")
+	}
+}
+
+func TestAnOwnTaskDuplicateCountsOnlyItsLiveLinksAsCreated(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	fixture := h.copyFixture(t, 100)
+	own := h.copiedShared(t, fixture.token, fixture.shared)
+	h.nextSecond(t)
+	saved := h.saveBankTaskAnswer(t, fixture.token, own.ID, saveBankTaskJSON(t, own.Title, nil, bankPlainPlace, own.Version, saveA, ownBlocksOf(own)[1]))
+	h.mustAnswer(t, saved, http.StatusOK)
+
+	answer := h.duplicateBankTask(t, fixture.token, own.ID, "Copy", nil)
+
+	h.mustAnswer(t, answer, http.StatusCreated)
+	copied := decodeLibrary[bankTaskBody](t, answer)
+	if h.liveLinks(t, taskLink, copied.ID) != 1 || h.removedLinks(t, taskLink, copied.ID) != 1 {
+		t.Fatal("the duplicate did not copy the live and the removed link")
+	}
+	if h.countLogs(`"msg":"bank.copied"`, copied.ID, `"links_created":1`) != 1 {
+		t.Error("the duplicate's record counted a removed link as created")
 	}
 }

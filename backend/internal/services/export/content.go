@@ -77,6 +77,7 @@ type BankReader interface {
 	TaskPageIn(
 		ctx context.Context, repos repositories.Repositories, tutor domain.UserID, after domain.BankTaskID, limit int32, now time.Time,
 	) ([]bank.Task, error)
+	BasketExportIn(ctx context.Context, repos repositories.Repositories, tutor domain.UserID) ([]bank.ExportBasketEntry, error)
 }
 
 type FileAuthorizer interface {

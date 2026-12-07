@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"ovc/backend/internal/domain"
@@ -101,4 +102,16 @@ func (s *Service) RefuseBeyondTemplateBudget(
 	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, template domain.TemplateID, size int64,
 ) error {
 	return s.refuseBeyondBudget(ctx, repos, tutor, &template, size)
+}
+
+func (s *Service) RefuseBeyondTemplateCaps(ctx context.Context, repos repositories.Repositories, tutor domain.UserID) error {
+	return s.refuseBeyondTemplateCaps(ctx, repos, tutor)
+}
+
+func (s *Service) ReplayCreatedTemplate(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, key string) (Template, bool, error) {
+	return s.replayCreate(ctx, repos, tutor, key)
+}
+
+func (s *Service) LogTemplateCreated(ctx context.Context, tutor domain.UserID, id domain.TemplateID) {
+	s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "library.template.created", tutorAttribute(tutor), templateAttribute(id))
 }

@@ -357,6 +357,22 @@ func bankTaskBody(task bank.Task, path filePaths) schemas.TutorExportBankTask {
 	return schemas.TutorExportBankTask{BankTask: base, Blocks: tutorTemplateBlocks(task.Blocks, reference(domain.ReferenceBankTask, task.ID), path)}
 }
 
+func optionalNodeName(node *bank.Node) *schemas.BankNodeName {
+	if node == nil {
+		return nil
+	}
+	name := bankNodeNameBody(*node)
+	return &name
+}
+
+func basketEntryBody(entry bank.ExportBasketEntry) schemas.TutorExportBasketEntry {
+	return schemas.TutorExportBasketEntry{
+		Position: entry.Position, Bank: schemas.BankKind(entry.Bank), TaskID: entry.Task.String(), Title: entry.Title,
+		Subject: optionalNodeName(entry.Subject), Section: optionalNodeName(entry.Section), Topic: optionalNodeName(entry.Topic),
+		SourceName: entry.SourceName,
+	}
+}
+
 func tutorMessageBody(message chat.Message, path filePaths) schemas.TutorExportMessage {
 	student := messageBody(message, path)
 	body := schemas.TutorExportMessage{Message: student.Message, Attachments: make([]schemas.TutorExportMessageAttachment, 0, len(student.Attachments))}

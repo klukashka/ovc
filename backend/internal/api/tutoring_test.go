@@ -445,6 +445,7 @@ var denialCases = map[string]denialCase{
 	"POST /api/v1/bank/shared/tasks/{id}/copy":        anUnlistedSharedTask(http.MethodPost, "/copy", sharedCopyBody),
 	"POST /api/v1/bank/templates/{id}/bank-picks":     anotherTutorsBankTemplate(http.MethodPost, "/bank-picks", bankPicksBody),
 	"GET /api/v1/bank/templates/{id}/bank-warning":    anotherTutorsBankTemplate(http.MethodGet, "/bank-warning", noBankBody),
+	"DELETE /api/v1/bank/basket/{entry_id}":           anotherTutorsBasketEntry,
 	"POST /api/v1/bank/templates/{id}/blocks/{block_id}/save-to-bank": anotherTutorsBankTemplate(
 		http.MethodPost, "/blocks/"+blockID(52, 1)+"/save-to-bank", blockToBankBody,
 	),
@@ -471,11 +472,13 @@ var bodyIdentifierDenialCases = map[string]denialCase{
 	"GET /api/v1/assignments":        anotherStudentsTutorFilter,
 	"GET /api/v1/home":               anotherStudentsHomeFilter,
 	"GET /api/v1/review-queue":       anotherTutorsQueueFilter,
+	"POST /api/v1/bank/basket":       anotherTutorsBasketTask,
 }
 
 var denialStatuses = map[string]int{
 	"POST /api/v1/invitations/{token}/accept":          http.StatusConflict,
 	"GET /api/v1/integrations/bbb/{routing_key}/ended": http.StatusOK,
+	"DELETE /api/v1/bank/basket/{entry_id}":            http.StatusNoContent,
 }
 
 const sharedStudentCard byte = 0x7f
@@ -599,7 +602,7 @@ func TestEveryScopedRouteHasADenialCase(t *testing.T) {
 
 			outOfScope, random := denial(t, h)
 
-			if expected == http.StatusOK {
+			if expected == http.StatusOK || expected == http.StatusNoContent {
 				if outOfScope.status != expected || random.status != expected || outOfScope.body != random.body {
 					t.Fatalf("out of scope %d %s, random %d %s", outOfScope.status, outOfScope.body, random.status, random.body)
 				}

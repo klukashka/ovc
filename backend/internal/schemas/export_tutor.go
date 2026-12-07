@@ -152,6 +152,17 @@ type TutorExportBankTask struct {
 	Blocks []TutorExportTemplateBlock `json:"blocks" nullable:"false"`
 }
 
+type TutorExportBasketEntry struct {
+	Position   int32         `json:"position"`
+	Bank       BankKind      `json:"bank" enum:"shared,own"`
+	TaskID     string        `json:"task_id" format:"uuid"`
+	Title      *string       `json:"title" nullable:"true"`
+	Subject    *BankNodeName `json:"subject" nullable:"true"`
+	Section    *BankNodeName `json:"section" nullable:"true"`
+	Topic      *BankNodeName `json:"topic" nullable:"true"`
+	SourceName *string       `json:"source_name" nullable:"true"`
+}
+
 type TutorExportMessageAttachment struct {
 	ID        string  `json:"id" format:"uuid"`
 	Filename  string  `json:"filename"`

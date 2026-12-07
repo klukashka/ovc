@@ -17,7 +17,7 @@ type Purge struct {
 }
 
 func (p Purge) TutorSteps() []library.PurgeStep {
-	return []library.PurgeStep{linksBatch, p.taskReferencesBatch, tasksBatch}
+	return []library.PurgeStep{basketBatch, linksBatch, p.taskReferencesBatch, tasksBatch}
 }
 
 func (p Purge) taskReferencesBatch(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, batch int32, now time.Time) (int64, error) {
@@ -36,6 +36,13 @@ func (p Purge) taskReferencesBatch(ctx context.Context, repos repositories.Repos
 		return 0, err
 	}
 	return int64(len(removed)), nil
+}
+
+func basketBatch(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, batch int32, _ time.Time) (int64, error) {
+	if err := repos.TutorProfiles.Lock(ctx, tutor); err != nil {
+		return 0, err
+	}
+	return repos.Bank.DeleteBasketBatchOfTutor(ctx, tutor, batch)
 }
 
 func linksBatch(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, batch int32, _ time.Time) (int64, error) {

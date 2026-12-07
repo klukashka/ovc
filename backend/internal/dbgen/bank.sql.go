@@ -63,6 +63,18 @@ func (q *Queries) BankTaskBlockBytesOfTutor(ctx context.Context, arg BankTaskBlo
 	return used, err
 }
 
+const clearBankBasket = `-- name: ClearBankBasket :execrows
+DELETE FROM bank_basket_entries WHERE tutor_id = $1
+`
+
+func (q *Queries) ClearBankBasket(ctx context.Context, tutorID domain.UserID) (int64, error) {
+	result, err := q.db.Exec(ctx, clearBankBasket, tutorID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const copyBankLinksWithinItem = `-- name: CopyBankLinksWithinItem :execrows
 INSERT INTO bank_source_links (item_kind, item_id, block_id, tutor_id, shared_task_id, removed_at, created_at)
 SELECT source.item_kind, source.item_id, pair.block_id, source.tutor_id, source.shared_task_id, NULL, $1::timestamptz
@@ -91,6 +103,22 @@ func (q *Queries) CopyBankLinksWithinItem(ctx context.Context, arg CopyBankLinks
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const countBankBasketEntries = `-- name: CountBankBasketEntries :one
+SELECT count(id) AS entries, COALESCE(max(position), 0)::integer AS last_position FROM bank_basket_entries WHERE tutor_id = $1
+`
+
+type CountBankBasketEntriesRow struct {
+	Entries      int64
+	LastPosition int32
+}
+
+func (q *Queries) CountBankBasketEntries(ctx context.Context, tutorID domain.UserID) (CountBankBasketEntriesRow, error) {
+	row := q.db.QueryRow(ctx, countBankBasketEntries, tutorID)
+	var i CountBankBasketEntriesRow
+	err := row.Scan(&i.Entries, &i.LastPosition)
+	return i, err
 }
 
 const countBankQueryNodes = `-- name: CountBankQueryNodes :one
@@ -212,6 +240,32 @@ func (q *Queries) CountSharedTasks(ctx context.Context, arg CountSharedTasksPara
 	var total int64
 	err := row.Scan(&total)
 	return total, err
+}
+
+const createBankBasketEntry = `-- name: CreateBankBasketEntry :exec
+INSERT INTO bank_basket_entries (id, tutor_id, position, shared_task_id, bank_task_id, created_at)
+VALUES ($1, $2, $3, $4::uuid, $5::uuid, $6)
+`
+
+type CreateBankBasketEntryParams struct {
+	ID           domain.BankBasketEntryID
+	TutorID      domain.UserID
+	Position     int32
+	SharedTaskID pgtype.UUID
+	BankTaskID   pgtype.UUID
+	Now          time.Time
+}
+
+func (q *Queries) CreateBankBasketEntry(ctx context.Context, arg CreateBankBasketEntryParams) error {
+	_, err := q.db.Exec(ctx, createBankBasketEntry,
+		arg.ID,
+		arg.TutorID,
+		arg.Position,
+		arg.SharedTaskID,
+		arg.BankTaskID,
+		arg.Now,
+	)
+	return err
 }
 
 const createBankCopyKeys = `-- name: CreateBankCopyKeys :exec
@@ -454,6 +508,52 @@ func (q *Queries) CreateSharedTask(ctx context.Context, arg CreateSharedTaskPara
 	return err
 }
 
+const deleteBankBasketEntry = `-- name: DeleteBankBasketEntry :execrows
+DELETE FROM bank_basket_entries WHERE tutor_id = $1 AND id = $2
+`
+
+type DeleteBankBasketEntryParams struct {
+	TutorID domain.UserID
+	ID      domain.BankBasketEntryID
+}
+
+func (q *Queries) DeleteBankBasketEntry(ctx context.Context, arg DeleteBankBasketEntryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteBankBasketEntry, arg.TutorID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteDroppedBankBasketEntries = `-- name: DeleteDroppedBankBasketEntries :many
+DELETE FROM bank_basket_entries AS entry
+WHERE entry.tutor_id = $1 AND (
+    EXISTS (SELECT 1 FROM shared_tasks AS shared WHERE shared.id = entry.shared_task_id AND shared.state <> 'listed')
+    OR EXISTS (SELECT 1 FROM bank_tasks AS own WHERE own.id = entry.bank_task_id AND own.deleted_at IS NOT NULL)
+)
+RETURNING entry.id
+`
+
+func (q *Queries) DeleteDroppedBankBasketEntries(ctx context.Context, tutorID domain.UserID) ([]domain.BankBasketEntryID, error) {
+	rows, err := q.db.Query(ctx, deleteDroppedBankBasketEntries, tutorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []domain.BankBasketEntryID
+	for rows.Next() {
+		var id domain.BankBasketEntryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteExpiredBankLinks = `-- name: DeleteExpiredBankLinks :execrows
 DELETE FROM bank_source_links
 WHERE (item_kind, item_id, block_id) IN (
@@ -471,6 +571,26 @@ type DeleteExpiredBankLinksParams struct {
 
 func (q *Queries) DeleteExpiredBankLinks(ctx context.Context, arg DeleteExpiredBankLinksParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteExpiredBankLinks, arg.RemovedBefore, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteTutorBankBasketBatch = `-- name: DeleteTutorBankBasketBatch :execrows
+DELETE FROM bank_basket_entries
+WHERE id IN (
+    SELECT candidate.id FROM bank_basket_entries AS candidate WHERE candidate.tutor_id = $1 ORDER BY candidate.position LIMIT $2
+) AND tutor_id = $1
+`
+
+type DeleteTutorBankBasketBatchParams struct {
+	TutorID   domain.UserID
+	BatchSize int32
+}
+
+func (q *Queries) DeleteTutorBankBasketBatch(ctx context.Context, arg DeleteTutorBankBasketBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTutorBankBasketBatch, arg.TutorID, arg.BatchSize)
 	if err != nil {
 		return 0, err
 	}
@@ -565,6 +685,36 @@ func (q *Queries) DuplicateBankLinks(ctx context.Context, arg DuplicateBankLinks
 		arg.SourceID,
 	)
 	return err
+}
+
+const getBankBasketEntryOfTask = `-- name: GetBankBasketEntryOfTask :one
+SELECT id, position, shared_task_id, bank_task_id FROM bank_basket_entries
+WHERE tutor_id = $1 AND (shared_task_id = $2::uuid OR bank_task_id = $3::uuid)
+`
+
+type GetBankBasketEntryOfTaskParams struct {
+	TutorID      domain.UserID
+	SharedTaskID pgtype.UUID
+	BankTaskID   pgtype.UUID
+}
+
+type GetBankBasketEntryOfTaskRow struct {
+	ID           domain.BankBasketEntryID
+	Position     int32
+	SharedTaskID *domain.SharedTaskID
+	BankTaskID   *domain.BankTaskID
+}
+
+func (q *Queries) GetBankBasketEntryOfTask(ctx context.Context, arg GetBankBasketEntryOfTaskParams) (GetBankBasketEntryOfTaskRow, error) {
+	row := q.db.QueryRow(ctx, getBankBasketEntryOfTask, arg.TutorID, arg.SharedTaskID, arg.BankTaskID)
+	var i GetBankBasketEntryOfTaskRow
+	err := row.Scan(
+		&i.ID,
+		&i.Position,
+		&i.SharedTaskID,
+		&i.BankTaskID,
+	)
+	return i, err
 }
 
 const getBankTaskByCreateKey = `-- name: GetBankTaskByCreateKey :one
@@ -776,6 +926,42 @@ func (q *Queries) GetServableSharedTaskFile(ctx context.Context, arg GetServable
 	return i, err
 }
 
+const listBankBasketEntries = `-- name: ListBankBasketEntries :many
+SELECT id, position, shared_task_id, bank_task_id FROM bank_basket_entries WHERE tutor_id = $1 ORDER BY position
+`
+
+type ListBankBasketEntriesRow struct {
+	ID           domain.BankBasketEntryID
+	Position     int32
+	SharedTaskID *domain.SharedTaskID
+	BankTaskID   *domain.BankTaskID
+}
+
+func (q *Queries) ListBankBasketEntries(ctx context.Context, tutorID domain.UserID) ([]ListBankBasketEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listBankBasketEntries, tutorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankBasketEntriesRow
+	for rows.Next() {
+		var i ListBankBasketEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Position,
+			&i.SharedTaskID,
+			&i.BankTaskID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBankCopyKeysOfBlocks = `-- name: ListBankCopyKeysOfBlocks :many
 SELECT block_id, key FROM bank_copy_keys
 WHERE item_kind = $1 AND item_id = $2 AND block_id = ANY ($3::uuid[])
@@ -803,6 +989,156 @@ func (q *Queries) ListBankCopyKeysOfBlocks(ctx context.Context, arg ListBankCopy
 	for rows.Next() {
 		var i ListBankCopyKeysOfBlocksRow
 		if err := rows.Scan(&i.BlockID, &i.Key); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBankDrawCandidatesOfLine = `-- name: ListBankDrawCandidatesOfLine :many
+SELECT candidate.bank, candidate.id
+FROM (
+    (
+        SELECT 'shared'::text AS bank, shared.id FROM shared_tasks AS shared
+        WHERE shared.state = 'listed' AND shared.exam_id = $1::uuid AND shared.subject_id = $2::uuid
+            AND shared.line = $3::integer
+        ORDER BY shared.id
+        LIMIT $4
+    )
+    UNION ALL
+    (
+        SELECT 'own'::text AS bank, own.id FROM bank_tasks AS own
+        WHERE own.tutor_id = $5::uuid AND own.deleted_at IS NULL AND own.exam_id = $1::uuid
+            AND own.subject_id = $2::uuid AND own.line = $3::integer
+        ORDER BY own.id
+        LIMIT $4
+    )
+) AS candidate
+ORDER BY candidate.id
+LIMIT $4
+`
+
+type ListBankDrawCandidatesOfLineParams struct {
+	ExamID    pgtype.UUID
+	SubjectID pgtype.UUID
+	Line      int32
+	RowLimit  int32
+	TutorID   pgtype.UUID
+}
+
+type ListBankDrawCandidatesOfLineRow struct {
+	Bank string
+	ID   domain.SharedTaskID
+}
+
+func (q *Queries) ListBankDrawCandidatesOfLine(ctx context.Context, arg ListBankDrawCandidatesOfLineParams) ([]ListBankDrawCandidatesOfLineRow, error) {
+	rows, err := q.db.Query(ctx, listBankDrawCandidatesOfLine,
+		arg.ExamID,
+		arg.SubjectID,
+		arg.Line,
+		arg.RowLimit,
+		arg.TutorID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankDrawCandidatesOfLineRow
+	for rows.Next() {
+		var i ListBankDrawCandidatesOfLineRow
+		if err := rows.Scan(&i.Bank, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBankDrawCandidatesOfTopic = `-- name: ListBankDrawCandidatesOfTopic :many
+SELECT candidate.bank, candidate.id
+FROM (
+    (
+        SELECT 'shared'::text AS bank, shared.id FROM shared_tasks AS shared
+        WHERE shared.state = 'listed' AND shared.topic_id = $1::uuid
+        ORDER BY shared.id
+        LIMIT $2
+    )
+    UNION ALL
+    (
+        SELECT 'own'::text AS bank, own.id FROM bank_tasks AS own
+        WHERE own.tutor_id = $3::uuid AND own.deleted_at IS NULL AND own.topic_id = $1::uuid
+        ORDER BY own.id
+        LIMIT $2
+    )
+) AS candidate
+ORDER BY candidate.id
+LIMIT $2
+`
+
+type ListBankDrawCandidatesOfTopicParams struct {
+	TopicID  pgtype.UUID
+	RowLimit int32
+	TutorID  pgtype.UUID
+}
+
+type ListBankDrawCandidatesOfTopicRow struct {
+	Bank string
+	ID   domain.SharedTaskID
+}
+
+func (q *Queries) ListBankDrawCandidatesOfTopic(ctx context.Context, arg ListBankDrawCandidatesOfTopicParams) ([]ListBankDrawCandidatesOfTopicRow, error) {
+	rows, err := q.db.Query(ctx, listBankDrawCandidatesOfTopic, arg.TopicID, arg.RowLimit, arg.TutorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankDrawCandidatesOfTopicRow
+	for rows.Next() {
+		var i ListBankDrawCandidatesOfTopicRow
+		if err := rows.Scan(&i.Bank, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBankExamStructureDraws = `-- name: ListBankExamStructureDraws :many
+SELECT line, count FROM bank_exam_structures
+WHERE exam_id = $1::uuid AND subject_id = $2::uuid
+ORDER BY line
+`
+
+type ListBankExamStructureDrawsParams struct {
+	ExamID    pgtype.UUID
+	SubjectID pgtype.UUID
+}
+
+type ListBankExamStructureDrawsRow struct {
+	Line  int32
+	Count int32
+}
+
+func (q *Queries) ListBankExamStructureDraws(ctx context.Context, arg ListBankExamStructureDrawsParams) ([]ListBankExamStructureDrawsRow, error) {
+	rows, err := q.db.Query(ctx, listBankExamStructureDraws, arg.ExamID, arg.SubjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankExamStructureDrawsRow
+	for rows.Next() {
+		var i ListBankExamStructureDrawsRow
+		if err := rows.Scan(&i.Line, &i.Count); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1147,6 +1483,49 @@ func (q *Queries) ListBankTaskReferences(ctx context.Context, bankTaskID pgtype.
 	return items, nil
 }
 
+const listExportableBankBasket = `-- name: ListExportableBankBasket :many
+SELECT entry.position, entry.shared_task_id, entry.bank_task_id, shared.source_name AS shared_source_name, own.title AS own_title
+FROM bank_basket_entries AS entry
+LEFT JOIN shared_tasks AS shared ON shared.id = entry.shared_task_id AND shared.state = 'listed'
+LEFT JOIN bank_tasks AS own ON own.id = entry.bank_task_id AND own.tutor_id = entry.tutor_id AND own.deleted_at IS NULL
+WHERE entry.tutor_id = $1 AND (shared.id IS NOT NULL OR own.id IS NOT NULL)
+ORDER BY entry.position
+`
+
+type ListExportableBankBasketRow struct {
+	Position         int32
+	SharedTaskID     *domain.SharedTaskID
+	BankTaskID       *domain.BankTaskID
+	SharedSourceName *string
+	OwnTitle         *string
+}
+
+func (q *Queries) ListExportableBankBasket(ctx context.Context, tutorID domain.UserID) ([]ListExportableBankBasketRow, error) {
+	rows, err := q.db.Query(ctx, listExportableBankBasket, tutorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExportableBankBasketRow
+	for rows.Next() {
+		var i ListExportableBankBasketRow
+		if err := rows.Scan(
+			&i.Position,
+			&i.SharedTaskID,
+			&i.BankTaskID,
+			&i.SharedSourceName,
+			&i.OwnTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExportableBankTaskIDs = `-- name: ListExportableBankTaskIDs :many
 SELECT id FROM bank_tasks
 WHERE tutor_id = $1 AND deleted_at IS NULL AND id > $2::uuid
@@ -1173,6 +1552,123 @@ func (q *Queries) ListExportableBankTaskIDs(ctx context.Context, arg ListExporta
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listListedSharedTasksByID = `-- name: ListListedSharedTasksByID :many
+SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks FROM shared_tasks
+WHERE id = ANY ($1::uuid[]) AND state = 'listed'
+`
+
+type ListListedSharedTasksByIDRow struct {
+	ID         domain.SharedTaskID
+	SourceName string
+	SubjectID  domain.BankNodeID
+	SectionID  domain.BankNodeID
+	TopicID    domain.BankNodeID
+	ExamID     *domain.BankNodeID
+	Part       *int32
+	Line       *int32
+	Blocks     []byte
+}
+
+func (q *Queries) ListListedSharedTasksByID(ctx context.Context, ids []pgtype.UUID) ([]ListListedSharedTasksByIDRow, error) {
+	rows, err := q.db.Query(ctx, listListedSharedTasksByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListListedSharedTasksByIDRow
+	for rows.Next() {
+		var i ListListedSharedTasksByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceName,
+			&i.SubjectID,
+			&i.SectionID,
+			&i.TopicID,
+			&i.ExamID,
+			&i.Part,
+			&i.Line,
+			&i.Blocks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveBankTasksByID = `-- name: ListLiveBankTasksByID :many
+SELECT id, folder_id, title, normalised_title, subject_id, section_id, topic_id, exam_id, part, line, blocks, version, question_count, max_points,
+    ready, created_at, updated_at
+FROM bank_tasks
+WHERE tutor_id = $1 AND deleted_at IS NULL AND id = ANY ($2::uuid[])
+`
+
+type ListLiveBankTasksByIDParams struct {
+	TutorID domain.UserID
+	Ids     []pgtype.UUID
+}
+
+type ListLiveBankTasksByIDRow struct {
+	ID              domain.BankTaskID
+	FolderID        *domain.FolderID
+	Title           string
+	NormalisedTitle string
+	SubjectID       domain.BankNodeID
+	SectionID       domain.BankNodeID
+	TopicID         domain.BankNodeID
+	ExamID          *domain.BankNodeID
+	Part            *int32
+	Line            *int32
+	Blocks          []byte
+	Version         int64
+	QuestionCount   int32
+	MaxPoints       int32
+	Ready           bool
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+func (q *Queries) ListLiveBankTasksByID(ctx context.Context, arg ListLiveBankTasksByIDParams) ([]ListLiveBankTasksByIDRow, error) {
+	rows, err := q.db.Query(ctx, listLiveBankTasksByID, arg.TutorID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveBankTasksByIDRow
+	for rows.Next() {
+		var i ListLiveBankTasksByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FolderID,
+			&i.Title,
+			&i.NormalisedTitle,
+			&i.SubjectID,
+			&i.SectionID,
+			&i.TopicID,
+			&i.ExamID,
+			&i.Part,
+			&i.Line,
+			&i.Blocks,
+			&i.Version,
+			&i.QuestionCount,
+			&i.MaxPoints,
+			&i.Ready,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1476,6 +1972,27 @@ func (q *Queries) RemoveTutorBankTaskReferences(ctx context.Context, arg RemoveT
 		return nil, err
 	}
 	return items, nil
+}
+
+const reorderBankBasket = `-- name: ReorderBankBasket :execrows
+UPDATE bank_basket_entries AS entry
+SET position = ordered.position
+FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::integer[]) AS position) AS ordered
+WHERE entry.tutor_id = $1 AND entry.id = ordered.id
+`
+
+type ReorderBankBasketParams struct {
+	TutorID   domain.UserID
+	Ids       []pgtype.UUID
+	Positions []int32
+}
+
+func (q *Queries) ReorderBankBasket(ctx context.Context, arg ReorderBankBasketParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reorderBankBasket, arg.TutorID, arg.Ids, arg.Positions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const restoreBankLinks = `-- name: RestoreBankLinks :execrows

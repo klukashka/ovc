@@ -50,7 +50,7 @@ func (b *tutorBuild) writeDataParts(ctx context.Context, stream *jsonStream) err
 	}
 	for _, part := range []func(context.Context, *jsonStream) error{
 		b.dataStudents, b.dataGroups, b.dataLessons, b.dataSeries, b.dataIssues, b.dataSubmissions, b.dataFolders, b.dataLibraryItems,
-		b.dataTemplates, b.dataBankTasks, b.dataMessages, b.dataFiles,
+		b.dataTemplates, b.dataBankTasks, b.dataBasket, b.dataMessages, b.dataFiles,
 	} {
 		if err := part(ctx, stream); err != nil {
 			return err
@@ -220,6 +220,22 @@ func (b *tutorBuild) dataBankTasks(ctx context.Context, stream *jsonStream) erro
 	})
 	if err != nil {
 		return err
+	}
+	return stream.raw("]")
+}
+
+func (b *tutorBuild) dataBasket(ctx context.Context, stream *jsonStream) error {
+	if err := stream.startArray("bank_basket"); err != nil {
+		return err
+	}
+	entries, err := b.source.basket(ctx)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := writeItem(stream, basketEntryBody(entry)); err != nil {
+			return err
+		}
 	}
 	return stream.raw("]")
 }

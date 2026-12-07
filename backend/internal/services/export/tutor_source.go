@@ -341,3 +341,16 @@ func (s tutorSource) bankTasks(
 		after = tasks[len(tasks)-1].ID
 	}
 }
+
+func (s tutorSource) basket(ctx context.Context) ([]bank.ExportBasketEntry, error) {
+	var entries []bank.ExportBasketEntry
+	err := s.reader.page(ctx, func(repos repositories.Repositories, _ time.Time) ([]domain.UserID, error) {
+		found, err := s.content.Bank.BasketExportIn(ctx, repos, s.tutor)
+		if err != nil {
+			return nil, err
+		}
+		entries = found
+		return nil, nil
+	})
+	return entries, err
+}

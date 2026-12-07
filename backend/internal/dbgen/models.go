@@ -71,6 +71,15 @@ type AttachmentReference struct {
 	CreatedAt    time.Time
 }
 
+type BankBasketEntry struct {
+	ID           domain.BankBasketEntryID
+	TutorID      domain.UserID
+	Position     int32
+	SharedTaskID *domain.SharedTaskID
+	BankTaskID   *domain.BankTaskID
+	CreatedAt    time.Time
+}
+
 type BankCopyKey struct {
 	ItemKind    string
 	ItemID      pgtype.UUID
