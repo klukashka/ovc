@@ -104,6 +104,14 @@ func (s *Service) ownTasksOf(
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]domain.EntityID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, domain.EntityID(row.ID))
+	}
+	sources, err := repos.Bank.LinkSourcesOfItems(ctx, domain.BankLinkBankTask, ids)
+	if err != nil {
+		return nil, err
+	}
 	tasks := make([]Task, 0, len(rows))
 	for _, row := range rows {
 		stored, err := storedBlocks(row.Blocks)
@@ -114,6 +122,7 @@ func (s *Service) ownTasksOf(
 		if err != nil {
 			return nil, err
 		}
+		blocks = library.AnnotateLinks(blocks, sources[domain.EntityID(row.ID)])
 		place := domain.BankPlace{Subject: row.SubjectID, Section: row.SectionID, Topic: row.TopicID, Exam: row.ExamID, Part: row.Part, Line: row.Line}
 		names, err := s.namesOf(ctx, repos, place, language)
 		if err != nil {
@@ -121,7 +130,8 @@ func (s *Service) ownTasksOf(
 		}
 		tasks = append(tasks, Task{
 			ID: row.ID, Title: row.Title, Folder: row.FolderID, Subject: names.subject, Section: names.section, Topic: names.topic, Exam: names.exam,
-			Part: row.Part, Line: row.Line, Blocks: blocks, Version: row.Version, Ready: row.Ready, Problems: domain.TemplateProblems(stored),
+			Part: row.Part, Line: row.Line, Blocks: blocks, SourceNames: sourceNamesOf(blocks), Version: row.Version, Ready: row.Ready,
+			Problems:      domain.TemplateProblems(stored),
 			QuestionCount: row.QuestionCount, MaxPoints: row.MaxPoints, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		})
 	}

@@ -86,7 +86,8 @@ func (r *router) createTemplate(ctx context.Context, input *createTemplateInput)
 	if err != nil {
 		return nil, r.internal(ctx, "library.templates.create.failed", err)
 	}
-	request := library.NewTemplate{Title: input.Body.Title, Folder: folder, Blocks: blocksOf(input.Body.Blocks)}
+	blocks, linkFrom := blocksOf(input.Body.Blocks)
+	request := library.NewTemplate{Title: input.Body.Title, Folder: folder, Blocks: blocks, LinkFrom: linkFrom}
 	if input.IdempotencyKey != "" {
 		request.CreateKey = &input.IdempotencyKey
 	}
@@ -121,7 +122,8 @@ func (r *router) saveTemplate(ctx context.Context, input *saveTemplateInput) (*t
 	if !valid {
 		return nil, r.internal(ctx, "library.templates.save.failed", errLibraryIDUnparsed)
 	}
-	save := library.TemplateSave{Title: input.Body.Title, Blocks: blocksOf(input.Body.Blocks), Version: input.Body.Version, SaveID: saveID}
+	blocks, linkFrom := blocksOf(input.Body.Blocks)
+	save := library.TemplateSave{Title: input.Body.Title, Blocks: blocks, LinkFrom: linkFrom, Version: input.Body.Version, SaveID: saveID}
 	template, err := r.library.SaveTemplate(ctx, tutorActorFrom(ctx), id, save)
 	if err != nil {
 		return nil, r.libraryError(ctx, "library.templates.save.failed", err)
@@ -190,9 +192,13 @@ func (r *router) deleteTemplate(ctx context.Context, input *libraryItemInput) (*
 	return &libraryDeletedOutput{CacheControl: noStore}, nil
 }
 
-func blocksOf(inputs []schemas.TemplateBlockInput) []domain.TemplateBlock {
+func blocksOf(inputs []schemas.TemplateBlockInput) ([]domain.TemplateBlock, []domain.BankLinkFrom) {
 	blocks := make([]domain.TemplateBlock, 0, len(inputs))
+	var linkFrom []domain.BankLinkFrom
 	for _, input := range inputs {
+		if input.LinkFrom != nil {
+			linkFrom = append(linkFrom, domain.BankLinkFrom{Block: input.ID, From: *input.LinkFrom})
+		}
 		block := domain.TemplateBlock{
 			ID: input.ID, Type: input.Type, Text: input.Text, MaterialID: input.MaterialID, Prompt: input.Prompt, ImageIDs: input.ImageIDs,
 			Scoring: input.Scoring, AcceptedAnswers: input.AcceptedAnswers, Value: input.Value, Tolerance: input.Tolerance,
@@ -208,7 +214,7 @@ func blocksOf(inputs []schemas.TemplateBlockInput) []domain.TemplateBlock {
 		}
 		blocks = append(blocks, block)
 	}
-	return blocks
+	return blocks, linkFrom
 }
 
 func templateBody(template library.Template) schemas.Template {
@@ -235,6 +241,7 @@ func templateBlockBody(block library.TemplateBlock) schemas.TemplateBlock {
 		ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
 		Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
 		AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles, Points: block.Points, Explanation: block.Explanation,
+		BankLinked: block.Linked, SourceName: block.SourceName,
 	}
 	if block.Options != nil {
 		options := make([]schemas.TemplateOption, 0, len(*block.Options))

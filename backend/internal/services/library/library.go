@@ -75,6 +75,7 @@ type Dependencies struct {
 	Addresses Addresses
 	Logger    *slog.Logger
 	Caps      domain.LibraryCaps
+	Links     SourceLinks
 }
 
 type Service struct {
@@ -82,6 +83,9 @@ type Service struct {
 }
 
 func New(dependencies Dependencies) *Service {
+	if dependencies.Links == nil {
+		panic("library: the bank's source links are required")
+	}
 	dependencies.Caps = dependencies.Caps.WithDefaults()
 	return &Service{deps: dependencies}
 }

@@ -63,6 +63,36 @@ func (q *Queries) BankTaskBlockBytesOfTutor(ctx context.Context, arg BankTaskBlo
 	return used, err
 }
 
+const copyBankLinksWithinItem = `-- name: CopyBankLinksWithinItem :execrows
+INSERT INTO bank_source_links (item_kind, item_id, block_id, tutor_id, shared_task_id, removed_at, created_at)
+SELECT source.item_kind, source.item_id, pair.block_id, source.tutor_id, source.shared_task_id, NULL, $1::timestamptz
+FROM (SELECT unnest($2::uuid[]) AS block_id, unnest($3::uuid[]) AS from_block_id) AS pair
+JOIN bank_source_links AS source
+    ON source.item_kind = $4::text AND source.item_id = $5::uuid AND source.block_id = pair.from_block_id
+`
+
+type CopyBankLinksWithinItemParams struct {
+	Now          time.Time
+	BlockIds     []pgtype.UUID
+	FromBlockIds []pgtype.UUID
+	ItemKind     string
+	ItemID       pgtype.UUID
+}
+
+func (q *Queries) CopyBankLinksWithinItem(ctx context.Context, arg CopyBankLinksWithinItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, copyBankLinksWithinItem,
+		arg.Now,
+		arg.BlockIds,
+		arg.FromBlockIds,
+		arg.ItemKind,
+		arg.ItemID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countBankQueryNodes = `-- name: CountBankQueryNodes :one
 SELECT numnode(websearch_to_tsquery('russian'::regconfig, $1::text) || websearch_to_tsquery('simple'::regconfig, $1::text))::integer
     AS nodes
@@ -182,6 +212,62 @@ func (q *Queries) CountSharedTasks(ctx context.Context, arg CountSharedTasksPara
 	var total int64
 	err := row.Scan(&total)
 	return total, err
+}
+
+const createBankCopyKeys = `-- name: CreateBankCopyKeys :exec
+INSERT INTO bank_copy_keys (item_kind, item_id, block_id, key, fingerprint)
+SELECT $1::text, $2::uuid, copied.block_id, copied.key, copied.fingerprint
+FROM (
+    SELECT unnest($3::uuid[]) AS block_id, unnest($4::jsonb[]) AS key,
+        unnest($5::bytea[]) AS fingerprint
+) AS copied
+`
+
+type CreateBankCopyKeysParams struct {
+	ItemKind     string
+	ItemID       pgtype.UUID
+	BlockIds     []pgtype.UUID
+	Keys         [][]byte
+	Fingerprints [][]byte
+}
+
+func (q *Queries) CreateBankCopyKeys(ctx context.Context, arg CreateBankCopyKeysParams) error {
+	_, err := q.db.Exec(ctx, createBankCopyKeys,
+		arg.ItemKind,
+		arg.ItemID,
+		arg.BlockIds,
+		arg.Keys,
+		arg.Fingerprints,
+	)
+	return err
+}
+
+const createBankLinks = `-- name: CreateBankLinks :exec
+INSERT INTO bank_source_links (item_kind, item_id, block_id, tutor_id, shared_task_id, removed_at, created_at)
+SELECT $1::text, $2::uuid, link.block_id, $3::uuid, link.shared_task_id, NULL,
+    $4::timestamptz
+FROM (SELECT unnest($5::uuid[]) AS block_id, unnest($6::uuid[]) AS shared_task_id) AS link
+`
+
+type CreateBankLinksParams struct {
+	ItemKind      string
+	ItemID        pgtype.UUID
+	TutorID       pgtype.UUID
+	Now           time.Time
+	BlockIds      []pgtype.UUID
+	SharedTaskIds []pgtype.UUID
+}
+
+func (q *Queries) CreateBankLinks(ctx context.Context, arg CreateBankLinksParams) error {
+	_, err := q.db.Exec(ctx, createBankLinks,
+		arg.ItemKind,
+		arg.ItemID,
+		arg.TutorID,
+		arg.Now,
+		arg.BlockIds,
+		arg.SharedTaskIds,
+	)
+	return err
 }
 
 const createBankNode = `-- name: CreateBankNode :exec
@@ -368,6 +454,51 @@ func (q *Queries) CreateSharedTask(ctx context.Context, arg CreateSharedTaskPara
 	return err
 }
 
+const deleteExpiredBankLinks = `-- name: DeleteExpiredBankLinks :execrows
+DELETE FROM bank_source_links
+WHERE (item_kind, item_id, block_id) IN (
+    SELECT expired.item_kind, expired.item_id, expired.block_id FROM bank_source_links AS expired
+    WHERE expired.removed_at < $1::timestamptz
+    ORDER BY expired.removed_at
+    LIMIT $2
+) AND removed_at < $1::timestamptz
+`
+
+type DeleteExpiredBankLinksParams struct {
+	RemovedBefore time.Time
+	BatchSize     int32
+}
+
+func (q *Queries) DeleteExpiredBankLinks(ctx context.Context, arg DeleteExpiredBankLinksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredBankLinks, arg.RemovedBefore, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteTutorBankLinksBatch = `-- name: DeleteTutorBankLinksBatch :execrows
+DELETE FROM bank_source_links
+WHERE (item_kind, item_id, block_id) IN (
+    SELECT candidate.item_kind, candidate.item_id, candidate.block_id FROM bank_source_links AS candidate
+    WHERE candidate.tutor_id = $1
+    LIMIT $2
+) AND tutor_id = $1
+`
+
+type DeleteTutorBankLinksBatchParams struct {
+	TutorID   pgtype.UUID
+	BatchSize int32
+}
+
+func (q *Queries) DeleteTutorBankLinksBatch(ctx context.Context, arg DeleteTutorBankLinksBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTutorBankLinksBatch, arg.TutorID, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteTutorBankTasksBatch = `-- name: DeleteTutorBankTasksBatch :execrows
 DELETE FROM bank_tasks
 WHERE id IN (SELECT candidate.id FROM bank_tasks AS candidate WHERE candidate.tutor_id = $1 ORDER BY candidate.id LIMIT $2)
@@ -384,6 +515,56 @@ func (q *Queries) DeleteTutorBankTasksBatch(ctx context.Context, arg DeleteTutor
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const duplicateBankCopyKeys = `-- name: DuplicateBankCopyKeys :exec
+INSERT INTO bank_copy_keys (item_kind, item_id, block_id, key, fingerprint)
+SELECT $1::text, $2::uuid, block_id, key, fingerprint
+FROM bank_copy_keys
+WHERE item_kind = $3::text AND item_id = $4::uuid
+`
+
+type DuplicateBankCopyKeysParams struct {
+	TargetKind string
+	TargetID   pgtype.UUID
+	SourceKind string
+	SourceID   pgtype.UUID
+}
+
+func (q *Queries) DuplicateBankCopyKeys(ctx context.Context, arg DuplicateBankCopyKeysParams) error {
+	_, err := q.db.Exec(ctx, duplicateBankCopyKeys,
+		arg.TargetKind,
+		arg.TargetID,
+		arg.SourceKind,
+		arg.SourceID,
+	)
+	return err
+}
+
+const duplicateBankLinks = `-- name: DuplicateBankLinks :exec
+INSERT INTO bank_source_links (item_kind, item_id, block_id, tutor_id, shared_task_id, removed_at, created_at)
+SELECT $1::text, $2::uuid, block_id, tutor_id, shared_task_id, removed_at, $3::timestamptz
+FROM bank_source_links
+WHERE item_kind = $4::text AND item_id = $5::uuid
+`
+
+type DuplicateBankLinksParams struct {
+	TargetKind string
+	TargetID   pgtype.UUID
+	Now        time.Time
+	SourceKind string
+	SourceID   pgtype.UUID
+}
+
+func (q *Queries) DuplicateBankLinks(ctx context.Context, arg DuplicateBankLinksParams) error {
+	_, err := q.db.Exec(ctx, duplicateBankLinks,
+		arg.TargetKind,
+		arg.TargetID,
+		arg.Now,
+		arg.SourceKind,
+		arg.SourceID,
+	)
+	return err
 }
 
 const getBankTaskByCreateKey = `-- name: GetBankTaskByCreateKey :one
@@ -595,6 +776,43 @@ func (q *Queries) GetServableSharedTaskFile(ctx context.Context, arg GetServable
 	return i, err
 }
 
+const listBankCopyKeysOfBlocks = `-- name: ListBankCopyKeysOfBlocks :many
+SELECT block_id, key FROM bank_copy_keys
+WHERE item_kind = $1 AND item_id = $2 AND block_id = ANY ($3::uuid[])
+ORDER BY block_id
+`
+
+type ListBankCopyKeysOfBlocksParams struct {
+	ItemKind string
+	ItemID   pgtype.UUID
+	BlockIds []pgtype.UUID
+}
+
+type ListBankCopyKeysOfBlocksRow struct {
+	BlockID pgtype.UUID
+	Key     []byte
+}
+
+func (q *Queries) ListBankCopyKeysOfBlocks(ctx context.Context, arg ListBankCopyKeysOfBlocksParams) ([]ListBankCopyKeysOfBlocksRow, error) {
+	rows, err := q.db.Query(ctx, listBankCopyKeysOfBlocks, arg.ItemKind, arg.ItemID, arg.BlockIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankCopyKeysOfBlocksRow
+	for rows.Next() {
+		var i ListBankCopyKeysOfBlocksRow
+		if err := rows.Scan(&i.BlockID, &i.Key); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBankExamStructureLines = `-- name: ListBankExamStructureLines :many
 WITH shared_counts AS (
     SELECT shared.line, count(shared.id) AS listed FROM shared_tasks AS shared
@@ -646,6 +864,165 @@ func (q *Queries) ListBankExamStructureLines(ctx context.Context, arg ListBankEx
 			&i.TopicIds,
 			&i.Available,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBankItemCopyKeys = `-- name: ListBankItemCopyKeys :many
+SELECT link.block_id, link.shared_task_id, copied.key, copied.fingerprint
+FROM bank_source_links AS link
+JOIN bank_copy_keys AS copied ON copied.item_kind = link.item_kind AND copied.item_id = link.item_id AND copied.block_id = link.block_id
+WHERE link.item_kind = $1 AND link.item_id = $2 AND link.removed_at IS NULL
+ORDER BY link.block_id
+`
+
+type ListBankItemCopyKeysParams struct {
+	ItemKind string
+	ItemID   pgtype.UUID
+}
+
+type ListBankItemCopyKeysRow struct {
+	BlockID      pgtype.UUID
+	SharedTaskID domain.SharedTaskID
+	Key          []byte
+	Fingerprint  []byte
+}
+
+func (q *Queries) ListBankItemCopyKeys(ctx context.Context, arg ListBankItemCopyKeysParams) ([]ListBankItemCopyKeysRow, error) {
+	rows, err := q.db.Query(ctx, listBankItemCopyKeys, arg.ItemKind, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankItemCopyKeysRow
+	for rows.Next() {
+		var i ListBankItemCopyKeysRow
+		if err := rows.Scan(
+			&i.BlockID,
+			&i.SharedTaskID,
+			&i.Key,
+			&i.Fingerprint,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBankItemLinks = `-- name: ListBankItemLinks :many
+SELECT block_id, shared_task_id, removed_at FROM bank_source_links
+WHERE item_kind = $1 AND item_id = $2
+ORDER BY block_id
+`
+
+type ListBankItemLinksParams struct {
+	ItemKind string
+	ItemID   pgtype.UUID
+}
+
+type ListBankItemLinksRow struct {
+	BlockID      pgtype.UUID
+	SharedTaskID domain.SharedTaskID
+	RemovedAt    *time.Time
+}
+
+func (q *Queries) ListBankItemLinks(ctx context.Context, arg ListBankItemLinksParams) ([]ListBankItemLinksRow, error) {
+	rows, err := q.db.Query(ctx, listBankItemLinks, arg.ItemKind, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankItemLinksRow
+	for rows.Next() {
+		var i ListBankItemLinksRow
+		if err := rows.Scan(&i.BlockID, &i.SharedTaskID, &i.RemovedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBankLinkSources = `-- name: ListBankLinkSources :many
+SELECT link.block_id, shared.source_name
+FROM bank_source_links AS link
+JOIN shared_tasks AS shared ON shared.id = link.shared_task_id
+WHERE link.item_kind = $1 AND link.item_id = $2 AND link.removed_at IS NULL
+ORDER BY link.block_id
+`
+
+type ListBankLinkSourcesParams struct {
+	ItemKind string
+	ItemID   pgtype.UUID
+}
+
+type ListBankLinkSourcesRow struct {
+	BlockID    pgtype.UUID
+	SourceName string
+}
+
+func (q *Queries) ListBankLinkSources(ctx context.Context, arg ListBankLinkSourcesParams) ([]ListBankLinkSourcesRow, error) {
+	rows, err := q.db.Query(ctx, listBankLinkSources, arg.ItemKind, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankLinkSourcesRow
+	for rows.Next() {
+		var i ListBankLinkSourcesRow
+		if err := rows.Scan(&i.BlockID, &i.SourceName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBankLinkSourcesOfItems = `-- name: ListBankLinkSourcesOfItems :many
+SELECT link.item_id, link.block_id, shared.source_name
+FROM bank_source_links AS link
+JOIN shared_tasks AS shared ON shared.id = link.shared_task_id
+WHERE link.item_kind = $1 AND link.item_id = ANY ($2::uuid[]) AND link.removed_at IS NULL
+ORDER BY link.item_id, link.block_id
+`
+
+type ListBankLinkSourcesOfItemsParams struct {
+	ItemKind string
+	ItemIds  []pgtype.UUID
+}
+
+type ListBankLinkSourcesOfItemsRow struct {
+	ItemID     pgtype.UUID
+	BlockID    pgtype.UUID
+	SourceName string
+}
+
+func (q *Queries) ListBankLinkSourcesOfItems(ctx context.Context, arg ListBankLinkSourcesOfItemsParams) ([]ListBankLinkSourcesOfItemsRow, error) {
+	rows, err := q.db.Query(ctx, listBankLinkSourcesOfItems, arg.ItemKind, arg.ItemIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankLinkSourcesOfItemsRow
+	for rows.Next() {
+		var i ListBankLinkSourcesOfItemsRow
+		if err := rows.Scan(&i.ItemID, &i.BlockID, &i.SourceName); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -881,6 +1258,113 @@ func (q *Queries) LockBankTaskState(ctx context.Context, arg LockBankTaskStatePa
 	return i, err
 }
 
+const lockSharedTaskStates = `-- name: LockSharedTaskStates :many
+SELECT id, state, taken_down_kind FROM shared_tasks WHERE id = ANY ($1::uuid[]) ORDER BY id FOR SHARE
+`
+
+type LockSharedTaskStatesRow struct {
+	ID            domain.SharedTaskID
+	State         domain.SharedTaskState
+	TakenDownKind *domain.SharedTaskTakedownKind
+}
+
+func (q *Queries) LockSharedTaskStates(ctx context.Context, ids []pgtype.UUID) ([]LockSharedTaskStatesRow, error) {
+	rows, err := q.db.Query(ctx, lockSharedTaskStates, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockSharedTaskStatesRow
+	for rows.Next() {
+		var i LockSharedTaskStatesRow
+		if err := rows.Scan(&i.ID, &i.State, &i.TakenDownKind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockSharedTasksForCopy = `-- name: LockSharedTasksForCopy :many
+SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks, state
+FROM shared_tasks
+WHERE id = ANY ($1::uuid[])
+ORDER BY id
+FOR SHARE
+`
+
+type LockSharedTasksForCopyRow struct {
+	ID         domain.SharedTaskID
+	SourceName string
+	SubjectID  domain.BankNodeID
+	SectionID  domain.BankNodeID
+	TopicID    domain.BankNodeID
+	ExamID     *domain.BankNodeID
+	Part       *int32
+	Line       *int32
+	Blocks     []byte
+	State      domain.SharedTaskState
+}
+
+func (q *Queries) LockSharedTasksForCopy(ctx context.Context, ids []pgtype.UUID) ([]LockSharedTasksForCopyRow, error) {
+	rows, err := q.db.Query(ctx, lockSharedTasksForCopy, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockSharedTasksForCopyRow
+	for rows.Next() {
+		var i LockSharedTasksForCopyRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceName,
+			&i.SubjectID,
+			&i.SectionID,
+			&i.TopicID,
+			&i.ExamID,
+			&i.Part,
+			&i.Line,
+			&i.Blocks,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markBankLinksRemoved = `-- name: MarkBankLinksRemoved :execrows
+UPDATE bank_source_links SET removed_at = $1::timestamptz
+WHERE item_kind = $2 AND item_id = $3 AND removed_at IS NULL AND block_id <> ALL ($4::uuid[])
+`
+
+type MarkBankLinksRemovedParams struct {
+	Now          time.Time
+	ItemKind     string
+	ItemID       pgtype.UUID
+	KeptBlockIds []pgtype.UUID
+}
+
+func (q *Queries) MarkBankLinksRemoved(ctx context.Context, arg MarkBankLinksRemovedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markBankLinksRemoved,
+		arg.Now,
+		arg.ItemKind,
+		arg.ItemID,
+		arg.KeptBlockIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const moveBankTask = `-- name: MoveBankTask :execrows
 UPDATE bank_tasks SET folder_id = $1::uuid, version = version + 1, updated_at = $2
 WHERE id = $3 AND tutor_id = $4 AND deleted_at IS NULL
@@ -992,6 +1476,32 @@ func (q *Queries) RemoveTutorBankTaskReferences(ctx context.Context, arg RemoveT
 		return nil, err
 	}
 	return items, nil
+}
+
+const restoreBankLinks = `-- name: RestoreBankLinks :execrows
+UPDATE bank_source_links SET removed_at = NULL
+WHERE item_kind = $1 AND item_id = $2 AND removed_at >= $3::timestamptz
+    AND block_id = ANY ($4::uuid[])
+`
+
+type RestoreBankLinksParams struct {
+	ItemKind     string
+	ItemID       pgtype.UUID
+	WindowStart  time.Time
+	KeptBlockIds []pgtype.UUID
+}
+
+func (q *Queries) RestoreBankLinks(ctx context.Context, arg RestoreBankLinksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreBankLinks,
+		arg.ItemKind,
+		arg.ItemID,
+		arg.WindowStart,
+		arg.KeptBlockIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveBankTask = `-- name: SaveBankTask :execrows

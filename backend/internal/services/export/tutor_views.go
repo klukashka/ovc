@@ -305,6 +305,7 @@ func tutorTemplateBlocks(blocks []library.TemplateBlock, at files.DownloadRefere
 			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
 			Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
 			AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles, Points: block.Points, Explanation: block.Explanation,
+			BankLinked: block.Linked, SourceName: block.SourceName,
 		}
 		if block.Options != nil {
 			options := make([]schemas.TemplateOption, 0, len(*block.Options))
@@ -342,7 +343,7 @@ func bankTaskBody(task bank.Task, path filePaths) schemas.TutorExportBankTask {
 	base := schemas.BankTask{
 		Bank: schemas.BankOwn, ID: task.ID.String(), Title: task.Title, FolderID: optionalString(task.Folder), Version: task.Version,
 		Subject: bankNodeNameBody(task.Subject), Section: bankNodeNameBody(task.Section), Topic: bankNodeNameBody(task.Topic), Part: task.Part,
-		Line: task.Line, Blocks: []schemas.TemplateBlock{}, SourceNames: []string{}, Ready: task.Ready,
+		Line: task.Line, Blocks: []schemas.TemplateBlock{}, SourceNames: task.SourceNames, Ready: task.Ready,
 		Problems: make([]schemas.TemplateProblem, 0, len(task.Problems)), QuestionCount: task.QuestionCount, MaxPoints: task.MaxPoints,
 		CreatedAt: task.CreatedAt.UTC(), UpdatedAt: task.UpdatedAt.UTC(),
 	}

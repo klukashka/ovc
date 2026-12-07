@@ -71,6 +71,14 @@ type AttachmentReference struct {
 	CreatedAt    time.Time
 }
 
+type BankCopyKey struct {
+	ItemKind    string
+	ItemID      pgtype.UUID
+	BlockID     pgtype.UUID
+	Key         []byte
+	Fingerprint []byte
+}
+
 type BankExamStructure struct {
 	ExamID    pgtype.UUID
 	SubjectID pgtype.UUID
@@ -92,6 +100,16 @@ type BankNode struct {
 	Position  int32
 	RetiredAt *time.Time
 	UpdatedAt time.Time
+}
+
+type BankSourceLink struct {
+	ItemKind     string
+	ItemID       pgtype.UUID
+	BlockID      pgtype.UUID
+	TutorID      pgtype.UUID
+	SharedTaskID domain.SharedTaskID
+	RemovedAt    *time.Time
+	CreatedAt    time.Time
 }
 
 type BankTask struct {

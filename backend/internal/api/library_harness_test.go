@@ -13,6 +13,7 @@ import (
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/library"
 	"ovc/backend/internal/testdb"
 	"ovc/backend/internal/teststorage"
@@ -78,7 +79,7 @@ func libraryCapsHook(t *testing.T, caps domain.LibraryCaps) optionsHook {
 		}
 		options.Library = library.New(library.Dependencies{
 			Store: repositories.NewStore(database.Pool), Clock: shared, Random: randomPerTest(t), Keys: keys, Addresses: options.Files,
-			Logger: logger, Caps: caps,
+			Logger: logger, Caps: caps, Links: bank.SourceLinks{},
 		})
 	}
 }

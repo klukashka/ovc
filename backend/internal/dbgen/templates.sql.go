@@ -417,7 +417,7 @@ func (q *Queries) ListFolderTemplates(ctx context.Context, arg ListFolderTemplat
 
 const listPromptPictures = `-- name: ListPromptPictures :many
 SELECT id FROM attachments
-WHERE id = ANY ($1::uuid[]) AND context = 'prompt_image' AND width IS NOT NULL AND state IN ('pending', 'bound')
+WHERE id = ANY ($1::uuid[]) AND context IN ('prompt_image', 'bank_import') AND width IS NOT NULL AND state IN ('pending', 'bound')
 ORDER BY id
 `
 

@@ -198,6 +198,10 @@ func TestBankRoutesRefuseStudentsAndUnconfirmedTutors(t *testing.T) {
 		{http.MethodPost, bankSharedSearchRoute, "{}"}, {http.MethodPost, bankOwnSearchRoute, "{}"}, {http.MethodGet, bankSharedTasksRoute + "/" + shared, ""},
 		{http.MethodPost, bankSharedTasksRoute + "/" + shared + "/check", check}, {http.MethodGet, bankSharedTasksRoute + "/" + shared + "/solution", ""},
 		{http.MethodGet, bankExamStructuresRoute + "?exam_id=" + bankExam + "&subject_id=" + bankSubject, ""},
+		{http.MethodPost, bankSharedTasksRoute + "/" + shared + "/copy", `{"folder_id":null}`},
+		{http.MethodPost, bankTemplatesRoute + "/" + randomCardID + "/bank-picks", picksJSON(t, 1, sharedPick(shared))},
+		{http.MethodPost, bankTemplatesRoute + "/" + randomCardID + "/blocks/" + blockID(44, 1) + "/save-to-bank", blockToBankJSONOf(t, "Task", nil, bankPlainPlace)},
+		{http.MethodGet, bankTemplatesRoute + "/" + randomCardID + "/bank-warning", ""},
 	}
 
 	answers := map[string]response{
@@ -427,6 +431,11 @@ func TestBankRecordsCarryNoContent(t *testing.T) {
 			{ID: blockID(48, 3), Type: "short_text", Prompt: text(sharedPromptSentinel), AcceptedAnswers: textList("кошка"), Points: points(1),
 				Explanation: text(sharedExplanationSentinel)},
 		}})
+	pickedTemplate := h.picked(t, token, h.createTemplate(t, token, titleSentinel, nil).ID, 1, sharedPick(shared))
+	toBank := h.saveToBankAnswer(t, token, pickedTemplate.ID, pickedTemplate.Blocks[0].ID, blockToBankJSONOf(t, copySentinel, nil, bankPlainPlace))
+	h.mustAnswer(t, toBank, http.StatusCreated)
+	sharedCopy := h.copiedShared(t, token, shared)
+	h.bankWarningOf(t, token, pickedTemplate.ID)
 
 	deleted := h.deleteBankTask(t, token, task.ID)
 	searched := h.searchBank(t, token, bankSharedSearchRoute, bankSearchJSON{Q: text(querySentinel)})
@@ -464,6 +473,15 @@ func TestBankRecordsCarryNoContent(t *testing.T) {
 	}
 	if h.countLogs(`"msg":"file.reference.added"`, image, `"ref_kind":"bank_task"`) != 2 {
 		t.Error("the bank task references were not recorded")
+	}
+	for _, fragments := range [][]string{
+		{pickedTemplate.ID, `"source":"shared"`, `"target":"template"`, `"task_count":1`, `"block_count":2`, `"links_created":2`},
+		{sharedCopy.ID, `"source":"shared"`, `"target":"bank"`, `"task_count":1`, `"links_created":2`},
+		{decodeLibrary[bankTaskBody](t, toBank).ID, `"source":"own"`, `"target":"bank"`, `"block_count":1`, `"links_created":1`},
+	} {
+		if h.countLogs(append([]string{`"msg":"bank.copied"`}, fragments...)...) != 1 {
+			t.Errorf("no single bank.copied record with %v", fragments)
+		}
 	}
 }
 

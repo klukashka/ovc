@@ -35,6 +35,7 @@ type templateBlockJSON struct {
 	MaxFiles        *int32                `json:"max_files,omitempty"`
 	Points          *int32                `json:"points,omitempty"`
 	Explanation     *string               `json:"explanation,omitempty"`
+	LinkFrom        *string               `json:"link_from,omitempty"`
 }
 
 type templateFileBody struct {
@@ -47,8 +48,10 @@ type templateFileBody struct {
 
 type templateBlockBody struct {
 	templateBlockJSON
-	Material *templateFileBody  `json:"material"`
-	Images   []templateFileBody `json:"images"`
+	Material   *templateFileBody  `json:"material"`
+	Images     []templateFileBody `json:"images"`
+	BankLinked bool               `json:"bank_linked"`
+	SourceName *string            `json:"source_name"`
 }
 
 type templateProblemBody struct {

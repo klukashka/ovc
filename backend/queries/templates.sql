@@ -71,7 +71,7 @@ FOR UPDATE;
 
 -- name: ListPromptPictures :many
 SELECT id FROM attachments
-WHERE id = ANY (sqlc.arg(ids)::uuid[]) AND context = 'prompt_image' AND width IS NOT NULL AND state IN ('pending', 'bound')
+WHERE id = ANY (sqlc.arg(ids)::uuid[]) AND context IN ('prompt_image', 'bank_import') AND width IS NOT NULL AND state IN ('pending', 'bound')
 ORDER BY id;
 
 -- name: ListTemplateBlockMaterials :many

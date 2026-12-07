@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"ovc/backend/internal/core"
@@ -25,6 +26,7 @@ type Task struct {
 	Part          *int32
 	Line          *int32
 	Blocks        []library.TemplateBlock
+	SourceNames   []string
 	Version       int64
 	Ready         bool
 	Problems      []domain.TemplateProblem
@@ -39,16 +41,18 @@ type NewTask struct {
 	Folder    *domain.FolderID
 	Place     domain.BankPlace
 	Blocks    []domain.TemplateBlock
+	LinkFrom  []domain.BankLinkFrom
 	CreateKey *string
 }
 
 type TaskSave struct {
-	Title   string
-	Folder  *domain.FolderID
-	Place   domain.BankPlace
-	Blocks  []domain.TemplateBlock
-	Version int64
-	SaveID  domain.TemplateSaveID
+	Title    string
+	Folder   *domain.FolderID
+	Place    domain.BankPlace
+	Blocks   []domain.TemplateBlock
+	LinkFrom []domain.BankLinkFrom
+	Version  int64
+	SaveID   domain.TemplateSaveID
 }
 
 type TaskMove struct {
@@ -93,6 +97,9 @@ func (s *Service) CreateTask(ctx context.Context, actor domain.TutorActor, reque
 		}
 		prepared, err := prepare(request.Title, request.Blocks)
 		if err != nil {
+			return err
+		}
+		if err := library.RefuseLinkFrom(request.Blocks, request.LinkFrom); err != nil {
 			return err
 		}
 		if err := s.checkPlace(ctx, repos, request.Place, nil); err != nil {
@@ -221,6 +228,15 @@ func (s *Service) SaveTask(ctx context.Context, actor domain.TutorActor, id doma
 		if err := s.checkPlace(ctx, repos, save.Place, &kept); err != nil {
 			return err
 		}
+		previous, err := previousTaskBlocks(ctx, repos, tutor, id, save.LinkFrom)
+		if err != nil {
+			return err
+		}
+		if err := s.links.ReconcileLinks(ctx, repos, library.LinkedSave{
+			Tutor: tutor, Item: taskLinkItem(id), Previous: previous, Saved: prepared.Checked.Blocks, From: save.LinkFrom, Now: now,
+		}); err != nil {
+			return err
+		}
 		existing, err := repos.Bank.TaskReferences(ctx, id)
 		if err != nil {
 			return err
@@ -321,6 +337,9 @@ func (s *Service) DuplicateTask(ctx context.Context, actor domain.TutorActor, id
 		if err := s.deps.Library.RequireFolder(ctx, repos, tutor, copyRequest.Folder); err != nil {
 			return err
 		}
+		if err := s.links.RefuseHeldTakedowns(ctx, repos, taskLinkItem(id)); err != nil {
+			return err
+		}
 		normalised, code, valid := domain.LibraryTitleLimits.Check(copyRequest.Title)
 		if !valid {
 			return validationOf([]domain.FieldIssue{{Path: "body.title", Code: code}})
@@ -354,14 +373,21 @@ func (s *Service) DuplicateTask(ctx context.Context, actor domain.TutorActor, id
 		if err := repos.Bank.AddTaskReferences(ctx, copyID, references, now); err != nil {
 			return err
 		}
+		if err := s.links.DuplicateLinks(ctx, repos, taskLinkItem(id), taskLinkItem(copyID), now); err != nil {
+			return err
+		}
+		links, err := repos.Bank.ItemLinks(ctx, taskLinkItem(copyID))
+		if err != nil {
+			return err
+		}
 		duplicate, err = s.taskOf(ctx, repos, tutor, copyID, now)
 		if err != nil {
 			return err
 		}
 		repos.AfterCommit(ctx, func(ctx context.Context) {
 			s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "bank.copied", tutorAttribute(tutor), taskAttribute(copyID),
-				slog.String("source", "own"), slog.String("target", "bank"), slog.Int("task_count", 1), slog.Int("block_count", len(duplicate.Blocks)),
-				slog.Int("links_created", 0))
+				slog.String("source", domain.BankCopySourceOwn), slog.String("target", domain.BankCopyTargetBank), slog.Int("task_count", 1),
+				slog.Int("block_count", len(duplicate.Blocks)), slog.Int("links_created", liveLinkCount(links)))
 			s.logReferencesAdded(ctx, references)
 		})
 		return nil
@@ -383,6 +409,9 @@ func (s *Service) DeleteTask(ctx context.Context, actor domain.TutorActor, id do
 			return nil
 		}
 		if _, err := repos.Bank.SoftDeleteTask(ctx, tutor, id, now); err != nil {
+			return err
+		}
+		if err := s.links.RemoveLinks(ctx, repos, taskLinkItem(id), now); err != nil {
 			return err
 		}
 		removed, err := repos.Bank.RemoveAllTaskReferences(ctx, id)
@@ -480,6 +509,11 @@ func (s *Service) taskIn(
 	if err != nil {
 		return Task{}, err
 	}
+	sources, err := s.links.LinkSources(ctx, repos, taskLinkItem(id))
+	if err != nil {
+		return Task{}, err
+	}
+	blocks = library.AnnotateLinks(blocks, sources)
 	language, err := languageOf(ctx, repos, tutor)
 	if err != nil {
 		return Task{}, err
@@ -491,7 +525,31 @@ func (s *Service) taskIn(
 	}
 	return Task{
 		ID: row.ID, Title: row.Title, Folder: row.FolderID, Subject: names.subject, Section: names.section, Topic: names.topic, Exam: names.exam,
-		Part: row.Part, Line: row.Line, Blocks: blocks, Version: row.Version, Ready: row.Ready, Problems: domain.TemplateProblems(stored),
-		QuestionCount: row.QuestionCount, MaxPoints: row.MaxPoints, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		Part: row.Part, Line: row.Line, Blocks: blocks, SourceNames: sourceNamesOf(blocks), Version: row.Version, Ready: row.Ready,
+		Problems: domain.TemplateProblems(stored), QuestionCount: row.QuestionCount, MaxPoints: row.MaxPoints, CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt,
 	}, nil
+}
+
+func sourceNamesOf(blocks []library.TemplateBlock) []string {
+	names := []string{}
+	for _, block := range blocks {
+		if block.SourceName != nil && !slices.Contains(names, *block.SourceName) {
+			names = append(names, *block.SourceName)
+		}
+	}
+	return names
+}
+
+func previousTaskBlocks(
+	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, id domain.BankTaskID, from []domain.BankLinkFrom,
+) ([]domain.TemplateBlock, error) {
+	if len(from) == 0 {
+		return nil, nil
+	}
+	row, err := repos.Bank.LiveTask(ctx, tutor, id)
+	if err != nil {
+		return nil, err
+	}
+	return library.StoredBlocks(row.Blocks)
 }

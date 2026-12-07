@@ -897,6 +897,10 @@ sql:
               import: github.com/jackc/pgx/v5/pgtype
               type: TSVector
               pointer: true
+          - column: bank_source_links.shared_task_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: SharedTaskID
           - column: lesson_materials.lesson_id
             go_type:
               import: ovc/backend/internal/domain

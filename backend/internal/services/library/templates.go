@@ -42,8 +42,10 @@ type TemplateMaterial struct {
 
 type TemplateBlock struct {
 	domain.TemplateBlock
-	Material *TemplateMaterial
-	Images   []TemplateFile
+	Material   *TemplateMaterial
+	Images     []TemplateFile
+	Linked     bool
+	SourceName *string
 }
 
 type Template struct {
@@ -64,14 +66,16 @@ type NewTemplate struct {
 	Title     string
 	Folder    *domain.FolderID
 	Blocks    []domain.TemplateBlock
+	LinkFrom  []domain.BankLinkFrom
 	CreateKey *string
 }
 
 type TemplateSave struct {
-	Title   string
-	Blocks  []domain.TemplateBlock
-	Version int64
-	SaveID  domain.TemplateSaveID
+	Title    string
+	Blocks   []domain.TemplateBlock
+	LinkFrom []domain.BankLinkFrom
+	Version  int64
+	SaveID   domain.TemplateSaveID
 }
 
 type TemplateMove struct {
@@ -165,6 +169,9 @@ func (s *Service) CreateTemplate(ctx context.Context, actor domain.TutorActor, r
 		}
 		prepared, err := PrepareContent(request.Title, request.Blocks)
 		if err != nil {
+			return err
+		}
+		if err := RefuseLinkFrom(request.Blocks, request.LinkFrom); err != nil {
 			return err
 		}
 		id, err := core.NewID[domain.TemplateID](s.deps.Random)
@@ -283,6 +290,15 @@ func (s *Service) SaveTemplate(ctx context.Context, actor domain.TutorActor, id 
 		}
 		prepared, err := PrepareContent(save.Title, save.Blocks)
 		if err != nil {
+			return err
+		}
+		previous, err := s.previousBlocks(ctx, repos, tutor, id, save.LinkFrom)
+		if err != nil {
+			return err
+		}
+		if err := s.deps.Links.ReconcileLinks(ctx, repos, LinkedSave{
+			Tutor: tutor, Item: TemplateLinkItem(id), Previous: previous, Saved: prepared.Checked.Blocks, From: save.LinkFrom, Now: now,
+		}); err != nil {
 			return err
 		}
 		plan, err := s.planReferences(ctx, repos, tutor, &id, prepared.Checked, now)
@@ -409,6 +425,9 @@ func (s *Service) DuplicateTemplate(ctx context.Context, actor domain.TutorActor
 		if err := requireFolder(tree, copyRequest.Folder); err != nil {
 			return err
 		}
+		if err := s.deps.Links.RefuseHeldTakedowns(ctx, repos, TemplateLinkItem(id)); err != nil {
+			return err
+		}
 		normalised, code, valid := domain.LibraryTitleLimits.Check(copyRequest.Title)
 		if !valid {
 			return invalid(fieldTitle, code)
@@ -439,6 +458,9 @@ func (s *Service) DuplicateTemplate(ctx context.Context, actor domain.TutorActor
 		if err := repos.Library.AddTemplateReferences(ctx, copyID, references, now); err != nil {
 			return err
 		}
+		if err := s.deps.Links.DuplicateLinks(ctx, repos, TemplateLinkItem(id), TemplateLinkItem(copyID), now); err != nil {
+			return err
+		}
 		duplicate, err = s.templateOf(ctx, repos, tutor, copyID, now)
 		if err != nil {
 			return err
@@ -467,6 +489,9 @@ func (s *Service) DeleteTemplate(ctx context.Context, actor domain.TutorActor, i
 			return nil
 		}
 		if _, err := repos.Library.SoftDeleteTemplate(ctx, tutor, id, now); err != nil {
+			return err
+		}
+		if err := s.deps.Links.RemoveLinks(ctx, repos, TemplateLinkItem(id), now); err != nil {
 			return err
 		}
 		removed, err := repos.Library.RemoveAllTemplateReferences(ctx, id)
@@ -705,6 +730,11 @@ func (s *Service) templateOf(ctx context.Context, repos repositories.Repositorie
 	if err != nil {
 		return Template{}, err
 	}
+	sources, err := s.linkSources(ctx, repos, id)
+	if err != nil {
+		return Template{}, err
+	}
+	blocks = AnnotateLinks(blocks, sources)
 	return Template{
 		ID: row.ID, Title: row.Title, Folder: row.FolderID, Blocks: blocks, Version: row.Version, Ready: row.Ready,
 		Problems: domain.TemplateProblems(stored), QuestionCount: row.QuestionCount, MaxPoints: row.MaxPoints, CreatedAt: row.CreatedAt,

@@ -275,3 +275,103 @@ VALUES (
 -- name: AddSharedTaskReference :exec
 INSERT INTO attachment_references (attachment_id, ref_kind, ref_id, question_id, created_at)
 VALUES (@attachment_id, 'shared_task', sqlc.arg(shared_task_id)::uuid, NULL, @now);
+
+-- name: ListBankItemLinks :many
+SELECT block_id, shared_task_id, removed_at FROM bank_source_links
+WHERE item_kind = @item_kind AND item_id = @item_id
+ORDER BY block_id;
+
+-- name: MarkBankLinksRemoved :execrows
+UPDATE bank_source_links SET removed_at = sqlc.arg(now)::timestamptz
+WHERE item_kind = @item_kind AND item_id = @item_id AND removed_at IS NULL AND block_id <> ALL (sqlc.arg(kept_block_ids)::uuid[]);
+
+-- name: RestoreBankLinks :execrows
+UPDATE bank_source_links SET removed_at = NULL
+WHERE item_kind = @item_kind AND item_id = @item_id AND removed_at >= sqlc.arg(window_start)::timestamptz
+    AND block_id = ANY (sqlc.arg(kept_block_ids)::uuid[]);
+
+-- name: CreateBankLinks :exec
+INSERT INTO bank_source_links (item_kind, item_id, block_id, tutor_id, shared_task_id, removed_at, created_at)
+SELECT sqlc.arg(item_kind)::text, sqlc.arg(item_id)::uuid, link.block_id, sqlc.arg(tutor_id)::uuid, link.shared_task_id, NULL,
+    sqlc.arg(now)::timestamptz
+FROM (SELECT unnest(sqlc.arg(block_ids)::uuid[]) AS block_id, unnest(sqlc.arg(shared_task_ids)::uuid[]) AS shared_task_id) AS link;
+
+-- name: CreateBankCopyKeys :exec
+INSERT INTO bank_copy_keys (item_kind, item_id, block_id, key, fingerprint)
+SELECT sqlc.arg(item_kind)::text, sqlc.arg(item_id)::uuid, copied.block_id, copied.key, copied.fingerprint
+FROM (
+    SELECT unnest(sqlc.arg(block_ids)::uuid[]) AS block_id, unnest(sqlc.arg(keys)::jsonb[]) AS key,
+        unnest(sqlc.arg(fingerprints)::bytea[]) AS fingerprint
+) AS copied;
+
+-- name: CopyBankLinksWithinItem :execrows
+INSERT INTO bank_source_links (item_kind, item_id, block_id, tutor_id, shared_task_id, removed_at, created_at)
+SELECT source.item_kind, source.item_id, pair.block_id, source.tutor_id, source.shared_task_id, NULL, sqlc.arg(now)::timestamptz
+FROM (SELECT unnest(sqlc.arg(block_ids)::uuid[]) AS block_id, unnest(sqlc.arg(from_block_ids)::uuid[]) AS from_block_id) AS pair
+JOIN bank_source_links AS source
+    ON source.item_kind = sqlc.arg(item_kind)::text AND source.item_id = sqlc.arg(item_id)::uuid AND source.block_id = pair.from_block_id;
+
+-- name: ListBankCopyKeysOfBlocks :many
+SELECT block_id, key FROM bank_copy_keys
+WHERE item_kind = @item_kind AND item_id = @item_id AND block_id = ANY (sqlc.arg(block_ids)::uuid[])
+ORDER BY block_id;
+
+-- name: DuplicateBankLinks :exec
+INSERT INTO bank_source_links (item_kind, item_id, block_id, tutor_id, shared_task_id, removed_at, created_at)
+SELECT sqlc.arg(target_kind)::text, sqlc.arg(target_id)::uuid, block_id, tutor_id, shared_task_id, removed_at, sqlc.arg(now)::timestamptz
+FROM bank_source_links
+WHERE item_kind = sqlc.arg(source_kind)::text AND item_id = sqlc.arg(source_id)::uuid;
+
+-- name: DuplicateBankCopyKeys :exec
+INSERT INTO bank_copy_keys (item_kind, item_id, block_id, key, fingerprint)
+SELECT sqlc.arg(target_kind)::text, sqlc.arg(target_id)::uuid, block_id, key, fingerprint
+FROM bank_copy_keys
+WHERE item_kind = sqlc.arg(source_kind)::text AND item_id = sqlc.arg(source_id)::uuid;
+
+-- name: ListBankItemCopyKeys :many
+SELECT link.block_id, link.shared_task_id, copied.key, copied.fingerprint
+FROM bank_source_links AS link
+JOIN bank_copy_keys AS copied ON copied.item_kind = link.item_kind AND copied.item_id = link.item_id AND copied.block_id = link.block_id
+WHERE link.item_kind = @item_kind AND link.item_id = @item_id AND link.removed_at IS NULL
+ORDER BY link.block_id;
+
+-- name: ListBankLinkSources :many
+SELECT link.block_id, shared.source_name
+FROM bank_source_links AS link
+JOIN shared_tasks AS shared ON shared.id = link.shared_task_id
+WHERE link.item_kind = @item_kind AND link.item_id = @item_id AND link.removed_at IS NULL
+ORDER BY link.block_id;
+
+-- name: ListBankLinkSourcesOfItems :many
+SELECT link.item_id, link.block_id, shared.source_name
+FROM bank_source_links AS link
+JOIN shared_tasks AS shared ON shared.id = link.shared_task_id
+WHERE link.item_kind = @item_kind AND link.item_id = ANY (sqlc.arg(item_ids)::uuid[]) AND link.removed_at IS NULL
+ORDER BY link.item_id, link.block_id;
+
+-- name: LockSharedTaskStates :many
+SELECT id, state, taken_down_kind FROM shared_tasks WHERE id = ANY (sqlc.arg(ids)::uuid[]) ORDER BY id FOR SHARE;
+
+-- name: LockSharedTasksForCopy :many
+SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks, state
+FROM shared_tasks
+WHERE id = ANY (sqlc.arg(ids)::uuid[])
+ORDER BY id
+FOR SHARE;
+
+-- name: DeleteExpiredBankLinks :execrows
+DELETE FROM bank_source_links
+WHERE (item_kind, item_id, block_id) IN (
+    SELECT expired.item_kind, expired.item_id, expired.block_id FROM bank_source_links AS expired
+    WHERE expired.removed_at < sqlc.arg(removed_before)::timestamptz
+    ORDER BY expired.removed_at
+    LIMIT sqlc.arg(batch_size)
+) AND removed_at < sqlc.arg(removed_before)::timestamptz;
+
+-- name: DeleteTutorBankLinksBatch :execrows
+DELETE FROM bank_source_links
+WHERE (item_kind, item_id, block_id) IN (
+    SELECT candidate.item_kind, candidate.item_id, candidate.block_id FROM bank_source_links AS candidate
+    WHERE candidate.tutor_id = @tutor_id
+    LIMIT sqlc.arg(batch_size)
+) AND tutor_id = @tutor_id;

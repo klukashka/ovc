@@ -58,6 +58,7 @@ type Dependencies struct {
 
 type Service struct {
 	deps      Dependencies
+	links     SourceLinks
 	searches  *fixedWindowLimit
 	checks    *fixedWindowLimit
 	solutions *fixedWindowLimit

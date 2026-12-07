@@ -182,3 +182,32 @@ type BankStructureLine struct {
 type BankExamStructure struct {
 	Lines []BankStructureLine `json:"lines" nullable:"false"`
 }
+
+type BankPick struct {
+	Bank   BankKind `json:"bank" enum:"shared,own"`
+	TaskID string   `json:"task_id" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+}
+
+type BankPicks struct {
+	Version int64      `json:"version" minimum:"1"`
+	Picks   []BankPick `json:"picks" nullable:"false"`
+}
+
+type BankSharedCopy struct {
+	FolderID *string `json:"folder_id" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+}
+
+type BankBlockToBank struct {
+	Title     string  `json:"title"`
+	FolderID  *string `json:"folder_id" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	SubjectID string  `json:"subject_id" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	SectionID string  `json:"section_id" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	TopicID   string  `json:"topic_id" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	ExamID    *string `json:"exam_id,omitempty" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
+	Part      *int32  `json:"part,omitempty" nullable:"true"`
+	Line      *int32  `json:"line,omitempty" nullable:"true"`
+}
+
+type BankWarning struct {
+	BlockIDs []string `json:"block_ids" nullable:"false"`
+}

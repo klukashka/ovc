@@ -120,6 +120,7 @@ func NewLibrary(
 	}
 	return library.New(library.Dependencies{
 		Store: repositories.NewStore(database.Pool), Clock: source, Random: random, Keys: keys, Addresses: fileService, Logger: logger,
+		Links: bank.SourceLinks{},
 	}), nil
 }
 
@@ -259,7 +260,9 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		Store: store, Clock: source, Random: random, Addresses: fileService, Erasure: chat.DefaultErasureSettings(), Logger: logger,
 		Scheduler: core.SystemScheduler{},
 	})
-	libraryService := library.New(library.Dependencies{Store: store, Clock: source, Random: random, Keys: keys, Addresses: fileService, Logger: logger})
+	libraryService := library.New(library.Dependencies{
+		Store: store, Clock: source, Random: random, Keys: keys, Addresses: fileService, Logger: logger, Links: bank.SourceLinks{},
+	})
 	homeworkService := homework.New(homework.Dependencies{
 		Store: store, Clock: source, Random: random, Keys: keys, Addresses: fileService, Templates: libraryService, Logger: logger,
 	})
@@ -342,6 +345,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		{Name: domain.JobSeriesExtension, Every: time.Hour, OwnLoop: true, Run: lessonJobs.ExtendHorizons},
 		{Name: domain.JobExportsRecover, Every: time.Minute, Run: exportBuilder.Recover},
 		{Name: domain.JobExportsExpire, Every: time.Hour, Run: exportBuilder.Expire},
+		{Name: domain.JobBankLinkExpiry, Every: time.Hour, Run: bank.LinkExpiry{Store: store}.Run},
 	}
 	exportLane := worker.ClaimLane{Name: "export", Slots: domain.ExportLaneSlots, Poll: domain.ExportLanePoll, Claim: exportBuilder.ClaimBuild}
 	return worker.New(logger, source, queue, lanes, jobs, worker.DefaultTiming(), exportLane), nil

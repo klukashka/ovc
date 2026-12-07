@@ -276,7 +276,9 @@ func newAuthHarnessTimed(
 		Store: store, Clock: shared, Random: random, Addresses: fileService, Erasure: chat.DefaultErasureSettings(), Logger: logger, Scheduler: reads,
 	})
 	t.Cleanup(chatService.Close)
-	libraryService := library.New(library.Dependencies{Store: store, Clock: shared, Random: random, Keys: keys, Addresses: fileService, Logger: logger})
+	libraryService := library.New(library.Dependencies{
+		Store: store, Clock: shared, Random: random, Keys: keys, Addresses: fileService, Logger: logger, Links: bank.SourceLinks{},
+	})
 	homeworkService := homework.New(homework.Dependencies{
 		Store: store, Clock: shared, Random: random, Keys: keys, Addresses: fileService, Templates: libraryService, Logger: logger,
 	})
@@ -397,6 +399,7 @@ func newAuthHarnessTimed(
 		{Name: domain.JobSeriesExtension, Every: time.Hour, OwnLoop: true, Run: jobs.run((*schedule.Jobs).ExtendHorizons)},
 		{Name: domain.JobExportsRecover, Every: time.Minute, Run: options.Exports.Recover},
 		{Name: domain.JobExportsExpire, Every: time.Hour, Run: options.Exports.Expire},
+		{Name: domain.JobBankLinkExpiry, Every: time.Hour, Run: bank.LinkExpiry{Store: store}.Run},
 	}
 	exportLane := worker.ClaimLane{Name: "export", Slots: domain.ExportLaneSlots, Poll: domain.ExportLanePoll, Claim: options.Exports.ClaimBuild}
 	background := worker.New(logger, shared, outbox.New(store, random, logger), lanes, scheduled, worker.DefaultTiming(), exportLane)

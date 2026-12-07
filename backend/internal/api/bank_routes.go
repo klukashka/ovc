@@ -137,6 +137,7 @@ func (r *router) registerBank() {
 	register(r, remove, AudienceTutor, r.deleteBankTask)
 
 	r.registerBankReads()
+	r.registerBankCopies()
 }
 
 func (r *router) registerBankReads() {
@@ -192,7 +193,8 @@ func (r *router) createBankTask(ctx context.Context, input *createBankTaskInput)
 	if err != nil {
 		return nil, r.internal(ctx, "bank.own_tasks.create.failed", err)
 	}
-	request := bank.NewTask{Title: input.Body.Title, Folder: folder, Place: place, Blocks: blocksOf(input.Body.Blocks)}
+	blocks, linkFrom := blocksOf(input.Body.Blocks)
+	request := bank.NewTask{Title: input.Body.Title, Folder: folder, Place: place, Blocks: blocks, LinkFrom: linkFrom}
 	if input.IdempotencyKey != "" {
 		request.CreateKey = &input.IdempotencyKey
 	}
@@ -235,8 +237,9 @@ func (r *router) saveBankTask(ctx context.Context, input *saveBankTaskInput) (*b
 	if err != nil {
 		return nil, r.internal(ctx, "bank.own_tasks.save.failed", err)
 	}
+	blocks, linkFrom := blocksOf(input.Body.Blocks)
 	save := bank.TaskSave{
-		Title: input.Body.Title, Folder: folder, Place: place, Blocks: blocksOf(input.Body.Blocks), Version: input.Body.Version, SaveID: saveID,
+		Title: input.Body.Title, Folder: folder, Place: place, Blocks: blocks, LinkFrom: linkFrom, Version: input.Body.Version, SaveID: saveID,
 	}
 	task, err := r.bank.SaveTask(ctx, tutorActorFrom(ctx), id, save)
 	if err != nil {
@@ -330,7 +333,7 @@ func bankTaskBody(task bank.Task) schemas.BankTask {
 	body := schemas.BankTask{
 		Bank: schemas.BankOwn, ID: task.ID.String(), Title: task.Title, FolderID: optionalText(task.Folder), Version: task.Version,
 		Subject: bankNodeName(task.Subject), Section: bankNodeName(task.Section), Topic: bankNodeName(task.Topic), Part: task.Part, Line: task.Line,
-		Blocks: make([]schemas.TemplateBlock, 0, len(task.Blocks)), SourceNames: []string{}, Ready: task.Ready,
+		Blocks: make([]schemas.TemplateBlock, 0, len(task.Blocks)), SourceNames: task.SourceNames, Ready: task.Ready,
 		Problems: make([]schemas.TemplateProblem, 0, len(task.Problems)), QuestionCount: task.QuestionCount, MaxPoints: task.MaxPoints,
 		CreatedAt: task.CreatedAt.UTC(), UpdatedAt: task.UpdatedAt.UTC(),
 	}

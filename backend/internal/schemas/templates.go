@@ -29,6 +29,7 @@ type TemplateBlockInput struct {
 	MaxFiles        *int32                   `json:"max_files,omitempty"`
 	Points          *int32                   `json:"points,omitempty"`
 	Explanation     *string                  `json:"explanation,omitempty"`
+	LinkFrom        *string                  `json:"link_from,omitempty" format:"uuid"`
 }
 
 type TemplateFile struct {
@@ -75,6 +76,8 @@ type TemplateBlock struct {
 	MaxFiles        *int32                   `json:"max_files,omitempty"`
 	Points          *int32                   `json:"points,omitempty"`
 	Explanation     *string                  `json:"explanation,omitempty"`
+	BankLinked      bool                     `json:"bank_linked,omitempty"`
+	SourceName      *string                  `json:"source_name,omitempty"`
 }
 
 type TemplateProblem struct {
