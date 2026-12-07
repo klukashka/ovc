@@ -16,6 +16,18 @@ Every line reference is rechecked on the `main` the branch is cut from. Statemen
 - **Acceptance:** `fin.md` criterion 6 asks for Playwright focus tests (`toBeFocused`) and a rendered-screen review.
 - **Reference study:** [`ui-reference-finance-2026-12-01.md`](../research/ui-reference-finance-2026-12-01.md), screens 4 and 5 and its questions on balance wording and the student's payment mark. Both screens rest on fewer than three independent designs read first-party, and the study says so. The mark and its rejected state have no first-party precedent.
 
+## The owner's chosen layouts
+
+On 2026-12-07 the owner compared static previews of the open layouts, three or four variants per screen with their pros and cons, in both themes at 1280 and 360 px, and chose (pending owner review):
+
+| Screen | Chosen | What it fixes | Change |
+|---|---|---|---|
+| The student's payments page | **A** | The tutor's name as the heading, the signed balance with the line «Минус — сумма к оплате, плюс — оплачено вперёд.», «Отметить оплату», the range control «30 дней / 60 дней / 90 дней / Период…» and the tabs «Оплаты» / «Занятия»; no merged timeline, no second column, and a page of its own rather than an expanding row on My tutors, which shows «Баланс: …» with the link «Оплаты» (D2, D4) | F7a |
+| The student's mark dialog | **A** | One stacked form in F5's field order: amount, date, «Комментарий для репетитора», and «Чек» as a file button with the file name, a progress bar and «Убрать»; the refusals as field errors or the dialog's alert; no drop zone and no second step (D5) | F7a |
+| The tutor's marks on the card's Finances tab | **A** | A block «Отметки ученика» above the entries: each pending mark with date, amount, the student's comment, «Чек», «Подтвердить» and «Отклонить…», and the rejected marks of 30 days under the collapsed group «Отклонённые (n)»; not a banner, not rows inside the entries list and not a separate switch (D6) | F7b |
+
+Each choice stays within this plan's decisions; it adds no rule of its own. The previews stay in the session's scratch folder and are not committed.
+
 ## Problem
 
 After F6, the backend serves a student's shared ledger, payment marks with receipts, and the tutor's confirm and reject, but no page uses them.

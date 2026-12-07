@@ -16,6 +16,16 @@ Every specification citation is rechecked at F9's branch cut against F1a's merge
 - **Acceptance:** `fin.md` criterion 10 (`fin.md:517-524`).
 - **Reference study:** [`ui-reference-finance-2026-12-01.md`](../research/ui-reference-finance-2026-12-01.md), screen 7 (reminder settings).
 
+## The owner's chosen layouts
+
+On 2026-12-07 the owner compared static previews of the open layouts, three or four variants per screen with their pros and cons, in both themes at 1280 and 360 px, and chose (pending owner review):
+
+| Screen | Chosen | What it fixes | Change |
+|---|---|---|---|
+| The optional emails in Settings | **A** | A new group «Деньги» in the existing list of optional emails with its own switches (for the tutor: low balance, payment marks, and the morning summary, off by default; for the student: low balance); the existing groups stay unchanged; no separate settings section | F9a, F9b |
+
+Each choice stays within this plan's decisions; it adds no rule of its own. The previews stay in the session's scratch folder and are not committed.
+
 ## Problem
 
 After F4b and F6a, crossings are stamped and marks exist, but nobody is told. `fin.md` D15 defines four rules:

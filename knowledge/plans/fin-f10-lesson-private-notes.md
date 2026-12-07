@@ -13,6 +13,16 @@ Written against `main` at `9d778539` ("Update react-router, cross-spawn, minimat
 - **Acceptance:** `fin.md` criterion 11 (`fin.md:525`).
 - **Reference study:** [`ui-reference-finance-2026-12-01.md`](../research/ui-reference-finance-2026-12-01.md), screen 8.
 
+## The owner's chosen layouts
+
+On 2026-12-07 the owner compared static previews of the open layouts, three or four variants per screen with their pros and cons, in both themes at 1280 and 360 px, and chose (pending owner review):
+
+| Screen | Chosen | What it fixes | Change |
+|---|---|---|---|
+| The lesson page's «Заметки и план» | **A** | The block in the aside below «Об уроке», like the card's Notes, always open, with the hint «Видите только вы.» and the autosave states (saving, «Сохранено.», «Не сохранено. Повторить»); not in the main column, not collapsible and not a tab (D4) | F10 |
+
+Each choice stays within this plan's decisions; it adds no rule of its own. The previews stay in the session's scratch folder and are not committed.
+
 ## Facts
 
 1. **The lessons table** (`backend/migrations/00009_schedule.sql:39-75`). It has a `description` of at most 2,000 characters (`:47`), a `version` (`:54`) and `overridden_fields` (`:56-58`).

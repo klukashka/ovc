@@ -9,6 +9,16 @@ Status: approved by the owner on 2026-12-01 with the answers under Owner decisio
   - the duplicate card that a join request can leave beside an `active` card.
 - It is also bound by `fin.md`'s acceptance criterion 6, which asks for Playwright focus tests and a rendered-screen review.
 
+## The owner's chosen layouts
+
+On 2026-12-07 the owner compared static previews of the open layouts, three or four variants per screen with their pros and cons, in both themes at 1280 and 360 px, and chose (pending owner review):
+
+| Screen | Chosen | What it fixes | Change |
+|---|---|---|---|
+| The audience picker's row of a card without an account | **A** | The hint «Аккаунта ещё нет: урок видите только вы» as a muted text line under the card's name, in the place and style of today's hint for a card whose email is not confirmed; no tag or icon (D2). The card's next-lessons line stays a muted line under the block's heading (D3) | F3 |
+
+Each choice stays within this plan's decisions; it adds no rule of its own. The previews stay in the session's scratch folder and are not committed.
+
 ## Problem
 
 After F2, the server accepts a one-to-one lesson or series for an `invited` card, and F2's merge and discard hand-over can move lessons onto such cards. The interface still offers only `active` and `provisional` cards:

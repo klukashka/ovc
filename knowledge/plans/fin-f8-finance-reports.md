@@ -16,6 +16,17 @@ Every line reference is rechecked on the `main` the branch is cut from. Statemen
 - **Acceptance:** `fin.md` criterion 9 (`fin.md:516`): an integration test seeds a month of entries and lessons and reads the report's figures exactly as D11 defines them.
 - **Reference study:** [`ui-reference-finance-2026-12-01.md`](../research/ui-reference-finance-2026-12-01.md), screen 6, and its questions on report dating and on the forecast and comparison. Screen 6 compares four products read first-party.
 
+## The owner's chosen layouts
+
+On 2026-12-07 the owner compared static previews of the open layouts, three or four variants per screen with their pros and cons, in both themes at 1280 and 360 px, and chose (pending owner review):
+
+| Screen | Chosen | What it fixes | Change |
+|---|---|---|---|
+| The «Отчёт» tab | **A** | Month arrows, then tiles: earned, received, other income, expenses and net, each with its change against the previous month written in words; tiles of lessons held, cancelled and the load in hours; the forecast as a separate block for the current month only; corrections on their own line; a negative net with a minus sign and «меньше нуля»; on phones the tiles fall into two columns. No comparison table, chart or text summary | F8b |
+| The «Доходы и расходы» tab | **A** | One table of the month's records with the filter «Все / Доходы / Расходы», «Добавить запись», and the record dialog; not two columns and not groups by category | F8b |
+
+Each choice stays within this plan's decisions; it adds no rule of its own. The previews stay in the session's scratch folder and are not committed.
+
 ## Problem
 
 The tutor can see balances (F5) but not what they earned or received in a month, and has nowhere to record income and expenses outside the ledgers. `fin.md` D11 defines the monthly report and D14 the records. Nothing in the code holds either.

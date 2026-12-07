@@ -8,6 +8,19 @@ Written against `main` at `5c32b828` ("Add the redesign rows R12 to R17 from the
 - `fin.md` criterion 6 asks for Playwright tests of the dialogs' focus moves (`toBeFocused`) and a rendered-screen review section.
 - Reference study: [`knowledge/research/ui-reference-finance-2026-12-01.md`](../research/ui-reference-finance-2026-12-01.md), screens 1 to 3 and its "Questions for the task plans", which this plan answers or puts to the owner.
 
+## The owner's chosen layouts
+
+On 2026-12-07 the owner compared static previews of the open layouts, three or four variants per screen with their pros and cons, in both themes at 1280 and 360 px, and chose (pending owner review):
+
+| Screen | Chosen | What it fixes | Change |
+|---|---|---|---|
+| The card's Finances tab | **A** | One column: a headline block with the worded total («Долг ученика» / «Предоплата» / «Баланс»), the price and threshold line, «Записать оплату» with the tab's menu and «Изменить цену и порог…», and the per-ledger list only when there are several ledgers; below it one chronological list of entries, newest first, each with date, kind, the «автоматически» tag on lesson charges, the ledger tag where several exist, the signed amount and its menu; the side column keeps the card's Notes (D3) | F5a |
+| The money dialogs (payment, fine, correction) | **A** | A modal with the fields stacked top to bottom: amount first, date, note with «Видно только вам», and «Куда записать» only when several ledgers exist; the linked account's name and email under the heading; the lost-answer state as a notice at the top with the form locked and «Повторить» / «Отмена»; full screen on phones. No quick-fill amounts and no side panel (D4) | F5a |
+| The attendance dialog | **A** | One fieldset per participant with three radio options named by their effect («Был», «Не был, без оплаты», «Не был, с оплатой»), a reason select under an absence, the «подключался к видео» hint, and a separate «Урок не состоялся» checkbox that disables the choices; a partial failure keeps the dialog open with «Сохранено» on saved participants and the error on the failed one (D4) | F5a |
+| The Finances page | **A** | A summary line of the owed and prepaid totals, the filter chips «Все» and «С долгом», a table of every student ordered by name with the worded balance and, from F7b, «Ждут подтверждения: n», and read-only «Бывшие ученики» rows below; no summary tiles, card grid or detail pane (D3, Q3 A, Q4 A) | F5b |
+
+Each choice stays within this plan's decisions; it adds no rule of its own. The previews stay in the session's scratch folder and are not committed.
+
 ## Problem
 
 After F4, the backend keeps ledgers, charges, attendance marks and the tutor's money writes, but no page shows or changes them. The frontend has no finance, balance, payment or attendance code, no money formatter and no money input. The tutor needs four things:
