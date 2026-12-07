@@ -86,6 +86,19 @@ function textOf(value: unknown, name: string): string {
   return found;
 }
 
+function listOf(value: unknown, name: string): readonly unknown[] {
+  const found: unknown = record(value, 'the answer')[name];
+  if (!Array.isArray(found)) {
+    throw new Error(`${name} is not a list`);
+  }
+  return found;
+}
+
+function optionalTextOf(value: unknown, name: string): string | null {
+  const found = record(value, 'the answer')[name];
+  return typeof found === 'string' ? found : null;
+}
+
 function numberOf(value: unknown, name: string): number {
   const found = record(value, 'the answer')[name];
   if (typeof found !== 'number') {
@@ -292,4 +305,51 @@ export async function renameOwnTask(
     version: task.version,
     save_id: randomUUID(),
   });
+}
+
+export async function sharedTaskIds(
+  deployment: Deployment,
+  tutor: TestAccount,
+  subject: SeededNode,
+): Promise<readonly string[]> {
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await send(deployment, tutor, 'POST', '/bank/shared/search', 200, {
+      subject_id: subject.id,
+      ...(cursor === null ? {} : { cursor }),
+    });
+    ids.push(...listOf(page, 'items').map((item) => textOf(item, 'id')));
+    cursor = optionalTextOf(page, 'next_cursor');
+  } while (cursor !== null);
+  return ids;
+}
+
+export async function collectTask(
+  deployment: Deployment,
+  tutor: TestAccount,
+  bank: 'shared' | 'own',
+  taskId: string,
+): Promise<string> {
+  const entry = await send(deployment, tutor, 'POST', '/bank/basket', 201, { bank, task_id: taskId });
+  return textOf(entry, 'id');
+}
+
+export async function buildFromBasket(
+  deployment: Deployment,
+  tutor: TestAccount,
+  entryIds: readonly string[],
+): Promise<string> {
+  const template = await send(deployment, tutor, 'POST', '/bank/basket/build', 201, {
+    mode: 'basket',
+    entry_ids: entryIds,
+  });
+  return textOf(template, 'id');
+}
+
+export async function copyToOwnBank(deployment: Deployment, tutor: TestAccount, sharedTaskId: string): Promise<string> {
+  const task = await send(deployment, tutor, 'POST', `/bank/shared/tasks/${sharedTaskId}/copy`, 201, {
+    folder_id: null,
+  });
+  return textOf(task, 'id');
 }

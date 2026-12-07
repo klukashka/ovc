@@ -129,6 +129,7 @@ export const en: Resources = {
     builder: 'Assignment builder',
     bank: 'Task bank',
     bankTask: 'Bank task',
+    basket: 'Selection',
     issued: 'Issued',
     issue: 'Issue',
     review: 'Needs checking',

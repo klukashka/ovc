@@ -35,6 +35,7 @@ const libraryPage = lazyPage(async () => (await import('../features/library/Libr
 const builderPage = lazyPage(async () => (await import('../features/builder/BuilderPage.tsx')).BuilderPage);
 const bankPage = lazyPage(async () => (await import('../features/bank/BankPage.tsx')).BankPage, 'fluid');
 const ownTaskEditorPage = lazyPage(async () => (await import('../features/bank/OwnTaskEditor.tsx')).OwnTaskEditorPage);
+const basketPage = lazyPage(async () => (await import('../features/bank/BasketPage.tsx')).BasketPage);
 const issuedPage = lazyPage(async () => (await import('../features/homework/IssuedPage.tsx')).IssuedPage, 'fluid');
 const issuePage = lazyPage(async () => (await import('../features/homework/IssuePage.tsx')).IssuePage);
 const reviewQueuePage = lazyPage(
@@ -101,6 +102,7 @@ export const tutorPages: RouteObject[] = [
   page('/homework/templates/:templateId', 'page.builder', builderPage),
   page('/bank', 'page.bank', bankPage),
   page('/bank/tasks/:taskId', 'page.bankTask', ownTaskEditorPage),
+  page('/bank/basket', 'page.basket', basketPage),
   page('/homework/issued', 'page.issued', issuedPage),
   page('/homework/issued/:issueId', 'page.issue', issuePage),
   page('/homework/review', 'page.review', reviewQueuePage),

@@ -29,6 +29,11 @@ export const homeworkTexts = {
   notReady: 'Only a ready assignment can be issued.',
   summary: '{count, plural, one {# student will receive this} other {# students will receive this}}',
   submit: 'Issue',
+  bankWarning:
+    '{count, plural, one {# block was copied from the shared bank and still accepts its published answers} other {# blocks were copied from the shared bank and still accept its published answers}}. Any tutor can read them, so a student may find them.',
+  bankWarningBlock: 'Block {position}',
+  bankWarningFailed: 'The check for copied bank answers did not run.',
+  bankWarningRetry: 'Check again',
   cancel: 'Cancel',
   save: 'Save',
   issued: 'Assignment issued.',

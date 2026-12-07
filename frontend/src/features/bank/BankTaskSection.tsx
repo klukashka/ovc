@@ -9,6 +9,7 @@ import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { MaterialEntry, Pictures, questionNumbers } from '../assignment/StudentBlocks.tsx';
 import type { StudentBlock } from '../assignment/studentView.ts';
 import { type SolutionBlock, fetchSolution, ownTaskAddress } from './api.ts';
+import { CollectActions } from './CollectActions.tsx';
 import { TaskCheck, isCheckedBlock } from './TaskCheck.tsx';
 import { SolutionButton, SolutionPanel, useTaskSolution } from './TaskSolution.tsx';
 import type { TaskView } from './taskView.ts';
@@ -127,18 +128,25 @@ export function BankTaskSection({
           </li>
         ))}
       </ol>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         <SolutionButton solution={solution} task={number} />
         <span className="grow" />
-        {view.bank === 'own' ? (
-          <Link
-            to={ownTaskAddress(view.id)}
-            aria-label={t('bank.editLabel', { task: number })}
-            className={quietButtonClass}
-          >
-            {t('bank.edit')}
-          </Link>
-        ) : null}
+        <CollectActions
+          view={view}
+          number={number}
+          onGone={onGone}
+          leading={
+            view.bank === 'own' ? (
+              <Link
+                to={ownTaskAddress(view.id)}
+                aria-label={t('bank.editLabel', { task: number })}
+                className={quietButtonClass}
+              >
+                {t('bank.edit')}
+              </Link>
+            ) : null
+          }
+        />
       </div>
       <SolutionPanel solution={solution} blocks={view.blocks} task={number} />
     </section>

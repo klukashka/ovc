@@ -135,6 +135,7 @@ export const ru = {
     builder: 'Конструктор задания',
     bank: 'Банк заданий',
     bankTask: 'Задание банка',
+    basket: 'Подборка',
     issued: 'Выданные',
     issue: 'Выдача',
     review: 'На проверке',

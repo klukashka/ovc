@@ -262,3 +262,129 @@ export async function saveOwnTask(
     return { kind: 'refused', refusal: asBankRefusal(thrown) };
   }
 }
+
+export type BasketEntry = components['schemas']['BankBasketEntry'];
+export type BuiltTemplate = components['schemas']['BankBuildResult'];
+export type DrawRow = components['schemas']['BankDrawRow'];
+
+export interface Basket {
+  readonly entries: readonly BasketEntry[];
+  readonly dropped: number;
+}
+
+export const basketKey: readonly unknown[] = ['bank', 'basket'];
+
+export const basketAddress = '/bank/basket';
+
+export const basketLimit = 100;
+
+export async function fetchBasket(client: ApiClient, signal: AbortSignal): Promise<Basket> {
+  const { data, error, response } = await client.GET('/api/v1/bank/basket', { signal });
+  if (data === undefined) throw refusal(response, error);
+  return { entries: data.entries, dropped: data.dropped };
+}
+
+export async function addToBasket(client: ApiClient, bank: BankKind, taskId: string): Promise<BasketEntry> {
+  const { data, error, response } = await client.POST('/api/v1/bank/basket', { body: { bank, task_id: taskId } });
+  if (data === undefined) throw refusal(response, error);
+  return data;
+}
+
+export async function removeFromBasket(client: ApiClient, entryId: string): Promise<void> {
+  const { error, response } = await client.DELETE('/api/v1/bank/basket/{entry_id}', {
+    params: { path: { entry_id: entryId } },
+  });
+  if (!response.ok) throw refusal(response, error);
+}
+
+export async function clearBasket(client: ApiClient): Promise<void> {
+  const { error, response } = await client.DELETE('/api/v1/bank/basket');
+  if (!response.ok) throw refusal(response, error);
+}
+
+export async function reorderBasket(client: ApiClient, entryIds: readonly string[]): Promise<Basket> {
+  const { data, error, response } = await client.PATCH('/api/v1/bank/basket', {
+    body: { entry_ids: [...entryIds] },
+  });
+  if (data === undefined) throw refusal(response, error);
+  return { entries: data.entries, dropped: data.dropped };
+}
+
+export type BuildRequest =
+  | { readonly mode: 'basket'; readonly entryIds: readonly string[] }
+  | { readonly mode: 'draw'; readonly rows: readonly DrawRow[] }
+  | { readonly mode: 'full'; readonly examId: string; readonly subjectId: string };
+
+function buildBody(request: BuildRequest): components['schemas']['BankBuild'] {
+  switch (request.mode) {
+    case 'basket':
+      return { mode: 'basket', entry_ids: [...request.entryIds] };
+    case 'draw':
+      return { mode: 'draw', rows: [...request.rows] };
+    case 'full':
+      return { mode: 'full', exam_id: request.examId, subject_id: request.subjectId };
+  }
+}
+
+export async function buildVariant(client: ApiClient, request: BuildRequest, key: string): Promise<BuiltTemplate> {
+  const { data, error, response } = await client.POST('/api/v1/bank/basket/build', {
+    params: { header: { 'Idempotency-Key': key } },
+    body: buildBody(request),
+  });
+  if (data === undefined) throw refusal(response, error);
+  return data;
+}
+
+export async function copySharedTask(client: ApiClient, taskId: string): Promise<OwnTask> {
+  const { data, error, response } = await client.POST('/api/v1/bank/shared/tasks/{id}/copy', {
+    params: { path: { id: taskId } },
+    body: { folder_id: null },
+  });
+  if (data === undefined) throw refusal(response, error);
+  return data;
+}
+
+export interface BlockToBank {
+  readonly title: string;
+  readonly place: TaskPlace;
+}
+
+export async function saveBlockToBank(
+  client: ApiClient,
+  templateId: string,
+  blockId: string,
+  request: BlockToBank,
+): Promise<OwnTask> {
+  const { data, error, response } = await client.POST('/api/v1/bank/templates/{id}/blocks/{block_id}/save-to-bank', {
+    params: { path: { id: templateId, block_id: blockId } },
+    body: {
+      title: request.title,
+      folder_id: null,
+      subject_id: request.place.subjectId,
+      section_id: request.place.sectionId,
+      topic_id: request.place.topicId,
+      exam_id: request.place.examId,
+      part: request.place.part,
+      line: request.place.line,
+    },
+  });
+  if (data === undefined) throw refusal(response, error);
+  return data;
+}
+
+export function bankWarningKey(templateId: string): readonly unknown[] {
+  return ['bank', 'warning', templateId];
+}
+
+export async function fetchBankWarning(
+  client: ApiClient,
+  templateId: string,
+  signal: AbortSignal,
+): Promise<readonly string[]> {
+  const { data, error, response } = await client.GET('/api/v1/bank/templates/{id}/bank-warning', {
+    params: { path: { id: templateId } },
+    signal,
+  });
+  if (data === undefined) throw refusal(response, error);
+  return data.block_ids;
+}

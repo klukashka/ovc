@@ -40,6 +40,7 @@ import {
   issueTemplateKey,
   issuesKey,
 } from './api.ts';
+import { BankWarning } from './BankWarning.tsx';
 import { type Problem, problemOf } from './issueProblems.ts';
 import { ConfirmEmailPrompt, homeworkTextLoaders } from './IssueAssignment.tsx';
 import {
@@ -471,6 +472,7 @@ function IssueForm({
           {detail.students === null ? '\u00a0' : t('homework.summary', { count: detail.students })}
         </p>
       )}
+      {template === null ? null : <BankWarning templateId={template.id} />}
       {shown?.kind === 'confirmation' ? <ConfirmationAlert key={alert?.count} /> : null}
       {shown?.kind === 'alert' ? (
         <div className="flex flex-col items-start gap-1">

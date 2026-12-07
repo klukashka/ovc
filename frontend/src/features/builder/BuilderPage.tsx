@@ -36,9 +36,13 @@ import { refusalText } from '../../components/ui/Refusal.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { useNavigateAfterEffects } from '../../routes/effectNavigation.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import { parseStudentView, type StudentAssignment } from '../assignment/studentView.ts';
 import { assignmentTextLoaders } from '../assignment/texts.ts';
+import { ownTaskAddress } from '../bank/api.ts';
+import { type Place, emptyPlace } from '../bank/nodes.ts';
+import { type SaveToBankTarget, type SavedToBank, SaveToBankDialog } from '../bank/SaveToBankDialog.tsx';
 import { issueAssignmentAddress } from '../homework/api.ts';
 import { IssuedNotice, homeworkTextLoaders, useIssuedResult } from '../homework/IssueAssignment.tsx';
 import { fetchFolders, folderTree, libraryFoldersKey, libraryListsKey } from '../library/api.ts';
@@ -235,6 +239,13 @@ function ConflictNotice({ onReload }: { readonly onReload: () => Promise<boolean
   );
 }
 
+function blockPrompt(block: Block): string {
+  if (isQuestion(block)) {
+    return block.prompt;
+  }
+  return block.type === 'instruction' ? block.text : '';
+}
+
 function Editor({
   initial,
   latest,
@@ -243,10 +254,12 @@ function Editor({
   onTitle,
   revealed,
   onReveal,
+  focusBlock,
 }: {
   readonly initial: Template;
   readonly latest: Template;
   readonly focusTitle: boolean;
+  readonly focusBlock: string | null;
   readonly onReload: () => Promise<boolean>;
   readonly onTitle: (title: string) => void;
   readonly revealed: boolean;
@@ -275,6 +288,10 @@ function Editor({
   const [preview, setPreview] = useState<StudentAssignment | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewAlert, setPreviewAlert] = useState<string | null>(null);
+  const [saveTarget, setSaveTarget] = useState<SaveToBankTarget | null>(null);
+  const [savedToBank, setSavedToBank] = useState<SavedToBank | null>(null);
+  const [lastPlace, setLastPlace] = useState<Place>(emptyPlace);
+  const saveOpener = useRef<HTMLElement | null>(null);
   const pickerOpener = useRef<HTMLElement | null>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
   const issueButton = useRef<HTMLButtonElement>(null);
@@ -301,6 +318,16 @@ function Editor({
   const failedAddresses = useRef(new Set<string>());
   const titleValue = useRef(title);
   const blocksValue = useRef(blocks);
+  const arrivalFocused = useRef(false);
+  useEffect(() => {
+    if (arrivalFocused.current || focusBlock === null) {
+      return;
+    }
+    arrivalFocused.current = true;
+    if (blocksValue.current.some((block) => block.id === focusBlock)) {
+      focus(focusId(prefix, focusBlock, 'heading'));
+    }
+  });
   const [autosave] = useState(
     () =>
       new TemplateAutosave({
@@ -581,6 +608,13 @@ function Editor({
         });
         focus(focusId(prefix, copy.id, 'first'));
       },
+      ...(me.email_verified
+        ? {
+            saveToBank: (): void => {
+              void openSaveToBank(block, index);
+            },
+          }
+        : {}),
       remove: (): void => {
         deleteOpener.current = document.getElementById(focusId(prefix, block.id, 'actions'));
         setDeleteId(block.id);
@@ -627,6 +661,15 @@ function Editor({
         );
       },
     };
+  }
+
+  async function openSaveToBank(block: Block, index: number): Promise<void> {
+    saveOpener.current = document.getElementById(focusId(prefix, block.id, 'actions'));
+    setSavedToBank(null);
+    const clean = await autosave.flush();
+    if (clean) {
+      setSaveTarget({ templateId: initial.id, blockId: block.id, position: index + 1, prompt: blockPrompt(block) });
+    }
   }
 
   async function openPreview(): Promise<void> {
@@ -760,6 +803,16 @@ function Editor({
           ) : null}
         </div>
         {issued === null ? null : <IssuedNotice key={issued.count} issueId={issued.issueId} />}
+        <p role="status" className="empty:hidden">
+          {savedToBank === null ? null : (
+            <>
+              {t('bank.save.saved', { title: savedToBank.title })}{' '}
+              <Link to={ownTaskAddress(savedToBank.id)} className={linkClass}>
+                {t('bank.save.open')}
+              </Link>
+            </>
+          )}
+        </p>
         {failure === null ? null : <FormAlert key={`${status.kind}:${failure}`}>{failure}</FormAlert>}
         {previewAlert === null ? null : <FormAlert>{previewAlert}</FormAlert>}
         {status.kind === 'conflict' ? <ConflictNotice onReload={onReload} /> : null}
@@ -806,6 +859,19 @@ function Editor({
           />
         </div>
       </div>
+      <SaveToBankDialog
+        target={saveTarget}
+        lastPlace={lastPlace}
+        returnFocus={saveOpener}
+        onClose={() => {
+          setSaveTarget(null);
+        }}
+        onSaved={(saved, place) => {
+          setSaveTarget(null);
+          setSavedToBank(saved);
+          setLastPlace(place);
+        }}
+      />
       <ModalDialog
         open={deleteBlock !== undefined}
         busy={false}
@@ -858,6 +924,23 @@ function Editor({
   );
 }
 
+interface BuilderArrival {
+  readonly variantTasks: number | null;
+  readonly focusBlock: string | null;
+}
+
+function builderArrival(state: unknown): BuilderArrival {
+  if (typeof state !== 'object' || state === null || Array.isArray(state)) {
+    return { variantTasks: null, focusBlock: null };
+  }
+  const tasks = 'variantTasks' in state && typeof state.variantTasks === 'number' ? state.variantTasks : null;
+  const block = 'focusBlock' in state && typeof state.focusBlock === 'string' ? state.focusBlock : null;
+  return {
+    variantTasks: tasks !== null && Number.isSafeInteger(tasks) && tasks >= 0 ? tasks : null,
+    focusBlock: block,
+  };
+}
+
 function BuilderContent({ templateId }: { readonly templateId: string }): ReactElement {
   const { t } = useTranslation();
   const location = useLocation();
@@ -871,6 +954,17 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
       state.revealProblems === true
     );
   });
+  const [arrival] = useState(() => builderArrival(location.state));
+  const scheduleNavigation = useNavigateAfterEffects();
+  useEffect(() => {
+    if (arrival.variantTasks === null && arrival.focusBlock === null) {
+      return undefined;
+    }
+    return scheduleNavigation(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      { replace: true, state: null },
+    );
+  }, [arrival, scheduleNavigation, location.pathname, location.search, location.hash]);
   const [headingTitle, setHeadingTitle] = useState<string | null>(null);
   const client = useApiClient();
   const builderTexts = useFeatureTexts('builder', builderTextLoaders);
@@ -890,7 +984,7 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
   return (
     <Page
       documentTitle={missing ? t('page.notFound') : t('page.builder')}
-      focusTitle={missing}
+      focusTitle={missing || arrival.variantTasks !== null}
       headingText={
         missing
           ? t('page.notFound')
@@ -903,6 +997,13 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
       headingDir="auto"
     >
       {missing ? <NotFoundContent /> : null}
+      <LiveNotice
+        message={
+          arrival.variantTasks === null || missing || !builderTexts.ready
+            ? null
+            : t('builder.variantCreated', { count: arrival.variantTasks })
+        }
+      />
       {loaded === null || missing || !builderTexts.ready ? null : <Breadcrumbs folderId={loaded.template.folder_id} />}
       {textsFailed ? (
         <LoadFailed
@@ -931,6 +1032,7 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
           initial={loaded.template}
           latest={template.data}
           focusTitle={loaded.epoch > 0}
+          focusBlock={loaded.epoch > 0 ? null : arrival.focusBlock}
           onTitle={setHeadingTitle}
           revealed={revealed}
           onReveal={() => {

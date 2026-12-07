@@ -26,6 +26,7 @@ export interface BlockActions {
   readonly change: (block: Block) => void;
   readonly move: (offset: -1 | 1, button: string) => void;
   readonly duplicate: () => void;
+  readonly saveToBank?: () => void;
   readonly remove: () => void;
   readonly chooseMaterial: (opener: HTMLElement) => void;
   readonly addPicture: (file: File) => void;
@@ -828,6 +829,9 @@ export function BlockCard({
                 ...(context.full && context.fullHint !== undefined ? { hint: context.fullHint } : {}),
                 onChoose: actions.duplicate,
               },
+              ...(actions.saveToBank === undefined
+                ? []
+                : [{ label: t('builder.saveToBank'), onChoose: actions.saveToBank }]),
               { label: t('builder.delete'), danger: true, onChoose: actions.remove },
             ]}
           >

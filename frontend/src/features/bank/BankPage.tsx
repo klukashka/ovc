@@ -23,6 +23,7 @@ import {
   type SearchFilters,
   bankAddress,
   bankNodesKey,
+  basketAddress,
   fetchNodes,
   isBankKind,
   newOwnTaskAddress,
@@ -31,6 +32,7 @@ import {
 } from './api.ts';
 import { BankFilters } from './BankFilters.tsx';
 import { BankTaskSection, GoneTask } from './BankTaskSection.tsx';
+import { useBasket } from './basket.ts';
 import { ConfirmBankPrompt } from './ConfirmBankPrompt.tsx';
 import { placeNames } from './nodes.ts';
 import { bankRefusalText } from './refusals.ts';
@@ -337,6 +339,22 @@ function BankContent({ bank }: { readonly bank: BankKind }): ReactElement {
   return <BankBrowser bank={bank} nodes={nodes.data} />;
 }
 
+function BasketLink(): ReactElement {
+  const { t } = useTranslation();
+  const basket = useBasket();
+  const count = basket.data?.entries.length ?? null;
+  return (
+    <>
+      <Link to={basketAddress} className={linkClass}>
+        {count === null ? t('bank.basket.link') : t('bank.basket.linkCount', { count })}
+      </Link>
+      <span role="status" className="sr-only">
+        {count === null ? null : t('bank.basket.announcedCount', { count })}
+      </span>
+    </>
+  );
+}
+
 export function BankPage(): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
@@ -353,10 +371,15 @@ export function BankPage(): ReactElement {
     <Page
       width="fluid"
       action={
-        ready && me.email_verified && bank === 'own' ? (
-          <Link to={newOwnTaskAddress} className={primaryButtonClass}>
-            {t('bank.newTask')}
-          </Link>
+        ready && me.email_verified ? (
+          <>
+            <BasketLink />
+            {bank === 'own' ? (
+              <Link to={newOwnTaskAddress} className={primaryButtonClass}>
+                {t('bank.newTask')}
+              </Link>
+            ) : null}
+          </>
         ) : undefined
       }
     >

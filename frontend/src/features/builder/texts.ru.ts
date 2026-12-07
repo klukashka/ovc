@@ -55,6 +55,9 @@ export const builderTexts: BuilderTexts = {
   moveUp: 'Выше',
   moveDown: 'Ниже',
   duplicate: 'Дублировать',
+  saveToBank: 'Сохранить в банк',
+  variantCreated:
+    'Вариант создан из {count, plural, one {# задания} few {# заданий} many {# заданий} other {# задания}}.',
   delete: 'Удалить',
   drag: 'Перетащите, чтобы изменить порядок',
   problemCodes: {

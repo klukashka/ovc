@@ -54,6 +54,8 @@ export const builderTexts = {
   moveUp: 'Move up',
   moveDown: 'Move down',
   duplicate: 'Duplicate',
+  saveToBank: 'Save to bank',
+  variantCreated: 'Variant created from {count, plural, one {# task} other {# tasks}}.',
   delete: 'Delete',
   drag: 'Drag to reorder',
   problemCodes: {
