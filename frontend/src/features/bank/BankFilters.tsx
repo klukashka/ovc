@@ -1,0 +1,126 @@
+import { type ReactElement, type RefObject, useId } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { fieldClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { blockTypes, cutToCodePoints } from '../builder/blocks.ts';
+import type { BankNode, SearchFilters } from './api.ts';
+import { type PlaceField, choose } from './nodes.ts';
+import { NodeSelect, usePlaceChoices } from './PlaceFields.tsx';
+
+const queryLimit = 200;
+
+function isBlockType(value: string | null): value is (typeof blockTypes)[number] {
+  return blockTypes.some((type) => type === value);
+}
+
+export function BankFilters({
+  nodes,
+  draft,
+  stale,
+  queryProblem,
+  showButton,
+  onChange,
+  onShow,
+}: {
+  readonly nodes: readonly BankNode[];
+  readonly draft: SearchFilters;
+  readonly stale: boolean;
+  readonly queryProblem: string | null;
+  readonly showButton: RefObject<HTMLButtonElement | null>;
+  readonly onChange: (filters: SearchFilters) => void;
+  readonly onShow: () => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const prefix = useId();
+  const choices = usePlaceChoices(nodes, draft, 'any');
+  const problemId = `${prefix}-query-problem`;
+
+  function place(field: PlaceField, value: string | null): void {
+    onChange({ ...draft, ...choose(draft, field, value) });
+  }
+
+  function select(
+    field: PlaceField,
+    label: string,
+    options: typeof choices.subjects,
+    emptyLabel: string,
+  ): ReactElement {
+    const value =
+      field === 'part' || field === 'line' ? (draft[field] === null ? null : String(draft[field])) : draft[field];
+    return (
+      <div className="w-full tablet:w-48">
+        <NodeSelect
+          id={`${prefix}-${field}`}
+          label={label}
+          value={value}
+          choices={options}
+          emptyLabel={emptyLabel}
+          onChange={(next) => {
+            place(field, next);
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <form
+        role="search"
+        aria-label={t('bank.filters')}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onShow();
+        }}
+        className="flex flex-nowrap items-start gap-2"
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <input
+            type="search"
+            value={draft.query}
+            aria-label={t('bank.search')}
+            placeholder={t('bank.search')}
+            aria-invalid={queryProblem === null ? undefined : true}
+            aria-describedby={queryProblem === null ? undefined : problemId}
+            onChange={(event) => {
+              onChange({ ...draft, query: cutToCodePoints(event.target.value, queryLimit) });
+            }}
+            className={`${fieldClass} tablet:max-w-[520px]`}
+          />
+          {queryProblem === null ? null : (
+            <p id={problemId} className="text-small text-danger">
+              {queryProblem}
+            </p>
+          )}
+        </div>
+        <button ref={showButton} type="submit" className={stale ? primaryButtonClass : quietButtonClass}>
+          {t('bank.show')}
+        </button>
+      </form>
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+        {select('subjectId', t('bank.subject'), choices.subjects, t('bank.anySubject'))}
+        {select('examId', t('bank.exam'), choices.exams, t('bank.anyExam'))}
+        {draft.examId === null ? null : (
+          <>
+            {select('part', t('bank.part'), choices.parts, t('bank.anyPart'))}
+            {select('line', t('bank.line'), choices.lines, t('bank.anyLine'))}
+          </>
+        )}
+        {select('sectionId', t('bank.section'), choices.sections, t('bank.anySection'))}
+        {select('topicId', t('bank.topic'), choices.topics, t('bank.anyTopic'))}
+        <div className="w-full tablet:w-48">
+          <NodeSelect
+            id={`${prefix}-type`}
+            label={t('bank.blockType')}
+            value={draft.blockType}
+            choices={blockTypes.map((type) => ({ value: type, label: t(`bank.types.${type}`) }))}
+            emptyLabel={t('bank.anyType')}
+            onChange={(next) => {
+              onChange({ ...draft, blockType: isBlockType(next) ? next : null });
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

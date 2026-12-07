@@ -1,0 +1,264 @@
+import { retryAfterSeconds } from '../../components/ui/Form.tsx';
+import { type ApiClient, type ApiError, apiErrorFrom, asApiError } from '../../lib/api/client.ts';
+import type { components } from '../../lib/api/schema.ts';
+import type { BlockType, TemplateBlockInput } from '../builder/blocks.ts';
+
+export type BankNode = components['schemas']['BankNode'];
+export type BankNodeName = components['schemas']['BankNodeName'];
+export type SharedTask = components['schemas']['BankSharedTask'];
+export type OwnTask = components['schemas']['BankTask'];
+export type StructureLine = components['schemas']['BankStructureLine'];
+export type SolutionBlock = components['schemas']['BankSolutionBlock'];
+export type CheckResult = components['schemas']['BankCheckResult']['result'];
+
+export type BankKind = 'shared' | 'own';
+
+export const bankKinds: readonly BankKind[] = ['shared', 'own'];
+
+export function isBankKind(value: string | null): value is BankKind {
+  return bankKinds.some((kind) => kind === value);
+}
+
+export function bankAddress(bank: BankKind): string {
+  return bank === 'shared' ? '/bank' : '/bank?bank=own';
+}
+
+export const newOwnTaskAddress = '/bank/tasks/new';
+
+export function ownTaskAddress(id: string): string {
+  return `/bank/tasks/${id}`;
+}
+
+export const bankNodesKey: readonly unknown[] = ['bank', 'nodes'];
+
+export function examStructureKey(examId: string, subjectId: string): readonly unknown[] {
+  return ['bank', 'exam-structure', examId, subjectId];
+}
+
+export function ownTaskKey(id: string): readonly unknown[] {
+  return ['bank', 'own-task', id];
+}
+
+export class BankRefusal extends Error {
+  readonly error: ApiError;
+  readonly retryAfter: number | null;
+
+  constructor(error: ApiError, retryAfter: number | null) {
+    super(error.message);
+    this.name = 'BankRefusal';
+    this.error = error;
+    this.retryAfter = retryAfter;
+  }
+}
+
+export function asBankRefusal(thrown: unknown): BankRefusal {
+  return thrown instanceof BankRefusal ? thrown : new BankRefusal(asApiError(thrown), null);
+}
+
+function refusal(response: Response, received: unknown): BankRefusal {
+  return new BankRefusal(apiErrorFrom(response.status, received), retryAfterSeconds(response));
+}
+
+export async function fetchNodes(client: ApiClient, signal: AbortSignal): Promise<readonly BankNode[]> {
+  const { data, error, response } = await client.GET('/api/v1/bank/nodes', { signal });
+  if (data === undefined) throw refusal(response, error);
+  return data.nodes;
+}
+
+export async function fetchExamStructure(
+  client: ApiClient,
+  examId: string,
+  subjectId: string,
+  signal: AbortSignal,
+): Promise<readonly StructureLine[]> {
+  const { data, error, response } = await client.GET('/api/v1/bank/exam-structures', {
+    params: { query: { exam_id: examId, subject_id: subjectId } },
+    signal,
+  });
+  if (data === undefined) throw refusal(response, error);
+  return data.lines;
+}
+
+export interface SearchFilters {
+  readonly subjectId: string | null;
+  readonly examId: string | null;
+  readonly sectionId: string | null;
+  readonly topicId: string | null;
+  readonly part: number | null;
+  readonly line: number | null;
+  readonly blockType: BlockType | null;
+  readonly query: string;
+}
+
+export const noFilters: SearchFilters = {
+  subjectId: null,
+  examId: null,
+  sectionId: null,
+  topicId: null,
+  part: null,
+  line: null,
+  blockType: null,
+  query: '',
+};
+
+export function sameFilters(first: SearchFilters, second: SearchFilters): boolean {
+  return (
+    first.subjectId === second.subjectId &&
+    first.examId === second.examId &&
+    first.sectionId === second.sectionId &&
+    first.topicId === second.topicId &&
+    first.part === second.part &&
+    first.line === second.line &&
+    first.blockType === second.blockType &&
+    first.query.trim() === second.query.trim()
+  );
+}
+
+type SearchBody = components['schemas']['BankSearch'];
+
+function searchBody(filters: SearchFilters, cursor: string | null): SearchBody {
+  const query = filters.query.trim();
+  return {
+    ...(filters.subjectId === null ? {} : { subject_id: filters.subjectId }),
+    ...(filters.examId === null ? {} : { exam_id: filters.examId }),
+    ...(filters.sectionId === null ? {} : { section_id: filters.sectionId }),
+    ...(filters.topicId === null ? {} : { topic_id: filters.topicId }),
+    ...(filters.part === null ? {} : { part: filters.part }),
+    ...(filters.line === null ? {} : { line: filters.line }),
+    ...(filters.blockType === null ? {} : { block_type: filters.blockType }),
+    ...(query === '' ? {} : { q: query }),
+    ...(cursor === null ? {} : { cursor }),
+  };
+}
+
+export type BankTask = SharedTask | OwnTask;
+
+export interface SearchPage {
+  readonly tasks: readonly BankTask[];
+  readonly nextCursor: string | null;
+  readonly total: number;
+}
+
+export async function searchBank(
+  client: ApiClient,
+  bank: BankKind,
+  filters: SearchFilters,
+  cursor: string | null,
+  signal: AbortSignal,
+): Promise<SearchPage> {
+  const body = searchBody(filters, cursor);
+  if (bank === 'shared') {
+    const { data, error, response } = await client.POST('/api/v1/bank/shared/search', { body, signal });
+    if (data === undefined) throw refusal(response, error);
+    return { tasks: data.items, nextCursor: data.next_cursor, total: data.total };
+  }
+  const { data, error, response } = await client.POST('/api/v1/bank/own/search', { body, signal });
+  if (data === undefined) throw refusal(response, error);
+  return { tasks: data.items, nextCursor: data.next_cursor, total: data.total };
+}
+
+export async function checkAnswer(
+  client: ApiClient,
+  taskId: string,
+  blockId: string,
+  answer: { readonly optionIds: readonly string[] } | { readonly text: string },
+): Promise<CheckResult> {
+  const { data, error, response } = await client.POST('/api/v1/bank/shared/tasks/{id}/check', {
+    params: { path: { id: taskId } },
+    body:
+      'optionIds' in answer
+        ? { block_id: blockId, option_ids: [...answer.optionIds] }
+        : { block_id: blockId, text: answer.text },
+  });
+  if (data === undefined) throw refusal(response, error);
+  return data.result;
+}
+
+export async function fetchSolution(client: ApiClient, taskId: string): Promise<readonly SolutionBlock[]> {
+  const { data, error, response } = await client.GET('/api/v1/bank/shared/tasks/{id}/solution', {
+    params: { path: { id: taskId } },
+  });
+  if (data === undefined) throw refusal(response, error);
+  return data.blocks;
+}
+
+export async function fetchOwnTask(client: ApiClient, id: string, signal: AbortSignal): Promise<OwnTask> {
+  const { data, error, response } = await client.GET('/api/v1/bank/own/tasks/{id}', {
+    params: { path: { id } },
+    signal,
+  });
+  if (data === undefined) throw refusal(response, error);
+  return data;
+}
+
+export interface TaskPlace {
+  readonly subjectId: string;
+  readonly sectionId: string;
+  readonly topicId: string;
+  readonly examId: string | null;
+  readonly part: number | null;
+  readonly line: number | null;
+}
+
+export interface TaskDraft {
+  readonly title: string;
+  readonly folderId: string | null;
+  readonly place: TaskPlace;
+  readonly blocks: readonly TemplateBlockInput[];
+}
+
+function draftBody(draft: TaskDraft): components['schemas']['NewBankTask'] {
+  return {
+    title: draft.title,
+    folder_id: draft.folderId,
+    subject_id: draft.place.subjectId,
+    section_id: draft.place.sectionId,
+    topic_id: draft.place.topicId,
+    exam_id: draft.place.examId,
+    part: draft.place.part,
+    line: draft.place.line,
+    blocks: [...draft.blocks],
+  };
+}
+
+export type SaveAnswer =
+  | { readonly kind: 'saved'; readonly task: OwnTask }
+  | { readonly kind: 'conflict' }
+  | { readonly kind: 'refused'; readonly refusal: BankRefusal };
+
+function refusedSave(response: Response, received: unknown): SaveAnswer {
+  if (response.status === 409) {
+    return { kind: 'conflict' };
+  }
+  return { kind: 'refused', refusal: refusal(response, received) };
+}
+
+export async function createOwnTask(client: ApiClient, draft: TaskDraft, key: string): Promise<SaveAnswer> {
+  try {
+    const { data, error, response } = await client.POST('/api/v1/bank/own/tasks', {
+      params: { header: { 'Idempotency-Key': key } },
+      body: draftBody(draft),
+    });
+    return data === undefined ? refusedSave(response, error) : { kind: 'saved', task: data };
+  } catch (thrown: unknown) {
+    return { kind: 'refused', refusal: asBankRefusal(thrown) };
+  }
+}
+
+export async function saveOwnTask(
+  client: ApiClient,
+  id: string,
+  draft: TaskDraft,
+  version: number,
+  saveId: string,
+): Promise<SaveAnswer> {
+  try {
+    const { data, error, response } = await client.PUT('/api/v1/bank/own/tasks/{id}', {
+      params: { path: { id } },
+      body: { ...draftBody(draft), version, save_id: saveId },
+    });
+    return data === undefined ? refusedSave(response, error) : { kind: 'saved', task: data };
+  } catch (thrown: unknown) {
+    return { kind: 'refused', refusal: asBankRefusal(thrown) };
+  }
+}
