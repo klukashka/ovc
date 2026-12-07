@@ -154,7 +154,7 @@ function TutorCell({ tutor, withBio }: { readonly tutor: MyTutor; readonly withB
   const subjects = profile.subjects.join(', ');
   return (
     <th scope="row" className={primaryCellClass}>
-      <span className="flex min-w-0 items-start gap-3">
+      <span className="flex min-w-0 items-center gap-3">
         <Avatar name={profile.name} avatarId={profile.avatar_id} />
         <span className="flex min-w-0 flex-col gap-1">
           <span className="inline-flex min-w-0 items-center gap-2 text-strong">
