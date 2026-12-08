@@ -6,7 +6,6 @@ import { Link } from 'react-router';
 import { type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
 import {
   ActionButton,
-  FormActions,
   FormAlert,
   fieldClass,
   linkClass,
@@ -16,6 +15,22 @@ import {
 } from '../../components/ui/Form.tsx';
 import { ErrorSummary, type FieldProblem, useFieldProblems } from '../../components/ui/FormProblems.tsx';
 import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.ts';
+import {
+  FormStep,
+  FormStepList,
+  FormStepsLayout,
+  FormSummary,
+  FormSummaryRow,
+} from '../../components/ui/FormSteps.tsx';
+import {
+  AttachIcon,
+  ClockIcon,
+  DocumentIcon,
+  EyeIcon,
+  GroupIcon,
+  StudentIcon,
+  TaskIcon,
+} from '../../components/ui/icons.tsx';
 import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
@@ -23,6 +38,7 @@ import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiClient, type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFileDropGuard } from '../../lib/files/dropGuard.ts';
+import { formatDateTime } from '../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { addDays, localDateOf } from '../../lib/time/localDates.ts';
 import type { QuestionBlock, TemplateBlockInput } from '../builder/blocks.ts';
@@ -661,6 +677,27 @@ function NewTaskForm({ onIssued }: { readonly onIssued: (issueId: string) => voi
     }
   }
 
+  const shownPolicy = lockedIssue === null ? policy.view : policy.lockedView(lockedIssue.answer_policy);
+  const chosenDeadline = deadlineOn ? deadlineInstant(deadlineDate, deadlineClock, me.timezone) : null;
+  const taskComplete =
+    title.trim() !== '' &&
+    instruction.trim() !== '' &&
+    !attachmentsPending(attached) &&
+    contentFields.every((field) => problems.message(field) === undefined);
+  const questionsComplete =
+    taskComplete &&
+    taskProblemsOf(questions).length === 0 &&
+    questions.every((question) =>
+      (['prompt', 'options', 'answers', 'value', 'tolerance'] as const).every(
+        (field) => problems.message(problemKey(question.id, field)) === undefined,
+      ),
+    ) &&
+    blockCount(attached.length, questions.length) <= blockLimit;
+  const whoComplete = audience !== null;
+  const whenComplete =
+    whoComplete && problems.message('deadline') === undefined && (!deadlineOn || chosenDeadline !== null);
+  const doneText = t('homework.issueForm.stepDone');
+  const notChosen = <span className="text-text-muted">{t('homework.issueForm.summary.notChosen')}</span>;
   const checkFailed = policy.server.kind === 'failed' && notice.kind !== 'gone' && saved !== null;
   const unavailableReason = checkFailed
     ? t('homework.newTask.checkFailed')
@@ -686,162 +723,239 @@ function NewTaskForm({ onIssued }: { readonly onIssued: (issueId: string) => voi
           </Link>
         </div>
       )}
-      <div className="flex flex-col gap-1">
-        <label htmlFor={titleId} className="text-label">
-          {t('homework.newTask.title')}
-        </label>
-        <input
-          id={titleId}
-          value={title}
-          readOnly={contentLocked}
-          maxLength={taskTitleLimit}
-          aria-invalid={problems.message('title') === undefined ? undefined : true}
-          aria-describedby={problems.message('title') === undefined ? undefined : `${titleId}-error`}
-          onChange={(event) => {
-            setTitle(event.target.value);
-            problems.edited(
-              'title',
-              event.target.value.trim() === '' ? t('homework.newTask.problems.title') : undefined,
-            );
-            contentEdited();
-          }}
-          className={fieldClass}
-        />
-        {problems.message('title') === undefined ? null : (
-          <p id={`${titleId}-error`} className="text-small text-danger">
-            {problems.message('title')}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={instructionFieldId} className="text-label">
-          {t('homework.newTask.instruction')}
-        </label>
-        <textarea
-          id={instructionFieldId}
-          value={instruction}
-          rows={4}
-          readOnly={contentLocked}
-          maxLength={instructionLimit}
-          aria-invalid={problems.message('instruction') === undefined ? undefined : true}
-          aria-describedby={problems.message('instruction') === undefined ? undefined : `${instructionFieldId}-error`}
-          onChange={(event) => {
-            setInstruction(event.target.value);
-            problems.edited(
-              'instruction',
-              event.target.value.trim() === '' ? t('homework.newTask.problems.instruction') : undefined,
-            );
-            contentEdited();
-          }}
-          className={fieldClass}
-        />
-        {problems.message('instruction') === undefined ? null : (
-          <p id={`${instructionFieldId}-error`} className="text-small text-danger">
-            {problems.message('instruction')}
-          </p>
-        )}
-      </div>
-      <div id={attachmentsId} tabIndex={-1} className="outline-none">
-        <TaskAttachmentsField attachments={attachments} locked={contentLocked} />
-        {problems.message('uploads') === undefined ? null : (
-          <p className="text-small text-danger">{problems.message('uploads')}</p>
-        )}
-        {problems.message('blocks') === undefined ? null : (
-          <p className="text-small text-danger">{problems.message('blocks')}</p>
-        )}
-      </div>
-      <TaskQuestions
-        questions={questions}
-        problems={problems.message}
-        locked={contentLocked}
-        full={blockCount(attached.length, questions.length) >= blockLimit}
-        onAdd={(type: QuestionType) => {
-          setQuestions((previous) => [...previous, newQuestion(type, () => crypto.randomUUID())]);
-          problems.edited('blocks', undefined);
-          contentEdited();
-        }}
-        onChange={changeQuestion}
-        onRemove={(questionId) => {
-          setQuestions((previous) => previous.filter((question) => question.id !== questionId));
-          for (const field of ['prompt', 'options', 'answers', 'value', 'tolerance'] as const) {
-            problems.edited(problemKey(questionId, field), undefined);
+      <FormStepsLayout>
+        <FormStepList>
+          <FormStep number={1} title={t('homework.newTask.steps.task')} complete={taskComplete} doneText={doneText}>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={titleId} className="text-label">
+                {t('homework.newTask.title')}
+              </label>
+              <input
+                id={titleId}
+                value={title}
+                readOnly={contentLocked}
+                maxLength={taskTitleLimit}
+                aria-invalid={problems.message('title') === undefined ? undefined : true}
+                aria-describedby={problems.message('title') === undefined ? undefined : `${titleId}-error`}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  problems.edited(
+                    'title',
+                    event.target.value.trim() === '' ? t('homework.newTask.problems.title') : undefined,
+                  );
+                  contentEdited();
+                }}
+                className={fieldClass}
+              />
+              {problems.message('title') === undefined ? null : (
+                <p id={`${titleId}-error`} className="text-small text-danger">
+                  {problems.message('title')}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={instructionFieldId} className="text-label">
+                {t('homework.newTask.instruction')}
+              </label>
+              <textarea
+                id={instructionFieldId}
+                value={instruction}
+                rows={4}
+                readOnly={contentLocked}
+                maxLength={instructionLimit}
+                aria-invalid={problems.message('instruction') === undefined ? undefined : true}
+                aria-describedby={
+                  problems.message('instruction') === undefined ? undefined : `${instructionFieldId}-error`
+                }
+                onChange={(event) => {
+                  setInstruction(event.target.value);
+                  problems.edited(
+                    'instruction',
+                    event.target.value.trim() === '' ? t('homework.newTask.problems.instruction') : undefined,
+                  );
+                  contentEdited();
+                }}
+                className={fieldClass}
+              />
+              {problems.message('instruction') === undefined ? null : (
+                <p id={`${instructionFieldId}-error`} className="text-small text-danger">
+                  {problems.message('instruction')}
+                </p>
+              )}
+            </div>
+            <div id={attachmentsId} tabIndex={-1} className="outline-none">
+              <TaskAttachmentsField attachments={attachments} locked={contentLocked} />
+              {problems.message('uploads') === undefined ? null : (
+                <p className="text-small text-danger">{problems.message('uploads')}</p>
+              )}
+              {problems.message('blocks') === undefined ? null : (
+                <p className="text-small text-danger">{problems.message('blocks')}</p>
+              )}
+            </div>
+          </FormStep>
+          <FormStep
+            number={2}
+            title={t('homework.newTask.steps.questions')}
+            complete={questionsComplete}
+            doneText={doneText}
+          >
+            <TaskQuestions
+              questions={questions}
+              problems={problems.message}
+              locked={contentLocked}
+              full={blockCount(attached.length, questions.length) >= blockLimit}
+              onAdd={(type: QuestionType) => {
+                setQuestions((previous) => [...previous, newQuestion(type, () => crypto.randomUUID())]);
+                problems.edited('blocks', undefined);
+                contentEdited();
+              }}
+              onChange={changeQuestion}
+              onRemove={(questionId) => {
+                setQuestions((previous) => previous.filter((question) => question.id !== questionId));
+                for (const field of ['prompt', 'options', 'answers', 'value', 'tolerance'] as const) {
+                  problems.edited(problemKey(questionId, field), undefined);
+                }
+                contentEdited();
+              }}
+            />
+          </FormStep>
+          <fieldset disabled={issueLocked} className="flex min-w-0 flex-col gap-4">
+            <FormStep number={3} title={t('homework.issueForm.steps.who')} complete={whoComplete} doneText={doneText}>
+              <AudiencePicker
+                chosen={audience}
+                preselected={null}
+                groupsWithMembers
+                searchField={audienceSearch}
+                changeButton={audienceChange}
+                error={problems.message('audience')}
+                onChoose={(chosen) => {
+                  setAudience(chosen);
+                  problems.edited('audience', undefined);
+                }}
+                onClear={() => {
+                  setAudience(null);
+                }}
+              />
+            </FormStep>
+            <FormStep number={4} title={t('homework.issueForm.steps.when')} complete={whenComplete} doneText={doneText}>
+              <DeadlineField
+                enabled={deadlineOn}
+                date={deadlineDate}
+                clock={deadlineClock}
+                error={problems.message('deadline') ?? null}
+                checkbox={deadlineCheckbox}
+                dateField={deadlineDateField}
+                onToggle={(enabled) => {
+                  setDeadlineOn(enabled);
+                  problems.edited('deadline', undefined);
+                }}
+                onDate={(value) => {
+                  setDeadlineDate(value);
+                  problems.edited(
+                    'deadline',
+                    deadlineInstant(value, deadlineClock, me.timezone) === null
+                      ? t('homework.refusals.futureDeadline')
+                      : undefined,
+                  );
+                }}
+                onClock={(value) => {
+                  setDeadlineClock(value);
+                  problems.edited(
+                    'deadline',
+                    deadlineInstant(deadlineDate, value, me.timezone) === null
+                      ? t('homework.refusals.futureDeadline')
+                      : undefined,
+                  );
+                }}
+              />
+            </FormStep>
+            <FormStep
+              number={5}
+              title={t('homework.issueForm.steps.answers')}
+              complete={questionsComplete && whoComplete}
+              doneText={doneText}
+            >
+              <PolicyDisclosure view={shownPolicy} locked={issueLocked} onChoose={policy.choose} />
+            </FormStep>
+          </fieldset>
+        </FormStepList>
+        <FormSummary
+          heading={t('homework.issueForm.summary.heading')}
+          actions={
+            <>
+              {checkFailed ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <FormAlert>{t('homework.newTask.checkFailed')}</FormAlert>
+                  <ActionButton busy={action.busy} onClick={recheck} className={quietButtonClass}>
+                    {t('homework.newTask.checkAgain')}
+                  </ActionButton>
+                </div>
+              ) : null}
+              <NoticeView notice={notice} saved={saved} />
+              <div className="flex flex-col gap-2">
+                <ActionButton
+                  busy={action.busy}
+                  unavailable={checkFailed || notice.kind === 'gone'}
+                  unavailableReason={unavailableReason}
+                  onClick={issue}
+                  className={`${primaryButtonClass} w-full`}
+                >
+                  {t('homework.submit')}
+                </ActionButton>
+                <CancelButton busy={action.busy} />
+              </div>
+            </>
           }
-          contentEdited();
-        }}
-      />
-      <fieldset disabled={issueLocked} className="flex min-w-0 flex-col gap-4">
-        <AudiencePicker
-          chosen={audience}
-          preselected={null}
-          groupsWithMembers
-          searchField={audienceSearch}
-          changeButton={audienceChange}
-          error={problems.message('audience')}
-          onChoose={(chosen) => {
-            setAudience(chosen);
-            problems.edited('audience', undefined);
-          }}
-          onClear={() => {
-            setAudience(null);
-          }}
-        />
-        <DeadlineField
-          enabled={deadlineOn}
-          date={deadlineDate}
-          clock={deadlineClock}
-          error={problems.message('deadline') ?? null}
-          checkbox={deadlineCheckbox}
-          dateField={deadlineDateField}
-          onToggle={(enabled) => {
-            setDeadlineOn(enabled);
-            problems.edited('deadline', undefined);
-          }}
-          onDate={(value) => {
-            setDeadlineDate(value);
-            problems.edited(
-              'deadline',
-              deadlineInstant(value, deadlineClock, me.timezone) === null
-                ? t('homework.refusals.futureDeadline')
-                : undefined,
-            );
-          }}
-          onClock={(value) => {
-            setDeadlineClock(value);
-            problems.edited(
-              'deadline',
-              deadlineInstant(deadlineDate, value, me.timezone) === null
-                ? t('homework.refusals.futureDeadline')
-                : undefined,
-            );
-          }}
-        />
-        <PolicyDisclosure
-          view={lockedIssue === null ? policy.view : policy.lockedView(lockedIssue.answer_policy)}
-          locked={issueLocked}
-          onChoose={policy.choose}
-        />
-      </fieldset>
-      {checkFailed ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <FormAlert>{t('homework.newTask.checkFailed')}</FormAlert>
-          <ActionButton busy={action.busy} onClick={recheck} className={quietButtonClass}>
-            {t('homework.newTask.checkAgain')}
-          </ActionButton>
-        </div>
-      ) : null}
-      <NoticeView notice={notice} saved={saved} />
-      <FormActions>
-        <ActionButton
-          busy={action.busy}
-          unavailable={checkFailed || notice.kind === 'gone'}
-          unavailableReason={unavailableReason}
-          onClick={issue}
-          className={primaryButtonClass}
         >
-          {t('homework.submit')}
-        </ActionButton>
-        <CancelButton busy={action.busy} />
-      </FormActions>
+          <FormSummaryRow icon={<DocumentIcon />} label={t('homework.newTask.summary.task')}>
+            {title.trim() === '' ? (
+              <span className="text-text-muted">{t('homework.newTask.summary.noTitle')}</span>
+            ) : (
+              <span dir="auto">{title.trim()}</span>
+            )}
+          </FormSummaryRow>
+          <FormSummaryRow icon={<AttachIcon />} label={t('homework.newTask.summary.files')}>
+            {attached.length === 0
+              ? t('homework.newTask.summary.none')
+              : t('homework.newTask.summary.fileCount', { count: attached.length })}
+          </FormSummaryRow>
+          <FormSummaryRow icon={<TaskIcon />} label={t('homework.newTask.summary.questions')}>
+            {questions.length === 0 ? (
+              t('homework.newTask.summary.none')
+            ) : (
+              <span className="flex flex-col">
+                <span>{t('homework.newTask.summary.questionCount', { count: questions.length })}</span>
+                <span className="text-small text-text-muted">
+                  {t('homework.newTask.summary.questionSplit', {
+                    automatic: clientCounts.automatic,
+                    manual: clientCounts.manual,
+                  })}
+                </span>
+              </span>
+            )}
+          </FormSummaryRow>
+          <FormSummaryRow
+            icon={audience?.kind === 'group' ? <GroupIcon /> : <StudentIcon />}
+            label={t('homework.issueForm.summary.who')}
+          >
+            {audience === null ? notChosen : <span dir="auto">{audience.name}</span>}
+          </FormSummaryRow>
+          <FormSummaryRow
+            icon={<ClockIcon />}
+            label={t('homework.issueForm.summary.deadline')}
+            tone={deadlineOn ? 'plain' : 'warning'}
+          >
+            {!deadlineOn
+              ? t('homework.issueForm.summary.noDeadline')
+              : chosenDeadline === null
+                ? notChosen
+                : formatDateTime(chosenDeadline, me.language, me.timezone)}
+          </FormSummaryRow>
+          <FormSummaryRow icon={<EyeIcon />} label={t('homework.issueForm.summary.answers')}>
+            {t(`homework.policies.${shownPolicy.policy}`)}
+          </FormSummaryRow>
+        </FormSummary>
+      </FormStepsLayout>
     </div>
   );
 }
@@ -856,7 +970,7 @@ function CancelButton({ busy }: { readonly busy: boolean }): ReactElement {
       onClick={() => {
         leave();
       }}
-      className={quietButtonClass}
+      className={`${quietButtonClass} w-full`}
     >
       {t('homework.cancel')}
     </ActionButton>
@@ -868,7 +982,7 @@ function NewTaskContent(): ReactElement {
   const me = useSignedInAccount();
   const { backAddress, leave } = useLeaveFormRoute('/homework/library');
   return (
-    <Page width="reading">
+    <Page width="form">
       <p>
         <BackLink to={backAddress} onLeave={leave}>
           {t('homework.newTask.back')}
@@ -890,7 +1004,7 @@ function NewTaskContent(): ReactElement {
 export function NewTaskPage(): ReactElement {
   const texts = useFeatureTexts('homework', homeworkTextLoaders);
   if (!texts.ready) {
-    return <TextsLoadingPage texts={texts} width="reading" />;
+    return <TextsLoadingPage texts={texts} width="form" />;
   }
   return <NewTaskContent />;
 }

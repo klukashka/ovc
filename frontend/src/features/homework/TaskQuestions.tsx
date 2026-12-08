@@ -444,7 +444,6 @@ export function TaskQuestions({
   readonly onRemove: (questionId: string) => void;
 }): ReactElement {
   const { t } = useTranslation();
-  const labelId = useId();
   const typeSelect = useRef<HTMLSelectElement>(null);
   const pendingFocus = useRef<string | null>(null);
   const counts = countsOfQuestions(questions);
@@ -469,19 +468,14 @@ export function TaskQuestions({
   }
 
   return (
-    <section aria-labelledby={labelId} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={labelId} className="text-label">
-          {t('homework.newTask.questions')} <span className="font-normal text-text-muted">{t('form.optional')}</span>
-        </h2>
-        <p className="text-small text-text-muted">
-          {t('homework.newTask.counts', {
-            total: counts.automatic + counts.manual,
-            automatic: counts.automatic,
-            manual: counts.manual,
-          })}
-        </p>
-      </div>
+    <div className="flex flex-col gap-3">
+      <p className="text-small text-text-muted">
+        {t('homework.newTask.counts', {
+          total: counts.automatic + counts.manual,
+          automatic: counts.automatic,
+          manual: counts.manual,
+        })}
+      </p>
       {questions.length === 0 ? (
         <p className="text-small text-text-muted">{t('homework.newTask.noQuestions')}</p>
       ) : (
@@ -505,6 +499,6 @@ export function TaskQuestions({
       <p role="status" className="text-small text-text">
         {t(`homework.newTask.results.${resultHintOf(counts)}`, { automatic: counts.automatic, manual: counts.manual })}
       </p>
-    </section>
+    </div>
   );
 }

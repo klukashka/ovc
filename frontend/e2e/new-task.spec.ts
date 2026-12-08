@@ -81,6 +81,16 @@ function newTaskHeading(page: Page): Locator {
   return page.getByRole('heading', { level: 1, name: 'New task' });
 }
 
+function taskStep(page: Page, title: string): Locator {
+  return main(page).getByRole('region', { name: new RegExp(`^${title}(, done)?$`) });
+}
+
+function taskSummary(page: Page): Locator {
+  return main(page).getByRole('complementary', { name: 'Summary' });
+}
+
+const taskSteps = ['Task', 'Questions', 'Who', 'When', 'Answers to the student'] as const;
+
 function questionHeadings(page: Page): Locator {
   return main(page).getByRole('heading', { level: 3 });
 }
@@ -404,6 +414,7 @@ test.describe('new task', () => {
       await expect(tile.locator('img')).toHaveCount(0);
     }
     await expect(main(page).locator('img[src^="blob:"]')).toHaveCount(0);
+    await expect(taskSummary(page).getByText('2 files', { exact: true })).toBeVisible();
   });
 
   test('a file dropped outside the drop zone is held by the page, which keeps its typed title and attaches nothing', async ({
@@ -601,6 +612,8 @@ test.describe('new task', () => {
     await expect(question(page, 1).getByLabel('Points', { exact: true })).toHaveValue('10');
     await expect(main(page).getByText(/^1 · automatically/)).toHaveText('1 · automatically 0 · you check 1');
     await expect(policyToggle(page)).toHaveText('Answer visibility: After checking');
+    await expect(taskSummary(page).getByText('1 question', { exact: true })).toBeVisible();
+    await expect(taskSummary(page).getByText('automatically 0 · you check 1', { exact: true })).toBeVisible();
   });
 
   test('a Simple task issued to a student waits in the review queue and reveals no key or points', async ({
@@ -657,5 +670,53 @@ test.describe('new task', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'New task' })).toBeVisible();
     await expect(page.getByText('Confirm your email to issue and check assignments.')).toBeVisible();
     await expect(main(page).getByLabel('Title', { exact: true })).toHaveCount(0);
+  });
+
+  test('at 1440 px the new task shows five numbered steps with the summary beside them', async ({
+    page,
+    deployment,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+
+    await openNewTask(page, tutor);
+
+    for (const title of taskSteps) {
+      await expect(taskStep(page, title)).toBeVisible();
+    }
+    const steps = await taskStep(page, 'Task').boundingBox();
+    const summary = await taskSummary(page).boundingBox();
+    expect(summary?.x ?? 0).toBeGreaterThan((steps?.x ?? Infinity) + (steps?.width ?? 0));
+    await expect(taskSummary(page).getByRole('button', { name: 'Issue', exact: true })).toBeVisible();
+  });
+
+  test('writing the title and the instruction completes the Task and Questions steps and fills the summary', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    await openNewTask(page, tutor);
+
+    await writeTask(page, 'Chapter three');
+
+    await expect(taskStep(page, 'Task')).toHaveAccessibleName('Task, done');
+    await expect(taskStep(page, 'Questions')).toHaveAccessibleName('Questions, done');
+    await expect(taskStep(page, 'Who')).toHaveAccessibleName('Who');
+    await expect(taskSummary(page).getByText('Chapter three', { exact: true })).toBeVisible();
+    await expect(taskSummary(page).getByText('No deadline', { exact: true })).toBeVisible();
+  });
+
+  test('on a phone the new task summary follows the steps with Issue in it', async ({ page, deployment }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+
+    await openNewTask(page, tutor);
+
+    const lastStep = await taskStep(page, 'Answers to the student').boundingBox();
+    const issueButton = await taskSummary(page).getByRole('button', { name: 'Issue', exact: true }).boundingBox();
+    expect(issueButton?.y ?? 0).toBeGreaterThanOrEqual((lastStep?.y ?? Infinity) + (lastStep?.height ?? 0));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+      0,
+    );
   });
 });
