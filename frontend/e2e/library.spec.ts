@@ -993,6 +993,7 @@ test.describe('library uploads', () => {
 
     await expect(dialog(page).getByText('Confirm your email to upload files.')).toBeVisible();
     await expect(dialog(page).getByRole('link', { name: 'Confirm email' })).toBeVisible();
+    await expect(dialog(page).getByRole('button', { name: 'Close', exact: true })).toBeFocused();
   });
 });
 

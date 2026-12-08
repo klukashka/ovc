@@ -12,8 +12,9 @@ import {
 } from '../../app/sections.ts';
 import type { Me, SignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
+import { CloseButton } from '../ui/CloseButton.tsx';
 import { ActionButton } from '../ui/Form.tsx';
-import { CrossIcon, DoorIcon, MoreIcon } from '../ui/icons.tsx';
+import { DoorIcon, MoreIcon } from '../ui/icons.tsx';
 import { FrameDialog } from './FrameDialog.tsx';
 import { homeworkCountName, studentCountName } from './Sidebar.tsx';
 
@@ -275,12 +276,14 @@ export function MoreSheet({
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const initial = Array.from(me.name.trim()).at(0) ?? '';
+  const firstRow = useRef<HTMLAnchorElement>(null);
   return (
     <FrameDialog
       open={open}
       onClose={onClose}
       returnFocus={moreButton}
       label={t('frame.more')}
+      initialFocus={firstRow}
       className="m-0 mt-auto max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-lg bg-surface p-0 text-text shadow-raised dark:border dark:border-border-strong dark:shadow-none"
     >
       <div className="flex flex-col pb-[env(safe-area-inset-bottom)]">
@@ -291,19 +294,21 @@ export function MoreSheet({
           >
             {initial}
           </span>
-          <p className="min-w-0 break-words">
+          <p className="min-w-0 flex-1 break-words">
             <span className="block text-strong">{me.name}</span>
             <span className="block text-small text-text-muted">{t(`role.${me.role}`)}</span>
           </p>
+          <CloseButton label={t('frame.moreClose')} onClick={onClose} />
         </div>
         <ul>
-          {sheetRows(me, linked).map((section) => {
+          {sheetRows(me, linked).map((section, index) => {
             const current = isCurrent(section, pathname);
             const count = counts[section.key] ?? 0;
             const { Icon } = section;
             return (
               <li key={section.key}>
                 <Link
+                  ref={index === 0 ? firstRow : undefined}
                   to={section.to}
                   onClick={onClose}
                   aria-current={current ? 'page' : undefined}
@@ -341,12 +346,6 @@ export function MoreSheet({
             {t('frame.signOutFailed')}
           </p>
         ) : null}
-        <button type="button" onClick={onClose} className={sheetRow}>
-          <span className="text-icon">
-            <CrossIcon />
-          </span>
-          {t('frame.moreClose')}
-        </button>
       </div>
     </FrameDialog>
   );

@@ -1,9 +1,9 @@
-import { type ReactElement, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactElement, type RefObject, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { phoneLayoutQuery, useMediaQuery } from '../../app/context.ts';
+import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
-import { quietButtonClass } from '../../components/ui/Form.tsx';
 import { StudentBlocks } from '../assignment/StudentBlocks.tsx';
 import type { StudentAssignment } from '../assignment/studentView.ts';
 
@@ -34,28 +34,13 @@ function PreviewContent({
 }): ReactElement {
   const { t } = useTranslation();
   const [frame, setFrame] = useState<Frame>(phone ? 'phone' : 'computer');
-  const shownLayout = useRef(phone);
-  useLayoutEffect(() => {
-    if (shownLayout.current === phone) {
-      return;
-    }
-    shownLayout.current = phone;
-    if (document.activeElement === null || document.activeElement === document.body) {
-      closeButton.current?.focus();
-    }
-  }, [phone, closeButton]);
-  const close = (
-    <button ref={closeButton} type="button" onClick={onClose} className={quietButtonClass}>
-      {t('builder.close')}
-    </button>
-  );
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 ref={heading} id={headingId} tabIndex={-1} className="font-serif text-title outline-none">
-          {t('builder.preview')}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-start gap-3">
+        <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
+          <h2 ref={heading} id={headingId} tabIndex={-1} className="font-serif text-title outline-none">
+            {t('builder.preview')}
+          </h2>
           <div role="group" aria-label={t('builder.previewWidth')} className="flex gap-1">
             {(['phone', 'computer'] as const).map((option) => (
               <button
@@ -71,13 +56,12 @@ function PreviewContent({
               </button>
             ))}
           </div>
-          {phone ? null : close}
         </div>
+        <CloseButton ref={closeButton} label={t('builder.close')} onClick={onClose} />
       </div>
       <div data-preview-frame={frame} className={`${frameClass[frame]} rounded-lg border border-border p-4`}>
         <StudentBlocks assignment={assignment} origin={window.location.origin} />
       </div>
-      {phone ? <div className="flex flex-col">{close}</div> : null}
     </div>
   );
 }

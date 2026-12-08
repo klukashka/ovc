@@ -3,6 +3,7 @@ import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useI
 import { useTranslation } from 'react-i18next';
 
 import { type ActionState, useAction } from '../../components/ui/action.ts';
+import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -14,7 +15,6 @@ import {
 } from '../../components/ui/Form.tsx';
 import { type FieldProblem, namedField, useFieldProblems } from '../../components/ui/FormProblems.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
-import { CrossIcon } from '../../components/ui/icons.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { lessonDurationLimits } from './api.ts';
@@ -195,15 +195,7 @@ export function QuickCreateLesson({
           <h2 id={headingId} className="text-heading">
             {t('schedule.newLesson')}
           </h2>
-          <ActionButton
-            busy={false}
-            unavailable={action.busy}
-            label={t('newLessonForm.quick.close')}
-            onClick={close}
-            className={`${quietButtonClass} size-11 shrink-0 px-0`}
-          >
-            <CrossIcon />
-          </ActionButton>
+          <CloseButton unavailable={action.busy} label={t('newLessonForm.quick.close')} onClick={close} />
         </div>
         <p id={slotId} className="text-small text-text-muted">
           {t('newLessonForm.quick.slot', { date: formatDay(slot.date, me.language), time: slot.start })}
