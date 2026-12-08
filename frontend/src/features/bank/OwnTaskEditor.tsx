@@ -6,6 +6,8 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
 import { BackButton } from '../../components/ui/BackButton.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { CrossIcon } from '../../components/ui/icons.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -13,7 +15,6 @@ import {
   FormAlert,
   dangerFilledButtonClass,
   fieldClass,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
@@ -724,7 +725,8 @@ function Editor({
           >
             {t('bank.editor.preview')}
           </ActionButton>
-          <Link to={bankAddress('own')} className={linkClass}>
+          <Link to={bankAddress('own')} className={actionClass}>
+            <CrossIcon />
             {t('bank.editor.cancel')}
           </Link>
         </FormActions>

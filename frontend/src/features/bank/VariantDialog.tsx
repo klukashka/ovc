@@ -4,6 +4,7 @@ import { type ReactElement, type RefObject, useId, useRef, useState } from 'reac
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -11,9 +12,9 @@ import {
   FormAlert,
   primaryButtonClass,
   quietButtonClass,
-  textButtonClass,
 } from '../../components/ui/Form.tsx';
 import { ErrorSummary, type SummaryProblem } from '../../components/ui/FormProblems.tsx';
+import { DistributeIcon, RefreshIcon } from '../../components/ui/icons.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import { builderAddress } from '../homework/api.ts';
 import {
@@ -371,8 +372,9 @@ function DialogBody({
                 setAlert(null);
                 void basketActions.reload();
               }}
-              className={textButtonClass}
+              className={actionClass}
             >
+              <RefreshIcon />
               {t('bank.variant.reload')}
             </ActionButton>
           ) : null}
@@ -440,11 +442,12 @@ function DialogBody({
                 <section key={head.group} aria-label={head.groupLabel} className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-strong">{head.groupLabel}</h3>
-                    {head.available === null ? null : (
+                    {head.available === null || group.every((choice) => countOf(choice.key) === 1) ? null : (
                       <ActionButton
                         busy={false}
                         label={t('bank.variant.onePerLineLabel', { group: head.groupLabel })}
                         onClick={() => {
+                          document.getElementById(rowFieldId(head.key))?.focus();
                           setCounts(
                             onePerRow(
                               counts,
@@ -452,9 +455,10 @@ function DialogBody({
                             ),
                           );
                         }}
-                        className={textButtonClass}
+                        className={actionClass}
                       >
-                        {t('bank.variant.onePerLine')}
+                        <DistributeIcon />
+                        {t('bank.variant.onePerLineShort')}
                       </ActionButton>
                     )}
                   </div>

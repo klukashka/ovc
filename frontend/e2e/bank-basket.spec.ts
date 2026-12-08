@@ -144,7 +144,19 @@ test.describe('сбор заданий', () => {
     await expect(basketButton(page)).toHaveAttribute('aria-pressed', 'true');
     await expect(basketButton(page)).toHaveText('В подборке');
     await expect(basketButton(page)).toBeFocused();
-    await expect(page.getByRole('link', { name: 'Подборка, 1', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Подборка, 1 задание', exact: true })).toBeVisible();
+  });
+
+  test('the selection button shows the count as a badge and is named with it', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await collected(deployment, tutor, 3);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/bank');
+
+    const selection = page.getByRole('link', { name: 'Подборка, 3 задания', exact: true });
+    await expect(selection).toBeVisible();
+    await expect(selection.locator('[data-count-badge]')).toHaveText('3');
   });
 
   test('a second press takes the task out of the selection and keeps focus', async ({ page, deployment }) => {
@@ -152,14 +164,14 @@ test.describe('сбор заданий', () => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await showChoiceTask(page, tutor, bank);
     await basketButton(page).click();
-    await page.getByRole('link', { name: 'Подборка, 1', exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Подборка, 1 задание', exact: true }).waitFor();
 
     await basketButton(page).click();
 
     await expect(basketButton(page)).toHaveAttribute('aria-pressed', 'false');
     await expect(basketButton(page)).toHaveText('В подборку');
     await expect(basketButton(page)).toBeFocused();
-    await expect(page.getByRole('link', { name: 'Подборка, 0', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Подборка, 0 заданий', exact: true })).toBeVisible();
   });
 
   test('«В мой банк» announces the copy with Open and keeps focus on the button', async ({ page, deployment }) => {
@@ -196,7 +208,7 @@ test.describe('сбор заданий', () => {
     await createOwnTask(deployment, tutor, '0 Свободная', place, 1);
     await signInThroughTheApi(page, tutor);
     await page.goto('/bank?bank=own');
-    await page.getByRole('link', { name: 'Подборка, 100', exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Подборка, 100 заданий', exact: true }).waitFor();
     await page.getByRole('search').getByRole('button', { name: 'Показать' }).click();
     await page.getByText('0 Свободная').waitFor();
     const adds = requestsTo(page, basketPath, 'POST');
@@ -205,7 +217,7 @@ test.describe('сбор заданий', () => {
 
     await expect(basketButton(page)).toHaveAttribute('aria-disabled', 'true');
     await expect(basketButton(page)).toHaveAccessibleDescription('В подборке не больше 100 заданий.');
-    await expect(page.getByRole('link', { name: 'Подборка, 100', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Подборка, 100 заданий', exact: true })).toBeVisible();
     expect(adds).toHaveLength(0);
   });
 });
@@ -548,6 +560,22 @@ test.describe('вариант', () => {
 
     await expect(dialog.getByRole('button', { name: 'Создать вариант из 3 заданий', exact: true })).toBeVisible();
     await expect(dialog.getByRole('spinbutton', { name: 'Сколько заданий: Линия 1', exact: true })).toHaveValue('1');
+  });
+
+  test('«по 1» disappears once every line of the part has one and focuses the first line', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBasket(page, tutor, 0);
+    const dialog = await openVariantDialog(page);
+    await chooseDrawScope(dialog, bank);
+
+    await dialog.getByRole('button', { name: 'по 1 из каждой линии: Часть 1', exact: true }).click();
+
+    await expect(dialog.getByRole('button', { name: 'по 1 из каждой линии: Часть 1', exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole('spinbutton', { name: 'Сколько заданий: Линия 1', exact: true })).toBeFocused();
   });
 });
 

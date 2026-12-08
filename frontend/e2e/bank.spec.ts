@@ -77,6 +77,32 @@ async function showLine(page: Page, bank: SharedBank, line: number): Promise<voi
   await page.getByText('Найдено 1 задание').waitFor();
 }
 
+const searchWord = 'органоид';
+
+function removeChip(page: Page, name: string): Locator {
+  return page.getByRole('button', { name: `Убрать фильтр: ${name}`, exact: true });
+}
+
+function resetFilters(page: Page): Locator {
+  return page.getByRole('button', { name: 'Сбросить фильтры', exact: true });
+}
+
+function clearSearch(page: Page): Locator {
+  return page.getByRole('button', { name: 'Очистить поиск', exact: true });
+}
+
+async function showSubjectTypeAndWord(page: Page, bank: SharedBank): Promise<void> {
+  await choose(page, 'Предмет', bank.subject.name);
+  await choose(page, 'Тип блока', 'Один вариант');
+  await page.getByRole('search').getByRole('searchbox').fill(searchWord);
+  const answer = page.waitForResponse(
+    (response) => response.url().endsWith(searchPath) && response.request().method() === 'POST',
+  );
+  await showButton(page).click();
+  await answer;
+  await removeChip(page, `«${searchWord}»`).waitFor();
+}
+
 function firstTaskId(body: unknown): string {
   if (typeof body !== 'object' || body === null || !('items' in body) || !Array.isArray(body.items)) {
     throw new Error('the search answer has no items');
@@ -225,18 +251,122 @@ test.describe('общий банк', () => {
     expect(await storedBankData(page, bank)).toBe(false);
   });
 
-  test('"Reset filters" clears the applied filters and keeps focus on itself', async ({ page, deployment }) => {
+  test('removing a chip searches without that filter and focuses the next chip', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+
+    await removeChip(page, 'Один вариант').click();
+
+    await expect(
+      page
+        .getByRole('main')
+        .getByText(/^Назовите органоид номер \d+, набор /)
+        .first(),
+    ).toBeVisible();
+    await expect(removeChip(page, `«${searchWord}»`)).toBeFocused();
+    await expect(removeChip(page, 'Один вариант')).toHaveCount(0);
+  });
+
+  test('removing the last chip focuses the previous chip', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+
+    await removeChip(page, `«${searchWord}»`).click();
+
+    await expect(removeChip(page, 'Один вариант')).toBeFocused();
+    await expect(page.getByRole('search').getByRole('searchbox')).toHaveValue('');
+  });
+
+  test('removing the only chip hides Reset and focuses the search field', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await choose(page, 'Предмет', bank.subject.name);
+    await showButton(page).click();
+    await removeChip(page, bank.subject.name).waitFor();
+
+    await removeChip(page, bank.subject.name).click();
+
+    await expect(page.getByRole('search').getByRole('searchbox')).toBeFocused();
+    await expect(resetFilters(page)).toHaveCount(0);
+    await expect(page.getByLabel('Предмет', { exact: true })).toHaveValue('');
+  });
+
+  test('removing a parent chip removes its children and focuses the previous chip', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openBank(page, tutor);
     await showLine(page, bank, bank.choice.line);
-    const reset = page.getByRole('button', { name: 'Сбросить фильтры' });
+    await removeChip(page, `Линия ${String(bank.choice.line)}`).waitFor();
 
-    await reset.click();
+    await removeChip(page, bank.exam.name).click();
 
-    await expect(reset).toBeFocused();
-    await expect(reset).toHaveAttribute('aria-disabled', 'true');
+    await expect(removeChip(page, bank.subject.name)).toBeFocused();
+    await expect(removeChip(page, `Линия ${String(bank.choice.line)}`)).toHaveCount(0);
+    await expect(page.getByLabel('Экзамен', { exact: true })).toHaveValue('');
+  });
+
+  test('«Сбросить» after a search without results clears the filters and focuses the search field', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await page.getByRole('search').getByRole('searchbox').fill('щъщъщъ');
+    await showButton(page).click();
+    await page.getByRole('heading', { name: 'Ничего не найдено', exact: true }).waitFor();
+
+    await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
+
+    await expect(page.getByRole('search').getByRole('searchbox')).toBeFocused();
+    await expect(page.getByRole('search').getByRole('searchbox')).toHaveValue('');
+    await expect(page.getByRole('heading', { name: 'Ничего не найдено', exact: true })).toHaveCount(0);
+  });
+
+  test('Reset filters is absent while a chosen filter has not been shown', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await page.getByText(/^Найдено \d+/).waitFor();
+
+    await choose(page, 'Предмет', bank.subject.name);
+
+    await expect(page.getByLabel('Предмет', { exact: true })).not.toHaveValue('');
+    await expect(resetFilters(page)).toHaveCount(0);
+  });
+
+  test('Reset filters clears every filter and focuses the search field', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+
+    await resetFilters(page).click();
+
+    await expect(page.getByRole('search').getByRole('searchbox')).toBeFocused();
+    await expect(page.getByRole('search').getByRole('searchbox')).toHaveValue('');
     await expect(page.getByLabel('Предмет', { exact: true })).toHaveValue('');
+    await expect(page.getByRole('list', { name: 'Выбранные фильтры' })).toHaveCount(0);
+    await expect(resetFilters(page)).toHaveCount(0);
+  });
+
+  test("the search field's clear button empties it, keeps focus in the field and then hides", async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await page.getByRole('search').getByRole('searchbox').fill(searchWord);
+
+    await clearSearch(page).click();
+
+    await expect(page.getByRole('search').getByRole('searchbox')).toHaveValue('');
+    await expect(page.getByRole('search').getByRole('searchbox')).toBeFocused();
+    await expect(clearSearch(page)).toHaveCount(0);
   });
 
   test('"Show more" loads the next page and moves focus to the first new task heading', async ({

@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { type ReactElement, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import { ActionButton, FormAlert, primaryButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { ActionButton, FormAlert, primaryButtonClass } from '../../components/ui/Form.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
+import { ChevronDownIcon, EyeIcon, EyeOffIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
@@ -134,8 +136,9 @@ function SheetRow({
           onClick={() => {
             setExpanded((value) => !value);
           }}
-          className={`${textButtonClass} self-start`}
+          className={`${actionClass} self-start`}
         >
+          {expanded ? <EyeOffIcon /> : <EyeIcon />}
           {expanded ? t('bank.sheet.hide') : t('bank.sheet.show')}
         </button>
       </div>
@@ -191,15 +194,17 @@ function SheetList({
           type="button"
           aria-disabled={loadingMore}
           aria-busy={loadingMore}
+          aria-label={t('bank.showMore')}
           onClick={() => {
             if (!loadingMore) {
               markLoadingMore();
               onMore();
             }
           }}
-          className={textButtonClass}
+          className={actionClass}
         >
-          {t('bank.showMore')}
+          <ChevronDownIcon />
+          {t('bank.showMoreShort')}
         </button>
       )}
     </div>

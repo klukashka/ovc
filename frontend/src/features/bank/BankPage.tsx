@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { type ReactElement, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
+import { CountBadge, FilterChip, IconButton, actionClass } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import { FormAlert, linkClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { FormAlert, primaryButtonClass } from '../../components/ui/Form.tsx';
+import { BankIcon, BasketIcon, ChevronDownIcon, FilterOffIcon, PlusIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
@@ -33,7 +35,7 @@ import { BankFilters } from './BankFilters.tsx';
 import { BankTaskSection, GoneTask } from './BankTaskSection.tsx';
 import { useBasket } from './basket.ts';
 import { ConfirmBankPrompt } from './ConfirmBankPrompt.tsx';
-import { placeNames } from './nodes.ts';
+import { type PlaceField, choose, nodeName } from './nodes.ts';
 import { bankRefusalText } from './refusals.ts';
 import { type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
 import { bankTextLoaders } from './texts.ts';
@@ -41,51 +43,103 @@ import { bankTextLoaders } from './texts.ts';
 const banks: readonly BankKind[] = ['shared', 'own'];
 const ignoreAddressFailure = (): undefined => undefined;
 
-function appliedEntries(t: TFunction, nodes: readonly BankNode[], filters: SearchFilters): readonly string[] {
+type FilterKey = PlaceField | 'blockType' | 'query';
+
+interface AppliedChip {
+  readonly key: FilterKey;
+  readonly label: string;
+}
+
+function appliedChips(t: TFunction, nodes: readonly BankNode[], filters: SearchFilters): readonly AppliedChip[] {
+  const named = (key: 'subjectId' | 'examId' | 'sectionId' | 'topicId'): readonly AppliedChip[] => {
+    const name = nodeName(nodes, filters[key]);
+    return name === null ? [] : [{ key, label: name }];
+  };
+  const query = filters.query.trim();
   return [
-    ...placeNames(nodes, filters),
-    ...(filters.part === null ? [] : [t('bank.partNumber', { number: filters.part })]),
-    ...(filters.line === null ? [] : [t('bank.lineNumber', { number: filters.line })]),
-    ...(filters.blockType === null ? [] : [t(`bank.types.${filters.blockType}`)]),
-    ...(filters.query.trim() === '' ? [] : [t('bank.query', { query: filters.query.trim() })]),
+    ...named('subjectId'),
+    ...named('examId'),
+    ...named('sectionId'),
+    ...named('topicId'),
+    ...(filters.part === null ? [] : [{ key: 'part' as const, label: t('bank.partNumber', { number: filters.part }) }]),
+    ...(filters.line === null ? [] : [{ key: 'line' as const, label: t('bank.lineNumber', { number: filters.line }) }]),
+    ...(filters.blockType === null ? [] : [{ key: 'blockType' as const, label: t(`bank.types.${filters.blockType}`) }]),
+    ...(query === '' ? [] : [{ key: 'query' as const, label: t('bank.query', { query }) }]),
   ];
+}
+
+interface PendingChipFocus {
+  readonly index: number;
+  readonly from: string;
+}
+
+function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
+  switch (key) {
+    case 'blockType':
+      return { ...filters, blockType: null };
+    case 'query':
+      return { ...filters, query: '' };
+    default:
+      return { ...filters, ...choose(filters, key, null) };
+  }
 }
 
 function AppliedFilters({
   nodes,
   filters,
-  resetButton,
+  searchField,
+  onRemove,
   onReset,
 }: {
   readonly nodes: readonly BankNode[];
   readonly filters: SearchFilters;
-  readonly resetButton: RefObject<HTMLButtonElement | null>;
+  readonly searchField: RefObject<HTMLInputElement | null>;
+  readonly onRemove: (key: FilterKey) => void;
   readonly onReset: () => void;
-}): ReactElement {
+}): ReactElement | null {
   const { t } = useTranslation();
-  const entries = appliedEntries(t, nodes, filters);
-  const nothingApplied = sameFilters(filters, noFilters);
+  const list = useRef<HTMLUListElement>(null);
+  const pendingFocus = useRef<PendingChipFocus | null>(null);
+  const chips = appliedChips(t, nodes, filters);
+  const shownChips = chips.map((chip) => chip.key).join(' ');
+
+  useLayoutEffect(() => {
+    const pending = pendingFocus.current;
+    if (pending === null || pending.from === shownChips) {
+      return;
+    }
+    pendingFocus.current = null;
+    const removers = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]') ?? []);
+    (removers[pending.index] ?? removers.at(-1) ?? searchField.current)?.focus();
+  });
+
+  if (chips.length === 0) {
+    return null;
+  }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {entries.length === 0 ? null : (
-        <p className="min-w-0 text-small text-text-muted [overflow-wrap:anywhere]">
-          <span className="sr-only">{t('bank.applied')}: </span>
-          {entries.join(' › ')}
-        </p>
-      )}
-      <button
-        ref={resetButton}
-        type="button"
-        aria-disabled={nothingApplied}
+    <div className="flex flex-wrap items-center gap-2">
+      <ul ref={list} aria-label={t('bank.applied')} className="flex flex-wrap items-center gap-2">
+        {chips.map((chip, index) => (
+          <li key={chip.key} className="max-w-full">
+            <FilterChip
+              label={chip.label}
+              removeLabel={t('bank.removeFilter', { name: chip.label })}
+              onRemove={() => {
+                pendingFocus.current = { index, from: shownChips };
+                onRemove(chip.key);
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+      <IconButton
+        label={t('bank.reset')}
+        icon={<FilterOffIcon size={20} />}
         onClick={() => {
-          if (!nothingApplied) {
-            onReset();
-          }
+          onReset();
+          searchField.current?.focus();
         }}
-        className={quietButtonClass}
-      >
-        {t('bank.reset')}
-      </button>
+      />
     </div>
   );
 }
@@ -133,15 +187,17 @@ function TaskList({
           type="button"
           aria-disabled={loadingMore}
           aria-busy={loadingMore}
+          aria-label={t('bank.showMore')}
           onClick={() => {
             if (!loadingMore) {
               markLoadingMore();
               onMore();
             }
           }}
-          className={quietButtonClass}
+          className={actionClass}
         >
-          {t('bank.showMore')}
+          <ChevronDownIcon />
+          {t('bank.showMoreShort')}
         </button>
       )}
     </div>
@@ -159,7 +215,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
   const [settledBank, setSettledBank] = useState<BankKind | null>(null);
   const showButton = useRef<HTMLButtonElement>(null);
-  const resetButton = useRef<HTMLButtonElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
   const switching = results !== null && results.bank !== bank && settledBank !== bank;
   const onAddressFailed = useAddressRefresh(switching ? null : results, refresh, setRefreshProblem);
 
@@ -207,6 +263,16 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const stale = shown === null || !sameFilters(draft, shown.filters);
   const emptyOwn = shown !== null && shown.bank === 'own' && shown.total === 0 && sameFilters(shown.filters, noFilters);
 
+  function remove(key: FilterKey): void {
+    const listedFilters = listed?.filters ?? noFilters;
+    const next = withoutFilter(listedFilters, key);
+    if (sameFilters(draft, listedFilters)) {
+      setDraft(next);
+      setQueryProblem(null);
+    }
+    setApplied(next);
+  }
+
   return (
     <>
       <SegmentedControl
@@ -224,6 +290,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         stale={stale}
         queryProblem={queryProblem}
         showButton={showButton}
+        searchField={searchField}
         onChange={(next) => {
           setDraft(next);
           if (next.query !== draft.query) {
@@ -232,7 +299,13 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         }}
         onShow={show}
       />
-      <AppliedFilters nodes={nodes} filters={listed?.filters ?? noFilters} resetButton={resetButton} onReset={reset} />
+      <AppliedFilters
+        nodes={nodes}
+        filters={listed?.filters ?? noFilters}
+        searchField={searchField}
+        onRemove={remove}
+        onReset={reset}
+      />
       {problem === null ? null : <FormAlert>{bankRefusalText(t, problem)}</FormAlert>}
       {refreshProblem === null ? null : (
         <RefetchFailed
@@ -253,22 +326,26 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         )
       ) : emptyOwn ? (
         <EmptyState title={t('bank.emptyOwn')} sentence={t('bank.emptyOwnBody')}>
-          <Link to={bankAddress('shared')} className={linkClass}>
-            {t('bank.openShared')}
+          <Link to={bankAddress('shared')} aria-label={t('bank.openShared')} className={actionClass}>
+            <BankIcon />
+            {t('bank.openSharedShort')}
           </Link>
         </EmptyState>
       ) : listed.tasks.length === 0 ? (
         <EmptyState title={t('bank.nothingFound')} sentence={t('bank.nothingFoundBody')}>
-          <button
-            type="button"
-            onClick={() => {
-              reset();
-              resetButton.current?.focus();
-            }}
-            className={quietButtonClass}
-          >
-            {t('bank.reset')}
-          </button>
+          {sameFilters(listed.filters, noFilters) ? undefined : (
+            <button
+              type="button"
+              onClick={() => {
+                reset();
+                searchField.current?.focus();
+              }}
+              className={actionClass}
+            >
+              <FilterOffIcon />
+              {t('bank.resetShort')}
+            </button>
+          )}
         </EmptyState>
       ) : (
         <div
@@ -321,8 +398,14 @@ function BasketLink({ bank }: { readonly bank: BankKind }): ReactElement {
   const count = basket.data?.entries.length ?? null;
   return (
     <>
-      <Link to={basketAddress(bank)} className={linkClass}>
-        {count === null ? t('bank.basket.link') : t('bank.basket.linkCount', { count })}
+      <Link
+        to={basketAddress(bank)}
+        aria-label={count === null ? t('bank.basket.link') : t('bank.basket.linkCount', { count })}
+        className={actionClass}
+      >
+        <BasketIcon />
+        {t('bank.basket.link')}
+        <CountBadge count={count} />
       </Link>
       <span role="status" className="sr-only">
         {count === null ? null : t('bank.basket.announcedCount', { count })}
@@ -351,7 +434,8 @@ export function BankPage(): ReactElement {
           <>
             <BasketLink bank={bank} />
             {bank === 'own' ? (
-              <Link to={newOwnTaskAddress} className={primaryButtonClass}>
+              <Link to={newOwnTaskAddress} className={`${primaryButtonClass} gap-2`}>
+                <PlusIcon />
                 {t('bank.newTask')}
               </Link>
             ) : null}

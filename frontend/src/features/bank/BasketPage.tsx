@@ -12,16 +12,16 @@ import { Link, useSearchParams } from 'react-router';
 
 import { ActionMenu, menuButtonClass } from '../../components/ui/ActionMenu.tsx';
 import { BackButton } from '../../components/ui/BackButton.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
   FormActions,
   dangerFilledButtonClass,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
-import { ArrowDownIcon, ArrowUpIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import { ArrowDownIcon, ArrowUpIcon, BankIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { dropPlaceholderClass, liftedItemClass, useReorderDrag } from '../../components/ui/reorderDrag.ts';
@@ -321,8 +321,9 @@ function BasketContent({
             {t('bank.basket.empty')}
           </h2>
           <p className="text-text-muted">{t('bank.basket.emptyBody')}</p>
-          <Link to={bankAddress('shared')} className={linkClass}>
-            {t('bank.basket.openBank')}
+          <Link to={bankAddress('shared')} aria-label={t('bank.basket.openBank')} className={actionClass}>
+            <BankIcon />
+            {t('bank.basket.openBankShort')}
           </Link>
         </div>
       ) : (

@@ -286,3 +286,74 @@ export function ImageIcon(props: IconProps): ReactElement {
     </Outline>
   );
 }
+
+export function SearchIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <circle cx="7" cy="7" r="4.5" />
+      <path d="M10.5 10.5 14 14" />
+    </Outline>
+  );
+}
+
+export function BasketIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M2.5 6h11l-1.2 7H3.7Z" />
+      <path d="M5.5 6 8 2.5 10.5 6" />
+    </Outline>
+  );
+}
+
+export function PlusIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M8 3v10M3 8h10" />
+    </Outline>
+  );
+}
+
+export function FilterOffIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M2.5 3h11L9.2 8.2v4.3l-2.4-1.2V8.2Z" />
+      <path d="M2.5 13.5l11-11" />
+    </Outline>
+  );
+}
+
+export function BankIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M2.5 6 8 3l5.5 3" />
+      <path d="M4 7v5M8 7v5M12 7v5M2.5 13.5h11" />
+    </Outline>
+  );
+}
+
+export function RefreshIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M13 8a5 5 0 1 1-1.5-3.6" />
+      <path d="M12 2.5v2.4H9.6" />
+    </Outline>
+  );
+}
+
+export function EyeOffIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" />
+      <path d="M2.5 13.5l11-11" />
+    </Outline>
+  );
+}
+
+export function DistributeIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M4 4v8M8 4v8M12 4v8" />
+      <path d="M2.5 13.5h11" />
+    </Outline>
+  );
+}

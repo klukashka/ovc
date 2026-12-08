@@ -1,7 +1,9 @@
 import { type ReactElement, type RefObject, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { fieldClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { SearchIcon } from '../../components/ui/icons.tsx';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { blockTypes, cutToCodePoints } from '../builder/blocks.ts';
 import type { BankNode, SearchFilters } from './api.ts';
 import { type PlaceField, choose } from './nodes.ts';
@@ -77,18 +79,16 @@ export function BankFilters({
         className="flex w-full flex-nowrap items-start gap-2 tablet:max-w-[600px]"
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <input
-            ref={searchField}
-            type="search"
+          <SearchField
+            {...(searchField === undefined ? {} : { inputRef: searchField })}
             value={draft.query}
-            aria-label={t('bank.search')}
-            placeholder={t('bank.search')}
-            aria-invalid={queryProblem === null ? undefined : true}
-            aria-describedby={queryProblem === null ? undefined : problemId}
-            onChange={(event) => {
-              onChange({ ...draft, query: cutToCodePoints(event.target.value, queryLimit) });
+            label={t('bank.search')}
+            clearLabel={t('bank.clearSearch')}
+            invalid={queryProblem !== null}
+            {...(queryProblem === null ? {} : { describedBy: problemId })}
+            onValueChange={(value) => {
+              onChange({ ...draft, query: cutToCodePoints(value, queryLimit) });
             }}
-            className={fieldClass}
           />
           {queryProblem === null ? null : (
             <p id={problemId} className="text-small text-danger">
@@ -96,7 +96,8 @@ export function BankFilters({
             </p>
           )}
         </div>
-        <button ref={showButton} type="submit" className={stale ? primaryButtonClass : quietButtonClass}>
+        <button ref={showButton} type="submit" className={`${stale ? primaryButtonClass : quietButtonClass} gap-2`}>
+          <SearchIcon />
           {t('bank.show')}
         </button>
       </form>
