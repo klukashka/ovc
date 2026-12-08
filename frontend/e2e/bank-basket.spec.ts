@@ -12,6 +12,16 @@ import {
   unpublish,
 } from './bank.ts';
 import type { Deployment } from './deployment.ts';
+import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
+import {
+  afterTwoFrames,
+  boxOf,
+  liftByHandle,
+  movePointerTo,
+  placeholderOf,
+  placeholderTopReaches,
+  tallViewport,
+} from './pointerDrag.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 
 const basketPath = '/api/v1/bank/basket';
@@ -249,6 +259,88 @@ test.describe('подборка', () => {
       'true',
     );
     await expect(moveUp).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  test('dragging entry 3 between entries 1 and 2 reorders the basket and focuses the moved entry heading', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await collected(deployment, tutor, 3);
+    await page.setViewportSize(tallViewport);
+    await openBasket(page, tutor, 3);
+    const movedPrompt = await entry(page, 3).locator('.line-clamp-2').innerText();
+    const first = await boxOf(entry(page, 1));
+    const second = await boxOf(entry(page, 2));
+    const handle = await liftByHandle(page, entry(page, 3).locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, first.y + first.height);
+    await placeholderTopReaches(page, second.y);
+
+    await page.mouse.up();
+
+    await expect(entry(page, 2)).toContainText(movedPrompt);
+    await expect(entry(page, 2).getByRole('heading')).toBeFocused();
+    await expect(placeholderOf(page)).toBeHidden();
+  });
+
+  test('a dragged entry refused for a basket changed elsewhere shows the new basket and focuses the moved entry heading', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await collected(deployment, tutor, 3);
+    await page.setViewportSize(tallViewport);
+    await signInThroughTheApi(page, tutor);
+    const traffic = trafficAfterReady(page, ['/api/v1/bank/basket']);
+    await traffic.initialize();
+    await page.goto('/bank/basket');
+    await entry(page, 3).waitFor();
+    await expectRefetchedAfterTheSocketIsReady(traffic);
+    const [, , , elsewhere] = await sharedTaskIds(deployment, tutor, bank.subject);
+    if (elsewhere === undefined) {
+      throw new Error('the shared bank has fewer than four tasks');
+    }
+    await collectTask(deployment, tutor, 'shared', elsewhere);
+    diagnostics.expectFailure({ method: 'PATCH', path: '/api/v1/bank/basket', status: 409 });
+    const first = await boxOf(entry(page, 1));
+    const second = await boxOf(entry(page, 2));
+    const handle = await liftByHandle(page, entry(page, 3).locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, first.y + first.height);
+    await placeholderTopReaches(page, second.y);
+
+    await page.mouse.up();
+
+    await expect(page.getByText('Подборку изменили в другом месте. Она обновлена.', { exact: true })).toBeVisible();
+    await expect(entry(page, 4)).toBeVisible();
+    await expect(entry(page, 3).getByRole('heading')).toBeFocused();
+  });
+
+  test('Escape during an entry drag reorders nothing', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await collected(deployment, tutor, 3);
+    await page.setViewportSize(tallViewport);
+    await openBasket(page, tutor, 3);
+    const reorders: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/v1/bank/basket') {
+        reorders.push(request.url());
+      }
+    });
+    const first = await boxOf(entry(page, 1));
+    const second = await boxOf(entry(page, 2));
+    const handle = await liftByHandle(page, entry(page, 3).locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, first.y + first.height);
+    await placeholderTopReaches(page, second.y);
+
+    await page.keyboard.press('Escape');
+    await afterTwoFrames(page);
+
+    await expect(placeholderOf(page)).toBeHidden();
+    await expect(entry(page, 2)).toHaveAttribute('style', '');
+    await expect(entry(page, 3)).not.toHaveAttribute('data-lifted');
+    expect(reorders).toEqual([]);
   });
 
   test('Remove of a middle entry moves focus to the next entry heading', async ({ page, deployment }) => {

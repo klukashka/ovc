@@ -27,6 +27,7 @@ import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import type { StudentAssignment } from '../assignment/studentView.ts';
 import { assignmentTextLoaders } from '../assignment/texts.ts';
 import { AddBlockChoices } from '../builder/AddBlockChoices.tsx';
+import { dropPlaceholderClass, useReorderDrag } from '../../components/ui/reorderDrag.ts';
 import { type BlockActions, BlockCard } from '../builder/BlockCard.tsx';
 import {
   type Block,
@@ -287,7 +288,17 @@ function Editor({
   const previewButton = useRef<HTMLButtonElement>(null);
   const deleteOpener = useRef<HTMLElement | null>(null);
   const deleteCancel = useRef<HTMLButtonElement>(null);
-  const dragged = useRef<string | null>(null);
+  const {
+    listRef,
+    placeholderRef,
+    startDrag: startItemDrag,
+  } = useReorderDrag({
+    enabled: true,
+    itemKeys: blocks.map((block) => block.id),
+    onMove: (from, to) => {
+      changeBlocks((current) => placeBlock(current, from, to));
+    },
+  });
   const failedAddresses = useRef(new Set<string>());
   const blocksValue = useRef(blocks);
   const uploadsValue = useRef(uploads);
@@ -505,25 +516,8 @@ function Editor({
         focus(focusId(prefix, block.id, 'add-picture'));
       },
       focus,
-      dragStart: (): void => {
-        dragged.current = block.id;
-      },
-      dragEnd: (): void => {
-        dragged.current = null;
-      },
-      drop: (): void => {
-        const from = dragged.current;
-        dragged.current = null;
-        if (from === null || from === block.id) {
-          return;
-        }
-        changeBlocks((current) =>
-          placeBlock(
-            current,
-            current.findIndex((entry) => entry.id === from),
-            index,
-          ),
-        );
+      startDrag: (event): void => {
+        startItemDrag(event, index);
       },
     };
   }
@@ -667,28 +661,31 @@ function Editor({
       <PlaceFields prefix={prefix} nodes={nodes} place={place} problems={placeProblems} onChange={changePlace} />
       <div className="flex min-w-0 flex-col gap-4">
         <section aria-label={t('bank.editor.blocks')} className="flex min-w-0 flex-col gap-2">
-          <div className="flex flex-col divide-y divide-border">
-            {blocks.map((block, index) => (
-              <BlockCard
-                key={block.id}
-                block={block}
-                context={{
-                  prefix,
-                  origin: window.location.origin,
-                  index,
-                  count: blocks.length,
-                  problems: revealed ? (blockProblems.get(block.id) ?? []) : [],
-                  materials: display.materials,
-                  images: display.images,
-                  uploads: uploads.filter((entry) => entry.blockId === block.id),
-                  canAddPictures: true,
-                  full,
-                  fullHint: t('bank.editor.blockLimit'),
-                  addressFailed,
-                }}
-                actions={blockActions(block, index)}
-              />
-            ))}
+          <div className="relative">
+            <div ref={listRef} className="flex flex-col divide-y divide-border">
+              {blocks.map((block, index) => (
+                <BlockCard
+                  key={block.id}
+                  block={block}
+                  context={{
+                    prefix,
+                    origin: window.location.origin,
+                    index,
+                    count: blocks.length,
+                    problems: revealed ? (blockProblems.get(block.id) ?? []) : [],
+                    materials: display.materials,
+                    images: display.images,
+                    uploads: uploads.filter((entry) => entry.blockId === block.id),
+                    canAddPictures: true,
+                    full,
+                    fullHint: t('bank.editor.blockLimit'),
+                    addressFailed,
+                  }}
+                  actions={blockActions(block, index)}
+                />
+              ))}
+            </div>
+            <div ref={placeholderRef} hidden data-drop-placeholder="" className={dropPlaceholderClass} />
           </div>
         </section>
         <AddBlockChoices
