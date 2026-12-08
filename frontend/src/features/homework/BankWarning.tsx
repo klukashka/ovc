@@ -3,8 +3,9 @@ import { type ReactElement, type ReactNode, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { ActionButton, linkClass, textButtonClass } from '../../components/ui/Form.tsx';
-import { WarningIcon } from '../../components/ui/icons.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ActionButton, linkClass } from '../../components/ui/Form.tsx';
+import { RefreshIcon, WarningIcon } from '../../components/ui/icons.tsx';
 import { focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import { bankWarningKey, fetchBankWarning } from '../bank/api.ts';
@@ -59,9 +60,11 @@ export function BankWarning({ templateId }: { readonly templateId: string }): Re
               void template.refetch();
             }
           }}
-          className={textButtonClass}
+          label={t('homework.bankWarningRetry')}
+          className={actionClass}
         >
-          {t('homework.bankWarningRetry')}
+          <RefreshIcon />
+          {t('homework.bankWarningRetryShort')}
         </ActionButton>
       </FailureFrame>
     );

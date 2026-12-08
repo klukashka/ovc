@@ -12,15 +12,10 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import {
-  FormAlert,
-  SelectChevron,
-  linkClass,
-  quietButtonClass,
-  selectClass,
-  textButtonClass,
-} from '../../components/ui/Form.tsx';
+import { FormAlert, SelectChevron, quietButtonClass, selectClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { FilterOffIcon, TaskIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -168,8 +163,9 @@ function QueueTable({ filter }: { readonly filter: QueueFilter }): ReactElement 
     return (
       <div className="flex flex-col items-start gap-2">
         <FormAlert>{t('homework.queue.refused')}</FormAlert>
-        <Link to="/homework/review" className={linkClass}>
-          {t('homework.queue.allWork')}
+        <Link to="/homework/review" aria-label={t('homework.queue.allWork')} className={actionClass}>
+          <FilterOffIcon />
+          {t('homework.queue.allWorkShort')}
         </Link>
       </div>
     );
@@ -231,8 +227,9 @@ function QueueTable({ filter }: { readonly filter: QueueFilter }): ReactElement 
       )}
       {items.length === 0 ? (
         <EmptyState level={3} title={t('homework.queue.empty')} sentence={t('homework.queue.emptyBody')}>
-          <Link to="/homework/issued" className={linkClass}>
-            {t('homework.queue.emptyIssued')}
+          <Link to="/homework/issued" aria-label={t('homework.queue.emptyIssued')} className={actionClass}>
+            <TaskIcon />
+            {t('homework.tabs.issued')}
           </Link>
         </EmptyState>
       ) : null}

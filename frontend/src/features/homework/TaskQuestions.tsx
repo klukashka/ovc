@@ -1,13 +1,9 @@
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-  SelectChevron,
-  fieldClass,
-  quietButtonClass,
-  selectClass,
-  textButtonClass,
-} from '../../components/ui/Form.tsx';
+import { SelectChevron, fieldClass, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
+import { IconButton } from '../../components/ui/Actions.tsx';
+import { TrashIcon } from '../../components/ui/icons.tsx';
 import { type ChoiceBlock, type QuestionBlock, clampInteger, cutToCodePoints, limits } from '../builder/blocks.ts';
 import {
   type QuestionField,
@@ -126,15 +122,13 @@ function ChoiceFields({
             {t('homework.newTask.correct')}
           </label>
           {locked || question.options.length <= 2 ? null : (
-            <button
-              type="button"
+            <IconButton
+              label={t('homework.newTask.removeOption', { number: index + 1 })}
+              icon={<TrashIcon size={20} />}
               onClick={() => {
                 removeOption(index);
               }}
-              className={textButtonClass}
-            >
-              {t('homework.newTask.removeOption', { number: index + 1 })}
-            </button>
+            />
           )}
         </div>
       ))}
@@ -352,9 +346,11 @@ function QuestionCard({
           />
         </div>
         {locked ? null : (
-          <button type="button" onClick={onRemove} className={textButtonClass}>
-            {t('homework.newTask.removeQuestion', { number })}
-          </button>
+          <IconButton
+            label={t('homework.newTask.removeQuestion', { number })}
+            icon={<TrashIcon size={20} />}
+            onClick={onRemove}
+          />
         )}
       </div>
     </li>

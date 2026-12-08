@@ -8,7 +8,9 @@ import { type ReactElement, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -211,8 +213,9 @@ export function CardOpenAssignments({
         </ul>
       )}
       <p>
-        <Link to={homeworkAddress} className={linkClass}>
-          {t('homework.sections.all')}
+        <Link to={homeworkAddress} aria-label={t('homework.sections.all')} className={actionClass}>
+          <ChevronRightIcon />
+          {t('homework.sections.allShort')}
         </Link>
       </p>
     </section>

@@ -27,6 +27,7 @@ export const assignmentTexts: AssignmentTexts = {
     tabs: 'Списки заданий',
     tutorUnavailable: 'Этот репетитор недоступен.',
     allTutors: 'Все репетиторы',
+    allTutorsShort: 'Все',
     tab: { todo: 'Нужно сделать', submitted: 'Сданные', checked: 'Проверенные', closed: 'Закрытые' },
   },
   empty: {
@@ -66,18 +67,19 @@ export const assignmentTexts: AssignmentTexts = {
     saved: 'Сохранено',
     failed: 'Не сохранено. Пробуем ещё раз…',
     tryNow: 'Повторить сейчас',
+    tryNowShort: 'Повторить',
   },
   conflict: {
     banner: 'Ваши ответы изменились на другом устройстве',
     load: 'Загрузить последние',
     kept: 'Ваш несохранённый ответ: {answer}',
     use: 'Вернуть этот ответ',
+    useShort: 'Вернуть',
   },
   changed: 'Это задание тем временем изменилось. Ниже показано его текущее состояние.',
   files: {
     unavailable: 'Этот файл больше недоступен. Прикрепите его снова.',
     takePhoto: 'Сфотографировать',
-    remove: 'Удалить',
     removeNamed: 'Удалить {name}',
     confirmEmail: 'Подтвердите адрес почты, чтобы прикреплять файлы.',
     storageFull: 'Хранилище репетитора заполнено, этот файл добавить нельзя.',

@@ -1,7 +1,9 @@
 import { type DragEvent, type ReactElement, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FormAlert, linkClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { IconButton } from '../../components/ui/Actions.tsx';
+import { TrashIcon } from '../../components/ui/icons.tsx';
+import { FormAlert, linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
 import { carriesFiles, holdsFolder } from '../../lib/files/dropGuard.ts';
 import { type ApiError, apiErrorFrom, useApiClient } from '../../lib/api/client.ts';
@@ -169,7 +171,7 @@ export function AnswerFiles({
     if (removed === null) {
       return;
     }
-    const buttons = list.current?.querySelectorAll<HTMLButtonElement>('[data-remove-file]');
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>('[data-action="remove-file"]');
     const neighbour = buttons?.[removed.index] ?? buttons?.[removed.index - 1];
     focusFirst(neighbour === undefined ? [dropButton.current, attachButton.current] : [neighbour]);
   }, [removed]);
@@ -250,17 +252,14 @@ export function AnswerFiles({
               <FileName file={file} />
               <span className="text-small text-text-muted">{formatStorage(file.sizeBytes, i18n.language)}</span>
               {editable ? (
-                <button
-                  type="button"
-                  data-remove-file=""
-                  aria-label={t('assignment.files.removeNamed', { name: file.filename })}
+                <IconButton
+                  label={t('assignment.files.removeNamed', { name: file.filename })}
+                  icon={<TrashIcon size={20} />}
+                  marker="remove-file"
                   onClick={() => {
                     remove(index);
                   }}
-                  className={textButtonClass}
-                >
-                  {t('assignment.files.remove')}
-                </button>
+                />
               ) : null}
             </li>
           ))}

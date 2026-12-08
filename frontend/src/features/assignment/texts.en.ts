@@ -25,6 +25,7 @@ export const assignmentTexts = {
     tabs: 'Homework lists',
     tutorUnavailable: 'This tutor is not available.',
     allTutors: 'All tutors',
+    allTutorsShort: 'All',
     tab: { todo: 'To do', submitted: 'Submitted', checked: 'Checked', closed: 'Closed' },
   },
   empty: {
@@ -64,18 +65,19 @@ export const assignmentTexts = {
     saved: 'Saved',
     failed: 'Not saved. Trying again…',
     tryNow: 'Try now',
+    tryNowShort: 'Try',
   },
   conflict: {
     banner: 'Your answers changed on another device',
     load: 'Load the latest',
     kept: 'Your unsaved answer: {answer}',
     use: 'Use this answer',
+    useShort: 'Use',
   },
   changed: 'This assignment changed in the meantime. Its current state is shown below.',
   files: {
     unavailable: 'This file is no longer available. Attach it again.',
     takePhoto: 'Take a photo',
-    remove: 'Remove',
     removeNamed: 'Remove {name}',
     confirmEmail: 'Confirm your email to attach files.',
     storageFull: 'Your tutor’s storage is full, so this file cannot be added.',

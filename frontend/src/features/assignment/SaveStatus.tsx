@@ -1,8 +1,9 @@
 import { type ReactElement, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { textButtonClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { SaveStateMark } from '../../components/ui/SaveState.tsx';
+import { RefreshIcon } from '../../components/ui/icons.tsx';
 import type { AutosaveStatus } from './autosave.ts';
 
 export function SaveStatus({
@@ -43,9 +44,11 @@ export function SaveStatus({
               onRetry();
             }
           }}
-          className={textButtonClass}
+          aria-label={t('assignment.save.tryNow')}
+          className={actionClass}
         >
-          {t('assignment.save.tryNow')}
+          <RefreshIcon />
+          {t('assignment.save.tryNowShort')}
         </button>
       ) : null}
     </div>

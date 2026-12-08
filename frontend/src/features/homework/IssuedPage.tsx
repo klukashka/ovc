@@ -13,7 +13,9 @@ import {
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { FolderIcon, TaskIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -134,8 +136,9 @@ function IssuedList({
         {failure}
         {status === 'active' ? (
           <EmptyState title={t('homework.empty.issued')} sentence={t('homework.empty.issuedBody')}>
-            <Link to="/homework/library" className={linkClass}>
-              {t('homework.empty.openLibrary')}
+            <Link to="/homework/library" aria-label={t('homework.empty.openLibrary')} className={actionClass}>
+              <FolderIcon />
+              {t('homework.tabs.library')}
             </Link>
           </EmptyState>
         ) : (
@@ -146,9 +149,11 @@ function IssuedList({
               onClick={() => {
                 activeLink.current?.focus();
               }}
-              className={linkClass}
+              aria-label={t('homework.empty.showActive')}
+              className={actionClass}
             >
-              {t('homework.empty.showActive')}
+              <TaskIcon />
+              {t('homework.empty.showActiveShort')}
             </Link>
           </>
         )}
