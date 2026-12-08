@@ -20,11 +20,13 @@ import { type Me, useSignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
 import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
 import { ActionButton } from '../ui/Form.tsx';
+import { EmblemSlot } from './EmblemSlot.tsx';
 import { lastInputWasKeyboard } from './inputModality.ts';
 
 interface SidebarProps {
   readonly me: Me;
   readonly counts: SectionCounts;
+  readonly unread: number | null;
   readonly toggle: ((tipProps: RailTipProps) => ReactNode) | null;
   readonly rail?: boolean;
   readonly fixed?: boolean;
@@ -391,7 +393,15 @@ function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly 
   };
 }
 
-export function Sidebar({ me, counts, toggle, rail = false, fixed = false, onNavigate }: SidebarProps): ReactElement {
+export function Sidebar({
+  me,
+  counts,
+  unread,
+  toggle,
+  rail = false,
+  fixed = false,
+  onNavigate,
+}: SidebarProps): ReactElement {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const linked = provisionallyLinked(useProvisionalLink(me));
@@ -406,7 +416,7 @@ export function Sidebar({ me, counts, toggle, rail = false, fixed = false, onNav
     >
       <div data-sidebar-top="" className="flex h-11 shrink-0 items-center gap-2">
         {toggle === null ? null : toggle(railTipHandlers(tips, t('frame.expandSidebar')))}
-        {rail ? null : <span className="font-serif text-heading">{t('app.name')}</span>}
+        {rail ? null : <EmblemSlot unread={unread} className="font-serif text-heading" />}
       </div>
       <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} tips={tips} fixed={fixed} />
       <nav aria-label={t('frame.navigation')} className="mt-4">

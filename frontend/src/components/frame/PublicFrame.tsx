@@ -18,6 +18,7 @@ import { useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSessionState, useSignOut } from '../../lib/api/session.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
 import { ActionButton, primaryButtonClass, quietButtonClass } from '../ui/Form.tsx';
+import { EmblemSlot } from './EmblemSlot.tsx';
 import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { SkipLink, mainContentId } from './SkipLink.tsx';
 import { ThemeSwitch } from './ThemeSwitch.tsx';
@@ -26,10 +27,9 @@ const headerButtonSize = 'max-tablet:px-2 max-tablet:text-small desktop:pointer-
 const headerClass = 'mx-auto flex w-full max-w-page flex-wrap items-center gap-4 px-4 py-4 tablet:px-8 desktop:px-14';
 
 function HomeLink(): ReactElement {
-  const { t } = useTranslation();
   return (
     <Link to="/" className="mr-auto inline-flex min-h-11 min-w-11 items-center font-serif text-heading">
-      {t('app.name')}
+      <EmblemSlot unread={null} />
     </Link>
   );
 }

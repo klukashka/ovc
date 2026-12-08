@@ -98,7 +98,10 @@ describe('signing out while a read is in flight', () => {
 
   test('the account menu shows its sign-out button busy', async () => {
     const { session, me } = await signedInWithReadInFlight();
-    await renderWithin(session, <Sidebar me={me} counts={{}} toggle={null} onNavigate={() => undefined} />);
+    await renderWithin(
+      session,
+      <Sidebar me={me} counts={{}} unread={null} toggle={null} onNavigate={() => undefined} />,
+    );
     act(() => {
       screen.getByRole('button', { name: 'Мария, Меню аккаунта' }).click();
     });

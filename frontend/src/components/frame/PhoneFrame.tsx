@@ -15,6 +15,7 @@ import { reachable } from '../../routes/access.ts';
 import { CloseButton } from '../ui/CloseButton.tsx';
 import { ActionButton } from '../ui/Form.tsx';
 import { DoorIcon, MoreIcon } from '../ui/icons.tsx';
+import { EmblemSlot } from './EmblemSlot.tsx';
 import { FrameDialog } from './FrameDialog.tsx';
 import { homeworkCountName, studentCountName } from './Sidebar.tsx';
 
@@ -24,8 +25,7 @@ function capped(count: number): string {
   return count > 99 ? '99+' : String(count);
 }
 
-export function PhoneTopBar({ me }: { readonly me: Me }): ReactElement {
-  const { t } = useTranslation();
+export function PhoneTopBar({ me, unread }: { readonly me: Me; readonly unread: number | null }): ReactElement {
   return (
     <header className="flex h-12 items-center justify-between border-b border-border bg-bg px-2">
       <Link
@@ -33,7 +33,7 @@ export function PhoneTopBar({ me }: { readonly me: Me }): ReactElement {
         data-frame-only=""
         className="inline-flex min-h-11 min-w-11 items-center px-2 font-serif text-heading"
       >
-        {t('app.name')}
+        <EmblemSlot unread={unread} />
       </Link>
     </header>
   );

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiErrorFrom, useApiClient } from '../../lib/api/client.ts';
 import { unreadChannelsKey } from './keys.ts';
 
-export function useUnreadChannels(enabled: boolean): number {
+export function useUnreadChannels(enabled: boolean): number | null {
   const client = useApiClient();
   return (
     useQuery({
@@ -17,6 +17,6 @@ export function useUnreadChannels(enabled: boolean): number {
       },
       enabled,
       retry: false,
-    }).data ?? 0
+    }).data ?? null
   );
 }

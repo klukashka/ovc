@@ -333,7 +333,7 @@ test.describe('below 768 px', () => {
         return { width: Math.round(rect.width), height: Math.round(rect.height) };
       };
       return {
-        icons: frame.flatMap((part) => [...part.querySelectorAll('svg')].map(box)),
+        icons: frame.flatMap((part) => [...part.querySelectorAll('svg:not([data-emblem-pose])')].map(box)),
         targets: frame.flatMap((part) => [...part.querySelectorAll('a, button')].map(box)),
       };
     });

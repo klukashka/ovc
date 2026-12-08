@@ -6,6 +6,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 
 import { FollowingQueryClient } from '../../app/queryClient.ts';
+import { EmblemRandomContext } from '../../components/frame/Emblem.tsx';
 import { SignedInFrame } from '../../components/frame/SignedInFrame.tsx';
 import type { FakeInitialReadObservation } from '../../lib/api/fakeChat.ts';
 import { memoryPreferenceStore } from '../../lib/preferences/store.ts';
@@ -34,6 +35,8 @@ import { DeleteMessageForm, MessageKeyContext } from './Conversation.tsx';
 import { chatTexts } from './texts.en.ts';
 import { MessagesPage } from './MessagesPage.tsx';
 import { MessageBody } from './MessageBody.tsx';
+
+const longestEmblemBlinkGap = (): number => 1;
 
 const origin = 'https://ovc.example';
 
@@ -167,27 +170,29 @@ async function fixture(
           <QueryClientProvider client={cache}>
             <I18nextProvider i18n={i18n}>
               <SchedulerContext value={clock}>
-                <ConnectionContext value={connection}>
-                  <MediaQueriesContext
-                    value={
-                      options.mediaQueries ??
-                      fixedMediaQueries(
-                        wide ? (options.initialReadMode === undefined ? [] : [wideLayoutQuery]) : [phoneLayoutQuery],
-                      )
-                    }
-                  >
-                    <MessageKeyContext
-                      value={() => {
-                        issued += 1;
-                        return `send-${String(issued)}`;
-                      }}
+                <EmblemRandomContext value={longestEmblemBlinkGap}>
+                  <ConnectionContext value={connection}>
+                    <MediaQueriesContext
+                      value={
+                        options.mediaQueries ??
+                        fixedMediaQueries(
+                          wide ? (options.initialReadMode === undefined ? [] : [wideLayoutQuery]) : [phoneLayoutQuery],
+                        )
+                      }
                     >
-                      <ElementWidthsContext value={fixedElementWidths(options.availableWidth ?? 1000)}>
-                        <RouterProvider router={router} />
-                      </ElementWidthsContext>
-                    </MessageKeyContext>
-                  </MediaQueriesContext>
-                </ConnectionContext>
+                      <MessageKeyContext
+                        value={() => {
+                          issued += 1;
+                          return `send-${String(issued)}`;
+                        }}
+                      >
+                        <ElementWidthsContext value={fixedElementWidths(options.availableWidth ?? 1000)}>
+                          <RouterProvider router={router} />
+                        </ElementWidthsContext>
+                      </MessageKeyContext>
+                    </MediaQueriesContext>
+                  </ConnectionContext>
+                </EmblemRandomContext>
               </SchedulerContext>
             </I18nextProvider>
           </QueryClientProvider>

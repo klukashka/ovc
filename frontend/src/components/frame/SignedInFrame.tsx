@@ -284,7 +284,8 @@ export function SignedInFrame({
   const toggleButton = useRef<HTMLButtonElement>(null);
   const students = useJoinRequestCount(me);
   const linked = provisionallyLinked(useProvisionalLink(me));
-  const chatUnread = useUnreadChannels(reachable(me, '/messages', linked));
+  const unreadChannels = useUnreadChannels(reachable(me, '/messages', linked));
+  const chatUnread = unreadChannels ?? 0;
   const homework = useHomeworkCount(
     me.role,
     me.role === 'tutor' ? me.email_verified : reachable(me, '/homework', linked),
@@ -375,7 +376,15 @@ export function SignedInFrame({
           data-frame-rail={rail ? '' : undefined}
           className={`fixed inset-y-0 left-0 z-20 border-r border-border ${motion ? `transition-[width] ${widthMotion}` : ''} ${rail ? 'w-rail' : 'w-(--sidebar-width)'}`}
         >
-          <Sidebar me={me} counts={counts} toggle={sidebarToggle} rail={rail} fixed onNavigate={closeOverlays} />
+          <Sidebar
+            me={me}
+            counts={counts}
+            unread={unreadChannels}
+            toggle={sidebarToggle}
+            rail={rail}
+            fixed
+            onNavigate={closeOverlays}
+          />
           {rail ? null : (
             <PanelSeparator
               label={t('frame.sidebarWidth')}
@@ -402,7 +411,7 @@ export function SignedInFrame({
           label={t('frame.sidebar')}
           className="m-0 h-dvh max-h-none w-sidebar max-w-overlay-cap bg-transparent p-0 text-text"
         >
-          <Sidebar me={me} counts={counts} toggle={overlayToggle} onNavigate={closeOverlays} />
+          <Sidebar me={me} counts={counts} unread={unreadChannels} toggle={overlayToggle} onNavigate={closeOverlays} />
         </FrameDialog>
       ) : null}
       {wide || phone ? null : (
@@ -423,11 +432,11 @@ export function SignedInFrame({
             label={t('frame.sidebar')}
             className="m-0 h-dvh max-h-none w-sidebar max-w-overlay-cap bg-transparent p-0 text-text"
           >
-            <Sidebar me={me} counts={counts} toggle={null} onNavigate={closeOverlays} />
+            <Sidebar me={me} counts={counts} unread={unreadChannels} toggle={null} onNavigate={closeOverlays} />
           </FrameDialog>
         </>
       )}
-      {phoneBars ? <PhoneTopBar me={me} /> : null}
+      {phoneBars ? <PhoneTopBar me={me} unread={unreadChannels} /> : null}
       <div
         data-frame-content=""
         className={
