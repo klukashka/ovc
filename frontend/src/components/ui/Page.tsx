@@ -34,6 +34,7 @@ export function Page({
   focusTitle = false,
   focusRequest = 0,
   actionsBelowTitleOnPhones = false,
+  status,
   action,
   menu,
   children,
@@ -48,6 +49,7 @@ export function Page({
   readonly focusTitle?: boolean;
   readonly focusRequest?: number;
   readonly actionsBelowTitleOnPhones?: boolean;
+  readonly status?: ReactNode;
   readonly action?: ReactNode;
   readonly menu?: ReactNode;
   readonly children?: ReactNode;
@@ -83,7 +85,14 @@ export function Page({
       <header
         className={`flex flex-wrap items-center justify-between gap-3 ${titleHiddenOnDesktop && action === undefined && menu === undefined ? ' desktop:sr-only' : ''}`}
       >
-        {headingElement}
+        {status === undefined ? (
+          headingElement
+        ) : (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            {headingElement}
+            {status}
+          </div>
+        )}
         {action === undefined && menu === undefined ? null : (
           <div className={`flex flex-wrap items-center gap-2 ${actionsBelowTitleOnPhones ? ' max-tablet:w-full' : ''}`}>
             {action}

@@ -4,7 +4,7 @@ export interface IconProps {
   readonly size?: number;
 }
 
-function Outline({ size, children }: IconProps & { readonly children: ReactNode }): ReactElement {
+export function Outline({ size, children }: IconProps & { readonly children: ReactNode }): ReactElement {
   return (
     <svg
       width={size ?? 16}

@@ -12,6 +12,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { createPortal } from 'react-dom';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
@@ -31,10 +32,13 @@ import {
   textButtonClass,
 } from '../../components/ui/Form.tsx';
 import { useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
+import { CheckIcon, DashIcon, WarningIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
+import { type SaveStateKind, SaveState } from '../../components/ui/SaveState.tsx';
+import { StatusPill } from '../../components/ui/StatusPill.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -194,6 +198,52 @@ function failureText(t: TFunction, status: AutosaveStatus): string | null {
   }
 }
 
+function saveStateKind(status: AutosaveStatus): SaveStateKind | null {
+  switch (status.kind) {
+    case 'saving':
+    case 'saved':
+    case 'failed':
+      return status.kind;
+    case 'editing':
+    case 'blankTitle':
+    case 'conflict':
+      return null;
+  }
+}
+
+interface HeaderSlots {
+  readonly status: HTMLElement | null;
+  readonly actions: HTMLElement | null;
+}
+
+function ReadinessPill({
+  ready,
+  showProblems,
+  count,
+}: {
+  readonly ready: boolean;
+  readonly showProblems: boolean;
+  readonly count: number;
+}): ReactElement {
+  const { t } = useTranslation();
+  if (ready) {
+    return (
+      <StatusPill
+        tone="success"
+        icon={<CheckIcon />}
+        label={t('builder.readyPill')}
+        description={t('builder.readyToIssue')}
+      />
+    );
+  }
+  if (showProblems) {
+    return <StatusPill tone="warning" icon={<WarningIcon />} label={t('builder.problems', { count })} />;
+  }
+  return (
+    <StatusPill tone="muted" icon={<DashIcon />} label={t('builder.draftPill')} description={t('builder.draft')} />
+  );
+}
+
 function errorText(t: TFunction, error: ApiError): string {
   return refusalText(t, error, null, undefined);
 }
@@ -276,6 +326,7 @@ function Editor({
   focusTitle,
   onReload,
   onTitle,
+  header,
   revealed,
   onReveal,
   focusBlock,
@@ -289,6 +340,7 @@ function Editor({
   readonly focusBlock: string | null;
   readonly onReload: () => Promise<boolean>;
   readonly onTitle: (title: string) => void;
+  readonly header: HeaderSlots;
   readonly revealed: boolean;
   readonly onReveal: () => void;
   readonly bankChoice: SheetChoice;
@@ -810,46 +862,55 @@ function Editor({
             </p>
           ) : null}
         </div>
-        <div aria-busy={homeworkTexts.pending} className="flex flex-wrap items-center gap-3">
-          <LiveNotice message={shownStatus} />
-          {status.kind === 'failed' ? (
-            <ActionButton
-              busy={false}
-              onClick={() => {
-                autosave.retry();
-              }}
-              className={textButtonClass}
-            >
-              {t('builder.retry')}
-            </ActionButton>
-          ) : null}
-          <p className={summary.ready ? 'text-success' : 'text-warning'}>
-            {summary.ready
-              ? t('builder.readyToIssue')
-              : showProblems
-                ? t('builder.problems', { count: summary.count })
-                : t('builder.draft')}
-          </p>
-          <ActionButton
-            busy={previewBusy}
-            onClick={() => {
-              void openPreview();
-            }}
-            className={quietButtonClass}
-            ref={previewButton}
-          >
-            {t('builder.preview')}
-          </ActionButton>
-          {issueShown ? (
-            <IssueButton
-              busy={issueBusy}
-              buttonRef={issueButton}
-              onIssue={() => {
-                void openIssue();
-              }}
-            />
-          ) : null}
-        </div>
+        {header.status === null
+          ? null
+          : createPortal(
+              <>
+                <SaveState
+                  kind={saveStateKind(status)}
+                  text={shownStatus}
+                  retry={
+                    <ActionButton
+                      busy={false}
+                      onClick={() => {
+                        autosave.retry();
+                      }}
+                      className={textButtonClass}
+                    >
+                      {t('builder.retry')}
+                    </ActionButton>
+                  }
+                />
+                <ReadinessPill ready={summary.ready} showProblems={showProblems} count={summary.count} />
+              </>,
+              header.status,
+            )}
+        {header.actions === null
+          ? null
+          : createPortal(
+              <div aria-busy={homeworkTexts.pending} className="flex flex-wrap items-center gap-2">
+                <ActionButton
+                  busy={previewBusy}
+                  onClick={() => {
+                    void openPreview();
+                  }}
+                  className={quietButtonClass}
+                  ref={previewButton}
+                >
+                  {t('builder.preview')}
+                </ActionButton>
+                {issueShown ? (
+                  <IssueButton
+                    busy={issueBusy}
+                    buttonRef={issueButton}
+                    onIssue={() => {
+                      void openIssue();
+                    }}
+                  />
+                ) : null}
+              </div>,
+              header.actions,
+            )}
         {issued === null ? null : <IssuedNotice key={issued.count} issueId={issued.issueId} />}
         <p role="status" className="empty:hidden">
           {savedToBank === null ? null : (
@@ -1057,6 +1118,8 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
     );
   }, [arrival, scheduleNavigation, location.pathname, location.search, location.hash]);
   const [headingTitle, setHeadingTitle] = useState<string | null>(null);
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   const client = useApiClient();
   const builderTexts = useFeatureTexts('builder', builderTextLoaders);
   const assignmentTexts = useFeatureTexts('assignment', assignmentTextLoaders);
@@ -1074,6 +1137,8 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
 
   const textsFailed = builderTexts.failed || assignmentTexts.failed;
   const missing = template.isError && asApiError(template.error).status === 404;
+  const editorShown =
+    builderTexts.ready && assignmentTexts.ready && loaded !== null && template.data !== undefined && !missing;
 
   return (
     <Page
@@ -1089,6 +1154,9 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
               : (headingTitle ?? loaded.template.title)
       }
       headingDir="auto"
+      actionsBelowTitleOnPhones
+      status={<div ref={setStatusSlot} className="flex flex-wrap items-center gap-2" />}
+      action={editorShown ? <div ref={setActionSlot} className="contents" /> : undefined}
     >
       {missing ? <NotFoundContent /> : null}
       <LiveNotice
@@ -1140,6 +1208,7 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
             setReloaded({ epoch: loaded.epoch + 1, template: added, added: { count, firstBlockId } });
           }}
           onTitle={setHeadingTitle}
+          header={{ status: statusSlot, actions: actionSlot }}
           revealed={revealed}
           onReveal={() => {
             setRevealed(true);

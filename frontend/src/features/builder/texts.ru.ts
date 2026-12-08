@@ -34,6 +34,8 @@ export const builderTexts: BuilderTexts = {
   notSaved: 'Не сохранено',
   retry: 'Повторить',
   readyToIssue: 'Готово к выдаче',
+  readyPill: 'Готово',
+  draftPill: 'Черновик',
   problems: '{count, plural, one {# недочёт} few {# недочёта} many {# недочётов} other {# недочёта}}',
   tooLarge: 'Задание слишком большое, сохранить его нельзя',
   storageLimit: 'Задания заняли всё отведённое им место',

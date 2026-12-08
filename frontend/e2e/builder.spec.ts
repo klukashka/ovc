@@ -544,6 +544,26 @@ test.describe('builder heading and readiness', () => {
     await expect(page.getByRole('button', { name: 'Issue assignment', exact: true })).toBeVisible();
   });
 
+  test('the builder header shows the readiness pill beside the title, with Preview and Issue at the row’s end', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+
+    await openBuilder(page, tutor, template.id);
+
+    const header = page.getByRole('main').locator('header').first();
+    const issue = header.getByRole('button', { name: 'Issue assignment', exact: true });
+    await expect(header.getByRole('heading', { level: 1, name: 'Verbs', exact: true })).toBeVisible();
+    await expect(header.getByText('Draft', { exact: true })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Preview', exact: true })).toBeVisible();
+    await expect(issue).toBeVisible();
+    const headerBox = await layoutBox(header);
+    const issueBox = await layoutBox(issue);
+    expect(Math.round(issueBox.x + issueBox.width)).toBe(Math.round(headerBox.x + headerBox.width));
+  });
+
   test("Issue on an assignment with no blocks reveals the problem and focuses the add bar's heading", async ({
     page,
     deployment,

@@ -33,6 +33,8 @@ export const builderTexts = {
   notSaved: 'Not saved',
   retry: 'Retry',
   readyToIssue: 'Ready to issue',
+  readyPill: 'Ready',
+  draftPill: 'Draft',
   problems: '{count, plural, one {# problem} other {# problems}}',
   tooLarge: 'This assignment is too large to save',
   storageLimit: 'Your assignments have reached their storage limit',

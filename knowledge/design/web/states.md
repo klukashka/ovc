@@ -374,6 +374,7 @@ From slice 8 (pending owner review). A template's readiness ([validation](../../
 | Unconfirmed tutor's upload | Confirm your email to upload files. | Подтвердите адрес почты, чтобы загружать файлы. |
 | Autosave status | Saving… / Saved / Not saved | Сохраняется… / Сохранено / Не сохранено |
 | Readiness (pending owner review) | Ready to issue / Draft — not ready to issue yet / {count, plural, one {# problem} other {# problems}} | Готово к выдаче / Черновик — ещё не готово к выдаче / {count, plural, one {# недочёт} few {# недочёта} many {# недочётов} other {# недочёта}} |
+| Readiness pill words (pending owner review) | Ready / Draft | Готово / Черновик |
 | Blank heading (pending owner review) | Untitled | Без названия |
 | Blank title | Enter a title | Введите название |
 | Body too large (`413`) | This assignment is too large to save | Задание слишком большое, сохранить его нельзя |

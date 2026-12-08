@@ -2,7 +2,13 @@ import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef, u
 
 import { focusIsLost } from './LoadState.tsx';
 
-export function LiveNotice({ message }: { readonly message: string | null }): ReactElement {
+export function LiveNotice({
+  message,
+  visuallyHidden = false,
+}: {
+  readonly message: string | null;
+  readonly visuallyHidden?: boolean;
+}): ReactElement {
   const [announced, setAnnounced] = useState<string | null>(null);
 
   useEffect(() => {
@@ -15,7 +21,7 @@ export function LiveNotice({ message }: { readonly message: string | null }): Re
   }, [message]);
 
   return (
-    <p role="status" className={message !== null && announced !== null ? 'text-text' : 'sr-only'}>
+    <p role="status" className={!visuallyHidden && message !== null && announced !== null ? 'text-text' : 'sr-only'}>
       {message === null ? null : announced}
     </p>
   );
