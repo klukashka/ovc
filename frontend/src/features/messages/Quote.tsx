@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 
-import { textButtonClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { UnpinIcon } from '../../components/ui/icons.tsx';
 import type { MessageQuote, PinnedMessage } from './api.ts';
 import type { ChatTexts } from './translations.ts';
 
@@ -90,12 +91,13 @@ export function PinnedBar({
       {tutor ? (
         <button
           type="button"
-          className={textButtonClass}
+          className={actionClass}
           aria-disabled={busy}
           onClick={() => {
             if (!busy) onUnpin();
           }}
         >
+          <UnpinIcon />
           {texts.unpin}
         </button>
       ) : null}

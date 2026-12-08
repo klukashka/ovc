@@ -5,8 +5,9 @@ import { Link } from 'react-router';
 
 import { type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
 import { ConfirmationPrompt, type ConfirmationReason } from '../../components/ui/ConfirmationPrompt.tsx';
-import { ActionButton, linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
-import { CheckIcon } from '../../components/ui/icons.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ActionButton, quietButtonClass } from '../../components/ui/Form.tsx';
+import { CalendarIcon, CheckIcon, FolderIcon, SettingsIcon, StudentIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { Refusal } from '../../components/ui/Refusal.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
@@ -29,6 +30,20 @@ const stepAction = {
   schedule: 'today.checklistScheduleAction',
   assignment: 'today.checklistAssignmentAction',
 } as const satisfies Readonly<Record<StepName, string>>;
+
+const stepWord = {
+  profile: 'today.checklistProfileShort',
+  invite: 'section.students',
+  schedule: 'section.schedule',
+  assignment: 'today.checklistAssignmentShort',
+} as const satisfies Readonly<Record<StepName, string>>;
+
+const stepIcon: Readonly<Record<StepName, ReactElement>> = {
+  profile: <SettingsIcon />,
+  invite: <StudentIcon />,
+  schedule: <CalendarIcon />,
+  assignment: <FolderIcon />,
+};
 
 interface Step {
   readonly name: StepName;
@@ -152,8 +167,9 @@ export function FirstRunChecklist({
                 <span className="sr-only"> {step.done ? t('today.checklistDone') : t('today.checklistNotDone')}</span>
               </span>
               {step.done ? null : step.confirmation === null ? (
-                <Link to={step.address} className={linkClass}>
-                  {t(stepAction[step.name])}
+                <Link to={step.address} aria-label={t(stepAction[step.name])} className={`${actionClass} self-start`}>
+                  {stepIcon[step.name]}
+                  {t(stepWord[step.name])}
                 </Link>
               ) : (
                 <ConfirmationPrompt reason={step.confirmation} />

@@ -3,6 +3,7 @@ import { type ReactElement, useState } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { ActionNotice } from './ActionNotice.tsx';
+import { UndoIcon } from './icons.tsx';
 
 afterEach(() => {
   cleanup();
@@ -21,6 +22,7 @@ function RefusingNotice(): ReactElement {
     <ActionNotice
       action={{
         label: 'Add back',
+        icon: <UndoIcon />,
         busy: false,
         onActivate: () => {
           setProblem('Can’t add back: the group is archived.');

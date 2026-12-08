@@ -2,7 +2,8 @@ import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { linkClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { CalendarIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import type { Me } from '../../lib/api/session.ts';
 import type { CalendarItem } from '../schedule/api.ts';
@@ -42,8 +43,9 @@ export function TodayLessons({
       {lessons.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
           <p className="text-text-muted">{t('today.noLessons')}</p>
-          <Link to="/schedule" className={linkClass}>
-            {t('today.openSchedule')}
+          <Link to="/schedule" aria-label={t('today.openSchedule')} className={actionClass}>
+            <CalendarIcon />
+            {t('section.schedule')}
           </Link>
         </div>
       ) : (

@@ -13,7 +13,8 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useDebouncedValue, useScheduler, useLocalToday } from '../../app/clock.ts';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
-import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { SearchField } from '../../components/ui/SearchField.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
@@ -321,7 +322,8 @@ function ChannelPages({
       next !== null ? (
         <button
           type="button"
-          className={quietButtonClass}
+          className={actionClass}
+          aria-label={texts.more}
           aria-disabled={pendingContinuation || last?.isFetching === true}
           aria-busy={continuationBusy}
           onClick={() => {
@@ -340,10 +342,12 @@ function ChannelPages({
           {continuationBusy ? (
             <span
               aria-hidden="true"
-              className="mr-2 size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+              className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
             />
-          ) : null}
-          {texts.more}
+          ) : (
+            <ChevronDownIcon />
+          )}
+          {texts.moreShort}
         </button>
       ) : null}
     </section>

@@ -3,7 +3,8 @@ import { type ReactElement, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 
-import { linkClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { FilterOffIcon, PlusIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed, focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
@@ -83,8 +84,9 @@ function StudentTutors({ tutors }: { readonly tutors: readonly MyTutor[] }): Rea
         title={t('section.tutors')}
         action={
           tutors.length === 0 ? null : (
-            <Link to="/tutors" className={linkClass}>
-              {t('tutors.enterCode')}
+            <Link to="/tutors" aria-label={t('tutors.add')} className={actionClass}>
+              <PlusIcon />
+              {t('tutors.addShort')}
             </Link>
           )
         }
@@ -177,8 +179,9 @@ export function HomePage(): ReactElement {
               {unavailable ? (
                 <div className="flex flex-col items-start gap-2">
                   <p>{t('home.tutorUnavailable')}</p>
-                  <Link to="/home" className={linkClass}>
-                    {t('home.allTutors')}
+                  <Link to="/home" aria-label={t('home.allTutors')} className={actionClass}>
+                    <FilterOffIcon />
+                    {t('home.allTutorsShort')}
                   </Link>
                 </div>
               ) : choiceFailed ? (

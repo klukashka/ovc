@@ -75,6 +75,7 @@ export const groupsTexts = {
   removedFrom: 'Removed from the group:',
   unsentNotRestored: 'Their unsent files in the group chat are not restored.',
   addBack: 'Add back',
+  addBackShort: 'Add',
   backInGroup: 'Back in the group:',
   seesChat: 'They see its chat, including messages written meanwhile.',
   addBackInactive: 'Can’t add back: not an active student.',
@@ -86,5 +87,6 @@ export const groupsTexts = {
   archivedCancelledNotice: 'The group is archived. Lessons and series cancelled by archiving are not restored.',
   unconfirmed: 'We couldn’t confirm the change.',
   retry: 'Try again',
+  retryShort: 'Try',
   newLessonForGroup: 'New lesson for this group',
 };

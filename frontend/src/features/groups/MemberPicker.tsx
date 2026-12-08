@@ -2,7 +2,9 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { type ReactElement, type RefObject, type SyntheticEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { quietButtonClass, stringField } from '../../components/ui/Form.tsx';
+import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { SearchField } from '../../components/ui/SearchField.tsx';
@@ -148,9 +150,11 @@ function StudentChoices({
                 void loadNextPage(query);
               }
             }}
-            className={quietButtonClass}
+            aria-label={t('groups.showMore')}
+            className={actionClass}
           >
-            {t('groups.showMore')}
+            <ChevronDownIcon />
+            {t('load.more')}
           </button>
         </p>
       ) : null}

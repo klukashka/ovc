@@ -950,6 +950,10 @@ function folderPath(scope: Locator): Locator {
   return scope.getByRole('list', { name: 'Путь к папке' });
 }
 
+function currentFolder(scope: Locator): Locator {
+  return folderPath(scope).locator('[aria-current="location"]');
+}
+
 function materialRow(page: Page, title: string): Locator {
   return materialsBlock(page)
     .getByRole('listitem')
@@ -1080,7 +1084,8 @@ test.describe('lesson materials for a tutor in Russian', () => {
 
     await dialog.getByRole('list', { name: 'Папки' }).getByRole('button', { name: 'Грамматика <b>1</b>' }).click();
 
-    await expect(folderPath(dialog).getByText('Грамматика <b>1</b>', { exact: true })).toBeFocused();
+    await expect(currentFolder(dialog)).toBeFocused();
+    await expect(currentFolder(dialog)).toHaveText('Грамматика <b>1</b>');
     await expect(libraryChoice(dialog, markupTitle)).toBeVisible();
     await expect(dialog.locator('img, b')).toHaveCount(0);
   });
@@ -1102,7 +1107,8 @@ test.describe('lesson materials for a tutor in Russian', () => {
 
     await folderPath(dialog).getByRole('button', { name: 'Библиотека' }).click();
 
-    await expect(folderPath(dialog).getByText('Библиотека', { exact: true })).toBeFocused();
+    await expect(currentFolder(dialog)).toBeFocused();
+    await expect(currentFolder(dialog)).toHaveText('Библиотека');
     await expect(dialog.getByRole('list', { name: 'Папки' }).getByRole('button', { name: 'Грамматика' })).toBeVisible();
   });
 

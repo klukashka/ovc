@@ -73,4 +73,5 @@ export const libraryTexts: LibraryTexts = {
   undoGone: 'Нельзя отменить: элемента или его папки больше нет в библиотеке.',
   unconfirmed: 'Не удалось подтвердить изменение.',
   retry: 'Повторить',
+  retryShort: 'Повторить',
 };

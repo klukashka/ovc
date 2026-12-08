@@ -1,7 +1,6 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { textButtonClass } from '../../components/ui/Form.tsx';
 import type { Language } from '../../lib/i18n/resources.ts';
 import type { CalendarItem } from './api.ts';
 import { formatDayNumber, formatLongDay, formatWeekdayName } from './calendarFormat.ts';
@@ -71,9 +70,12 @@ function DayCell({
             focusFirstNew.current = true;
             setExpanded(true);
           }}
-          className={textButtonClass}
+          aria-label={t('schedulePage.more', { count: hidden })}
+          className="group inline-flex min-h-11 items-center self-start rounded-md px-1"
         >
-          {t('schedulePage.more', { count: hidden })}
+          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-small font-medium text-text group-hover:bg-hover">
+            {t('schedulePage.moreShort', { count: hidden })}
+          </span>
         </button>
       ) : null}
     </li>

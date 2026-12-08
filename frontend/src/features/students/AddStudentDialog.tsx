@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { type Action, type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -11,11 +12,11 @@ import {
   SubmitButton,
   TextField,
   fieldMessage,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
   stringField,
 } from '../../components/ui/Form.tsx';
+import { StudentIcon } from '../../components/ui/icons.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import { type StudentCard, studentsKey } from './api.ts';
@@ -28,8 +29,13 @@ function ExistingStudent({ state }: { readonly state: ActionState }): ReactEleme
     return null;
   }
   return (
-    <Link to={`/students/${encodeURIComponent(existing)}`} className={linkClass}>
-      {t('studentInvitation.add.openExisting')}
+    <Link
+      to={`/students/${encodeURIComponent(existing)}`}
+      aria-label={t('studentInvitation.add.openExisting')}
+      className={`${actionClass} self-start`}
+    >
+      <StudentIcon />
+      {t('studentInvitation.add.cardShort')}
     </Link>
   );
 }
@@ -144,8 +150,13 @@ function CreatedCard({
         <button type="button" onClick={onDone} className={primaryButtonClass}>
           {t('studentInvitation.add.done')}
         </button>
-        <Link to={`/students/${encodeURIComponent(card.id)}`} className={linkClass}>
-          {t('studentInvitation.add.openCard')}
+        <Link
+          to={`/students/${encodeURIComponent(card.id)}`}
+          aria-label={t('studentInvitation.add.openCard')}
+          className={actionClass}
+        >
+          <StudentIcon />
+          {t('studentInvitation.add.cardShort')}
         </Link>
       </div>
     </div>

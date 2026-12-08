@@ -3,7 +3,8 @@ import { Fragment, type ReactElement, type RefObject, useId, useRef } from 'reac
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { linkClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
@@ -211,8 +212,9 @@ export function NeedsAttention({
         })}
       </ul>
       {(home.upcoming_deadlines?.count ?? 0) > deadlines.length ? (
-        <Link to="/homework/issued" className={linkClass}>
-          {t('homeworkPanels.allIssued')}
+        <Link to="/homework/issued" aria-label={t('homeworkPanels.allIssued')} className={`${actionClass} self-start`}>
+          <ChevronRightIcon />
+          {t('homeworkPanels.allShort')}
         </Link>
       ) : null}
       {keys.length === 0 && (home.join_requests?.items.length ?? 0) === 0 ? (

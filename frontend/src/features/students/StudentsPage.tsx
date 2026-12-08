@@ -24,14 +24,8 @@ import {
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
 import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
-import {
-  SelectChevron,
-  linkClass,
-  primaryButtonClass,
-  quietButtonClass,
-  selectClass,
-} from '../../components/ui/Form.tsx';
-import { FilterOffIcon } from '../../components/ui/icons.tsx';
+import { SelectChevron, primaryButtonClass, selectClass } from '../../components/ui/Form.tsx';
+import { ChevronDownIcon, FilterOffIcon, LessonIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { nameLinkOfRow, useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
@@ -338,9 +332,11 @@ function OpenLessonLink({ lessonId }: { readonly lessonId: string }): ReactEleme
       ref={link}
       to={`/lessons/${encodeURIComponent(lessonId)}`}
       data-part="open-lesson"
-      className={`${quietButtonClass} text-center`}
+      aria-label={t('studentList.openLesson')}
+      className={actionClass}
     >
-      {t('studentList.openLesson')}
+      <LessonIcon />
+      {t('studentList.openLessonShort')}
     </Link>
   );
 }
@@ -520,10 +516,12 @@ function unusableFilter(error: ApiError, view: ListView): UnusableFilter | null 
 }
 
 const unusableTexts = {
-  group: { notice: 'studentList.groupNotFound', link: 'studentList.allGroups' },
-  search: { notice: 'studentList.searchInvalid', link: 'studentList.withoutSearch' },
-  flags: { notice: 'studentList.filterInvalid', link: 'studentList.withoutFilters' },
-} as const satisfies Readonly<Record<UnusableFilter, { readonly notice: string; readonly link: string }>>;
+  group: { notice: 'studentList.groupNotFound', link: 'studentList.allGroups', word: 'studentList.allGroupsShort' },
+  search: { notice: 'studentList.searchInvalid', link: 'studentList.withoutSearch', word: 'studentList.withoutShort' },
+  flags: { notice: 'studentList.filterInvalid', link: 'studentList.withoutFilters', word: 'studentList.withoutShort' },
+} as const satisfies Readonly<
+  Record<UnusableFilter, { readonly notice: string; readonly link: string; readonly word: string }>
+>;
 
 function withoutUnusable(view: ListView, unusable: UnusableFilter): ListView {
   switch (unusable) {
@@ -598,8 +596,13 @@ function StudentList({
       return (
         <div className="flex flex-col items-start gap-1">
           <p>{t(unusableTexts[unusable].notice)}</p>
-          <Link to={listAddress(withoutUnusable(view, unusable))} className={linkClass}>
-            {t(unusableTexts[unusable].link)}
+          <Link
+            to={listAddress(withoutUnusable(view, unusable))}
+            aria-label={t(unusableTexts[unusable].link)}
+            className={actionClass}
+          >
+            <FilterOffIcon />
+            {t(unusableTexts[unusable].word)}
           </Link>
         </div>
       );
@@ -634,9 +637,11 @@ function StudentList({
               void loadNextPage(query);
             }
           }}
-          className={quietButtonClass}
+          aria-label={t('studentList.showMore')}
+          className={actionClass}
         >
-          {t('studentList.showMore')}
+          <ChevronDownIcon />
+          {t('load.more')}
         </button>
       ) : null}
     </div>

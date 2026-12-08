@@ -31,6 +31,7 @@ export const homeworkPanelTexts: HomeworkPanelTexts = {
   noDeadline: 'Без срока',
   submittedProgress: 'Сдали {submitted} из {total}',
   allIssued: 'Все выданные задания',
+  allShort: 'Все',
   cue: 'Выдано до восстановления аккаунта',
   recentlyChecked: 'Недавно проверенные',
   nothingChecked: 'Проверенных работ пока нет',

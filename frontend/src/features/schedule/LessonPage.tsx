@@ -16,8 +16,17 @@ import { Link, useParams } from 'react-router';
 import { useScheduler } from '../../app/clock.ts';
 import { useAction } from '../../components/ui/action.ts';
 import { ActionMenu, type MenuItem } from '../../components/ui/ActionMenu.tsx';
-import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
-import { CalendarIcon, CheckIcon, ClockIcon, CrossIcon, DashIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { quietButtonClass } from '../../components/ui/Form.tsx';
+import {
+  CalendarIcon,
+  ChatIcon,
+  CheckIcon,
+  ClockIcon,
+  CrossIcon,
+  DashIcon,
+  MoreIcon,
+} from '../../components/ui/icons.tsx';
 import { useFormResult, useFormReturned, useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { FocusedNotice, LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { ReturnedNotice } from '../../components/ui/ReturnedNotice.tsx';
@@ -687,7 +696,8 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
       action={
         <>
           {lesson?.channel_id != null ? (
-            <Link to={`/messages/${encodeURIComponent(lesson.channel_id)}`} className={linkClass}>
+            <Link to={`/messages/${encodeURIComponent(lesson.channel_id)}`} className={actionClass}>
+              <ChatIcon />
               {t('section.messages')}
             </Link>
           ) : null}

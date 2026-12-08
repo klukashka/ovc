@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import {
   DataTable,
@@ -14,8 +15,7 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
-import { linkClass } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { ChatIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { LoadFailed } from '../../components/ui/LoadState.tsx';
 import { paletteDotClass } from '../../components/ui/palette.ts';
@@ -193,10 +193,8 @@ function MessagesLink({ tutor }: { readonly tutor: MyTutor }): ReactElement | nu
     return null;
   }
   return (
-    <Link
-      to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
-      className={`${linkClass} text-small whitespace-nowrap tablet:px-2`}
-    >
+    <Link to={`/messages/${encodeURIComponent(tutor.channel_id)}`} className={`${actionClass} whitespace-nowrap`}>
+      <ChatIcon />
       {t('section.messages')}
     </Link>
   );

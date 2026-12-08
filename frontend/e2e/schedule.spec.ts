@@ -1764,7 +1764,7 @@ test.describe('schedule for a tutor in Russian', () => {
     }
     await signInThroughTheApi(page, maria);
     await page.goto(`/schedule?view=month&date=${date}`);
-    const more = page.getByRole('button', { name: 'Ещё 2' });
+    const more = page.getByRole('button', { name: '+2 урока', exact: true });
     await expect(lessonLinks(page)).toHaveCount(3);
     const targets = [...(await lessonLinks(page).all()), more];
     const heights = await Promise.all(targets.map(async (target) => (await target.boundingBox())?.height ?? 0));

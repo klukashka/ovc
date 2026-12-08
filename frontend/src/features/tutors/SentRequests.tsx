@@ -2,7 +2,8 @@ import { type UseInfiniteQueryResult, type InfiniteData, useInfiniteQuery } from
 import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -123,9 +124,11 @@ export function SentRequests(): ReactElement | null {
                   void loadNextPage(query);
                 }
               }}
-              className={quietButtonClass}
+              aria-label={t('tutors.showMore')}
+              className={actionClass}
             >
-              {t('tutors.showMore')}
+              <ChevronDownIcon />
+              {t('load.more')}
             </button>
           </p>
         ) : null}

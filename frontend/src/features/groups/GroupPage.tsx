@@ -15,6 +15,7 @@ import { Link, useParams } from 'react-router';
 
 import { type ActionState, done, refusedBy, showsStaleData, useAction } from '../../components/ui/action.ts';
 import { ActionNotice } from '../../components/ui/ActionNotice.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { ActionMenu, type MenuItem } from '../../components/ui/ActionMenu.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
@@ -27,12 +28,11 @@ import {
   TextField,
   dangerFilledButtonClass,
   fieldMessage,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
   stringField,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { CalendarIcon, ChatIcon, MoreIcon, RefreshIcon, UndoIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
@@ -114,7 +114,13 @@ function RemovedNotice({
   const { t } = useTranslation();
   return (
     <ActionNotice
-      action={{ label: t(state.unconfirmed ? 'groups.retry' : 'groups.addBack'), busy, onActivate: onAddBack }}
+      action={{
+        label: t(state.unconfirmed ? 'groups.retry' : 'groups.addBack'),
+        shortLabel: t(state.unconfirmed ? 'groups.retryShort' : 'groups.addBackShort'),
+        icon: state.unconfirmed ? <RefreshIcon /> : <UndoIcon />,
+        busy,
+        onActivate: onAddBack,
+      }}
       problem={state.problem}
     >
       {state.unconfirmed ? (
@@ -986,8 +992,9 @@ function GroupLessons({ group }: { readonly group: GroupDetail }): ReactElement 
         <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
           {t('lessons.next')}
         </h2>
-        <Link to="/schedule" className={linkClass}>
-          {t('lessons.openSchedule')}
+        <Link to="/schedule" aria-label={t('lessons.openSchedule')} className={actionClass}>
+          <CalendarIcon />
+          {t('section.schedule')}
         </Link>
       </div>
       {empty ? (
@@ -1130,7 +1137,13 @@ function ArchivedNotice({
 
   return (
     <ActionNotice
-      action={{ label: t(unconfirmed ? 'groups.retry' : 'groups.undo'), busy: action.busy, onActivate: undo }}
+      action={{
+        label: t(unconfirmed ? 'groups.retry' : 'groups.undo'),
+        shortLabel: t(unconfirmed ? 'groups.retryShort' : 'groups.undo'),
+        icon: unconfirmed ? <RefreshIcon /> : <UndoIcon />,
+        busy: action.busy,
+        onActivate: undo,
+      }}
       problem={problem}
     >
       {t(unconfirmed ? 'groups.unconfirmed' : 'groups.archivedNotice')}
@@ -1284,7 +1297,8 @@ export function GroupPage(): ReactElement {
         shown === null ? null : (
           <>
             {shown.channel_id == null ? null : (
-              <Link to={`/messages/${encodeURIComponent(shown.channel_id)}`} className={linkClass}>
+              <Link to={`/messages/${encodeURIComponent(shown.channel_id)}`} className={actionClass}>
+                <ChatIcon />
                 {t('section.messages')}
               </Link>
             )}

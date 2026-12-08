@@ -12,6 +12,7 @@ import { type ActionState, done, refusedBy, showsStaleData, useAction } from '..
 import { joinRequestCountKey, useJoinRequestCount } from '../../app/joinRequestCount.ts';
 import { followUpQueuedFor } from '../../app/queryClient.ts';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
@@ -22,7 +23,7 @@ import {
   dangerFilledButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { ChevronDownIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -358,9 +359,11 @@ function JoinRequestList({
                   source.loadMore();
                 }
               }}
-              className={quietButtonClass}
+              aria-label={t('joinRequests.showMore')}
+              className={actionClass}
             >
-              {t('joinRequests.showMore')}
+              <ChevronDownIcon />
+              {t('load.more')}
             </button>
           </p>
         ) : null}
