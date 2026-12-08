@@ -1,5 +1,5 @@
 import type { assignmentTexts } from '../../features/assignment/texts.en.ts';
-import type { bankTexts } from '../../features/bank/texts.en.ts';
+import type { bankTexts } from '../../features/bank/bankTexts.en.ts';
 import type { invitationPageTexts } from '../../features/auth/invitationTexts.en.ts';
 import type { reclaimTexts } from '../../features/auth/reclaimTexts.en.ts';
 import type { builderTexts } from '../../features/builder/texts.en.ts';

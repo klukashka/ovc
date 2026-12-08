@@ -46,6 +46,7 @@ import { type PickedTemplate, noFilters, ownTaskAddress } from '../bank/api.ts';
 import type { BankSheetProps, SheetChoice } from '../bank/BankSheet.tsx';
 import { type Place, emptyPlace } from '../bank/nodes.ts';
 import { type SaveToBankTarget, type SavedToBank, SaveToBankDialog } from '../bank/SaveToBankDialog.tsx';
+import { bankTextLoaders } from '../bank/texts.ts';
 import { issueAssignmentAddress } from '../homework/api.ts';
 import { IssuedNotice, homeworkTextLoaders, useIssuedResult } from '../homework/IssueAssignment.tsx';
 import { fetchFolders, folderTree, libraryFoldersKey, libraryListsKey } from '../library/api.ts';
@@ -331,6 +332,7 @@ function Editor({
   const previewButton = useRef<HTMLButtonElement>(null);
   const issueButton = useRef<HTMLButtonElement>(null);
   const homeworkTexts = useFeatureTexts('homework', homeworkTextLoaders);
+  const bankTexts = useFeatureTexts('bank', bankTextLoaders);
   const [issueBusy, setIssueBusy] = useState(false);
   const openIssueRoute = useOpenFormRoute(me.id);
   const issuedId = useIssuedResult();
@@ -875,7 +877,7 @@ function Editor({
               </p>
             )}
             <div className="relative">
-              <div ref={listRef} className="flex flex-col divide-y divide-border">
+              <div ref={listRef} aria-busy={bankTexts.pending} className="flex flex-col divide-y divide-border">
                 {blocks.map((block, index) => (
                   <BlockCard
                     key={block.id}
@@ -923,6 +925,7 @@ function Editor({
       </div>
       <SaveToBankDialog
         target={saveTarget}
+        textsReady={bankTexts.ready}
         lastPlace={lastPlace}
         returnFocus={saveOpener}
         onClose={() => {

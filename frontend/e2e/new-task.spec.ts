@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import type { Locator, Page } from '@playwright/test';
 
-import { type TestAccount, newTestAccount, registerTutor, signInThroughTheApi } from './accounts.ts';
+import { type TestAccount, newTestAccount, pageLoaded, registerTutor, signInThroughTheApi } from './accounts.ts';
 import { pictureFile } from './assignment.ts';
 import type { Deployment } from './deployment.ts';
 import { chooseFromPageMenu, diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
+import { expectReadyForNavigation, trafficAfterReady } from './realtime.ts';
 import { accessToken, callApi, endRelationship, seedActiveStudent } from './tutoring.ts';
 
 interface UploadFile {
@@ -57,6 +58,8 @@ function main(page: Page): Locator {
 }
 
 type CreateEntry = 'Task with questions' | 'Simple task';
+
+const libraryQueryPaths: readonly string[] = ['/api/v1/library', '/api/v1/library/folders'];
 
 async function openLibrary(page: Page, tutor: TestAccount): Promise<void> {
   await signInThroughTheApi(page, tutor);
@@ -628,8 +631,14 @@ test.describe('new task', () => {
 
   test('a reload of a Simple task opens the new task with no question', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
-    await openNewTask(page, tutor, 'Simple task');
+    await signInThroughTheApi(page, tutor);
+    const traffic = trafficAfterReady(page, libraryQueryPaths);
+    await traffic.initialize();
+    await page.goto('/homework/library');
+    await expectReadyForNavigation(page, traffic);
+    await chooseCreateEntry(page, 'Simple task');
     await question(page, 1).waitFor();
+    await pageLoaded(page);
 
     await page.reload();
     await newTaskHeading(page).waitFor();
