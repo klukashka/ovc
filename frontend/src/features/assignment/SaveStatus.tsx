@@ -2,6 +2,7 @@ import { type ReactElement, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { textButtonClass } from '../../components/ui/Form.tsx';
+import { SaveStateMark } from '../../components/ui/SaveState.tsx';
 import type { AutosaveStatus } from './autosave.ts';
 
 export function SaveStatus({
@@ -24,9 +25,11 @@ export function SaveStatus({
       : status.kind === 'failed'
         ? t('assignment.save.failed')
         : '';
+  const kind = sending ? 'saving' : status.kind === 'saved' || status.kind === 'failed' ? status.kind : null;
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <p role="status" className="text-small text-text-muted">
+      <SaveStateMark kind={kind} text={text === '' ? null : text} />
+      <p role="status" className="sr-only">
         {text}
       </p>
       {status.kind === 'failed' || (retrying && sending) ? (

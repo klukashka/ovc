@@ -27,6 +27,7 @@ import {
   withdrawThroughTheApi,
 } from './homework.ts';
 import { onlySubmission, studentWork as studentWorkTitles, submitThroughTheApi } from './assignment.ts';
+import { holdThePageModule } from './held-module.ts';
 import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import { studentLessonIssues } from './results.ts';
 import { addDays, localDate, scheduleLessonsWithIds } from './schedule.ts';
@@ -1459,6 +1460,42 @@ test.describe('the issued work and the issue page', () => {
     await expect(pageMenuButton(page, 'Assignment actions')).toHaveCount(0);
     await expect(page.locator('main header')).toContainText('Withdrawn');
     expect((await readIssue(deployment, pavel, issueId)).status).toBe('withdrawn');
+  });
+
+  test('the issue page keeps the same heading element when its homework texts arrive', async ({ page, deployment }) => {
+    const { pavel, annaCard } = await pavelWithAnna(deployment);
+    const template = await createReadyTemplate(deployment, pavel, 'Fractions');
+    const issueId = await issueThroughTheApi(deployment, pavel, template.id, { relationship_id: annaCard });
+    const homeworkTexts = await holdThePageModule(page, 'texts.en');
+    await signInThroughTheApi(page, pavel);
+    await page.goto(`/homework/issued/${issueId}`, { waitUntil: 'commit' });
+    await homeworkTexts.requested;
+    const heading = page.getByRole('heading', { level: 1 });
+    await heading.evaluate((element) => {
+      element.setAttribute('data-heading-before-texts', '');
+    });
+
+    homeworkTexts.release();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Fractions' })).toHaveAttribute(
+      'data-heading-before-texts',
+      '',
+    );
+  });
+
+  test('a withdrawn issue shows Withdrawn as a muted pill beside its heading', async ({ page, deployment }) => {
+    const { pavel, annaCard } = await pavelWithAnna(deployment);
+    const template = await createReadyTemplate(deployment, pavel, 'Fractions');
+    const issueId = await issueThroughTheApi(deployment, pavel, template.id, { relationship_id: annaCard });
+    await withdrawThroughTheApi(deployment, pavel, issueId);
+
+    await openIssuePage(page, pavel, issueId, 'Fractions');
+
+    const pill = page.locator('main header [data-status-pill="muted"]');
+    await expect(pill).toHaveText('Withdrawn');
+    const heading = await page.getByRole('heading', { level: 1, name: 'Fractions' }).boundingBox();
+    const pillBox = await pill.boundingBox();
+    expect(pillBox?.x ?? 0).toBeGreaterThan((heading?.x ?? Infinity) + (heading?.width ?? 0));
   });
 
   test('an open assignment marked for erasure when its provisional student is removed shows the focused gone notice', async ({

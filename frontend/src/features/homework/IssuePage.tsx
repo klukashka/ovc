@@ -28,13 +28,13 @@ import {
   quietButtonClass,
   selectClass,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { DashIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice, LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed, focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
-import { StatusWord } from '../../components/ui/StatusWord.tsx';
+import { StatusPill } from '../../components/ui/StatusPill.tsx';
 import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
@@ -841,21 +841,21 @@ function IssueContent({
 
   if (!texts.ready) {
     return (
-      <Page>
+      <Page status={null}>
         {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
       </Page>
     );
   }
   if (!verified) {
     return (
-      <Page>
+      <Page status={null}>
         <ConfirmEmailPrompt />
       </Page>
     );
   }
   if (notFound) {
     return (
-      <Page title="page.notFound" focusTitle>
+      <Page title="page.notFound" focusTitle status={null}>
         <NotFoundContent />
       </Page>
     );
@@ -896,8 +896,10 @@ function IssueContent({
   return (
     <Page
       {...(issue === undefined ? {} : { headingText: issue.title, headingDir: 'auto' as const })}
-      action={
-        issue?.status === 'withdrawn' ? <StatusWord tone="muted">{t('homework.states.withdrawn')}</StatusWord> : null
+      status={
+        issue?.status === 'withdrawn' ? (
+          <StatusPill tone="muted" icon={<DashIcon />} label={t('homework.states.withdrawn')} />
+        ) : null
       }
       menu={
         issue !== undefined && menuShown ? (
