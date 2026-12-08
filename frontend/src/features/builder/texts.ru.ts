@@ -28,6 +28,7 @@ export const builderTexts: BuilderTexts = {
   },
   blankTitle: 'Введите название',
   path: 'Путь к папке',
+  back: 'Назад в библиотеку',
   root: 'Библиотека',
   saving: 'Сохраняется…',
   saved: 'Сохранено',

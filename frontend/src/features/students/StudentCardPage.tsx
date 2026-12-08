@@ -39,7 +39,7 @@ import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
 import { useStoredValue, valueAccess } from '../../components/ui/serverValue.ts';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
@@ -631,17 +631,12 @@ function CardSummary({ card }: { readonly card: StudentCard }): ReactElement {
   const { t } = useTranslation();
   const email = card.email ?? card.account?.email ?? null;
   return (
-    <>
-      <p>
-        <BackLink to="/students">{t('studentCard.back')}</BackLink>
-      </p>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Avatar name={card.display_name} avatarId={card.account?.avatar_id ?? null} size="large" />
-        <p className="min-w-0 text-text-muted [overflow-wrap:anywhere]">{email ?? t('students.noEmail')}</p>
-        <StateBadge state={card.state} />
-        <GroupDots groups={card.groups} />
-      </div>
-    </>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <Avatar name={card.display_name} avatarId={card.account?.avatar_id ?? null} size="large" />
+      <p className="min-w-0 text-text-muted [overflow-wrap:anywhere]">{email ?? t('students.noEmail')}</p>
+      <StateBadge state={card.state} />
+      <GroupDots groups={card.groups} />
+    </div>
   );
 }
 
@@ -1329,14 +1324,7 @@ export function StudentCardPage(): ReactElement {
       );
     }
     if (gone) {
-      return (
-        <>
-          <FocusedNotice message={t('studentCard.gone')} whenFocusIsLost />
-          <p>
-            <BackLink to="/students">{t('studentCard.back')}</BackLink>
-          </p>
-        </>
-      );
+      return <FocusedNotice message={t('studentCard.gone')} whenFocusIsLost />;
     }
     if (error !== null) {
       if (notFound) {
@@ -1373,6 +1361,7 @@ export function StudentCardPage(): ReactElement {
       {...(notFound ? { title: 'page.notFound' as const } : {})}
       {...(shown === null ? {} : { headingText: shown.display_name })}
       focusTitle={notFound}
+      {...(cardTexts.ready ? { back: <BackButton to="/students" label={t('studentCard.back')} /> } : {})}
       action={
         shown === null ? null : (
           <>

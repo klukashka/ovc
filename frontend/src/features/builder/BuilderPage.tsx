@@ -18,6 +18,7 @@ import { Link, useLocation, useParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
 import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -1086,6 +1087,11 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
               : (headingTitle ?? loaded.template.title)
       }
       headingDir="auto"
+      {...(builderTexts.ready
+        ? {
+            back: <BackButton to={folderAddress(loaded?.template.folder_id ?? null)} label={t('builder.back')} />,
+          }
+        : {})}
     >
       {missing ? <NotFoundContent /> : null}
       <LiveNotice

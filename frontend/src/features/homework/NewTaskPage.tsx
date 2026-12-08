@@ -19,7 +19,7 @@ import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.
 import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { type ApiClient, type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFileDropGuard } from '../../lib/files/dropGuard.ts';
@@ -276,12 +276,7 @@ function NoticeView({
         </div>
       );
     case 'gone':
-      return (
-        <div className="flex flex-col items-start gap-1">
-          <FormAlert>{t('homework.refusals.notFound')}</FormAlert>
-          <BackLink to="/homework/library">{t('homework.newTask.back')}</BackLink>
-        </div>
-      );
+      return <FormAlert>{t('homework.refusals.notFound')}</FormAlert>;
     case 'heldBack':
       return (
         <FormAlert key={notice.count}>
@@ -868,12 +863,7 @@ function NewTaskContent(): ReactElement {
   const me = useSignedInAccount();
   const { backAddress, leave } = useLeaveFormRoute('/homework/library');
   return (
-    <Page width="reading">
-      <p>
-        <BackLink to={backAddress} onLeave={leave}>
-          {t('homework.newTask.back')}
-        </BackLink>
-      </p>
+    <Page width="reading" back={<BackButton to={backAddress} label={t('homework.newTask.back')} onLeave={leave} />}>
       {me.email_verified ? (
         <NewTaskForm
           onIssued={(issueId) => {

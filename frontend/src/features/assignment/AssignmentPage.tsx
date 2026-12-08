@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
@@ -20,7 +20,6 @@ import {
   FormActions,
   FormAlert,
   errorMessage,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
   textButtonClass,
@@ -33,7 +32,7 @@ import {
   focusIsLost,
 } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -851,11 +850,6 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
         <>
           {form}
           <PageNotice message={t('assignment.gone')} whenFocusIsLost />
-          <p>
-            <Link to="/homework" className={linkClass}>
-              {t('assignment.list.allHomework')}
-            </Link>
-          </p>
         </>
       );
     }
@@ -878,10 +872,8 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
     <Page
       width="reading"
       {...(submission === undefined ? {} : { headingText: submission.title, headingDir: 'auto' as const })}
+      back={<BackButton to="/homework" label={t('assignment.list.back')} />}
     >
-      <p>
-        <BackLink to="/homework">{t('assignment.list.back')}</BackLink>
-      </p>
       {refetchError ? (
         <RefetchFailed
           error={asApiError(query.error)}

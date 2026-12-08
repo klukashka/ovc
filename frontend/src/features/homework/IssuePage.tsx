@@ -35,7 +35,7 @@ import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
 import { type FeatureTexts, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -863,14 +863,7 @@ function IssueContent({
 
   function body(): ReactElement {
     if (gone) {
-      return (
-        <>
-          <FocusedNotice message={t('homework.gone')} whenFocusIsLost />
-          <p>
-            <BackLink to="/homework/issued">{t('homework.issuePage.back')}</BackLink>
-          </p>
-        </>
-      );
+      return <FocusedNotice message={t('homework.gone')} whenFocusIsLost />;
     }
     if (issue === undefined) {
       return query.isError ? (
@@ -896,6 +889,7 @@ function IssueContent({
   return (
     <Page
       {...(issue === undefined ? {} : { headingText: issue.title, headingDir: 'auto' as const })}
+      back={<BackButton to="/homework/issued" label={t('homework.issuePage.back')} />}
       action={
         issue?.status === 'withdrawn' ? <StatusWord tone="muted">{t('homework.states.withdrawn')}</StatusWord> : null
       }
@@ -915,9 +909,6 @@ function IssueContent({
         ) : null
       }
     >
-      <p>
-        <BackLink to="/homework/issued">{t('homework.issuePage.back')}</BackLink>
-      </p>
       {notice === null || gone ? null : notice.kind === 'hasSubmissions' ? (
         <FocusedAlert
           key={notice.count}

@@ -32,7 +32,9 @@ import {
   serializedWidth,
 } from '../../components/frame/panelWidths.ts';
 import { preferenceKeys } from '../../lib/preferences/store.ts';
-import { ChevronLeftIcon } from '../../components/ui/icons.tsx';
+import { backButtonClass } from '../../components/ui/BackButton.tsx';
+import { ArrowLeftIcon } from '../../components/ui/icons.tsx';
+import { Tooltip } from '../../components/ui/Tooltip.tsx';
 import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
@@ -196,14 +198,16 @@ function usePaneSwitchFocus(
 function BackToList({ label }: { readonly label: string }): ReactElement {
   const location = useLocation();
   return (
-    <Link
-      to={`/messages${channelFilterSearch(channelFilter(location.search))}`}
-      aria-label={label}
-      data-messages-part="back"
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-icon hover:bg-hover hover:text-text"
-    >
-      <ChevronLeftIcon />
-    </Link>
+    <Tooltip text={label}>
+      <Link
+        to={`/messages${channelFilterSearch(channelFilter(location.search))}`}
+        aria-label={label}
+        data-messages-part="back"
+        className={backButtonClass}
+      >
+        <ArrowLeftIcon size={20} />
+      </Link>
+    </Tooltip>
   );
 }
 

@@ -27,6 +27,7 @@ export const builderTexts = {
   },
   blankTitle: 'Enter a title',
   path: 'Folder path',
+  back: 'Back to the library',
   root: 'Library',
   saving: 'Saving…',
   saved: 'Saved',
