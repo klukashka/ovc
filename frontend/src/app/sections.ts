@@ -6,8 +6,8 @@ import {
   ChatIcon,
   GroupIcon,
   HomeIcon,
-  PeopleIcon,
   SettingsIcon,
+  StudentIcon,
   SunIcon,
   TaskIcon,
   TutorIcon,
@@ -31,7 +31,7 @@ export const roleSections: Readonly<Record<Role, readonly Section[]>> = {
   tutor: [
     { key: 'today', to: '/today', matches: ['/today'], Icon: SunIcon },
     { key: 'schedule', to: '/schedule', matches: ['/schedule', '/lessons'], Icon: CalendarIcon },
-    { key: 'students', to: '/students', matches: ['/students'], Icon: PeopleIcon },
+    { key: 'students', to: '/students', matches: ['/students'], Icon: StudentIcon },
     { key: 'groups', to: '/groups', matches: ['/groups'], Icon: GroupIcon },
     { key: 'homework', to: '/homework/library', matches: ['/homework', '/bank'], Icon: TaskIcon },
     { key: 'messages', to: '/messages', matches: ['/messages'], Icon: ChatIcon },
