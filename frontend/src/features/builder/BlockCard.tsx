@@ -1,8 +1,8 @@
 import { type ReactElement, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { ActionMenu, menuButtonClass } from '../../components/ui/ActionMenu.tsx';
+import { ArrowDownIcon, ArrowUpIcon, MoreIcon } from '../../components/ui/icons.tsx';
 
 import { ActionButton, fieldClass, linkClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
@@ -801,10 +801,12 @@ export function BlockCard({
             onClick={() => {
               actions.move(-1, 'move-up');
             }}
-            className={textButtonClass}
+            label={t('builder.moveUp')}
+            title={t('builder.moveUp')}
+            className={menuButtonClass}
             id={id('move-up')}
           >
-            {t('builder.moveUp')}
+            <ArrowUpIcon />
           </ActionButton>
           <ActionButton
             busy={false}
@@ -812,10 +814,12 @@ export function BlockCard({
             onClick={() => {
               actions.move(1, 'move-down');
             }}
-            className={textButtonClass}
+            label={t('builder.moveDown')}
+            title={t('builder.moveDown')}
+            className={menuButtonClass}
             id={id('move-down')}
           >
-            {t('builder.moveDown')}
+            <ArrowDownIcon />
           </ActionButton>
           <ActionMenu
             label={t('builder.blockActions', { position: context.index + 1, type: t(`builder.types.${block.type}`) })}

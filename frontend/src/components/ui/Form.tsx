@@ -167,6 +167,7 @@ export function ActionButton({
   type = 'button',
   form,
   label,
+  title,
   describedBy,
   firstInRow = false,
   onClick,
@@ -181,6 +182,7 @@ export function ActionButton({
   readonly type?: 'button' | 'submit';
   readonly form?: string;
   readonly label?: string;
+  readonly title?: string;
   readonly describedBy?: string;
   readonly firstInRow?: boolean;
   readonly onClick?: () => void;
@@ -199,7 +201,7 @@ export function ActionButton({
         form={form}
         aria-disabled={refused}
         aria-busy={busy}
-        title={unavailableReason}
+        title={unavailableReason ?? title}
         aria-describedby={unavailableReason === undefined ? describedBy : reasonId}
         aria-label={label}
         data-first-in-row={firstInRow ? '' : undefined}

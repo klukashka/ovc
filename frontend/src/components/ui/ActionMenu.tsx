@@ -5,7 +5,7 @@ import { WarningIcon } from './icons.tsx';
 
 export type MenuTrigger = 'icon' | 'primary';
 
-const menuButtonClass =
+export const menuButtonClass =
   'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border-strong px-3 text-strong text-text hover:bg-hover active:bg-border aria-disabled:opacity-60';
 
 const menuItemClass =

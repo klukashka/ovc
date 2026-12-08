@@ -226,6 +226,24 @@ test.describe('подборка', () => {
     await expect(page.getByRole('button', { name: 'Выше: задание 1', exact: true })).toBeFocused();
   });
 
+  test('Move up and Move down are arrow icon buttons with their short text as the tooltip', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await collected(deployment, tutor, 2);
+
+    await openBasket(page, tutor, 2);
+
+    const moveUp = page.getByRole('button', { name: 'Выше: задание 2', exact: true });
+    const moveDown = page.getByRole('button', { name: 'Ниже: задание 1', exact: true });
+    await expect(moveUp).toHaveAttribute('title', 'Выше');
+    await expect(moveDown).toHaveAttribute('title', 'Ниже');
+    await expect(moveUp).toHaveText('');
+    await expect(moveUp.locator('svg[data-outline-icon]')).toHaveCount(1);
+    await expect(moveDown.locator('svg[data-outline-icon]')).toHaveCount(1);
+  });
+
   test('Remove of a middle entry moves focus to the next entry heading', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await collected(deployment, tutor, 3);
