@@ -289,7 +289,7 @@ function AccountMenu({
       >
         <span
           aria-hidden="true"
-          className="flex size-6 items-center justify-center rounded-full bg-hover text-label text-text"
+          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-hover text-label text-text"
         >
           {initial}
         </span>
