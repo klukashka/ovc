@@ -9,6 +9,18 @@ export const homeworkTexts = {
       student: 'Back to the student',
       lesson: 'Back to the lesson',
     },
+    steps: { task: 'Task', who: 'Who', when: 'When', answers: 'Answers to the student' },
+    stepDone: ', done',
+    summary: {
+      heading: 'Summary',
+      task: 'Assignment',
+      who: 'Who',
+      lesson: 'Lesson',
+      deadline: 'Deadline',
+      answers: 'The student sees answers',
+      notChosen: 'Not chosen',
+      noDeadline: 'No deadline',
+    },
   },
   fields: {
     template: 'Assignment',

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useRouteTitle } from '../../app/handles.ts';
 
-export type PageWidth = 'fluid' | 'wide' | 'reading';
+export type PageWidth = 'fluid' | 'wide' | 'reading' | 'form';
 
 export type TitleSize = 'title' | 'display';
 
@@ -15,6 +15,7 @@ const widthClass: Record<PageWidth, string> = {
   fluid: `mx-auto flex w-full max-w-[calc(var(--container-fluid)+var(--page-cap-growth,0px))] flex-col gap-6 ${capMotion}`,
   wide: `mx-auto flex w-full max-w-[calc(var(--container-wide)+var(--page-cap-growth,0px))] flex-col gap-6 ${capMotion}`,
   reading: `ms-[max(0px,calc((100%-var(--container-wide)-var(--page-cap-growth,0px))/2))] flex max-w-reading flex-col gap-6 ${capMotion}`,
+  form: `ms-[max(0px,calc((100%-var(--container-wide)-var(--page-cap-growth,0px))/2))] flex w-full max-w-page flex-col gap-6 ${capMotion}`,
 };
 
 const titleClass: Record<TitleSize, string> = {

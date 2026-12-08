@@ -121,6 +121,14 @@ function issueHeading(page: Page): Locator {
   return page.getByRole('heading', { level: 1, name: 'Issue assignment' });
 }
 
+function issueStep(page: Page, title: string): Locator {
+  return issueDialog(page).getByRole('region', { name: new RegExp(`^${title}(, done)?$`) });
+}
+
+function issueSummary(page: Page): Locator {
+  return issueDialog(page).getByRole('complementary', { name: 'Summary', exact: true });
+}
+
 function audienceSearch(page: Page): Locator {
   return issueDialog(page).getByRole('searchbox', { name: 'Search for a student or group' });
 }
@@ -317,7 +325,7 @@ test.describe('issuing from the library', () => {
     await expect(page).toHaveURL(`/homework/issue?template=${template.id}`);
     await expect(audienceSearch(page)).toBeVisible();
     await expect(issueDialog(page).getByRole('link', { name: 'Back to the library' })).toBeVisible();
-    await expect(issueDialog(page).getByText('Fractions', { exact: true })).toBeVisible();
+    await expect(issueStep(page, 'Task').getByText('Fractions', { exact: true })).toBeVisible();
     const afterChecking = issueDialog(page).getByRole('radio', { name: 'After checking' });
     await expect(afterChecking).toBeChecked();
     await expect(afterChecking).toHaveAccessibleDescription(
@@ -454,6 +462,64 @@ test.describe('issuing from the library', () => {
   });
 });
 
+test.describe('the Issue page’s steps and summary', () => {
+  test('Issue shows four steps and a summary beside them at 1440 px', async ({ page, deployment }) => {
+    const { pavel } = await pavelWithAnna(deployment);
+    await createReadyTemplate(deployment, pavel, 'Fractions');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openLibrary(page, pavel);
+
+    await chooseRowAction(page, 'Fractions', 'Issue assignment');
+
+    await expect(issueHeading(page)).toBeFocused();
+    for (const title of ['Task', 'Who', 'When', 'Answers to the student']) {
+      await expect(issueStep(page, title)).toBeVisible();
+    }
+    await expect(issueStep(page, 'Task')).toHaveAccessibleName('Task, done');
+    await expect(issueStep(page, 'Who')).toHaveAccessibleName('Who');
+    const steps = await layoutBox(issueStep(page, 'Answers to the student'));
+    const summary = await layoutBox(issueSummary(page));
+    expect(summary.x).toBeGreaterThan(steps.x + steps.width);
+    await expect(issueSummary(page).getByRole('button', { name: 'Issue', exact: true })).toBeVisible();
+  });
+
+  test('choosing an audience completes step 2 and fills the summary', async ({ page, deployment }) => {
+    const { pavel } = await pavelWithAnna(deployment);
+    await createReadyTemplate(deployment, pavel, 'Fractions');
+    await openLibrary(page, pavel);
+    await chooseRowAction(page, 'Fractions', 'Issue assignment');
+    await audienceSearch(page).waitFor();
+
+    await issueDialog(page).getByRole('button', { name: 'Anna', exact: true }).click();
+
+    await expect(issueStep(page, 'Who')).toHaveAccessibleName('Who, done');
+    await expect(issueStep(page, 'When')).toHaveAccessibleName('When, done');
+    await expect(issueSummary(page).getByText('Anna', { exact: true })).toBeVisible();
+    await expect(issueSummary(page).getByText('1 student will receive this', { exact: true })).toBeVisible();
+    await expect(issueSummary(page).getByText('Fractions', { exact: true })).toBeVisible();
+  });
+
+  test('without a deadline the summary says No deadline in the warning colour', async ({ page, deployment }) => {
+    const { pavel } = await pavelWithAnna(deployment);
+    await createReadyTemplate(deployment, pavel, 'Fractions');
+    await openLibrary(page, pavel);
+
+    await chooseRowAction(page, 'Fractions', 'Issue assignment');
+
+    const noDeadline = issueSummary(page).getByText('No deadline', { exact: true });
+    await expect(noDeadline).toBeVisible();
+    const colours = await noDeadline.evaluate((element) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--color-warning)';
+      document.body.append(probe);
+      const warning = getComputedStyle(probe).color;
+      probe.remove();
+      return { shown: getComputedStyle(element).color, warning };
+    });
+    expect(colours.shown).toBe(colours.warning);
+  });
+});
+
 test.describe('issuing from the builder, the card and the lesson', () => {
   test('the builder issues to a group and the notice takes focus', async ({ page, deployment }) => {
     const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
@@ -536,7 +602,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
 
     await expect(issueHeading(page)).toBeFocused();
     await expect(issueDialog(page).getByRole('searchbox', { name: 'Search the library' })).toBeVisible();
-    await expect(issueDialog(page).getByText('Anna', { exact: true })).toBeVisible();
+    await expect(issueStep(page, 'Who').getByText('Anna', { exact: true })).toBeVisible();
     await expect(issueDialog(page).getByRole('button', { name: 'Draft' })).toHaveAttribute('aria-disabled', 'true');
     await expect(issueDialog(page).getByRole('button', { name: 'Draft' })).toHaveAccessibleDescription(
       /Only a ready assignment can be issued\./,
@@ -761,7 +827,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await page.goBack();
 
     await expect(issueHeading(page)).toBeFocused();
-    await expect(page.getByText('Anna', { exact: true })).toBeVisible();
+    await expect(issueStep(page, 'Who').getByText('Anna', { exact: true })).toBeVisible();
     await expect(page.getByText('1 student will receive this', { exact: true })).toBeVisible();
     await expect(audienceSearch(page)).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Back to the lesson', exact: true })).toHaveAttribute(
@@ -1588,6 +1654,24 @@ test.describe('issuing on a phone', () => {
     for (const action of actions) {
       expect(action.y).toBeGreaterThan(deadline.y + deadline.height);
     }
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('the summary follows the steps on a phone with Issue at its end', async ({ page, deployment }) => {
+    const { pavel } = await pavelWithAnna(deployment);
+    await createReadyTemplate(deployment, pavel, 'Fractions');
+    await openLibrary(page, pavel);
+
+    await chooseRowAction(page, 'Fractions', 'Issue assignment');
+
+    await expect(issueHeading(page)).toBeFocused();
+    const lastStep = await layoutBox(issueStep(page, 'Answers to the student'));
+    const summary = await layoutBox(issueSummary(page));
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(summary.y).toBeGreaterThan(lastStep.y + lastStep.height);
+    await expect(issueSummary(page).getByRole('button')).toHaveText(['Issue', 'Cancel']);
     expect(overflow).toBeLessThanOrEqual(0);
   });
 

@@ -208,6 +208,10 @@ From slice 9. Each table names the text section it belongs to: the global langua
 | Create entries and their hints (R7a, pending owner review) | Task with questions: Checked automatically and answers you check / Simple task: Instructions, materials and the student’s answer | Задание с вопросами: Автопроверка и ответы для вашей проверки / Простое задание: Инструкция, материалы и ответ ученика |
 | Unconfirmed tutor on the Issued and Needs checking tabs | Confirm your email to issue and check assignments. | Подтвердите адрес почты, чтобы выдавать и проверять задания. |
 | Action that opens the Issuing page, and the page's heading | Issue assignment | Выдать задание |
+| Issuing page steps (owner's decision of 2026-12-08, pending owner review) | Task / Who / When / Answers to the student | Что выдать / Кому / Когда / Ответы ученику |
+| Visually hidden end of a complete step's heading (pending owner review) | , done | , готово |
+| Issuing page summary heading and labels (pending owner review) | Summary: Assignment / Who / Lesson / Deadline / The student sees answers | Сводка: Задание / Кому / Урок / Срок / Ученик видит ответы |
+| Issuing page summary, nothing chosen and no deadline (pending owner review) | Not chosen / No deadline | Не выбрано / Без срока |
 | Dialog fields | Assignment / Student or group / Linked lesson / No linked lesson / Set a deadline / Deadline / Answer visibility | Задание / Ученик или группа / Связанный урок / Без урока / Указать срок / Срок / Когда ученики видят ответы |
 | Note under "After submission" | Students see the correct answers as soon as they submit, so work cannot be returned for revision. | Ученики увидят правильные ответы сразу после сдачи, поэтому вернуть работу на доработку будет нельзя. |
 | Incomplete template in the picker | Only a ready assignment can be issued. | Выдать можно только готовое задание. |
