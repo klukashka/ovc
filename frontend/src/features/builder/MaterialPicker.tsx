@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
-import { folderStepClass } from '../../components/ui/Actions.tsx';
+import { actionClass, folderStepClass } from '../../components/ui/Actions.tsx';
 import { ActionButton, quietButtonClass } from '../../components/ui/Form.tsx';
-import { FolderIcon } from '../../components/ui/icons.tsx';
+import { ChevronDownIcon, FolderIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage } from '../../components/ui/moreRows.ts';
 import { SearchField } from '../../components/ui/SearchField.tsx';
@@ -237,9 +237,11 @@ function PickerContent({
               pendingMore.current = materials.length;
               void loadNextPage(list);
             }}
-            className={quietButtonClass}
+            label={t('builder.showMore')}
+            className={actionClass}
           >
-            {t('builder.showMore')}
+            <ChevronDownIcon />
+            {t('load.more')}
           </ActionButton>
         ) : null}
         <ActionButton busy={false} onClick={onCancel} className={quietButtonClass}>

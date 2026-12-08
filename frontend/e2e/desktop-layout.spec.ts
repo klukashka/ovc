@@ -968,9 +968,8 @@ test.describe('the 360 px sweeps', () => {
               shown.getByRole('button', { name: 'Send link' }),
               pageColumn(shown),
             ),
-            'Forgot password: Back to sign-in is at the full width': await atFullWidth(
-              shown.getByRole('main').getByRole('link', { name: 'Back to sign-in' }),
-              pageColumn(shown),
+            'Forgot password: Back to sign-in is a 44 px target in the page header': await isTarget(
+              shown.getByRole('main').locator('header').getByRole('link', { name: 'Back to sign-in' }),
             ),
           }),
         },
@@ -979,7 +978,7 @@ test.describe('the 360 px sweeps', () => {
           ready: heading,
           measure: async (shown: Page): Promise<LayoutFacts> => ({
             'Confirmation without a link: its next step is at the full width': await atFullWidth(
-              shown.getByRole('main').getByRole('link', { name: 'Go to sign-in' }),
+              shown.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }),
               pageColumn(shown),
             ),
           }),

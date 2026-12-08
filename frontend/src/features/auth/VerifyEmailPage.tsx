@@ -9,11 +9,12 @@ import {
   TextField,
   errorMessage,
   fieldMessage,
-  linkClass,
   phoneFullWidthClass,
   primaryButtonClass,
   stringField,
 } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ChevronRightIcon, DoorIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
@@ -66,7 +67,8 @@ function NoToken({ state }: { readonly state: SessionState }): ReactElement {
       <Page width="reading">
         <p>{t('accountPages.verifyEmail.alreadyConfirmed')}</p>
         <p className={phoneFullWidthClass}>
-          <Link to="/" className={linkClass}>
+          <Link to="/" className={actionClass}>
+            <ChevronRightIcon />
             {t('accountPages.verifyEmail.continue')}
           </Link>
         </p>
@@ -77,7 +79,8 @@ function NoToken({ state }: { readonly state: SessionState }): ReactElement {
     <Page width="reading">
       <p>{t('accountPages.verifyEmail.openLinkAgain')}</p>
       <p className={phoneFullWidthClass}>
-        <Link to={signInAddress} className={linkClass}>
+        <Link to={signInAddress} className={actionClass}>
+          <DoorIcon />
           {t('accountPages.verifyEmail.signIn')}
         </Link>
       </p>
@@ -168,7 +171,8 @@ function EmailConfirmation(): ReactElement {
         <Page width="reading">
           <FormNotice takeFocus>{t(`outcome.${confirmation.outcome}`)}</FormNotice>
           <p className={phoneFullWidthClass}>
-            <Link to={signInAddress} className={linkClass}>
+            <Link to={signInAddress} className={actionClass}>
+              <ChevronRightIcon />
               {t('accountPages.verifyEmail.continue')}
             </Link>
           </p>
@@ -179,7 +183,8 @@ function EmailConfirmation(): ReactElement {
         <Page width="reading">
           <FormAlert>{t('errors.token_invalid')}</FormAlert>
           <p className={phoneFullWidthClass}>
-            <Link to={signInAddress} className={linkClass}>
+            <Link to={signInAddress} className={actionClass}>
+              <DoorIcon />
               {t('accountPages.verifyEmail.signIn')}
             </Link>
           </p>

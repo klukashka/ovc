@@ -5,7 +5,9 @@ import { Link } from 'react-router';
 
 import { type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
 import { Avatar } from '../../components/ui/Avatar.tsx';
-import { FormAlert, FormNotice, SubmitButton, linkClass, phoneFullWidthClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { FormAlert, FormNotice, SubmitButton, phoneFullWidthClass } from '../../components/ui/Form.tsx';
+import { ChevronRightIcon, PencilIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
@@ -35,7 +37,8 @@ function ContinueLink({ me }: { readonly me: Me }): ReactElement {
   const { t } = useTranslation();
   return (
     <p>
-      <Link to={homeOf(me)} className={linkClass}>
+      <Link to={homeOf(me)} className={actionClass}>
+        <ChevronRightIcon />
         {t('reclaim.continue')}
       </Link>
     </p>
@@ -55,8 +58,9 @@ function AccountCheck({ me }: { readonly me: Me }): ReactElement {
         <p className="text-strong">{me.name}</p>
       </div>
       <p className="text-small text-text-muted">{t('reclaim.accountHint')}</p>
-      <Link to="/settings/profile" className={linkClass}>
-        {t('reclaim.editAccount')}
+      <Link to="/settings/profile" aria-label={t('reclaim.editAccount')} className={actionClass}>
+        <PencilIcon />
+        {t('reclaim.editAccountShort')}
       </Link>
     </section>
   );

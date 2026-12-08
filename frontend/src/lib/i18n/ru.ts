@@ -63,6 +63,7 @@ export const ru = {
     studentConfirmationBody:
       'Подтвердите email, чтобы продолжить занятия с репетитором. Мы отправили ссылку на {email}.',
     resendConfirmation: 'Отправить ссылку ещё раз',
+    resendConfirmationShort: 'Отправить',
   },
   section: {
     today: 'Сегодня',
@@ -270,7 +271,7 @@ export const ru = {
   },
   notFound: {
     body: 'Такой страницы нет или она недоступна.',
-    back: 'На главную',
+    back: 'Главная страница',
   },
   load: {
     failed: 'Что-то пошло не так.',

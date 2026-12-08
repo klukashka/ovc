@@ -17,7 +17,7 @@ export const accountPageTexts = {
     openLinkAgain: 'Open the link from the email again.',
     alreadyConfirmed: 'Your address is already confirmed.',
     continue: 'Continue',
-    signIn: 'Go to sign-in',
+    signIn: 'Sign in',
     retry: 'Try again',
     switchAccount:
       'You are signed in as {email}. Confirming signs you out of that account and into the one being confirmed.',
@@ -35,5 +35,6 @@ export const accountPageTexts = {
     signIn: 'Sign in',
     openLinkAgain: 'Open the link from the email again.',
     requestAgain: 'Request a new link',
+    requestAgainShort: 'Request',
   },
 };

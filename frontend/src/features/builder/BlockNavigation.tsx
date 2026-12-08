@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { textButtonClass } from '../../components/ui/Form.tsx';
+import { linkClass } from '../../components/ui/Form.tsx';
 import type { Block } from './blocks.ts';
 import { focusId } from './fields.tsx';
 
@@ -21,7 +21,7 @@ export function BlockNavigation({
           <li key={block.id}>
             <button
               type="button"
-              className={`${textButtonClass} w-full text-left`}
+              className={`${linkClass} w-full text-left text-small`}
               onClick={() => {
                 const heading = document.getElementById(focusId(prefix, block.id, 'heading'));
                 heading?.scrollIntoView({ block: 'nearest' });

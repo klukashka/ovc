@@ -86,7 +86,9 @@ test('after asking for a reset link the notice takes focus', async ({ page }) =>
   await expect(page.getByRole('status')).toBeFocused();
 });
 
-test('the Back link is a named link with a hidden arrow and no underline at rest', async ({ page }) => {
+test('the Back button of the forgot-password page is a named link with a hidden arrow and no underline at rest', async ({
+  page,
+}) => {
   await page.goto('/forgot-password');
   const back = page.getByRole('link', { name: 'Вернуться ко входу' });
   await expect(back).toBeVisible();
@@ -174,7 +176,7 @@ test("the invitation's privacy policy link has no underline at rest while the co
 test.describe('student confirmation on a phone', (): void => {
   test.use({ viewport: { width: 360, height: 780 } });
 
-  test("the student confirmation banner's Send the link again starts flush with the banner text", async ({
+  test("the student confirmation banner's Send button starts flush with the banner text", async ({
     page,
     deployment,
   }): Promise<void> => {
@@ -192,8 +194,7 @@ test.describe('student confirmation on a phone', (): void => {
       if (paragraph === null || button === null) throw new Error('the confirmation banner content is missing');
       return {
         textStart: paragraph.getBoundingClientRect().left,
-        labelStart:
-          button.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(button).paddingInlineStart),
+        labelStart: button.getBoundingClientRect().left,
       };
     });
 

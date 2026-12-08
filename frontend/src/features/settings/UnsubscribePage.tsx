@@ -7,11 +7,12 @@ import {
   FormAlert,
   FormNotice,
   errorMessage,
-  linkClass,
   phoneFullWidthClass,
   primaryButtonClass,
   retryAfterSeconds,
 } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { SettingsIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { type ApiClient, type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
@@ -65,8 +66,9 @@ function SettingsLink(): ReactElement {
   const { t } = useTranslation();
   return (
     <p className={phoneFullWidthClass}>
-      <Link to={settingsAddress} className={linkClass}>
-        {t('unsubscribe.allSettings')}
+      <Link to={settingsAddress} aria-label={t('unsubscribe.allSettings')} className={actionClass}>
+        <SettingsIcon />
+        {t('section.settings')}
       </Link>
     </p>
   );

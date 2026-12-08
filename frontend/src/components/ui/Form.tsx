@@ -14,8 +14,6 @@ export const quietButtonClass =
   'inline-flex min-h-11 items-center justify-center rounded-md border border-border-strong px-4 text-button text-text hover:bg-hover active:bg-border aria-disabled:opacity-60';
 export const dangerFilledButtonClass =
   'inline-flex min-h-11 items-center justify-center rounded-md border border-danger bg-danger px-4 text-button text-on-accent hover:bg-danger/90 aria-disabled:opacity-60';
-export const textButtonClass =
-  'inline-flex min-h-11 items-center rounded-md px-3 text-small text-accent-text hover:bg-hover aria-disabled:opacity-60';
 export const selectClass =
   'h-11 w-full appearance-none rounded-md border border-border-strong bg-field pr-9 pl-3 text-text aria-invalid:border-danger';
 export const phoneFullWidthClass = 'flex flex-col tablet:block';

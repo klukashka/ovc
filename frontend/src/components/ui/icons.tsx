@@ -419,3 +419,12 @@ export function LessonIcon(props: IconProps): ReactElement {
     </Outline>
   );
 }
+
+export function SendIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M14 2 2 7l5 2 2 5 5-12Z" />
+      <path d="M14 2 7 9" />
+    </Outline>
+  );
+}
