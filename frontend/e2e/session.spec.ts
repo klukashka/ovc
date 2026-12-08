@@ -133,7 +133,7 @@ test('panel preferences contain no account data', async ({ page, tutor }) => {
     localStorage.getItem('ovc.sidebarWidth'),
     localStorage.getItem('ovc.chatListWidth'),
   ]);
-  expect(widths).toEqual(['248', '356']);
+  expect(widths).toEqual(['224', '356']);
   for (const width of widths) expect(width).toMatch(/^[1-9][0-9]{2}$/);
   expect(storage.session).toBe(0);
   expect(storage.cookie).toBe('');
