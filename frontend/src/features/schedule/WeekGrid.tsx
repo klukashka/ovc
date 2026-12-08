@@ -86,11 +86,14 @@ function NowLine({
       style={{ top: percent(minutes) }}
     >
       <span className="w-12 pr-1 text-right text-label font-medium text-live">{localTimeOf(minutes)}</span>
-      <span data-part="now-bar" className="relative h-0.5 flex-1 bg-live">
+      <span data-part="now-track" className="relative h-0.5 flex-1">
         <span
-          className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-live"
-          style={{ left: `${String((column / days.length) * 100)}%` }}
-        />
+          data-part="now-bar"
+          className="absolute inset-y-0 bg-live"
+          style={{ left: `${String((column / days.length) * 100)}%`, width: `${String(100 / days.length)}%` }}
+        >
+          <span className="absolute top-1/2 left-0 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-live" />
+        </span>
       </span>
     </div>
   );

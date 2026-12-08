@@ -310,6 +310,24 @@ describe('week grid', () => {
     expect(nowLine().textContent).toBe('18:27');
   });
 
+  test('the now-line\u2019s bar spans only today\u2019s column and every drawn part of it belongs to that bar', async () => {
+    const scheduler = schedulerAt('2026-10-21T16:26:00Z');
+
+    await showWeek([], scheduler);
+
+    const days = shownWeek().days;
+    const todayColumn = days.indexOf('2026-10-21');
+    const track = nowLine().querySelector<HTMLElement>('[data-part="now-track"]');
+    const bar = nowLine().querySelector<HTMLElement>('[data-part="now-bar"]');
+    const drawnParts = [...nowLine().querySelectorAll<HTMLElement>('[class*="bg-"]')];
+    expect(todayColumn).toBeGreaterThan(0);
+    expect(bar?.style.left).toBe(`${String((todayColumn / days.length) * 100)}%`);
+    expect(bar?.style.width).toBe(`${String(100 / days.length)}%`);
+    expect(track?.className.split(' ').filter((name) => name.startsWith('bg-'))).toEqual([]);
+    expect(drawnParts.length).toBeGreaterThan(0);
+    expect(drawnParts.every((part) => bar?.contains(part) === true)).toBe(true);
+  });
+
   test('the now-line follows the profile timezone after a daylight-saving change', async () => {
     const scheduler = schedulerAt('2026-10-25T17:00:00Z');
 
