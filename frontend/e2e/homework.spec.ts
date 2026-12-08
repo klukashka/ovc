@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { type TestAccount, newTestAccount, signInThroughTheApi } from './accounts.ts';
+import { type TestAccount, newTestAccount, pageLoaded, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import {
   chooseFromPageMenu,
@@ -796,6 +796,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await page.goto(`/homework/issue?template=${template.id}`);
     await page.getByRole('link', { name: 'Open in the builder', exact: true }).click();
     await page.getByText('Add an accepted answer', { exact: true }).waitFor();
+    await pageLoaded(page);
 
     await page.reload();
 

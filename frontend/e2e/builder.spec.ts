@@ -5,6 +5,7 @@ import type { Locator, Page, Request, Response, TestInfo } from '@playwright/tes
 import {
   type TestAccount,
   newTestAccount,
+  pageLoaded,
   pageSettled,
   registerTutor,
   signInThroughTheApi,
@@ -21,6 +22,7 @@ import {
 } from './fixtures.ts';
 import { type BuilderRecord, installBuilderRecord } from './builder-record.ts';
 import { redactPath } from './diagnostic-redaction.ts';
+import { holdThePageModule } from './held-module.ts';
 import {
   afterTwoFrames,
   boxOf,
@@ -456,6 +458,31 @@ async function waitForWideBuilder(page: Page): Promise<void> {
 }
 
 test.describe('builder heading and readiness', () => {
+  test('the builder counts as loaded only once the texts of Save to bank have loaded', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read the text')]);
+    const bankTexts = await holdThePageModule(page, 'bankTexts.en');
+    await signInThroughTheApi(page, tutor);
+    await page.goto(`/homework/templates/${template.id}`);
+    await bankTexts.requested;
+    const blockList = page.locator('[aria-busy]:has(> [data-reorder-item])');
+    await page.locator('[aria-busy="true"]:has(> [data-reorder-item])').waitFor();
+    const order: string[] = [];
+    const loaded = pageLoaded(page).then(() => {
+      order.push('loaded');
+    });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+
+    order.push('released');
+    bankTexts.release();
+    await loaded;
+
+    expect(order).toEqual(['released', 'loaded']);
+    await expect(blockList).toHaveAttribute('aria-busy', 'false');
+  });
+
   test("the page heading shows the assignment's title and the tab keeps the builder's title", async ({
     page,
     deployment,

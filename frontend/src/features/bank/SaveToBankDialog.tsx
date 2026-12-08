@@ -13,13 +13,11 @@ import {
 } from '../../components/ui/Form.tsx';
 import { DelayedLoading } from '../../components/ui/LoadState.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
-import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { cutToCodePoints, limits } from '../builder/blocks.ts';
 import { type TaskPlace, asBankRefusal, bankNodesKey, fetchNodes, saveBlockToBank } from './api.ts';
 import { type Place, type PlaceField, choose } from './nodes.ts';
 import { PlaceFields, type PlaceProblems, placeFieldId } from './PlaceFields.tsx';
 import { bankRefusalText } from './refusals.ts';
-import { bankTextLoaders } from './texts.ts';
 
 export interface SavedToBank {
   readonly id: string;
@@ -226,12 +224,14 @@ function SaveForm({
 
 export function SaveToBankDialog({
   target,
+  textsReady,
   lastPlace,
   returnFocus,
   onClose,
   onSaved,
 }: {
   readonly target: SaveToBankTarget | null;
+  readonly textsReady: boolean;
   readonly lastPlace: Place;
   readonly returnFocus: RefObject<HTMLElement | null>;
   readonly onClose: () => void;
@@ -239,18 +239,17 @@ export function SaveToBankDialog({
 }): ReactElement {
   const headingId = useId();
   const titleField = useRef<HTMLInputElement>(null);
-  const texts = useFeatureTexts('bank', bankTextLoaders);
   const [busy, setBusy] = useState(false);
   return (
     <ModalDialog
-      open={target !== null && texts.ready}
+      open={target !== null && textsReady}
       busy={busy}
       labelledBy={headingId}
       returnFocus={returnFocus}
       initialFocus={titleField}
       onClose={onClose}
     >
-      {target === null || !texts.ready ? null : (
+      {target === null || !textsReady ? null : (
         <SaveForm
           key={target.blockId}
           target={target}
