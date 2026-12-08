@@ -6,7 +6,7 @@ import { dateTimeFormat } from '../../lib/format/dates.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
 import type { Message, MessageQuote } from './api.ts';
 import { Attachments } from './Attachments.tsx';
-import { ReadTicksIcon } from './icons.tsx';
+import { BubbleTail, ReadTicksIcon } from './icons.tsx';
 import { Reactions } from './Reactions.tsx';
 import type { ReactionValue } from './api.ts';
 import { MessageBody } from './MessageBody.tsx';
@@ -15,8 +15,31 @@ import { Quote } from './Quote.tsx';
 import type { ChatTexts } from './translations.ts';
 
 function bubbleCorners(own: boolean, place: MessagePlace): string {
-  const near = own ? ['rounded-tr-sm', 'rounded-br-sm'] : ['rounded-tl-sm', 'rounded-bl-sm'];
-  return [place.firstOfGroup ? '' : near[0], place.lastOfGroup ? '' : near[1]].join(' ');
+  const near = own
+    ? ['rounded-tr-sm', 'rounded-br-sm', 'rounded-br-none']
+    : ['rounded-tl-sm', 'rounded-bl-sm', 'rounded-bl-none'];
+  return [place.firstOfGroup ? '' : near[0], place.lastOfGroup ? near[2] : near[1]].join(' ');
+}
+
+type MetaPlacement = 'text' | 'reclaim' | 'reactions' | 'row';
+
+function metaPlacement(message: Message): MetaPlacement {
+  const removed = message.deleted || message.erased;
+  if (!removed && message.reactions.length > 0) return 'reactions';
+  if (message.sent_before_reclaim) return 'reclaim';
+  if (!removed && message.attachments.length > 0) return 'row';
+  if (removed || (message.body !== null && message.body !== '')) return 'text';
+  return 'row';
+}
+
+function MetaReserve({ label, ticked }: { readonly label: string; readonly ticked: boolean }): ReactElement {
+  return (
+    <span
+      aria-hidden="true"
+      data-meta-reserve={label}
+      className={`invisible inline-block ps-2.5 text-caption whitespace-nowrap select-none after:content-[attr(data-meta-reserve)] ${ticked ? 'pe-[18px]' : ''}`}
+    />
+  );
 }
 
 function selectionIntersects(selection: Selection | null, node: Node): boolean {
@@ -191,6 +214,10 @@ export function MessageRow({
   const time = dateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(
     new Date(message.created_at),
   );
+  const edited = message.edited_at !== null && !message.deleted && !message.erased;
+  const placement = metaPlacement(message);
+  const reserve = <MetaReserve label={edited ? `${texts.edited} ${time}` : time} ticked={ticked} />;
+  const reserveIn = (where: MetaPlacement): ReactNode => (placement === where ? reserve : null);
   return (
     <li
       ref={row}
@@ -246,7 +273,7 @@ export function MessageRow({
             cancel();
             pressedLong.current = false;
           }}
-          className={`flex min-w-0 flex-col gap-1 rounded-lg px-3 py-1.5 ${own ? 'bg-mine' : 'border border-border bg-surface'} ${bubbleCorners(own, place)}`}
+          className={`group/bubble relative flex min-w-0 flex-col gap-1 rounded-lg px-3 py-1.5 ${own ? 'me-2.5 bg-mine' : 'ms-2.5 border border-border bg-surface'} ${bubbleCorners(own, place)}`}
         >
           <span dir="auto" className={senderShown ? 'text-label text-accent-text [overflow-wrap:anywhere]' : 'sr-only'}>
             {sender}
@@ -255,19 +282,39 @@ export function MessageRow({
             <Quote quote={message.reply_to} texts={texts} onJump={onJump} />
           )}
           {message.deleted ? (
-            <p className="text-text-muted italic">{texts.deleted}</p>
+            <p className="text-text-muted italic">
+              {texts.deleted}
+              {reserveIn('text')}
+            </p>
           ) : message.erased ? (
-            <p className="text-text-muted italic">{texts.erased}</p>
+            <p className="text-text-muted italic">
+              {texts.erased}
+              {reserveIn('text')}
+            </p>
           ) : message.body === null || message.body === '' ? null : (
-            <MessageBody body={message.body} />
+            <MessageBody body={message.body} trailing={reserveIn('text')} />
           )}
           <Attachments message={message} texts={texts} language={language} refresh={refresh} />
-          {message.sent_before_reclaim ? <p className="text-small text-text-muted">{texts.reclaimed}</p> : null}
+          {message.sent_before_reclaim ? (
+            <p className="text-small text-text-muted">
+              {texts.reclaimed}
+              {reserveIn('reclaim')}
+            </p>
+          ) : null}
           {message.deleted || message.erased ? null : (
-            <Reactions reactions={message.reactions} texts={texts} writable={reactable} onToggle={onToggleReaction} />
+            <Reactions
+              reactions={message.reactions}
+              texts={texts}
+              writable={reactable}
+              onToggle={onToggleReaction}
+              trailing={reserveIn('reactions')}
+            />
           )}
-          <span className="flex justify-end gap-1 text-caption text-text-muted">
-            {message.edited_at === null || message.deleted || message.erased ? null : <span>{texts.edited}</span>}
+          <span
+            data-meta=""
+            className={`flex justify-end gap-1 text-caption text-text-muted ${placement === 'row' ? '' : 'absolute end-3 bottom-2 select-none group-has-[[data-meta-reserve]:dir(rtl)]/bubble:start-3 group-has-[[data-meta-reserve]:dir(rtl)]/bubble:end-auto'}`}
+          >
+            {edited ? <span>{texts.edited}</span> : null}
             <time dateTime={message.created_at}>{time}</time>
             {ticked ? (
               <span data-ticks={read ? 'read' : 'sent'} className="flex items-center">
@@ -276,6 +323,7 @@ export function MessageRow({
               </span>
             ) : null}
           </span>
+          {place.lastOfGroup ? <BubbleTail own={own} /> : null}
         </div>
         {menu}
       </div>
