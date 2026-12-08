@@ -85,11 +85,11 @@ export function CalendarIcon(props: IconProps): ReactElement {
   );
 }
 
-export function PeopleIcon(props: IconProps): ReactElement {
+export function StudentIcon(props: IconProps): ReactElement {
   return (
     <Outline {...props}>
-      <circle cx="6" cy="5.5" r="2.5" />
-      <path d="M1.5 13.5c.5-2.3 2.3-3.5 4.5-3.5s4 1.2 4.5 3.5M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 10.3c1.3.5 2.2 1.6 2.5 3.2" />
+      <circle cx="8" cy="5" r="2.75" />
+      <path d="M3 14c.5-2.7 2.5-4.2 5-4.2s4.5 1.5 5 4.2" />
     </Outline>
   );
 }
@@ -97,10 +97,12 @@ export function PeopleIcon(props: IconProps): ReactElement {
 export function GroupIcon(props: IconProps): ReactElement {
   return (
     <Outline {...props}>
-      <circle cx="8" cy="4.5" r="2" />
-      <circle cx="3.5" cy="9.5" r="1.7" />
-      <circle cx="12.5" cy="9.5" r="1.7" />
-      <path d="M5 14c.4-1.8 1.5-2.8 3-2.8s2.6 1 3 2.8" />
+      <circle cx="8" cy="5.5" r="2.2" />
+      <path d="M4.3 13.5c.4-2 1.8-3.2 3.7-3.2s3.3 1.2 3.7 3.2" />
+      <circle cx="3.2" cy="6.3" r="1.5" />
+      <path d="M1 12c.2-1.4 1-2.3 2.3-2.5" />
+      <circle cx="12.8" cy="6.3" r="1.5" />
+      <path d="M15 12c-.2-1.4-1-2.3-2.3-2.5" />
     </Outline>
   );
 }
