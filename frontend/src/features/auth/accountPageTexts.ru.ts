@@ -19,7 +19,7 @@ export const accountPageTexts: AccountPageTexts = {
     openLinkAgain: 'Откройте ссылку из письма ещё раз.',
     alreadyConfirmed: 'Адрес уже подтверждён.',
     continue: 'Продолжить',
-    signIn: 'Перейти ко входу',
+    signIn: 'Войти',
     retry: 'Попробовать ещё раз',
     switchAccount:
       'Сейчас вы вошли как {email}. Подтверждение выведет вас из этого аккаунта и войдёт в подтверждаемый.',
@@ -37,5 +37,6 @@ export const accountPageTexts: AccountPageTexts = {
     signIn: 'Войти',
     openLinkAgain: 'Откройте ссылку из письма ещё раз.',
     requestAgain: 'Запросить новую ссылку',
+    requestAgainShort: 'Запросить',
   },
 };

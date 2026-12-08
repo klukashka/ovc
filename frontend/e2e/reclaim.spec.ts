@@ -309,7 +309,7 @@ test('reclaim › an invitation accepted while the choice waits leaves the choic
   const card = await createCard(deployment, pavel, 'Anna', owner.email);
   await page.goto(card.link);
   await expect(page).toHaveURL('/invite');
-  const waiting = page.getByRole('link', { name: 'Есть связи, которые ждут вашего выбора' });
+  const waiting = page.getByRole('link', { name: 'Выбрать, какие связи оставить' });
   await expect(waiting).toHaveAttribute('href', '/reclaim');
   await page.getByRole('button', { name: 'Принять' }).click();
   await expect(page).toHaveURL('/tutors');

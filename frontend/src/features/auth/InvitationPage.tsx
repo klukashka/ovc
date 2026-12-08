@@ -15,12 +15,12 @@ import {
   errorMessage,
   fieldClass,
   fieldMessage,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
   stringField,
-  textButtonClass,
 } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ChevronRightIcon, DoorIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
@@ -48,8 +48,6 @@ type Invitation =
 type Mode = 'choosing' | 'signUp' | 'signIn';
 
 const shownSignUpFields = ['name', 'email', 'password', 'consent'];
-const flushTextButtonClass = `${textButtonClass} -ms-3`;
-const tabletFlushTextButtonClass = `${textButtonClass} tablet:-ms-3`;
 
 function useFocusWhenLost(target: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -93,13 +91,15 @@ function PrivacyPolicyLink(): ReactElement {
   );
 }
 
-function SignOutInPlace({ label, className }: { readonly label: string; readonly className: string }): ReactElement {
+function SignOutInPlace({ label }: { readonly label: string }): ReactElement {
   const { t } = useTranslation();
   const signing = useSignOut(() => undefined);
+  const busy = signing.state === 'busy';
   return (
     <>
-      <ActionButton busy={signing.state === 'busy'} onClick={signing.signOut} className={className}>
-        {signing.state === 'busy' ? t('frame.signingOut') : label}
+      <ActionButton busy={busy} onClick={signing.signOut} {...(busy ? {} : { label })} className={actionClass}>
+        <DoorIcon />
+        {busy ? t('frame.signingOut') : t('frame.signOut')}
       </ActionButton>
       {signing.state === 'failed' ? <FormAlert>{t('frame.signOutFailed')}</FormAlert> : null}
     </>
@@ -365,7 +365,7 @@ function TutorExplanation(): ReactElement {
   return (
     <section className="flex flex-col items-start gap-3">
       <FormNotice takeFocus>{t('invitationPage.tutorAccount')}</FormNotice>
-      <SignOutInPlace label={t('invitationPage.signOutForStudent')} className={flushTextButtonClass} />
+      <SignOutInPlace label={t('invitationPage.signOutForStudent')} />
     </section>
   );
 }
@@ -428,11 +428,13 @@ function AcceptPanel({
     <section className="flex flex-col items-start gap-4">
       <FormNotice takeFocus>{t('invitationPage.signedInAs', { email: me.email })}</FormNotice>
       {me.reclaim_pending ? (
-        <p>
-          <Link to={reclaimAddress} className={linkClass}>
-            {t('invitationPage.reclaimWaiting')}
+        <div className="flex flex-col items-start gap-2">
+          <p>{t('invitationPage.reclaimWaiting')}</p>
+          <Link to={reclaimAddress} aria-label={t('invitationPage.reclaimChoose')} className={actionClass}>
+            <ChevronRightIcon />
+            {t('invitationPage.reclaimChooseShort')}
           </Link>
-        </p>
+        </div>
       ) : null}
       {refusalMessage()}
       <div className="flex w-full flex-col gap-3 tablet:w-auto tablet:flex-row tablet:flex-wrap tablet:items-center tablet:gap-4">
@@ -441,10 +443,7 @@ function AcceptPanel({
             {t('invitationPage.accept')}
           </ActionButton>
         )}
-        <SignOutInPlace
-          label={t('invitationPage.useAnotherAccount')}
-          className={acceptHidden ? tabletFlushTextButtonClass : textButtonClass}
-        />
+        <SignOutInPlace label={t('invitationPage.useAnotherAccount')} />
       </div>
     </section>
   );

@@ -14,8 +14,8 @@ import {
 } from '../../components/ui/DataTable.tsx';
 import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import { FormAlert, SelectChevron, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
-import { FilterOffIcon, TaskIcon } from '../../components/ui/icons.tsx';
+import { FormAlert, SelectChevron, selectClass } from '../../components/ui/Form.tsx';
+import { ChevronDownIcon, FilterOffIcon, TaskIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -279,9 +279,11 @@ function QueueTable({ filter }: { readonly filter: QueueFilter }): ReactElement 
               void loadNextPage(list);
             }
           }}
-          className={quietButtonClass}
+          aria-label={t('homework.showMore')}
+          className={actionClass}
         >
-          {t('homework.showMore')}
+          <ChevronDownIcon />
+          {t('load.more')}
         </button>
       ) : null}
     </section>

@@ -8,5 +8,6 @@
     "resolveJsonModule": true,
     "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/components/ui/actionClasses.test.ts"]
 }

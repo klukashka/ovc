@@ -2,7 +2,8 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { linkClass } from '../components/ui/Form.tsx';
+import { actionClass } from '../components/ui/Actions.tsx';
+import { HomeIcon } from '../components/ui/icons.tsx';
 import { Page } from '../components/ui/Page.tsx';
 
 export function NotFoundContent(): ReactElement {
@@ -11,8 +12,9 @@ export function NotFoundContent(): ReactElement {
     <>
       <p className="text-text-muted">{t('notFound.body')}</p>
       <p>
-        <Link to="/" className={linkClass}>
-          {t('notFound.back')}
+        <Link to="/" aria-label={t('notFound.back')} className={actionClass}>
+          <HomeIcon />
+          {t('section.home')}
         </Link>
       </p>
     </>

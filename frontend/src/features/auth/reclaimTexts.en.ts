@@ -3,6 +3,7 @@ export const reclaimTexts = {
   account: 'Your account',
   accountHint: 'Check the name and photo before keeping anything: someone else may have set them.',
   editAccount: 'Edit the name and photo',
+  editAccountShort: 'Edit',
   links: 'Tutors joined before the confirmation',
   requests: 'Requests sent before the confirmation',
   keep: 'Keep',

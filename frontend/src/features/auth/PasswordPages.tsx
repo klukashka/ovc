@@ -9,15 +9,16 @@ import {
   TextField,
   errorMessage,
   fieldMessage,
-  linkClass,
   phoneFullWidthClass,
   retryAfterSeconds,
   stringField,
 } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
+import { DoorIcon, SendIcon } from '../../components/ui/icons.tsx';
 import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { signInAddress } from '../../routes/access.ts';
-import { BackLink } from '../../components/ui/BackLink.tsx';
 import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -28,6 +29,21 @@ type Request =
   | { readonly kind: 'editing'; readonly error: ApiError | null; readonly retryAfter: number | null }
   | { readonly kind: 'sending' }
   | { readonly kind: 'done'; readonly email: string };
+
+function SignInBack(): ReactElement {
+  const { t } = useTranslation();
+  return <BackButton to={signInAddress} label={t('accountPages.forgotPassword.backToSignIn')} />;
+}
+
+function RequestAgainLink(): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <Link to="/forgot-password" aria-label={t('accountPages.resetPassword.requestAgain')} className={actionClass}>
+      <SendIcon />
+      {t('accountPages.resetPassword.requestAgainShort')}
+    </Link>
+  );
+}
 
 export function ForgotPasswordPage(): ReactElement {
   const texts = useFeatureTexts('accountPages', accountPageTextLoaders);
@@ -58,18 +74,15 @@ function ForgotPasswordForm(): ReactElement {
 
   if (request.kind === 'done') {
     return (
-      <Page width="reading">
+      <Page width="reading" back={<SignInBack />}>
         <FormNotice takeFocus>{t('accountPages.forgotPassword.sent', { email: request.email })}</FormNotice>
-        <p className={phoneFullWidthClass}>
-          <BackLink to={signInAddress}>{t('accountPages.forgotPassword.backToSignIn')}</BackLink>
-        </p>
       </Page>
     );
   }
 
   const error = request.kind === 'editing' ? request.error : null;
   return (
-    <Page width="reading">
+    <Page width="reading" back={<SignInBack />}>
       <form
         onSubmit={(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
           event.preventDefault();
@@ -91,9 +104,6 @@ function ForgotPasswordForm(): ReactElement {
           error={fieldMessage(t, error, 'email')}
         />
         <SubmitButton busy={request.kind === 'sending'}>{t('accountPages.forgotPassword.submit')}</SubmitButton>
-        <p className={phoneFullWidthClass}>
-          <BackLink to={signInAddress}>{t('accountPages.forgotPassword.backToSignIn')}</BackLink>
-        </p>
       </form>
     </Page>
   );
@@ -145,9 +155,7 @@ function ResetPasswordForm(): ReactElement {
       <Page width="reading">
         <p>{t('accountPages.resetPassword.openLinkAgain')}</p>
         <p className={phoneFullWidthClass}>
-          <Link to="/forgot-password" className={linkClass}>
-            {t('accountPages.resetPassword.requestAgain')}
-          </Link>
+          <RequestAgainLink />
         </p>
       </Page>
     );
@@ -164,11 +172,14 @@ function ResetPasswordForm(): ReactElement {
           <p>{t('accountPages.resetPassword.choiceAfterSignIn')}</p>
         ) : null}
         <p className={phoneFullWidthClass}>
-          <Link to={reset.kind === 'done' ? signInAddress : '/forgot-password'} className={linkClass}>
-            {reset.kind === 'done'
-              ? t('accountPages.resetPassword.signIn')
-              : t('accountPages.resetPassword.requestAgain')}
-          </Link>
+          {reset.kind === 'done' ? (
+            <Link to={signInAddress} className={actionClass}>
+              <DoorIcon />
+              {t('accountPages.resetPassword.signIn')}
+            </Link>
+          ) : (
+            <RequestAgainLink />
+          )}
         </p>
       </Page>
     );
@@ -189,7 +200,7 @@ function ResetPasswordForm(): ReactElement {
       >
         {error !== null && passwordError === undefined ? <FormAlert>{errorMessage(t, error, null)}</FormAlert> : null}
         <TextField
-          label={t('verifyEmail.newPassword')}
+          label={t('accountPages.verifyEmail.newPassword')}
           name="new_password"
           type="password"
           autoComplete="new-password"

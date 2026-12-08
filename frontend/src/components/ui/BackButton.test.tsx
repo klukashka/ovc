@@ -2,18 +2,16 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { BackLink } from './BackLink.tsx';
+import { BackButton } from './BackButton.tsx';
 
-function renderBackLink(onLeave?: () => void): ReturnType<typeof createMemoryRouter> {
+function renderBackButton(onLeave?: () => void): ReturnType<typeof createMemoryRouter> {
   const router = createMemoryRouter(
     [
       {
         path: '/form',
         element: (
           <main>
-            <BackLink to="/schedule" {...(onLeave === undefined ? {} : { onLeave })}>
-              Back to the schedule
-            </BackLink>
+            <BackButton to="/schedule" label="Back to the schedule" {...(onLeave === undefined ? {} : { onLeave })} />
           </main>
         ),
       },
@@ -29,9 +27,9 @@ afterEach(() => {
   cleanup();
 });
 
-describe('BackLink', () => {
-  test('renders a link named by its text with a hidden arrow icon', () => {
-    renderBackLink();
+describe('BackButton', () => {
+  test('renders a link named by its label with a hidden arrow icon', () => {
+    renderBackButton();
 
     const link = screen.getByRole('link', { name: 'Back to the schedule' });
 
@@ -41,7 +39,7 @@ describe('BackLink', () => {
 
   test('runs its leave handler instead of navigating when one is given', async () => {
     const leaves: string[] = [];
-    const router = renderBackLink(() => {
+    const router = renderBackButton(() => {
       leaves.push('left');
     });
 
