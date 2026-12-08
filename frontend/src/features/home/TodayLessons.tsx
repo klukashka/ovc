@@ -52,7 +52,7 @@ export function TodayLessons({
             <li key={item.id} data-row={item.id} className="py-2">
               <Link
                 to={`/lessons/${encodeURIComponent(item.id)}`}
-                className="flex min-h-11 gap-3 rounded-sm py-1 hover:bg-hover"
+                className="-mx-3 flex min-h-11 gap-3 rounded-sm px-3 py-1 hover:bg-hover focus-visible:-outline-offset-2"
               >
                 <span className="shrink-0 tabular text-small text-text-muted">
                   {formatClock(item.starts_at, me.language, me.timezone)}

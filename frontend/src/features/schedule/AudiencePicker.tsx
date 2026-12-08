@@ -76,7 +76,7 @@ function Choice({
         aria-labelledby={labelId}
         aria-describedby={hint === null ? undefined : hintId}
         onClick={onChoose}
-        className="flex min-h-11 w-full items-center gap-3 px-1 text-left text-small hover:bg-hover focus-visible:-outline-offset-2"
+        className="-mx-3 flex min-h-11 w-[calc(100%+--spacing(6))] items-center gap-3 px-3 text-left text-small hover:bg-hover focus-visible:-outline-offset-2"
       >
         {dot === null ? null : <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dot}`} />}
         <span className="flex min-w-0 flex-col">
@@ -151,7 +151,7 @@ function Choices({
     return <p className="text-small text-text-muted">{t('newLesson.nothingFound')}</p>;
   }
   return (
-    <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
+    <div className="-mx-3 flex max-h-64 flex-col gap-2 overflow-y-auto px-3">
       {pinned === null ? null : (
         <ul aria-label={t('newLesson.preselected')} className="flex flex-col border-t border-border">
           <Choice

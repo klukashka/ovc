@@ -132,7 +132,8 @@ export function NeedsAttention({
     false,
     () => block.current?.querySelector<HTMLElement>('section li:last-child [data-first-in-row]') ?? null,
   );
-  const rowClass = 'flex min-h-11 flex-col gap-1 rounded-sm py-3 hover:bg-hover [overflow-wrap:anywhere]';
+  const rowClass =
+    '-mx-3 flex min-h-11 flex-col gap-1 rounded-sm px-3 py-3 hover:bg-hover focus-visible:-outline-offset-2 [overflow-wrap:anywhere]';
   const oldest = checking?.items[0]?.first_submitted_at;
   return (
     <section ref={block} aria-labelledby={headingId} className="flex flex-col gap-3">

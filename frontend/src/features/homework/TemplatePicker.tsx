@@ -50,7 +50,7 @@ function TemplateChoice({
             onChoose({ id: item.id, title: item.title });
           }
         }}
-        className="flex min-h-11 w-full items-center justify-between gap-3 px-1 text-left text-small hover:bg-hover focus-visible:-outline-offset-2 aria-disabled:opacity-60"
+        className="-mx-3 flex min-h-11 w-[calc(100%+--spacing(6))] items-center justify-between gap-3 px-3 text-left text-small hover:bg-hover focus-visible:-outline-offset-2 aria-disabled:opacity-60"
       >
         <span id={titleId} dir="auto" className="min-w-0 truncate text-strong">
           {item.title}
@@ -173,7 +173,7 @@ function Listing({
                 onClick={() => {
                   onOpenFolder({ id: child.id, name: child.name });
                 }}
-                className="flex min-h-11 w-full items-center px-1 text-start text-small text-strong hover:bg-hover focus-visible:-outline-offset-2"
+                className="-mx-3 flex min-h-11 w-[calc(100%+--spacing(6))] items-center px-3 text-start text-small text-strong hover:bg-hover focus-visible:-outline-offset-2"
               >
                 {child.name}
               </button>
@@ -263,7 +263,7 @@ export function TemplatePicker({
           className={fieldClass}
         />
       </div>
-      <div className="-m-1 flex max-h-64 flex-col gap-3 overflow-y-auto p-1">
+      <div className="-mx-3 -my-1 flex max-h-64 flex-col gap-3 overflow-y-auto px-3 py-1">
         {search === null ? (
           <FolderPath
             trail={trail}

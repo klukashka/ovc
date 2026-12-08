@@ -38,7 +38,7 @@ function MaterialChoice({
   const detailId = useId();
   return (
     <li className="border-b border-border">
-      <label className="flex min-h-11 items-center gap-3 px-1 text-small">
+      <label className="flex min-h-11 items-center gap-3 text-small">
         <input
           type="checkbox"
           checked={checked}
@@ -187,7 +187,7 @@ function LibraryListing({
                 onClick={() => {
                   onOpenFolder({ id: child.id, name: child.name });
                 }}
-                className="flex min-h-11 w-full items-center px-1 text-start text-small text-strong hover:bg-hover focus-visible:-outline-offset-2"
+                className="-mx-3 flex min-h-11 w-[calc(100%+--spacing(6))] items-center px-3 text-start text-small text-strong hover:bg-hover focus-visible:-outline-offset-2"
               >
                 {child.name}
               </button>
@@ -307,7 +307,7 @@ export function MaterialPicker({
           {texts.materialsLimit}
         </p>
       ) : null}
-      <div className="-m-1 flex max-h-64 flex-col gap-3 overflow-y-auto p-1">
+      <div className="-mx-3 -my-1 flex max-h-64 flex-col gap-3 overflow-y-auto px-3 py-1">
         {listed.length === 0 ? null : (
           <ul aria-label={t('newLesson.preselected')} className="flex flex-col border-t border-border">
             {listed.map((material) => (
