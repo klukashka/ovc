@@ -2185,7 +2185,7 @@ const fluidPaths = [
   '/homework/review',
 ] as const;
 
-function pageOfWidth(page: Page, width: 'fluid' | 'wide' | 'reading'): Locator {
+function pageOfWidth(page: Page, width: 'fluid' | 'wide' | 'reading' | 'form'): Locator {
   return page.locator(`main [data-page-width="${width}"]`);
 }
 
@@ -2418,16 +2418,19 @@ test.describe('content width by page type', () => {
     });
   }
 
-  test('New lesson keeps 720 px and starts where a wide page starts at 1920 px', async ({ page, tutor }) => {
+  test('New lesson takes the 1232 px form width and starts where a wide page starts at 1920 px', async ({
+    page,
+    tutor,
+  }) => {
     await signInThroughTheApi(page, tutor);
 
     await page.goto('/schedule/new');
 
-    await expect(pageOfWidth(page, 'reading')).toBeVisible();
+    await expect(pageOfWidth(page, 'form')).toBeVisible();
     await pageLoaded(page);
     const lesson = await pageArticle(page);
     const content = await mainContent(page);
-    expect(lesson.width).toBeCloseTo(720, 0);
+    expect(lesson.width).toBeCloseTo(1232, 0);
     expect(lesson.left).toBeCloseTo(content.left + Math.max(0, (content.width - 1440) / 2), 0);
   });
 
