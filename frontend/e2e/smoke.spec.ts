@@ -360,7 +360,7 @@ test.describe('below 768 px', () => {
     await expect(groups).toHaveAttribute('aria-current', 'page');
   });
 
-  test('Shift+Tab from the sheet’s first row stays inside the sheet on Close', async ({ signedInPage: page }) => {
+  test('Shift+Tab from the sheet’s first row moves to Close at the top', async ({ signedInPage: page }) => {
     await openSheetOnToday(page);
 
     await page.keyboard.press('Shift+Tab');
@@ -368,13 +368,31 @@ test.describe('below 768 px', () => {
     await expect(moreSheet(page).getByRole('button', { name: 'Закрыть' })).toBeFocused();
   });
 
-  test('Tab from the sheet’s Close stays inside the sheet on its first row', async ({ signedInPage: page }) => {
+  test('Tab from the sheet’s Close moves to its first row', async ({ signedInPage: page }) => {
     await openSheetOnToday(page);
     await moreSheet(page).getByRole('button', { name: 'Закрыть' }).focus();
 
     await page.keyboard.press('Tab');
 
     await expect(moreSheet(page).getByRole('link', { name: 'Ученики' })).toBeFocused();
+  });
+
+  test('Tab from the sheet’s Sign out stays inside the sheet on Close', async ({ signedInPage: page }) => {
+    await openSheetOnToday(page);
+    await moreSheet(page).getByRole('button', { name: 'Выйти' }).focus();
+
+    await page.keyboard.press('Tab');
+
+    await expect(moreSheet(page).getByRole('button', { name: 'Закрыть' })).toBeFocused();
+  });
+
+  test('Shift+Tab from the sheet’s Close stays inside the sheet on Sign out', async ({ signedInPage: page }) => {
+    await openSheetOnToday(page);
+    await moreSheet(page).getByRole('button', { name: 'Закрыть' }).focus();
+
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(moreSheet(page).getByRole('button', { name: 'Выйти' })).toBeFocused();
   });
 
   test('Escape closes the sheet and returns focus to More', async ({ signedInPage: page }) => {

@@ -1,12 +1,12 @@
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { errorMessage, quietButtonClass } from '../../components/ui/Form.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { dateTimeFormat } from '../../lib/format/dates.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
 import { type Message, SearchRefusal, searchMessages } from './api.ts';
-import { CloseIcon } from './icons.tsx';
 import type { ChatTexts } from './translations.ts';
 
 const minimumTerm = 2;
@@ -170,14 +170,7 @@ export function SearchPanel({
         >
           {texts.searchSubmit}
         </button>
-        <button
-          type="button"
-          aria-label={texts.searchClose}
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-hover"
-          onClick={onClose}
-        >
-          <CloseIcon size={16} />
-        </button>
+        <CloseButton label={texts.searchClose} onClick={onClose} />
       </div>
       <p id={hintId} className="text-small text-text-muted">
         {state.kind === 'short' ? texts.searchTooShort : texts.searchHint}
