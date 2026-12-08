@@ -79,6 +79,7 @@ export const groupsTexts: GroupsTexts = {
   removedFrom: 'Из группы убрали:',
   unsentNotRestored: 'Неотправленные файлы ученика в чате группы не восстанавливаются.',
   addBack: 'Вернуть в группу',
+  addBackShort: 'Вернуть',
   backInGroup: 'Снова в группе:',
   seesChat: 'Ученику виден чат группы, включая сообщения, написанные за это время.',
   addBackInactive: 'Нельзя вернуть: ученик сейчас не активен.',
@@ -90,5 +91,6 @@ export const groupsTexts: GroupsTexts = {
   archivedCancelledNotice: 'Группа в архиве. Уроки и серии, отменённые при архивации, не восстанавливаются.',
   unconfirmed: 'Не удалось подтвердить изменение.',
   retry: 'Повторить',
+  retryShort: 'Повторить',
   newLessonForGroup: 'Новый урок для этой группы',
 };

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { type ActionState, done, refusedBy, showsStaleData, useAction } from '../../components/ui/action.ts';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import {
   DataTable,
@@ -22,7 +23,7 @@ import {
   dangerFilledButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { ChevronDownIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
@@ -379,9 +380,11 @@ function BlockedStudentsSection(): ReactElement {
                   void loadNextPage(query);
                 }
               }}
-              className={quietButtonClass}
+              aria-label={t('teachingSettings.showMore')}
+              className={actionClass}
             >
-              {t('teachingSettings.showMore')}
+              <ChevronDownIcon />
+              {t('load.more')}
             </button>
           </p>
         ) : null}

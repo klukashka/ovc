@@ -1,8 +1,10 @@
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
-import { errorMessage, quietButtonClass } from '../../components/ui/Form.tsx';
+import { errorMessage } from '../../components/ui/Form.tsx';
+import { ChevronDownIcon, SearchIcon } from '../../components/ui/icons.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { dateTimeFormat } from '../../lib/format/dates.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
@@ -163,11 +165,12 @@ export function SearchPanel({
         />
         <button
           type="button"
-          className={quietButtonClass}
+          className={actionClass}
           onClick={() => {
             run(null, []);
           }}
         >
+          <SearchIcon />
           {texts.searchSubmit}
         </button>
         <CloseButton label={texts.searchClose} onClick={onClose} />
@@ -207,13 +210,15 @@ export function SearchPanel({
       {(state.kind === 'done' || state.kind === 'loading') && state.next !== null ? (
         <button
           type="button"
-          className={quietButtonClass}
+          className={actionClass}
+          aria-label={texts.more}
           aria-disabled={state.kind === 'loading'}
           onClick={() => {
             if (state.kind === 'done') run(state.next, items);
           }}
         >
-          {texts.more}
+          <ChevronDownIcon />
+          {texts.moreShort}
         </button>
       ) : null}
     </section>

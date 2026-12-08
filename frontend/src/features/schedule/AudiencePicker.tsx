@@ -3,7 +3,9 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { paletteDotClass } from '../../components/ui/palette.ts';
@@ -192,9 +194,11 @@ function Choices({
                 void loadNextPage(students);
               }
             }}
-            className={quietButtonClass}
+            aria-label={t('newLesson.showMore')}
+            className={actionClass}
           >
-            {t('newLesson.showMore')}
+            <ChevronDownIcon />
+            {t('load.more')}
           </button>
         </p>
       ) : null}

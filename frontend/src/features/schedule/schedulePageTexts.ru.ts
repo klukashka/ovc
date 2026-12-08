@@ -19,5 +19,6 @@ export const schedulePageTexts: SchedulePageTexts = {
   agenda: 'Уроки по дням',
   empty: 'В этом периоде нет уроков',
   truncated: 'Показаны только первые 1 000 уроков этого периода. Откройте неделю, чтобы увидеть остальные.',
-  more: 'Ещё {count}',
+  more: '{count, plural, one {+# урок} few {+# урока} many {+# уроков} other {+# урока}}',
+  moreShort: '+{count}',
 };

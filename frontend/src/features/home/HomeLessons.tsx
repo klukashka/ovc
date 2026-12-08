@@ -6,7 +6,8 @@ import { Link } from 'react-router';
 import { useScheduler } from '../../app/clock.ts';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import { linkClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { CalendarIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { SectionHead } from '../../components/ui/SectionHead.tsx';
@@ -79,8 +80,9 @@ function ScheduleLink({ address }: { readonly address: string | null }): ReactEl
     return null;
   }
   return (
-    <Link to={address} className={linkClass}>
-      {t('home.openSchedule')}
+    <Link to={address} aria-label={t('home.openSchedule')} className={actionClass}>
+      <CalendarIcon />
+      {t('section.schedule')}
     </Link>
   );
 }

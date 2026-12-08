@@ -24,6 +24,7 @@ export const chatTexts = {
   onlineCount: '{m} online',
   list: 'Chats',
   more: 'Show more',
+  moreShort: 'More',
   older: 'Show older',
   back: 'Back to the list',
   chatListWidth: 'Chat list width',

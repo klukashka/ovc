@@ -595,7 +595,7 @@ describe('section heads on Home', () => {
     const placed = [
       { action: todo, heading: 'To do' },
       { action: screen.getByRole('link', { name: 'Open the schedule' }), heading: 'Next seven days' },
-      { action: screen.getByRole('link', { name: 'Enter a tutor code' }), heading: 'My tutors' },
+      { action: screen.getByRole('link', { name: 'Add a tutor' }), heading: 'My tutors' },
     ].map(({ action, heading }) => ({
       heading,
       inHead:

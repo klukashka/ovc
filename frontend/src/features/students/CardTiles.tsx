@@ -3,7 +3,8 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { LessonIcon } from '../../components/ui/icons.tsx';
 import { pageHeading, useFocusAfterRemovedControl } from '../../components/ui/liveRows.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { lessonWhen } from '../schedule/LessonList.tsx';
@@ -32,9 +33,11 @@ function OpenLessonLink({ lessonId }: { readonly lessonId: string }): ReactEleme
     <Link
       ref={link}
       to={`/lessons/${encodeURIComponent(lessonId)}`}
-      className={`${quietButtonClass} whitespace-nowrap`}
+      aria-label={t('studentCard.openLesson')}
+      className={`${actionClass} whitespace-nowrap`}
     >
-      {t('studentCard.openLesson')}
+      <LessonIcon />
+      {t('studentCard.openLessonShort')}
     </Link>
   );
 }

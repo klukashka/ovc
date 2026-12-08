@@ -17,5 +17,6 @@ export const schedulePageTexts = {
   agenda: 'Lessons by day',
   empty: 'No lessons in this period',
   truncated: 'Only the first 1,000 lessons of this period are shown. Open a week to see the rest.',
-  more: '+{count} more',
+  more: '{count, plural, one {+# lesson} other {+# lessons}}',
+  moreShort: '+{count}',
 };

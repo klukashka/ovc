@@ -401,3 +401,21 @@ export function DownloadIcon(props: IconProps): ReactElement {
     </Outline>
   );
 }
+
+export function UnpinIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M6 2.5h4M7 2.5v3.5L4.5 9h7L9 6V2.5M8 9v4.5" />
+      <path d="M2.5 2.5l11 11" />
+    </Outline>
+  );
+}
+
+export function LessonIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <rect x="1.5" y="4" width="9" height="8" rx="1.5" />
+      <path d="M10.5 7 14.5 4.5v7L10.5 9" />
+    </Outline>
+  );
+}

@@ -16,6 +16,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 
 import { type ActionState, done, refusedBy, showsStaleData, useAction } from '../../components/ui/action.ts';
 import { ActionMenu, type MenuItem } from '../../components/ui/ActionMenu.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
@@ -30,7 +31,7 @@ import {
   quietButtonClass,
   stringField,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { ChatIcon, ChevronDownIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice, LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -1087,9 +1088,11 @@ function CardLessonHistory({ cardId }: { readonly cardId: string }): ReactElemen
               void loadNextPage(query);
             }
           }}
-          className={quietButtonClass}
+          aria-label={t('lessons.showMore')}
+          className={actionClass}
         >
-          {t('lessons.showMore')}
+          <ChevronDownIcon />
+          {t('load.more')}
         </button>
       ) : null}
     </div>
@@ -1369,7 +1372,8 @@ export function StudentCardPage(): ReactElement {
         shown === null ? null : (
           <>
             {shown.channel_id == null || phone ? null : (
-              <Link to={`/messages/${encodeURIComponent(shown.channel_id)}`} className={quietButtonClass}>
+              <Link to={`/messages/${encodeURIComponent(shown.channel_id)}`} className={actionClass}>
+                <ChatIcon />
                 {t('section.messages')}
               </Link>
             )}

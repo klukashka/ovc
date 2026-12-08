@@ -1,10 +1,13 @@
 import { type ReactElement, type ReactNode, useId, useRef } from 'react';
 
-import { ActionButton, textButtonClass } from './Form.tsx';
+import { actionClass } from './Actions.tsx';
+import { ActionButton } from './Form.tsx';
 import { useFocusOnMount } from './LiveNotice.tsx';
 
 export interface NoticeAction {
   readonly label: string;
+  readonly shortLabel?: string;
+  readonly icon: ReactNode;
   readonly busy: boolean;
   readonly onActivate: () => void;
 }
@@ -32,11 +35,13 @@ export function ActionNotice({
         <ActionButton
           ref={button}
           busy={action.busy}
+          {...(action.shortLabel === undefined ? {} : { label: action.label })}
           describedBy={problem === null ? textId : `${textId} ${problemId}`}
           onClick={action.onActivate}
-          className={textButtonClass}
+          className={actionClass}
         >
-          {action.label}
+          {action.icon}
+          {action.shortLabel ?? action.label}
         </ActionButton>
       </div>
       {problem === null ? null : (

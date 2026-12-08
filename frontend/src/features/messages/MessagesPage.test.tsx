@@ -395,7 +395,7 @@ describe('Messages', () => {
     const loadingFocus = document.activeElement;
     const loadingDisabled = more.getAttribute('aria-disabled');
     const loadingBusy = more.getAttribute('aria-busy');
-    const loadingSpinner = more.querySelector('[aria-hidden="true"]');
+    const loadingSpinner = more.querySelector('.animate-spin');
     fireEvent.click(more);
     await act(async () => {
       pause.resume();
@@ -424,7 +424,7 @@ describe('Messages', () => {
     await screen.findByRole('alert');
     const refusalFocus = document.activeElement;
     const refusalBusy = more.getAttribute('aria-busy');
-    const refusalSpinner = more.querySelector('[aria-hidden="true"]');
+    const refusalSpinner = more.querySelector('.animate-spin');
     const retry = screen.getByRole('button', { name: 'Try again' });
     retry.focus();
     fireEvent.click(retry);

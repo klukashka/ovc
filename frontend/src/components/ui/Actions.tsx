@@ -49,7 +49,7 @@ export function CountBadge({ count }: { readonly count: number | null }): ReactE
       data-count-badge=""
       className="inline-flex h-5.5 min-w-5.5 items-center justify-center rounded-full bg-accent px-1.5 text-small font-semibold text-on-accent"
     >
-      {count}
+      {count > 99 ? '99+' : count}
     </span>
   );
 }

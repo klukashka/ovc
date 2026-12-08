@@ -25,6 +25,7 @@ export const homeworkPanelTexts = {
   noDeadline: 'No deadline',
   submittedProgress: '{submitted} of {total} submitted',
   allIssued: 'All issued work',
+  allShort: 'All',
   cue: 'Issued before the account was reclaimed',
   recentlyChecked: 'Recently checked',
   nothingChecked: 'Nothing checked yet',

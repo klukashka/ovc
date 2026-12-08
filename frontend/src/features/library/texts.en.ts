@@ -70,4 +70,5 @@ export const libraryTexts = {
   undoGone: 'Can’t undo: the item or its folder is no longer in your library.',
   unconfirmed: 'We couldn’t confirm the change.',
   retry: 'Try again',
+  retryShort: 'Try',
 };

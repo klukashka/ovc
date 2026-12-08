@@ -17,6 +17,7 @@ export const studentCardTexts: StudentCardTexts = {
   tileGroups: 'Группы',
   liveNow: 'Идёт сейчас',
   openLesson: 'Открыть урок',
+  openLessonShort: 'Урок',
   noLessons: 'Уроков нет',
   openWork: 'Открытых: {open}, нужно проверить: {checking}',
   noOpenWork: 'Открытых заданий нет',

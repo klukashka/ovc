@@ -2,8 +2,10 @@ import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { CountBadge, actionClass } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { SectionHead } from '../../components/ui/SectionHead.tsx';
@@ -98,8 +100,14 @@ function TodoRows({ part }: { readonly part: StudentHome['todo'] }): ReactElemen
         title={t('homeworkPanels.todo')}
         action={
           count > 0 ? (
-            <Link to="/homework" className={linkClass}>
-              {t('homeworkPanels.allHomework', { count: shownCount(count) })}
+            <Link
+              to="/homework"
+              aria-label={t('homeworkPanels.allHomework', { count: shownCount(count) })}
+              className={actionClass}
+            >
+              <ChevronRightIcon />
+              {t('homeworkPanels.allShort')}
+              <CountBadge count={count} />
             </Link>
           ) : null
         }

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { type ActionState, done, useAction } from '../../components/ui/action.ts';
 import { ActionNotice } from '../../components/ui/ActionNotice.tsx';
+import { RefreshIcon, UndoIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { hasUnknownOutcome } from '../../components/ui/settled.ts';
@@ -111,6 +112,8 @@ export function MovedNotice({
     <ActionNotice
       action={{
         label: t(phase === 'unconfirmed' ? 'library.retry' : 'library.undo'),
+        shortLabel: t(phase === 'unconfirmed' ? 'library.retryShort' : 'library.undo'),
+        icon: phase === 'unconfirmed' ? <RefreshIcon /> : <UndoIcon />,
         busy: action.busy,
         onActivate: undo,
       }}

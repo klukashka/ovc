@@ -13,6 +13,7 @@ export const studentInvitationTexts = {
     createdNoEmail: 'Copy the link and send it to the student.',
     done: 'Done',
     openCard: 'Open the card',
+    cardShort: 'Card',
   },
   link: {
     link: 'Invitation link',

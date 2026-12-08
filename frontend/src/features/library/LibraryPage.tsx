@@ -23,7 +23,7 @@ import {
   quietButtonClass,
   selectClass,
 } from '../../components/ui/Form.tsx';
-import { FilterOffIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import { ChevronDownIcon, FilterOffIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed, focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
@@ -389,9 +389,11 @@ function ListBody({
               loadingMore();
               void loadNextPage(list);
             }}
-            className={quietButtonClass}
+            label={t('library.showMore')}
+            className={actionClass}
           >
-            {t('library.showMore')}
+            <ChevronDownIcon />
+            {t('load.more')}
           </ActionButton>
         </div>
       ) : null}
