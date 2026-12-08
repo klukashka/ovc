@@ -46,7 +46,7 @@ export function FormStep({
   return (
     <section
       aria-label={complete ? `${title}${doneText}` : title}
-      className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6 max-tablet:p-4"
     >
       <h2 className="flex items-center gap-3 text-heading">
         <StepMark number={number} complete={complete} />
@@ -73,7 +73,7 @@ export function FormSummary({
   return (
     <aside
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-6 wide:sticky wide:top-6"
+      className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-6 max-tablet:p-4 wide:sticky wide:top-6"
     >
       <h2 id={headingId} className="text-heading">
         {heading}

@@ -29,4 +29,18 @@ export const newLessonFormTexts: NewLessonFormTexts = {
   audienceRequired: 'Выберите ученика или группу.',
   weekdaysRequired: 'Выберите хотя бы один день недели.',
   audienceChanged: 'Этот ученик или группа больше недоступны для уроков. Выберите другого.',
+  steps: { who: 'Кому', when: 'Когда', details: 'Подробности' },
+  stepDone: ', готово',
+  summary: {
+    heading: 'Сводка',
+    who: 'Кому',
+    when: 'Дата и время',
+    duration: 'Длительность',
+    repeat: 'Повтор',
+    notChosen: 'Не выбрано',
+    zone: 'Часовой пояс: {zone}',
+    once: 'Один раз',
+    lessons: '{count, plural, one {# урок} few {# урока} many {# уроков} other {# урока}}',
+    until: 'До {date}',
+  },
 };
