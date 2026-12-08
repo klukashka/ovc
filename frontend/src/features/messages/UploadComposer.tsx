@@ -110,7 +110,7 @@ function UploadChip({
               type="button"
               aria-label={named(texts.retryNamedUpload, item.name)}
               aria-disabled={busy}
-              className="-my-2.5 inline-flex min-h-11 shrink-0 items-center text-strong text-accent-text desktop:pointer-fine:-my-2 desktop:pointer-fine:min-h-10"
+              className="-my-2.5 inline-flex min-h-11 shrink-0 items-center text-button text-accent-text desktop:pointer-fine:-my-2 desktop:pointer-fine:min-h-10"
               onClick={() => {
                 if (!busy && retry(item.key)) removeButton.current?.focus();
               }}

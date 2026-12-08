@@ -198,7 +198,7 @@ export function TaskAttachmentsField({
             onDrop={dropped}
             className={`flex min-h-24 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border-strong p-6 hover:bg-surface ${dragging ? 'bg-surface' : ''}`}
           >
-            <span className="text-strong">{t('homework.newTask.choose')}</span>
+            <span className="text-button">{t('homework.newTask.choose')}</span>
           </button>
           <p id={hintId} className="text-small text-text-muted">
             {t('homework.newTask.attachHint')}

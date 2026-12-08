@@ -300,7 +300,7 @@ export function AnswerFiles({
                   }
                 }}
                 onDrop={dropped}
-                className="flex min-h-24 w-full items-center justify-center rounded-lg border border-dashed border-border-strong p-6 text-strong hover:bg-surface aria-disabled:text-text-muted"
+                className="flex min-h-24 w-full items-center justify-center rounded-lg border border-dashed border-border-strong p-6 text-button hover:bg-surface aria-disabled:text-text-muted"
               >
                 {t('assignment.choose')}
               </button>
