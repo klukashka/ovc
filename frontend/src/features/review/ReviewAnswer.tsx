@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { linkClass } from '../../components/ui/Form.tsx';
-import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { formatStorage } from '../settings/storageAmount.ts';
@@ -99,6 +98,67 @@ function correctAnswer(question: ReviewQuestion): string | null {
   }
 }
 
+type ChoiceState = 'chosenCorrect' | 'chosenWrong' | 'missed' | 'plain';
+
+type ChoiceShape = 'circle' | 'square';
+
+type ChoiceWord = 'homework.review.chosen' | 'homework.review.correct' | 'homework.review.incorrect';
+
+const choiceWords: Readonly<Record<ChoiceState, readonly ChoiceWord[]>> = {
+  chosenCorrect: ['homework.review.chosen', 'homework.review.correct'],
+  chosenWrong: ['homework.review.chosen', 'homework.review.incorrect'],
+  missed: ['homework.review.correct'],
+  plain: [],
+};
+
+const choiceTone: Readonly<Record<ChoiceState, string>> = {
+  chosenCorrect: 'text-success',
+  chosenWrong: 'text-danger',
+  missed: 'text-success',
+  plain: 'text-border-strong',
+};
+
+function choiceStateOf(chosen: boolean, correct: boolean): ChoiceState {
+  if (chosen) {
+    return correct ? 'chosenCorrect' : 'chosenWrong';
+  }
+  return correct ? 'missed' : 'plain';
+}
+
+function ChoiceOutline({ shape, filled }: { readonly shape: ChoiceShape; readonly filled: boolean }): ReactElement {
+  const fill = filled ? 'currentColor' : 'none';
+  return shape === 'circle' ? (
+    <circle cx="8" cy="8" r="6.5" fill={fill} />
+  ) : (
+    <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill={fill} />
+  );
+}
+
+function ChoiceMark({ shape, state }: { readonly shape: ChoiceShape; readonly state: ChoiceState }): ReactElement {
+  const filled = state === 'chosenCorrect' || state === 'chosenWrong';
+  return (
+    <svg
+      width={16}
+      height={16}
+      data-choice-mark={state}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.3}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className={`shrink-0 ${choiceTone[state]}`}
+    >
+      <ChoiceOutline shape={shape} filled={filled} />
+      {state === 'chosenWrong' ? <path d="M5.5 5.5l5 5M10.5 5.5l-5 5" className="text-bg" /> : null}
+      {state === 'chosenCorrect' ? <path d="M5 8.3l2 2 4-4.6" className="text-bg" /> : null}
+      {state === 'missed' ? <path d="M5 8.3l2 2 4-4.6" /> : null}
+    </svg>
+  );
+}
+
 function AnswerValue({
   question,
   answer,
@@ -114,17 +174,21 @@ function AnswerValue({
     case 'multiple_choice':
       return (
         <ul className="flex flex-col gap-1">
-          {question.options.map((option) => (
-            <li key={option.id} className="flex flex-wrap items-center gap-x-3">
-              <span dir="auto" className="break-words">
-                {option.text}
-              </span>
-              {answer?.optionIds.includes(option.id) === true ? (
-                <StatusWord tone="info">{t('homework.review.chosen')}</StatusWord>
-              ) : null}
-              {option.correct ? <StatusWord tone="success">{t('homework.review.correct')}</StatusWord> : null}
-            </li>
-          ))}
+          {question.options.map((option) => {
+            const state = choiceStateOf(answer?.optionIds.includes(option.id) === true, option.correct);
+            const words = choiceWords[state].map((key) => t(key));
+            return (
+              <li key={option.id} className="flex gap-2">
+                <span className="flex h-lh shrink-0 items-center">
+                  <ChoiceMark shape={question.type === 'multiple_choice' ? 'square' : 'circle'} state={state} />
+                </span>
+                <span dir="auto" className="min-w-0 break-words">
+                  {option.text}
+                </span>
+                {words.length === 0 ? null : <span className="sr-only">{`, ${words.join(', ')}`}</span>}
+              </li>
+            );
+          })}
         </ul>
       );
     case 'file':
