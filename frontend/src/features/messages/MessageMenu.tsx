@@ -10,7 +10,7 @@ import { reactionEmoji, reactionName, reactionValues } from './Reactions.tsx';
 import type { ChatTexts } from './translations.ts';
 
 const deleteItemClass =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border-strong px-4 text-strong text-danger hover:bg-surface aria-disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border-strong px-4 text-button text-danger hover:bg-surface aria-disabled:opacity-60';
 
 const moreButtonClass =
   'inline-flex size-11 items-center justify-center rounded-full text-icon hover:bg-surface hover:text-text desktop:pointer-fine:size-8 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 pointer-fine:aria-expanded:opacity-100';

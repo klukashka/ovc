@@ -41,7 +41,7 @@ export function SessionUnavailable({ onRetry }: { readonly onRetry: () => void }
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 text-strong text-on-accent hover:bg-accent-hover"
+          className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 text-button text-on-accent hover:bg-accent-hover"
         >
           {t('session.retry')}
         </button>
