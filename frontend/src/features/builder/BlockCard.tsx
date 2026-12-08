@@ -1,4 +1,12 @@
-import { type ReactElement, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ActionMenu, menuButtonClass } from '../../components/ui/ActionMenu.tsx';
@@ -6,6 +14,7 @@ import { ArrowDownIcon, ArrowUpIcon, MoreIcon } from '../../components/ui/icons.
 
 import { ActionButton, fieldClass, linkClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
+import { liftedItemClass } from '../../components/ui/reorderDrag.ts';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
 import {
   type Block,
@@ -33,9 +42,7 @@ export interface BlockActions {
   readonly removePicture: (attachmentId: string) => void;
   readonly dismissUpload: (key: string) => void;
   readonly focus: (id: string) => void;
-  readonly dragStart: () => void;
-  readonly dragEnd: () => void;
-  readonly drop: () => void;
+  readonly startDrag: (event: ReactPointerEvent<HTMLElement>) => void;
 }
 
 export interface BlockContext {
@@ -60,8 +67,6 @@ const optionProblems: readonly ProblemCode[] = [
   'no_correct_option',
 ];
 const answerProblems: readonly ProblemCode[] = ['no_accepted_answer', 'accepted_answer_empty'];
-
-const draggedBlockType = 'application/x-ovc-block';
 
 function useProblemText(problems: readonly ProblemCode[]): (codes: readonly ProblemCode[]) => string[] {
   const { t } = useTranslation();
@@ -730,64 +735,19 @@ export function BlockCard({
   const first = context.index === 0;
   const last = context.index === context.count - 1;
 
-  const container = useRef<HTMLElement>(null);
-  const latestActions = useRef(actions);
-  useEffect(() => {
-    latestActions.current = actions;
-  });
-  useEffect(() => {
-    const element = container.current;
-    if (element === null) {
-      return undefined;
-    }
-    function carriesBlock(event: DragEvent): boolean {
-      return event.dataTransfer?.types.includes(draggedBlockType) === true;
-    }
-    function dragOver(event: DragEvent): void {
-      if (!carriesBlock(event)) {
-        return;
-      }
-      event.preventDefault();
-      if (event.dataTransfer !== null) {
-        event.dataTransfer.dropEffect = 'move';
-      }
-    }
-    function drop(event: DragEvent): void {
-      if (!carriesBlock(event)) {
-        return;
-      }
-      event.preventDefault();
-      latestActions.current.drop();
-    }
-    element.addEventListener('dragover', dragOver);
-    element.addEventListener('drop', drop);
-    return (): void => {
-      element.removeEventListener('dragover', dragOver);
-      element.removeEventListener('drop', drop);
-    };
-  }, []);
-
   return (
     <section
-      ref={container}
       aria-labelledby={headingId}
-      className="flex flex-col gap-4 rounded-lg p-4 focus-within:bg-surface"
+      data-reorder-item=""
+      className={`flex flex-col gap-4 rounded-lg p-4 focus-within:bg-surface ${liftedItemClass}`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <span
-          draggable
           aria-hidden="true"
           title={t('builder.drag')}
           data-drag-handle=""
-          onDragStart={(event) => {
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData(draggedBlockType, block.id);
-            actions.dragStart();
-          }}
-          onDragEnd={() => {
-            actions.dragEnd();
-          }}
-          className="inline-flex min-h-11 min-w-11 cursor-grab items-center justify-center text-icon select-none"
+          onPointerDown={actions.startDrag}
+          className="inline-flex min-h-11 min-w-11 cursor-grab touch-none items-center justify-center text-icon select-none"
         >
           ⠿
         </span>
