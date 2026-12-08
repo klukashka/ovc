@@ -2071,6 +2071,38 @@ describe('messenger layout', () => {
     expect(screen.getByRole('list', { name: 'Messages' }).querySelector('b')).toBeNull();
   });
 
+  test('only the last bubble of each group carries the tail', async () => {
+    const seeds = [
+      fromOther(2, 'Anna', '2026-11-01T00:00:10Z'),
+      fromOther(3, 'Anna', '2026-11-01T00:00:20Z'),
+      fromOther(4, 'Boris', '2026-11-01T00:00:30Z'),
+    ];
+
+    await fixture(1, '/messages/channel-1', true, { kind: 'group', seeds });
+    await findMessageText('Other 4');
+
+    const tailed = ['Message 1', 'Other 2', 'Other 3', 'Other 4'].map(
+      (text) => rowOf(text).querySelector('[data-bubble] > [data-tail]') !== null,
+    );
+    expect(tailed).toEqual([true, false, true, true]);
+    expect(rowOf('Other 3').querySelector('[data-tail]')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  test('the time is read once after the text, beside a hidden reserve of its width at the end of the last line', async () => {
+    await fixture(1, '/messages/channel-1', true, { seeds: [fromOther(2, 'Anna', '2026-11-01T00:00:10Z')] });
+
+    const text = await findMessageText('Other 2');
+
+    const row = rowOf('Other 2');
+    const time = row.querySelector('time');
+    const reserve = text.lastElementChild;
+    expect(row.querySelectorAll('time')).toHaveLength(1);
+    expect(reserve?.getAttribute('aria-hidden')).toBe('true');
+    expect(reserve?.textContent).toBe('');
+    expect(reserve?.getAttribute('data-meta-reserve')).toBe(time?.textContent);
+    expect(time === null ? null : text.compareDocumentPosition(time)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   test('a direct chat keeps every sender label for screen readers only', async () => {
     await fixture(1, '/messages/channel-1', true, { seeds: [fromOther(2, 'Anna', '2026-11-01T00:00:10Z')] });
 
