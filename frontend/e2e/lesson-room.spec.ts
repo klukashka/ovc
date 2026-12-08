@@ -1179,7 +1179,11 @@ test.describe('the room on a phone under the test override', () => {
     const editTop = await editLessonButton(page).evaluate((button) => button.getBoundingClientRect().top);
     const iconSizes = await page
       .getByRole('main')
-      .locator('svg[data-outline-icon]')
+      .locator('svg[data-outline-icon]:not([data-status-pill] svg)')
+      .evaluateAll((icons) => icons.map((icon) => icon.getBoundingClientRect().width));
+    const pillIconSizes = await page
+      .getByRole('main')
+      .locator('[data-status-pill] svg[data-outline-icon]')
       .evaluateAll((icons) => icons.map((icon) => icon.getBoundingClientRect().width));
 
     const tutorRoom = await joinInNewTab(page, 'Подключиться к уроку', diagnostics);
@@ -1188,6 +1192,7 @@ test.describe('the room on a phone under the test override', () => {
     expect(editTop).toBeGreaterThanOrEqual(titleBottom);
     expect(iconSizes.length).toBeGreaterThan(0);
     expect(iconSizes.every((size) => size === 20)).toBe(true);
+    expect(pillIconSizes.every((size) => size === 14)).toBe(true);
     await expect(tutorRoom.locator('#participant-role')).toHaveText('moderator');
     expect(await tutorRoom.evaluate(() => window.opener === null)).toBe(true);
     await expect(page.locator('iframe')).toHaveCount(0);

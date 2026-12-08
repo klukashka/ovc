@@ -35,7 +35,7 @@ export function studentStateWord(
   }
 }
 
-export const stateTones: Readonly<Record<StudentStateWord, PillTone>> = {
+export const stateTones: Readonly<Record<StudentStateWord, Exclude<PillTone, 'live'>>> = {
   todo: 'info',
   dueSoon: 'warning',
   overdue: 'danger',

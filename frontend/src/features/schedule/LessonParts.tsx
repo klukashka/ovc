@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { CalendarIcon, CheckIcon, CrossIcon, DashIcon } from '../../components/ui/icons.tsx';
+import { type PillTone, StatusPill } from '../../components/ui/StatusPill.tsx';
 import { paletteDotClass, paletteEdgeClass } from '../../components/ui/palette.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
 import type { CalendarAudience, CalendarItem, LessonStatus } from './api.ts';
@@ -24,6 +25,19 @@ function statusToneOf({ status, took_place }: LessonState): string {
       return took_place ? 'text-success' : 'text-text-muted';
     case 'cancelled':
       return 'text-danger';
+  }
+}
+
+function pillToneOf({ status, took_place }: LessonState): PillTone {
+  switch (status) {
+    case 'scheduled':
+      return 'info';
+    case 'live':
+      return 'live';
+    case 'ended':
+      return took_place ? 'success' : 'muted';
+    case 'cancelled':
+      return 'danger';
   }
 }
 
@@ -87,14 +101,25 @@ export function audienceLabel(t: TFunction, audience: CalendarAudience): string 
 export function LessonStatusWord({
   lesson,
   tinted = false,
+  look = 'pill',
 }: {
   readonly lesson: LessonState;
   readonly tinted?: boolean;
+  readonly look?: 'pill' | 'word';
 }): ReactElement | null {
   const { t } = useTranslation();
   const word = shownStatusWord(t, lesson);
   if (word === null) {
     return null;
+  }
+  if (look === 'pill') {
+    return (
+      <StatusPill
+        tone={pillToneOf(lesson)}
+        icon={<StatusIcon status={lesson.status} took_place={lesson.took_place} />}
+        label={word}
+      />
+    );
   }
   return (
     <span className={`inline-flex items-center gap-1.5 text-small ${tinted ? 'text-text' : statusToneOf(lesson)}`}>
@@ -379,7 +404,7 @@ export function LessonBlock({
         {audienceLabel(t, item.audience)}
       </span>
       <TutorLabel item={item} />
-      <LessonStatusWord lesson={item} tinted={item.status === 'live'} />
+      <LessonStatusWord lesson={item} tinted={item.status === 'live'} look="word" />
       <LessonMovedWord moved={item.moved} />
     </Link>
   );

@@ -30,6 +30,7 @@ import {
 } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
+import { StatusPill } from '../../components/ui/StatusPill.tsx';
 import { type PaletteColour, paletteDotClass } from '../../components/ui/palette.ts';
 import { BackLink } from '../../components/ui/BackLink.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
@@ -98,47 +99,35 @@ function PhaseWord({
   const { t } = useTranslation();
   switch (phase) {
     case 'before':
-      return (
-        <span className="inline-flex items-center gap-1.5 text-info">
-          <CalendarIcon size={14} />
-          {t('lesson.status.scheduled')}
-        </span>
-      );
+      return <StatusPill tone="info" icon={<CalendarIcon />} label={t('lesson.status.scheduled')} />;
     case 'window':
-      return (
-        <span className="inline-flex items-center gap-1.5 text-accent-text">
-          <ClockIcon size={14} />
-          {t('lessonPage.startingSoon')}
-        </span>
-      );
+      return <StatusPill tone="info" icon={<ClockIcon />} label={t('lessonPage.startingSoon')} />;
     case 'live':
       return (
-        <span className="inline-flex items-center gap-1.5 text-live">
-          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-live motion-safe:animate-pulse" />
-          {t('lesson.status.live')}
-        </span>
+        <StatusPill
+          tone="live"
+          icon={<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-live motion-safe:animate-pulse" />}
+          label={t('lesson.status.live')}
+        />
       );
     case 'past':
     case 'ended':
       return lesson.took_place ? (
-        <span className="inline-flex items-center gap-1.5 text-success">
-          <CheckIcon size={14} />
-          {t('lesson.status.ended')}
-        </span>
+        <StatusPill tone="success" icon={<CheckIcon />} label={t('lesson.status.ended')} />
       ) : (
-        <span className="inline-flex items-center gap-1.5 text-text-muted">
-          <DashIcon size={14} />
-          {t('lesson.didNotTakePlace')}
-        </span>
+        <StatusPill tone="muted" icon={<DashIcon />} label={t('lesson.didNotTakePlace')} />
       );
     case 'cancelled':
       return (
-        <span className="inline-flex items-center gap-1.5 text-danger">
-          <CrossIcon size={14} />
-          {lesson.cancelled_at === null
-            ? t('lesson.status.cancelled')
-            : t('lessonPage.cancelledOn', { date: formatDate(lesson.cancelled_at, me.language, me.timezone) })}
-        </span>
+        <StatusPill
+          tone="danger"
+          icon={<CrossIcon />}
+          label={
+            lesson.cancelled_at === null
+              ? t('lesson.status.cancelled')
+              : t('lessonPage.cancelledOn', { date: formatDate(lesson.cancelled_at, me.language, me.timezone) })
+          }
+        />
       );
   }
 }
@@ -306,7 +295,7 @@ export function LessonView({
         main={
           <>
             <div data-part="join" className="flex flex-col gap-3">
-              <p role="status" className="text-strong">
+              <p role="status" className="flex">
                 <PhaseWord phase={phase} lesson={lesson} me={me} />
               </p>
               {room}

@@ -76,7 +76,7 @@ Device check (redesign R9, pending owner review): `idle`, `requesting`, `active`
 | State | When | Token | Icon | English | Русский |
 |---|---|---|---|---|---|
 | `scheduled` | before the tutor joins; on the lesson page only (design slice step D4) | `info` | calendar | Scheduled | Запланирован |
-| `scheduled`, join window open | 10 minutes before start | `accent-text` | door | Starting soon | Скоро начало |
+| `scheduled`, join window open | 10 minutes before start (structured forms and status change, pending owner review) | `info` | clock | Starting soon | Скоро начало |
 | `live` | the tutor has joined; on the student card's lesson tile a live current lesson reads «Идёт сейчас» / "Live now" with "Open lesson" (redesign R6b, pending owner review); on the Students list a live current lesson reads «Идёт сейчас» / "Live now" with its time and "Open lesson" (redesign R6a, pending owner review); on `sidebar` and `hover` the word is in `text` beside the live dot ([tokens](tokens.md#colours); redesign R0 of the [visual redesign plan](../../plans/redesign.md), pending owner review); in Schedule its block keeps its audience edge and gains the `live-tint` background, presentation only (redesign R5a, pending owner review) | `live` | pulsing dot | Live now | Идёт сейчас |
 | `ended`, took place | after it ran | `success` | check | Ended | Завершён |
 | `ended`, did not take place | nobody joined | `text-muted` | dash | Did not take place | Не состоялся |
@@ -169,7 +169,7 @@ The API sends the fixed labels above as codes: `label` is `null` and `label_kind
 
 | State | Token | English | Русский |
 |---|---|---|---|
-| `submitted` | `accent-text` | Needs checking | Нужно проверить |
+| `submitted` (structured forms and status change, pending owner review) | `info` | Needs checking | Нужно проверить |
 | `checked` without manual questions | `success` | Checked automatically | Проверено автоматически |
 | `returned` | `warning` | Returned | Возвращено |
 | `checked` | `success` | Checked | Проверено |

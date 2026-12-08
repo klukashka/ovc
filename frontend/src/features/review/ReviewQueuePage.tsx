@@ -25,7 +25,6 @@ import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
-import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate, formatDateTime } from '../../lib/format/dates.ts';
@@ -33,7 +32,7 @@ import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { fetchGroups, groupsKey } from '../groups/api.ts';
 import { fetchIssue, issueKey } from '../homework/api.ts';
 import { ConfirmEmailPrompt, HomeworkTabs, homeworkTextLoaders } from '../homework/IssueAssignment.tsx';
-import { ReclaimCue } from '../homework/IssueParts.tsx';
+import { LatePill, ReclaimCue, ReviewInProgressPill } from '../homework/IssueParts.tsx';
 import { fetchStudentCard, studentCardKey } from '../students/api.ts';
 import { type QueueItem, fetchQueuePage, queueAddress, queuePageSize, reviewAddress } from './api.ts';
 import { type QueueFilter, queueKey } from './keys.ts';
@@ -132,11 +131,10 @@ function SubmittedCell({ item }: { readonly item: QueueItem }): ReactElement {
 }
 
 function QueueBadges({ item }: { readonly item: QueueItem }): ReactElement {
-  const { t } = useTranslation();
   return (
-    <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
-      {item.late ? <StatusWord tone="warning">{t('homework.states.late')}</StatusWord> : null}
-      {item.has_draft ? <StatusWord tone="info">{t('homework.states.reviewInProgress')}</StatusWord> : null}
+    <span className="inline-flex flex-wrap gap-2">
+      {item.late ? <LatePill /> : null}
+      {item.has_draft ? <ReviewInProgressPill /> : null}
     </span>
   );
 }
@@ -200,21 +198,21 @@ function QueueTable({ filter }: { readonly filter: QueueFilter }): ReactElement 
       key: 'assignment',
       label: t('homework.list.assignment'),
       secondary: true,
-      width: 'w-4/12',
+      width: 'w-3/12',
       wideWidth: '@min-[1120px]:w-[373px]',
     },
     {
       key: 'submitted',
       label: t('homework.queue.submitted'),
       secondary: true,
-      width: 'w-3/12',
+      width: 'w-2/12',
       wideWidth: '@min-[1120px]:w-[280px]',
     },
     {
       key: 'state',
       label: t('homework.issuePage.state'),
       secondary: true,
-      width: 'w-2/12',
+      width: 'w-4/12',
       wideWidth: '@min-[1120px]:w-[187px]',
     },
   ];

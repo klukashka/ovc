@@ -452,6 +452,20 @@ test.describe('lesson page for a tutor in Russian', () => {
     });
   });
 
+  test('lesson › in the join window the lesson state is an info pill inside its status line', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const seed = await tutorAndStudent(deployment);
+    const lesson = await lessonInTheJoinWindow(deployment, seed, control.now);
+
+    await openOnTheSharedClockAt1440(page, seed.maria, lesson, control.now);
+
+    const phase = firstOfTheMainColumn(page).getByRole('status').filter({ hasText: 'Скоро начало' });
+    await expect(phase.locator('[data-status-pill="info"]')).toHaveText('Скоро начало');
+  });
+
   test('lesson › the date and time appear once on the page', async ({ page, deployment, control }) => {
     const seed = await tutorAndStudent(deployment);
     const lesson = await oneLesson(deployment, seed, await tomorrow(control.now));

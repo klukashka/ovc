@@ -1,11 +1,18 @@
 import type { TFunction } from 'i18next';
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { EyeIcon } from '../../components/ui/icons.tsx';
+import {
+  ArrowLeftIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  ClockIcon,
+  DashIcon,
+  DocumentIcon,
+  EyeIcon,
+} from '../../components/ui/icons.tsx';
 import { paletteDotClass } from '../../components/ui/palette.ts';
-import { StatusPill } from '../../components/ui/StatusPill.tsx';
-import { StatusWord, type Tone } from '../../components/ui/StatusWord.tsx';
+import { type PillTone, StatusPill } from '../../components/ui/StatusPill.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDateTime, localeOf } from '../../lib/format/dates.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
@@ -14,14 +21,33 @@ import { type IssueAudience, type IssueItem, type SubmissionStatus, audienceName
 
 type StateKey = 'submitted' | 'checkedAutomatically' | 'returned' | 'checked' | 'notSubmitted' | 'closed';
 
-const stateTones: Readonly<Record<StateKey, Tone>> = {
-  submitted: 'accent',
+const stateTones: Readonly<Record<StateKey, PillTone>> = {
+  submitted: 'info',
   checkedAutomatically: 'success',
   returned: 'warning',
   checked: 'success',
   notSubmitted: 'muted',
   closed: 'muted',
 };
+
+const stateIcons: Readonly<Record<StateKey, ReactNode>> = {
+  submitted: <ArrowUpIcon />,
+  checkedAutomatically: <CheckIcon />,
+  returned: <ArrowLeftIcon />,
+  checked: <CheckIcon />,
+  notSubmitted: <DashIcon />,
+  closed: <DashIcon />,
+};
+
+export function LatePill(): ReactElement {
+  const { t } = useTranslation();
+  return <StatusPill tone="warning" icon={<ClockIcon />} label={t('homework.states.late')} />;
+}
+
+export function ReviewInProgressPill(): ReactElement {
+  const { t } = useTranslation();
+  return <StatusPill tone="info" icon={<DocumentIcon />} label={t('homework.states.reviewInProgress')} />;
+}
 
 function stateKeyOf(status: SubmissionStatus, manual: boolean): StateKey {
   switch (status) {
@@ -57,10 +83,10 @@ export function SubmissionState({
   const { t } = useTranslation();
   const key = stateKeyOf(status, manual);
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-      <StatusWord tone={stateTones[key]}>{t(`homework.states.${key}`)}</StatusWord>
-      {lateShown(status, late) ? <StatusWord tone="warning">{t('homework.states.late')}</StatusWord> : null}
-      {draft ? <StatusWord tone="info">{t('homework.states.reviewInProgress')}</StatusWord> : null}
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <StatusPill tone={stateTones[key]} icon={stateIcons[key]} label={t(`homework.states.${key}`)} />
+      {lateShown(status, late) ? <LatePill /> : null}
+      {draft ? <ReviewInProgressPill /> : null}
     </span>
   );
 }

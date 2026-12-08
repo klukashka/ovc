@@ -10,7 +10,7 @@ The owner's feedback after the local demo of 2026-12-08:
 - long forms such as Issue assignment are one ribbon of labels and fields with no structure: template search, audience, linked lesson, deadline, answer visibility, then the summary line and Issue and Cancel at the end;
 - statuses such as «Сохранено» and «Готово к выдаче» in the builder are words in one row with Preview and Issue, below the title field, read left to right.
 
-The owner then chose, by quiz on 2026-12-08: a 208 px sidebar and 32 px page padding; numbered step cards with a sticky summary that holds the primary action (variant A), the summary moving below the steps on phones; statuses as icons and pills next to the heading, with actions at the end of the heading row.
+The owner then chose, by quiz on 2026-12-08: a 208 px sidebar and 32 px page padding; numbered step cards with a sticky summary that holds the primary action (variant A), the summary moving below the steps on phones; statuses as icons and pills next to the heading, with actions at the end of the heading row. Later the same day, the owner chose from screenshots of three placements to keep the lesson page's state pill in the join area's status line, the polite live region directly above the device check and Join, rather than beside the heading.
 
 ## A. Long creation forms
 
