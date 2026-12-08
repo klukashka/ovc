@@ -30,8 +30,9 @@ import {
   linkClass,
   primaryButtonClass,
   quietButtonClass,
-  textButtonClass,
 } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ChevronRightIcon, RefreshIcon } from '../../components/ui/icons.tsx';
 import { useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { CheckIcon, DashIcon, WarningIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
@@ -896,8 +897,9 @@ function Editor({
                       onClick={() => {
                         autosave.retry();
                       }}
-                      className={textButtonClass}
+                      className={actionClass}
                     >
+                      <RefreshIcon />
                       {t('builder.retry')}
                     </ActionButton>
                   }
@@ -933,11 +935,12 @@ function Editor({
               header.actions,
             )}
         {issued === null ? null : <IssuedNotice key={issued.count} issueId={issued.issueId} />}
-        <p role="status" className="empty:hidden">
+        <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
           {savedToBank === null ? null : (
             <>
-              {t('bank.save.saved', { title: savedToBank.title })}{' '}
-              <Link to={ownTaskAddress(savedToBank.id)} className={linkClass}>
+              <span className="min-w-0 break-words">{t('bank.save.saved', { title: savedToBank.title })}</span>
+              <Link to={ownTaskAddress(savedToBank.id)} className={actionClass}>
+                <ChevronRightIcon />
                 {t('bank.save.open')}
               </Link>
             </>

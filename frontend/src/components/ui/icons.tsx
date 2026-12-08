@@ -392,3 +392,12 @@ export function FolderIcon(props: IconProps): ReactElement {
     </Outline>
   );
 }
+
+export function DownloadIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7" />
+      <path d="M2.5 13.5h11" />
+    </Outline>
+  );
+}
