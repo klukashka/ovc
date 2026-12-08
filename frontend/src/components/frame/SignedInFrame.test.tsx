@@ -58,13 +58,13 @@ describe('sidebar width', (): void => {
     expect(separator.closest('[style]')?.getAttribute('style')).toContain('--sidebar-width: 280px');
   });
   test.each(['0232', '321', '232px'])(
-    'an invalid stored sidebar width gives the frame the 232 px default: %s',
+    'an invalid stored sidebar width gives the frame the 208 px default: %s',
     async (stored): Promise<void> => {
       const store = await widthFrame({ 'ovc.sidebarWidth': stored });
 
       const separator = screen.getByRole('separator', { name: 'Sidebar width' });
 
-      expect(separator.getAttribute('aria-valuenow')).toBe('232');
+      expect(separator.getAttribute('aria-valuenow')).toBe('208');
       expect(store.read('ovc.sidebarWidth')).toBe(stored);
     },
   );
@@ -76,7 +76,7 @@ describe('sidebar width', (): void => {
 
     fireEvent.keyDown(screen.getByRole('separator', { name: 'Sidebar width' }), { key: 'ArrowRight' });
 
-    expect(store.read('ovc.sidebarWidth')).toBe('248');
+    expect(store.read('ovc.sidebarWidth')).toBe('224');
   });
   test('the sidebar separator is named, vertical and exposes 200, 320 and its current value', async (): Promise<void> => {
     await widthFrame();
@@ -86,8 +86,8 @@ describe('sidebar width', (): void => {
     expect(separator.getAttribute('aria-orientation')).toBe('vertical');
     expect(separator.getAttribute('aria-valuemin')).toBe('200');
     expect(separator.getAttribute('aria-valuemax')).toBe('320');
-    expect(separator.getAttribute('aria-valuenow')).toBe('232');
-    expect(separator.getAttribute('aria-valuetext')).toBe('232 pixels');
+    expect(separator.getAttribute('aria-valuenow')).toBe('208');
+    expect(separator.getAttribute('aria-valuetext')).toBe('208 pixels');
   });
   for (const { name, key, result } of [
     {
@@ -97,7 +97,7 @@ describe('sidebar width', (): void => {
     },
     { name: 'Home on the sidebar separator selects 200 px', key: 'Home', result: '200' },
     { name: 'End on the sidebar separator selects 320 px', key: 'End', result: '320' },
-    { name: 'Enter on the sidebar separator resets it to 232 px and saves the width', key: 'Enter', result: '232' },
+    { name: 'Enter on the sidebar separator resets it to 208 px and saves the width', key: 'Enter', result: '208' },
   ]) {
     test(name, async (): Promise<void> => {
       const store = await widthFrame({ 'ovc.sidebarWidth': '280' });
@@ -136,7 +136,7 @@ describe('sidebar width', (): void => {
 
     fireEvent.click(wider);
 
-    expect(store.read('ovc.sidebarWidth')).toBe('248');
+    expect(store.read('ovc.sidebarWidth')).toBe('224');
     expect(document.activeElement).toBe(wider);
     expect(screen.getByRole('group', { name: 'Sidebar width' })).toBeTruthy();
   });
@@ -151,7 +151,7 @@ describe('sidebar width', (): void => {
 
     expect(screen.queryByRole('group', { name: 'Sidebar width' })).toBeNull();
     expect(document.activeElement).toBe(separator);
-    expect(store.read('ovc.sidebarWidth')).toBe('232');
+    expect(store.read('ovc.sidebarWidth')).toBe('208');
   });
   test('Escape in the width menu closes it and returns focus to the separator', async (): Promise<void> => {
     const store = await widthFrame({ 'ovc.sidebarWidth': '300' });

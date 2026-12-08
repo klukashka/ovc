@@ -8,7 +8,7 @@ export const knownPreferenceKeys = [
   'ovc.chatListWidth',
 ];
 
-export async function seedPanelWidths(page: Page, sidebar = '232', list = '340'): Promise<void> {
+export async function seedPanelWidths(page: Page, sidebar = '208', list = '340'): Promise<void> {
   await page.evaluate(
     ({ sidebar, list }): void => {
       localStorage.setItem('ovc.sidebarWidth', sidebar);
