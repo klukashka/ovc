@@ -39,6 +39,7 @@ import { type SearchResults, useAddressRefresh, useBankSearch } from './search.t
 import { bankTextLoaders } from './texts.ts';
 
 const banks: readonly BankKind[] = ['shared', 'own'];
+const ignoreAddressFailure = (): undefined => undefined;
 
 function appliedEntries(t: TFunction, nodes: readonly BankNode[], filters: SearchFilters): readonly string[] {
   return [
@@ -156,9 +157,11 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<BankRefusal | null>(null);
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
+  const [settledBank, setSettledBank] = useState<BankKind | null>(null);
   const showButton = useRef<HTMLButtonElement>(null);
   const resetButton = useRef<HTMLButtonElement>(null);
-  const onAddressFailed = useAddressRefresh(results, refresh, setRefreshProblem);
+  const switching = results !== null && results.bank !== bank && settledBank !== bank;
+  const onAddressFailed = useAddressRefresh(switching ? null : results, refresh, setRefreshProblem);
 
   useEffect(() => {
     let active = true;
@@ -166,6 +169,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       if (!active || outcome.kind === 'superseded') {
         return;
       }
+      setSettledBank(bank);
       if (outcome.kind === 'shown') {
         setProblem(null);
         setRefreshProblem(null);
@@ -198,6 +202,8 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   }
 
   const shown = results?.bank === bank ? results : null;
+  const previous = switching && results.tasks.length > 0 ? results : null;
+  const listed = shown ?? previous;
   const stale = shown === null || !sameFilters(draft, shown.filters);
   const emptyOwn = shown !== null && shown.bank === 'own' && shown.total === 0 && sameFilters(shown.filters, noFilters);
 
@@ -208,6 +214,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         segments={banks.map((value) => ({ value, label: t(`bank.${value}`) }))}
         chosen={bank}
         onChoose={(value) => {
+          setSettledBank(null);
           setSearchParams(value === 'own' ? { bank: 'own' } : {});
         }}
       />
@@ -225,7 +232,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         }}
         onShow={show}
       />
-      <AppliedFilters nodes={nodes} filters={shown?.filters ?? noFilters} resetButton={resetButton} onReset={reset} />
+      <AppliedFilters nodes={nodes} filters={listed?.filters ?? noFilters} resetButton={resetButton} onReset={reset} />
       {problem === null ? null : <FormAlert>{bankRefusalText(t, problem)}</FormAlert>}
       {refreshProblem === null ? null : (
         <RefetchFailed
@@ -237,10 +244,10 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
           }}
         />
       )}
-      <p aria-live="polite" className={shown?.total === 0 ? 'sr-only' : 'text-small text-text-muted'}>
-        {shown === null || emptyOwn ? null : t('bank.found', { count: shown.total })}
+      <p aria-live="polite" className={listed?.total === 0 ? 'sr-only' : 'text-small text-text-muted'}>
+        {listed === null || emptyOwn ? null : t('bank.found', { count: listed.total })}
       </p>
-      {shown === null ? (
+      {listed === null ? (
         loading === null ? null : (
           <DelayedLoading />
         )
@@ -250,7 +257,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
             {t('bank.openShared')}
           </Link>
         </EmptyState>
-      ) : shown.tasks.length === 0 ? (
+      ) : listed.tasks.length === 0 ? (
         <EmptyState title={t('bank.nothingFound')} sentence={t('bank.nothingFoundBody')}>
           <button
             type="button"
@@ -264,17 +271,21 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
           </button>
         </EmptyState>
       ) : (
-        <div aria-busy={loading === 'search' || loading === 'refresh'} className="w-full">
+        <div
+          aria-busy={loading === 'search' || loading === 'refresh'}
+          inert={previous !== null}
+          className={previous === null ? 'w-full' : 'w-full opacity-60'}
+        >
           <TaskList
-            key={shown.searchId}
-            results={shown}
+            key={listed.searchId}
+            results={listed}
             loadingMore={loading === 'more'}
             onMore={() => {
               void more().then((outcome) => {
                 setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
               });
             }}
-            onAddressFailed={onAddressFailed}
+            onAddressFailed={previous === null ? onAddressFailed : ignoreAddressFailure}
           />
         </div>
       )}

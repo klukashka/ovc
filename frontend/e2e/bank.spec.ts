@@ -570,3 +570,78 @@ test.describe('мой банк', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Второй чужой', exact: true })).toBeFocused();
   });
 });
+
+test.describe('переключение банка', () => {
+  const heldRequests: (() => Promise<void>)[] = [];
+  const ownSearch = '**/api/v1/bank/own/search';
+
+  test.afterEach(async () => {
+    for (const releaseHeld of heldRequests.splice(0)) {
+      await releaseHeld();
+    }
+  });
+
+  function bankButton(page: Page, name: string): Locator {
+    return page.getByRole('group', { name: 'Банк', exact: true }).getByRole('button', { name, exact: true });
+  }
+
+  function waitingList(page: Page): Locator {
+    return page.locator('div[inert][aria-busy="true"]');
+  }
+
+  async function sharedListScrolled(page: Page, deployment: Deployment): Promise<number> {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnTask(deployment, tutor, 'Своё задание', ownPlace(bank), 1);
+    await openBank(page, tutor);
+    await taskSection(page, 20).waitFor();
+    await page.evaluate(() => {
+      window.scrollTo(0, 100);
+    });
+    return page.evaluate(() => window.scrollY);
+  }
+
+  test('switching the bank keeps the previous list on the page, busy and inert, until the other bank answers', async ({
+    page,
+    deployment,
+  }) => {
+    const scrolled = await sharedListScrolled(page, deployment);
+    let release: () => void = () => undefined;
+    let held = false;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(ownSearch, async (route) => {
+      held = true;
+      await resumed;
+      await route.continue();
+    });
+    heldRequests.push(async () => {
+      const answered = held ? page.waitForResponse(ownSearch) : null;
+      release();
+      await answered;
+      await page.unroute(ownSearch);
+    });
+
+    await bankButton(page, 'Мой банк').click();
+
+    await expect(waitingList(page)).toContainText('Задание 20');
+    await expect(bankButton(page, 'Мой банк')).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  });
+
+  test('once the other bank answers, its list replaces the previous one and is no longer inert', async ({
+    page,
+    deployment,
+  }) => {
+    await sharedListScrolled(page, deployment);
+
+    await bankButton(page, 'Мой банк').click();
+
+    await expect(page.getByText('Найдено 1 задание')).toBeVisible();
+    await expect(taskSection(page, 1)).toContainText('Шаг 1.');
+    await expect(taskSection(page, 2)).toHaveCount(0);
+    await expect(page.locator('div[inert]')).toHaveCount(0);
+    await expect(bankButton(page, 'Мой банк')).toBeFocused();
+  });
+});
