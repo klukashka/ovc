@@ -10,10 +10,11 @@ import { Link } from 'react-router';
 
 import { actionClass } from '../../components/ui/Actions.tsx';
 import { linkClass } from '../../components/ui/Form.tsx';
-import { ChevronDownIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
+import { ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate } from '../../lib/format/dates.ts';
@@ -146,22 +147,13 @@ export function CardHomeworkTab({ relationshipId }: { readonly relationshipId: s
         ))}
       </ul>
       {query.hasNextPage ? (
-        <button
-          type="button"
-          aria-disabled={query.isFetchingNextPage}
-          aria-busy={query.isFetchingNextPage}
-          onClick={() => {
-            if (!query.isFetchingNextPage) {
-              loadingMore();
-              void loadNextPage(query);
-            }
+        <ShowMoreButton
+          busy={query.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(query);
           }}
-          aria-label={t('homework.showMore')}
-          className={actionClass}
-        >
-          <ChevronDownIcon />
-          {t('load.more')}
-        </button>
+        />
       ) : null}
     </div>
   );

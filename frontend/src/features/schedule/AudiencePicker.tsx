@@ -3,13 +3,12 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
-import { actionClass } from '../../components/ui/Actions.tsx';
 import { quietButtonClass } from '../../components/ui/Form.tsx';
-import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { paletteDotClass } from '../../components/ui/palette.ts';
 import { SearchField } from '../../components/ui/SearchField.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { type ApiClient, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type GroupSummary, fetchGroups, groupsKey } from '../groups/api.ts';
 import { groupNameMatches, searchDelayMilliseconds } from '../groups/search.ts';
@@ -183,24 +182,13 @@ function Choices({
         </ul>
       )}
       {students.hasNextPage ? (
-        <p>
-          <button
-            type="button"
-            aria-disabled={students.isFetchingNextPage}
-            aria-busy={students.isFetchingNextPage}
-            onClick={() => {
-              if (!students.isFetchingNextPage) {
-                loadingMore();
-                void loadNextPage(students);
-              }
-            }}
-            aria-label={t('newLesson.showMore')}
-            className={actionClass}
-          >
-            <ChevronDownIcon />
-            {t('load.more')}
-          </button>
-        </p>
+        <ShowMoreButton
+          busy={students.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(students);
+          }}
+        />
       ) : null}
       {shownGroups.length === 0 ? null : (
         <ul aria-label={t('newLesson.groups')} className="flex flex-col border-t border-border">

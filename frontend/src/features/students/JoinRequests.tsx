@@ -12,7 +12,6 @@ import { type ActionState, done, refusedBy, showsStaleData, useAction } from '..
 import { joinRequestCountKey, useJoinRequestCount } from '../../app/joinRequestCount.ts';
 import { followUpQueuedFor } from '../../app/queryClient.ts';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
-import { actionClass } from '../../components/ui/Actions.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
@@ -23,12 +22,13 @@ import {
   dangerFilledButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
-import { ChevronDownIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import { MoreIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Refusal } from '../../components/ui/Refusal.tsx';
 import { useSettledOnce } from '../../components/ui/settledOnce.ts';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { type ApiClient, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import type { components } from '../../lib/api/schema.ts';
@@ -348,24 +348,13 @@ function JoinRequestList({
           />
         )}
         {source.hasMore && source.moreFailed === null ? (
-          <p>
-            <button
-              type="button"
-              aria-disabled={source.loadingMore}
-              aria-busy={source.loadingMore}
-              onClick={() => {
-                if (!source.loadingMore) {
-                  loadingMore();
-                  source.loadMore();
-                }
-              }}
-              aria-label={t('joinRequests.showMore')}
-              className={actionClass}
-            >
-              <ChevronDownIcon />
-              {t('load.more')}
-            </button>
-          </p>
+          <ShowMoreButton
+            busy={source.loadingMore}
+            onMore={() => {
+              loadingMore();
+              source.loadMore();
+            }}
+          />
         ) : null}
       </>
     );

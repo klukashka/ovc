@@ -3,11 +3,12 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
-import { actionClass, folderStepClass } from '../../components/ui/Actions.tsx';
-import { ChevronDownIcon, FolderIcon } from '../../components/ui/icons.tsx';
+import { folderStepClass } from '../../components/ui/Actions.tsx';
+import { FolderIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { SearchField } from '../../components/ui/SearchField.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type LibraryItem, fetchLibraryPage, libraryKey, searchLimit, searchTerm } from '../library/api.ts';
@@ -202,24 +203,13 @@ function Listing({
         </p>
       ) : null}
       {listing.hasNextPage ? (
-        <p>
-          <button
-            type="button"
-            aria-disabled={listing.isFetchingNextPage}
-            aria-busy={listing.isFetchingNextPage}
-            onClick={() => {
-              if (!listing.isFetchingNextPage) {
-                loadingMore();
-                void loadNextPage(listing);
-              }
-            }}
-            aria-label={t('homework.showMore')}
-            className={actionClass}
-          >
-            <ChevronDownIcon />
-            {t('load.more')}
-          </button>
-        </p>
+        <ShowMoreButton
+          busy={listing.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(listing);
+          }}
+        />
       ) : null}
     </div>
   );

@@ -25,7 +25,7 @@ import {
 } from '../../components/ui/DataTable.tsx';
 import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
 import { SelectChevron, primaryButtonClass, selectClass } from '../../components/ui/Form.tsx';
-import { ChevronDownIcon, FilterOffIcon, LessonIcon } from '../../components/ui/icons.tsx';
+import { FilterOffIcon, LessonIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { nameLinkOfRow, useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
@@ -33,6 +33,7 @@ import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRow
 import { Page } from '../../components/ui/Page.tsx';
 import { SearchField } from '../../components/ui/SearchField.tsx';
 import { useSettledOnce } from '../../components/ui/settledOnce.ts';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -627,22 +628,13 @@ function StudentList({
         ))}
       </DataTable>
       {query.hasNextPage ? (
-        <button
-          type="button"
-          aria-disabled={query.isFetchingNextPage}
-          aria-busy={query.isFetchingNextPage}
-          onClick={() => {
-            if (!query.isFetchingNextPage) {
-              loadingMore();
-              void loadNextPage(query);
-            }
+        <ShowMoreButton
+          busy={query.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(query);
           }}
-          aria-label={t('studentList.showMore')}
-          className={actionClass}
-        >
-          <ChevronDownIcon />
-          {t('load.more')}
-        </button>
+        />
       ) : null}
     </div>
   );

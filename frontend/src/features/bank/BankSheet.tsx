@@ -7,9 +7,10 @@ import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { ActionButton, FormAlert, primaryButtonClass } from '../../components/ui/Form.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
-import { ChevronDownIcon, EyeIcon, EyeOffIcon } from '../../components/ui/icons.tsx';
+import { EyeIcon, EyeOffIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -190,22 +191,14 @@ function SheetList({
         ))}
       </ol>
       {results.nextCursor === null ? null : (
-        <button
-          type="button"
-          aria-disabled={loadingMore}
-          aria-busy={loadingMore}
-          aria-label={t('bank.showMore')}
-          onClick={() => {
-            if (!loadingMore) {
-              markLoadingMore();
-              onMore();
-            }
+        <ShowMoreButton
+          busy={loadingMore}
+          progress={{ shown: Math.min(results.tasks.length, results.total), total: results.total }}
+          onMore={() => {
+            markLoadingMore();
+            onMore();
           }}
-          className={actionClass}
-        >
-          <ChevronDownIcon />
-          {t('bank.showMoreShort')}
-        </button>
+        />
       )}
     </div>
   );

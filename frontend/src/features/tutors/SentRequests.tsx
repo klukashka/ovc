@@ -2,11 +2,10 @@ import { type UseInfiniteQueryResult, type InfiniteData, useInfiniteQuery } from
 import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { actionClass } from '../../components/ui/Actions.tsx';
-import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { type Tone, StatusWord } from '../../components/ui/StatusWord.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -113,24 +112,13 @@ export function SentRequests(): ReactElement | null {
           </ul>
         )}
         {query.hasNextPage ? (
-          <p>
-            <button
-              type="button"
-              aria-disabled={query.isFetchingNextPage}
-              aria-busy={query.isFetchingNextPage}
-              onClick={() => {
-                if (!query.isFetchingNextPage) {
-                  loadingMore();
-                  void loadNextPage(query);
-                }
-              }}
-              aria-label={t('tutors.showMore')}
-              className={actionClass}
-            >
-              <ChevronDownIcon />
-              {t('load.more')}
-            </button>
-          </p>
+          <ShowMoreButton
+            busy={query.isFetchingNextPage}
+            onMore={() => {
+              loadingMore();
+              void loadNextPage(query);
+            }}
+          />
         ) : null}
       </>
     );

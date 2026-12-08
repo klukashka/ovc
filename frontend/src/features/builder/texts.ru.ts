@@ -133,7 +133,6 @@ export const builderTexts: BuilderTexts = {
   pickerMaterials: 'Материалы',
   pickerEmpty: 'Здесь нет материалов',
   pickerNothingFound: 'Ничего не найдено',
-  showMore: 'Показать ещё',
   cancel: 'Отмена',
   close: 'Закрыть',
   previewWidth: 'Ширина предпросмотра',

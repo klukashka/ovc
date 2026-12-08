@@ -159,7 +159,6 @@ export const homeworkTexts = {
   },
   cue: 'Issued before the account was reclaimed',
   gone: 'This assignment is no longer available.',
-  showMore: 'Show more',
   queue: {
     heading: 'Needs checking',
     label: 'Work to check',

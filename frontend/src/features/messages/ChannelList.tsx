@@ -13,10 +13,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useDebouncedValue, useScheduler, useLocalToday } from '../../app/clock.ts';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
-import { actionClass } from '../../components/ui/Actions.tsx';
-import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { SearchField } from '../../components/ui/SearchField.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { Avatar } from '../../components/ui/Avatar.tsx';
@@ -320,14 +319,10 @@ function ChannelPages({
       (!first.isFetching || (validIntent && pendingContinuation)) &&
       next !== undefined &&
       next !== null ? (
-        <button
-          type="button"
-          className={actionClass}
-          aria-label={texts.more}
-          aria-disabled={pendingContinuation || last?.isFetching === true}
-          aria-busy={continuationBusy}
-          onClick={() => {
-            if (pendingContinuation || last?.isFetching === true) return;
+        <ShowMoreButton
+          busy={continuationBusy}
+          blocked={pendingContinuation || last?.isFetching === true}
+          onMore={() => {
             setPagination({
               cursor: next,
               rawSearch,
@@ -338,17 +333,7 @@ function ChannelPages({
             });
             setCursors((previous) => (previous.includes(next) ? previous : [...previous, next]));
           }}
-        >
-          {continuationBusy ? (
-            <span
-              aria-hidden="true"
-              className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-            />
-          ) : (
-            <ChevronDownIcon />
-          )}
-          {texts.moreShort}
-        </button>
+        />
       ) : null}
     </section>
   );

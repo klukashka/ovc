@@ -46,8 +46,6 @@ export const bankTexts: BankTexts = {
   found:
     '{count, plural, one {Найдено # задание} few {Найдено # задания} many {Найдено # заданий} other {Найдено # задания}}',
   busy: 'Поиск сейчас занят. Попробуйте через {count, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}.',
-  showMore: 'Показать ещё',
-  showMoreShort: 'Ещё',
   tasks: 'Задания',
   nothingFound: 'Ничего не найдено',
   nothingFoundBody: 'Под эти фильтры не подходит ни одно задание.',

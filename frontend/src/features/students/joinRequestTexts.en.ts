@@ -20,5 +20,4 @@ export const joinRequestTexts = {
   declined: 'Request declined.',
   blocked: 'Request declined. Requests from this student no longer reach you.',
   changed: 'This request is no longer open. The list is up to date.',
-  showMore: 'Show more',
 };

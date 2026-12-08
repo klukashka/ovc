@@ -60,7 +60,6 @@ export const libraryTexts = {
   uploading: 'Uploading:',
   uploaded: 'Uploaded:',
   fileTooLarge: 'File is larger than 100 MB',
-  showMore: 'Show more',
   movedItem: 'Moved:',
   movedTo: 'to',
   rootTarget: 'the library root',

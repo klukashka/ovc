@@ -25,8 +25,6 @@ export const chatTexts: ChatTexts = {
   memberCountOther: '{n} участника',
   onlineCount: '{m} в сети',
   list: 'Чаты',
-  more: 'Показать ещё',
-  moreShort: 'Ещё',
   older: 'Показать более ранние',
   back: 'К списку чатов',
   chatListWidth: 'Ширина списка чатов',

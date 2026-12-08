@@ -34,7 +34,6 @@ export const groupsTexts = {
   chosen: 'Chosen: {count} of {limit}',
   noActiveStudents: 'No active students to add.',
   noMatches: 'No active students match the search.',
-  showMore: 'Show more',
   create: 'Create group',
   cancel: 'Cancel',
   emptyTitle: 'No groups yet',

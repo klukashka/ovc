@@ -131,7 +131,6 @@ export const builderTexts = {
   pickerMaterials: 'Materials',
   pickerEmpty: 'No materials here',
   pickerNothingFound: 'Nothing found',
-  showMore: 'Show more',
   cancel: 'Cancel',
   close: 'Close',
   previewWidth: 'Preview width',

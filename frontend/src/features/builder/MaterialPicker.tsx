@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
-import { actionClass, folderStepClass } from '../../components/ui/Actions.tsx';
+import { folderStepClass } from '../../components/ui/Actions.tsx';
 import { ActionButton, quietButtonClass } from '../../components/ui/Form.tsx';
-import { ChevronDownIcon, FolderIcon } from '../../components/ui/icons.tsx';
+import { FolderIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage } from '../../components/ui/moreRows.ts';
 import { SearchField } from '../../components/ui/SearchField.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type LibraryItem, fetchLibraryPage, searchTerm } from '../library/api.ts';
 
@@ -229,21 +230,16 @@ function PickerContent({
           })}
         </ul>
       )}
+      {list.hasNextPage ? (
+        <ShowMoreButton
+          busy={list.isFetchingNextPage}
+          onMore={() => {
+            pendingMore.current = materials.length;
+            void loadNextPage(list);
+          }}
+        />
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        {list.hasNextPage ? (
-          <ActionButton
-            busy={list.isFetchingNextPage}
-            onClick={() => {
-              pendingMore.current = materials.length;
-              void loadNextPage(list);
-            }}
-            label={t('builder.showMore')}
-            className={actionClass}
-          >
-            <ChevronDownIcon />
-            {t('load.more')}
-          </ActionButton>
-        ) : null}
         <ActionButton busy={false} onClick={onCancel} className={quietButtonClass}>
           {t('builder.cancel')}
         </ActionButton>

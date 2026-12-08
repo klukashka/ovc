@@ -63,7 +63,6 @@ export const libraryTexts: LibraryTexts = {
   uploading: 'Загрузка:',
   uploaded: 'Файл загружен:',
   fileTooLarge: 'Файл больше 100 МБ',
-  showMore: 'Показать ещё',
   movedItem: 'Перемещено:',
   movedTo: 'в',
   rootTarget: 'корень библиотеки',

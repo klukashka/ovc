@@ -15,15 +15,8 @@ import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
-import {
-  ActionButton,
-  FormAlert,
-  SelectChevron,
-  linkClass,
-  quietButtonClass,
-  selectClass,
-} from '../../components/ui/Form.tsx';
-import { ChevronDownIcon, FilterOffIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import { FormAlert, SelectChevron, linkClass, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
+import { FilterOffIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed, focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
@@ -31,6 +24,7 @@ import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRow
 import { Page } from '../../components/ui/Page.tsx';
 import { SearchField } from '../../components/ui/SearchField.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
@@ -382,20 +376,13 @@ function ListBody({
         handlers={handlers}
       />
       {list.hasNextPage ? (
-        <div>
-          <ActionButton
-            busy={list.isFetchingNextPage}
-            onClick={() => {
-              loadingMore();
-              void loadNextPage(list);
-            }}
-            label={t('library.showMore')}
-            className={actionClass}
-          >
-            <ChevronDownIcon />
-            {t('load.more')}
-          </ActionButton>
-        </div>
+        <ShowMoreButton
+          busy={list.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(list);
+          }}
+        />
       ) : null}
     </div>
   );

@@ -27,5 +27,4 @@ export const teachingSettingsTexts = {
   unblockDeleted: 'Unblock the deleted account blocked on {date}',
   unblocked: 'The student was unblocked.',
   unblockChanged: 'This student is no longer blocked. The list is up to date.',
-  showMore: 'Show more',
 };

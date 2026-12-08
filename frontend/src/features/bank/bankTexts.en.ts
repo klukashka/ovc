@@ -43,8 +43,6 @@ export const bankTexts = {
   clearSearch: 'Clear the search',
   found: '{count, plural, one {# task found} other {# tasks found}}',
   busy: 'The search is busy. Try again in {count, plural, one {# second} other {# seconds}}.',
-  showMore: 'Show more',
-  showMoreShort: 'More',
   tasks: 'Tasks',
   nothingFound: 'Nothing found',
   nothingFoundBody: 'No task matches these filters.',

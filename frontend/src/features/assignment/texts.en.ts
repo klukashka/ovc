@@ -21,7 +21,6 @@ export const assignmentTexts = {
     tutor: 'Tutor',
     state: 'State',
     when: 'Date',
-    showMore: 'Show more',
     tabs: 'Homework lists',
     tutorUnavailable: 'This tutor is not available.',
     allTutors: 'All tutors',

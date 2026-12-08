@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { actionClass } from '../../components/ui/Actions.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { errorMessage } from '../../components/ui/Form.tsx';
-import { ChevronDownIcon, SearchIcon } from '../../components/ui/icons.tsx';
+import { SearchIcon } from '../../components/ui/icons.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { dateTimeFormat } from '../../lib/format/dates.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
@@ -208,18 +209,12 @@ export function SearchPanel({
         </ol>
       )}
       {(state.kind === 'done' || state.kind === 'loading') && state.next !== null ? (
-        <button
-          type="button"
-          className={actionClass}
-          aria-label={texts.more}
-          aria-disabled={state.kind === 'loading'}
-          onClick={() => {
+        <ShowMoreButton
+          busy={state.kind === 'loading'}
+          onMore={() => {
             if (state.kind === 'done') run(state.next, items);
           }}
-        >
-          <ChevronDownIcon />
-          {texts.moreShort}
-        </button>
+        />
       ) : null}
     </section>
   );

@@ -22,5 +22,4 @@ export const joinRequestTexts: JoinRequestTexts = {
   declined: 'Заявка отклонена.',
   blocked: 'Заявка отклонена. Заявки этого ученика к вам больше не приходят.',
   changed: 'Эта заявка уже не действует. Список обновлён.',
-  showMore: 'Показать ещё',
 };

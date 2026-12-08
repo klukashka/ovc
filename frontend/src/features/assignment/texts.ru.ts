@@ -23,7 +23,6 @@ export const assignmentTexts: AssignmentTexts = {
     tutor: 'Репетитор',
     state: 'Состояние',
     when: 'Дата',
-    showMore: 'Показать ещё',
     tabs: 'Списки заданий',
     tutorUnavailable: 'Этот репетитор недоступен.',
     allTutors: 'Все репетиторы',

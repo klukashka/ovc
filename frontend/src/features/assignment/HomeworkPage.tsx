@@ -14,11 +14,12 @@ import {
 } from '../../components/ui/DataTable.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { ChevronDownIcon, FilterOffIcon, TaskIcon } from '../../components/ui/icons.tsx';
+import { FilterOffIcon, TaskIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -242,22 +243,13 @@ function AssignmentList({
         ))}
       </DataTable>
       {list.hasNextPage ? (
-        <button
-          type="button"
-          aria-disabled={list.isFetchingNextPage}
-          aria-busy={list.isFetchingNextPage}
-          onClick={() => {
-            if (!list.isFetchingNextPage) {
-              loadingMore();
-              void loadNextPage(list);
-            }
+        <ShowMoreButton
+          busy={list.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(list);
           }}
-          aria-label={t('assignment.list.showMore')}
-          className={actionClass}
-        >
-          <ChevronDownIcon />
-          {t('load.more')}
-        </button>
+        />
       ) : null}
     </div>
   );

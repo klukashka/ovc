@@ -41,7 +41,6 @@ export const studentListTexts: StudentListTexts = {
   clearSearch: 'Очистить поиск',
   reset: 'Сбросить',
   resetFilters: 'Сбросить фильтры',
-  showMore: 'Показать ещё',
   noMatches: 'Никого не нашли.',
   noMatchesFiltered: 'По фильтрам никого не нашли.',
   emptyTitle: 'Пригласите первого ученика',

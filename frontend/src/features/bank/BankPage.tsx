@@ -7,10 +7,11 @@ import { Link, useSearchParams } from 'react-router';
 import { CountBadge, FilterChip, IconButton, actionClass } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { FormAlert, primaryButtonClass } from '../../components/ui/Form.tsx';
-import { BankIcon, BasketIcon, ChevronDownIcon, FilterOffIcon, PlusIcon } from '../../components/ui/icons.tsx';
+import { BankIcon, BasketIcon, FilterOffIcon, PlusIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -183,22 +184,14 @@ function TaskList({
         ))}
       </ol>
       {results.nextCursor === null ? null : (
-        <button
-          type="button"
-          aria-disabled={loadingMore}
-          aria-busy={loadingMore}
-          aria-label={t('bank.showMore')}
-          onClick={() => {
-            if (!loadingMore) {
-              markLoadingMore();
-              onMore();
-            }
+        <ShowMoreButton
+          busy={loadingMore}
+          progress={{ shown: Math.min(results.tasks.length, results.total), total: results.total }}
+          onMore={() => {
+            markLoadingMore();
+            onMore();
           }}
-          className={actionClass}
-        >
-          <ChevronDownIcon />
-          {t('bank.showMoreShort')}
-        </button>
+        />
       )}
     </div>
   );

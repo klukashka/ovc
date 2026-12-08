@@ -240,7 +240,6 @@ export const ru = {
       not_accepted: 'Не принят',
       expired: 'Истёк',
     },
-    showMore: 'Показать ещё',
     past: 'Прошлые репетиторы',
     endedOn: 'Занятия завершены {date}',
     accountClosed: 'Аккаунт закрыт — результаты доступны до {date}',
@@ -276,7 +275,8 @@ export const ru = {
   load: {
     failed: 'Что-то пошло не так.',
     retry: 'Повторить',
-    more: 'Ещё',
+    more: 'Показать ещё',
+    shown: 'Показано {shown, number} из {total, number}',
     requestId: 'Код запроса: {requestId}',
     refetchFailed: 'Не удалось обновить данные. На странице показано то, что загрузилось раньше.',
     pageFailed: 'Не удалось загрузить страницу. Проверьте подключение и обновите страницу.',
@@ -332,7 +332,6 @@ export const ru = {
     noNext: 'Уроков не запланировано.',
     history: 'Уроки',
     historyEmpty: 'Уроков пока нет.',
-    showMore: 'Показать ещё',
     schedule: 'Запланировать урок',
     openSchedule: 'Открыть расписание',
   },
@@ -399,7 +398,6 @@ export const ru = {
     overlapMore: '{count, plural, one {и ещё # урок} few {и ещё # урока} many {и ещё # уроков} other {и ещё # урока}}',
     scheduleAnyway: 'Всё равно запланировать',
     tooMany: 'Достигнут предел: 100 действующих серий или 3 000 будущих уроков.',
-    showMore: 'Показать ещё',
   },
   errors: {
     bad_request: 'Запрос не удалось обработать. Обновите страницу и попробуйте ещё раз.',

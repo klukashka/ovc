@@ -232,7 +232,6 @@ export const en: Resources = {
       not_accepted: 'Not accepted',
       expired: 'Expired',
     },
-    showMore: 'Show more',
     past: 'Past tutors',
     endedOn: 'Ended {date}',
     accountClosed: 'Account closed — results available until {date}',
@@ -267,7 +266,8 @@ export const en: Resources = {
   load: {
     failed: 'Something went wrong.',
     retry: 'Try again',
-    more: 'More',
+    more: 'Show more',
+    shown: 'Showing {shown, number} of {total, number}',
     requestId: 'Request code: {requestId}',
     refetchFailed: 'The latest data could not be loaded. The page shows what was loaded before.',
     pageFailed: 'This page could not be loaded. Check your connection and reload the page.',
@@ -323,7 +323,6 @@ export const en: Resources = {
     noNext: 'No lessons scheduled.',
     history: 'Lessons',
     historyEmpty: 'No lessons yet.',
-    showMore: 'Show more',
     schedule: 'Schedule a lesson',
     openSchedule: 'Open the schedule',
   },
@@ -389,7 +388,6 @@ export const en: Resources = {
     overlapMore: '{count, plural, one {and # more lesson} other {and # more lessons}}',
     scheduleAnyway: 'Schedule anyway',
     tooMany: 'You have reached the limit of 100 open series or 3,000 future lessons.',
-    showMore: 'Show more',
   },
   errors: {
     bad_request: 'The request could not be processed. Reload the page and try again.',

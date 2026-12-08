@@ -31,11 +31,12 @@ import {
   quietButtonClass,
   stringField,
 } from '../../components/ui/Form.tsx';
-import { ChatIcon, ChevronDownIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import { ChatIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice, LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
@@ -1078,22 +1079,13 @@ function CardLessonHistory({ cardId }: { readonly cardId: string }): ReactElemen
       {failure}
       <LessonList items={items} label={t('lessons.history')} me={me} showAudience listRef={listRef} />
       {query.hasNextPage ? (
-        <button
-          type="button"
-          aria-disabled={query.isFetchingNextPage}
-          aria-busy={query.isFetchingNextPage}
-          onClick={() => {
-            if (!query.isFetchingNextPage) {
-              loadingMore();
-              void loadNextPage(query);
-            }
+        <ShowMoreButton
+          busy={query.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(query);
           }}
-          aria-label={t('lessons.showMore')}
-          className={actionClass}
-        >
-          <ChevronDownIcon />
-          {t('load.more')}
-        </button>
+        />
       ) : null}
     </div>
   );

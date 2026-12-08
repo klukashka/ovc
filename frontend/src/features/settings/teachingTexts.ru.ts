@@ -29,5 +29,4 @@ export const teachingSettingsTexts: TeachingSettingsTexts = {
   unblockDeleted: 'Разблокировать удалённый аккаунт, заблокированный {date}',
   unblocked: 'Ученик разблокирован.',
   unblockChanged: 'Этот ученик уже не заблокирован. Список обновлён.',
-  showMore: 'Показать ещё',
 };

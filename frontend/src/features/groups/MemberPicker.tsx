@@ -2,12 +2,11 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { type ReactElement, type RefObject, type SyntheticEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { actionClass } from '../../components/ui/Actions.tsx';
 import { quietButtonClass, stringField } from '../../components/ui/Form.tsx';
-import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { SearchField } from '../../components/ui/SearchField.tsx';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import type { StudentCardSummary } from '../students/api.ts';
 import { activeStudentsKey, fetchActiveStudentsPage } from './api.ts';
@@ -139,24 +138,13 @@ function StudentChoices({
         </ul>
       )}
       {query.hasNextPage ? (
-        <p>
-          <button
-            type="button"
-            aria-disabled={query.isFetchingNextPage}
-            aria-busy={query.isFetchingNextPage}
-            onClick={() => {
-              if (!query.isFetchingNextPage) {
-                loadingMore();
-                void loadNextPage(query);
-              }
-            }}
-            aria-label={t('groups.showMore')}
-            className={actionClass}
-          >
-            <ChevronDownIcon />
-            {t('load.more')}
-          </button>
-        </p>
+        <ShowMoreButton
+          busy={query.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(query);
+          }}
+        />
       ) : null}
     </>
   );

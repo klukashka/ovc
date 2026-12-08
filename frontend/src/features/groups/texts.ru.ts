@@ -37,7 +37,6 @@ export const groupsTexts: GroupsTexts = {
   chosen: 'Выбрано: {count} из {limit}',
   noActiveStudents: 'Нет активных учеников, которых можно добавить.',
   noMatches: 'По запросу нет активных учеников.',
-  showMore: 'Показать ещё',
   create: 'Создать группу',
   cancel: 'Отмена',
   emptyTitle: 'Групп пока нет',

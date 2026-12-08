@@ -8,11 +8,10 @@ import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { actionClass } from '../../components/ui/Actions.tsx';
-import { ChevronDownIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
+import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type GroupDetail, groupKey } from '../groups/api.ts';
 import { type IssueFilter, type IssuePage, fetchIssuePage, issueAddress, issueListKey } from './api.ts';
@@ -131,22 +130,13 @@ export function GroupIssues({ groupId }: { readonly groupId: string }): ReactEle
         ))}
       </ul>
       {query.hasNextPage ? (
-        <button
-          type="button"
-          aria-disabled={query.isFetchingNextPage}
-          aria-busy={query.isFetchingNextPage}
-          onClick={() => {
-            if (!query.isFetchingNextPage) {
-              loadingMore();
-              void loadNextPage(query);
-            }
+        <ShowMoreButton
+          busy={query.isFetchingNextPage}
+          onMore={() => {
+            loadingMore();
+            void loadNextPage(query);
           }}
-          aria-label={t('homework.showMore')}
-          className={actionClass}
-        >
-          <ChevronDownIcon />
-          {t('load.more')}
-        </button>
+        />
       ) : null}
     </section>
   );

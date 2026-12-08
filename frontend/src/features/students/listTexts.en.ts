@@ -39,7 +39,6 @@ export const studentListTexts = {
   clearSearch: 'Clear the search',
   reset: 'Reset',
   resetFilters: 'Reset filters',
-  showMore: 'Show more',
   noMatches: 'Nobody matches the search.',
   noMatchesFiltered: 'Nobody matches the filters.',
   emptyTitle: 'Invite your first student',

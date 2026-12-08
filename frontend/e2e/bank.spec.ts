@@ -369,6 +369,17 @@ test.describe('общий банк', () => {
     await expect(clearSearch(page)).toHaveCount(0);
   });
 
+  test('the count above "Show more" says how many of the found tasks are shown', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await choose(page, 'Предмет', bank.subject.name);
+
+    await showButton(page).click();
+
+    await expect(page.getByText(`Показано 20 из ${String(bank.fillerCount + 2)}`, { exact: true })).toBeVisible();
+  });
+
   test('"Show more" loads the next page and moves focus to the first new task heading', async ({
     page,
     deployment,

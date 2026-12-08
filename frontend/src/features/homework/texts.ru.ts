@@ -162,7 +162,6 @@ export const homeworkTexts: HomeworkTexts = {
   },
   cue: 'Выдано до восстановления аккаунта',
   gone: 'Это задание больше недоступно.',
-  showMore: 'Показать ещё',
   queue: {
     heading: 'На проверке',
     label: 'Работы на проверку',
