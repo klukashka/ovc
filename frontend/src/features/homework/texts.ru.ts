@@ -9,6 +9,7 @@ export const homeworkTexts: HomeworkTexts = {
       library: 'Назад в библиотеку',
       builder: 'Назад к заданию',
       student: 'Назад к ученику',
+      group: 'Назад к группе',
       lesson: 'Назад к уроку',
     },
     steps: { task: 'Что выдать', who: 'Кому', when: 'Когда', answers: 'Ответы ученику' },

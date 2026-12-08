@@ -8,9 +8,10 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { ActionMenu, menuButtonClass } from '../../components/ui/ActionMenu.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -28,7 +29,7 @@ import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
-import { type BasketEntry, asBankRefusal, bankAddress } from './api.ts';
+import { type BasketEntry, asBankRefusal, bankAddress, isBankKind } from './api.ts';
 import { useBasket, useBasketActions, useForgetDropped } from './basket.ts';
 import { ConfirmBankPrompt } from './ConfirmBankPrompt.tsx';
 import { bankRefusalText } from './refusals.ts';
@@ -444,6 +445,9 @@ function HeaderActions({
 export function BasketPage(): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
+  const [params] = useSearchParams();
+  const requested = params.get('bank');
+  const openedFrom = isBankKind(requested) ? requested : 'shared';
   const bankTexts = useFeatureTexts('bank', bankTextLoaders);
   const basket = useBasket();
   const [headingRequest, setHeadingRequest] = useState(0);
@@ -459,6 +463,7 @@ export function BasketPage(): ReactElement {
       width="wide"
       focusTitle={headingRequest > 0}
       focusRequest={headingRequest}
+      {...(bankTexts.ready ? { back: <BackButton to={bankAddress(openedFrom)} label={t('bank.basket.back')} /> } : {})}
       action={
         shown && count !== undefined ? (
           <HeaderActions
@@ -477,9 +482,6 @@ export function BasketPage(): ReactElement {
     >
       {bankTexts.ready ? (
         <>
-          <Link to={bankAddress('shared')} className={`${linkClass} self-start`}>
-            {t('bank.basket.back')}
-          </Link>
           {me.email_verified ? (
             <>
               {count === undefined ? null : (

@@ -20,7 +20,7 @@ import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -590,12 +590,7 @@ export function NewLessonPage(): ReactElement {
   }
 
   return (
-    <Page width="reading">
-      <p>
-        <BackLink to={backAddress} onLeave={leave}>
-          {t(backLinkKey(backAddress))}
-        </BackLink>
-      </p>
+    <Page width="reading" back={<BackButton to={backAddress} label={t(backLinkKey(backAddress))} onLeave={leave} />}>
       {me.state === 'active' ? (
         <NewLessonForm
           prefill={prefill}
