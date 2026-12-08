@@ -41,7 +41,7 @@ const otherStatusClass = `${statusTabClass} text-text-muted hover:text-text`;
 
 function IssueProgress({ progress }: { readonly progress: IssueItem['progress'] }): ReactElement {
   return (
-    <span className="flex flex-col gap-1">
+    <span className="flex flex-col items-start gap-1">
       <ProgressText progress={progress} full />
       <ToCheckBadge count={progress.needs_checking} />
     </span>

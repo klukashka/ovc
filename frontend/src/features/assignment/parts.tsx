@@ -1,20 +1,42 @@
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useScheduler } from '../../app/clock.ts';
 import { type PaletteColour, paletteDotClass } from '../../components/ui/palette.ts';
-import { StatusWord } from '../../components/ui/StatusWord.tsx';
+import {
+  ArrowLeftIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  ClockIcon,
+  DashIcon,
+  DocumentIcon,
+  TaskIcon,
+  WarningIcon,
+} from '../../components/ui/icons.tsx';
+import { StatusPill } from '../../components/ui/StatusPill.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDateTime } from '../../lib/format/dates.ts';
 import { calendarDayHint } from '../../lib/format/relative.ts';
 import type { SubmissionStatus } from './api.ts';
-import { stateTones, studentStateWord } from './states.ts';
+import { type StudentStateWord, stateTones, studentStateWord } from './states.ts';
 
 function isPaletteColour(value: string | null): value is PaletteColour {
   return value !== null && Object.keys(paletteDotClass).includes(value);
 }
 
 const nowRefreshMilliseconds = 60_000;
+
+const stateIcons: Readonly<Record<StudentStateWord, ReactNode>> = {
+  todo: <TaskIcon />,
+  dueSoon: <ClockIcon />,
+  overdue: <WarningIcon />,
+  inProgress: <DocumentIcon />,
+  submitted: <ArrowUpIcon />,
+  submittedLate: <ClockIcon />,
+  returned: <ArrowLeftIcon />,
+  checked: <CheckIcon />,
+  closed: <DashIcon />,
+};
 
 export function useNow(): number {
   const scheduler = useScheduler();
@@ -75,7 +97,7 @@ export function StateLabel({
 }): ReactElement {
   const { t } = useTranslation();
   const word = studentStateWord(status, deadline, late, now);
-  return <StatusWord tone={stateTones[word]}>{t(`assignment.states.${word}`)}</StatusWord>;
+  return <StatusPill tone={stateTones[word]} icon={stateIcons[word]} label={t(`assignment.states.${word}`)} />;
 }
 
 export function ReclaimCue(): ReactElement {

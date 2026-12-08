@@ -113,7 +113,7 @@ export function GroupIssues({ groupId }: { readonly groupId: string }): ReactEle
         className={items.length === 0 ? 'hidden' : 'flex w-full flex-col divide-y divide-border border-y border-border'}
       >
         {items.map((item) => (
-          <li key={item.id} data-row={item.id} className="flex flex-col gap-1 py-3">
+          <li key={item.id} data-row={item.id} className="flex flex-col items-start gap-1 py-3">
             <Link
               to={issueAddress(item.id)}
               dir="auto"

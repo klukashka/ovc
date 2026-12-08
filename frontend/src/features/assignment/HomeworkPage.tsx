@@ -150,7 +150,7 @@ function AssignmentRow({
           {status === 'checked' && item.has_corrected_files ? (
             <span className="text-small text-text-muted">{t('assignment.correctedFile')}</span>
           ) : null}
-          <span className={`flex flex-col gap-0.5 text-small text-text-muted ${narrowOnlyClass}`}>
+          <span className={`flex flex-col items-start gap-0.5 text-small text-text-muted ${narrowOnlyClass}`}>
             <TutorName name={item.tutor.name} colour={item.tutor.colour} />
             <WhenCell item={item} status={status} />
             <StateLabel status={item.status} deadline={item.deadline_at} late={item.late} now={now} />

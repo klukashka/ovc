@@ -2,7 +2,9 @@ import type { TFunction } from 'i18next';
 import { type ReactElement, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { EyeIcon } from '../../components/ui/icons.tsx';
 import { paletteDotClass } from '../../components/ui/palette.ts';
+import { StatusPill } from '../../components/ui/StatusPill.tsx';
 import { StatusWord, type Tone } from '../../components/ui/StatusWord.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDateTime, localeOf } from '../../lib/format/dates.ts';
@@ -167,5 +169,5 @@ export function ToCheckBadge({ count }: { readonly count: number }): ReactElemen
   if (count === 0) {
     return null;
   }
-  return <span className="text-small font-medium text-accent-text">{t('homework.progress.toCheck', { count })}</span>;
+  return <StatusPill tone="info" icon={<EyeIcon />} label={t('homework.progress.toCheck', { count })} />;
 }

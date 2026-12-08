@@ -1,4 +1,4 @@
-import type { Tone } from '../../components/ui/StatusWord.tsx';
+import type { PillTone } from '../../components/ui/StatusPill.tsx';
 import type { SubmissionStatus } from './api.ts';
 
 export type StudentStateWord =
@@ -35,7 +35,7 @@ export function studentStateWord(
   }
 }
 
-export const stateTones: Readonly<Record<StudentStateWord, Tone>> = {
+export const stateTones: Readonly<Record<StudentStateWord, PillTone>> = {
   todo: 'info',
   dueSoon: 'warning',
   overdue: 'danger',
