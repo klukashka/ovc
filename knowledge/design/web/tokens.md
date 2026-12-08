@@ -67,7 +67,7 @@ Times, dates and counts use tabular figures (`font-variant-numeric: tabular-nums
 | `warning` | `#8F5800` | `#F0B55D` | Due soon, late, needs attention |
 | `danger` | `#AE2F25` | `#F98F81` | Errors, destructive actions, wrong answers, cancelled |
 | `info` | `#1A609E` | `#88C0F9` | Submitted, informational |
-| `live` | `#B9442F` | `#FD8D78` | Lesson live now, recording (always with its word and the live dot); as text only on `bg` and `surface` |
+| `live` | `#B9442F` | `#FD8D78` | Lesson live now, recording (always with its word and the live dot); as text only on `bg` and `surface`; behind text only in the Week now-line's time pill, with `bg` text (pending owner review) |
 | `live-tint` | `#F8ECEA` | `#3F3129` | Background of a live lesson's block in Schedule, beside its audience edge; its status word is in `text` beside the live dot (redesign R5a of the [visual redesign plan](../../plans/redesign.md), pending owner review) |
 | `scrim` | `rgba(36,34,29,.32)` | `rgba(0,0,0,.5)` | The dimmed page behind a modal overlay (decorative); Schedule quick create alone uses a transparent backdrop while it is anchored to its slot, so the slot stays visible, and the scrim once it is centred, with the page still inert (pending owner review) |
 | `mine` | `#E0E7CD` | `#3D4328` | The bubble of the caller's own messages in Messages; others' bubbles use `surface` (interface rework stage, specified 2026-11-23 by change U1b from the prototype the owner approved, pending owner review; built by M1 on 2026-11-24; values from redesign R17, pending owner review) |
@@ -88,6 +88,7 @@ Measured contrast, computed unrounded from `styles.css` and shown to two decimal
 | `warning` on `bg` / `surface` / `sidebar` | 5.23 / 5.89 / 4.82 | 8.73 / 7.68 / 9.46 |
 | `info` on `bg` / `surface` / `sidebar` | 5.80 / 6.54 / 5.35 | 8.34 / 7.33 / 9.04 |
 | `live` on `bg` / `surface` | 4.74 / 5.34 | 7.05 / 6.20 |
+| `bg` on `live` (the Week now-line's time pill, owner's decision of 2026-12-09, pending owner review) | 4.74 | 7.05 |
 | `text` / `text-muted` on `live-tint` (redesign R5a) | 13.75 / 5.65 | 10.32 / 6.00 |
 | the `live` dot on `live-tint`, a graphic at least 3:1 | 4.62 | 5.50 |
 | `on-accent` on `accent` / `accent-hover` / `danger` | 6.32 / 7.87 / 6.50 | 10.28 / 11.78 / 7.76 |

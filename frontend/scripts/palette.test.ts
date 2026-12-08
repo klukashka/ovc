@@ -113,6 +113,7 @@ function textPairs(): ColourPair[] {
     ...pairs(['text', 'text-muted', 'accent-text', 'danger'], textSurfaces),
     ...pairs(['success', 'warning', 'info'], ['bg', 'surface', 'sidebar']),
     ...pairs(['live'], ['bg', 'surface']),
+    ...pairs(['bg'], ['live']),
     ...pairs(['text', 'text-muted'], ['live-tint']),
     ...pairs(['on-accent'], ['accent', 'accent-hover', 'danger']),
   ];

@@ -89,6 +89,22 @@ function nowLine(): HTMLElement {
   return line;
 }
 
+function hourLabel(text: string): HTMLElement {
+  const label = [...document.querySelectorAll<HTMLElement>('[data-part="hours"] span')].find(
+    (span) => span.textContent === text && span.closest('[data-part="now-line"]') === null,
+  );
+  if (label === undefined) {
+    throw new Error(`the hours column has no ${text} label`);
+  }
+  return label;
+}
+
+function hiddenHourLabels(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-part="hours"] span')]
+    .filter((span) => span.closest('[data-part="now-line"]') === null && span.classList.contains('invisible'))
+    .map((span) => span.textContent);
+}
+
 function blockOf(title: string): HTMLElement {
   const link = screen.getByRole('link', { name: new RegExp(title) });
   const block = link.closest<HTMLElement>('[data-lesson]');
@@ -323,13 +339,56 @@ describe('week grid', () => {
     const todayColumn = days.indexOf('2026-10-21');
     const track = nowLine().querySelector<HTMLElement>('[data-part="now-track"]');
     const bar = nowLine().querySelector<HTMLElement>('[data-part="now-bar"]');
-    const drawnParts = [...nowLine().querySelectorAll<HTMLElement>('[class*="bg-"]')];
+    const time = nowLine().querySelector<HTMLElement>('[data-part="now-time"]');
+    const drawnParts = [...nowLine().querySelectorAll<HTMLElement>('[class*="bg-"]')].filter(
+      (part) => time?.contains(part) !== true,
+    );
     expect(todayColumn).toBeGreaterThan(0);
+    expect(track?.contains(time ?? null)).toBe(false);
     expect(bar?.style.left).toBe(`${String((todayColumn / days.length) * 100)}%`);
     expect(bar?.style.width).toBe(`${String(100 / days.length)}%`);
     expect(track?.className.split(' ').filter((name) => name.startsWith('bg-'))).toEqual([]);
     expect(drawnParts.length).toBeGreaterThan(0);
     expect(drawnParts.every((part) => bar?.contains(part) === true)).toBe(true);
+  });
+
+  test('the current time hides the hour label it would cover, and only that one', async () => {
+    const scheduler = schedulerAt('2026-10-20T22:10:00Z');
+
+    await showWeek([], scheduler);
+
+    expect(nowLine().textContent).toBe('00:10');
+    expect(hiddenHourLabels()).toEqual(['00:00']);
+  });
+
+  test('the current time hides the next hour\u2019s label shortly before that hour', async () => {
+    const scheduler = schedulerAt('2026-10-20T22:52:00Z');
+
+    await showWeek([], scheduler);
+
+    expect(nowLine().textContent).toBe('00:52');
+    expect(hiddenHourLabels()).toEqual(['01:00']);
+  });
+
+  test('the current time in the last half hour of the day hides no hour label', async () => {
+    const scheduler = schedulerAt('2026-10-21T21:55:00Z');
+
+    await showWeek([], scheduler);
+
+    expect(nowLine().textContent).toBe('23:55');
+    expect(hiddenHourLabels()).toEqual([]);
+  });
+
+  test('a covered hour label comes back once the current time moves past it', async () => {
+    const scheduler = schedulerAt('2026-10-20T22:10:00Z');
+    await showWeek([], scheduler);
+
+    act(() => {
+      scheduler.pass(30 * 60_000);
+    });
+
+    expect(nowLine().textContent).toBe('00:40');
+    expect(hourLabel('00:00').className.split(' ')).not.toContain('invisible');
   });
 
   test('the now-line follows the profile timezone after a daylight-saving change', async () => {
@@ -366,5 +425,13 @@ describe('week grid', () => {
     await showWeek([], scheduler);
 
     expect(document.querySelector('[data-part="now-line"]')).toBeNull();
+  });
+
+  test('a week that does not contain today hides no hour label at a time that would cover one', async () => {
+    const scheduler = schedulerAt('2026-10-28T22:10:00Z');
+
+    await showWeek([], scheduler);
+
+    expect(hiddenHourLabels()).toEqual([]);
   });
 });

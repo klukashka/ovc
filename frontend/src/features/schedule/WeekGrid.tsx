@@ -32,6 +32,22 @@ const shortBlockMinutes = 45;
 const fullBlockMinutes = 60;
 const minimumBlockMinutes = 30;
 const minimumLanePixels = 64;
+const hourPixels = 84;
+const hourLabelPixels = 18;
+const nowLabelPixels = 20;
+const labelGapPixels = 2;
+
+function hourCoveredByNow(minutes: number): number | null {
+  const minutesPerPixel = 60 / hourPixels;
+  const reachAbove = (nowLabelPixels / 2 + labelGapPixels) * minutesPerPixel;
+  const reachBelow = (nowLabelPixels / 2 + hourLabelPixels + labelGapPixels) * minutesPerPixel;
+  const hour = Math.round(minutes / 60);
+  const offset = minutes - hour * 60;
+  if (hour >= hours.length || offset <= -reachAbove || offset >= reachBelow) {
+    return null;
+  }
+  return hour;
+}
 
 export function openingHour(
   range: CalendarRange,
@@ -66,13 +82,14 @@ function percent(minutes: number): string {
 }
 
 function NowLine({
+  now,
   days,
   timeZone,
 }: {
+  readonly now: number;
   readonly days: readonly LocalDate[];
   readonly timeZone: string;
 }): ReactElement | null {
-  const now = useCurrentMinute();
   const column = days.indexOf(localDateOf(now, timeZone));
   if (column === -1) {
     return null;
@@ -85,7 +102,11 @@ function NowLine({
       className="pointer-events-none absolute inset-x-0 z-10 flex -translate-y-1/2 items-center"
       style={{ top: percent(minutes) }}
     >
-      <span className="w-12 pr-1 text-right text-label font-medium text-live">{localTimeOf(minutes)}</span>
+      <span className="flex w-12 justify-end pr-0.5">
+        <span data-part="now-time" className="rounded-full bg-live px-1 py-px text-label font-semibold text-bg">
+          {localTimeOf(minutes)}
+        </span>
+      </span>
       <span data-part="now-track" className="relative h-0.5 flex-1">
         <span
           data-part="now-bar"
@@ -96,6 +117,46 @@ function NowLine({
         </span>
       </span>
     </div>
+  );
+}
+
+function HourLabels({
+  now,
+  days,
+  timeZone,
+}: {
+  readonly now: number;
+  readonly days: readonly LocalDate[];
+  readonly timeZone: string;
+}): ReactElement {
+  const covered = days.includes(localDateOf(now, timeZone)) ? hourCoveredByNow(localMinutesOf(now, timeZone)) : null;
+  return (
+    <div aria-hidden="true" className="flex flex-col">
+      {hours.map((hour) => (
+        <span
+          key={hour}
+          className={`h-21 pr-2 text-right text-label font-medium text-text-muted ${hour === covered ? 'invisible' : ''}`}
+        >
+          {localTimeOf(hour * 60)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function HoursAndNowLine({
+  days,
+  timeZone,
+}: {
+  readonly days: readonly LocalDate[];
+  readonly timeZone: string;
+}): ReactElement {
+  const now = useCurrentMinute();
+  return (
+    <>
+      <NowLine now={now} days={days} timeZone={timeZone} />
+      <HourLabels now={now} days={days} timeZone={timeZone} />
+    </>
   );
 }
 
@@ -226,14 +287,7 @@ export function WeekGrid({
         className="max-h-[36rem] overflow-y-auto desktop:max-h-[calc(100dvh-(--spacing(70)))]"
       >
         <div className="relative grid grid-cols-[3rem_repeat(7,minmax(0,1fr))]">
-          <NowLine days={range.days} timeZone={timeZone} />
-          <div aria-hidden="true" className="flex flex-col">
-            {hours.map((hour) => (
-              <span key={hour} className="h-21 pr-2 text-right text-label font-medium text-text-muted">
-                {localTimeOf(hour * 60)}
-              </span>
-            ))}
-          </div>
+          <HoursAndNowLine days={range.days} timeZone={timeZone} />
           {range.days.map((day) => (
             <DayColumn
               key={day}

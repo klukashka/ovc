@@ -151,7 +151,7 @@ function Choices({
     return <p className="text-small text-text-muted">{t('newLesson.nothingFound')}</p>;
   }
   return (
-    <div className="-mx-3 flex max-h-64 flex-col gap-2 overflow-y-auto px-3">
+    <div className="-mx-3 -my-1 flex max-h-64 flex-col gap-2 overflow-y-auto px-3 py-1">
       {pinned === null ? null : (
         <ul aria-label={t('newLesson.preselected')} className="flex flex-col border-t border-border">
           <Choice
