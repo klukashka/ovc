@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { useFormResult, useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
-import { ChevronDownIcon } from '../../components/ui/icons.tsx';
+import { ChevronDownIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterReturn } from '../../components/ui/ReturnedNotice.tsx';
 import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -27,13 +28,14 @@ export function IssuedNotice({ issueId }: { readonly issueId: string | null }): 
   useFocusAfterReturn(element);
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p ref={element} role="status" tabIndex={-1} className="text-text outline-none">
         {t('homework.issued')}
       </p>
       {issueId === null ? null : (
-        <Link to={issueAddress(issueId)} className={linkClass}>
-          {t('homework.openIssued')}
+        <Link to={issueAddress(issueId)} aria-label={t('homework.openIssued')} className={actionClass}>
+          <ChevronRightIcon />
+          {t('homework.openIssuedShort')}
         </Link>
       )}
     </div>

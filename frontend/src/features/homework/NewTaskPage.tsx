@@ -8,11 +8,11 @@ import {
   ActionButton,
   FormAlert,
   fieldClass,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
-  textButtonClass,
 } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ChevronDownIcon, ChevronRightIcon, PencilIcon } from '../../components/ui/icons.tsx';
 import { ErrorSummary, type FieldProblem, useFieldProblems } from '../../components/ui/FormProblems.tsx';
 import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.ts';
 import {
@@ -234,20 +234,28 @@ function PolicyDisclosure({
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const shownOpen = open && !locked;
+  const policy = t(`homework.policies.${view.policy}`);
   return (
     <div className="flex flex-col gap-2">
-      <div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <button
           type="button"
           aria-expanded={shownOpen}
           aria-controls={panelId}
+          aria-label={t('homework.newTask.policyToggle', { policy })}
           onClick={() => {
             setOpen(!open);
           }}
-          className={textButtonClass}
+          className={actionClass}
         >
-          {t('homework.newTask.policyToggle', { policy: t(`homework.policies.${view.policy}`) })}
+          <span className={`inline-flex shrink-0 text-icon ${shownOpen ? 'rotate-180' : ''}`}>
+            <ChevronDownIcon />
+          </span>
+          {t('homework.newTask.policyShort')}
         </button>
+        <span aria-hidden="true" className="text-small text-text-muted">
+          {policy}
+        </span>
       </div>
       <div id={panelId} hidden={!shownOpen}>
         {shownOpen ? (
@@ -277,8 +285,14 @@ function NoticeView({
   const { t } = useTranslation();
   const builderLink =
     saved === null ? null : (
-      <Link to={builderAddress(saved.id)} state={{ revealProblems: true }} className={linkClass}>
-        {t('homework.refusals.openInBuilder')}
+      <Link
+        to={builderAddress(saved.id)}
+        state={{ revealProblems: true }}
+        aria-label={t('homework.refusals.openInBuilder')}
+        className={actionClass}
+      >
+        <ChevronRightIcon />
+        {t('homework.refusals.openInBuilderShort')}
       </Link>
     );
   switch (notice.kind) {
@@ -311,8 +325,9 @@ function NoticeView({
             })}{' '}
             <bdi dir="auto">{audienceName(notice.issue.audience)}</bdi>
           </FormAlert>
-          <Link to={issueAddress(notice.issue.id)} className={linkClass}>
-            {t('homework.openIssued')}
+          <Link to={issueAddress(notice.issue.id)} aria-label={t('homework.openIssued')} className={actionClass}>
+            <ChevronRightIcon />
+            {t('homework.openIssuedShort')}
           </Link>
         </div>
       );
@@ -711,10 +726,11 @@ function NewTaskForm({ onIssued }: { readonly onIssued: (issueId: string) => voi
         }))}
       />
       {saved === null ? null : (
-        <div className="flex flex-wrap items-center gap-x-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p className="text-small text-text-muted">{t('homework.newTask.saved')}</p>
-          <Link to={builderAddress(saved.id)} className={linkClass}>
-            {t('homework.refusals.openInBuilder')}
+          <Link to={builderAddress(saved.id)} aria-label={t('homework.newTask.editInBuilder')} className={actionClass}>
+            <PencilIcon />
+            {t('homework.newTask.edit')}
           </Link>
         </div>
       )}

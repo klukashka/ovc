@@ -159,7 +159,7 @@ test.describe('the student’s empty Homework tabs and My tutors', () => {
       const link = empty.getByRole('link');
       shown.push({
         sentence: await empty.locator('p').textContent(),
-        link: await link.textContent(),
+        link: await link.getAttribute('aria-label'),
         href: await link.getAttribute('href'),
       });
     }

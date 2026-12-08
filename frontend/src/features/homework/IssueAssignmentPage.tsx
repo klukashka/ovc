@@ -9,7 +9,6 @@ import {
   ActionButton,
   FormAlert,
   SelectChevron,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
   selectClass,
@@ -22,7 +21,16 @@ import {
   FormSummary,
   FormSummaryRow,
 } from '../../components/ui/FormSteps.tsx';
-import { CalendarIcon, ClockIcon, EyeIcon, GroupIcon, StudentIcon, TaskIcon } from '../../components/ui/icons.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import {
+  CalendarIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  EyeIcon,
+  GroupIcon,
+  StudentIcon,
+  TaskIcon,
+} from '../../components/ui/icons.tsx';
 import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
@@ -528,8 +536,14 @@ function IssueForm({
                 <div className="flex flex-col items-start gap-1">
                   <FormAlert key={alert?.count}>{shown.message}</FormAlert>
                   {shown.builderLink === null ? null : (
-                    <Link to={shown.builderLink} state={{ revealProblems: true }} className={linkClass}>
-                      {t('homework.refusals.openInBuilder')}
+                    <Link
+                      to={shown.builderLink}
+                      state={{ revealProblems: true }}
+                      aria-label={t('homework.refusals.openInBuilder')}
+                      className={actionClass}
+                    >
+                      <ChevronRightIcon />
+                      {t('homework.refusals.openInBuilderShort')}
                     </Link>
                   )}
                 </div>
@@ -722,8 +736,14 @@ function IssueAssignmentContent({ texts }: { readonly texts: FeatureTexts }): Re
       return (
         <div className="flex flex-col items-start gap-1">
           <p>{t('homework.refusals.notEditable')}</p>
-          <Link to={builderAddress(template.data.id)} state={{ revealProblems: true }} className={linkClass}>
-            {t('homework.refusals.openInBuilder')}
+          <Link
+            to={builderAddress(template.data.id)}
+            state={{ revealProblems: true }}
+            aria-label={t('homework.refusals.openInBuilder')}
+            className={actionClass}
+          >
+            <ChevronRightIcon />
+            {t('homework.refusals.openInBuilderShort')}
           </Link>
         </div>
       );

@@ -10,15 +10,17 @@ export const actionClass =
 export function IconButton({
   label,
   icon,
+  marker,
   onClick,
 }: {
   readonly label: string;
   readonly icon: ReactNode;
+  readonly marker?: string;
   readonly onClick: () => void;
 }): ReactElement {
   return (
     <Tooltip text={label}>
-      <button type="button" aria-label={label} onClick={onClick} className={backButtonClass}>
+      <button type="button" aria-label={label} data-action={marker} onClick={onClick} className={backButtonClass}>
         {icon}
       </button>
     </Tooltip>

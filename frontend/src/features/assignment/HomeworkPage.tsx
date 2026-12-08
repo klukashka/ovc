@@ -13,7 +13,9 @@ import {
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { FilterOffIcon, TaskIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -95,8 +97,13 @@ function EmptyList({
   const { t } = useTranslation();
   return (
     <EmptyState title={t(`assignment.empty.${status}`)} sentence={t(`assignment.emptyBody.${status}`)}>
-      <Link to={listAddress(emptyNextStep[status], tutor)} className={linkClass}>
-        {t(`assignment.emptyNext.${status}`)}
+      <Link
+        to={listAddress(emptyNextStep[status], tutor)}
+        aria-label={t(`assignment.emptyNext.${status}`)}
+        className={actionClass}
+      >
+        <TaskIcon />
+        {t(`assignment.list.tab.${emptyNextStep[status]}`)}
       </Link>
     </EmptyState>
   );
@@ -307,8 +314,9 @@ function HomeworkLists({
       {unavailable ? (
         <div className="flex flex-col items-start gap-2">
           <p>{t('assignment.list.tutorUnavailable')}</p>
-          <Link to={listAddress(status, null)} className={linkClass}>
-            {t('assignment.list.allTutors')}
+          <Link to={listAddress(status, null)} aria-label={t('assignment.list.allTutors')} className={actionClass}>
+            <FilterOffIcon />
+            {t('assignment.list.allTutorsShort')}
           </Link>
         </div>
       ) : waitingForTutors ? (

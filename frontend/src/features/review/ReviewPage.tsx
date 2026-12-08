@@ -17,11 +17,11 @@ import {
   FormAlert,
   errorMessage,
   fieldClass,
-  linkClass,
   primaryButtonClass,
   quietButtonClass,
-  textButtonClass,
 } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ChevronRightIcon, RefreshIcon, UndoIcon } from '../../components/ui/icons.tsx';
 import {
   DelayedLoading,
   LoadFailed,
@@ -211,7 +211,8 @@ function SaveStatusLine({
         {text}
       </span>
       {status === 'failed' ? (
-        <button type="button" onClick={onRetry} className={textButtonClass}>
+        <button type="button" onClick={onRetry} className={actionClass}>
+          <RefreshIcon />
           {t('homework.review.retry')}
         </button>
       ) : null}
@@ -362,9 +363,11 @@ function QuestionScoring({
                   onChange({ ...item, overriding: false, overridePoints: '', overrideReason: '' });
                   setFocusRequest((previous) => ({ value: 'override', count: (previous?.count ?? 0) + 1 }));
                 }}
-                className={textButtonClass}
+                aria-label={t('homework.review.removeOverride')}
+                className={actionClass}
               >
-                {t('homework.review.removeOverride')}
+                <UndoIcon />
+                {t('homework.review.removeOverrideShort')}
               </button>
             </>
           ) : (
@@ -511,8 +514,9 @@ function NextLink({
     return null;
   }
   return (
-    <Link to={reviewAddress(next.data, filter)} className={linkClass}>
-      {t('homework.review.next')}
+    <Link to={reviewAddress(next.data, filter)} aria-label={t('homework.review.next')} className={actionClass}>
+      <ChevronRightIcon />
+      {t('homework.review.nextShort')}
     </Link>
   );
 }

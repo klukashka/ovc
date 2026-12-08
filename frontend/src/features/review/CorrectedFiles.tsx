@@ -1,7 +1,9 @@
 import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FormAlert, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { IconButton } from '../../components/ui/Actions.tsx';
+import { FormAlert, quietButtonClass } from '../../components/ui/Form.tsx';
+import { TrashIcon } from '../../components/ui/icons.tsx';
 import { type ApiError, apiErrorFrom, useApiClient } from '../../lib/api/client.ts';
 import { useSession } from '../../lib/api/session.ts';
 import { acceptList, fileRefusal } from '../assignment/fileKinds.ts';
@@ -135,7 +137,7 @@ export function CorrectedFiles({
     if (removed === null) {
       return;
     }
-    const buttons = list.current?.querySelectorAll<HTMLButtonElement>('[data-remove-corrected]');
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>('[data-action="remove-corrected"]');
     (buttons?.[removed.index] ?? buttons?.[removed.index - 1] ?? attachButton.current)?.focus();
   }, [removed]);
 
@@ -178,18 +180,15 @@ export function CorrectedFiles({
                   <FileLink file={storedFile} />
                 )}
                 <span className="text-small text-text-muted">{formatStorage(file.sizeBytes, i18n.language)}</span>
-                <button
-                  type="button"
-                  data-remove-corrected=""
-                  aria-label={t('homework.review.removeNamed', { name: file.filename })}
+                <IconButton
+                  label={t('homework.review.removeNamed', { name: file.filename })}
+                  icon={<TrashIcon size={20} />}
+                  marker="remove-corrected"
                   onClick={() => {
                     onChange(files.filter((_, position) => position !== index));
                     setRemoved((previous) => ({ index, count: (previous?.count ?? 0) + 1 }));
                   }}
-                  className={textButtonClass}
-                >
-                  {t('homework.review.remove')}
-                </button>
+                />
               </li>
             );
           })}

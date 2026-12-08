@@ -2,12 +2,15 @@ import type { TFunction } from 'i18next';
 import { type DragEvent, type ReactElement, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FormAlert, textButtonClass } from '../../components/ui/Form.tsx';
-import { CrossIcon, DocumentIcon, FileKindIcon, ImageIcon } from '../../components/ui/icons.tsx';
+import { FormAlert } from '../../components/ui/Form.tsx';
+import { CrossIcon, DocumentIcon, FileKindIcon, ImageIcon, RefreshIcon } from '../../components/ui/icons.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { carriesFiles, holdsFolder } from '../../lib/files/dropGuard.ts';
 import { extensionTile } from '../../lib/files/extension.ts';
 import type { Attachment, AttachmentRefusal, TaskAttachments } from './attachmentQueue.ts';
+
+const tileActionClass =
+  'inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-md border border-border-strong px-1 text-small font-medium text-text hover:bg-hover active:bg-border [&>svg]:shrink-0 [&>svg]:text-icon';
 
 function refusalOf(t: TFunction, refusal: AttachmentRefusal): string {
   if (refusal.kind === 'tooLarge') {
@@ -93,7 +96,8 @@ function AttachmentTile({
         />
       )}
       {state.kind === 'refused' && state.retryable && !locked ? (
-        <button type="button" aria-describedby={nameId} onClick={onRetry} className={textButtonClass}>
+        <button type="button" aria-describedby={nameId} onClick={onRetry} className={tileActionClass}>
+          <RefreshIcon />
           {t('homework.newTask.retry')}
         </button>
       ) : null}

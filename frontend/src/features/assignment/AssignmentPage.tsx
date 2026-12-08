@@ -22,8 +22,9 @@ import {
   errorMessage,
   primaryButtonClass,
   quietButtonClass,
-  textButtonClass,
 } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { UndoIcon } from '../../components/ui/icons.tsx';
 import {
   DelayedLoading,
   LoadFailed,
@@ -671,9 +672,11 @@ function AssignmentForm({
                 change(block, mine);
                 requestFocus({ kind: 'useOrField', question: block.id });
               }}
-              className={textButtonClass}
+              aria-label={t('assignment.conflict.use')}
+              className={actionClass}
             >
-              {t('assignment.conflict.use')}
+              <UndoIcon />
+              {t('assignment.conflict.useShort')}
             </button>
           </div>
         )}

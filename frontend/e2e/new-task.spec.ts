@@ -169,7 +169,7 @@ async function chooseStudent(page: Page, name: string): Promise<void> {
 }
 
 function policyToggle(page: Page): Locator {
-  return main(page).getByRole('button', { name: /^Answer visibility:/ });
+  return main(page).getByRole('button', { name: /^Answers shown:/ });
 }
 
 async function choosePolicy(page: Page, label: 'Never' | 'After submission' | 'After checking'): Promise<void> {
@@ -358,7 +358,7 @@ test.describe('new task', () => {
       .getByRole('checkbox', { name: /Set a deadline/ })
       .check();
 
-    const shownPolicy = await policyToggle(page).textContent();
+    const shownPolicy = await policyToggle(page).getAttribute('aria-label');
     const shownCounts = await main(page)
       .getByText(/^4 · automatically/)
       .textContent();
@@ -367,7 +367,7 @@ test.describe('new task', () => {
     const submissionId = await onlyStudentSubmission(deployment, student);
     const studentBodies = await answerAndSubmit(deployment, student, submissionId);
 
-    expect(shownPolicy).toBe('Answer visibility: After checking');
+    expect(shownPolicy).toBe('Answers shown: After checking');
     expect(shownCounts).toBe('4 · automatically 2 · you check 2');
     await expect(issuedNotice(page)).toBeFocused();
     const folders = listField(await tutorGet(deployment, tutor, '/library/folders'), 'folders');
@@ -496,13 +496,13 @@ test.describe('new task', () => {
     await addSingleChoice(page);
     await addShortText(page);
 
-    const shownDefault = await policyToggle(page).textContent();
+    const shownDefault = await policyToggle(page).getAttribute('aria-label');
     await choosePolicy(page, 'After checking');
     const afterChecking = await descriptionOf(main(page).getByRole('radio', { name: 'After checking' }));
     await choosePolicy(page, 'After submission');
     const afterSubmission = await descriptionOf(main(page).getByRole('radio', { name: 'After submission' }));
 
-    expect(shownDefault).toBe('Answer visibility: Never');
+    expect(shownDefault).toBe('Answers shown: Never');
     expect(afterChecking).toBe(noManualHint);
     expect(afterSubmission).toBe(afterSubmissionNote);
   });
@@ -611,7 +611,7 @@ test.describe('new task', () => {
     await expect(question(page, 1).getByLabel('Question', { exact: true })).toHaveValue('');
     await expect(question(page, 1).getByLabel('Points', { exact: true })).toHaveValue('10');
     await expect(main(page).getByText(/^1 · automatically/)).toHaveText('1 · automatically 0 · you check 1');
-    await expect(policyToggle(page)).toHaveText('Answer visibility: After checking');
+    await expect(policyToggle(page)).toHaveAccessibleName('Answers shown: After checking');
     await expect(taskSummary(page).getByText('1 question', { exact: true })).toBeVisible();
     await expect(taskSummary(page).getByText('automatically 0 · you check 1', { exact: true })).toBeVisible();
   });
