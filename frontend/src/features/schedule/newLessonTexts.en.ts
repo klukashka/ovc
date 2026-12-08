@@ -27,4 +27,18 @@ export const newLessonFormTexts = {
   audienceRequired: 'Choose a student or a group.',
   weekdaysRequired: 'Choose at least one weekday.',
   audienceChanged: 'This student or group can no longer get lessons. Choose another.',
+  steps: { who: 'Who', when: 'When', details: 'Details' },
+  stepDone: ', done',
+  summary: {
+    heading: 'Summary',
+    who: 'Who',
+    when: 'Date and time',
+    duration: 'Duration',
+    repeat: 'Repeat',
+    notChosen: 'Not chosen',
+    zone: 'Time zone: {zone}',
+    once: 'Once',
+    lessons: '{count, plural, one {# lesson} other {# lessons}}',
+    until: 'Until {date}',
+  },
 };

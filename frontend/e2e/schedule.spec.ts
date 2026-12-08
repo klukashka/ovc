@@ -98,6 +98,14 @@ function newLessonHeading(page: Page): ReturnType<Page['getByRole']> {
   return page.getByRole('heading', { level: 1, name: /^(Новый урок|New lesson)$/ });
 }
 
+function lessonStep(form: Locator, title: string): Locator {
+  return form.getByRole('region', { name: new RegExp(`^${title}(, готово)?$`) });
+}
+
+function lessonSummary(form: Locator): Locator {
+  return form.getByRole('complementary', { name: 'Сводка', exact: true });
+}
+
 async function openNewLesson(page: Page): Promise<ReturnType<Page['getByRole']>> {
   await page.getByRole('button', { name: 'Новый урок' }).click();
   await expect(newLessonHeading(page)).toBeFocused();
@@ -417,7 +425,9 @@ test.describe('schedule for a tutor in Russian', () => {
 
       await expect(newLessonHeading(page)).toBeFocused();
       const form = page.getByRole('main');
-      await expect(form.getByText('Анна', { exact: true })).toBeVisible();
+      await expect(
+        form.getByRole('region', { name: /^Кому(, готово)?$/ }).getByText('Анна', { exact: true }),
+      ).toBeVisible();
       await expect(form.getByLabel('Название')).toHaveValue('Особый урок');
       await expect(form.getByLabel('Длительность, минут')).toHaveValue('90');
       await expect(form.getByLabel('Дата', { exact: true })).toHaveValue(date);
@@ -1195,6 +1205,87 @@ test.describe('schedule for a tutor in Russian', () => {
 
     await expect.poll(() => shownInTheHoursArea(night)).toBe(true);
     expect(await hours.evaluate((element) => element.scrollTop)).toBe(0);
+  });
+
+  test('schedule › New lesson shows three steps and a summary beside them at 1440 px', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { maria } = await tutorWithStudent(deployment);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(await moscowTomorrow(control.now)));
+
+    const form = await openNewLesson(page);
+
+    for (const title of ['Кому', 'Когда', 'Подробности']) {
+      await expect(lessonStep(form, title)).toBeVisible();
+    }
+    const steps = await lessonStep(form, 'Подробности').boundingBox();
+    const summary = await lessonSummary(form).boundingBox();
+    expect(summary?.x ?? 0).toBeGreaterThan((steps?.x ?? Infinity) + (steps?.width ?? 0));
+    await expect(lessonSummary(form).getByRole('button', { name: 'Создать урок', exact: true })).toBeVisible();
+  });
+
+  test('schedule › choosing a student on New lesson completes its first step and fills the summary', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(await moscowTomorrow(control.now)));
+    const form = await openNewLesson(page);
+
+    await lessonStep(form, 'Кому').getByRole('button', { name: 'Анна', exact: true }).click();
+
+    await expect(lessonStep(form, 'Кому')).toHaveAccessibleName('Кому, готово');
+    await expect(lessonStep(form, 'Когда')).toHaveAccessibleName('Когда, готово');
+    await expect(lessonSummary(form).getByText('Анна', { exact: true })).toBeVisible();
+    await expect(lessonSummary(form).getByText('60 мин', { exact: true })).toBeVisible();
+    await expect(lessonSummary(form).getByText('Один раз', { exact: true })).toBeVisible();
+  });
+
+  test('schedule › choosing Ends on shows the series end date in the New lesson summary at once', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(await moscowTomorrow(control.now)));
+    const form = await openNewLesson(page);
+    await form.getByLabel('Повторять каждую неделю').check();
+    await form.getByRole('group', { name: 'Дни недели' }).getByRole('checkbox').first().check();
+
+    await form.getByLabel('В дату').check();
+
+    await expect(lessonSummary(form).getByText(/^До /)).toBeVisible();
+  });
+
+  test('schedule › on a phone the New lesson summary follows the steps with Create lesson at its end', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { maria } = await tutorWithStudent(deployment);
+    await signInThroughTheApi(page, maria);
+    const address = `/schedule/new?date=${await moscowTomorrow(control.now)}`;
+    const form = page.getByRole('main');
+
+    await page.goto(address);
+
+    await expect(newLessonHeading(page)).toBeVisible();
+    const lastStep = await lessonStep(form, 'Подробности').boundingBox();
+    const summary = await lessonSummary(form).boundingBox();
+    expect(summary?.y ?? 0).toBeGreaterThanOrEqual((lastStep?.y ?? Infinity) + (lastStep?.height ?? 0));
+    const create = await lessonSummary(form).getByRole('button', { name: 'Создать урок', exact: true }).boundingBox();
+    expect(create?.y ?? 0).toBeGreaterThanOrEqual((lastStep?.y ?? Infinity) + (lastStep?.height ?? 0));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+      0,
+    );
   });
 
   test('schedule › Ends on starts from the first date the tutor chose', async ({ page, deployment, control }) => {

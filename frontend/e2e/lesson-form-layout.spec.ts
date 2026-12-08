@@ -185,7 +185,11 @@ for (const language of languages) {
         await expectLessonFieldLayout(form, viewport.columns);
         const lastField = await form.getByRole('button', { name: language.attachMaterial, exact: true }).boundingBox();
         const create = await form.getByRole('button', { name: language.create, exact: true }).boundingBox();
-        expect(create?.y ?? 0).toBeGreaterThanOrEqual((lastField?.y ?? Infinity) + (lastField?.height ?? 0));
+        if (viewport.columns) {
+          expect(create?.x ?? 0).toBeGreaterThanOrEqual((lastField?.x ?? Infinity) + (lastField?.width ?? 0));
+        } else {
+          expect(create?.y ?? 0).toBeGreaterThanOrEqual((lastField?.y ?? Infinity) + (lastField?.height ?? 0));
+        }
       });
 
       test('editing gives the full date its own row and aligns time with duration', async ({
