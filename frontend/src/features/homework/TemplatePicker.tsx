@@ -3,7 +3,9 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
-import { fieldClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { folderStepClass } from '../../components/ui/Actions.tsx';
+import { fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { FolderIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
@@ -85,22 +87,26 @@ function FolderPath({
             <span
               ref={currentStep}
               tabIndex={-1}
-              dir="auto"
               aria-current="location"
-              className="inline-flex min-h-11 items-center text-strong outline-none"
+              className="inline-flex min-h-11 min-w-0 items-center gap-1.5 px-2 text-small text-text-muted outline-none [&>svg]:shrink-0 [&>svg]:text-icon"
             >
-              {step.name}
+              <FolderIcon />
+              <bdi dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+                {step.name}
+              </bdi>
             </span>
           ) : (
             <button
               type="button"
-              dir="auto"
               onClick={() => {
                 onOpen(depth);
               }}
-              className={textButtonClass}
+              className={folderStepClass}
             >
-              {step.name}
+              <FolderIcon />
+              <bdi dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+                {step.name}
+              </bdi>
             </button>
           )}
         </li>
@@ -169,13 +175,15 @@ function Listing({
             <li key={child.id} className="border-b border-border">
               <button
                 type="button"
-                dir="auto"
                 onClick={() => {
                   onOpenFolder({ id: child.id, name: child.name });
                 }}
-                className="-mx-3 flex min-h-11 w-[calc(100%+--spacing(6))] items-center px-3 text-start text-small text-strong hover:bg-hover focus-visible:-outline-offset-2"
+                className="-mx-3 flex min-h-11 w-[calc(100%+--spacing(6))] items-center gap-2 px-3 text-start text-small text-strong hover:bg-hover focus-visible:-outline-offset-2 [&>svg]:shrink-0 [&>svg]:text-icon"
               >
-                {child.name}
+                <FolderIcon />
+                <bdi dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+                  {child.name}
+                </bdi>
               </button>
             </li>
           ))}

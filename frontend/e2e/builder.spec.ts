@@ -1730,7 +1730,10 @@ test.describe('builder order and focus', () => {
     await question.getByRole('button', { name: 'Remove the answer went', exact: true }).click();
 
     await expect(question.getByRole('textbox', { name: 'New accepted answer', exact: true })).toBeFocused();
-    await expect(question.getByRole('button', { name: /^Remove the answer/ })).toHaveText(['Remove the answer gone']);
+    await expect(question.getByRole('button', { name: /^Remove the answer/ })).toHaveCount(1);
+    await expect(question.getByRole('button', { name: /^Remove the answer/ })).toHaveAccessibleName(
+      'Remove the answer gone',
+    );
   });
 });
 

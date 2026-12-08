@@ -357,3 +357,47 @@ export function DistributeIcon(props: IconProps): ReactElement {
     </Outline>
   );
 }
+
+export function TrashIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M2.5 4h11M6 4V2.5h4V4" />
+      <path d="M3.8 4l.7 9.5h7l.7-9.5M6.5 6.5v4.5M9.5 6.5v4.5" />
+    </Outline>
+  );
+}
+
+export function PencilIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M10.5 2.5l3 3-8 8H2.5v-3Z" />
+      <path d="M9 4l3 3" />
+    </Outline>
+  );
+}
+
+export function UndoIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M5.5 3 2.5 6l3 3" />
+      <path d="M2.5 6h7a4 4 0 0 1 0 8H7" />
+    </Outline>
+  );
+}
+
+export function FolderIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3a1 1 0 0 0-1 1Z" />
+    </Outline>
+  );
+}
+
+export function DownloadIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7" />
+      <path d="M2.5 13.5h11" />
+    </Outline>
+  );
+}

@@ -7,18 +7,30 @@ import { Tooltip } from './Tooltip.tsx';
 export const actionClass =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border-strong px-3 text-strong text-text hover:bg-hover active:bg-border aria-disabled:opacity-60 [&>svg]:shrink-0 [&>svg]:text-icon';
 
+export const folderStepClass =
+  'inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-2 text-start text-small text-accent-text hover:bg-hover [&>svg]:shrink-0 [&>svg]:text-icon';
+
 export function IconButton({
+  id,
   label,
   icon,
   onClick,
 }: {
+  readonly id?: string;
   readonly label: string;
   readonly icon: ReactNode;
   readonly onClick: () => void;
 }): ReactElement {
   return (
     <Tooltip text={label}>
-      <button type="button" aria-label={label} onClick={onClick} className={backButtonClass}>
+      <button
+        id={id}
+        type="button"
+        aria-label={label}
+        data-action={marker}
+        onClick={onClick}
+        className={backButtonClass}
+      >
         {icon}
       </button>
     </Tooltip>

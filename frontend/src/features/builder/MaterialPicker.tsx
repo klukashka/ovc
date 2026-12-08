@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
-import { ActionButton, fieldClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { folderStepClass } from '../../components/ui/Actions.tsx';
+import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { FolderIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage } from '../../components/ui/moreRows.ts';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
@@ -116,15 +118,19 @@ function PickerContent({
           <ol className="flex flex-wrap items-center gap-1">
             <li>
               {folder === null ? (
-                <span className="text-strong">{t('builder.root')}</span>
+                <span className="inline-flex min-h-11 items-center gap-1.5 px-2 text-small text-text-muted [&>svg]:shrink-0 [&>svg]:text-icon">
+                  <FolderIcon />
+                  {t('builder.root')}
+                </span>
               ) : (
                 <button
                   type="button"
                   onClick={() => {
                     open(null);
                   }}
-                  className={textButtonClass}
+                  className={folderStepClass}
                 >
+                  <FolderIcon />
                   {t('builder.root')}
                 </button>
               )}
@@ -133,19 +139,24 @@ function PickerContent({
               <li key={entry.id} className="flex items-center gap-1">
                 <span aria-hidden="true">/</span>
                 {index === path.length - 1 ? (
-                  <span dir="auto" className="text-strong break-words">
-                    {entry.name}
+                  <span className="inline-flex min-h-11 min-w-0 items-center gap-1.5 px-2 text-small text-text-muted [&>svg]:shrink-0 [&>svg]:text-icon">
+                    <FolderIcon />
+                    <bdi dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+                      {entry.name}
+                    </bdi>
                   </span>
                 ) : (
                   <button
                     type="button"
-                    dir="auto"
                     onClick={() => {
                       open(entry.id);
                     }}
-                    className={textButtonClass}
+                    className={folderStepClass}
                   >
-                    {entry.name}
+                    <FolderIcon />
+                    <bdi dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+                      {entry.name}
+                    </bdi>
                   </button>
                 )}
               </li>
@@ -171,13 +182,15 @@ function PickerContent({
             <li key={entry.id}>
               <button
                 type="button"
-                dir="auto"
                 onClick={() => {
                   open(entry.id);
                 }}
-                className={`${textButtonClass} text-body`}
+                className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-start text-strong hover:bg-hover [&>svg]:shrink-0 [&>svg]:text-icon"
               >
-                {entry.name}
+                <FolderIcon />
+                <bdi dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+                  {entry.name}
+                </bdi>
               </button>
             </li>
           ))}

@@ -11,9 +11,17 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ActionMenu, menuButtonClass } from '../../components/ui/ActionMenu.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
-import { ArrowDownIcon, ArrowUpIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  DownloadIcon,
+  MoreIcon,
+  TrashIcon,
+} from '../../components/ui/icons.tsx';
 
-import { ActionButton, fieldClass, linkClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
+import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { liftedItemClass } from '../../components/ui/reorderDrag.ts';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
@@ -151,15 +159,13 @@ function OptionsEditor({
                 }}
                 className={fieldClass}
               />
-              <ActionButton
-                busy={false}
+              <IconButton
+                label={t('builder.removeOption', { number })}
+                icon={<TrashIcon size={20} />}
                 onClick={() => {
                   removeOption(index);
                 }}
-                className={textButtonClass}
-              >
-                {t('builder.removeOption', { number })}
-              </ActionButton>
+              />
             </li>
           );
         })}
@@ -231,13 +237,14 @@ function AnswersEditor({
           {block.acceptedAnswers.map((answer, index) => (
             <li
               key={`${String(index)}:${answer}`}
-              className="inline-flex items-center gap-1 rounded-md border border-border-strong ps-3"
+              className="inline-flex max-w-full items-center gap-2 rounded-md bg-accent-soft ps-3"
             >
-              <span dir="auto" className="break-words">
+              <span dir="auto" className="min-w-0 break-words">
                 {answer}
               </span>
-              <ActionButton
-                busy={false}
+              <IconButton
+                label={t('builder.removeAnswer', { answer })}
+                icon={<TrashIcon size={20} />}
                 onClick={() => {
                   actions.change({
                     ...block,
@@ -245,10 +252,7 @@ function AnswersEditor({
                   });
                   actions.focus(inputId);
                 }}
-                className={textButtonClass}
-              >
-                {t('builder.removeAnswer', { answer })}
-              </ActionButton>
+              />
             </li>
           ))}
         </ul>
@@ -421,16 +425,14 @@ function PicturesEditor({
                     className="h-auto max-h-32 max-w-full rounded-md border border-border"
                   />
                 )}
-                <ActionButton
-                  busy={false}
+                <IconButton
+                  id={focusId(context.prefix, block.id, `remove-picture-${attachmentId}`)}
+                  label={t('builder.removePicture', { filename })}
+                  icon={<TrashIcon size={20} />}
                   onClick={() => {
                     removePicture(index);
                   }}
-                  className={textButtonClass}
-                  id={focusId(context.prefix, block.id, `remove-picture-${attachmentId}`)}
-                >
-                  {t('builder.removePicture', { filename })}
-                </ActionButton>
+                />
               </li>
             );
           })}
@@ -499,8 +501,11 @@ function Explanation({
           onClick={() => {
             setOpen((value) => !value);
           }}
-          className={textButtonClass}
+          className={actionClass}
         >
+          <span className={`inline-flex shrink-0 text-icon ${open ? 'rotate-180' : ''}`}>
+            <ChevronDownIcon />
+          </span>
           {t('builder.explanation')}
         </button>
       </div>
@@ -692,8 +697,9 @@ function MaterialEditor({
             aria-describedby={pending ? pendingId : undefined}
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
-            className={`${linkClass} aria-disabled:opacity-60 aria-disabled:hover:no-underline`}
+            className={`${actionClass} self-start aria-disabled:hover:bg-transparent`}
           >
+            <DownloadIcon />
             {t('builder.download')}
           </a>
           {pending ? (
