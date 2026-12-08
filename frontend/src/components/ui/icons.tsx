@@ -158,6 +158,22 @@ export function ArrowLeftIcon(props: IconProps): ReactElement {
   );
 }
 
+export function ArrowUpIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M8 13V3M4 7l4-4 4 4" />
+    </Outline>
+  );
+}
+
+export function ArrowDownIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M8 3v10M4 9l4 4 4-4" />
+    </Outline>
+  );
+}
+
 export function ChevronLeftIcon(props: IconProps): ReactElement {
   return (
     <Outline {...props}>

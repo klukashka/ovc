@@ -2,7 +2,7 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { ActionMenu, menuButtonClass } from '../../components/ui/ActionMenu.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -11,9 +11,8 @@ import {
   linkClass,
   primaryButtonClass,
   quietButtonClass,
-  textButtonClass,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { ArrowDownIcon, ArrowUpIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { asApiError } from '../../lib/api/client.ts';
@@ -142,24 +141,26 @@ function Entry({
             busy={busy}
             unavailable={position === 1}
             label={t('bank.basket.moveUpLabel', { position })}
+            title={t('bank.basket.moveUpLabel', { position })}
             onClick={() => {
               onMove(-1);
             }}
-            className={textButtonClass}
+            className={menuButtonClass}
           >
-            {t('bank.basket.moveUp')}
+            <ArrowUpIcon />
           </ActionButton>
           <ActionButton
             id={entryButtonId(entry.id, 'down')}
             busy={busy}
             unavailable={position === count}
             label={t('bank.basket.moveDownLabel', { position })}
+            title={t('bank.basket.moveDownLabel', { position })}
             onClick={() => {
               onMove(1);
             }}
-            className={textButtonClass}
+            className={menuButtonClass}
           >
-            {t('bank.basket.moveDown')}
+            <ArrowDownIcon />
           </ActionButton>
           <ActionMenu
             label={t('bank.basket.entryActions', { position })}
