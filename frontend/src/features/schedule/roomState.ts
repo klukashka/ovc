@@ -49,28 +49,55 @@ export function roomOfferOf(lesson: RoomLesson, phase: LessonPhase, role: Me['ro
 export type RoomSession =
   | { readonly kind: 'outside' }
   | { readonly kind: 'joining' }
-  | { readonly kind: 'inTab'; readonly roomSeenOpen: boolean }
+  | { readonly kind: 'inTab'; readonly roomSeenOpen: boolean; readonly lastRead: number }
   | {
       readonly kind: 'embedded';
       readonly url: string;
       readonly entry: number;
       readonly roomSeenOpen: boolean;
+      readonly lastRead: number;
     };
 
 type EnteredRoom = Extract<RoomSession, { readonly kind: 'inTab' | 'embedded' }>;
 
-export function sessionAfterLessonChange(session: RoomSession, lesson: RoomLesson): RoomSession {
-  if (session.kind !== 'inTab' && session.kind !== 'embedded') {
-    return session;
-  }
-  const entered: EnteredRoom = session;
-  if (lesson.status === 'ended' || lesson.status === 'cancelled') {
-    return { kind: 'outside' };
-  }
+export interface LessonRead {
+  readonly lesson: RoomLesson;
+  readonly issued: number;
+}
+
+function isEntered(session: RoomSession): session is EnteredRoom {
+  return session.kind === 'inTab' || session.kind === 'embedded';
+}
+
+function isOver(lesson: RoomLesson): boolean {
+  return lesson.status === 'ended' || lesson.status === 'cancelled';
+}
+
+function sessionAfterRoomState(entered: EnteredRoom, lesson: RoomLesson): RoomSession {
   if (lesson.room_open) {
     return entered.roomSeenOpen ? entered : { ...entered, roomSeenOpen: true };
   }
   return entered.roomSeenOpen ? { kind: 'outside' } : entered;
+}
+
+export function sessionAfterLessonChange(session: RoomSession, lesson: RoomLesson): RoomSession {
+  if (!isEntered(session)) {
+    return session;
+  }
+  return isOver(lesson) ? { kind: 'outside' } : sessionAfterRoomState(session, lesson);
+}
+
+export function sessionAfterLessonRead(session: RoomSession, read: LessonRead): RoomSession {
+  if (!isEntered(session)) {
+    return session;
+  }
+  if (isOver(read.lesson)) {
+    return { kind: 'outside' };
+  }
+  if (read.issued <= session.lastRead) {
+    return session;
+  }
+  return sessionAfterRoomState({ ...session, lastRead: read.issued }, read.lesson);
 }
 
 const loopbackHosts: ReadonlySet<string> = new Set(['127.0.0.1', '[::1]']);

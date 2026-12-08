@@ -10,7 +10,14 @@ import type { LessonDetail } from './api.ts';
 import { formatClock } from './calendarFormat.ts';
 import { calendarKey, lessonKey } from './keys.ts';
 import { type LessonTimes, roomOpensAt } from './lessonTiming.ts';
-import { type RoomOffer, type RoomSession, isRoomAddress, sessionAfterLessonChange } from './roomState.ts';
+import {
+  type LessonRead,
+  type RoomOffer,
+  type RoomSession,
+  isRoomAddress,
+  sessionAfterLessonChange,
+  sessionAfterLessonRead,
+} from './roomState.ts';
 import { type RoomTab, useOpenRoomTab } from './roomTab.ts';
 
 export type JoinPath = '/api/v1/lessons/{id}/join' | '/api/v1/lessons/{id}/restart-room';
@@ -26,6 +33,8 @@ export type RoomRefusal =
   | { readonly kind: 'popup' }
   | { readonly kind: 'unavailable' }
   | { readonly kind: 'api'; readonly error: ApiError; readonly retryAfter: number | null };
+
+const unnumberedRead = 0;
 
 interface Attempt {
   readonly tab: RoomTab | null;
@@ -69,6 +78,9 @@ export function useRoomEntry(lessonId: string): {
   readonly leaveRoom: () => void;
   readonly enter: (path: JoinPath, viaTab: boolean) => Promise<EntryOutcome>;
   readonly observeLesson: (lesson: Pick<LessonDetail, 'status' | 'room_open'>) => void;
+  readonly observeCachedLesson: (lesson: Pick<LessonDetail, 'status' | 'room_open'>) => void;
+  readonly issueRead: () => number;
+  readonly observeRead: (read: LessonRead) => void;
 } {
   const client = useApiClient();
   const signIn = useSession();
@@ -77,6 +89,7 @@ export function useRoomEntry(lessonId: string): {
   const [session, setSession] = useState<RoomSession>({ kind: 'outside' });
   const attempt = useRef<Attempt | null>(null);
   const entries = useRef(0);
+  const reads = useRef(0);
 
   const abandon = useCallback((): void => {
     attempt.current?.tab?.close();
@@ -111,6 +124,7 @@ export function useRoomEntry(lessonId: string): {
       .POST(path, { params: { path: { id: lessonId } } })
       .then((answer) => ({ answer, thrown: null }))
       .catch((thrown: unknown) => ({ answer: null, thrown }));
+    const lastRead = reads.current;
     if (attempt.current !== current) {
       tab?.close();
       return { kind: 'abandoned' };
@@ -154,14 +168,14 @@ export function useRoomEntry(lessonId: string): {
       if (!tab.navigate(data.url)) {
         return fail({ kind: 'abandoned' });
       }
-      setSession({ kind: 'inTab', roomSeenOpen: false });
+      setSession({ kind: 'inTab', roomSeenOpen: false, lastRead });
       return { kind: 'entered' };
     }
     if (!data.embed_allowed) {
       return fail({ kind: 'embedUnavailable' });
     }
     entries.current += 1;
-    setSession({ kind: 'embedded', url: data.url, entry: entries.current, roomSeenOpen: false });
+    setSession({ kind: 'embedded', url: data.url, entry: entries.current, roomSeenOpen: false, lastRead });
     return { kind: 'entered' };
   };
 
@@ -172,10 +186,29 @@ export function useRoomEntry(lessonId: string): {
     }
   };
 
+  const observeCachedLesson = (lesson: Pick<LessonDetail, 'status' | 'room_open'>): void => {
+    const next = sessionAfterLessonRead(session, { lesson, issued: unnumberedRead });
+    if (next !== session) {
+      setSession(next);
+    }
+  };
+
+  const issueRead = useCallback((): number => {
+    reads.current += 1;
+    return reads.current;
+  }, []);
+
+  const observeRead = useCallback((read: LessonRead): void => {
+    setSession((current) => sessionAfterLessonRead(current, read));
+  }, []);
+
   return {
     session,
     enter,
     observeLesson,
+    observeCachedLesson,
+    issueRead,
+    observeRead,
     leaveRoom: (): void => {
       abandon();
       setSession({ kind: 'outside' });
