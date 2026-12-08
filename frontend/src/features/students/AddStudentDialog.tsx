@@ -29,7 +29,7 @@ function ExistingStudent({ state }: { readonly state: ActionState }): ReactEleme
   }
   return (
     <Link to={`/students/${encodeURIComponent(existing)}`} className={linkClass}>
-      {t('addStudent.openExisting')}
+      {t('studentInvitation.add.openExisting')}
     </Link>
   );
 }
@@ -75,32 +75,32 @@ function NewCardForm({
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <h2 id={headingId} className="font-serif text-title">
-        {t('addStudent.title')}
+        {t('studentInvitation.add.title')}
       </h2>
       <Refusal state={action.state} dailyLimit="cards" confirmation="invite" />
       <ExistingStudent state={action.state} />
       <TextField
-        label={t('addStudent.displayName')}
+        label={t('studentInvitation.add.displayName')}
         name="display_name"
         autoComplete="off"
         maxLength={100}
-        hint={t('addStudent.displayNameHint')}
+        hint={t('studentInvitation.add.displayNameHint')}
         error={fieldMessage(t, error, 'display_name')}
       />
       <TextField
-        label={t('addStudent.email')}
+        label={t('studentInvitation.add.email')}
         name="email"
         type="email"
         autoComplete="off"
         required={false}
         maxLength={254}
-        hint={t('addStudent.emailHint')}
+        hint={t('studentInvitation.add.emailHint')}
         error={fieldMessage(t, error, 'email')}
       />
       <FormActions>
-        <SubmitButton busy={action.busy}>{t('addStudent.submit')}</SubmitButton>
+        <SubmitButton busy={action.busy}>{t('studentInvitation.add.submit')}</SubmitButton>
         <ActionButton busy={false} unavailable={action.busy} onClick={onCancel} className={quietButtonClass}>
-          {t('addStudent.cancel')}
+          {t('studentInvitation.add.cancel')}
         </ActionButton>
       </FormActions>
     </form>
@@ -126,11 +126,11 @@ function CreatedCard({
   return (
     <div className="flex flex-col gap-4">
       <h2 ref={heading} id={headingId} tabIndex={-1} className="font-serif text-title outline-none">
-        {t('addStudent.createdTitle')}
+        {t('studentInvitation.add.createdTitle')}
       </h2>
       <p className="text-strong">{card.display_name}</p>
       <p className="text-text-muted">
-        {card.email === null ? t('addStudent.createdNoEmail') : t('addStudent.created')}
+        {card.email === null ? t('studentInvitation.add.createdNoEmail') : t('studentInvitation.add.created')}
       </p>
       {card.invitation === null ? null : (
         <InvitationLink
@@ -142,10 +142,10 @@ function CreatedCard({
       )}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={onDone} className={primaryButtonClass}>
-          {t('addStudent.done')}
+          {t('studentInvitation.add.done')}
         </button>
         <Link to={`/students/${encodeURIComponent(card.id)}`} className={linkClass}>
-          {t('addStudent.openCard')}
+          {t('studentInvitation.add.openCard')}
         </Link>
       </div>
     </div>

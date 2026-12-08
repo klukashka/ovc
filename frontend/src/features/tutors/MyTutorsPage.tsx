@@ -17,9 +17,9 @@ import { myTutorsTextLoaders } from './texts.ts';
 import { CurrentTutorTable, PastTutorTable, TutorsLoadFailed, useMyTutors } from './TutorList.tsx';
 
 const stopNotice = {
-  ended: 'tutors.stopped',
-  removed: 'tutors.linkRemoved',
-  changed: 'tutors.changed',
+  ended: 'myTutors.stopped',
+  removed: 'myTutors.linkRemoved',
+  changed: 'myTutors.changed',
 } as const;
 
 function vanishedTutor(chosen: MyTutor | null, tutors: readonly MyTutor[] | undefined): StopOutcome | null {

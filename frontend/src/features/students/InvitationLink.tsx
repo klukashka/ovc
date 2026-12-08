@@ -40,13 +40,15 @@ function InvitationState({ invitation }: { readonly invitation: CardInvitation }
     case 'open':
       return (
         <p className="tabular text-small text-text-muted">
-          {t('invitation.validUntil', { date: formatDateTime(invitation.expires_at, me.language, me.timezone) })}
+          {t('studentInvitation.link.validUntil', {
+            date: formatDateTime(invitation.expires_at, me.language, me.timezone),
+          })}
         </p>
       );
     case 'expired':
-      return <StatusWord tone="warning">{t('invitation.expired')}</StatusWord>;
+      return <StatusWord tone="warning">{t('studentInvitation.link.expired')}</StatusWord>;
     case 'revoked_after_mismatches':
-      return <StatusWord tone="danger">{t('invitation.revoked')}</StatusWord>;
+      return <StatusWord tone="danger">{t('studentInvitation.link.revoked')}</StatusWord>;
   }
 }
 
@@ -56,12 +58,12 @@ function NoticeMessage({ notice }: { readonly notice: Notice }): ReactElement | 
     case 'none':
       return null;
     case 'copyFailed':
-      return <FormAlert>{t('invitation.copyFailed')}</FormAlert>;
+      return <FormAlert>{t('studentInvitation.link.copyFailed')}</FormAlert>;
     case 'copied':
     case 'sent':
     case 'regenerated':
     case 'created':
-      return <FormNotice takeFocus>{t(`invitation.${notice}`)}</FormNotice>;
+      return <FormNotice takeFocus>{t(`studentInvitation.link.${notice}`)}</FormNotice>;
   }
 }
 
@@ -126,7 +128,7 @@ export function NewLinkForm({
       <Refusal state={action.state} dailyLimit="invitations" confirmation="invite" />
       <FormActions>
         <ActionButton busy={action.busy} onClick={create} className={dangerFilledButtonClass}>
-          {t('invitation.regenerate')}
+          {t('studentInvitation.link.regenerate')}
         </ActionButton>
         <ActionButton
           ref={cancelRef}
@@ -260,7 +262,7 @@ export function InvitationLink({
     <section aria-labelledby={labelId} className="flex flex-col gap-3">
       <SectionHead
         headingId={labelId}
-        title={t('invitation.link')}
+        title={t('studentInvitation.link.link')}
         action={
           confirmsNewLink ? (
             <ActionMenu
@@ -269,7 +271,7 @@ export function InvitationLink({
               buttonRef={menuButton}
               items={[
                 {
-                  label: t('invitation.regenerate'),
+                  label: t('studentInvitation.link.regenerate'),
                   danger: true,
                   onChoose: (): void => {
                     setNotice('none');
@@ -339,7 +341,7 @@ export function InvitationLink({
             }}
             className={`${quietButtonClass} w-full tablet:w-auto`}
           >
-            {t('invitation.copy')}
+            {t('studentInvitation.link.copy')}
           </button>
         )}
         {canSend ? (
@@ -349,7 +351,7 @@ export function InvitationLink({
             onClick={send}
             className={quietButtonClass}
           >
-            {t('invitation.send')}
+            {t('studentInvitation.link.send')}
           </ActionButton>
         ) : null}
         {onRegenerated === undefined || confirmsNewLink ? null : (
@@ -361,7 +363,7 @@ export function InvitationLink({
             }}
             className={quietButtonClass}
           >
-            {t('invitation.regenerate')}
+            {t('studentInvitation.link.regenerate')}
           </ActionButton>
         )}
       </div>

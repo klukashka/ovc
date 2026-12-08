@@ -209,7 +209,7 @@ function AttachDialog({
             }}
             className={primaryButtonClass}
           >
-            {t('lessonEdit.save')}
+            {t('lessonPage.editDialog.save')}
           </ActionButton>
           <ActionButton busy={false} unavailable={action.busy} onClick={onClose} className={quietButtonClass}>
             {t('newLesson.cancel')}

@@ -73,7 +73,7 @@ function DayCell({
           }}
           className={textButtonClass}
         >
-          {t('schedule.more', { count: hidden })}
+          {t('schedulePage.more', { count: hidden })}
         </button>
       ) : null}
     </li>
@@ -96,7 +96,7 @@ export function MonthGrid({
   const { t } = useTranslation();
   const days = byStartDay(items, timeZone);
   return (
-    <section aria-label={t('schedule.monthGrid')} className="flex flex-col">
+    <section aria-label={t('schedulePage.monthGrid')} className="flex flex-col">
       <ol aria-hidden="true" className="grid grid-cols-7 text-center text-small text-text-muted">
         {weekdays.map((weekday) => (
           <li key={weekday} className="py-2">

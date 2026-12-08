@@ -18,6 +18,8 @@ import {
   nextSeriesAfterEnding,
   useHeadingWhenControlsLeave,
 } from './LessonPage.tsx';
+import { lessonPageTexts as englishLessonPageTexts } from './lessonPageTexts.en.ts';
+import { lessonPageTexts as russianLessonPageTexts } from './lessonPageTexts.ru.ts';
 
 afterEach(() => {
   cleanup();
@@ -169,6 +171,8 @@ function Shown({ store }: { readonly store: ShownStore }): ReactElement {
 async function show(initial: Partial<Shown> = {}): Promise<ShownStore> {
   const store = new ShownStore({ lesson, me: student, now: dayBefore, ...initial });
   const i18n = await createI18n('ru');
+  i18n.addResourceBundle('en', 'translation', { lessonPage: englishLessonPageTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { lessonPage: russianLessonPageTexts }, true, true);
   const router = createMemoryRouter(
     [
       {

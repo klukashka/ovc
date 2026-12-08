@@ -21,7 +21,13 @@ import { CalendarIcon, CheckIcon, ClockIcon, CrossIcon, DashIcon, MoreIcon } fro
 import { useFormResult, useFormReturned, useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { FocusedNotice, LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { ReturnedNotice } from '../../components/ui/ReturnedNotice.tsx';
-import { DelayedLoading, LoadFailed, RefetchFailed, focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
+import {
+  DelayedLoading,
+  LoadFailed,
+  RefetchFailed,
+  TextsLoadingPage,
+  focusHeadingIfLost,
+} from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { type PaletteColour, paletteDotClass } from '../../components/ui/palette.ts';
@@ -29,6 +35,7 @@ import { BackLink } from '../../components/ui/BackLink.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate, localeOf } from '../../lib/format/dates.ts';
+import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type LocalDate, isLocalDate, localDateOf, utcOffsetText } from '../../lib/time/localDates.ts';
 import { cityOf } from '../../lib/time/timezoneCities.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
@@ -44,6 +51,7 @@ import { LessonIssues } from '../homework/LessonIssues.tsx';
 import { withIssuesOf } from './lessonCache.ts';
 import { studentWorkOf, tutorIssuesOf } from './lessonIssues.ts';
 import { LessonMaterials } from './LessonMaterials.tsx';
+import { lessonPageTextLoaders } from './lessonPageTexts.ts';
 import { type LiveLessonActions, type RoomEntry, LessonRoom, useLiveLessonActions } from './LessonRoom.tsx';
 import { useMediaPreview } from './mediaPreview.ts';
 import { type LessonPhase, dialogOutdated, isEditable, phaseOf, useLessonClock } from './lessonTiming.ts';
@@ -67,9 +75,9 @@ interface PageNotice {
 }
 
 const noticeKeys = {
-  changed: 'lesson.changedMeanwhile',
-  cancelled: 'lesson.cancelledNotice',
-  ended: 'lesson.endedNotice',
+  changed: 'lessonPage.changedMeanwhile',
+  cancelled: 'lessonPage.cancelledNotice',
+  ended: 'lessonPage.endedNotice',
 } as const;
 
 function ColourDot({ colour }: { readonly colour: PaletteColour | null }): ReactElement | null {
@@ -100,7 +108,7 @@ function PhaseWord({
       return (
         <span className="inline-flex items-center gap-1.5 text-accent-text">
           <ClockIcon size={14} />
-          {t('lesson.startingSoon')}
+          {t('lessonPage.startingSoon')}
         </span>
       );
     case 'live':
@@ -129,7 +137,7 @@ function PhaseWord({
           <CrossIcon size={14} />
           {lesson.cancelled_at === null
             ? t('lesson.status.cancelled')
-            : t('lesson.cancelledOn', { date: formatDate(lesson.cancelled_at, me.language, me.timezone) })}
+            : t('lessonPage.cancelledOn', { date: formatDate(lesson.cancelled_at, me.language, me.timezone) })}
         </span>
       );
   }
@@ -164,17 +172,17 @@ function seriesRule(t: TFunction, series: LessonSeries, lesson: LessonDetail, me
   const values = { weekdays, time: series.start };
   const rule =
     series.count !== null
-      ? t('lesson.seriesCount', { ...values, count: series.count })
+      ? t('lessonPage.seriesCount', { ...values, count: series.count })
       : isLocalDate(series.end_date)
-        ? t('lesson.seriesUntil', { ...values, date: formatFullDate(series.end_date, me.language) })
-        : t('lesson.seriesWeekly', values);
+        ? t('lessonPage.seriesUntil', { ...values, date: formatFullDate(series.end_date, me.language) })
+        : t('lessonPage.seriesWeekly', values);
   if (series.timezone === me.timezone) {
     return rule;
   }
   const city = cityOf(series.timezone, me.language);
   return city === null
-    ? t('lesson.seriesOffset', { rule, offset: utcOffsetText(Date.parse(lesson.starts_at), series.timezone) })
-    : t('lesson.seriesZone', { rule, city });
+    ? t('lessonPage.seriesOffset', { rule, offset: utcOffsetText(Date.parse(lesson.starts_at), series.timezone) })
+    : t('lessonPage.seriesZone', { rule, city });
 }
 
 function Detail({ term, children }: { readonly term: string; readonly children: ReactNode }): ReactElement {
@@ -214,24 +222,24 @@ function AboutLesson({ lesson, me }: { readonly lesson: LessonDetail; readonly m
   const members = lesson.audience.members;
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="text-heading">{t('lesson.about')}</h2>
+      <h2 className="text-heading">{t('lessonPage.about')}</h2>
       <dl className="border-b border-border">
-        <Detail term={t('lesson.dateAndTime')}>
+        <Detail term={t('lessonPage.dateAndTime')}>
           <span className="block">{dateAndTime(t, lesson, me)}</span>
           {other === null ? null : <span className="block text-small text-text-muted">{other}</span>}
         </Detail>
-        <Detail term={t('lesson.format')}>
+        <Detail term={t('lessonPage.format')}>
           {audienceDetailShown
-            ? t(group ? 'lesson.formatGroup' : 'lesson.formatIndividual')
+            ? t(group ? 'lessonPage.formatGroup' : 'lessonPage.formatIndividual')
             : audienceLabel(t, lesson.audience)}
         </Detail>
         {audienceDetailShown ? (
-          <Detail term={t(group ? 'lesson.groupName' : 'lesson.student')}>
+          <Detail term={t(group ? 'lessonPage.groupName' : 'lessonPage.student')}>
             <span dir="auto">{audienceLabel(t, lesson.audience)}</span>
           </Detail>
         ) : null}
         {members === null || members.length === 0 ? null : (
-          <Detail term={t('lesson.members')}>
+          <Detail term={t('lessonPage.members')}>
             <ul className="flex flex-col gap-1">
               {members.map((member, index) => (
                 <li key={`${member.label ?? member.label_kind ?? ''}-${String(index)}`}>
@@ -242,7 +250,7 @@ function AboutLesson({ lesson, me }: { readonly lesson: LessonDetail; readonly m
           </Detail>
         )}
         {lesson.tutor === null ? null : (
-          <Detail term={t('lesson.tutor')}>
+          <Detail term={t('lessonPage.tutor')}>
             <span className="inline-flex items-center gap-1.5">
               <ColourDot colour={lesson.tutor.colour} />
               <span dir="auto">{lesson.tutor.name}</span>
@@ -250,7 +258,7 @@ function AboutLesson({ lesson, me }: { readonly lesson: LessonDetail; readonly m
           </Detail>
         )}
         {lesson.series === null ? null : (
-          <Detail term={t('lesson.series')}>{seriesRule(t, lesson.series, lesson, me)}</Detail>
+          <Detail term={t('lessonPage.series')}>{seriesRule(t, lesson.series, lesson, me)}</Detail>
         )}
       </dl>
     </div>
@@ -291,10 +299,10 @@ export function LessonView({
   return (
     <>
       <p>
-        <BackLink to="/schedule">{t('lesson.back')}</BackLink>
+        <BackLink to="/schedule">{t('lessonPage.back')}</BackLink>
       </p>
       <PageColumns
-        asideLabel={t('lesson.about')}
+        asideLabel={t('lessonPage.about')}
         main={
           <>
             <div data-part="join" className="flex flex-col gap-3">
@@ -391,7 +399,7 @@ export function LessonEditButton({
       }}
       className={quietButtonClass}
     >
-      {t('lesson.edit')}
+      {t('lessonPage.edit')}
     </button>
   );
 }
@@ -413,14 +421,14 @@ export function LessonActionsMenu({
   const { t } = useTranslation();
   useReturnFocus(lessonActionsOpener, menuButton);
   const cancel: MenuItem = {
-    label: t('lesson.cancel'),
+    label: t('lessonPage.cancel'),
     danger: true,
     onChoose: (): void => {
       onOpen('cancel');
     },
   };
   const endSeries: MenuItem = {
-    label: t('lesson.endSeries'),
+    label: t('lessonPage.endSeries'),
     danger: true,
     onChoose: (): void => {
       onOpen('endSeries');
@@ -428,7 +436,7 @@ export function LessonActionsMenu({
   };
   return (
     <ActionMenu
-      label={t('lesson.actions')}
+      label={t('lessonPage.actions')}
       unavailable={live?.unavailable ?? false}
       items={live === null ? (series ? [cancel, endSeries] : [cancel]) : live.items}
       buttonRef={menuButton}
@@ -447,6 +455,10 @@ export function headingOf(lesson: LessonDetail | undefined, notFound: boolean): 
 
 export function LessonPage(): ReactElement {
   const { lessonId = '' } = useParams();
+  const texts = useFeatureTexts('lessonPage', lessonPageTextLoaders);
+  if (!texts.ready) {
+    return <TextsLoadingPage texts={texts} />;
+  }
   return <LessonPageFor key={lessonId} lessonId={lessonId} />;
 }
 
@@ -580,7 +592,7 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
     void queryClient.invalidateQueries({ queryKey: lessonsKey, refetchType: 'none' });
     setDialog(null);
     if (kind === 'edit') {
-      setAnnouncement(t('lesson.changed'));
+      setAnnouncement(t('lessonPage.changed'));
     }
     if (kind === 'cancel') {
       noticeOf('cancelled');

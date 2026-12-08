@@ -12,6 +12,7 @@ import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { StudentCardDetail, StudentCardSummary } from './api.ts';
 import { CardTiles } from './CardTiles.tsx';
 import { studentCardTexts } from './cardTexts.ru.ts';
+import { studentInvitationTexts } from './invitationTexts.ru.ts';
 import { studentListTexts } from './listTexts.ru.ts';
 import { StudentRow } from './StudentsPage.tsx';
 
@@ -130,7 +131,7 @@ async function show(element: ReactElement): Promise<void> {
   i18n.addResourceBundle(
     'ru',
     'translation',
-    { studentCard: studentCardTexts, studentList: studentListTexts },
+    { studentCard: studentCardTexts, studentList: studentListTexts, studentInvitation: studentInvitationTexts },
     true,
     true,
   );

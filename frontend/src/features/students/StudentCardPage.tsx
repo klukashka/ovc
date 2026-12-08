@@ -60,8 +60,9 @@ import {
   homeworkTextLoaders,
   useIssuedResult,
 } from '../homework/IssueAssignment.tsx';
-import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { combinedTexts, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { studentCardTextLoaders } from './cardTexts.ts';
+import { studentInvitationTextLoaders } from './invitationTexts.ts';
 import {
   type CardInvitation,
   type RelationshipState,
@@ -213,12 +214,12 @@ function DetailsDialog({
           maxLength={100}
           defaultValue={card.display_name}
           reloads={reloads}
-          hint={t('addStudent.displayNameHint')}
+          hint={t('studentInvitation.add.displayNameHint')}
           error={fieldMessage(t, error, 'display_name')}
         />
         {emailEditable ? (
           <TextField
-            label={t('addStudent.email')}
+            label={t('studentInvitation.add.email')}
             name="email"
             type="email"
             autoComplete="off"
@@ -651,12 +652,12 @@ function ErasedEmail({ onEnterEmail }: { readonly onEnterEmail: () => void }): R
   return (
     <section aria-labelledby={labelId} className="flex flex-col gap-3">
       <h2 id={labelId} className="text-heading">
-        {t('invitation.link')}
+        {t('studentInvitation.link.link')}
       </h2>
-      <p>{t('invitation.emailErased')}</p>
+      <p>{t('studentInvitation.link.emailErased')}</p>
       <div className="flex flex-wrap gap-3">
         <button type="button" onClick={onEnterEmail} className={`${quietButtonClass} w-full tablet:w-auto`}>
-          {t('invitation.enterEmail')}
+          {t('studentInvitation.link.enterEmail')}
         </button>
       </div>
     </section>
@@ -1203,7 +1204,9 @@ export function StudentCardPage(): ReactElement {
   }
   const me = useSignedInAccount();
   const homeworkTexts = useFeatureTexts('homework', homeworkTextLoaders);
-  const cardTexts = useFeatureTexts('studentCard', studentCardTextLoaders);
+  const cardSection = useFeatureTexts('studentCard', studentCardTextLoaders);
+  const invitationSection = useFeatureTexts('studentInvitation', studentInvitationTextLoaders);
+  const cardTexts = combinedTexts([cardSection, invitationSection]);
   const homework = me.email_verified && homeworkTexts.ready;
   const issuedId = useIssuedResult();
   const [issued, setIssued] = useState<{ readonly id: string; readonly count: number } | null>(() =>

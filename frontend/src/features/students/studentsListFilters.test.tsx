@@ -15,6 +15,8 @@ import { studentListTexts as englishStudentListTexts } from './listTexts.en.ts';
 import { studentListTexts as russianStudentListTexts } from './listTexts.ru.ts';
 import { joinRequestTexts as englishJoinRequestTexts } from './joinRequestTexts.en.ts';
 import { joinRequestTexts as russianJoinRequestTexts } from './joinRequestTexts.ru.ts';
+import { studentInvitationTexts as englishInvitationTexts } from './invitationTexts.en.ts';
+import { studentInvitationTexts as russianInvitationTexts } from './invitationTexts.ru.ts';
 
 afterEach(() => {
   cleanup();
@@ -48,6 +50,8 @@ async function showStudents(address: string, extraWithOpenWork = 0): Promise<Sho
   i18n.addResourceBundle('ru', 'translation', { studentList: russianStudentListTexts }, true, true);
   i18n.addResourceBundle('en', 'translation', { joinRequests: englishJoinRequestTexts }, true, true);
   i18n.addResourceBundle('ru', 'translation', { joinRequests: russianJoinRequestTexts }, true, true);
+  i18n.addResourceBundle('en', 'translation', { studentInvitation: englishInvitationTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { studentInvitation: russianInvitationTexts }, true, true);
   const router = createMemoryRouter(
     [{ path: '/students', element: <StudentsPage />, handle: { title: 'page.students' } satisfies RouteHandle }],
     { initialEntries: [address] },

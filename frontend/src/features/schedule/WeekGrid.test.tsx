@@ -8,6 +8,8 @@ import { type ManualScheduler, manualScheduler } from '../../lib/api/fakeTranspo
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { CalendarItem } from './api.ts';
 import { rangeOf } from './calendarTime.ts';
+import { schedulePageTexts as englishSchedulePageTexts } from './schedulePageTexts.en.ts';
+import { schedulePageTexts as russianSchedulePageTexts } from './schedulePageTexts.ru.ts';
 import { WeekGrid, openingHour } from './WeekGrid.tsx';
 
 afterEach(() => {
@@ -38,6 +40,8 @@ async function showWeek(
   scheduler: ManualScheduler = manualScheduler(),
 ): Promise<() => void> {
   const i18n = await createI18n('ru');
+  i18n.addResourceBundle('en', 'translation', { schedulePage: englishSchedulePageTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { schedulePage: russianSchedulePageTexts }, true, true);
   const range = rangeOf('week', '2026-10-21', 'Europe/Berlin');
   const router = createMemoryRouter(
     [

@@ -15,12 +15,15 @@ import {
   stringField,
 } from '../../components/ui/Form.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
+import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { type SessionState, useSession, useSessionState } from '../../lib/api/session.ts';
+import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { reclaimAddress, signInAddress } from '../../routes/access.ts';
 import { Redirect } from '../../routes/effectNavigation.ts';
+import { accountPageTextLoaders } from './accountPageTexts.ts';
 import { CheckEmail } from './CheckEmail.tsx';
 import { useAddressToken } from './AddressToken.tsx';
 
@@ -61,10 +64,10 @@ function NoToken({ state }: { readonly state: SessionState }): ReactElement {
   if (state.kind === 'signedIn') {
     return (
       <Page width="reading">
-        <p>{t('verifyEmail.alreadyConfirmed')}</p>
+        <p>{t('accountPages.verifyEmail.alreadyConfirmed')}</p>
         <p className={phoneFullWidthClass}>
           <Link to="/" className={linkClass}>
-            {t('verifyEmail.continue')}
+            {t('accountPages.verifyEmail.continue')}
           </Link>
         </p>
       </Page>
@@ -72,10 +75,10 @@ function NoToken({ state }: { readonly state: SessionState }): ReactElement {
   }
   return (
     <Page width="reading">
-      <p>{t('verifyEmail.openLinkAgain')}</p>
+      <p>{t('accountPages.verifyEmail.openLinkAgain')}</p>
       <p className={phoneFullWidthClass}>
         <Link to={signInAddress} className={linkClass}>
-          {t('verifyEmail.signIn')}
+          {t('accountPages.verifyEmail.signIn')}
         </Link>
       </p>
     </Page>
@@ -83,6 +86,14 @@ function NoToken({ state }: { readonly state: SessionState }): ReactElement {
 }
 
 export function VerifyEmailPage(): ReactElement {
+  const texts = useFeatureTexts('accountPages', accountPageTextLoaders);
+  if (!texts.ready) {
+    return <TextsLoadingPage texts={texts} width="reading" />;
+  }
+  return <EmailConfirmation />;
+}
+
+function EmailConfirmation(): ReactElement {
   const { t } = useTranslation();
   const token = useAddressToken();
   const client = useApiClient();
@@ -142,7 +153,7 @@ export function VerifyEmailPage(): ReactElement {
       return (
         <Page width="reading">
           <p role="status" className="text-text-muted">
-            {t('verifyEmail.confirming')}
+            {t('accountPages.verifyEmail.confirming')}
           </p>
         </Page>
       );
@@ -158,7 +169,7 @@ export function VerifyEmailPage(): ReactElement {
           <FormNotice takeFocus>{t(`outcome.${confirmation.outcome}`)}</FormNotice>
           <p className={phoneFullWidthClass}>
             <Link to={signInAddress} className={linkClass}>
-              {t('verifyEmail.continue')}
+              {t('accountPages.verifyEmail.continue')}
             </Link>
           </p>
         </Page>
@@ -169,7 +180,7 @@ export function VerifyEmailPage(): ReactElement {
           <FormAlert>{t('errors.token_invalid')}</FormAlert>
           <p className={phoneFullWidthClass}>
             <Link to={signInAddress} className={linkClass}>
-              {t('verifyEmail.signIn')}
+              {t('accountPages.verifyEmail.signIn')}
             </Link>
           </p>
         </Page>
@@ -189,7 +200,7 @@ export function VerifyEmailPage(): ReactElement {
               }}
               className={primaryButtonClass}
             >
-              {t('verifyEmail.retry')}
+              {t('accountPages.verifyEmail.retry')}
             </button>
           </p>
         </Page>
@@ -209,11 +220,11 @@ export function VerifyEmailPage(): ReactElement {
             <LiveNotice
               message={
                 sessionState.kind === 'signedIn'
-                  ? t('verifyEmail.switchAccount', { email: sessionState.me.email })
+                  ? t('accountPages.verifyEmail.switchAccount', { email: sessionState.me.email })
                   : null
               }
             />
-            <p>{t('verifyEmail.choosePassword')}</p>
+            <p>{t('accountPages.verifyEmail.choosePassword')}</p>
             <TextField
               label={t('verifyEmail.newPassword')}
               name="new_password"
@@ -224,7 +235,7 @@ export function VerifyEmailPage(): ReactElement {
               hint={t('signUp.passwordHint')}
               error={passwordError}
             />
-            <SubmitButton busy={false}>{t('verifyEmail.submit')}</SubmitButton>
+            <SubmitButton busy={false}>{t('accountPages.verifyEmail.submit')}</SubmitButton>
           </form>
         </Page>
       );

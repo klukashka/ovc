@@ -279,20 +279,33 @@ const featureTextFolders = [
   'src/features/home/HomeLessons.tsx',
   'src/features/home/UnconfirmedSections.tsx',
   'src/features/auth/ReclaimPage.tsx',
+  'src/features/auth/PasswordPages.tsx',
+  'src/features/auth/VerifyEmailPage.tsx',
+  'src/features/auth/SignUpPages.tsx',
   'src/features/students/StudentCardPage.tsx',
   'src/features/students/CardTiles.tsx',
   'src/features/students/JoinRequests.tsx',
+  'src/features/students/AddStudentDialog.tsx',
+  'src/features/students/InvitationLink.tsx',
   'src/features/groups/**',
   'src/features/tutors/MyTutorsPage.tsx',
   'src/features/tutors/StopStudying.tsx',
+  'src/features/schedule/LessonPage.tsx',
+  'src/features/schedule/LessonRoom.tsx',
+  'src/features/schedule/LessonDialogs.tsx',
+  'src/features/schedule/LessonMaterials.tsx',
+  'src/features/schedule/SchedulePage.tsx',
+  'src/features/schedule/WeekGrid.tsx',
+  'src/features/schedule/MonthGrid.tsx',
+  'src/features/schedule/Agenda.tsx',
+  'src/features/schedule/QuickCreateLesson.tsx',
 ];
 
-const featureTextMessage =
-  'Library, builder, student-view, student card and group texts load only with their own pages, so other code cannot read them';
+const featureTextMessage = 'Feature text sections load only with their own pages, so other code cannot read them';
 
 const forbiddenFeatureTextKeys = [
-  "CallExpression[callee.name='t'] > Literal[value=/^(library|builder|assignment|homeworkPanels|reclaim|studentCard|groups|myTutors|joinRequests)\\./]",
-  "CallExpression[callee.name='t'] > TemplateLiteral[quasis.0.value.raw=/^(library|builder|assignment|homeworkPanels|reclaim|studentCard|groups|myTutors|joinRequests)\\./]",
+  "CallExpression[callee.name='t'] > Literal[value=/^(library|builder|assignment|homeworkPanels|reclaim|studentCard|groups|myTutors|joinRequests|lessonPage|schedulePage|accountPages|studentInvitation)\\./]",
+  "CallExpression[callee.name='t'] > TemplateLiteral[quasis.0.value.raw=/^(library|builder|assignment|homeworkPanels|reclaim|studentCard|groups|myTutors|joinRequests|lessonPage|schedulePage|accountPages|studentInvitation)\\./]",
 ].map((selector) => ({ selector, message: featureTextMessage }));
 
 const bareNextPageMessage =

@@ -19,6 +19,21 @@ export interface FeatureTexts {
 
 const namespace = 'translation';
 
+export function combinedTexts(parts: readonly FeatureTexts[]): FeatureTexts {
+  const waiting = parts.filter((part) => !part.ready);
+  const failed = waiting.some((part) => part.failed);
+  return {
+    ready: waiting.length === 0,
+    pending: waiting.length > 0 && !failed,
+    failed,
+    retry: (): void => {
+      for (const part of waiting) {
+        part.retry();
+      }
+    },
+  };
+}
+
 function sectionLoaded(translations: i18n, section: FeatureSection): boolean {
   return languages.every((language) => translations.getResource(language, namespace, section) !== undefined);
 }

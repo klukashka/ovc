@@ -98,14 +98,14 @@ function EmbeddedRoom({
           }}
           className={quietButtonClass}
         >
-          {t(focusMode ? 'lesson.exitFocus' : 'lesson.focusMode')}
+          {t(focusMode ? 'lessonPage.exitFocus' : 'lessonPage.focusMode')}
         </button>
         <button
           type="button"
           onClick={onOpenInNewTab}
           className={slow && !loaded ? primaryButtonClass : quietButtonClass}
         >
-          {t(slow && !loaded ? 'lesson.embedTrouble' : 'lesson.openInNewTab')}
+          {t(slow && !loaded ? 'lessonPage.embedTrouble' : 'lessonPage.openInNewTab')}
         </button>
       </div>
       <iframe
@@ -313,14 +313,14 @@ export function useLiveLessonActions({
   const items: readonly MenuItem[] = manages
     ? [
         {
-          label: t('lesson.restartRoom'),
+          label: t('lessonPage.restartRoom'),
           danger: true,
           onChoose: (): void => {
             openDialog('restart');
           },
         },
         {
-          label: t('lesson.end'),
+          label: t('lessonPage.end'),
           danger: true,
           onChoose: (): void => {
             openDialog('end');
@@ -339,9 +339,9 @@ export function useLiveLessonActions({
           <RoomDialog
             open={dialog === 'end'}
             texts={{
-              title: t('lessonEnd.title'),
-              consequence: t('lessonEnd.consequence'),
-              confirm: t('lessonEnd.confirm'),
+              title: t('lessonPage.endDialog.title'),
+              consequence: t('lessonPage.endDialog.consequence'),
+              confirm: t('lessonPage.endDialog.confirm'),
             }}
             action={action}
             returnFocus={menuButton}
@@ -352,9 +352,9 @@ export function useLiveLessonActions({
           <RoomDialog
             open={dialog === 'restart'}
             texts={{
-              title: t('lessonRestart.title'),
-              consequence: t('lessonRestart.consequence'),
-              confirm: t('lessonRestart.confirm'),
+              title: t('lessonPage.restartDialog.title'),
+              consequence: t('lessonPage.restartDialog.consequence'),
+              confirm: t('lessonPage.restartDialog.confirm'),
             }}
             action={action}
             returnFocus={menuButton}
@@ -443,7 +443,7 @@ export function LessonRoom({
           ? t(offer.label)
           : t('lesson.join');
   return (
-    <section aria-label={t('lesson.room')} className="flex flex-col gap-3" data-part="lesson-room">
+    <section aria-label={t('lessonPage.room')} className="flex flex-col gap-3" data-part="lesson-room">
       {session.kind === 'embedded' ? (
         <>
           <EmbeddedRoom

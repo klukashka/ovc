@@ -15,32 +15,43 @@ import {
   selectClass,
   stringField,
 } from '../../components/ui/Form.tsx';
+import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { signInAddress } from '../../routes/access.ts';
 import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
+import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type Language, isLanguage, languages } from '../../lib/i18n/resources.ts';
+import { accountPageTextLoaders } from './accountPageTexts.ts';
 import { CheckEmail } from './CheckEmail.tsx';
 
 const choiceClass =
   'flex min-h-24 flex-1 flex-col justify-center gap-1 rounded-lg border border-border-strong bg-surface px-5 py-4 hover:bg-hover';
 
 export function SignUpChoicePage(): ReactElement {
+  const texts = useFeatureTexts('accountPages', accountPageTextLoaders);
+  if (!texts.ready) {
+    return <TextsLoadingPage texts={texts} width="reading" />;
+  }
+  return <SignUpChoice />;
+}
+
+function SignUpChoice(): ReactElement {
   const { t } = useTranslation();
   return (
     <Page width="reading">
-      <nav aria-label={t('signUp.choiceLabel')} className="flex flex-col gap-4 tablet:flex-row">
+      <nav aria-label={t('accountPages.signUp.choiceLabel')} className="flex flex-col gap-4 tablet:flex-row">
         <Link to="/signup/tutor" className={choiceClass}>
-          <span className="text-heading">{t('signUp.teach')}</span>
-          <span className="text-small text-text-muted">{t('signUp.teachHint')}</span>
+          <span className="text-heading">{t('accountPages.signUp.teach')}</span>
+          <span className="text-small text-text-muted">{t('accountPages.signUp.teachHint')}</span>
         </Link>
         <Link to="/signup/student" className={choiceClass}>
-          <span className="text-heading">{t('signUp.study')}</span>
-          <span className="text-small text-text-muted">{t('signUp.studyHint')}</span>
+          <span className="text-heading">{t('accountPages.signUp.study')}</span>
+          <span className="text-small text-text-muted">{t('accountPages.signUp.studyHint')}</span>
         </Link>
       </nav>
       <p>
         <Link to={signInAddress} className={linkClass}>
-          {t('signUp.haveAccount')}
+          {t('accountPages.signUp.haveAccount')}
         </Link>
       </p>
     </Page>
@@ -179,6 +190,14 @@ function codeError(t: TFunction, error: ApiError | null): string | undefined {
 }
 
 function SignUpPage({ accountRole }: { readonly accountRole: SignUpRole }): ReactElement {
+  const texts = useFeatureTexts('accountPages', accountPageTextLoaders);
+  if (!texts.ready) {
+    return <TextsLoadingPage texts={texts} width="reading" />;
+  }
+  return <SignUpForm accountRole={accountRole} />;
+}
+
+function SignUpForm({ accountRole }: { readonly accountRole: SignUpRole }): ReactElement {
   const { t, i18n } = useTranslation();
   const client = useApiClient();
   const [state, setState] = useState<SignUpState>({ kind: 'editing', error: null, retryAfter: null });
@@ -234,11 +253,11 @@ function SignUpPage({ accountRole }: { readonly accountRole: SignUpRole }): Reac
         {alert === null ? null : <FormAlert>{alert}</FormAlert>}
         {accountRole === 'student' ? (
           <TextField
-            label={t('signUp.tutorCode')}
+            label={t('accountPages.signUp.tutorCode')}
             name="tutor_code"
             autoComplete="off"
             maxLength={64}
-            hint={t('signUp.tutorCodeHint')}
+            hint={t('accountPages.signUp.tutorCodeHint')}
             error={codeError(t, error)}
           />
         ) : null}
@@ -268,11 +287,11 @@ function SignUpPage({ accountRole }: { readonly accountRole: SignUpRole }): Reac
         />
         <LanguageChoice interfaceLanguage={isLanguage(i18n.language) ? i18n.language : 'ru'} />
         <ConsentField error={fieldError('consent')} />
-        <SubmitButton busy={state.kind === 'sending'}>{t('signUp.submit')}</SubmitButton>
+        <SubmitButton busy={state.kind === 'sending'}>{t('accountPages.signUp.submit')}</SubmitButton>
         <AcceptanceLine />
         <p>
           <Link to={signInAddress} className={linkClass}>
-            {t('signUp.haveAccount')}
+            {t('accountPages.signUp.haveAccount')}
           </Link>
         </p>
       </form>

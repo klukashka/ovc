@@ -207,7 +207,7 @@ export function WeekGrid({
   }, [weekStart, range, items, timeZone, scheduler]);
 
   return (
-    <section aria-label={t('schedule.weekGrid')} className="flex flex-col">
+    <section aria-label={t('schedulePage.weekGrid')} className="flex flex-col">
       <ol className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] border-b border-border">
         <li aria-hidden="true" />
         {range.days.map((day) => (

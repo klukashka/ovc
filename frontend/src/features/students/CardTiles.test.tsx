@@ -19,6 +19,7 @@ import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { StudentCardDetail } from './api.ts';
 import { CardTiles } from './CardTiles.tsx';
 import { studentCardTexts } from './cardTexts.ru.ts';
+import { studentInvitationTexts } from './invitationTexts.ru.ts';
 import { homeworkTexts } from '../homework/texts.ru.ts';
 import { CardActions } from './StudentCardPage.tsx';
 
@@ -72,7 +73,13 @@ async function renderWith(element: ReactElement, phone: boolean | MediaQueries =
   });
   await session.signIn('maria@example.org', 'a long password');
   const i18n = await createI18n('ru');
-  i18n.addResourceBundle('ru', 'translation', { studentCard: studentCardTexts, homework: homeworkTexts }, true, true);
+  i18n.addResourceBundle(
+    'ru',
+    'translation',
+    { studentCard: studentCardTexts, homework: homeworkTexts, studentInvitation: studentInvitationTexts },
+    true,
+    true,
+  );
   const router = createMemoryRouter([{ path: '*', element }], { initialEntries: ['/students/card'] });
   await act(async () => {
     render(

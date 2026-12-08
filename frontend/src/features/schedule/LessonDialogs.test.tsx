@@ -9,6 +9,8 @@ import type { Me } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { LessonDetail } from './api.ts';
 import { EditForm } from './LessonDialogs.tsx';
+import { lessonPageTexts as englishLessonPageTexts } from './lessonPageTexts.en.ts';
+import { lessonPageTexts as russianLessonPageTexts } from './lessonPageTexts.ru.ts';
 
 afterEach(() => {
   cleanup();
@@ -69,6 +71,8 @@ function Form(): ReactElement {
 describe('edit lesson dialog', () => {
   test('the hint naming the lesson timezone describes the date and start fields', async () => {
     const i18n = await createI18n('ru');
+    i18n.addResourceBundle('en', 'translation', { lessonPage: englishLessonPageTexts }, true, true);
+    i18n.addResourceBundle('ru', 'translation', { lessonPage: russianLessonPageTexts }, true, true);
 
     await act(async () => {
       render(

@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 
 import { assignmentTexts as assignmentEnglish } from '../../features/assignment/texts.en.ts';
 import { assignmentTexts as assignmentRussian } from '../../features/assignment/texts.ru.ts';
+import { accountPageTexts as accountPagesEnglish } from '../../features/auth/accountPageTexts.en.ts';
+import { accountPageTexts as accountPagesRussian } from '../../features/auth/accountPageTexts.ru.ts';
 import { invitationPageTexts as invitationPageEnglish } from '../../features/auth/invitationTexts.en.ts';
 import { invitationPageTexts as invitationPageRussian } from '../../features/auth/invitationTexts.ru.ts';
 import { bankTexts as bankEnglish } from '../../features/bank/bankTexts.en.ts';
@@ -15,8 +17,12 @@ import { homeworkPanelTexts as homeworkPanelsEnglish } from '../../features/home
 import { homeworkPanelTexts as homeworkPanelsRussian } from '../../features/home/panelTexts.ru.ts';
 import { libraryTexts as libraryEnglish } from '../../features/library/texts.en.ts';
 import { libraryTexts as libraryRussian } from '../../features/library/texts.ru.ts';
+import { lessonPageTexts as lessonPageEnglish } from '../../features/schedule/lessonPageTexts.en.ts';
+import { lessonPageTexts as lessonPageRussian } from '../../features/schedule/lessonPageTexts.ru.ts';
 import { newLessonFormTexts as newLessonFormEnglish } from '../../features/schedule/newLessonTexts.en.ts';
 import { newLessonFormTexts as newLessonFormRussian } from '../../features/schedule/newLessonTexts.ru.ts';
+import { schedulePageTexts as schedulePageEnglish } from '../../features/schedule/schedulePageTexts.en.ts';
+import { schedulePageTexts as schedulePageRussian } from '../../features/schedule/schedulePageTexts.ru.ts';
 import { emailSettingsTexts as emailSettingsEnglish } from '../../features/settings/emailSettingsTexts.en.ts';
 import { emailSettingsTexts as emailSettingsRussian } from '../../features/settings/emailSettingsTexts.ru.ts';
 import { myDataTexts as myDataEnglish } from '../../features/settings/myDataTexts.en.ts';
@@ -29,6 +35,8 @@ import { unsubscribeTexts as unsubscribeEnglish } from '../../features/settings/
 import { unsubscribeTexts as unsubscribeRussian } from '../../features/settings/unsubscribeTexts.ru.ts';
 import { studentCardTexts as studentCardEnglish } from '../../features/students/cardTexts.en.ts';
 import { studentCardTexts as studentCardRussian } from '../../features/students/cardTexts.ru.ts';
+import { studentInvitationTexts as studentInvitationEnglish } from '../../features/students/invitationTexts.en.ts';
+import { studentInvitationTexts as studentInvitationRussian } from '../../features/students/invitationTexts.ru.ts';
 import { joinRequestTexts as joinRequestsEnglish } from '../../features/students/joinRequestTexts.en.ts';
 import { joinRequestTexts as joinRequestsRussian } from '../../features/students/joinRequestTexts.ru.ts';
 import { studentListTexts as studentListEnglish } from '../../features/students/listTexts.en.ts';
@@ -78,6 +86,10 @@ const catalogues = {
     studentList: studentListRussian,
     joinRequests: joinRequestsRussian,
     newLessonForm: newLessonFormRussian,
+    lessonPage: lessonPageRussian,
+    schedulePage: schedulePageRussian,
+    accountPages: accountPagesRussian,
+    studentInvitation: studentInvitationRussian,
   }),
   en: messages({
     ...en,
@@ -99,6 +111,10 @@ const catalogues = {
     studentList: studentListEnglish,
     joinRequests: joinRequestsEnglish,
     newLessonForm: newLessonFormEnglish,
+    lessonPage: lessonPageEnglish,
+    schedulePage: schedulePageEnglish,
+    accountPages: accountPagesEnglish,
+    studentInvitation: studentInvitationEnglish,
   }),
 };
 

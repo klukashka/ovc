@@ -23,6 +23,7 @@ import {
   DelayedLoading,
   LoadFailed,
   RefetchFailed,
+  TextsLoadingPage,
   focusIsLost,
   loadingDelayMilliseconds,
 } from '../../components/ui/LoadState.tsx';
@@ -30,6 +31,7 @@ import { Page } from '../../components/ui/Page.tsx';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
+import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { fetchMyTutors, myTutorsKey } from '../tutors/api.ts';
 import { Agenda } from './Agenda.tsx';
 import { type Calendar, calendarRangeKey, fetchCalendar } from './api.ts';
@@ -50,6 +52,7 @@ import { MonthGrid } from './MonthGrid.tsx';
 import { type LessonPrefill, newLessonAddress, nextFullHour } from './newLesson.ts';
 import { QuickCreateLesson, QuickCreateTexts } from './QuickCreateLesson.tsx';
 import { useLessonScheduled } from './ScheduleLessonAction.tsx';
+import { schedulePageTextLoaders } from './schedulePageTexts.ts';
 import { type SelectedSlot, type SlotChosen, WeekGrid } from './WeekGrid.tsx';
 
 const tabletQuery = '(min-width: 768px)';
@@ -72,7 +75,7 @@ function TutorFilter({
   return (
     <div className="flex w-full flex-col gap-1 tablet:w-auto">
       <label htmlFor={selectId} className="text-label">
-        {t('schedule.tutorFilter')}
+        {t('schedulePage.tutorFilter')}
       </label>
       <div className="relative w-full tablet:w-64 tablet:max-w-full">
         <select
@@ -83,7 +86,7 @@ function TutorFilter({
           }}
           className={selectClass}
         >
-          <option value="">{t('schedule.allTutors')}</option>
+          <option value="">{t('schedulePage.allTutors')}</option>
           {tutors.data.map((relationship) => (
             <option key={relationship.relationship_id} value={relationship.relationship_id}>
               {relationship.tutor.name}
@@ -134,11 +137,11 @@ function Toolbar({
   const views = (
     <div key="views" className="w-full tablet:w-auto">
       <SegmentedControl
-        name={{ label: t('schedule.views') }}
+        name={{ label: t('schedulePage.views') }}
         chosen={range.view}
         onChoose={onView}
         onSegmentFocus={rememberFocus}
-        segments={calendarViews.map((view) => ({ value: view, label: t(`schedule.${view}`) }))}
+        segments={calendarViews.map((view) => ({ value: view, label: t(`schedulePage.${view}`) }))}
       />
     </div>
   );
@@ -152,12 +155,12 @@ function Toolbar({
         onFocus={rememberFocus}
         className={quietButtonClass}
       >
-        {t('schedule.today')}
+        {t('schedulePage.today')}
       </button>
       <div className="inline-flex gap-1">
         <button
           type="button"
-          aria-label={t(week ? 'schedule.previousWeek' : 'schedule.previousMonth')}
+          aria-label={t(week ? 'schedulePage.previousWeek' : 'schedulePage.previousMonth')}
           onClick={() => {
             onDate(shifted(range.view, range.anchor, -1));
           }}
@@ -168,7 +171,7 @@ function Toolbar({
         </button>
         <button
           type="button"
-          aria-label={t(week ? 'schedule.nextWeek' : 'schedule.nextMonth')}
+          aria-label={t(week ? 'schedulePage.nextWeek' : 'schedulePage.nextMonth')}
           onClick={() => {
             onDate(shifted(range.view, range.anchor, 1));
           }}
@@ -186,7 +189,12 @@ function Toolbar({
     </h2>
   );
   return (
-    <div ref={toolbar} role="group" aria-label={t('schedule.toolbar')} className="flex flex-wrap items-center gap-3">
+    <div
+      ref={toolbar}
+      role="group"
+      aria-label={t('schedulePage.toolbar')}
+      className="flex flex-wrap items-center gap-3"
+    >
       {phone ? [views, moves, heading] : [moves, heading, views]}
     </div>
   );
@@ -232,7 +240,7 @@ export function CalendarBody({
       }}
     >
       <div ref={container} className="flex flex-col gap-6">
-        {calendar.truncated ? <p className="text-small text-text-muted">{t('schedule.truncated')}</p> : null}
+        {calendar.truncated ? <p className="text-small text-text-muted">{t('schedulePage.truncated')}</p> : null}
         {layout === 'grid' ? (
           <WeekGrid {...shared} onSlot={onSlot} selected={selected} />
         ) : layout === 'month' ? (
@@ -257,6 +265,14 @@ interface ShownCalendar {
 const scheduleNewLessonOpener = 'schedule-new-lesson';
 
 export function SchedulePage(): ReactElement {
+  const texts = useFeatureTexts('schedulePage', schedulePageTextLoaders);
+  if (!texts.ready) {
+    return <TextsLoadingPage texts={texts} width="fluid" />;
+  }
+  return <ScheduleContent />;
+}
+
+function ScheduleContent(): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const client = useApiClient();
@@ -316,7 +332,7 @@ export function SchedulePage(): ReactElement {
       }}
       className={primaryButtonClass}
     >
-      {t('schedule.newLesson')}
+      {t('schedulePage.newLesson')}
     </button>
   ) : undefined;
 

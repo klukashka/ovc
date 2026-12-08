@@ -193,7 +193,7 @@ export function QuickCreateLesson({
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2">
           <h2 id={headingId} className="text-heading">
-            {t('schedule.newLesson')}
+            {t('schedulePage.newLesson')}
           </h2>
           <CloseButton unavailable={action.busy} label={t('newLessonForm.quick.close')} onClick={close} />
         </div>

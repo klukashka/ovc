@@ -60,6 +60,7 @@ import {
 } from './api.ts';
 import { GroupDots } from './GroupDots.tsx';
 import { JoinRequests, useJoinRequestsSettled } from './JoinRequests.tsx';
+import { studentInvitationTextLoaders } from './invitationTexts.ts';
 import { joinRequestTextLoaders } from './joinRequestTexts.ts';
 import { studentListTextLoaders } from './listTexts.ts';
 import { StateBadge } from './StateBadge.tsx';
@@ -688,7 +689,8 @@ export function StudentsPage(): ReactElement {
   const requestsSettled = useJoinRequestsSettled();
   const listTexts = useFeatureTexts('studentList', studentListTextLoaders);
   const requestTexts = useFeatureTexts('joinRequests', joinRequestTextLoaders);
-  const sectionTexts = [listTexts, requestTexts];
+  const invitationTexts = useFeatureTexts('studentInvitation', studentInvitationTextLoaders);
+  const sectionTexts = [listTexts, requestTexts, invitationTexts];
   const waitingTexts = sectionTexts.find((part) => !part.ready);
   const retryTexts = (): void => {
     for (const part of sectionTexts) {

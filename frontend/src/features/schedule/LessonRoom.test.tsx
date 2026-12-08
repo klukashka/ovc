@@ -13,6 +13,8 @@ import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { LessonView } from './api.ts';
 import { lessonKey } from './keys.ts';
 import { LessonPage } from './LessonPage.tsx';
+import { lessonPageTexts as englishLessonPageTexts } from './lessonPageTexts.en.ts';
+import { lessonPageTexts as russianLessonPageTexts } from './lessonPageTexts.ru.ts';
 import { embedLoadHintMilliseconds } from './LessonRoom.tsx';
 import { type OpenRoomTab, RoomTabContext } from './roomTab.ts';
 
@@ -137,6 +139,8 @@ async function showRoom({
   const scheduler = manualScheduler();
   scheduler.suspend(Date.parse(lesson.starts_at) - minutesBeforeStart * minute);
   const i18n = await createI18n('ru');
+  i18n.addResourceBundle('en', 'translation', { lessonPage: englishLessonPageTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { lessonPage: russianLessonPageTexts }, true, true);
   const router = createMemoryRouter(
     [
       {

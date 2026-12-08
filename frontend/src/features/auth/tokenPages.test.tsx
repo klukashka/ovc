@@ -17,6 +17,8 @@ import { memoryPreferenceStore } from '../../lib/preferences/store.ts';
 import { PlaceholderPage } from '../../components/ui/Page.tsx';
 import { lazyPage } from '../../routes/LazyPage.tsx';
 import { routes } from '../../routes/router.tsx';
+import { accountPageTexts as englishAccountPageTexts } from './accountPageTexts.en.ts';
+import { accountPageTexts as russianAccountPageTexts } from './accountPageTexts.ru.ts';
 import { AddressTokenHolder } from './AddressToken.tsx';
 import { InvitationPage } from './InvitationPage.tsx';
 import { invitationPageTexts as englishInvitationTexts } from './invitationTexts.en.ts';
@@ -59,6 +61,8 @@ async function russian(): Promise<I18n> {
   const i18n = await createI18n('ru');
   i18n.addResourceBundle('en', 'translation', { invitationPage: englishInvitationTexts }, true, true);
   i18n.addResourceBundle('ru', 'translation', { invitationPage: russianInvitationTexts }, true, true);
+  i18n.addResourceBundle('en', 'translation', { accountPages: englishAccountPageTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { accountPages: russianAccountPageTexts }, true, true);
   return i18n;
 }
 

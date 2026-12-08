@@ -11,6 +11,7 @@ import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } fr
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { studentCardTexts } from './cardTexts.ru.ts';
+import { studentInvitationTexts } from './invitationTexts.ru.ts';
 import { type StudentCard, type StudentCardDetail, studentCardKey } from './api.ts';
 import { StudentCardPage, StudentCardView } from './StudentCardPage.tsx';
 import { NewLinkForm } from './InvitationLink.tsx';
@@ -58,7 +59,13 @@ async function signedInTutor(server: FakeAuthServer = new FakeAuthServer()): Pro
 async function show(card: StudentCard): Promise<void> {
   const session = await signedInTutor();
   const i18n = await createI18n('ru');
-  i18n.addResourceBundle('ru', 'translation', { studentCard: studentCardTexts }, true, true);
+  i18n.addResourceBundle(
+    'ru',
+    'translation',
+    { studentCard: studentCardTexts, studentInvitation: studentInvitationTexts },
+    true,
+    true,
+  );
   const handlers = {
     onChanged: (): void => undefined,
     onStale: (): void => undefined,
@@ -456,7 +463,13 @@ describe('the student card page', () => {
     server.eraseCardEmail(card.id);
     const reported: string[] = [];
     const i18n = await createI18n('ru');
-    i18n.addResourceBundle('ru', 'translation', { studentCard: studentCardTexts }, true, true);
+    i18n.addResourceBundle(
+      'ru',
+      'translation',
+      { studentCard: studentCardTexts, studentInvitation: studentInvitationTexts },
+      true,
+      true,
+    );
     render(
       <MediaQueriesContext value={fixedMediaQueries([])}>
         <SessionContext value={session}>

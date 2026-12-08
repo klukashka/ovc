@@ -128,8 +128,8 @@ function ScopeChoice({
   const legendId = useId();
   const name = useId();
   const choices: readonly { readonly value: LessonScope; readonly label: string }[] = [
-    { value: 'this', label: t('lessonEdit.scopeThis') },
-    { value: 'following', label: t('lessonEdit.scopeFollowing') },
+    { value: 'this', label: t('lessonPage.editDialog.scopeThis') },
+    { value: 'following', label: t('lessonPage.editDialog.scopeFollowing') },
   ];
   return (
     <fieldset aria-labelledby={legendId} className="flex flex-col gap-1">
@@ -241,12 +241,12 @@ export function EditForm({
   return (
     <div className="flex flex-col gap-4">
       <h2 id={headingId} className="font-serif text-title">
-        {t('lessonEdit.title')}
+        {t('lessonPage.editDialog.title')}
       </h2>
       <form ref={form} id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
         {lesson.series_id === null ? null : (
           <ScopeChoice
-            legend={t('lessonEdit.scope')}
+            legend={t('lessonPage.editDialog.scope')}
             scope={scope}
             firstField={firstField}
             onChange={(chosen) => {
@@ -366,7 +366,7 @@ export function EditForm({
           unavailable={action.busy}
           className={primaryButtonClass}
         >
-          {t('lessonEdit.save')}
+          {t('lessonPage.editDialog.save')}
         </ActionButton>
         <ActionButton busy={false} unavailable={action.busy} onClick={handlers.onDismiss} className={quietButtonClass}>
           {t('newLesson.cancel')}
@@ -425,21 +425,21 @@ interface CancelTexts {
 function cancelTexts(t: TFunction, purpose: CancelPurpose, scope: LessonScope): CancelTexts {
   if (purpose === 'endSeries') {
     return {
-      title: t('lessonEndSeries.title'),
-      consequence: t('lessonEndSeries.consequence'),
-      confirm: t('lessonEndSeries.confirm'),
+      title: t('lessonPage.endSeriesDialog.title'),
+      consequence: t('lessonPage.endSeriesDialog.consequence'),
+      confirm: t('lessonPage.endSeriesDialog.confirm'),
     };
   }
   return scope === 'this'
     ? {
-        title: t('lessonCancel.title'),
-        consequence: t('lessonCancel.thisConsequence'),
-        confirm: t('lessonCancel.confirm'),
+        title: t('lessonPage.cancelDialog.title'),
+        consequence: t('lessonPage.cancelDialog.thisConsequence'),
+        confirm: t('lessonPage.cancelDialog.confirm'),
       }
     : {
-        title: t('lessonCancel.title'),
-        consequence: t('lessonCancel.followingConsequence'),
-        confirm: t('lessonCancel.confirmFollowing'),
+        title: t('lessonPage.cancelDialog.title'),
+        consequence: t('lessonPage.cancelDialog.followingConsequence'),
+        confirm: t('lessonPage.cancelDialog.confirmFollowing'),
       };
 }
 
@@ -500,7 +500,7 @@ function CancelForm({
       </h2>
       {lesson.series_id === null || purpose === 'endSeries' ? null : (
         <ScopeChoice
-          legend={t('lessonCancel.scope')}
+          legend={t('lessonPage.cancelDialog.scope')}
           scope={scope}
           firstField={firstScope}
           onChange={(chosen) => {

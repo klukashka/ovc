@@ -16,6 +16,8 @@ import type { LessonView } from './api.ts';
 import { ControlledCapture, ControlledFrames, type ControlledMedia } from './fakeMediaCapture.ts';
 import { lessonKey } from './keys.ts';
 import { LessonPage } from './LessonPage.tsx';
+import { lessonPageTexts as englishLessonPageTexts } from './lessonPageTexts.en.ts';
+import { lessonPageTexts as russianLessonPageTexts } from './lessonPageTexts.ru.ts';
 import { MediaCaptureContext, MediaFramesContext } from './mediaCapture.ts';
 import { RoomTabContext } from './roomTab.ts';
 
@@ -90,6 +92,8 @@ async function showLobby(): Promise<{
   const visibility = controlledVisibility();
   const queryClient = new QueryClient();
   const i18n = await createI18n('en');
+  i18n.addResourceBundle('en', 'translation', { lessonPage: englishLessonPageTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { lessonPage: russianLessonPageTexts }, true, true);
   const router = createMemoryRouter(
     [
       { path: '/lessons/:lessonId', element: <AccountLesson /> },

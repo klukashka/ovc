@@ -14,6 +14,8 @@ import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { RealtimeEvent } from '../../lib/realtime/client.ts';
 import type { LessonView } from './api.ts';
 import { LessonPage } from './LessonPage.tsx';
+import { lessonPageTexts as englishLessonPageTexts } from './lessonPageTexts.en.ts';
+import { lessonPageTexts as russianLessonPageTexts } from './lessonPageTexts.ru.ts';
 import { RoomTabContext } from './roomTab.ts';
 
 afterEach(() => {
@@ -65,6 +67,8 @@ async function showLesson(): Promise<ShownLesson> {
   await session.signIn(tutorEmail, password);
   const client = createApiClient(origin, session.authorizedFetch);
   const i18n = await createI18n('ru');
+  i18n.addResourceBundle('en', 'translation', { lessonPage: englishLessonPageTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { lessonPage: russianLessonPageTexts }, true, true);
   const queryClient = new QueryClient();
   const refetch = liveRefetch(queryClient, scheduler);
   const router = createMemoryRouter(

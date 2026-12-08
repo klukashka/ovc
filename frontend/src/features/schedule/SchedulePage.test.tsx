@@ -13,6 +13,8 @@ import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { CalendarItem } from './api.ts';
 import { SchedulePage } from './SchedulePage.tsx';
+import { schedulePageTexts as englishSchedulePageTexts } from './schedulePageTexts.en.ts';
+import { schedulePageTexts as russianSchedulePageTexts } from './schedulePageTexts.ru.ts';
 
 afterEach(() => {
   cleanup();
@@ -61,6 +63,8 @@ async function showScheduleOnSundayNight(address = '/schedule'): Promise<ShownSc
   const scheduler = manualScheduler();
   scheduler.suspend(Date.parse('2026-11-08T20:59:30Z'));
   const i18n = await createI18n('ru');
+  i18n.addResourceBundle('en', 'translation', { schedulePage: englishSchedulePageTexts }, true, true);
+  i18n.addResourceBundle('ru', 'translation', { schedulePage: russianSchedulePageTexts }, true, true);
   const router = createMemoryRouter(
     [
       {

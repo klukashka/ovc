@@ -84,10 +84,10 @@ export function StopStudyingDialog({
       {tutor === null ? null : texts.ready ? (
         <div className="flex flex-col gap-4">
           <h2 id={headingId} className="text-heading">
-            {t('tutors.stopTitle')}
+            {t('myTutors.stopTitle')}
           </h2>
           <p id={consequenceId}>
-            {t(tutor.state === 'provisional' ? 'myTutors.stopProvisionalConsequence' : 'tutors.stopConsequence')}
+            {t(tutor.state === 'provisional' ? 'myTutors.stopProvisionalConsequence' : 'myTutors.stopConsequence')}
           </p>
           <Refusal state={action.state} />
           <FormActions>
@@ -99,7 +99,7 @@ export function StopStudyingDialog({
               }}
               className={dangerFilledButtonClass}
             >
-              {t('tutors.stopSubmit')}
+              {t('myTutors.stopSubmit')}
             </ActionButton>
             <ActionButton
               ref={cancel}
@@ -111,7 +111,7 @@ export function StopStudyingDialog({
               }}
               className={quietButtonClass}
             >
-              {t('tutors.cancel')}
+              {t('myTutors.cancel')}
             </ActionButton>
           </FormActions>
         </div>

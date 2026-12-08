@@ -29,10 +29,10 @@ export function Agenda({
     return lessons === undefined ? [] : [{ day, lessons }];
   });
   if (days.length === 0) {
-    return <p className="text-text-muted">{t('schedule.empty')}</p>;
+    return <p className="text-text-muted">{t('schedulePage.empty')}</p>;
   }
   return (
-    <section aria-label={t('schedule.agenda')} className="flex flex-col gap-4">
+    <section aria-label={t('schedulePage.agenda')} className="flex flex-col gap-4">
       {days.map(({ day, lessons }) => (
         <section key={day} aria-current={day === today ? 'date' : undefined} className="flex flex-col gap-2">
           <h3 className={day === today ? 'text-strong text-accent-text' : 'text-strong'}>
