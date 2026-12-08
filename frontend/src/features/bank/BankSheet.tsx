@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { ActionButton, FormAlert, primaryButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
-import { CrossIcon } from '../../components/ui/icons.tsx';
+import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
@@ -54,8 +54,6 @@ export interface BankSheetProps {
 type SheetAlert =
   | { readonly kind: 'text'; readonly text: string; readonly attempt: number }
   | { readonly kind: 'conflict'; readonly attempt: number };
-
-const closeButtonClass = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-hover';
 
 function pickKey(view: TaskView): string {
   return `${view.bank}:${view.id}`;
@@ -337,9 +335,7 @@ function SheetContent({
         <h2 id={headingId} className="grow font-serif text-title">
           {t('bank.sheet.heading')}
         </h2>
-        <button type="button" aria-label={t('bank.sheet.close')} onClick={props.onClose} className={closeButtonClass}>
-          <CrossIcon size={16} />
-        </button>
+        <CloseButton label={t('bank.sheet.close')} onClick={props.onClose} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-tablet:overflow-y-auto">
         <div className="flex shrink-0 flex-col gap-3 border-b border-border px-6 py-4 max-tablet:px-4">
@@ -478,14 +474,7 @@ export function BankSheet(props: BankSheetProps): ReactElement {
             <h2 id={headingId} className="grow font-serif text-title">
               {t('bank.sheet.heading')}
             </h2>
-            <button
-              type="button"
-              aria-label={t('bank.sheet.close')}
-              onClick={props.onClose}
-              className={closeButtonClass}
-            >
-              <CrossIcon size={16} />
-            </button>
+            <CloseButton label={t('bank.sheet.close')} onClick={props.onClose} />
           </div>
           <LoadFailed
             error={asApiError(nodes.error)}

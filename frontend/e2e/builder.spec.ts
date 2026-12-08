@@ -1908,7 +1908,7 @@ test.describe('builder preview', () => {
 test.describe('builder preview on a phone', () => {
   test.use({ viewport: { width: 360, height: 780 } });
 
-  test('the preview fills the screen at its top on its heading, chooses the phone width and puts Close after the frame', async ({
+  test('the preview fills the screen at its top on its heading, chooses the phone width and puts Close in its header above the frame', async ({
     page,
     deployment,
   }) => {
@@ -1932,7 +1932,8 @@ test.describe('builder preview on a phone', () => {
     );
     expect(await layoutBox(dialog(page))).toEqual({ x: 0, y: 0, width: 360, height: 780 });
     const frame = await layoutBox(dialog(page).locator('[data-preview-frame="phone"]'));
-    expect((await layoutBox(close)).y).toBeGreaterThanOrEqual(frame.y + frame.height);
+    const closeBox = await layoutBox(close);
+    expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(frame.y);
     const scroll = await dialog(page).evaluate((element) => ({
       top: element.scrollTop,
       overflow: element.scrollHeight - element.clientHeight,
@@ -1974,7 +1975,7 @@ test.describe('builder preview on a phone', () => {
     await expect(dialog(page).getByRole('heading', { name: 'Preview', exact: true })).toBeFocused();
   });
 
-  test('Close at the end of the phone preview returns focus to Preview', async ({ page, deployment }) => {
+  test('Close in the phone preview’s header returns focus to Preview', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Frames', [instruction('Read it.')]);
     await openBuilder(page, tutor, template.id);

@@ -2,6 +2,7 @@ import { type ReactElement, useEffect, useId, useRef, useState, useSyncExternalS
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { MoreIcon } from '../../components/ui/icons.tsx';
 
 import { ActionButton, fieldClass, linkClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
@@ -334,15 +335,12 @@ function UploadRow({
     return (
       <li className="flex flex-wrap items-center gap-2">
         <FocusedAlert message={refusal} />
-        <ActionButton
-          busy={false}
+        <CloseButton
+          label={t('builder.close')}
           onClick={() => {
             actions.dismissUpload(entry.key);
           }}
-          className={textButtonClass}
-        >
-          {t('builder.close')}
-        </ActionButton>
+        />
       </li>
     );
   }
