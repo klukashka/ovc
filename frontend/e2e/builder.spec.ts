@@ -1745,6 +1745,27 @@ test.describe('builder material picker', () => {
     await expect(dialog(page).getByRole('searchbox', { name: 'Search the library', exact: true })).toBeFocused();
   });
 
+  test('the picker clear button empties the field, keeps focus in it and then hides', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const folderId = await createFolder(deployment, tutor, 'Grammar');
+    await createMaterial(deployment, tutor, 'Irregular verbs', folderId);
+    const template = await createTemplate(deployment, tutor, 'Materials');
+    await openBuilder(page, tutor, template.id);
+    await addBlock(page, 'Material');
+    const search = dialog(page).getByRole('searchbox', { name: 'Search the library', exact: true });
+    await search.fill('Irregular');
+    await dialog(page)
+      .getByRole('button', { name: /^Irregular verbs/ })
+      .waitFor();
+
+    await dialog(page).getByRole('button', { name: 'Clear the search', exact: true }).click();
+
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expect(dialog(page).getByRole('button', { name: 'Clear the search', exact: true })).toHaveCount(0);
+    await expect(dialog(page).getByRole('button', { name: 'Grammar', exact: true })).toBeVisible();
+  });
+
   test('opening a folder in the picker moves focus to the picker heading', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const folderId = await createFolder(deployment, tutor, 'Grammar');

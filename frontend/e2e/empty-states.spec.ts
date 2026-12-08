@@ -117,7 +117,7 @@ test.describe('empty states with a next step', () => {
     await expect(page.getByRole('button', { name: 'Issue to this group', exact: true })).toHaveCount(0);
   });
 
-  test('a student search without matches offers Clear filter, which returns to the list with focus on the search', async ({
+  test('a student search without matches offers Reset, which returns to the list with focus on the search', async ({
     page,
     deployment,
   }) => {
@@ -126,7 +126,7 @@ test.describe('empty states with a next step', () => {
     await page.goto('/students?q=nobody');
     await page.getByText('Nobody matches the search.').waitFor();
 
-    await page.getByRole('link', { name: 'Clear filter', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
 
     await expect(page.getByRole('heading', { level: 2, name: 'Invite your first student' })).toBeVisible();
     await expect(page.getByLabel('Name or email')).toBeFocused();

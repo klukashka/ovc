@@ -72,6 +72,7 @@ export const homeworkTexts: HomeworkTexts = {
     folders: 'Папки',
     templates: 'Задания',
     search: 'Поиск по библиотеке',
+    clearSearch: 'Очистить поиск',
     ready: 'Готово',
     incomplete: 'Не готово',
     empty: 'Здесь нет заданий',

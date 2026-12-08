@@ -23,19 +23,21 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
+import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
 import {
   SelectChevron,
-  fieldClass,
   linkClass,
   primaryButtonClass,
   quietButtonClass,
   selectClass,
 } from '../../components/ui/Form.tsx';
+import { FilterOffIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { nameLinkOfRow, useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { useSettledOnce } from '../../components/ui/settledOnce.ts';
 import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
@@ -179,7 +181,7 @@ function GroupFilter({
   );
 }
 
-function SearchField({
+function StudentSearch({
   view,
   input,
   onSearch,
@@ -219,17 +221,15 @@ function SearchField({
       <label htmlFor={inputId} className="text-label">
         {t('studentList.searchLabel')}
       </label>
-      <input
-        ref={input}
+      <SearchField
+        inputRef={input}
         id={inputId}
         name="q"
-        type="search"
         maxLength={254}
         autoComplete="off"
         value={typed}
-        onChange={(event) => {
-          setTyped(event.target.value);
-        }}
+        clearLabel={t('studentList.clearSearch')}
+        onValueChange={setTyped}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault();
@@ -239,7 +239,6 @@ function SearchField({
             }
           }
         }}
-        className={fieldClass}
       />
     </div>
   );
@@ -280,17 +279,15 @@ function Filters({
   view,
   input,
   onChange,
-  onClear,
 }: {
   readonly view: ListView;
   readonly input: RefObject<HTMLInputElement | null>;
   readonly onChange: (next: ListView, replace: boolean) => void;
-  readonly onClear: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   return (
     <div role="search" aria-label={t('studentList.search')} className="flex flex-1 flex-wrap items-end gap-3">
-      <SearchField
+      <StudentSearch
         view={view}
         input={input}
         onSearch={(term) => {
@@ -303,24 +300,24 @@ function Filters({
           onChange({ ...view, group }, false);
         }}
       />
-      <FilterChips
-        view={view}
-        onToggle={(filter) => {
-          onChange({ ...view, [filter]: view[filter] === null ? flagOn : null }, false);
-        }}
-      />
-      {isFiltered(view) ? (
-        <Link
-          to={listAddress(unfiltered(view))}
-          onClick={() => {
-            onClear();
-            input.current?.focus();
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterChips
+          view={view}
+          onToggle={(filter) => {
+            onChange({ ...view, [filter]: view[filter] === null ? flagOn : null }, false);
           }}
-          className={linkClass}
-        >
-          {t('studentList.clearSearch')}
-        </Link>
-      ) : null}
+        />
+        {isFiltered(view) ? (
+          <IconButton
+            label={t('studentList.resetFilters')}
+            icon={<FilterOffIcon size={20} />}
+            onClick={() => {
+              onChange(unfiltered(view), false);
+              input.current?.focus();
+            }}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -472,9 +469,10 @@ function EmptyList({ view, actions }: { readonly view: ListView; readonly action
               : 'studentList.noMatches',
           )}
         </p>
-        <Link to={listAddress(unfiltered(view))} onClick={actions.onClearFilter} className={linkClass}>
-          {t('studentList.clearFilter')}
-        </Link>
+        <button type="button" onClick={actions.onClearFilter} className={actionClass}>
+          <FilterOffIcon />
+          {t('studentList.reset')}
+        </button>
       </div>
     );
   }
@@ -735,7 +733,7 @@ export function StudentsPage(): ReactElement {
     );
   const emptyActions: EmptyActions = {
     onClearFilter: () => {
-      setChangedAddress(listAddress(unfiltered(view)));
+      changeFilters(unfiltered(view), false);
       searchInput.current?.focus();
     },
   };
@@ -757,14 +755,7 @@ export function StudentsPage(): ReactElement {
       <div hidden={!controlsShown} className="flex flex-col gap-6">
         <div className="flex flex-col gap-4">
           <Tabs view={view} query={query} />
-          <Filters
-            view={view}
-            input={searchInput}
-            onChange={changeFilters}
-            onClear={() => {
-              setChangedAddress(listAddress(unfiltered(view)));
-            }}
-          />
+          <Filters view={view} input={searchInput} onChange={changeFilters} />
         </div>
         <StudentList view={view} query={query} emptyActions={emptyActions} />
       </div>

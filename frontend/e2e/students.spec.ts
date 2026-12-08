@@ -1210,25 +1210,62 @@ test.describe('in English with the dark theme', () => {
       await expect(page).toHaveURL(`/students?state=active&group=${groupId}`);
       await expect(group).toBeFocused();
       await expect(group).toHaveValue(groupId);
-      await expect(search.getByRole('link', { name: 'Clear search' })).toBeVisible();
+      await expect(search.getByRole('button', { name: 'Reset filters', exact: true })).toBeVisible();
     });
 
-    test('students › Clear search empties the filters and moves focus to the search field', async ({
+    test('students › Reset is absent while no search or filter applies', async ({
+      page,
+      pavelAndAGroup: { pavel },
+    }) => {
+      await signInThroughTheApi(page, pavel);
+
+      await page.goto('/students');
+
+      const search = page.getByRole('search', { name: 'Search students' });
+      await expect(search.getByLabel('Name or email')).toBeVisible();
+      await expect(search.getByRole('button', { name: 'Has open work', exact: true })).toBeVisible();
+      await expect(search.getByRole('button', { name: 'Reset filters', exact: true })).toHaveCount(0);
+    });
+
+    test('students › Reset clears the search and filters and focuses the search field', async ({
       page,
       pavelAndAGroup: { pavel, groupId },
     }) => {
       await signInThroughTheApi(page, pavel);
-      await page.goto(`/students?state=active&group=${groupId}&q=vera`);
+      await page.goto(`/students?state=active&group=${groupId}&q=vera&open_work=1`);
       const search = page.getByRole('search', { name: 'Search students' });
-      await expect(search.getByLabel('Name or email')).toHaveValue('vera');
+      await search.getByRole('button', { name: 'Reset filters', exact: true }).waitFor();
 
-      await search.getByRole('link', { name: 'Clear search' }).click();
+      await search.getByRole('button', { name: 'Reset filters', exact: true }).click();
 
       await expect(page).toHaveURL('/students?state=active');
       await expect(search.getByLabel('Name or email')).toBeFocused();
       await expect(search.getByLabel('Name or email')).toHaveValue('');
       await expect(search.getByLabel('Group', { exact: true })).toHaveValue('');
-      await expect(search.getByRole('link', { name: 'Clear search' })).toHaveCount(0);
+      await expect(search.getByRole('button', { name: 'Has open work', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      await expect(search.getByRole('button', { name: 'Reset filters', exact: true })).toHaveCount(0);
+    });
+
+    test('students › the clear button empties the field, keeps focus in it and then hides', async ({
+      page,
+      pavelAndAGroup: { pavel },
+    }) => {
+      await signInThroughTheApi(page, pavel);
+      await page.goto('/students');
+      const search = page.getByRole('search', { name: 'Search students' });
+      const field = search.getByLabel('Name or email');
+      await field.fill('nobody');
+      await page.waitForURL('/students?state=active&q=nobody');
+
+      await search.getByRole('button', { name: 'Clear the search', exact: true }).click();
+
+      await expect(field).toHaveValue('');
+      await expect(field).toBeFocused();
+      await expect(search.getByRole('button', { name: 'Clear the search', exact: true })).toHaveCount(0);
+      await expect(page).toHaveURL('/students?state=active');
     });
 
     test('students › a malformed group in the address is not available and links to all groups', async ({

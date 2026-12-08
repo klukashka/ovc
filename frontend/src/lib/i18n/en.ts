@@ -367,6 +367,7 @@ export const en: Resources = {
     title: 'New lesson',
     audience: 'Student or group',
     search: 'Search for a student or group',
+    clearSearch: 'Clear the search',
     students: 'Students',
     groups: 'Groups',
     nothingFound: 'Nothing found',

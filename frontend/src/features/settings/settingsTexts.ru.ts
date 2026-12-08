@@ -32,6 +32,7 @@ export const settingsTexts: SettingsTexts = {
   language: 'Язык',
   timezone: 'Часовой пояс',
   timezoneSearch: 'Найти город или пояс',
+  timezoneClearSearch: 'Очистить поиск',
   timezoneNothingFound: 'Ничего не найдено. Выбранный пояс остаётся.',
   theme: 'Тема',
   themes: {

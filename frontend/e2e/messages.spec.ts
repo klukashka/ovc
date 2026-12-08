@@ -1039,6 +1039,31 @@ test.describe('Messages on a computer', () => {
     expect(manyLines).toBe(8);
   });
 
+  test('the chat search clear button empties the field, keeps focus in it and then hides', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const anna = await seedActiveStudent(deployment, tutor, 'Anna');
+    const boris = await seedActiveStudent(deployment, tutor, 'Boris');
+    const channel = await channelOf(deployment, tutor, `/students/${anna.cardId}`);
+    await channelOf(deployment, tutor, `/students/${boris.cardId}`);
+    await signInThroughTheApi(page, tutor);
+    await openSettledConversation(page, channel, 'with the chat list');
+    const list = page.locator('#messages-list');
+    const chats = page.getByRole('region', { name: 'Chats', exact: true });
+    const field = list.getByRole('searchbox', { name: 'Search chats', exact: true });
+    await field.fill('Boris');
+    await chats.getByRole('link').filter({ hasText: 'Anna' }).waitFor({ state: 'detached' });
+
+    await list.getByRole('button', { name: 'Clear the search', exact: true }).click();
+
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    await expect(list.getByRole('button', { name: 'Clear the search', exact: true })).toHaveCount(0);
+    await expect(chats.getByRole('link').filter({ hasText: 'Anna' })).toHaveCount(1);
+  });
+
   test('Send is the primary action and attach is a named icon button', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
     const { cardId } = await seedActiveStudent(deployment, tutor, 'Anna');

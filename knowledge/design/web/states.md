@@ -462,7 +462,8 @@ The Groups list's search texts load with the lazy `groups` feature section (chan
 | `groups.searchLabel`, the field's label | Group name | Название группы |
 | `groups.found`, the count announced while a search is active | {count, plural, one {# group found} other {# groups found}} | {count, plural, one {Найдена # группа} few {Найдено # группы} many {Найдено # групп} other {Найдено # группы}} |
 | `groups.nothingFound` / `groups.nothingFoundBody`, a search with no match | No groups match / Check the name or clear the search. | Таких групп нет / Проверьте название или сбросьте поиск. |
-| `groups.clearSearch` | Clear search | Сбросить поиск |
+| `groups.clearSearch`, the field's clear button | Clear the search | Очистить поиск |
+| `groups.reset`, the action of a search with no match | Reset | Сбросить |
 
 ## Recordings
 

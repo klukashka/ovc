@@ -172,10 +172,10 @@ describe('the Students list search and filters', () => {
     expect(router.state.historyAction).toBe('PUSH');
   });
 
-  test('Clear search clears the term and the chips and focuses the field', async () => {
+  test('Reset filters clears the term and the chips and focuses the field', async () => {
     const { router } = await showStudents('/students?state=invited&q=Vera&open_work=1');
 
-    fireEvent.click(screen.getByRole('link', { name: 'Clear search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
 
     await waitFor(() => {
       expect(router.state.location.search).toBe('?state=invited');
@@ -204,12 +204,12 @@ describe('the Students list search and filters', () => {
     expect(screen.queryByText('Shown: 31')).toBeNull();
   });
 
-  test('Clear search after a chip change announces the cleared list', async () => {
+  test('Reset filters after a chip change announces the cleared list', async () => {
     await showStudents('/students?state=invited');
     fireEvent.click(screen.getByRole('button', { name: 'Has open work' }));
     await screen.findByText('Shown: 1');
 
-    fireEvent.click(screen.getByRole('link', { name: 'Clear search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
 
     expect(await screen.findByText('Shown: 2')).toBeTruthy();
   });

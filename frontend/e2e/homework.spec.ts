@@ -881,6 +881,26 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await expect(issueDialog(page).getByRole('button', { name: 'Change', exact: true }).first()).toBeFocused();
   });
 
+  test("the template picker's clear button empties the field, keeps focus in it and then hides", async ({
+    page,
+    deployment,
+  }) => {
+    const { pavel, annaCard } = await pavelWithAnna(deployment);
+    await createReadyTemplate(deployment, pavel, 'Fractions');
+    await createReadyTemplate(deployment, pavel, 'Decimals');
+    await openCardIssueDialog(page, pavel, annaCard, 'Fractions');
+    const search = issueDialog(page).getByRole('searchbox', { name: 'Search the library' });
+    await search.fill('Fractions');
+    await issueDialog(page).getByRole('button', { name: 'Decimals', exact: true }).waitFor({ state: 'detached' });
+
+    await issueDialog(page).getByRole('button', { name: 'Clear the search', exact: true }).click();
+
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expect(issueDialog(page).getByRole('button', { name: 'Clear the search', exact: true })).toHaveCount(0);
+    await expect(issueDialog(page).getByRole('button', { name: 'Decimals', exact: true })).toBeVisible();
+  });
+
   test('Change on a chosen template moves focus back to the picker’s search', async ({ page, deployment }) => {
     const { pavel, annaCard } = await pavelWithAnna(deployment);
     await createReadyTemplate(deployment, pavel, 'Fractions');

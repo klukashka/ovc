@@ -30,6 +30,7 @@ export const settingsTexts = {
   language: 'Language',
   timezone: 'Timezone',
   timezoneSearch: 'Find a city or time zone',
+  timezoneClearSearch: 'Clear the search',
   timezoneNothingFound: 'Nothing found. The current time zone stays chosen.',
   theme: 'Theme',
   themes: {

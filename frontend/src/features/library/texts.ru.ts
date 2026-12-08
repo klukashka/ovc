@@ -27,6 +27,7 @@ export const libraryTexts: LibraryTexts = {
   nothingFound: 'Ничего не найдено',
   nothingFoundBody: 'Под поиск не подходит ни одна папка, ни один материал или задание.',
   clearSearch: 'Сбросить поиск',
+  clearSearchField: 'Очистить поиск',
   emptyFolderBody: 'Загрузите материал в эту папку или создайте задание кнопкой «Создать».',
   moved: 'Перемещено.',
   taken: 'Папка с таким названием здесь уже есть.',

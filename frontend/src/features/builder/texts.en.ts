@@ -125,6 +125,7 @@ export const builderTexts = {
   downloadPending: 'Available once the template is saved.',
   pickerTitle: 'Choose a material',
   pickerSearch: 'Search the library',
+  pickerClearSearch: 'Clear the search',
   pickerPath: 'Folder path',
   pickerFolders: 'Folders',
   pickerMaterials: 'Materials',

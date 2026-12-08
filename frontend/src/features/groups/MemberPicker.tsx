@@ -2,9 +2,10 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { type ReactElement, type RefObject, type SyntheticEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { fieldClass, quietButtonClass, stringField } from '../../components/ui/Form.tsx';
+import { quietButtonClass, stringField } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import type { StudentCardSummary } from '../students/api.ts';
 import { activeStudentsKey, fetchActiveStudentsPage } from './api.ts';
@@ -172,6 +173,7 @@ export function MemberPicker({
   const headingId = useId();
   const inputId = useId();
   const searchField = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
 
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>): void {
@@ -189,7 +191,15 @@ export function MemberPicker({
           <label htmlFor={inputId} className="text-small text-text-muted">
             {t('groups.searchStudents')}
           </label>
-          <input ref={searchField} id={inputId} name="q" type="search" maxLength={254} className={fieldClass} />
+          <SearchField
+            inputRef={searchField}
+            id={inputId}
+            name="q"
+            maxLength={254}
+            value={typed}
+            clearLabel={t('groups.clearSearch')}
+            onValueChange={setTyped}
+          />
         </div>
         <button type="submit" className={quietButtonClass}>
           {t('groups.search')}

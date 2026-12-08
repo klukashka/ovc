@@ -1,23 +1,37 @@
-import { type ReactElement, type RefObject, useRef } from 'react';
+import { type KeyboardEvent, type ReactElement, type RefObject, useRef } from 'react';
 
 import { fieldClass } from './Form.tsx';
 import { CrossIcon, SearchIcon } from './icons.tsx';
 
 export function SearchField({
   inputRef,
+  id,
+  name,
   value,
   label,
+  placeholder,
   clearLabel,
   invalid = false,
   describedBy,
+  maxLength,
+  autoComplete,
+  dir,
+  onKeyDown,
   onValueChange,
 }: {
   readonly inputRef?: RefObject<HTMLInputElement | null>;
+  readonly id?: string;
+  readonly name?: string;
   readonly value: string;
-  readonly label: string;
+  readonly label?: string;
+  readonly placeholder?: string;
   readonly clearLabel: string;
   readonly invalid?: boolean;
   readonly describedBy?: string;
+  readonly maxLength?: number;
+  readonly autoComplete?: string;
+  readonly dir?: 'auto';
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   readonly onValueChange: (value: string) => void;
 }): ReactElement {
   const ownInput = useRef<HTMLInputElement>(null);
@@ -29,15 +43,21 @@ export function SearchField({
       </span>
       <input
         ref={input}
+        id={id}
+        name={name}
         type="search"
         value={value}
         aria-label={label}
-        placeholder={label}
+        placeholder={placeholder ?? label}
         aria-invalid={invalid ? true : undefined}
         aria-describedby={describedBy}
+        maxLength={maxLength}
+        autoComplete={autoComplete}
+        dir={dir}
         onChange={(event) => {
           onValueChange(event.target.value);
         }}
+        onKeyDown={onKeyDown}
         className={`${fieldClass} ps-10 ${value === '' ? '' : 'pe-11'} [&::-webkit-search-cancel-button]:appearance-none`}
       />
       {value === '' ? null : (

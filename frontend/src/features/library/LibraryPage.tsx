@@ -12,23 +12,24 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { useDebouncedValue } from '../../app/clock.ts';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
 import {
   ActionButton,
   FormAlert,
   SelectChevron,
-  fieldClass,
   linkClass,
   quietButtonClass,
   selectClass,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { FilterOffIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed, focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
@@ -194,7 +195,7 @@ function Breadcrumbs({ library }: { readonly library: Library }): ReactElement {
   );
 }
 
-function SearchField({
+function LibrarySearch({
   urlQuery,
   input,
   onSearch,
@@ -234,20 +235,19 @@ function SearchField({
       <label htmlFor={inputId} className="sr-only">
         {t('library.search')}
       </label>
-      <input
-        ref={input}
+      <SearchField
+        inputRef={input}
         id={inputId}
-        type="search"
         value={typed}
         placeholder={t('library.search')}
+        clearLabel={t('library.clearSearchField')}
         autoComplete="off"
-        onChange={(event) => {
-          setTyped(event.target.value);
-          if (searchTerm(event.target.value) === null && urlQuery !== null) {
+        onValueChange={(value) => {
+          setTyped(value);
+          if (searchTerm(value) === null && urlQuery !== null) {
             onSearch(null);
           }
         }}
-        className={fieldClass}
       />
     </div>
   );
@@ -310,7 +310,8 @@ function NoRows({
   const { t } = useTranslation();
   return searching ? (
     <EmptyState title={t('library.nothingFound')} sentence={t('library.nothingFoundBody')}>
-      <button type="button" onClick={onClearSearch} className={quietButtonClass}>
+      <button type="button" onClick={onClearSearch} className={actionClass}>
+        <FilterOffIcon />
         {t('library.clearSearch')}
       </button>
     </EmptyState>
@@ -782,7 +783,7 @@ export function LibraryPage(): ReactElement {
         <FolderChoice nodes={nodes} current={searching ? null : folder} />
         <div className="flex flex-col gap-3 desktop:flex-row desktop:items-center desktop:gap-6">
           {searching || firstPage === undefined ? null : <Breadcrumbs library={firstPage} />}
-          <SearchField urlQuery={search} input={searchInput} onSearch={applySearch} />
+          <LibrarySearch urlQuery={search} input={searchInput} onSearch={applySearch} />
         </div>
         {list.isError && list.data !== undefined ? (
           <RefetchFailed

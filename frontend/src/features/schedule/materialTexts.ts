@@ -14,6 +14,7 @@ export interface MaterialTexts {
   readonly libraryPath: string;
   readonly libraryFolders: string;
   readonly librarySearch: string;
+  readonly clearSearch: string;
 }
 
 const materialTexts: Readonly<Record<Language, MaterialTexts>> = {
@@ -29,6 +30,7 @@ const materialTexts: Readonly<Record<Language, MaterialTexts>> = {
     libraryPath: 'Folder path',
     libraryFolders: 'Folders',
     librarySearch: 'Search the library',
+    clearSearch: 'Clear the search',
   },
   ru: {
     materials: 'Материалы',
@@ -43,6 +45,7 @@ const materialTexts: Readonly<Record<Language, MaterialTexts>> = {
     libraryPath: 'Путь к папке',
     libraryFolders: 'Папки',
     librarySearch: 'Поиск по библиотеке',
+    clearSearch: 'Очистить поиск',
   },
 };
 

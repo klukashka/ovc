@@ -3,9 +3,10 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
-import { fieldClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type LibraryItem, fetchLibraryPage, libraryKey, searchLimit, searchTerm } from '../library/api.ts';
@@ -244,23 +245,20 @@ export function TemplatePicker({
         <label htmlFor={inputId} className="text-small text-text-muted">
           {t('homework.picker.search')}
         </label>
-        <input
-          ref={searchField}
+        <SearchField
+          inputRef={searchField}
           id={inputId}
-          type="search"
           dir="auto"
           autoComplete="off"
           maxLength={searchLimit}
           value={typed}
-          onChange={(event) => {
-            setTyped(event.target.value);
-          }}
+          clearLabel={t('homework.picker.clearSearch')}
+          onValueChange={setTyped}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
             }
           }}
-          className={fieldClass}
         />
       </div>
       <div className="-mx-3 -my-1 flex max-h-64 flex-col gap-3 overflow-y-auto px-3 py-1">

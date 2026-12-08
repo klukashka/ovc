@@ -166,6 +166,7 @@ test.describe('the review queue', () => {
 
     await expect(page.getByRole('combobox', { name: 'Group' })).toBeFocused();
     await expect(page).toHaveURL('/homework/review');
+    await expect(page.getByRole('button', { name: 'Clear filter', exact: true })).toHaveCount(0);
   });
 
   test('the Group choice marks an archived group (archived)', async ({ page, deployment }) => {

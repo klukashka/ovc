@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
-import { ActionButton, fieldClass, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
+import { ActionButton, quietButtonClass, textButtonClass } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage } from '../../components/ui/moreRows.ts';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type LibraryItem, fetchLibraryPage, searchTerm } from '../library/api.ts';
 
@@ -99,16 +100,13 @@ function PickerContent({
       </h2>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${headingId}-search`}>{t('builder.pickerSearch')}</label>
-        <input
-          ref={searchField}
+        <SearchField
+          inputRef={searchField}
           id={`${headingId}-search`}
-          type="search"
           value={typed}
           dir="auto"
-          onChange={(event) => {
-            setTyped(event.target.value);
-          }}
-          className={fieldClass}
+          clearLabel={t('builder.pickerClearSearch')}
+          onValueChange={setTyped}
         />
       </div>
       {search === null ? (

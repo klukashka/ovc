@@ -3,10 +3,11 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
-import { fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { quietButtonClass } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { paletteDotClass } from '../../components/ui/palette.ts';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { type ApiClient, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type GroupSummary, fetchGroups, groupsKey } from '../groups/api.ts';
 import { groupNameMatches, searchDelayMilliseconds } from '../groups/search.ts';
@@ -293,18 +294,15 @@ export function AudiencePicker({
       <label htmlFor={inputId} className="text-small text-text-muted">
         {t('newLesson.search')}
       </label>
-      <input
-        ref={searchField}
+      <SearchField
+        inputRef={searchField}
         id={inputId}
-        type="search"
         maxLength={254}
         value={search}
-        aria-invalid={error === undefined ? undefined : true}
-        aria-describedby={error === undefined ? undefined : errorId}
-        onChange={(event) => {
-          setSearch(event.target.value);
-        }}
-        className={fieldClass}
+        clearLabel={t('newLesson.clearSearch')}
+        invalid={error !== undefined}
+        {...(error === undefined ? {} : { describedBy: errorId })}
+        onValueChange={setSearch}
       />
       {error === undefined ? null : (
         <p id={errorId} className="text-small text-danger">

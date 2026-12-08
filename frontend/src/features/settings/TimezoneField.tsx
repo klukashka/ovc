@@ -2,7 +2,8 @@ import { type KeyboardEvent, type ReactElement, useId, useMemo, useState } from 
 import { useTranslation } from 'react-i18next';
 
 import { useScheduler } from '../../app/clock.ts';
-import { SelectChevron, fieldClass, selectClass } from '../../components/ui/Form.tsx';
+import { SelectChevron, selectClass } from '../../components/ui/Form.tsx';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import type { Language } from '../../lib/i18n/resources.ts';
 import { matchingChoices, timezoneChoices } from './timezoneChoices.ts';
 
@@ -49,18 +50,15 @@ export function TimezoneField({
       <label htmlFor={searchId} className="sr-only">
         {t('settings.timezoneSearch')}
       </label>
-      <input
+      <SearchField
         id={searchId}
-        type="search"
         value={search}
         placeholder={t('settings.timezoneSearch')}
+        clearLabel={t('settings.timezoneClearSearch')}
         autoComplete="off"
-        onChange={(event) => {
-          setSearch(event.target.value);
-        }}
+        onValueChange={setSearch}
         onKeyDown={keepFormFromSubmitting}
-        aria-describedby={nothingFound ? emptyId : undefined}
-        className={fieldClass}
+        {...(nothingFound ? { describedBy: emptyId } : {})}
       />
       <div className="relative">
         <select

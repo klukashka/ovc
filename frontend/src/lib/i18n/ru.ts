@@ -377,6 +377,7 @@ export const ru = {
     title: 'Новый урок',
     audience: 'Ученик или группа',
     search: 'Поиск ученика или группы',
+    clearSearch: 'Очистить поиск',
     students: 'Ученики',
     groups: 'Группы',
     nothingFound: 'Ничего не найдено',

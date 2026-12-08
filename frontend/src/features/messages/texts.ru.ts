@@ -11,6 +11,7 @@ export const chatTexts: ChatTexts = {
   emptyStudents: 'Нет чатов с учениками',
   emptyTutors: 'Нет чатов с репетиторами',
   search: 'Поиск чатов',
+  clearSearch: 'Очистить поиск',
   empty: 'Нет чатов',
   choose: 'Выберите чат',
   unreadMark: 'Не прочитано',

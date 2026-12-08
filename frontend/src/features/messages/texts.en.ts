@@ -9,6 +9,7 @@ export const chatTexts = {
   emptyStudents: 'No chats with students',
   emptyTutors: 'No chats with tutors',
   search: 'Search chats',
+  clearSearch: 'Clear the search',
   empty: 'No chats',
   choose: 'Choose a chat',
   unreadMark: 'Unread',

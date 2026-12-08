@@ -1021,6 +1021,30 @@ test.describe('lesson materials for a tutor in Russian', () => {
     await expect(materialsBlock(page).getByText('Материалов нет')).toBeVisible();
   });
 
+  test('lesson › the material picker clear button empties the field, keeps focus in it and then hides', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const seed = await tutorAndStudent(deployment);
+    const lesson = await oneLesson(deployment, seed, await tomorrow(control.now));
+    await createLibraryMaterial(deployment, seed.maria, 'Рабочий лист');
+    await createLibraryMaterial(deployment, seed.maria, 'Таблица глаголов');
+    await openLessonAsTutor(page, seed, lesson);
+    await attachButton(page).click();
+    const dialog = attachDialog(page);
+    await libraryChoice(dialog, 'Таблица глаголов').waitFor();
+    await librarySearch(dialog).fill('лист');
+    await libraryChoice(dialog, 'Таблица глаголов').waitFor({ state: 'detached' });
+
+    await dialog.getByRole('button', { name: 'Очистить поиск', exact: true }).click();
+
+    await expect(librarySearch(dialog)).toHaveValue('');
+    await expect(librarySearch(dialog)).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Очистить поиск', exact: true })).toHaveCount(0);
+    await expect(libraryChoice(dialog, 'Таблица глаголов')).toBeVisible();
+  });
+
   test('lesson › an attached material shows once in the picker, among the chosen ones', async ({
     page,
     deployment,

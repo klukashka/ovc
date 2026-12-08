@@ -69,6 +69,7 @@ export const homeworkTexts = {
     folders: 'Folders',
     templates: 'Assignments',
     search: 'Search the library',
+    clearSearch: 'Clear the search',
     ready: 'Ready',
     incomplete: 'Incomplete',
     empty: 'No assignments here',

@@ -16,12 +16,15 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import { fieldClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { primaryButtonClass } from '../../components/ui/Form.tsx';
+import { FilterOffIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { Page } from '../../components/ui/Page.tsx';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -97,17 +100,14 @@ function GroupSearch({
       <label htmlFor={inputId} className="text-label">
         {t('groups.searchLabel')}
       </label>
-      <input
-        ref={input}
+      <SearchField
+        inputRef={input}
         id={inputId}
-        type="search"
         maxLength={60}
         autoComplete="off"
         value={search}
-        onChange={(event) => {
-          onSearch(event.target.value);
-        }}
-        className={fieldClass}
+        clearLabel={t('groups.clearSearch')}
+        onValueChange={onSearch}
       />
       <div className="sr-only">
         <LiveNotice message={announcement} />
@@ -120,8 +120,9 @@ function NothingFound({ onClearSearch }: { readonly onClearSearch: () => void })
   const { t } = useTranslation();
   return (
     <EmptyState title={t('groups.nothingFound')} sentence={t('groups.nothingFoundBody')}>
-      <button type="button" onClick={onClearSearch} className={quietButtonClass}>
-        {t('groups.clearSearch')}
+      <button type="button" onClick={onClearSearch} className={actionClass}>
+        <FilterOffIcon />
+        {t('groups.reset')}
       </button>
     </EmptyState>
   );

@@ -956,6 +956,28 @@ test.describe('in English', () => {
     await expect(dialog.getByRole('checkbox', { name: 'Boris' })).toHaveCount(1);
   });
 
+  test("groups › the Add students dialog's clear button empties the field, keeps focus in it and then hides", async ({
+    page,
+    deployment,
+  }) => {
+    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const anna = await seedActiveStudent(deployment, pavel, 'Anna');
+    await seedActiveStudent(deployment, pavel, 'Boris');
+    const groupId = await createGroup(deployment, pavel, 'Evening algebra', [anna.cardId]);
+    await signInThroughTheApi(page, pavel);
+    await page.goto(`/groups/${groupId}`);
+    await page.getByRole('button', { name: 'Add students' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add students' });
+    const field = dialog.getByRole('searchbox', { name: 'Search students' });
+    await field.fill('Boris');
+
+    await dialog.getByRole('button', { name: 'Clear the search', exact: true }).click();
+
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Clear the search', exact: true })).toHaveCount(0);
+  });
+
   test('groups › adding a student to an unarchived group closes the dialog and moves focus to the notice', async ({
     page,
     deployment,
@@ -1158,31 +1180,47 @@ test.describe('in English', () => {
     await expect(rows).toContainText('Archived');
   });
 
-  test('groups › a search with no match shows No groups match with Clear search', async ({ page, deployment }) => {
+  test('groups › a search with no match shows No groups match with Reset', async ({ page, deployment }) => {
     const field = await groupsWithAnArchivedOne(page, deployment);
 
     await field.fill('geometry');
 
     await expect(page.getByRole('heading', { level: 2, name: 'No groups match', exact: true })).toBeVisible();
     await expect(page.getByText('Check the name or clear the search.', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Clear search', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reset', exact: true })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Groups', exact: true })).toHaveCount(0);
   });
 
-  test('groups › Clear search empties the field, shows every group and moves focus to the field', async ({
+  test('groups › Reset empties the field, shows every group and moves focus to the field', async ({
     page,
     deployment,
   }) => {
     const field = await groupsWithAnArchivedOne(page, deployment);
     await field.fill('geometry');
-    const clear = page.getByRole('button', { name: 'Clear search', exact: true });
-    await clear.waitFor();
+    const reset = page.getByRole('button', { name: 'Reset', exact: true });
+    await reset.waitFor();
 
-    await clear.click();
+    await reset.click();
 
     await expect(field).toHaveValue('');
     await expectRowsNamed(tableRows(page, 'Groups'), searchedGroups);
     await expect(field).toBeFocused();
+  });
+
+  test('groups › the clear button empties the field, keeps focus in it and then hides', async ({
+    page,
+    deployment,
+  }) => {
+    const field = await groupsWithAnArchivedOne(page, deployment);
+    await field.fill('spring');
+    await tableRows(page, 'Groups').filter({ hasText: 'Morning grammar' }).waitFor({ state: 'detached' });
+
+    await page.getByRole('button', { name: 'Clear the search', exact: true }).click();
+
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Clear the search', exact: true })).toHaveCount(0);
+    await expectRowsNamed(tableRows(page, 'Groups'), searchedGroups);
   });
 
   test('groups › the number of groups found is announced in the live region once typing stops', async ({

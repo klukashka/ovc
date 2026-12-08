@@ -525,6 +525,22 @@ test.describe('account edge cases', () => {
     await expect(preferencesForm(page).getByLabel('Часовой пояс')).toHaveValue('Europe/Berlin');
   });
 
+  test('the timezone search clear button empties the field, keeps focus in it and then hides', async ({
+    page,
+    deployment,
+  }) => {
+    const account = await seedVerifiedUser(deployment, 'Tutor looking for a zone');
+    await signedInAt(page, account, '/settings/account');
+    const search = preferencesForm(page).getByRole('searchbox', { name: 'Найти город или пояс', exact: true });
+    await search.fill('Берлин');
+
+    await preferencesForm(page).getByRole('button', { name: 'Очистить поиск', exact: true }).click();
+
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expect(preferencesForm(page).getByRole('button', { name: 'Очистить поиск', exact: true })).toHaveCount(0);
+  });
+
   test('the system theme follows the colour scheme', async ({ page, deployment }) => {
     const account = await seedVerifiedUser(deployment, 'Tutor at dusk');
     await page.emulateMedia({ colorScheme: 'light' });

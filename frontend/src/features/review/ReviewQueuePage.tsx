@@ -12,15 +12,10 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
+import { IconButton } from '../../components/ui/Actions.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
-import {
-  FormAlert,
-  SelectChevron,
-  linkClass,
-  quietButtonClass,
-  selectClass,
-  textButtonClass,
-} from '../../components/ui/Form.tsx';
+import { FormAlert, SelectChevron, linkClass, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
+import { FilterOffIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -309,16 +304,14 @@ function ReviewQueue(): ReactElement {
         {filtered ? (
           <div className="flex flex-wrap items-center gap-3">
             <FilterLabel filter={filter} />
-            <button
-              type="button"
+            <IconButton
+              label={t('homework.queue.clear')}
+              icon={<FilterOffIcon size={20} />}
               onClick={() => {
                 void navigate(queueAddress({ issue: null, student: null, group: filter.group }));
                 setFocusGroup((previous) => previous + 1);
               }}
-              className={textButtonClass}
-            >
-              {t('homework.queue.clear')}
-            </button>
+            />
           </div>
         ) : null}
       </div>

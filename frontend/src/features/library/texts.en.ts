@@ -25,6 +25,7 @@ export const libraryTexts = {
   nothingFound: 'Nothing found',
   nothingFoundBody: 'No folder, material or assignment matches the search.',
   clearSearch: 'Clear search',
+  clearSearchField: 'Clear the search',
   emptyFolderBody: 'Upload a material to this folder, or create an assignment with the Create button.',
   moved: 'Moved.',
   taken: 'A folder with this name already exists here.',

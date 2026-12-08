@@ -561,6 +561,23 @@ test.describe('library materials', () => {
     await expect(items(page).getByRole('link')).toHaveText(['Reading']);
   });
 
+  test('the search clear button empties the field, keeps focus in it and then hides', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createFolder(deployment, tutor, 'Reading');
+    await createMaterial(deployment, tutor, 'Chapter one', null);
+    await openLibrary(page, tutor);
+    const search = page.getByRole('searchbox', { name: 'Search the library' });
+    await search.fill('chapter');
+    await page.getByRole('table', { name: 'Search results', exact: true }).waitFor();
+
+    await page.getByRole('button', { name: 'Clear the search', exact: true }).click();
+
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Clear the search', exact: true })).toHaveCount(0);
+    await expect(items(page).getByRole('link')).toHaveText(['Reading']);
+  });
+
   test('moving a material announces Moved. with focus and the material appears in its folder', async ({
     page,
     deployment,

@@ -1665,6 +1665,26 @@ test.describe('schedule for a tutor in Russian', () => {
     await expect(dialog.getByRole('button', { name: 'Анна', exact: true })).toBeVisible();
   });
 
+  test('schedule › the audience search clear button empties the field, keeps focus in it and then hides', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(await moscowTomorrow(control.now)));
+    const dialog = await openNewLesson(page);
+    const search = dialog.getByLabel('Поиск ученика или группы');
+    await search.fill('Анна');
+
+    await dialog.getByRole('button', { name: 'Очистить поиск', exact: true }).click();
+
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Очистить поиск', exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Анна', exact: true })).toBeVisible();
+  });
+
   test('schedule › after Change, submitting from the search asks for an audience instead of scheduling the previous one', async ({
     page,
     deployment,

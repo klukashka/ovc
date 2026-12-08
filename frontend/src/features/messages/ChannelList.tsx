@@ -7,6 +7,7 @@ import {
   useCallback,
   useSyncExternalStore,
   useEffect,
+  useId,
 } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
@@ -14,6 +15,7 @@ import { useDebouncedValue, useScheduler, useLocalToday } from '../../app/clock.
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { quietButtonClass } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
+import { SearchField } from '../../components/ui/SearchField.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { Avatar } from '../../components/ui/Avatar.tsx';
@@ -32,6 +34,7 @@ import type { ChatTexts } from './translations.ts';
 export const selectedRowClass = 'bg-accent-soft';
 
 export function ChannelList({ texts }: { readonly texts: ChatTexts }): ReactElement {
+  const searchId = useId();
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search, 200);
   const location = useLocation();
@@ -69,17 +72,10 @@ export function ChannelList({ texts }: { readonly texts: ChatTexts }): ReactElem
           void navigate({ pathname: location.pathname, search: channelFilterSearch(next) });
         }}
       />
-      <label className="flex flex-col gap-1">
-        {texts.search}
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-          }}
-          className="min-h-11 rounded-md border border-border-strong bg-surface px-3"
-        />
-      </label>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={searchId}>{texts.search}</label>
+        <SearchField id={searchId} value={search} clearLabel={texts.clearSearch} onValueChange={setSearch} />
+      </div>
       <ChannelPages
         key={JSON.stringify([q, filter])}
         texts={texts}

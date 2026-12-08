@@ -127,6 +127,7 @@ export const builderTexts: BuilderTexts = {
   downloadPending: 'Станет доступно после сохранения шаблона.',
   pickerTitle: 'Выбор материала',
   pickerSearch: 'Поиск по библиотеке',
+  pickerClearSearch: 'Очистить поиск',
   pickerPath: 'Путь к папке',
   pickerFolders: 'Папки',
   pickerMaterials: 'Материалы',
