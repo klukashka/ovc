@@ -6,7 +6,7 @@ import { type ConnectionStatus, useConnectionStatus } from '../../app/connection
 const statusClasses: Record<ConnectionStatus, string> = {
   waiting: 'sr-only',
   recovered: 'sr-only',
-  offline: 'border-b border-border bg-surface px-4 py-3 text-small tablet:px-8 desktop:px-14',
+  offline: 'border-b border-border bg-surface px-4 py-3 text-small tablet:px-8',
 };
 
 export function OfflineBanner(): ReactElement {

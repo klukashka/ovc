@@ -110,7 +110,7 @@ function ConfirmationBanner({ me }: { readonly me: Me }): ReactElement {
   const { t } = useTranslation();
   return (
     <section aria-label={t('frame.confirmationLabel')} className="border-b border-border bg-surface">
-      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-small tablet:px-8 desktop:px-14">
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-small tablet:px-8">
         {me.role === 'student' ? (
           <StudentConfirmation email={me.email} />
         ) : (
@@ -446,7 +446,7 @@ export function SignedInFrame({
         <main
           id={mainContentId}
           tabIndex={-1}
-          className={`w-full px-4 outline-none tablet:px-8 desktop:px-14 ${mainPadding(phone, phoneBars)}`}
+          className={`w-full px-4 outline-none tablet:px-8 ${mainPadding(phone, phoneBars)}`}
         >
           {children ?? <Outlet />}
         </main>
