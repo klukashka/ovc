@@ -531,6 +531,31 @@ test.describe('Anna in Russian', () => {
     expect(await cardState(deployment, maria, cardId)).toEqual({ state: 'ended', groups: [] });
     expect(await groupMemberNames(deployment, maria, groupId)).toEqual([]);
   });
+
+  test.describe('on a 375 px phone', () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+
+    test('my tutors › a past tutor’s two-word name wraps by words onto at most two lines, with the end date in the tutor cell', async ({
+      page,
+      deployment,
+    }) => {
+      const svetlana = await seedVerifiedUser(deployment, 'Светлана Миронова');
+      const { student: anna, cardId } = await seedActiveStudent(deployment, svetlana, 'Анна', 'ru');
+      await endRelationship(deployment, svetlana, cardId);
+      await signInThroughTheApi(page, anna);
+
+      await page.goto('/tutors');
+
+      const row = tableRows(page, 'Прошлые репетиторы');
+      const name = row.getByText('Светлана Миронова', { exact: true });
+      await expect(name).toBeVisible();
+      const lines = await name.evaluate(
+        (element) => element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight),
+      );
+      expect(Math.round(lines)).toBeLessThanOrEqual(2);
+      await expect(row.locator('th').getByText(/^Занятия завершены \d/)).toBeVisible();
+    });
+  });
 });
 
 test.describe('Boris in English', () => {

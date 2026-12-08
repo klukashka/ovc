@@ -8,7 +8,6 @@ import { Avatar } from '../../components/ui/Avatar.tsx';
 import {
   DataTable,
   type TableColumn,
-  cellClass,
   endCellClass,
   narrowOnlyClass,
   primaryCellClass,
@@ -45,24 +44,21 @@ export function TutorsLoadFailed({ query }: { readonly query: UseQueryResult }):
   );
 }
 
-function EndedLine({ tutor }: { readonly tutor: MyTutor }): ReactElement | null {
+function useEndedText(tutor: MyTutor): string | null {
   const { t } = useTranslation();
   const me = useSignedInAccount();
   if (tutor.account_closed_until !== null) {
-    return (
-      <p className="text-small text-text-muted">
-        {t('tutors.accountClosed', { date: formatDate(tutor.account_closed_until, me.language, me.timezone) })}
-      </p>
-    );
+    return t('tutors.accountClosed', { date: formatDate(tutor.account_closed_until, me.language, me.timezone) });
   }
   if (tutor.ended_at !== null) {
-    return (
-      <p className="text-small text-text-muted">
-        {t('tutors.endedOn', { date: formatDate(tutor.ended_at, me.language, me.timezone) })}
-      </p>
-    );
+    return t('tutors.endedOn', { date: formatDate(tutor.ended_at, me.language, me.timezone) });
   }
   return null;
+}
+
+function EndedLine({ tutor }: { readonly tutor: MyTutor }): ReactElement | null {
+  const text = useEndedText(tutor);
+  return text === null ? null : <p className="text-small text-text-muted">{text}</p>;
 }
 
 function TutorRow({
@@ -149,9 +145,18 @@ export function TutorList({
   );
 }
 
-function TutorCell({ tutor, withBio }: { readonly tutor: MyTutor; readonly withBio: boolean }): ReactElement {
+function TutorCell({
+  tutor,
+  withBio,
+  endedOnNarrow,
+}: {
+  readonly tutor: MyTutor;
+  readonly withBio: boolean;
+  readonly endedOnNarrow: boolean;
+}): ReactElement {
   const profile = tutor.tutor;
   const subjects = profile.subjects.join(', ');
+  const ended = useEndedText(tutor);
   return (
     <th scope="row" className={primaryCellClass}>
       <span className="flex min-w-0 items-center gap-3">
@@ -168,6 +173,9 @@ function TutorCell({ tutor, withBio }: { readonly tutor: MyTutor; readonly withB
               {subjects}
             </span>
           )}
+          {endedOnNarrow && ended !== null ? (
+            <span className={`text-small text-text-muted ${narrowOnlyClass}`}>{ended}</span>
+          ) : null}
           {withBio && profile.bio !== '' ? (
             <span dir="auto" title={profile.bio} className="line-clamp-2 text-small font-normal whitespace-pre-line">
               {profile.bio}
@@ -229,7 +237,7 @@ export function CurrentTutorTable({
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>
       {tutors.map((tutor) => (
         <tr key={tutor.relationship_id} data-row={tutor.relationship_id} className={tableRowClass}>
-          <TutorCell tutor={tutor} withBio />
+          <TutorCell tutor={tutor} withBio endedOnNarrow={false} />
           <SubjectsCell tutor={tutor} />
           <td className={endCellClass}>
             <span className="flex flex-wrap items-center justify-end gap-x-2">
@@ -274,18 +282,18 @@ export function PastTutorTable({
     'a',
   );
   const columns: readonly TableColumn[] = [
-    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-1/3 tablet:w-4/12' },
+    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-2/3 tablet:w-4/12' },
     { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-3/12' },
-    { key: 'ended', label: t('tutors.columns.ended'), width: 'w-1/3 tablet:w-3/12' },
+    { key: 'ended', label: t('tutors.columns.ended'), secondary: true, width: 'w-3/12' },
     { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-2/12' },
   ];
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>
       {tutors.map((tutor) => (
         <tr key={tutor.relationship_id} data-row={tutor.relationship_id} className={tableRowClass}>
-          <TutorCell tutor={tutor} withBio={false} />
+          <TutorCell tutor={tutor} withBio={false} endedOnNarrow />
           <SubjectsCell tutor={tutor} />
-          <td className={cellClass}>
+          <td className={secondaryCellClass}>
             <EndedLine tutor={tutor} />
           </td>
           <td className={endCellClass}>
