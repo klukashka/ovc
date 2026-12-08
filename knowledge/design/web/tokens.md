@@ -26,7 +26,8 @@ The values behind the quiet visual language described in [the product overview](
 | `text-heading` | Golos Text | 18 / 26 | 500 | Join block state, large inline headings |
 | `text-body` | Golos Text | 15 / 22 | 400 | Body text on computers |
 | `text-body-phone` | Golos Text | 16 / 24 | 400 | Body text below 768 px and every input at any width (16 px avoids zoom on iOS) |
-| `text-strong` | Golos Text | 15 / 22 | 500 | Names in rows, button labels, emphasis |
+| `text-strong` | Golos Text | 15 / 22 | 500 | Names in rows, emphasis |
+| `text-button` | Golos Text | 15 / 22 | 500 | Button and menu-button labels, kept apart from `text-strong` so that actions and content can take different styles; it moves to 14 / 20 at weight 500 in a later change, like the button labels of Material 3 in the [typography hierarchy study](../../research/ui-reference-typography-hierarchy-2026-12-08.md) (owner's decision of 2026-12-08, pending owner review) |
 | `text-small` | Golos Text | 14 / 20 | 400 | Secondary lines, sidebar items, table cells |
 | `text-label` | Golos Text | 13 / 18 | 600 | Section labels above lists, in `text-muted`, sentence case (never upper case); at weight 500, counts in the sidebar and timestamps (interface rework stage, change U2, pending owner review) |
 | `text-caption` | Golos Text | 12 / 16 | 500 | Only the phone frame: the bottom bar's labels and count badges and the More sheet's avatar and counts, whose phone design is deferred (owner's decision of 2026-11-23 on change U2, pending owner review) |

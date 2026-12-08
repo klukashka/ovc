@@ -10,7 +10,7 @@ import { bankRefusalText, isGone } from './refusals.ts';
 import type { TaskView } from './taskView.ts';
 
 const pressedClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-accent bg-accent-soft px-4 text-strong text-accent-text hover:bg-hover aria-disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center rounded-md border border-accent bg-accent-soft px-4 text-button text-accent-text hover:bg-hover aria-disabled:opacity-60';
 
 interface Copied {
   readonly id: string;
