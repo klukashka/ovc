@@ -32,7 +32,7 @@ describe('panel widths', (): void => {
 
     const result = parsedWidth(stored, bounds);
 
-    expect(result).toBe(232);
+    expect(result).toBe(208);
   });
   test('a stored width inside the range reads as that width', (): void => {
     const stored = '280';

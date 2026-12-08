@@ -37,7 +37,7 @@ test.describe('panel limits and reset', (): void => {
   for (const { title, delta, expected } of [
     {
       title: 'dragging the sidebar separator to 300 px widens the sidebar and the page start and saves 300',
-      delta: 68,
+      delta: 92,
       expected: 300,
     },
     { title: 'dragging the sidebar separator past 320 px stops at 320 px', delta: 200, expected: 320 },
@@ -95,13 +95,13 @@ test.describe('panel limits and reset', (): void => {
           }, kind);
         await page.mouse.up();
 
-        await expect(separator).toHaveAttribute('aria-valuenow', '232');
+        await expect(separator).toHaveAttribute('aria-valuenow', '208');
         await expect(separator).toBeFocused();
         expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBeNull();
       },
     );
   }
-  test('a double click on the sidebar separator resets it to 232 px', async ({ page, tutor }): Promise<void> => {
+  test('a double click on the sidebar separator resets it to 208 px', async ({ page, tutor }): Promise<void> => {
     await signInThroughTheApi(page, tutor);
     await page.goto('/favicon.svg');
     await seedPanelWidths(page, '300');
@@ -110,9 +110,9 @@ test.describe('panel limits and reset', (): void => {
 
     await separator.dblclick();
 
-    await expect(separator).toHaveAttribute('aria-valuenow', '232');
+    await expect(separator).toHaveAttribute('aria-valuenow', '208');
     await expect(separator).toBeFocused();
-    expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBe('232');
+    expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBe('208');
   });
   test('a click on the sidebar separator opens the width menu beside it, inside the window, with focus on the separator', async ({
     page,
@@ -144,7 +144,7 @@ test.describe('panel limits and reset', (): void => {
 
     await menu.getByRole('button', { name: 'Шире', exact: true }).click();
 
-    await expect(separator).toHaveAttribute('aria-valuenow', '248');
+    await expect(separator).toHaveAttribute('aria-valuenow', '224');
     expect(await menu.boundingBox()).toEqual(before);
     await expect(menu.getByRole('button', { name: 'Шире', exact: true })).toBeFocused();
   });
@@ -164,7 +164,7 @@ test.describe('panel limits and reset', (): void => {
       return aside.getBoundingClientRect().width;
     });
 
-    expect(width).toBe(248);
+    expect(width).toBe(224);
     await expect(separator).toBeFocused();
   });
   test('with a stored 300 px sidebar at 1920 px the page starts at 300 px and Today keeps its 1440 px cap', async ({
@@ -265,7 +265,7 @@ test.describe('panel limits and reset', (): void => {
 
         await separator.press('ArrowRight');
 
-        await expect(separator).toHaveAttribute('aria-valuenow', second ? '264' : '248');
+        await expect(separator).toHaveAttribute('aria-valuenow', second ? '240' : '224');
         expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBeNull();
       },
     );
@@ -1898,7 +1898,7 @@ test.describe('rail reflow preserves focus', () => {
     await expect(messages.locator('span').last()).toBeVisible();
     const expected = await page.evaluate(() => document.documentElement.clientWidth - 64);
     await expect.poll(async () => (await page.locator('main').boundingBox())?.width).toBe(expected);
-    expect((await pageArticle(page)).width).toBeCloseTo(Math.min(expected - 112, 1608), 0);
+    expect((await pageArticle(page)).width).toBeCloseTo(Math.min(expected - 64, 1584), 0);
   });
 
   for (const width of [1024, 1279]) {
@@ -1928,7 +1928,7 @@ test.describe('rail reflow preserves focus', () => {
 
     await expect(page.getByRole('button', { name: 'Свернуть боковую панель' })).toBeVisible();
     await expect(mainNavigation(page).getByRole('link', { name: 'Расписание' })).toBeFocused();
-    await expect.poll(async () => (await page.locator('aside[data-frame-only]').boundingBox())?.width).toBe(232);
+    await expect.poll(async () => (await page.locator('aside[data-frame-only]').boundingBox())?.width).toBe(208);
   });
 
   test('widening across 1280 px with the sidebar saved keeps focus on the toggle, now named Collapse sidebar', async ({
@@ -2256,7 +2256,7 @@ test.describe('the sidebar toggle stays in place', () => {
 
   for (const { stored, from, name, width } of [
     { stored: 'shown', from: 'collapsing the sidebar', name: 'Свернуть боковую панель', width: 64 },
-    { stored: 'hidden', from: 'expanding the rail', name: 'Развернуть боковую панель', width: 232 },
+    { stored: 'hidden', from: 'expanding the rail', name: 'Развернуть боковую панель', width: 208 },
   ] as const) {
     test(`${from} leaves the toggle at 10, 12 and 44 × 44 px`, async ({ page, tutor }) => {
       await page.setViewportSize(computer);
@@ -2397,6 +2397,26 @@ test.describe('content width by page type', () => {
 
     await expectCentredCap(page, 1440);
   });
+
+  for (const { width, sidebar, padding, frame } of [
+    { width: 1280, sidebar: 208, padding: 32, frame: 'after the 208 px sidebar on a computer' },
+    { width: 360, sidebar: 0, padding: 16, frame: 'from the window edge on a phone' },
+  ] as const) {
+    test(`with nothing stored, Today's heading starts ${String(padding)} px ${frame} at ${String(width)} px`, async ({
+      page,
+      tutor,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await signInThroughTheApi(page, tutor);
+
+      await page.goto('/today');
+
+      const heading = page.getByRole('heading', { level: 1 });
+      await expect(heading).toBeVisible();
+      await pageLoaded(page);
+      await expect.poll(async () => Math.round((await heading.boundingBox())?.x ?? -1)).toBe(sidebar + padding);
+    });
+  }
 
   test('New lesson keeps 720 px and starts where a wide page starts at 1920 px', async ({ page, tutor }) => {
     await signInThroughTheApi(page, tutor);

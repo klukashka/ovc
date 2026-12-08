@@ -9,7 +9,7 @@ export interface WidthBounds {
   readonly default: number;
 }
 
-export const sidebarBounds: WidthBounds = { min: 200, max: 320, default: 232 };
+export const sidebarBounds: WidthBounds = { min: 200, max: 320, default: 208 };
 export const chatListBounds: WidthBounds = { min: 280, max: 480, default: 340 };
 
 export function boundedWidth(value: number, bounds: WidthBounds): PanelWidth {
