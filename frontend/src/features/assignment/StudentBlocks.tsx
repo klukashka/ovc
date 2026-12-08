@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useId } from 'react';
+import { type CSSProperties, type ReactElement, type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { fieldClass, linkClass } from '../../components/ui/Form.tsx';
@@ -14,6 +14,17 @@ const shortAnswerLimit = 500;
 const shortNumberLimit = 64;
 
 const noOptions: ReadonlySet<string> = new Set();
+
+const pictureMaxHeight = 'var(--spacing) * 80';
+
+function pictureBox(image: StudentFile): CSSProperties | undefined {
+  if (image.width === null || image.height === null) {
+    return undefined;
+  }
+  return {
+    width: `min(${String(image.width)}px, 100%, calc(${pictureMaxHeight} * ${String(image.width)} / ${String(image.height)}))`,
+  };
+}
 
 export interface Answering {
   readonly answers: ReadonlyMap<string, Answer>;
@@ -52,11 +63,12 @@ export function Pictures({
             alt={image.filename}
             width={image.width ?? undefined}
             height={image.height ?? undefined}
+            style={pictureBox(image)}
             referrerPolicy="no-referrer"
             onError={() => {
               onAddressFailed?.(address);
             }}
-            className="h-auto max-h-80 max-w-full rounded-md border border-border"
+            className="h-auto max-h-80 w-auto max-w-full rounded-md border border-border"
           />
         );
       })}

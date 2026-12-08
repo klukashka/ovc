@@ -22,6 +22,7 @@ import {
 } from './fixtures.ts';
 import { type BuilderRecord, installBuilderRecord } from './builder-record.ts';
 import { redactPath } from './diagnostic-redaction.ts';
+import { holdFileDownloads } from './held-files.ts';
 import { holdThePageModule } from './held-module.ts';
 import {
   afterTwoFrames,
@@ -45,6 +46,16 @@ const pictureBytes = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   'base64',
 );
+const tallPicture = {
+  width: 120,
+  height: 600,
+  bytes: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAHgAAAJYCAAAAACMPH0RAAABEElEQVR42u3NMQEAAAwCIKMb3Rg7BgVIj0QsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKxWCwWi8VisVgsFovFYrFYLBaLxWKx+Fc8PueoNQmhpFIAAAAASUVORK5CYII=',
+    'base64',
+  ),
+};
+const pictureMaxHeight = 320;
+const pictureBorderAllowance = 2;
 const sentinels = {
   answer: 'zebra-sentinel-answer',
   explanation: 'quokka-sentinel-explanation',
@@ -2025,6 +2036,66 @@ test.describe('builder preview', () => {
     for (const key of ['"correct"', '"accepted_answers"', '"explanation"', '"points"', '"scoring"', '"max_points"']) {
       expect(responseText).not.toContain(key);
     }
+  });
+
+  test('a picture taller than the picture limit keeps its proportions in the preview', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const pictureId = await upload(deployment, tutor, 'prompt_image', {
+      name: 'tall.png',
+      type: 'image/png',
+      bytes: tallPicture.bytes,
+    });
+    const template = await createTemplate(deployment, tutor, 'Tall picture', [
+      { ...singleChoice('Which?', ['a', 'b']), image_ids: [pictureId] },
+    ]);
+    await openBuilder(page, tutor, template.id);
+
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+
+    const picture = dialog(page).getByRole('img', { name: 'tall.png', exact: true });
+    await expect
+      .poll(() => picture.evaluate((image) => image instanceof HTMLImageElement && image.naturalWidth))
+      .toBe(tallPicture.width);
+    const box = await picture.evaluate((image) => ({ width: image.clientWidth, height: image.clientHeight }));
+    expect(box.height).toBeLessThanOrEqual(pictureMaxHeight);
+    expect(box.width / box.height).toBeCloseTo(tallPicture.width / tallPicture.height, 2);
+  });
+
+  test('a picture taller than the picture limit reserves its proportional box before it loads', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const pictureId = await upload(deployment, tutor, 'prompt_image', {
+      name: 'tall.png',
+      type: 'image/png',
+      bytes: tallPicture.bytes,
+    });
+    const template = await createTemplate(deployment, tutor, 'Tall picture', [
+      { ...singleChoice('Which?', ['a', 'b']), image_ids: [pictureId] },
+    ]);
+    const downloads = await holdFileDownloads(page);
+    await openBuilder(page, tutor, template.id);
+
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+
+    await downloads.firstHeld;
+    const picture = dialog(page).getByRole('img', { name: 'tall.png', exact: true });
+    const box = await picture.evaluate((image) => ({
+      loaded: image instanceof HTMLImageElement && image.naturalWidth > 0,
+      width: image.clientWidth,
+      height: image.clientHeight,
+    }));
+    downloads.release();
+    expect(box.loaded).toBe(false);
+    expect(box.height).toBeGreaterThan(0);
+    expect(box.height).toBeLessThanOrEqual(pictureMaxHeight);
+    expect(Math.abs(box.width - (box.height * tallPicture.width) / tallPicture.height)).toBeLessThanOrEqual(
+      pictureBorderAllowance,
+    );
+    await expect
+      .poll(() => picture.evaluate((image) => image instanceof HTMLImageElement && image.naturalWidth))
+      .toBe(tallPicture.width);
   });
 
   test('the preview frame switches to the phone width', async ({ page, deployment }) => {

@@ -5,6 +5,7 @@ import type { ObservedBrowser } from './browser-diagnostics.ts';
 import { type TestAccount, newTestAccount, signInThroughTheApi } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, type SentMail, type TestControl } from './fixtures.ts';
+import { holdFileDownloads } from './held-files.ts';
 import { channelOf, channelUnread } from './messages.ts';
 import { accountId, expectRefetchedAfterTheSocketIsReady, trafficAfterReady, waitForSockets } from './realtime.ts';
 import { accessToken, callApi, createCard, createGroup, seedActiveStudent, signUpOnInvitation } from './tutoring.ts';
@@ -400,29 +401,6 @@ test('teaching settings › storage meter reports the server usage after a chat 
   await expect(page.getByRole('meter')).toHaveAttribute('max', String(usage.file_quota_bytes));
   expect(usage.file_usage_bytes).toBeGreaterThan(0);
 });
-
-async function holdFileDownloads(
-  page: Page,
-): Promise<{ readonly firstHeld: Promise<void>; readonly release: () => void }> {
-  let release = (): void => {
-    throw new Error('the download release is not initialized');
-  };
-  let reached = (): void => {
-    throw new Error('the download barrier is not initialized');
-  };
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const firstHeld = new Promise<void>((resolve) => {
-    reached = resolve;
-  });
-  await page.route(/\/api\/v1\/files\/[^/?]+\?/, async (route) => {
-    reached();
-    await released;
-    await route.continue();
-  });
-  return { firstHeld, release };
-}
 
 for (const viewport of [
   { width: 800, height: 600 },
