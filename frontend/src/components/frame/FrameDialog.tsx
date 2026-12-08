@@ -12,6 +12,7 @@ export function FrameDialog({
   returnFocus,
   label,
   className,
+  initialFocus,
   children,
 }: {
   readonly open: boolean;
@@ -19,6 +20,7 @@ export function FrameDialog({
   readonly returnFocus: RefObject<HTMLButtonElement | null>;
   readonly label: string;
   readonly className: string;
+  readonly initialFocus?: RefObject<HTMLElement | null>;
   readonly children: ReactElement;
 }): ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -85,14 +87,17 @@ export function FrameDialog({
     }
     if (open && !element.open) {
       element.showModal();
-      const current = element.querySelector<HTMLElement>('[aria-current="page"]') ?? focusableElements(element)[0];
+      const current =
+        element.querySelector<HTMLElement>('[aria-current="page"]') ??
+        initialFocus?.current ??
+        focusableElements(element)[0];
       current?.focus();
     }
     if (!open && element.open) {
       element.close();
       returnFocus.current?.focus();
     }
-  }, [open, returnFocus]);
+  }, [open, returnFocus, initialFocus]);
 
   return (
     <dialog ref={dialog} aria-label={label} data-frame-only="" className={className}>

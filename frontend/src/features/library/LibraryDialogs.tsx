@@ -13,6 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { type Action, type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
+import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
@@ -821,15 +822,13 @@ export function UploadPromptDialog({
   return (
     <ModalDialog open={open} busy={false} labelledBy={headingId} returnFocus={returnFocus} onClose={onClose}>
       <div className="flex flex-col gap-4">
-        <h2 id={headingId} className="font-serif text-title">
-          {t('library.upload')}
-        </h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 id={headingId} className="font-serif text-title">
+            {t('library.upload')}
+          </h2>
+          <CloseButton label={t('library.close')} onClick={onClose} />
+        </div>
         <ConfirmationPrompt reason="upload" />
-        <FormActions>
-          <ActionButton busy={false} onClick={onClose} className={quietButtonClass}>
-            {t('library.close')}
-          </ActionButton>
-        </FormActions>
       </div>
     </ModalDialog>
   );
