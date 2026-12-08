@@ -732,7 +732,7 @@ test.describe('answering an assignment', () => {
     await withdrawThroughTheApi(deployment, pavel, issueId);
 
     await expect(page.getByText('This assignment is no longer available.', { exact: true })).toBeFocused();
-    await expect(page.getByRole('link', { name: 'All homework', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to homework', exact: true })).toBeVisible();
   });
 });
 

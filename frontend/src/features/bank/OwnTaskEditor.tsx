@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -887,12 +888,10 @@ export function OwnTaskEditorPage(): ReactElement {
       headingDir="auto"
       focusTitle={missing || epoch > 0 || (arrival.saved && !arrival.preview)}
       focusRequest={epoch}
+      {...(ready ? { back: <BackButton to={bankAddress('own')} label={t('bank.editor.back')} /> } : {})}
     >
       {ready ? (
         <>
-          <Link to={bankAddress('own')} className={`${linkClass} self-start`}>
-            {t('bank.editor.back')}
-          </Link>
           {me.email_verified ? (
             <EditorContent
               key={taskId}

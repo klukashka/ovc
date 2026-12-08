@@ -274,7 +274,9 @@ export interface Basket {
 
 export const basketKey: readonly unknown[] = ['bank', 'basket'];
 
-export const basketAddress = '/bank/basket';
+export function basketAddress(bank: BankKind): string {
+  return bank === 'shared' ? '/bank/basket' : '/bank/basket?bank=own';
+}
 
 export const basketLimit = 100;
 

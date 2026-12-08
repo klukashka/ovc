@@ -25,7 +25,7 @@ import { DelayedLoading, LoadFailed, RefetchFailed, focusHeadingIfLost } from '.
 import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { type PaletteColour, paletteDotClass } from '../../components/ui/palette.ts';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate, localeOf } from '../../lib/format/dates.ts';
@@ -289,32 +289,27 @@ export function LessonView({
   const { t } = useTranslation();
   const phase = phaseOf(lesson, now);
   return (
-    <>
-      <p>
-        <BackLink to="/schedule">{t('lesson.back')}</BackLink>
-      </p>
-      <PageColumns
-        asideLabel={t('lesson.about')}
-        main={
-          <>
-            <div data-part="join" className="flex flex-col gap-3">
-              <p role="status" className="text-strong">
-                <PhaseWord phase={phase} lesson={lesson} me={me} />
-              </p>
-              {room}
-            </div>
-            {lesson.description === null ? null : (
-              <p dir="auto" data-part="description" className="max-w-running-text break-words whitespace-pre-line">
-                {lesson.description}
-              </p>
-            )}
-            {materials}
-            {assignments}
-          </>
-        }
-        aside={<AboutLesson lesson={lesson} me={me} />}
-      />
-    </>
+    <PageColumns
+      asideLabel={t('lesson.about')}
+      main={
+        <>
+          <div data-part="join" className="flex flex-col gap-3">
+            <p role="status" className="text-strong">
+              <PhaseWord phase={phase} lesson={lesson} me={me} />
+            </p>
+            {room}
+          </div>
+          {lesson.description === null ? null : (
+            <p dir="auto" data-part="description" className="max-w-running-text break-words whitespace-pre-line">
+              {lesson.description}
+            </p>
+          )}
+          {materials}
+          {assignments}
+        </>
+      }
+      aside={<AboutLesson lesson={lesson} me={me} />}
+    />
   );
 }
 
@@ -678,6 +673,7 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
     <Page
       {...headingOf(lesson, notFound)}
       actionsBelowTitleOnPhones
+      back={<BackButton to="/schedule" label={t('lesson.back')} />}
       action={
         <>
           {lesson?.channel_id != null ? (

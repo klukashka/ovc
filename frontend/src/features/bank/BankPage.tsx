@@ -304,13 +304,13 @@ function BankContent({ bank }: { readonly bank: BankKind }): ReactElement {
   return <BankBrowser bank={bank} nodes={nodes.data} />;
 }
 
-function BasketLink(): ReactElement {
+function BasketLink({ bank }: { readonly bank: BankKind }): ReactElement {
   const { t } = useTranslation();
   const basket = useBasket();
   const count = basket.data?.entries.length ?? null;
   return (
     <>
-      <Link to={basketAddress} className={linkClass}>
+      <Link to={basketAddress(bank)} className={linkClass}>
         {count === null ? t('bank.basket.link') : t('bank.basket.linkCount', { count })}
       </Link>
       <span role="status" className="sr-only">
@@ -338,7 +338,7 @@ export function BankPage(): ReactElement {
       action={
         ready && me.email_verified ? (
           <>
-            <BasketLink />
+            <BasketLink bank={bank} />
             {bank === 'own' ? (
               <Link to={newOwnTaskAddress} className={primaryButtonClass}>
                 {t('bank.newTask')}
