@@ -377,7 +377,7 @@ From slice 8 (pending owner review). A template's readiness ([validation](../../
 | Stale save (`conflict`) | This changed elsewhere / Reload | Задание изменили в другом месте / Обновить |
 | Add block bar | Add block | Добавить блок |
 | Block types | Instruction / Material / Single choice / Multiple choice / Short text / Number / Long text / File | Инструкция / Материал / Один вариант / Несколько вариантов / Короткий ответ / Число / Развёрнутый ответ / Файл |
-| Block buttons and menu (pending owner review) | Move up / Move down / Actions for block {position}. {type} / Duplicate / Delete | Выше / Ниже / Действия с блоком {position}. {type} / Дублировать / Удалить |
+| Block buttons and menu; Move up and Move down are the arrow buttons' accessible names and tooltips (pending owner review) | Move up / Move down / Actions for block {position}. {type} / Duplicate / Delete | Выше / Ниже / Действия с блоком {position}. {type} / Дублировать / Удалить |
 | Block navigation (pending owner review) | Block navigation / Blocks · {count} | Навигация по блокам / Блоки · {count} |
 | Add-block groups (pending owner review) | Materials / Checked automatically / Checked by you | Материалы / Проверяются автоматически / Проверяете вы |
 | Instruction hint (pending owner review) | Text and instructions for students | Текст и инструкции для учеников |

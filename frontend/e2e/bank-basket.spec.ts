@@ -226,6 +226,31 @@ test.describe('подборка', () => {
     await expect(page.getByRole('button', { name: 'Выше: задание 1', exact: true })).toBeFocused();
   });
 
+  test('Move up and Move down are arrow icon buttons titled by their names', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await collected(deployment, tutor, 2);
+
+    await openBasket(page, tutor, 2);
+
+    const moveUp = page.getByRole('button', { name: 'Выше: задание 2', exact: true });
+    const moveDown = page.getByRole('button', { name: 'Ниже: задание 1', exact: true });
+    await expect(moveUp).toHaveAttribute('title', 'Выше: задание 2');
+    await expect(moveDown).toHaveAttribute('title', 'Ниже: задание 1');
+    await expect(moveUp).toHaveText('');
+    await expect(moveDown).toHaveText('');
+    await expect(moveUp.locator('svg[data-outline-icon]')).toHaveCount(1);
+    await expect(moveDown.locator('svg[data-outline-icon]')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Выше: задание 1', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(page.getByRole('button', { name: 'Ниже: задание 2', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(moveUp).toHaveAttribute('aria-disabled', 'false');
+  });
+
   test('Remove of a middle entry moves focus to the next entry heading', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await collected(deployment, tutor, 3);

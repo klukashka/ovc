@@ -1327,6 +1327,24 @@ test.describe('builder order and focus', () => {
     expect(await textareaValues(page, 'Text')).toEqual(['Second', 'First']);
   });
 
+  test('Move up and Move down are arrow icon buttons named and titled by their text', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
+
+    await openBuilder(page, tutor, template.id);
+
+    const moveUp = block(page, '1. Instruction').getByRole('button', { name: 'Move up', exact: true });
+    const moveDown = block(page, '1. Instruction').getByRole('button', { name: 'Move down', exact: true });
+    await expect(moveUp).toHaveAttribute('title', 'Move up');
+    await expect(moveDown).toHaveAttribute('title', 'Move down');
+    await expect(moveUp).toHaveText('');
+    await expect(moveDown).toHaveText('');
+    await expect(moveUp.locator('svg[data-outline-icon]')).toHaveCount(1);
+    await expect(moveDown.locator('svg[data-outline-icon]')).toHaveCount(1);
+    await expect(moveUp).toHaveAttribute('aria-disabled', 'true');
+    await expect(moveDown).toHaveAttribute('aria-disabled', 'false');
+  });
+
   test('dragging a block by its handle onto another block moves it there', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', [
