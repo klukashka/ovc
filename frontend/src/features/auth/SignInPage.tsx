@@ -169,7 +169,7 @@ export function SignInPage(): ReactElement {
         <ActionButton
           type="submit"
           busy={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-4 text-strong text-on-accent hover:bg-accent-hover aria-disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-4 text-button text-on-accent hover:bg-accent-hover aria-disabled:opacity-60"
         >
           {t('signIn.submit')}
         </ActionButton>

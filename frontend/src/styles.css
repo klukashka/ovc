@@ -41,6 +41,9 @@
   --text-strong: 15px;
   --text-strong--line-height: 22px;
   --text-strong--font-weight: 500;
+  --text-button: 15px;
+  --text-button--line-height: 22px;
+  --text-button--font-weight: 500;
   --text-small: 14px;
   --text-small--line-height: 20px;
   --text-label: 13px;

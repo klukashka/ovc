@@ -15,7 +15,7 @@ const frameClass: Record<Frame, string> = {
 };
 
 const frameButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-border-strong px-4 text-strong text-text aria-pressed:bg-accent aria-pressed:text-on-accent';
+  'inline-flex min-h-11 items-center justify-center rounded-md border border-border-strong px-4 text-button text-text aria-pressed:bg-accent aria-pressed:text-on-accent';
 
 function PreviewContent({
   assignment,
