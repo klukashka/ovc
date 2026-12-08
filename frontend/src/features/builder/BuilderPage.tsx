@@ -54,6 +54,7 @@ import { LibraryUpload } from '../library/upload.ts';
 import { fetchStudentView, fetchTemplate, saveTemplate, templateKey } from './api.ts';
 import { type AutosaveStatus, type SaveOutcome, type Template, TemplateAutosave } from './autosave.ts';
 import { AddBlockChoices } from './AddBlockChoices.tsx';
+import { dropPlaceholderClass, useReorderDrag } from '../../components/ui/reorderDrag.ts';
 import { BlockCard, type BlockActions } from './BlockCard.tsx';
 import { BlockNavigation } from './BlockNavigation.tsx';
 import {
@@ -348,7 +349,13 @@ function Editor({
   const deleteCancel = useRef<HTMLButtonElement>(null);
   const deleteHeadingId = `${prefix}-delete-heading`;
   const deleteTextId = `${prefix}-delete-text`;
-  const dragged = useRef<string | null>(null);
+  const reorder = useReorderDrag({
+    enabled: true,
+    itemKeys: blocks.map((block) => block.id),
+    onMove: (from, to) => {
+      changeBlocks((current) => placeBlock(current, from, to));
+    },
+  });
   const failedAddresses = useRef(new Set<string>());
   const titleValue = useRef(title);
   const blocksValue = useRef(blocks);
@@ -675,25 +682,8 @@ function Editor({
         focus(focusId(prefix, block.id, 'add-picture'));
       },
       focus,
-      dragStart: (): void => {
-        dragged.current = block.id;
-      },
-      dragEnd: (): void => {
-        dragged.current = null;
-      },
-      drop: (): void => {
-        const from = dragged.current;
-        dragged.current = null;
-        if (from === null || from === block.id) {
-          return;
-        }
-        changeBlocks((current) =>
-          placeBlock(
-            current,
-            current.findIndex((entry) => entry.id === from),
-            index,
-          ),
-        );
+      startDrag: (event): void => {
+        reorder.startDrag(event, index);
       },
     };
   }
@@ -880,27 +870,30 @@ function Editor({
                 {templateProblems.map((code) => t(`builder.problemCodes.${code}`)).join(' ')}
               </p>
             )}
-            <div className="flex flex-col divide-y divide-border">
-              {blocks.map((block, index) => (
-                <BlockCard
-                  key={block.id}
-                  block={block}
-                  context={{
-                    prefix,
-                    origin: window.location.origin,
-                    index,
-                    count: blocks.length,
-                    problems: showProblems ? (summary.problems.get(block.id) ?? []) : [],
-                    materials: display.materials,
-                    images: display.images,
-                    uploads: uploads.filter((entry) => entry.blockId === block.id),
-                    canAddPictures: me.email_verified,
-                    full: blocks.length >= limits.blocks,
-                    addressFailed,
-                  }}
-                  actions={blockActions(block, index)}
-                />
-              ))}
+            <div className="relative">
+              <div ref={reorder.listRef} className="flex flex-col divide-y divide-border">
+                {blocks.map((block, index) => (
+                  <BlockCard
+                    key={block.id}
+                    block={block}
+                    context={{
+                      prefix,
+                      origin: window.location.origin,
+                      index,
+                      count: blocks.length,
+                      problems: showProblems ? (summary.problems.get(block.id) ?? []) : [],
+                      materials: display.materials,
+                      images: display.images,
+                      uploads: uploads.filter((entry) => entry.blockId === block.id),
+                      canAddPictures: me.email_verified,
+                      full: blocks.length >= limits.blocks,
+                      addressFailed,
+                    }}
+                    actions={blockActions(block, index)}
+                  />
+                ))}
+              </div>
+              <div ref={reorder.placeholderRef} hidden data-drop-placeholder="" className={dropPlaceholderClass} />
             </div>
           </section>
           <AddBlockChoices
