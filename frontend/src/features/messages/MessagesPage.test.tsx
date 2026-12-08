@@ -3347,7 +3347,9 @@ test('with a conversation open below 760 px of available width Messages shows th
   const heading = await screen.findByRole('heading', { level: 2, name: 'Student' });
 
   const back = screen.getByRole('link', { name: 'Back to the list' });
-  expect(back.parentElement).toBe(heading.closest('[data-chat-header]'));
+  const header = heading.closest('[data-chat-header]');
+  expect(header).toBeInstanceOf(HTMLElement);
+  expect(back.closest('[data-chat-header]')).toBe(header);
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy();
 });

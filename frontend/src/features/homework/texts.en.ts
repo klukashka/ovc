@@ -7,6 +7,7 @@ export const homeworkTexts = {
       library: 'Back to the library',
       builder: 'Back to the assignment',
       student: 'Back to the student',
+      group: 'Back to the group',
       lesson: 'Back to the lesson',
     },
     steps: { task: 'Task', who: 'Who', when: 'When', answers: 'Answers to the student' },

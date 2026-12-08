@@ -16,7 +16,6 @@ export const assignmentTexts: AssignmentTexts = {
   list: {
     label: 'Задания',
     back: 'К заданиям',
-    allHomework: 'Все задания',
     noDeadline: 'Без срока',
     submittedOn: 'Сдано {date}',
     checkedOn: 'Проверено {date}',

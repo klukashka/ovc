@@ -32,7 +32,7 @@ import {
 } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -1059,23 +1059,16 @@ function ReviewContent({
     return (
       <>
         <ReviewForm submission={query.data} filter={filter} gone={gone} />
-        {gone ? (
-          <>
-            <GoneNotice />
-            <p>
-              <BackLink to={queueAddress(filter)}>{t('homework.review.back')}</BackLink>
-            </p>
-          </>
-        ) : null}
+        {gone ? <GoneNotice /> : null}
       </>
     );
   }
 
   return (
-    <Page {...(submission === undefined ? {} : { headingText: submission.title, headingDir: 'auto' as const })}>
-      <p>
-        <BackLink to={queueAddress(filter)}>{t('homework.review.back')}</BackLink>
-      </p>
+    <Page
+      {...(submission === undefined ? {} : { headingText: submission.title, headingDir: 'auto' as const })}
+      back={<BackButton to={queueAddress(filter)} label={t('homework.review.back')} />}
+    >
       {queryError !== null && queryError.status !== 404 && query.data !== undefined ? (
         <RefetchFailed
           error={queryError}

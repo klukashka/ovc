@@ -41,7 +41,7 @@ import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { Refusal, refusalText } from '../../components/ui/Refusal.tsx';
 import { hasUnknownOutcome, settledRequest } from '../../components/ui/settled.ts';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
@@ -1025,9 +1025,6 @@ function GroupView({
   const { t } = useTranslation();
   return (
     <>
-      <p>
-        <BackLink to="/groups">{t('groups.back')}</BackLink>
-      </p>
       <p className="flex items-center gap-2 text-text-muted">
         <GroupDot colour={group.colour} />
         {group.archived_at === null ? null : <StatusWord tone="muted">{t('groups.archived')}</StatusWord>}
@@ -1281,6 +1278,7 @@ export function GroupPage(): ReactElement {
       {...(notFound ? { title: 'page.notFound' as const } : {})}
       {...(shown === null ? {} : { headingText: shown.name })}
       focusTitle={notFound}
+      {...(groupTexts.ready ? { back: <BackButton to="/groups" label={t('groups.back')} /> } : {})}
       actionsBelowTitleOnPhones
       action={
         shown === null ? null : (

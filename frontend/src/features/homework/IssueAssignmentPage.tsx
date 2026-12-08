@@ -26,7 +26,7 @@ import { CalendarIcon, ClockIcon, EyeIcon, GroupIcon, StudentIcon, TaskIcon } fr
 import { useFormPreset, useLeaveFormRoute } from '../../components/ui/formRoute.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
-import { BackLink } from '../../components/ui/BackLink.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type FeatureTexts, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -639,6 +639,7 @@ type BackLinkKey =
   | 'homework.issueForm.back.library'
   | 'homework.issueForm.back.builder'
   | 'homework.issueForm.back.student'
+  | 'homework.issueForm.back.group'
   | 'homework.issueForm.back.lesson';
 
 function backLinkKey(address: string): BackLinkKey {
@@ -647,6 +648,9 @@ function backLinkKey(address: string): BackLinkKey {
   }
   if (address.startsWith('/students/')) {
     return 'homework.issueForm.back.student';
+  }
+  if (address.startsWith('/groups/')) {
+    return 'homework.issueForm.back.group';
   }
   if (address.startsWith('/lessons/')) {
     return 'homework.issueForm.back.lesson';
@@ -675,13 +679,6 @@ function IssueAssignmentContent({ texts }: { readonly texts: FeatureTexts }): Re
   });
   const templateError = template.error === null || template.data !== undefined ? null : asApiError(template.error);
   const notFound = texts.ready && (!templateIdValid || templateError?.code === 'not_found');
-  const backLink = (
-    <p>
-      <BackLink to={backAddress} onLeave={leave}>
-        {t(backLinkKey(backAddress))}
-      </BackLink>
-    </p>
-  );
 
   function body(): ReactElement {
     if (!texts.ready) {
@@ -747,8 +744,14 @@ function IssueAssignmentContent({ texts }: { readonly texts: FeatureTexts }): Re
   }
 
   return (
-    <Page width="form" {...(notFound ? { title: 'page.notFound' as const } : {})} focusTitle={notFound}>
-      {texts.ready ? backLink : null}
+    <Page
+      width="form"
+      {...(notFound ? { title: 'page.notFound' as const } : {})}
+      focusTitle={notFound}
+      {...(texts.ready
+        ? { back: <BackButton to={backAddress} label={t(backLinkKey(backAddress))} onLeave={leave} /> }
+        : {})}
+    >
       {body()}
     </Page>
   );

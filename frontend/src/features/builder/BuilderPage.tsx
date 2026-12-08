@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type UseQueryResult, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactElement,
   type RefObject,
@@ -19,6 +19,7 @@ import { Link, useLocation, useParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
 import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -53,7 +54,7 @@ import { type SaveToBankTarget, type SavedToBank, SaveToBankDialog } from '../ba
 import { bankTextLoaders } from '../bank/texts.ts';
 import { issueAssignmentAddress } from '../homework/api.ts';
 import { IssuedNotice, homeworkTextLoaders, useIssuedResult } from '../homework/IssueAssignment.tsx';
-import { fetchFolders, folderTree, libraryFoldersKey, libraryListsKey } from '../library/api.ts';
+import { type LibraryFolder, fetchFolders, folderTree, libraryFoldersKey, libraryListsKey } from '../library/api.ts';
 import { folderAddress } from '../library/LibraryTable.tsx';
 import { LibraryUpload } from '../library/upload.ts';
 import { fetchStudentView, fetchTemplate, saveTemplate, templateKey } from './api.ts';
@@ -250,12 +251,7 @@ function errorText(t: TFunction, error: ApiError): string {
 
 function Breadcrumbs({ folderId }: { readonly folderId: string | null }): ReactElement {
   const { t } = useTranslation();
-  const client = useApiClient();
-  const folders = useQuery({
-    queryKey: libraryFoldersKey,
-    queryFn: ({ signal }) => fetchFolders(client, signal),
-    retry: false,
-  });
+  const folders = useLibraryFolders(true);
   const node = folderTree(folders.data ?? []).find((entry) => entry.folder.id === folderId);
   return (
     <nav aria-label={t('builder.path')}>
@@ -276,6 +272,31 @@ function Breadcrumbs({ folderId }: { readonly folderId: string | null }): ReactE
       </ol>
     </nav>
   );
+}
+
+function useLibraryFolders(enabled: boolean): UseQueryResult<readonly LibraryFolder[]> {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: libraryFoldersKey,
+    queryFn: ({ signal }) => fetchFolders(client, signal),
+    retry: false,
+    enabled,
+  });
+}
+
+const isolate = (text: string): string => `\u2068${text}\u2069`;
+
+function BuilderBack({ folderId }: { readonly folderId: string | null }): ReactElement {
+  const { t } = useTranslation();
+  const folders = useLibraryFolders(folderId !== null);
+  const folder = folderId === null ? undefined : (folders.data ?? []).find((entry) => entry.id === folderId);
+  const label =
+    folderId === null
+      ? t('builder.back')
+      : folder === undefined
+        ? t('builder.backToFolder')
+        : t('builder.backToNamedFolder', { name: isolate(folder.name) });
+  return <BackButton to={folderAddress(folderId)} label={label} />;
 }
 
 function ConflictNotice({ onReload }: { readonly onReload: () => Promise<boolean> }): ReactElement {
@@ -1157,6 +1178,11 @@ function BuilderContent({ templateId }: { readonly templateId: string }): ReactE
       actionsBelowTitleOnPhones
       status={<div ref={setStatusSlot} className="flex flex-wrap items-center gap-2" />}
       action={editorShown ? <div ref={setActionSlot} className="contents" /> : undefined}
+      {...(builderTexts.ready
+        ? {
+            back: <BuilderBack folderId={loaded?.template.folder_id ?? null} />,
+          }
+        : {})}
     >
       {missing ? <NotFoundContent /> : null}
       <LiveNotice
