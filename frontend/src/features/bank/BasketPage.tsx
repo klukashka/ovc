@@ -1,4 +1,12 @@
-import { type ReactElement, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import {
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -15,6 +23,7 @@ import {
 import { ArrowDownIcon, ArrowUpIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
+import { dropPlaceholderClass, liftedItemClass, useReorderDrag } from '../../components/ui/reorderDrag.ts';
 import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -26,8 +35,6 @@ import { bankRefusalText } from './refusals.ts';
 import { bankTextLoaders } from './texts.ts';
 import { taskView } from './taskView.ts';
 import { VariantDialog } from './VariantDialog.tsx';
-
-const draggedEntryType = 'application/x-ovc-basket-entry';
 
 function entryHeadingId(entryId: string): string {
   return `basket-entry-${entryId}`;
@@ -64,8 +71,7 @@ function Entry({
   busy,
   onMove,
   onRemove,
-  onDragStart,
-  onDrop,
+  onStartDrag,
 }: {
   readonly entry: BasketEntry;
   readonly position: number;
@@ -73,62 +79,24 @@ function Entry({
   readonly busy: boolean;
   readonly onMove: (offset: -1 | 1) => void;
   readonly onRemove: () => void;
-  readonly onDragStart: () => void;
-  readonly onDrop: () => void;
+  readonly onStartDrag: (event: ReactPointerEvent<HTMLElement>) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const headingId = entryHeadingId(entry.id);
   const line = entry.task.line === null ? null : t('bank.lineNumber', { number: entry.task.line });
-  const container = useRef<HTMLElement>(null);
-  const latestDrop = useRef(onDrop);
-  useEffect(() => {
-    latestDrop.current = onDrop;
-  });
-  useEffect(() => {
-    const element = container.current;
-    if (element === null) {
-      return undefined;
-    }
-    function carriesEntry(event: DragEvent): boolean {
-      return event.dataTransfer?.types.includes(draggedEntryType) === true;
-    }
-    function dragOver(event: DragEvent): void {
-      if (!carriesEntry(event)) {
-        return;
-      }
-      event.preventDefault();
-      if (event.dataTransfer !== null) {
-        event.dataTransfer.dropEffect = 'move';
-      }
-    }
-    function drop(event: DragEvent): void {
-      if (!carriesEntry(event)) {
-        return;
-      }
-      event.preventDefault();
-      latestDrop.current();
-    }
-    element.addEventListener('dragover', dragOver);
-    element.addEventListener('drop', drop);
-    return (): void => {
-      element.removeEventListener('dragover', dragOver);
-      element.removeEventListener('drop', drop);
-    };
-  }, []);
   return (
-    <section ref={container} aria-labelledby={headingId} className="flex flex-col gap-2 border-t border-border py-4">
+    <section
+      aria-labelledby={headingId}
+      data-reorder-item=""
+      className={`flex flex-col gap-2 border-t border-border py-4 data-lifted:-mx-3 data-lifted:px-3 ${liftedItemClass}`}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span
-          draggable
           aria-hidden="true"
           title={t('bank.basket.drag')}
           data-drag-handle=""
-          onDragStart={(event) => {
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData(draggedEntryType, entry.id);
-            onDragStart();
-          }}
-          className="inline-flex min-h-11 min-w-11 cursor-grab items-center justify-center text-icon select-none"
+          onPointerDown={onStartDrag}
+          className="inline-flex min-h-11 min-w-11 cursor-grab touch-none items-center justify-center text-icon select-none"
         >
           ⠿
         </span>
@@ -220,13 +188,28 @@ function BasketContent({
   const forgetDropped = useForgetDropped();
   const [problem, setProblem] = useState<string | null>(null);
   const pendingFocus = useRef<FocusTarget | null>(null);
-  const dragged = useRef<string | null>(null);
   const clearCancel = useRef<HTMLButtonElement>(null);
   const clearReturn = useRef<HTMLElement | null>(null);
   const emptyHeading = useRef<HTMLHeadingElement>(null);
   const clearHeadingId = useId();
   const clearTextId = useId();
   const entries = basket.data?.entries;
+  const reorder = useReorderDrag({
+    enabled: !busy,
+    itemKeys: (entries ?? []).map((entry) => entry.id),
+    onMove: (from, to) => {
+      const moved = entries?.[from];
+      if (entries === undefined || moved === undefined) {
+        throw new Error('a basket entry was dragged from outside the list');
+      }
+      const order = reordered(entries, from, to);
+      void run(
+        () => actions.reorder(order, true),
+        { place: { kind: 'element', id: entryHeadingId(moved.id) }, expected: order },
+        { kind: 'element', id: entryHeadingId(moved.id) },
+      );
+    },
+  });
 
   const dropped = basket.data?.dropped ?? 0;
 
@@ -249,7 +232,12 @@ function BasketContent({
     pendingFocus.current = null;
     const place = target.place;
     if (place.kind === 'element') {
-      document.getElementById(place.id)?.focus();
+      const element = document.getElementById(place.id);
+      if (element === null) {
+        onFocusHeading();
+      } else {
+        element.focus();
+      }
     } else if (place.kind === 'empty') {
       emptyHeading.current?.focus();
     } else {
@@ -257,7 +245,7 @@ function BasketContent({
     }
   });
 
-  async function run(change: () => Promise<void>, focus: FocusTarget): Promise<void> {
+  async function run(change: () => Promise<void>, focus: FocusTarget, afterFailure?: FocusPlace): Promise<void> {
     setProblem(null);
     onBusy(true);
     try {
@@ -270,6 +258,10 @@ function BasketContent({
         await actions.reload();
       } else {
         setProblem(bankRefusalText(t, refusal));
+      }
+      const shown = actions.order();
+      if (afterFailure !== undefined && shown !== undefined) {
+        pendingFocus.current = { place: afterFailure, expected: shown };
       }
     } finally {
       onBusy(false);
@@ -329,52 +321,40 @@ function BasketContent({
           </Link>
         </div>
       ) : (
-        <div className="flex flex-col border-b border-border">
-          {entries.map((entry, index) => (
-            <Entry
-              key={entry.id}
-              entry={entry}
-              position={index + 1}
-              count={entries.length}
-              busy={busy}
-              onMove={(offset) => {
-                const order = reordered(entries, index, index + offset);
-                void run(() => actions.reorder(order), {
-                  place: { kind: 'element', id: entryButtonId(entry.id, offset < 0 ? 'up' : 'down') },
-                  expected: order,
-                });
-              }}
-              onRemove={() => {
-                const neighbour = entries[index + 1] ?? entries[index - 1];
-                void run(() => actions.remove(entry.id), {
-                  place:
-                    neighbour === undefined
-                      ? { kind: 'heading' }
-                      : { kind: 'element', id: entryHeadingId(neighbour.id) },
-                  expected: entries.filter((candidate) => candidate.id !== entry.id).map((candidate) => candidate.id),
-                });
-              }}
-              onDragStart={() => {
-                dragged.current = entry.id;
-              }}
-              onDrop={() => {
-                const from = entries.findIndex((candidate) => candidate.id === dragged.current);
-                dragged.current = null;
-                if (busy || from === -1 || from === index) {
-                  return;
-                }
-                const moved = entries[from];
-                if (moved === undefined) {
-                  return;
-                }
-                const order = reordered(entries, from, index);
-                void run(() => actions.reorder(order), {
-                  place: { kind: 'element', id: entryHeadingId(moved.id) },
-                  expected: order,
-                });
-              }}
-            />
-          ))}
+        <div className="relative">
+          <div ref={reorder.listRef} className="flex flex-col border-b border-border">
+            {entries.map((entry, index) => (
+              <Entry
+                key={entry.id}
+                entry={entry}
+                position={index + 1}
+                count={entries.length}
+                busy={busy}
+                onMove={(offset) => {
+                  const order = reordered(entries, index, index + offset);
+                  const pressed: FocusPlace = {
+                    kind: 'element',
+                    id: entryButtonId(entry.id, offset < 0 ? 'up' : 'down'),
+                  };
+                  void run(() => actions.reorder(order, false), { place: pressed, expected: order }, pressed);
+                }}
+                onRemove={() => {
+                  const neighbour = entries[index + 1] ?? entries[index - 1];
+                  void run(() => actions.remove(entry.id), {
+                    place:
+                      neighbour === undefined
+                        ? { kind: 'heading' }
+                        : { kind: 'element', id: entryHeadingId(neighbour.id) },
+                    expected: entries.filter((candidate) => candidate.id !== entry.id).map((candidate) => candidate.id),
+                  });
+                }}
+                onStartDrag={(event) => {
+                  reorder.startDrag(event, index);
+                }}
+              />
+            ))}
+          </div>
+          <div ref={reorder.placeholderRef} hidden data-drop-placeholder="" className={dropPlaceholderClass} />
         </div>
       )}
       <ModalDialog

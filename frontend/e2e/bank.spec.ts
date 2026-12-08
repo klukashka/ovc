@@ -4,6 +4,15 @@ import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThr
 import { type OwnTaskPlace, type SharedBank, createOwnTask, renameOwnTask, seedSharedBank, unpublish } from './bank.ts';
 import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
+import {
+  boxOf,
+  liftByHandle,
+  liftDistance,
+  movePointerTo,
+  placeholderOf,
+  placeholderTopReaches,
+  tallViewport,
+} from './pointerDrag.ts';
 
 const searchPath = '/api/v1/bank/shared/search';
 const seededBanks = new WeakMap<Deployment, Promise<SharedBank>>();
@@ -408,6 +417,28 @@ test.describe('мой банк', () => {
     await addBar(page).getByRole('button', { name: 'Инструкция', exact: true }).click();
 
     await expect(editorBlock(page, '2. Инструкция').getByRole('textbox', { name: 'Текст', exact: true })).toBeFocused();
+  });
+
+  test('dragging block 2 by its handle past the middle of block 1 places it first in the editor', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const task = await createOwnTask(deployment, tutor, 'Порядок', ownPlace(bank), 2);
+    await page.setViewportSize(tallViewport);
+    await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Порядок');
+    const first = await boxOf(editorBlock(page, '1. Инструкция'));
+    const handle = await liftByHandle(page, editorBlock(page, '2. Инструкция').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, first.y + liftDistance);
+    await placeholderTopReaches(page, first.y);
+
+    await page.mouse.up();
+
+    await expect(editorBlock(page, '1. Инструкция').getByRole('textbox', { name: 'Текст', exact: true })).toHaveValue(
+      'Шаг 2.',
+    );
+    await expect(placeholderOf(page)).toBeHidden();
   });
 
   test('Move down keeps focus on the pressed button, also when it becomes unavailable at the bottom', async ({

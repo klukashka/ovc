@@ -21,6 +21,17 @@ import {
 } from './fixtures.ts';
 import { type BuilderRecord, installBuilderRecord } from './builder-record.ts';
 import { redactPath } from './diagnostic-redaction.ts';
+import {
+  afterTwoFrames,
+  boxOf,
+  liftByHandle,
+  liftDistance,
+  movePointerTo,
+  placeholderOf,
+  tallViewport,
+  placeholderReachesListEnd,
+  placeholderTopReaches,
+} from './pointerDrag.ts';
 import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipSaveDelay } from './save-delay.ts';
 import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import { accessToken, callApi, inSeedBatches } from './tutoring.ts';
@@ -281,19 +292,6 @@ function dialog(page: Page): Locator {
   return page.getByRole('dialog');
 }
 
-async function afterTwoFrames(page: Page): Promise<void> {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            resolve();
-          });
-        });
-      }),
-  );
-}
-
 function isTemplateSave(response: Response, id: string): boolean {
   return (
     response.request().method() === 'PUT' && new URL(response.url()).pathname === `/api/v1/library/templates/${id}`
@@ -377,13 +375,8 @@ async function sentinelTemplate(deployment: Deployment, tutor: TestAccount): Pro
   ]);
 }
 
-async function dragOnto(page: Page, handle: Locator, target: Locator): Promise<void> {
-  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
-  await handle.dispatchEvent('dragstart', { dataTransfer });
-  await target.getByRole('heading').dispatchEvent('dragenter', { dataTransfer });
-  await target.getByRole('heading').dispatchEvent('dragover', { dataTransfer });
-  await target.getByRole('heading').dispatchEvent('drop', { dataTransfer });
-  await handle.dispatchEvent('dragend', { dataTransfer });
+function threeInstructions(): BlockSeed[] {
+  return [instruction('First'), instruction('Second'), instruction('Third')];
 }
 
 async function dropIsTaken(target: Locator, type: 'dragover' | 'drop', dataType: string): Promise<boolean> {
@@ -397,12 +390,6 @@ async function dropIsTaken(target: Locator, type: 'dragover' | 'drop', dataType:
     },
     { type, dataType },
   );
-}
-
-async function cancelBlockDrag(page: Page, handle: Locator): Promise<void> {
-  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
-  await handle.dispatchEvent('dragstart', { dataTransfer });
-  await handle.dispatchEvent('dragend', { dataTransfer });
 }
 
 function templateSaves(page: Page, id: string): Request[] {
@@ -1345,63 +1332,180 @@ test.describe('builder order and focus', () => {
     await expect(moveDown).toHaveAttribute('aria-disabled', 'false');
   });
 
-  test('dragging a block by its handle onto another block moves it there', async ({ page, deployment }) => {
+  test('dragging block 3 by its handle between blocks 1 and 2 places it second and saves that order', async ({
+    page,
+    deployment,
+  }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
-    const template = await createTemplate(deployment, tutor, 'Order', [
-      instruction('First'),
-      instruction('Second'),
-      instruction('Third'),
-    ]);
+    const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+    await page.setViewportSize(tallViewport);
     await openBuilder(page, tutor, template.id, { pageClock: true });
+    const first = await boxOf(block(page, '1. Instruction'));
+    const second = await boxOf(block(page, '2. Instruction'));
+    const handle = await liftByHandle(page, block(page, '3. Instruction').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, first.y + first.height);
+    await placeholderTopReaches(page, second.y);
     const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
 
-    await dragOnto(page, block(page, '3. Instruction').locator('[data-drag-handle]'), block(page, '1. Instruction'));
+    await page.mouse.up();
+    await skipSaveDelay(page);
+    await saved;
+
+    expect(await textareaValues(page, 'Text')).toEqual(['First', 'Third', 'Second']);
+    await expect(placeholderOf(page)).toBeHidden();
+  });
+
+  test('dragging block 1 past the middle of the last block places it last', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+    await page.setViewportSize(tallViewport);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const first = await boxOf(block(page, '1. Instruction'));
+    const third = await boxOf(block(page, '3. Instruction'));
+    const handle = await liftByHandle(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, third.y + third.height - liftDistance);
+    await placeholderTopReaches(page, third.y + third.height - first.height);
+    const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await page.mouse.up();
+    await skipSaveDelay(page);
+    await saved;
+
+    expect(await textareaValues(page, 'Text')).toEqual(['Second', 'Third', 'First']);
+  });
+
+  test('dragging the last block past the middle of the first places it first', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+    await page.setViewportSize(tallViewport);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const first = await boxOf(block(page, '1. Instruction'));
+    const handle = await liftByHandle(page, block(page, '3. Instruction').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, first.y + liftDistance);
+    await placeholderTopReaches(page, first.y);
+    const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await page.mouse.up();
     await skipSaveDelay(page);
     await saved;
 
     expect(await textareaValues(page, 'Text')).toEqual(['Third', 'First', 'Second']);
   });
 
-  test('a cancelled block drag followed by a drop of outside text moves no block and saves nothing', async ({
+  test('holding a dragged block near the bottom edge scrolls a long list until it can land last', async ({
     page,
     deployment,
   }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
-    const template = await createTemplate(deployment, tutor, 'Order', [
-      instruction('First'),
-      instruction('Second'),
-      instruction('Third'),
-    ]);
+    const texts = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+    const template = await createTemplate(deployment, tutor, 'Long order', texts.map(instruction));
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const bar = await boxOf(addBar(page));
+    const handle = await liftByHandle(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, bar.y - liftDistance * 2);
+    await placeholderReachesListEnd(page);
+    const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await page.mouse.up();
+    await skipSaveDelay(page);
+    await saved;
+
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    expect(await textareaValues(page, 'Text')).toEqual([...texts.slice(1), 'One']);
+  });
+
+  test('Escape during a block drag puts every block back and saves nothing', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+    await page.setViewportSize(tallViewport);
     await openBuilder(page, tutor, template.id, { pageClock: true });
     const saves = templateSaves(page, template.id);
-    await cancelBlockDrag(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+    const first = await boxOf(block(page, '1. Instruction'));
+    const second = await boxOf(block(page, '2. Instruction'));
+    const handle = await liftByHandle(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, second.y + second.height - liftDistance);
+    await placeholderTopReaches(page, second.y + second.height - first.height);
 
-    const taken = await dropIsTaken(block(page, '3. Instruction').getByRole('heading'), 'drop', 'text/plain');
+    await page.keyboard.press('Escape');
     await skipSaveDelay(page);
     await afterTwoFrames(page);
 
-    expect(taken).toBe(false);
+    await expect(placeholderOf(page)).toBeHidden();
+    await expect(block(page, '2. Instruction')).toHaveAttribute('style', '');
+    expect(await boxOf(block(page, '1. Instruction'))).toEqual(first);
     expect(await textareaValues(page, 'Text')).toEqual(['First', 'Second', 'Third']);
     expect(saves).toEqual([]);
   });
 
-  test('a block drag ended without a drop is forgotten by a later drop of block data', async ({ page, deployment }) => {
+  test('a block drag released where it started changes nothing and saves nothing', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
-    const template = await createTemplate(deployment, tutor, 'Order', [
-      instruction('First'),
-      instruction('Second'),
-      instruction('Third'),
-    ]);
+    const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+    await page.setViewportSize(tallViewport);
     await openBuilder(page, tutor, template.id, { pageClock: true });
     const saves = templateSaves(page, template.id);
-    await cancelBlockDrag(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+    await liftByHandle(page, block(page, '2. Instruction').locator('[data-drag-handle]'));
 
-    await dropIsTaken(block(page, '3. Instruction').getByRole('heading'), 'drop', 'application/x-ovc-block');
+    await page.mouse.up();
     await skipSaveDelay(page);
     await afterTwoFrames(page);
 
+    await expect(placeholderOf(page)).toBeHidden();
     expect(await textareaValues(page, 'Text')).toEqual(['First', 'Second', 'Third']);
     expect(saves).toEqual([]);
+  });
+
+  test('a block drag keeps focus in a field of the moved block', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+    await page.setViewportSize(tallViewport);
+    await openBuilder(page, tutor, template.id);
+    await block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true }).focus();
+    const third = await boxOf(block(page, '3. Instruction'));
+    const handle = await liftByHandle(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, third.y + third.height - liftDistance);
+    await placeholderReachesListEnd(page);
+
+    await page.mouse.up();
+
+    const moved = block(page, '3. Instruction').getByRole('textbox', { name: 'Text', exact: true });
+    await expect(moved).toHaveValue('First');
+    await expect(moved).toBeFocused();
+  });
+
+  test('a block drag keeps focus in a field of a block it moves aside', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+    await page.setViewportSize(tallViewport);
+    await openBuilder(page, tutor, template.id);
+    await block(page, '2. Instruction').getByRole('textbox', { name: 'Text', exact: true }).focus();
+    const first = await boxOf(block(page, '1. Instruction'));
+    const handle = await liftByHandle(page, block(page, '3. Instruction').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, first.y + liftDistance);
+    await placeholderTopReaches(page, first.y);
+
+    await page.mouse.up();
+
+    const aside = block(page, '3. Instruction').getByRole('textbox', { name: 'Text', exact: true });
+    await expect(aside).toHaveValue('Second');
+    await expect(aside).toBeFocused();
+  });
+
+  test('a block drag keeps focus where it was', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+    await page.setViewportSize(tallViewport);
+    await openBuilder(page, tutor, template.id);
+    await titleField(page).focus();
+    const second = await boxOf(block(page, '2. Instruction'));
+    const handle = await liftByHandle(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
+    await movePointerTo(page, handle, second.y + second.height - liftDistance);
+
+    await page.mouse.up();
+
+    await expect(block(page, '2. Instruction').getByRole('textbox', { name: 'Text', exact: true })).toHaveValue(
+      'First',
+    );
+    await expect(titleField(page)).toBeFocused();
   });
 
   test('a drag of outside text over a block is left to the browser', async ({ page, deployment }) => {
@@ -1414,7 +1518,7 @@ test.describe('builder order and focus', () => {
     expect(taken).toBe(false);
   });
 
-  test('a drag of block data over a block is taken as a move', async ({ page, deployment }) => {
+  test('a native drag of any data over a block is left to the browser', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
     await openBuilder(page, tutor, template.id);
@@ -1425,7 +1529,7 @@ test.describe('builder order and focus', () => {
       'application/x-ovc-block',
     );
 
-    expect(taken).toBe(true);
+    expect(taken).toBe(false);
   });
 
   test('a text dropped into a block field is left to the browser', async ({ page, deployment }) => {
@@ -1443,16 +1547,16 @@ test.describe('builder order and focus', () => {
     expect(await textareaValues(page, 'Text')).toEqual(['First', 'Second']);
   });
 
-  test('a dragged block handle carries no text that a field would take on a drop', async ({ page, deployment }) => {
+  test('the block handle starts no native drag that could carry text', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
     await openBuilder(page, tutor, template.id);
-    const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
 
-    await block(page, '2. Instruction').locator('[data-drag-handle]').dispatchEvent('dragstart', { dataTransfer });
+    const draggable = await block(page, '2. Instruction')
+      .locator('[data-drag-handle]')
+      .evaluate((handle) => handle instanceof HTMLElement && handle.draggable);
 
-    expect(await dataTransfer.evaluate((transfer) => [...transfer.types])).toEqual(['application/x-ovc-block']);
-    expect(await dataTransfer.evaluate((transfer) => transfer.getData('text/plain'))).toBe('');
+    expect(draggable).toBe(false);
   });
 
   test('Duplicate copies a block with fresh identifiers and focuses the copy', async ({ page, deployment }) => {
