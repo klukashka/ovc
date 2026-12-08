@@ -58,6 +58,7 @@ export const en: Resources = {
     confirmationAction: 'Confirm email',
     studentConfirmationBody: 'Confirm your email to keep studying with your tutor. We sent a link to {email}.',
     resendConfirmation: 'Send the link again',
+    resendConfirmationShort: 'Send',
   },
   section: {
     today: 'Today',

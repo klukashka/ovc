@@ -9,8 +9,10 @@ export const invitationPageTexts: InvitationPageTexts = {
   checkEmailOrSignIn: 'Проверьте почту или войдите, чтобы принять приглашение.',
   signedInAs: 'Вы вошли как {email}.',
   accept: 'Принять',
-  useAnotherAccount: 'Войти под другим аккаунтом',
-  reclaimWaiting: 'Есть связи, которые ждут вашего выбора',
+  useAnotherAccount: 'Выйти, чтобы войти под другим аккаунтом',
+  reclaimWaiting: 'Есть связи, которые ждут вашего выбора.',
+  reclaimChoose: 'Выбрать, какие связи оставить',
+  reclaimChooseShort: 'Выбрать',
   tutorAccount:
     'В аккаунте репетитора нельзя заниматься как ученик. Чтобы принять приглашение, выйдите и войдите под аккаунтом ученика.',
   signOutForStudent: 'Выйти, чтобы войти как ученик',

@@ -3,9 +3,8 @@ import { type ReactElement, type RefObject, useEffect, useId, useRef, useState }
 import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
-import { folderStepClass } from '../../components/ui/Actions.tsx';
-import { quietButtonClass } from '../../components/ui/Form.tsx';
-import { FolderIcon } from '../../components/ui/icons.tsx';
+import { actionClass, folderStepClass } from '../../components/ui/Actions.tsx';
+import { ChevronDownIcon, FolderIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { SearchField } from '../../components/ui/SearchField.tsx';
@@ -214,9 +213,11 @@ function Listing({
                 void loadNextPage(listing);
               }
             }}
-            className={quietButtonClass}
+            aria-label={t('homework.showMore')}
+            className={actionClass}
           >
-            {t('homework.showMore')}
+            <ChevronDownIcon />
+            {t('load.more')}
           </button>
         </p>
       ) : null}

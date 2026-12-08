@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 
 import { useApiClient } from '../../lib/api/client.ts';
 import { done, refusedBy, useAction } from '../ui/action.ts';
-import { ActionButton, FormNotice, textButtonClass } from '../ui/Form.tsx';
+import { ActionButton, FormNotice, actionClass } from '../ui/Form.tsx';
+import { SendIcon } from '../ui/icons.tsx';
 import { Refusal } from '../ui/Refusal.tsx';
 
 export function StudentConfirmation({ email }: { readonly email: string }): ReactElement {
@@ -21,8 +22,9 @@ export function StudentConfirmation({ email }: { readonly email: string }): Reac
   return (
     <>
       <p>{t('frame.studentConfirmationBody', { email })}</p>
-      <ActionButton busy={action.busy} onClick={resend} className={`${textButtonClass} -ms-3`}>
-        {t('frame.resendConfirmation')}
+      <ActionButton busy={action.busy} onClick={resend} label={t('frame.resendConfirmation')} className={actionClass}>
+        <SendIcon />
+        {t('frame.resendConfirmationShort')}
       </ActionButton>
       {action.state.kind === 'done' ? <FormNotice takeFocus>{t('checkEmail.sent')}</FormNotice> : null}
       <Refusal state={action.state} />

@@ -685,14 +685,13 @@ test.describe('an invitation on a phone in Russian', () => {
         element.textContent.startsWith('В аккаунте репетитора нельзя заниматься как ученик.'),
       );
       const button = Array.from(document.querySelectorAll('main button')).find(
-        (element): boolean => element.textContent === 'Выйти, чтобы войти как ученик',
+        (element): boolean => element.getAttribute('aria-label') === 'Выйти, чтобы войти как ученик',
       );
       if (notice === undefined || button === undefined)
         throw new Error('the tutor invitation notice or sign-out is missing');
       return {
         noticeStart: notice.getBoundingClientRect().left,
-        labelStart:
-          button.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(button).paddingInlineStart),
+        labelStart: button.getBoundingClientRect().left,
       };
     });
 
@@ -776,7 +775,7 @@ test.describe('an invitation on a phone in Russian', () => {
       acceptStacked: await stackedAtFullWidth(
         page,
         page.getByRole('button', { name: 'Принять' }),
-        page.getByRole('button', { name: 'Войти под другим аккаунтом' }),
+        page.getByRole('button', { name: 'Выйти, чтобы войти под другим аккаунтом' }),
       ),
       sideways: await scrollsSideways(page),
     };

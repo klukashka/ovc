@@ -39,7 +39,7 @@ const runningTextFiles: ReadonlySet<string> = new Set([
   'src/features/auth/CheckEmail.tsx',
 ]);
 const underlineExplanations: Readonly<Record<UnderlineProblemKind, string>> = {
-  underlined: 'underlined at rest outside running text; use a text button, a link or BackLink',
+  underlined: 'underlined at rest outside running text; use an action, a link or the back button',
   textDecoration: 'sets text decoration through an arbitrary value',
   stalePending: 'is listed as pending but no longer underlines anything; remove it from the list',
 };

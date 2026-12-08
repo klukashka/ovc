@@ -4,8 +4,7 @@ import { backButtonClass } from './BackButton.tsx';
 import { CrossIcon } from './icons.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
-export const actionClass =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border-strong px-3 text-strong text-text hover:bg-hover active:bg-border aria-disabled:opacity-60 [&>svg]:shrink-0 [&>svg]:text-icon';
+export { actionClass } from './Form.tsx';
 
 export const folderStepClass =
   'inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-2 text-start text-small text-accent-text hover:bg-hover [&>svg]:shrink-0 [&>svg]:text-icon';

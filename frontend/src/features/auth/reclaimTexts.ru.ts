@@ -6,6 +6,7 @@ export const reclaimTexts: ReclaimTexts = {
   account: 'Ваш аккаунт',
   accountHint: 'Прежде чем что-то оставить, проверьте имя и фото: их мог задать кто-то другой.',
   editAccount: 'Изменить имя и фото',
+  editAccountShort: 'Изменить',
   links: 'Репетиторы, добавленные до подтверждения',
   requests: 'Запросы, отправленные до подтверждения',
   keep: 'Оставить',

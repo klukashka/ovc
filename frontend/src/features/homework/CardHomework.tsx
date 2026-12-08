@@ -9,8 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
-import { ChevronRightIcon } from '../../components/ui/icons.tsx';
+import { linkClass } from '../../components/ui/Form.tsx';
+import { ChevronDownIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -156,9 +156,11 @@ export function CardHomeworkTab({ relationshipId }: { readonly relationshipId: s
               void loadNextPage(query);
             }
           }}
-          className={quietButtonClass}
+          aria-label={t('homework.showMore')}
+          className={actionClass}
         >
-          {t('homework.showMore')}
+          <ChevronDownIcon />
+          {t('load.more')}
         </button>
       ) : null}
     </div>

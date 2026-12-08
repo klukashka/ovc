@@ -14,8 +14,7 @@ import {
 } from '../../components/ui/DataTable.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { quietButtonClass } from '../../components/ui/Form.tsx';
-import { FolderIcon, TaskIcon } from '../../components/ui/icons.tsx';
+import { ChevronDownIcon, FolderIcon, TaskIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -242,9 +241,11 @@ function IssuedList({
               void loadNextPage(list);
             }
           }}
-          className={quietButtonClass}
+          aria-label={t('homework.showMore')}
+          className={actionClass}
         >
-          {t('homework.showMore')}
+          <ChevronDownIcon />
+          {t('load.more')}
         </button>
       ) : null}
     </div>
