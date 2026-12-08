@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'vitest';
 
 import type { LessonPhase } from './lessonTiming.ts';
-import { type RoomOffer, type RoomSession, isRoomAddress, roomOfferOf, sessionAfterLessonChange } from './roomState.ts';
+import {
+  type RoomOffer,
+  type RoomSession,
+  isRoomAddress,
+  roomOfferOf,
+  sessionAfterLessonChange,
+  sessionAfterLessonRead,
+} from './roomState.ts';
 
 const offers: readonly (readonly [LessonPhase, boolean, RoomOffer, RoomOffer])[] = [
   ['before', false, { kind: 'opensAt' }, { kind: 'opensAt' }],
@@ -26,8 +33,8 @@ describe('the room offer of each lesson state', () => {
 });
 
 describe('the room session after a lesson change', () => {
-  const unseen: RoomSession = { kind: 'inTab', roomSeenOpen: false };
-  const seen: RoomSession = { kind: 'inTab', roomSeenOpen: true };
+  const unseen: RoomSession = { kind: 'inTab', roomSeenOpen: false, lastRead: 0 };
+  const seen: RoomSession = { kind: 'inTab', roomSeenOpen: true, lastRead: 0 };
 
   test('a first join keeps the session until the lesson data catches up with the opened room', () => {
     const lesson = { status: 'scheduled', room_open: false } as const;
@@ -52,6 +59,60 @@ describe('the room session after a lesson change', () => {
     const lesson = { status, room_open: false };
 
     const session = sessionAfterLessonChange(unseen, lesson);
+
+    expect(session).toEqual({ kind: 'outside' });
+  });
+});
+
+describe('the room session after numbered lesson reads', () => {
+  const open = { status: 'live', room_open: true } as const;
+  const closed = { status: 'live', room_open: false } as const;
+  const restarted: RoomSession = { kind: 'inTab', roomSeenOpen: false, lastRead: 3 };
+
+  test('a read issued before the restart answered, showing the old room open, does not arm the session', () => {
+    const oldRoom = { lesson: open, issued: 2 };
+
+    const session = sessionAfterLessonRead(restarted, oldRoom);
+
+    expect(session).toBe(restarted);
+  });
+
+  test('a read issued while the old room was closed and answered after the restart keeps the session', () => {
+    const closedWindow = { lesson: closed, issued: 3 };
+
+    const session = sessionAfterLessonRead(restarted, closedWindow);
+
+    expect(session).toBe(restarted);
+  });
+
+  test('a read issued after the restart answered arms the session', () => {
+    const newRoom = { lesson: open, issued: 4 };
+
+    const session = sessionAfterLessonRead(restarted, newRoom);
+
+    expect(session).toEqual({ kind: 'inTab', roomSeenOpen: true, lastRead: 4 });
+  });
+
+  test('an older read answered after a newer one is ignored', () => {
+    const armed: RoomSession = { kind: 'inTab', roomSeenOpen: true, lastRead: 5 };
+
+    const session = sessionAfterLessonRead(armed, { lesson: closed, issued: 4 });
+
+    expect(session).toBe(armed);
+  });
+
+  test('a newer read showing the room closed after the session was armed leaves the room', () => {
+    const armed: RoomSession = { kind: 'inTab', roomSeenOpen: true, lastRead: 4 };
+
+    const session = sessionAfterLessonRead(armed, { lesson: closed, issued: 5 });
+
+    expect(session).toEqual({ kind: 'outside' });
+  });
+
+  test.each(['ended', 'cancelled'] as const)('a lesson %s leaves the room whenever its read was issued', (status) => {
+    const old = { lesson: { status, room_open: false }, issued: 1 };
+
+    const session = sessionAfterLessonRead(restarted, old);
 
     expect(session).toEqual({ kind: 'outside' });
   });

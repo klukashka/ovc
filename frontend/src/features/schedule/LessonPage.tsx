@@ -474,9 +474,16 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
     issuedId === null ? null : { lessonId, count: 1 },
   );
   const action = useAction();
+  const originalEntry = useRoomEntry(lessonId);
+  const { issueRead, observeRead } = originalEntry;
   const query = useQuery({
     queryKey: key,
-    queryFn: () => fetchLesson(client, lessonId),
+    queryFn: async (): Promise<LessonView> => {
+      const issued = issueRead();
+      const read = await fetchLesson(client, lessonId);
+      observeRead({ lesson: read, issued });
+      return read;
+    },
     retry: false,
     refetchInterval: (current) => addressRenewalDelay(current.state.data, scheduler.wallClock()),
   });
@@ -489,23 +496,25 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
   const lesson = error === null ? query.data : undefined;
   const shownNotice = notice !== null && notice.lessonId === lessonId && !notFound ? notice : null;
   const controlsShown = lessonControlsShown(me, lesson, now);
-  const originalEntry = useRoomEntry(lessonId);
   const preview = useMediaPreview();
-  const { session, enter, leaveRoom: leave, observeLesson } = originalEntry;
+  const { session, enter, leaveRoom: leave, observeLesson, observeCachedLesson } = originalEntry;
   const entry = useMemo(
     (): RoomEntry => ({
       session,
       leaveRoom: leave,
       observeLesson,
+      observeCachedLesson,
+      issueRead,
+      observeRead,
       enter: (path, viaTab): ReturnType<RoomEntry['enter']> => {
         preview.stop();
         return enter(path, viaTab);
       },
     }),
-    [session, enter, leave, observeLesson, preview],
+    [session, enter, leave, observeLesson, observeCachedLesson, issueRead, observeRead, preview],
   );
   if (lesson !== undefined) {
-    entry.observeLesson(lesson);
+    entry.observeCachedLesson(lesson);
   }
   const lessonShown = lesson !== undefined;
   const { leaveRoom } = entry;
