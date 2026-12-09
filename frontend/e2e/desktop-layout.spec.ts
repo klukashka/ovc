@@ -25,6 +25,7 @@ import {
   callApi,
   createCard,
   createGroup,
+  endRelationship,
   seedActiveStudent,
   seedBlockedStudent,
 } from './tutoring.ts';
@@ -821,11 +822,12 @@ test.describe('the 360 px sweeps', () => {
   }) => {
     const { student } = await tutorWithStudentInGroup(deployment, longWord, longWord);
     const secondTutor = await seedVerifiedUser(deployment, longWord, 'en');
-    await acceptSignedIn(
-      deployment,
-      student,
-      (await createCard(deployment, secondTutor, longWord, student.email)).link,
-    );
+    const secondCard = await createCard(deployment, secondTutor, longWord, student.email);
+    await acceptSignedIn(deployment, student, secondCard.link);
+    const pastTutor = await seedVerifiedUser(deployment, longWord, 'en');
+    const pastCard = await createCard(deployment, pastTutor, longWord, student.email);
+    await acceptSignedIn(deployment, student, pastCard.link);
+    await endRelationship(deployment, pastTutor, pastCard.id);
     await signInThroughTheApi(page, student);
     const measured: Record<string, boolean> = {};
 

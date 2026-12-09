@@ -227,9 +227,9 @@ export function CurrentTutorTable({
     'button',
   );
   const columns: readonly TableColumn[] = [
-    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-2/3 tablet:w-6/12' },
+    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'tablet:w-6/12' },
     { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-3/12' },
-    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-3/12' },
+    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-40 tablet:w-3/12' },
   ];
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>
@@ -280,10 +280,10 @@ export function PastTutorTable({
     'a',
   );
   const columns: readonly TableColumn[] = [
-    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-2/3 tablet:w-4/12' },
+    { key: 'tutor', label: t('tutors.columns.tutor') },
     { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-3/12' },
     { key: 'ended', label: t('tutors.columns.ended'), secondary: true, width: 'w-3/12' },
-    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-2/12' },
+    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-40' },
   ];
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>
