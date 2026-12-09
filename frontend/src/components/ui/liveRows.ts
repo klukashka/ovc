@@ -70,6 +70,24 @@ export function useFocusAfterRemovedControl<T extends HTMLElement>(
   return control;
 }
 
+function renderedWithin(element: HTMLElement, row: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node !== null && node !== row; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') {
+      return false;
+    }
+  }
+  return true;
+}
+
+function firstRenderedIn(row: HTMLElement | null, selector: string): HTMLElement | null {
+  if (row === null) {
+    return null;
+  }
+  return (
+    Array.from(row.querySelectorAll<HTMLElement>(selector)).find((element) => renderedWithin(element, row)) ?? null
+  );
+}
+
 export function useFocusAfterRemovedRow(
   listRef: RefObject<HTMLElement | null>,
   keys: readonly string[],
@@ -151,8 +169,7 @@ export function useFocusAfterRemovedRow(
     const replacementInList = (): HTMLElement | null => {
       const rows = listRef.current?.querySelectorAll<HTMLElement>(`:scope > [${rowKeyAttribute}]`);
       const replacement = rows?.[before] ?? rows?.[before - 1] ?? null;
-      const inRow =
-        focusSelector === null ? replacement : (replacement?.querySelector<HTMLElement>(focusSelector) ?? null);
+      const inRow = focusSelector === null ? replacement : firstRenderedIn(replacement, focusSelector);
       return inRow ?? (keepPlainRowFocus ? replacement : null) ?? afterLastRemoved?.() ?? heading?.current ?? null;
     };
     if (row.inDialog && document.querySelector('dialog[open]') !== null) {

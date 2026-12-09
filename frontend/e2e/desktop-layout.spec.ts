@@ -25,6 +25,7 @@ import {
   callApi,
   createCard,
   createGroup,
+  endRelationship,
   seedActiveStudent,
   seedBlockedStudent,
 } from './tutoring.ts';
@@ -821,11 +822,12 @@ test.describe('the 360 px sweeps', () => {
   }) => {
     const { student } = await tutorWithStudentInGroup(deployment, longWord, longWord);
     const secondTutor = await seedVerifiedUser(deployment, longWord, 'en');
-    await acceptSignedIn(
-      deployment,
-      student,
-      (await createCard(deployment, secondTutor, longWord, student.email)).link,
-    );
+    const secondCard = await createCard(deployment, secondTutor, longWord, student.email);
+    await acceptSignedIn(deployment, student, secondCard.link);
+    const pastTutor = await seedVerifiedUser(deployment, longWord, 'en');
+    const pastCard = await createCard(deployment, pastTutor, longWord, student.email);
+    await acceptSignedIn(deployment, student, pastCard.link);
+    await endRelationship(deployment, pastTutor, pastCard.id);
     await signInThroughTheApi(page, student);
     const measured: Record<string, boolean> = {};
 
@@ -880,6 +882,15 @@ test.describe('the 360 px sweeps', () => {
             'My tutors: the row menu is a 44 px target': await isTarget(
               firstTableRow(shown).getByRole('button', { name: /^More actions for/ }),
             ),
+            'My tutors: Message sits under a current tutor’s name': await firstTableRow(shown)
+              .getByRole('rowheader')
+              .getByRole('link', { name: 'Messages' })
+              .isVisible(),
+            'My tutors: Message sits under a past tutor’s name': await tableRows(shown, 'Past tutors')
+              .first()
+              .getByRole('rowheader')
+              .getByRole('link', { name: 'Messages' })
+              .isVisible(),
             'My tutors: Send request is at the full width of its field': await atFullWidth(
               shown.getByRole('button', { name: 'Send request' }),
               shown.getByRole('textbox', { name: 'Tutor code', exact: true }),
@@ -892,7 +903,7 @@ test.describe('the 360 px sweeps', () => {
 
     expect(sideways).toEqual([]);
     expect(measured).toEqual(allTrue(measured));
-    expect(Object.keys(measured)).toHaveLength(13);
+    expect(Object.keys(measured)).toHaveLength(15);
     const main = await boxOf(page.locator('[data-column="main"]'));
     const aside = await boxOf(page.locator('[data-column="aside"]'));
     expect(aside.top).toBeGreaterThanOrEqual(main.bottom);
