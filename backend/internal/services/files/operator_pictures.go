@@ -39,14 +39,18 @@ func InspectOperatorPicture(name string, data []byte) (OperatorPicture, error) {
 	if len(filtered) == 0 || len(filtered) > domain.BankImportPictureMaxBytes {
 		return OperatorPicture{}, ErrUnsupported
 	}
-	sum := sha256.Sum256(filtered)
-	picture := OperatorPicture{Bytes: filtered, MediaType: kind.mediaType(), Extension: ruleOf(kind).extensions[0], SHA256: sum[:]}
+	if !size.known() {
+		return OperatorPicture{}, ErrUnsupported
+	}
 	width, widthFits := int32Of(size.width)
 	height, heightFits := int32Of(size.height)
-	if size.previewable() && widthFits && heightFits {
-		picture.Width, picture.Height = &width, &height
+	if !size.previewable() || !widthFits || !heightFits {
+		return OperatorPicture{}, ErrTooLarge
 	}
-	return picture, nil
+	sum := sha256.Sum256(filtered)
+	return OperatorPicture{
+		Bytes: filtered, MediaType: kind.mediaType(), Extension: ruleOf(kind).extensions[0], SHA256: sum[:], Width: &width, Height: &height,
+	}, nil
 }
 
 func filterOperatorPicture(kind fileKind, data []byte) ([]byte, pictureSize, error) {
