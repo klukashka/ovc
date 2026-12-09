@@ -198,7 +198,7 @@ One service, `internal/services/bank`, owns the own bank, the shared bank's read
 
 - **The tree** runs subject → exam → section → topic. An exam is `oge` or `ege` in this stage, held as data. A section hangs under a subject, optionally scoped to one exam, and a topic hangs under a section. Each node has a slug unique among its siblings and a Russian and an English name.
 - **A task's place** is its subject, section and topic, which are required, and optionally its exam, its part (1 to 3) and its line (1 to 40), which need an exam. The section and topic must belong to the subject, a section scoped to an exam must match the task's exam, and the topic must hang under the section; anything else answers `422 validation_failed` at the field.
-- **Exam structures:** per exam and subject, the operator keeps the ordered lines of a full variant, each with its part, line number, the topics it draws from and a count.
+- **Exam structures:** per exam and subject, the operator keeps the ordered lines of a full variant, each with its part, line number, the topics it covers and a count. A full variant draws each line by its line number only, from the tasks filed under that exam, subject and line; the line's `topic_ids` are shown with the structure and do not filter the draw (the owner's decision of 2026-12-09 at the task bank stage's slice review, pending owner review).
 - **Only the operator** changes the tree and the structures, through `ovc-admin`. A node is never deleted while a task is filed under it; retiring it hides it from the filters and from new filings, and tasks filed under it keep showing its name. Tutors file their own tasks in the tree and cannot change it.
 
 ### The shared bank
@@ -244,7 +244,7 @@ Every copy OVC makes of a shared task's block keeps a link to that task on the t
 - **Building** (`POST /bank/basket/build`) creates a template at the library's root titled with the build day in the tutor's timezone and language, «Вариант от 7 декабря 2026» or "Variant of 7 December 2026" (the form named by B3c-b, pending owner review), with one copy of each task's blocks in order, in one transaction:
   - `basket`: every entry in the basket's order;
   - `draw`: 1 to 40 rows, each a count of 1 to 10 per line or per topic (B3c-b, pending owner review), drawn without repeats across the rows from the listed shared tasks and the tutor's own tasks that match, through an injected random source;
-  - `full`: the operator's exam structure for an exam and a subject, each line drawn as `draw` does.
+  - `full`: the operator's exam structure for an exam and a subject, each line drawn as a `draw` row per line does, by its line number only, not filtered by the line's `topic_ids` (pending owner review).
 - **Limits:** a build or a pick beyond 100 blocks, beyond the 1 MiB block JSON a save may send, or beyond the library's caps or block budget answers `422 validation_failed` (`body`, `too_many`) and creates nothing. A save answers `413` for its body, but a build is copied on the server, so it answers `422`. A draw that finds fewer tasks than asked answers `422 validation_failed` at the row's count.
 - **The basket is kept** after a build.
 

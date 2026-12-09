@@ -635,7 +635,7 @@ An exam node's slug is `oge` or `ege` in this stage, held as data. Nodes are nev
 
 ### Bank exam structure
 
-`bank_exam_structures` has primary key `(exam_id, subject_id, line)`, with `part` (1 to 3), `count` (1 to 10) and `topic_ids`, a non-empty array of topic nodes. The full variant follows it in line order. `ovc-admin bank structures set` replaces one exam and subject's rows in one transaction.
+`bank_exam_structures` has primary key `(exam_id, subject_id, line)`, with `part` (1 to 3), `count` (1 to 10) and `topic_ids`, a non-empty array of topic nodes, which is shown with the structure and does not filter the draw. The full variant follows it in line order and draws each line by its line number only (pending owner review). `ovc-admin bank structures set` replaces one exam and subject's rows in one transaction.
 
 ### Shared task
 
