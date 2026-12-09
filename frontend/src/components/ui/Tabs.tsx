@@ -1,9 +1,18 @@
-import type { FocusEvent, ReactElement, ReactNode } from 'react';
+import { type FocusEvent, type ReactElement, type ReactNode, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
 const tabClass = 'inline-flex min-h-11 items-center border-b-2 px-1 text-small';
 const currentTabClass = `${tabClass} border-accent font-medium text-text`;
 const otherTabClass = `${tabClass} border-transparent text-text-muted hover:text-text`;
+const scrollingTabClass = 'whitespace-nowrap max-tablet:focus-visible:-outline-offset-2';
+
+export type PhoneTabs = 'wrap' | 'spread' | 'scroll';
+
+const phoneListClass: Readonly<Record<PhoneTabs, string>> = {
+  wrap: 'flex flex-wrap gap-6',
+  spread: 'flex flex-wrap justify-between gap-x-2 tablet:justify-start tablet:gap-6',
+  scroll: 'flex gap-4 [scrollbar-width:none] max-tablet:overflow-x-auto tablet:flex-wrap tablet:gap-6',
+};
 
 export interface RouteTab<K extends string> {
   readonly key: K;
@@ -11,35 +20,64 @@ export interface RouteTab<K extends string> {
   readonly label: ReactNode;
 }
 
+function revealTab(list: HTMLElement, tab: HTMLElement): void {
+  const visible = list.getBoundingClientRect();
+  const box = tab.getBoundingClientRect();
+  if (box.right > visible.right) list.scrollLeft += Math.ceil(box.right - visible.right);
+  if (box.left < visible.left) list.scrollLeft -= Math.ceil(visible.left - box.left);
+}
+
+function useCurrentTabInView(
+  list: { readonly current: HTMLUListElement | null },
+  current: string | null,
+  scrolls: boolean,
+): void {
+  useLayoutEffect(() => {
+    const element = scrolls ? list.current : null;
+    const tab = element?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!element || !tab) {
+      return undefined;
+    }
+    revealTab(element, tab);
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            revealTab(element, tab);
+          });
+    observer?.observe(tab);
+    observer?.observe(element);
+    return (): void => {
+      observer?.disconnect();
+    };
+  }, [list, current, scrolls]);
+}
+
 export function RouteTabs<K extends string>({
   label,
   tabs,
   current,
-  spreadOnPhones = false,
+  onPhones = 'wrap',
   busy = false,
 }: {
   readonly label: string;
   readonly tabs: readonly RouteTab<K>[];
   readonly current: K | null;
-  readonly spreadOnPhones?: boolean;
+  readonly onPhones?: PhoneTabs;
   readonly busy?: boolean;
 }): ReactElement {
+  const list = useRef<HTMLUListElement>(null);
+  useCurrentTabInView(list, current, onPhones === 'scroll');
+  const linkClass = (key: K): string => {
+    const shown = key === current ? currentTabClass : otherTabClass;
+    return onPhones === 'scroll' ? `${shown} ${scrollingTabClass}` : shown;
+  };
   return (
     <nav aria-label={label} aria-busy={busy} className="border-b border-border">
-      <ul
-        className={
-          spreadOnPhones
-            ? 'flex flex-wrap justify-between gap-x-2 tablet:justify-start tablet:gap-6'
-            : 'flex flex-wrap gap-6'
-        }
-      >
+      <ul ref={list} className={phoneListClass[onPhones]}>
         {tabs.map((tab) => (
           <li key={tab.key}>
-            <Link
-              to={tab.to}
-              aria-current={tab.key === current ? 'page' : undefined}
-              className={tab.key === current ? currentTabClass : otherTabClass}
-            >
+            <Link to={tab.to} aria-current={tab.key === current ? 'page' : undefined} className={linkClass(tab.key)}>
               {tab.label}
             </Link>
           </li>

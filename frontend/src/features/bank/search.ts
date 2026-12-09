@@ -30,6 +30,11 @@ export interface BankSearch {
   readonly refresh: () => Promise<SearchOutcome>;
 }
 
+interface PendingLoad {
+  readonly load: SearchLoad;
+  readonly settled: Promise<SearchOutcome>;
+}
+
 const superseded: SearchOutcome = { kind: 'superseded' };
 
 const expiryMarginMilliseconds = 30_000;
@@ -40,6 +45,7 @@ export function useBankSearch(): BankSearch {
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loading, setLoading] = useState<SearchLoad | null>(null);
   const running = useRef<AbortController | null>(null);
+  const pending = useRef<PendingLoad | null>(null);
   const shown = useRef<SearchResults | null>(null);
   const searches = useRef(0);
 
@@ -51,27 +57,32 @@ export function useBankSearch(): BankSearch {
   );
 
   const run = useCallback(
-    async (load: SearchLoad, work: (signal: AbortSignal) => Promise<SearchResults>): Promise<SearchOutcome> => {
+    (load: SearchLoad, work: (signal: AbortSignal) => Promise<SearchResults>): Promise<SearchOutcome> => {
       running.current?.abort();
       const controller = new AbortController();
       running.current = controller;
       setLoading(load);
-      try {
-        const next = await work(controller.signal);
-        if (controller.signal.aborted) {
-          return superseded;
+      const settled = (async (): Promise<SearchOutcome> => {
+        try {
+          const next = await work(controller.signal);
+          if (controller.signal.aborted) {
+            return superseded;
+          }
+          shown.current = next;
+          setResults(next);
+          return { kind: 'shown' };
+        } catch (thrown: unknown) {
+          return controller.signal.aborted ? superseded : { kind: 'refused', refusal: asBankRefusal(thrown) };
+        } finally {
+          if (running.current === controller) {
+            running.current = null;
+            pending.current = null;
+            setLoading(null);
+          }
         }
-        shown.current = next;
-        setResults(next);
-        return { kind: 'shown' };
-      } catch (thrown: unknown) {
-        return controller.signal.aborted ? superseded : { kind: 'refused', refusal: asBankRefusal(thrown) };
-      } finally {
-        if (running.current === controller) {
-          running.current = null;
-          setLoading(null);
-        }
-      }
+      })();
+      pending.current = { load, settled };
+      return settled;
     },
     [],
   );
@@ -128,6 +139,18 @@ export function useBankSearch(): BankSearch {
   }, [run, client]);
 
   const refresh = useCallback(async (): Promise<SearchOutcome> => {
+    for (let waiting = pending.current; waiting !== null; waiting = pending.current) {
+      if (waiting.load === 'refresh') {
+        return waiting.settled;
+      }
+      const outcome = await waiting.settled;
+      if (waiting.load === 'search' && outcome.kind !== 'superseded') {
+        return superseded;
+      }
+      if (outcome.kind === 'superseded' && pending.current === null) {
+        return superseded;
+      }
+    }
     const current = shown.current;
     if (current === null) {
       return superseded;
@@ -154,7 +177,9 @@ export function useAddressRefresh(
     const wait = Math.max(minimumRefreshMilliseconds, expiry - expiryMarginMilliseconds - scheduler.wallClock());
     return scheduler.schedule(wait, () => {
       void refresh().then((outcome) => {
-        onRefused(outcome.kind === 'refused' ? outcome.refusal : null);
+        if (outcome.kind !== 'superseded') {
+          onRefused(outcome.kind === 'refused' ? outcome.refusal : null);
+        }
       });
     });
   }, [results, refresh, scheduler, onRefused]);
@@ -163,6 +188,10 @@ export function useAddressRefresh(
     if (!failedAddresses.current.has(address)) {
       failedAddresses.current.add(address);
       void refresh().then((outcome) => {
+        if (outcome.kind === 'superseded') {
+          failedAddresses.current.delete(address);
+          return;
+        }
         onRefused(outcome.kind === 'refused' ? outcome.refusal : null);
       });
     }

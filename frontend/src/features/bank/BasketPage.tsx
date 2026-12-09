@@ -428,7 +428,13 @@ function HeaderActions({
   const count = basket.data?.entries.length ?? 0;
   return (
     <>
-      <ActionButton ref={variantButton} busy={false} onClick={onVariant} className={primaryButtonClass}>
+      <ActionButton
+        ref={variantButton}
+        busy={false}
+        unavailable={busy}
+        onClick={onVariant}
+        className={primaryButtonClass}
+      >
         {t('bank.basket.createVariant')}
       </ActionButton>
       <ActionMenu

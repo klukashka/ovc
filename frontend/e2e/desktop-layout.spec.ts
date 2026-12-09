@@ -368,6 +368,27 @@ test('the Teaching blocked-students table keeps Unblock on one line at 360 px wi
   expect(await scrollsSideways(page)).toBe(false);
 });
 
+test('the Homework tabs stay in one row at 360 px with the current tab in view and no sideways page scrolling', async ({
+  page,
+  deployment,
+}) => {
+  const tutor = await seedVerifiedUser(deployment, 'Репетитор');
+  await signInThroughTheApi(page, tutor);
+  await page.setViewportSize(phone);
+
+  await page.goto('/homework/review');
+
+  const tabs = page.getByRole('navigation', { name: 'Задания', exact: true }).getByRole('link');
+  await expect(tabs).toHaveCount(4);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const tops = await tabs.evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  await expect(tabs.filter({ hasText: 'На проверке' })).toBeInViewport({ ratio: 1 });
+  expect(await scrollsSideways(page)).toBe(false);
+});
+
 test('the My data export row keeps its action on one line at 1024 px', async ({ page, deployment }) => {
   const tutor = await seedVerifiedUser(deployment, 'Репетитор');
   await signInThroughTheApi(page, tutor);

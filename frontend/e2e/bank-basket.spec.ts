@@ -23,10 +23,16 @@ import {
   tallViewport,
 } from './pointerDrag.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
+import { HeldRequests } from './held-requests.ts';
 
 const basketPath = '/api/v1/bank/basket';
 const buildPath = '/api/v1/bank/basket/build';
 const seededBanks = new WeakMap<Deployment, Promise<SharedBank>>();
+const held = new HeldRequests();
+
+test.afterEach(async () => {
+  await held.releaseAll();
+});
 
 async function sharedBank(deployment: Deployment): Promise<SharedBank> {
   const known = seededBanks.get(deployment);
@@ -493,6 +499,55 @@ test.describe('вариант', () => {
     await expect(page.getByRole('button', { name: 'Создать вариант', exact: true })).toBeFocused();
   });
 
+  test('«Создать вариант» is unavailable while a reorder is saving and opens no dialog', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await collected(deployment, tutor, 2);
+    await openBasket(page, tutor, 2);
+    await held.hold(page, '**/api/v1/bank/basket');
+    await page.getByRole('button', { name: 'Ниже: задание 1', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Создать вариант', exact: true }).click();
+
+    await expect(page.getByRole('button', { name: 'Создать вариант', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('«Обновить» after a selection changed elsewhere reloads it and focuses the dialog heading', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await collected(deployment, tutor, 2);
+    await signInThroughTheApi(page, tutor);
+    const traffic = trafficAfterReady(page, [basketPath]);
+    await traffic.initialize();
+    await page.goto('/bank/basket');
+    await entry(page, 2).waitFor();
+    await expectRefetchedAfterTheSocketIsReady(traffic);
+    const dialog = await openVariantDialog(page);
+    const [, , elsewhere] = await sharedTaskIds(deployment, tutor, bank.subject);
+    if (elsewhere === undefined) {
+      throw new Error('the shared bank has fewer than three tasks');
+    }
+    await collectTask(deployment, tutor, 'shared', elsewhere);
+    diagnostics.expectFailure({ method: 'POST', path: buildPath, status: 409 });
+    await dialog.getByRole('button', { name: 'Создать вариант из 2 заданий', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Обновить', exact: true }).waitFor();
+
+    await dialog.getByRole('button', { name: 'Обновить', exact: true }).click();
+
+    await expect(dialog.getByRole('heading', { name: 'Создать вариант', exact: true })).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Создать вариант из 3 заданий', exact: true })).toBeVisible();
+  });
+
   test('a variant from the selection opens in the builder with its notice and the heading focused', async ({
     page,
     deployment,
@@ -580,7 +635,11 @@ test.describe('вариант', () => {
 });
 
 test.describe('сохранение блока в банк', () => {
-  async function openBuilderMenu(page: Page, deployment: Deployment, tutor: TestAccount): Promise<void> {
+  function builderTitle(page: Page): Locator {
+    return page.getByRole('textbox', { name: 'Название', exact: true });
+  }
+
+  async function openBuilderOfOneBlock(page: Page, deployment: Deployment, tutor: TestAccount): Promise<void> {
     const [entryId] = await collected(deployment, tutor, 1);
     if (entryId === undefined) {
       throw new Error('nothing was collected');
@@ -588,7 +647,16 @@ test.describe('сохранение блока в банк', () => {
     const templateId = await buildFromBasket(deployment, tutor, [entryId]);
     await signInThroughTheApi(page, tutor);
     await page.goto(`/homework/templates/${templateId}`);
+    await builderTitle(page).waitFor();
+  }
+
+  async function openBlockMenu(page: Page): Promise<void> {
     await page.getByRole('button', { name: 'Действия с блоком 1. Один вариант', exact: true }).click();
+  }
+
+  async function openBuilderMenu(page: Page, deployment: Deployment, tutor: TestAccount): Promise<void> {
+    await openBuilderOfOneBlock(page, deployment, tutor);
+    await openBlockMenu(page);
   }
 
   function saveDialog(page: Page): Locator {
@@ -605,6 +673,21 @@ test.describe('сохранение блока в банк', () => {
     const title = saveDialog(page).getByLabel('Название', { exact: true });
     await expect(title).toBeFocused();
     await expect(title).toHaveValue(bank.choice.prompt);
+  });
+
+  test('«Сохранить в банк» with a blank title keeps the dialog closed and focuses the title', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBuilderOfOneBlock(page, deployment, tutor);
+    await builderTitle(page).fill('');
+    await openBlockMenu(page);
+
+    await page.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
+
+    await expect(builderTitle(page)).toBeFocused();
+    await expect(saveDialog(page)).toHaveCount(0);
   });
 
   test('a save without a place focuses the subject field and sends nothing', async ({ page, deployment }) => {
@@ -635,7 +718,13 @@ test.describe('сохранение блока в банк', () => {
     await dialog.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText(`Сохранено в ваш банк: ${bank.choice.prompt}.`)).toBeVisible();
+    const notice = page
+      .getByRole('region', { name: '1. Один вариант', exact: true })
+      .getByRole('status')
+      .filter({ hasText: 'Сохранено в ваш банк' });
+    await expect(notice.getByText(`Сохранено в ваш банк: ${bank.choice.prompt}`, { exact: true })).toBeVisible();
+    await expect(notice.getByRole('link', { name: 'Открыть', exact: true })).toBeVisible();
+    await expect(notice).toBeInViewport();
     await expect(page.getByRole('button', { name: 'Действия с блоком 1. Один вариант', exact: true })).toBeFocused();
   });
 

@@ -52,6 +52,7 @@ export interface BankSheetProps {
   readonly onClose: () => void;
   readonly onAdded: (template: PickedTemplate, count: number) => void;
   readonly onReload: () => Promise<boolean>;
+  readonly onReady: (ready: boolean) => void;
 }
 
 type SheetAlert =
@@ -234,7 +235,7 @@ function SheetContent({
   const [reloading, setReloading] = useState(false);
   const attempts = useRef(0);
   const showButton = useRef<HTMLButtonElement>(null);
-  const onAddressFailed = useAddressRefresh(results, refresh, setRefreshProblem);
+  const onAddressFailed = useAddressRefresh(results?.bank === choice.bank ? results : null, refresh, setRefreshProblem);
 
   useEffect(() => {
     let active = true;
@@ -368,7 +369,9 @@ function SheetContent({
               error={refreshProblem.error}
               onRetry={() => {
                 void refresh().then((outcome) => {
-                  setRefreshProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                  if (outcome.kind !== 'superseded') {
+                    setRefreshProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                  }
                 });
               }}
             />
@@ -393,7 +396,9 @@ function SheetContent({
                 onToggle={toggle}
                 onMore={() => {
                   void more().then((outcome) => {
-                    setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                    if (outcome.kind !== 'superseded') {
+                      setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                    }
                   });
                 }}
                 onAddressFailed={onAddressFailed}
@@ -456,6 +461,12 @@ export function BankSheet(props: BankSheetProps): ReactElement {
     enabled: props.open,
   });
   const ready = texts.ready && (nodes.data !== undefined || nodes.isError);
+  const { onReady } = props;
+
+  useEffect(() => {
+    onReady(ready);
+  }, [ready, onReady]);
+
   return (
     <ModalDialog
       open={props.open && ready}

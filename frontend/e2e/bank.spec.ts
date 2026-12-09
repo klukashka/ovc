@@ -1,9 +1,19 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
-import { type OwnTaskPlace, type SharedBank, createOwnTask, renameOwnTask, seedSharedBank, unpublish } from './bank.ts';
+import {
+  type OwnTaskPlace,
+  type SharedBank,
+  createOwnPictureTask,
+  createOwnTask,
+  ownPictureName,
+  renameOwnTask,
+  seedSharedBank,
+  unpublish,
+} from './bank.ts';
 import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
+import { HeldRequests } from './held-requests.ts';
 import {
   boxOf,
   liftByHandle,
@@ -15,7 +25,16 @@ import {
 } from './pointerDrag.ts';
 
 const searchPath = '/api/v1/bank/shared/search';
+const ownSearchPath = '/api/v1/bank/own/search';
+const ownSearch = '**/api/v1/bank/own/search';
+const sharedSearch = '**/api/v1/bank/shared/search';
+const addressLifetimeMilliseconds = 11 * 60_000;
 const seededBanks = new WeakMap<Deployment, Promise<SharedBank>>();
+const held = new HeldRequests();
+
+test.afterEach(async () => {
+  await held.releaseAll();
+});
 
 async function sharedBank(deployment: Deployment): Promise<SharedBank> {
   const known = seededBanks.get(deployment);
@@ -400,6 +419,32 @@ test.describe('общий банк', () => {
     await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0);
   });
 
+  test('after a refused chip removal, a search that changes the chips leaves focus on «Показать»', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'));
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+    deployment.administer(['bank', 'nodes', 'retire', bank.subject.id]);
+    diagnostics.expectFailure({ method: 'POST', path: searchPath, status: 404 });
+    const refused = page.waitForResponse(
+      (response) => response.url().endsWith(searchPath) && response.status() === 404,
+    );
+    await removeChip(page, 'Один вариант').click();
+    await refused;
+    await removeChip(page, 'Один вариант').waitFor();
+    await choose(page, 'Предмет', 'Любой предмет');
+
+    await showButton(page).click();
+
+    await expect(removeChip(page, bank.subject.name)).toHaveCount(0);
+    await expect(removeChip(page, `«${searchWord}»`)).toBeVisible();
+    await expect(showButton(page)).toBeFocused();
+  });
+
   test('a task taken down between the list and Check is replaced by a notice that takes focus', async ({
     page,
     deployment,
@@ -713,41 +758,12 @@ test.describe('мой банк', () => {
 });
 
 test.describe('переключение банка', () => {
-  const heldRequests: (() => Promise<void>)[] = [];
-  const ownSearch = '**/api/v1/bank/own/search';
-  const sharedSearch = '**/api/v1/bank/shared/search';
-
-  test.afterEach(async () => {
-    for (const releaseHeld of heldRequests.splice(0)) {
-      await releaseHeld();
-    }
-  });
-
   function bankButton(page: Page, name: string): Locator {
     return page.getByRole('group', { name: 'Банк', exact: true }).getByRole('button', { name, exact: true });
   }
 
   function waitingList(page: Page): Locator {
     return page.locator('div[inert][aria-busy="true"]');
-  }
-
-  async function holdSearch(page: Page, address: string): Promise<void> {
-    let release: () => void = () => undefined;
-    let held = false;
-    const resumed = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(address, async (route) => {
-      held = true;
-      await resumed;
-      await route.continue();
-    });
-    heldRequests.push(async () => {
-      const answered = held ? page.waitForResponse(address) : null;
-      release();
-      await answered;
-      await page.unroute(address);
-    });
   }
 
   async function sharedListScrolled(page: Page, deployment: Deployment): Promise<number> {
@@ -767,7 +783,7 @@ test.describe('переключение банка', () => {
     deployment,
   }) => {
     const scrolled = await sharedListScrolled(page, deployment);
-    await holdSearch(page, ownSearch);
+    await held.hold(page, ownSearch);
 
     await bankButton(page, 'Мой банк').click();
 
@@ -798,11 +814,99 @@ test.describe('переключение банка', () => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openBank(page, tutor, '/bank?bank=own');
     await page.getByRole('heading', { level: 2, name: 'Ваш банк пуст' }).waitFor();
-    await holdSearch(page, sharedSearch);
+    await held.hold(page, sharedSearch);
 
     await bankButton(page, 'Общий банк').click();
 
     await expect(waitingList(page)).toContainText('Ваш банк пуст');
     await expect(bankButton(page, 'Общий банк')).toBeFocused();
+  });
+});
+
+test.describe('адреса картинок', () => {
+  function picture(page: Page): Locator {
+    return taskSection(page, 1).getByRole('img', { name: ownPictureName, exact: true });
+  }
+
+  async function pictureLoaded(page: Page): Promise<void> {
+    await expect
+      .poll(() => picture(page).evaluate((image) => image instanceof HTMLImageElement && image.naturalWidth))
+      .toBe(1);
+  }
+
+  async function openOwnBankOnTheSharedClock(page: Page, deployment: Deployment, tutor: TestAccount): Promise<void> {
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor, '/bank?bank=own');
+  }
+
+  test('an own task picture shows from this site without a referrer', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, 'Картинка', ownPlace(bank));
+
+    await openBank(page, tutor, '/bank?bank=own');
+
+    await pictureLoaded(page);
+    await expect(picture(page)).toHaveAttribute('referrerpolicy', 'no-referrer');
+    const address = await picture(page).getAttribute('src');
+    expect(new URL(address ?? '', page.url()).origin).toBe(new URL(page.url()).origin);
+  });
+
+  test('the address refresh after the server passes the address lifetime shows the picture at a new address', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, 'Картинка', ownPlace(bank));
+    await openOwnBankOnTheSharedClock(page, deployment, tutor);
+    await pictureLoaded(page);
+    const expired = new URL((await picture(page).getAttribute('src')) ?? '', page.url()).href;
+    await control.advance(addressLifetimeMilliseconds / 1000);
+    const searched = page.waitForResponse(
+      (response) => response.url().endsWith(ownSearchPath) && response.request().method() === 'POST',
+    );
+    const renewed = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname.startsWith('/api/v1/files/') &&
+        response.url() !== expired,
+    );
+
+    await page.clock.runFor(addressLifetimeMilliseconds);
+
+    expect((await searched).status()).toBe(200);
+    const download = await renewed;
+    expect(download.status()).toBe(200);
+    await expect
+      .poll(() =>
+        picture(page).evaluate((image) => image instanceof HTMLImageElement && image.complete && image.currentSrc),
+      )
+      .toBe(download.url());
+    await pictureLoaded(page);
+    await expect(picture(page)).toHaveAttribute('referrerpolicy', 'no-referrer');
+  });
+
+  test('an address refresh during «Показать ещё» lets it finish and focus the first new task', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, '0 Картинка', ownPlace(bank));
+    for (let index = 1; index <= 20; index += 1) {
+      await createOwnTask(deployment, tutor, `Задача ${String(index).padStart(2, '0')}`, ownPlace(bank), 1);
+    }
+    await openOwnBankOnTheSharedClock(page, deployment, tutor);
+    await pictureLoaded(page);
+    const releaseMore = await held.hold(page, ownSearch);
+    await page.getByRole('button', { name: 'Показать ещё' }).click();
+    await page.clock.runFor(addressLifetimeMilliseconds);
+
+    await releaseMore();
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Задание 21', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0);
   });
 });
