@@ -2667,6 +2667,29 @@ run_ci_gate evidence-record --run 8001 --runs "$runs" --reproduced no
 check "$status|$(ci_lock_field pending)" "1|before-first,$ci_before" "evidence-record refuses a result line whose nonce the harness did not print before the run"
 contains "$output" "whose nonce the harness did not print" "the refusal names the missing nonce"
 
+make_evidence_runs 8001 "$ci_before" before-first "$(series_log before-first "$ci_before" 1 passed | sed -E 's/nonce([:=] ?)[0-9a-f]{32}/nonce\1***/')"
+
+run_ci_gate evidence-record --run 8001 --runs "$runs" --reproduced no
+
+check "$status|$(ci_lock_field pending)" "1|before-first,$ci_before" "evidence-record refuses a log whose nonces GitHub masked"
+contains "$output" "with its nonce masked as ***" "the refusal names the masked nonce"
+
+forged_nonce="$(printf '%032x' 4242)"
+make_evidence_runs 8001 "$ci_before" before-first "$(
+  printf '2026-11-27T09:00:00.0000000Z evidence selection: %s\n' "$ev_selection"
+  printf '2026-11-27T09:00:01.0000000Z evidence series before-first of candidate %s: 1 runs of the go selection\n' "$ci_before"
+  printf '2026-11-27T09:01:00.0000000Z evidence run 1/1 nonce: ***\n'
+  printf '2026-11-27T09:01:01.0000000Z evidence run 1/1 nonce: %s\n' "$forged_nonce"
+  printf '2026-11-27T09:01:02.0000000Z evidence result: run=1/1 outcome=passed nonce=%s\n' "$forged_nonce"
+  printf '2026-11-27T09:01:03.0000000Z evidence result: run=1/1 outcome=failed nonce=***\n'
+  printf '2026-11-27T09:59:00.0000000Z evidence series before-first: 1 runs, 1 passed, 0 failed, 0 ran no test\n'
+)"
+
+run_ci_gate evidence-record --run 8001 --runs "$runs" --reproduced no
+
+check "$status|$(ci_lock_field pending)" "1|before-first,$ci_before" "evidence-record refuses a masked log even when the run output printed an unmasked pair of its own"
+contains "$output" "with its nonce masked as ***" "the refusal names the masked nonce before any forged pair is matched"
+
 make_evidence_runs 8001 "$ci_before" before-first "$(series_log before-first "$ci_before" 1 passed)" cancelled
 
 run_ci_gate evidence-record --run 8001 --runs "$runs" --reproduced no

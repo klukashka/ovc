@@ -853,6 +853,26 @@ test_evidence_selection_fails() {
   expect_failure "evidence job selected by another scope" "$folder" "the evidence job must have the job-level if"
 }
 
+test_evidence_nonce_as_stop_token_fails() {
+  local folder
+  folder="$(new_fixture evidence-nonce-as-stop-token)"
+  add_job "$folder" evidence "$evidence_job"
+  replace_line "$(workflow_of "$folder")" '          pnpm e2e --retries=0 -g "$TITLE" --reporter=list' \
+    '          token="$(openssl rand -hex 16)"\n          echo "evidence run 1/1 nonce: $token"\n          echo "::stop-commands::$token"\n          pnpm e2e --retries=0 -g "$TITLE" --reporter=list\n          echo "::$token::"\n          echo "evidence result: run=1/1 outcome=passed nonce=$token"'
+
+  expect_failure "evidence job using its nonce as the stop-commands token" "$folder" "must not use a printed nonce as its stop-commands token"
+}
+
+test_evidence_separate_stop_token_passes() {
+  local folder
+  folder="$(new_fixture evidence-separate-stop-token)"
+  add_job "$folder" evidence "$evidence_job"
+  replace_line "$(workflow_of "$folder")" '          pnpm e2e --retries=0 -g "$TITLE" --reporter=list' \
+    '          token="$(openssl rand -hex 16)"\n          stop_token="$(openssl rand -hex 16)"\n          echo "evidence run 1/1 nonce: $token"\n          echo "::stop-commands::$stop_token"\n          pnpm e2e --retries=0 -g "$TITLE" --reporter=list\n          echo "::$stop_token::"\n          echo "evidence result: run=1/1 outcome=passed nonce=$token"'
+
+  expect_pass "evidence job with a stop-commands token of its own" "$folder"
+}
+
 test_job_keys_match_merge_gate() {
   local full docs expected actual status=0
   cases=$((cases + 1))
@@ -918,6 +938,8 @@ test_matrix_without_guard_fails
 test_evidence_job_passes
 test_evidence_upload_fails
 test_evidence_selection_fails
+test_evidence_nonce_as_stop_token_fails
+test_evidence_separate_stop_token_passes
 test_merge_gate_without_unset_toolchain_fails
 test_merge_gate_after_a_separator_without_unset_toolchain_fails
 test_second_merge_gate_call_without_unset_toolchain_fails
