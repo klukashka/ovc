@@ -261,6 +261,14 @@ export interface OwnTaskPlace {
   readonly topic: SeededNode;
 }
 
+export async function seedOwnTaskPlace(deployment: Deployment, operator: TestAccount): Promise<OwnTaskPlace> {
+  const suffix = randomBytes(4).toString('hex');
+  const subject = await addNode(deployment, operator, 'subject', `Algebra ${suffix}`, null);
+  const section = await addNode(deployment, operator, 'section', `Equations ${suffix}`, subject);
+  const topic = await addNode(deployment, operator, 'topic', `Quadratic equations ${suffix}`, section);
+  return { subject, section, topic };
+}
+
 export interface SavedOwnTask {
   readonly id: string;
   readonly version: number;
@@ -270,10 +278,15 @@ function instructionBlock(text: string): Record<string, unknown> {
   return { id: randomUUID(), type: 'instruction', text };
 }
 
-function ownTaskBody(title: string, place: OwnTaskPlace, blockCount: number): Record<string, unknown> {
+function ownTaskBody(
+  title: string,
+  place: OwnTaskPlace,
+  blockCount: number,
+  folderId: string | null = null,
+): Record<string, unknown> {
   return {
     title,
-    folder_id: null,
+    folder_id: folderId,
     subject_id: place.subject.id,
     section_id: place.section.id,
     topic_id: place.topic.id,
@@ -287,8 +300,16 @@ export async function createOwnTask(
   title: string,
   place: OwnTaskPlace,
   blockCount: number,
+  folderId: string | null = null,
 ): Promise<SavedOwnTask> {
-  const created = await send(deployment, tutor, 'POST', '/bank/own/tasks', 201, ownTaskBody(title, place, blockCount));
+  const created = await send(
+    deployment,
+    tutor,
+    'POST',
+    '/bank/own/tasks',
+    201,
+    ownTaskBody(title, place, blockCount, folderId),
+  );
   return { id: textOf(created, 'id'), version: numberOf(created, 'version') };
 }
 

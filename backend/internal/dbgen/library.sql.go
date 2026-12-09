@@ -321,6 +321,87 @@ func (q *Queries) GetServableMaterialFile(ctx context.Context, arg GetServableMa
 	return i, err
 }
 
+const listFolderLibraryBankTasks = `-- name: ListFolderLibraryBankTasks :many
+SELECT id, folder_id, title, normalised_title, updated_at, subject_id, section_id, topic_id, exam_id, part, line,
+    jsonb_array_length(blocks)::integer AS block_count, version
+FROM bank_tasks
+WHERE tutor_id = $1 AND folder_id = $2::uuid AND deleted_at IS NULL
+    AND normalised_title >= $3::text
+    AND (
+        normalised_title > $3::text
+        OR 'task' > $4::text COLLATE "C"
+        OR ('task' = $4::text AND id > $5::uuid)
+    )
+ORDER BY normalised_title, id
+LIMIT $6
+`
+
+type ListFolderLibraryBankTasksParams struct {
+	TutorID    domain.UserID
+	FolderID   pgtype.UUID
+	AfterTitle string
+	AfterKind  string
+	AfterID    pgtype.UUID
+	PageSize   int32
+}
+
+type ListFolderLibraryBankTasksRow struct {
+	ID              domain.BankTaskID
+	FolderID        *domain.FolderID
+	Title           string
+	NormalisedTitle string
+	UpdatedAt       time.Time
+	SubjectID       domain.BankNodeID
+	SectionID       domain.BankNodeID
+	TopicID         domain.BankNodeID
+	ExamID          *domain.BankNodeID
+	Part            *int32
+	Line            *int32
+	BlockCount      int32
+	Version         int64
+}
+
+func (q *Queries) ListFolderLibraryBankTasks(ctx context.Context, arg ListFolderLibraryBankTasksParams) ([]ListFolderLibraryBankTasksRow, error) {
+	rows, err := q.db.Query(ctx, listFolderLibraryBankTasks,
+		arg.TutorID,
+		arg.FolderID,
+		arg.AfterTitle,
+		arg.AfterKind,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFolderLibraryBankTasksRow
+	for rows.Next() {
+		var i ListFolderLibraryBankTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FolderID,
+			&i.Title,
+			&i.NormalisedTitle,
+			&i.UpdatedAt,
+			&i.SubjectID,
+			&i.SectionID,
+			&i.TopicID,
+			&i.ExamID,
+			&i.Part,
+			&i.Line,
+			&i.BlockCount,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFolderMaterials = `-- name: ListFolderMaterials :many
 SELECT materials.id, materials.folder_id, materials.title, materials.normalised_title, materials.attachment_id, materials.updated_at,
     attachments.filename, attachments.media_type::text AS media_type, attachments.size_bytes::bigint AS size_bytes, attachments.width,
@@ -425,6 +506,85 @@ func (q *Queries) ListFoldersOfTutor(ctx context.Context, tutorID domain.UserID)
 			&i.ParentID,
 			&i.Name,
 			&i.NormalisedName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRootLibraryBankTasks = `-- name: ListRootLibraryBankTasks :many
+SELECT id, folder_id, title, normalised_title, updated_at, subject_id, section_id, topic_id, exam_id, part, line,
+    jsonb_array_length(blocks)::integer AS block_count, version
+FROM bank_tasks
+WHERE tutor_id = $1 AND folder_id IS NULL AND deleted_at IS NULL
+    AND normalised_title >= $2::text
+    AND (
+        normalised_title > $2::text
+        OR 'task' > $3::text COLLATE "C"
+        OR ('task' = $3::text AND id > $4::uuid)
+    )
+ORDER BY normalised_title, id
+LIMIT $5
+`
+
+type ListRootLibraryBankTasksParams struct {
+	TutorID    domain.UserID
+	AfterTitle string
+	AfterKind  string
+	AfterID    pgtype.UUID
+	PageSize   int32
+}
+
+type ListRootLibraryBankTasksRow struct {
+	ID              domain.BankTaskID
+	FolderID        *domain.FolderID
+	Title           string
+	NormalisedTitle string
+	UpdatedAt       time.Time
+	SubjectID       domain.BankNodeID
+	SectionID       domain.BankNodeID
+	TopicID         domain.BankNodeID
+	ExamID          *domain.BankNodeID
+	Part            *int32
+	Line            *int32
+	BlockCount      int32
+	Version         int64
+}
+
+func (q *Queries) ListRootLibraryBankTasks(ctx context.Context, arg ListRootLibraryBankTasksParams) ([]ListRootLibraryBankTasksRow, error) {
+	rows, err := q.db.Query(ctx, listRootLibraryBankTasks,
+		arg.TutorID,
+		arg.AfterTitle,
+		arg.AfterKind,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRootLibraryBankTasksRow
+	for rows.Next() {
+		var i ListRootLibraryBankTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FolderID,
+			&i.Title,
+			&i.NormalisedTitle,
+			&i.UpdatedAt,
+			&i.SubjectID,
+			&i.SectionID,
+			&i.TopicID,
+			&i.ExamID,
+			&i.Part,
+			&i.Line,
+			&i.BlockCount,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -622,6 +782,88 @@ func (q *Queries) RemoveTutorMaterialReferences(ctx context.Context, arg RemoveT
 			return nil, err
 		}
 		items = append(items, attachment_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchLibraryBankTasks = `-- name: SearchLibraryBankTasks :many
+SELECT id, folder_id, title, normalised_title, updated_at, subject_id, section_id, topic_id, exam_id, part, line,
+    jsonb_array_length(blocks)::integer AS block_count, version
+FROM bank_tasks
+WHERE tutor_id = $1 AND deleted_at IS NULL
+    AND normalised_title LIKE '%' || $2::text || '%'
+    AND normalised_title >= $3::text
+    AND (
+        normalised_title > $3::text
+        OR 'task' > $4::text COLLATE "C"
+        OR ('task' = $4::text AND id > $5::uuid)
+    )
+ORDER BY normalised_title, id
+LIMIT $6
+`
+
+type SearchLibraryBankTasksParams struct {
+	TutorID    domain.UserID
+	Pattern    string
+	AfterTitle string
+	AfterKind  string
+	AfterID    pgtype.UUID
+	PageSize   int32
+}
+
+type SearchLibraryBankTasksRow struct {
+	ID              domain.BankTaskID
+	FolderID        *domain.FolderID
+	Title           string
+	NormalisedTitle string
+	UpdatedAt       time.Time
+	SubjectID       domain.BankNodeID
+	SectionID       domain.BankNodeID
+	TopicID         domain.BankNodeID
+	ExamID          *domain.BankNodeID
+	Part            *int32
+	Line            *int32
+	BlockCount      int32
+	Version         int64
+}
+
+func (q *Queries) SearchLibraryBankTasks(ctx context.Context, arg SearchLibraryBankTasksParams) ([]SearchLibraryBankTasksRow, error) {
+	rows, err := q.db.Query(ctx, searchLibraryBankTasks,
+		arg.TutorID,
+		arg.Pattern,
+		arg.AfterTitle,
+		arg.AfterKind,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchLibraryBankTasksRow
+	for rows.Next() {
+		var i SearchLibraryBankTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FolderID,
+			&i.Title,
+			&i.NormalisedTitle,
+			&i.UpdatedAt,
+			&i.SubjectID,
+			&i.SectionID,
+			&i.TopicID,
+			&i.ExamID,
+			&i.Part,
+			&i.Line,
+			&i.BlockCount,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

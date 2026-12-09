@@ -19,6 +19,28 @@ export function libraryListKey(folder: string | null, search: string | null): re
   return [...libraryListsKey, folder, search];
 }
 
+const fromParam = 'from';
+
+const fromLibraryValue = 'library';
+
+const folderParam = 'folder';
+
+export function libraryTaskAddress(taskId: string, folderId: string | null): string {
+  const search = new URLSearchParams({ [fromParam]: fromLibraryValue });
+  if (folderId !== null) {
+    search.set(folderParam, folderId);
+  }
+  return `/bank/tasks/${encodeURIComponent(taskId)}?${search.toString()}`;
+}
+
+export function openedFromLibrary(search: URLSearchParams): boolean {
+  return search.get(fromParam) === fromLibraryValue;
+}
+
+export function libraryFolderOf(search: URLSearchParams): string | null {
+  return openedFromLibrary(search) ? search.get(folderParam) : null;
+}
+
 export const titleLimit = 200;
 
 export const folderNameLimit = 100;

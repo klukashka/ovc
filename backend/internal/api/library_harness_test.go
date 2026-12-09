@@ -49,6 +49,14 @@ type libraryItemBody struct {
 	SizeBytes    int64             `json:"size_bytes"`
 	Width        *int32            `json:"width"`
 	URL          *string           `json:"url"`
+	Version      *int64            `json:"version"`
+	Subject      *bankNodeNameBody `json:"subject"`
+	Section      *bankNodeNameBody `json:"section"`
+	Topic        *bankNodeNameBody `json:"topic"`
+	Exam         *bankNodeNameBody `json:"exam"`
+	Part         *int32            `json:"part"`
+	Line         *int32            `json:"line"`
+	BlockCount   *int32            `json:"block_count"`
 }
 
 type libraryBody struct {

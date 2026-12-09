@@ -52,6 +52,7 @@ import {
   libraryFoldersKey,
   libraryKey,
   libraryListKey,
+  libraryTaskAddress,
   searchTerm,
   titleLimit,
 } from './api.ts';
@@ -68,8 +69,8 @@ import {
   rowKey,
 } from './LibraryDialogs.tsx';
 import { type RowCommand, type RowHandlers, LibraryTable, folderAddress, templateAddress } from './LibraryTable.tsx';
-import type { Moved } from './moveUndo.ts';
 import { MovedNotice } from './MovedNotice.tsx';
+import { type Moved, forgetOwnTask } from './moveUndo.ts';
 import { libraryTextLoaders } from './texts.ts';
 import { LibraryUpload } from './upload.ts';
 
@@ -388,6 +389,12 @@ function ListBody({
   );
 }
 
+interface DuplicateAnswer {
+  readonly data: { readonly id: string } | undefined;
+  readonly error: unknown;
+  readonly response: Response;
+}
+
 export function LibraryPage(): ReactElement {
   const { t } = useTranslation();
   const texts = useFeatureTexts('library', libraryTextLoaders);
@@ -633,17 +640,27 @@ export function LibraryPage(): ReactElement {
     });
   }
 
-  function duplicateTemplate(item: LibraryItem): void {
+  async function sendDuplicate(item: LibraryItem): Promise<DuplicateAnswer> {
+    const body = {
+      title: cutToCodePoints(t('library.copyTitle', { title: item.title }), titleLimit),
+      folder_id: item.folder_id,
+    };
+    const answer =
+      item.kind === 'task'
+        ? await client.POST('/api/v1/bank/own/tasks/{id}/duplicate', { params: { path: { id: item.id } }, body })
+        : await client.POST('/api/v1/library/templates/{id}/duplicate', { params: { path: { id: item.id } }, body });
+    return {
+      data: answer.data === undefined ? undefined : { id: answer.data.id },
+      error: answer.error,
+      response: answer.response,
+    };
+  }
+
+  function duplicateItem(item: LibraryItem): void {
     const key = rowKey({ kind: 'item', item });
     setBusyRow(key);
     rowAction.run(async (): Promise<ActionState> => {
-      const { data, error, response } = await client.POST('/api/v1/library/templates/{id}/duplicate', {
-        params: { path: { id: item.id } },
-        body: {
-          title: cutToCodePoints(t('library.copyTitle', { title: item.title }), titleLimit),
-          folder_id: item.folder_id,
-        },
-      });
+      const { data, error, response } = await sendDuplicate(item);
       if (data === undefined) {
         setBusyRow(null);
         const refused = refusedBy(response, error);
@@ -658,7 +675,7 @@ export function LibraryPage(): ReactElement {
       setBusyRow(null);
       setNotice(null);
       setAlert(null);
-      focusAfterRefetch(`template:${data.id}`);
+      focusAfterRefetch(`${item.kind}:${data.id}`);
       return done;
     });
   }
@@ -667,13 +684,15 @@ export function LibraryPage(): ReactElement {
     if (command === 'open' && target.kind === 'item') {
       if (target.item.kind === 'material') {
         openMaterial(target.item);
+      } else if (target.item.kind === 'task') {
+        void navigate(libraryTaskAddress(target.item.id, target.item.folder_id));
       } else {
         void navigate(templateAddress(target.item.id));
       }
       return;
     }
     if (command === 'duplicate' && target.kind === 'item') {
-      duplicateTemplate(target.item);
+      duplicateItem(target.item);
       return;
     }
     rememberOpener();
@@ -803,7 +822,12 @@ export function LibraryPage(): ReactElement {
               }}
             />
           }
-          handlers={{ busyRow, issuable: me.email_verified && homeworkTexts.ready, onCommand }}
+          handlers={{
+            busyRow,
+            issuable: me.email_verified && homeworkTexts.ready,
+            confirmed: me.email_verified,
+            onCommand,
+          }}
         />
       </div>
       <NameDialog
@@ -820,6 +844,7 @@ export function LibraryPage(): ReactElement {
         onClose={closeDialog}
         onGone={itemGone}
         onMoved={(moved) => {
+          forgetOwnTask(queryClient, moved.target);
           setDialog(null);
           showNotice('moved', moved);
         }}
@@ -830,6 +855,9 @@ export function LibraryPage(): ReactElement {
         onClose={closeDialog}
         onGone={itemGone}
         onDeleted={() => {
+          if (dialog?.kind === 'delete') {
+            forgetOwnTask(queryClient, dialog.target);
+          }
           setDialog(null);
           setNotice(null);
           setAlert(null);

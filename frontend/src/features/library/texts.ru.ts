@@ -44,6 +44,13 @@ export const libraryTexts: LibraryTexts = {
   confirmDeleteFolder: 'Удалить папку',
   confirmDeleteMaterial: 'Удалить материал',
   confirmDeleteTemplate: 'Удалить задание',
+  deleteTask:
+    'Задание исчезнет из вашего банка и подборки. Шаблоны, в которые его уже добавили, не изменятся. Никто не получит уведомления. Это нельзя отменить.',
+  deleteTaskTitle: 'Удалить задание банка «{name}»?',
+  confirmDeleteTask: 'Удалить задание банка',
+  taskKind: 'Задание банка',
+  blockCount: '{count, plural, one {# блок} few {# блока} many {# блоков} other {# блока}}',
+  examLine: '{exam}, линия {line}',
   gone: 'Этого элемента больше нет в библиотеке.',
   folderChoice: 'Папка',
   path: 'Путь к папке',

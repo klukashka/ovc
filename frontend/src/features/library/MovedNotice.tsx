@@ -12,12 +12,12 @@ import { hasUnknownOutcome } from '../../components/ui/settled.ts';
 import { useApiClient } from '../../lib/api/client.ts';
 import { libraryKey } from './api.ts';
 import { targetName } from './LibraryDialogs.tsx';
-import { type Moved, placementOf, sendMove } from './moveUndo.ts';
+import { type Moved, forgetOwnTask, placementOf, sendMove } from './moveUndo.ts';
 
 type Phase = 'offered' | 'unconfirmed' | 'back';
 
 function isReadable(moved: Moved): boolean {
-  return moved.target.kind === 'folder' || moved.target.item.kind === 'template';
+  return moved.target.kind === 'folder' || moved.target.item.kind === 'template' || moved.target.item.kind === 'task';
 }
 
 function undoProblem(t: TFunction, state: ActionState): string | null {
@@ -52,6 +52,7 @@ export function MovedNotice({
 
   function back(): ActionState {
     setPhase('back');
+    forgetOwnTask(queryClient, moved.target);
     void queryClient.invalidateQueries({ queryKey: libraryKey });
     return done;
   }

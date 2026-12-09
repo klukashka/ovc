@@ -13,6 +13,7 @@ import {
   pageMenuButton,
   seedVerifiedUser,
 } from './fixtures.ts';
+import { type OwnTaskPlace, createOwnTask, seedOwnTaskPlace } from './bank.ts';
 import { createReadyTemplate } from './homework.ts';
 import {
   accountId,
@@ -1035,5 +1036,224 @@ test.describe('library checklist step', () => {
 
     const step = page.getByRole('region', { name: 'Getting started' }).locator('[data-step="assignment"]');
     await expect(step).toHaveAttribute('data-done', 'true');
+  });
+});
+
+const ownTaskPlaces = new WeakMap<Deployment, Promise<OwnTaskPlace>>();
+
+async function ownTaskPlace(deployment: Deployment): Promise<OwnTaskPlace> {
+  const known = ownTaskPlaces.get(deployment);
+  if (known !== undefined) {
+    return known;
+  }
+  const seeding = seedVerifiedUser(deployment, 'Operator', 'en').then((operator) =>
+    seedOwnTaskPlace(deployment, operator),
+  );
+  ownTaskPlaces.set(deployment, seeding);
+  seeding.catch(() => {
+    ownTaskPlaces.delete(deployment);
+  });
+  return seeding;
+}
+
+async function deleteOwnTaskThroughTheApi(deployment: Deployment, tutor: TestAccount, id: string): Promise<void> {
+  const answer = await callApi(deployment, await accessToken(deployment, tutor), 'DELETE', `/bank/own/tasks/${id}`);
+  if (answer.status !== 204) {
+    throw new Error(`deleting an own bank task answered ${String(answer.status)}`);
+  }
+}
+
+test.describe('library bank tasks', () => {
+  test('a bank task lists among the folder’s items with its block count and topic and only its menu', async ({
+    page,
+    deployment,
+  }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const unit = await createFolder(deployment, tutor, 'Unit 1');
+    await createTemplate(deployment, tutor, 'Essay', unit);
+    await createOwnTask(deployment, tutor, 'Find the roots', place, 2, unit);
+
+    await openLibrary(page, tutor, `/homework/library?folder=${unit}`);
+
+    await expect(items(page).getByRole('link')).toHaveText(['Essay', 'Find the roots']);
+    const row = libraryRow(page, 'Find the roots');
+    await expect(row).toContainText('2 blocks');
+    await expect(row).toContainText(place.topic.name);
+    await expect(row.getByRole('rowheader')).toContainText('Bank task');
+    await expect(row.getByRole('button')).toHaveCount(1);
+  });
+
+  test('a bank task’s title opens its editor, whose back button names the task’s folder', async ({
+    page,
+    deployment,
+  }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const unit = await createFolder(deployment, tutor, 'Unit 1');
+    const task = await createOwnTask(deployment, tutor, 'Find the roots', place, 1, unit);
+    await openLibrary(page, tutor, `/homework/library?folder=${unit}`);
+
+    await items(page).getByRole('link', { name: 'Find the roots', exact: true }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/bank/tasks/${task.id}\\?from=library&folder=${unit}$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Find the roots' })).toBeFocused();
+    await expect(
+      page.getByRole('link', { name: 'Back to the folder “\u2068Unit 1\u2069”', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('the editor’s back button opened from the library returns to the task’s folder', async ({
+    page,
+    deployment,
+  }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const unit = await createFolder(deployment, tutor, 'Unit 1');
+    const task = await createOwnTask(deployment, tutor, 'Find the roots', place, 1, unit);
+    await openLibrary(page, tutor, `/homework/library?folder=${unit}`);
+    await items(page).getByRole('link', { name: 'Find the roots', exact: true }).click();
+    const back = page.getByRole('link', { name: 'Back to the folder “\u2068Unit 1\u2069”', exact: true });
+    await back.waitFor();
+
+    await back.click();
+
+    await expect(page).toHaveURL(new RegExp(`/homework/library\\?folder=${unit}$`));
+    await expect(items(page).getByRole('link', { name: 'Find the roots', exact: true })).toHaveAttribute(
+      'href',
+      `/bank/tasks/${task.id}?from=library&folder=${unit}`,
+    );
+  });
+
+  test('a folder whose bank task moved out of it can be deleted', async ({ page, deployment }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const unit = await createFolder(deployment, tutor, 'Unit 1');
+    await createOwnTask(deployment, tutor, 'Find the roots', place, 1, unit);
+    await openLibrary(page, tutor, `/homework/library?folder=${unit}`);
+    await chooseRowAction(page, 'Find the roots', 'Move');
+    await dialog(page).getByRole('combobox', { name: 'Destination' }).selectOption({ label: 'Library' });
+    await dialog(page).getByRole('button', { name: 'Move', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).waitFor();
+    await page.getByRole('link', { name: 'All folders', exact: true }).click();
+    await items(page).getByRole('link', { name: 'Find the roots', exact: true }).waitFor();
+    await chooseRowAction(page, 'Unit 1', 'Delete');
+
+    await dialog(page).getByRole('button', { name: 'Delete folder', exact: true }).click();
+
+    await expect(items(page).getByRole('link')).toHaveText(['Find the roots']);
+  });
+
+  test('moving a bank task deleted elsewhere shows the gone notice with focus', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createFolder(deployment, tutor, 'Unit 1');
+    const gone = await createOwnTask(deployment, tutor, 'Find the roots', place, 1);
+    await openLibrary(page, tutor);
+    await chooseRowAction(page, 'Find the roots', 'Move');
+    await dialog(page).getByRole('combobox', { name: 'Destination' }).selectOption({ label: 'Unit 1' });
+    await deleteOwnTaskThroughTheApi(deployment, tutor, gone.id);
+    diagnostics.expectFailure({ method: 'PATCH', path: `/api/v1/bank/own/tasks/${gone.id}`, status: 404 });
+
+    await dialog(page).getByRole('button', { name: 'Move', exact: true }).click();
+
+    await expect(page.getByText('This item is no longer in your library.')).toBeFocused();
+    await expect(items(page).getByRole('link')).toHaveText(['Unit 1']);
+  });
+
+  test('Duplicate of a bank task focuses the copy in the same folder', async ({ page, deployment }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createOwnTask(deployment, tutor, 'Find the roots', place, 1);
+    await openLibrary(page, tutor);
+
+    await chooseRowAction(page, 'Find the roots', 'Duplicate');
+
+    await expect(items(page).getByRole('link', { name: 'Find the roots (copy)', exact: true })).toBeFocused();
+  });
+
+  test('Undo after moving a bank task puts it back and moves focus to the result', async ({ page, deployment }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createFolder(deployment, tutor, 'Unit 1');
+    await createOwnTask(deployment, tutor, 'Find the roots', place, 1);
+    await openLibrary(page, tutor);
+    await chooseRowAction(page, 'Find the roots', 'Move');
+    await dialog(page).getByRole('combobox', { name: 'Destination' }).selectOption({ label: 'Unit 1' });
+    await dialog(page).getByRole('button', { name: 'Move', exact: true }).click();
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    await expect(undo).toBeFocused();
+    await expect(items(page).getByRole('link')).toHaveText(['Unit 1']);
+
+    await undo.click();
+
+    await expect(page.getByRole('status').filter({ hasText: 'Moved back: Find the roots' })).toBeFocused();
+    await expect(items(page).getByRole('link')).toHaveText(['Unit 1', 'Find the roots']);
+  });
+
+  test('Delete of a bank task asks first, names the task and opens on Cancel', async ({ page, deployment }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createOwnTask(deployment, tutor, 'Find the roots', place, 1);
+    await openLibrary(page, tutor);
+
+    await chooseRowAction(page, 'Find the roots', 'Delete');
+
+    await expect(page.getByRole('dialog', { name: 'Delete the bank task Find the roots?' })).toContainText(
+      'The task leaves your bank and your selection.',
+    );
+    await expect(dialog(page).getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  });
+
+  test('deleting a bank task focuses the row that took its place', async ({ page, deployment }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createTemplate(deployment, tutor, 'Essay');
+    await createOwnTask(deployment, tutor, 'Find the roots', place, 1);
+    await openLibrary(page, tutor);
+    await chooseRowAction(page, 'Find the roots', 'Delete');
+
+    await dialog(page).getByRole('button', { name: 'Delete bank task', exact: true }).click();
+
+    await expect(items(page).getByRole('link', { name: 'Essay', exact: true })).toBeFocused();
+    await expect(items(page).getByRole('link')).toHaveText(['Essay']);
+  });
+
+  test('a bank task deleted elsewhere shows the gone notice with focus and leaves the list', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    await createTemplate(deployment, tutor, 'Essay');
+    const gone = await createOwnTask(deployment, tutor, 'Find the roots', place, 1);
+    await openLibrary(page, tutor);
+    await items(page).getByRole('link', { name: 'Find the roots', exact: true }).waitFor();
+    await deleteOwnTaskThroughTheApi(deployment, tutor, gone.id);
+    diagnostics.expectFailure({ method: 'POST', path: `/api/v1/bank/own/tasks/${gone.id}/duplicate`, status: 404 });
+
+    await chooseRowAction(page, 'Find the roots', 'Duplicate');
+
+    await expect(page.getByText('This item is no longer in your library.')).toBeFocused();
+    await expect(items(page).getByRole('link')).toHaveText(['Essay']);
+  });
+
+  test('search finds a bank task across folders with its folder path', async ({ page, deployment }) => {
+    const place = await ownTaskPlace(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const unit = await createFolder(deployment, tutor, 'Unit 1');
+    await createOwnTask(deployment, tutor, 'Find the roots', place, 1, unit);
+    await openLibrary(page, tutor);
+
+    await page.getByRole('searchbox', { name: 'Search the library' }).fill('roots');
+
+    const results = page.getByRole('table', { name: 'Search results', exact: true });
+    await expect(results.getByRole('row').filter({ hasText: 'Find the roots' })).toContainText('Library / Unit 1');
+    await expect(results.getByRole('link')).toHaveText(['Find the roots']);
   });
 });

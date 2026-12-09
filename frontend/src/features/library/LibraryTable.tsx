@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { type ReactElement, type RefObject, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -14,12 +15,12 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
-import { AttachIcon, MoreIcon, TaskIcon } from '../../components/ui/icons.tsx';
+import { AttachIcon, BankIcon, MoreIcon, TaskIcon } from '../../components/ui/icons.tsx';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { formatDate } from '../../lib/format/dates.ts';
 import type { Me } from '../../lib/api/session.ts';
 import { formatStorage } from '../settings/storageAmount.ts';
-import type { LibraryFolder, LibraryItem, LibraryPathEntry } from './api.ts';
+import { type LibraryFolder, type LibraryItem, type LibraryPathEntry, libraryTaskAddress } from './api.ts';
 import { type LibraryTarget, type RowControl, libraryRowOpener, rowKey } from './LibraryDialogs.tsx';
 
 export type RowCommand = 'open' | 'issue' | 'rename' | 'move' | 'duplicate' | 'delete';
@@ -29,6 +30,7 @@ type VisibleCommand = 'open' | 'issue';
 export interface RowHandlers {
   readonly busyRow: string | null;
   readonly issuable: boolean;
+  readonly confirmed: boolean;
   readonly onCommand: (command: RowCommand, target: LibraryTarget, control: RowControl) => void;
 }
 
@@ -133,7 +135,7 @@ function VisibleAction({
 }
 
 function visibleCommand(item: LibraryItem, issuable: boolean): VisibleCommand | null {
-  if (item.kind === 'material') {
+  if (item.kind === 'material' || item.kind === 'task') {
     return null;
   }
   if (item.ready !== true) {
@@ -179,17 +181,37 @@ function ItemPath({ path }: { readonly path: readonly LibraryPathEntry[] | null 
   );
 }
 
-function commandsOf(item: LibraryItem, issuable: boolean): readonly RowCommand[] {
+function commandsOf(item: LibraryItem, handlers: RowHandlers): readonly RowCommand[] {
+  const { issuable, confirmed } = handlers;
   if (item.kind === 'material') {
     return ['open', 'rename', 'move', 'delete'];
+  }
+  if (item.kind === 'task') {
+    return confirmed ? ['open', 'duplicate', 'move', 'delete'] : ['open'];
   }
   return issuable && item.ready === true
     ? ['open', 'issue', 'duplicate', 'move', 'delete']
     : ['open', 'duplicate', 'move', 'delete'];
 }
 
+function taskPlace(t: TFunction, item: LibraryItem): string {
+  if (item.exam !== undefined && item.line !== undefined) {
+    return t('library.examLine', { exam: item.exam.name, line: item.line });
+  }
+  return item.topic?.name ?? '';
+}
+
 function ItemDetails({ item, me }: { readonly item: LibraryItem; readonly me: Me }): ReactElement {
   const { t } = useTranslation();
+  if (item.kind === 'task') {
+    return (
+      <span className="text-small text-text-muted">
+        <span className="whitespace-nowrap">{t('library.blockCount', { count: item.block_count ?? 0 })}</span>
+        {' · '}
+        <span dir="auto">{taskPlace(t, item)}</span>
+      </span>
+    );
+  }
   return item.kind === 'material' ? (
     <span className="text-small text-text-muted">
       <span dir="auto">{item.filename}</span>
@@ -207,7 +229,7 @@ function ItemDetails({ item, me }: { readonly item: LibraryItem; readonly me: Me
 
 function ItemState({ item }: { readonly item: LibraryItem }): ReactElement | null {
   const { t } = useTranslation();
-  if (item.kind === 'material') {
+  if (item.kind === 'material' || item.kind === 'task') {
     return null;
   }
   return item.ready === true ? (
@@ -230,15 +252,17 @@ function ItemRow({
   readonly me: Me;
   readonly handlers: RowHandlers;
 }): ReactElement {
+  const { t } = useTranslation();
   const target: LibraryTarget = { kind: 'item', item };
   const material = item.kind === 'material';
+  const task = item.kind === 'task';
   const visible = visibleCommand(item, handlers.issuable);
   return (
     <tr data-row={rowKey(target)} className={tableRowClass}>
       <th scope="row" className={primaryCellClass}>
         <span className="flex min-w-0 items-start gap-2">
           <span aria-hidden="true" className="mt-1 shrink-0 text-icon max-desktop:mt-3.5">
-            {material ? <AttachIcon /> : <TaskIcon />}
+            {material ? <AttachIcon /> : task ? <BankIcon /> : <TaskIcon />}
           </span>
           <span className="flex min-w-0 flex-col gap-0.5">
             {material ? (
@@ -254,10 +278,16 @@ function ItemRow({
                 {item.title}
               </button>
             ) : (
-              <Link data-row-link="" to={templateAddress(item.id)} dir="auto" className={rowLinkClass}>
+              <Link
+                data-row-link=""
+                to={task ? libraryTaskAddress(item.id, item.folder_id) : templateAddress(item.id)}
+                dir="auto"
+                className={rowLinkClass}
+              >
                 {item.title}
               </Link>
             )}
+            {task ? <span className="sr-only">{t('library.taskKind')}</span> : null}
             <ItemPath path={item.path} />
             <span className={`flex flex-col gap-0.5 ${narrowOnlyClass}`}>
               <ItemDetails item={item} me={me} />
@@ -281,12 +311,7 @@ function ItemRow({
           {visible === null ? null : (
             <VisibleAction target={target} label={item.title} command={visible} handlers={handlers} />
           )}
-          <RowMenu
-            target={target}
-            label={item.title}
-            commands={commandsOf(item, handlers.issuable)}
-            handlers={handlers}
-          />
+          <RowMenu target={target} label={item.title} commands={commandsOf(item, handlers)} handlers={handlers} />
         </span>
       </td>
     </tr>

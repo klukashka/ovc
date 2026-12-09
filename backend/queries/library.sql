@@ -168,3 +168,46 @@ WHERE id IN (
     ORDER BY candidate.id
     LIMIT sqlc.arg(batch_size)
 );
+
+-- name: ListRootLibraryBankTasks :many
+SELECT id, folder_id, title, normalised_title, updated_at, subject_id, section_id, topic_id, exam_id, part, line,
+    jsonb_array_length(blocks)::integer AS block_count, version
+FROM bank_tasks
+WHERE tutor_id = @tutor_id AND folder_id IS NULL AND deleted_at IS NULL
+    AND normalised_title >= sqlc.arg(after_title)::text
+    AND (
+        normalised_title > sqlc.arg(after_title)::text
+        OR 'task' > sqlc.arg(after_kind)::text COLLATE "C"
+        OR ('task' = sqlc.arg(after_kind)::text AND id > sqlc.arg(after_id)::uuid)
+    )
+ORDER BY normalised_title, id
+LIMIT sqlc.arg(page_size);
+
+-- name: ListFolderLibraryBankTasks :many
+SELECT id, folder_id, title, normalised_title, updated_at, subject_id, section_id, topic_id, exam_id, part, line,
+    jsonb_array_length(blocks)::integer AS block_count, version
+FROM bank_tasks
+WHERE tutor_id = @tutor_id AND folder_id = sqlc.arg(folder_id)::uuid AND deleted_at IS NULL
+    AND normalised_title >= sqlc.arg(after_title)::text
+    AND (
+        normalised_title > sqlc.arg(after_title)::text
+        OR 'task' > sqlc.arg(after_kind)::text COLLATE "C"
+        OR ('task' = sqlc.arg(after_kind)::text AND id > sqlc.arg(after_id)::uuid)
+    )
+ORDER BY normalised_title, id
+LIMIT sqlc.arg(page_size);
+
+-- name: SearchLibraryBankTasks :many
+SELECT id, folder_id, title, normalised_title, updated_at, subject_id, section_id, topic_id, exam_id, part, line,
+    jsonb_array_length(blocks)::integer AS block_count, version
+FROM bank_tasks
+WHERE tutor_id = @tutor_id AND deleted_at IS NULL
+    AND normalised_title LIKE '%' || sqlc.arg(pattern)::text || '%'
+    AND normalised_title >= sqlc.arg(after_title)::text
+    AND (
+        normalised_title > sqlc.arg(after_title)::text
+        OR 'task' > sqlc.arg(after_kind)::text COLLATE "C"
+        OR ('task' = sqlc.arg(after_kind)::text AND id > sqlc.arg(after_id)::uuid)
+    )
+ORDER BY normalised_title, id
+LIMIT sqlc.arg(page_size);

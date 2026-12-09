@@ -119,7 +119,7 @@ func (r *router) registerLibrary() {
 }
 
 func (r *router) libraryListing(ctx context.Context, input *libraryInput) (*libraryOutput, error) {
-	query := library.ListingQuery{Limit: input.Limit, Cursor: input.Cursor}
+	query := library.ListingQuery{Limit: input.Limit, Cursor: input.Cursor, WithTasks: true}
 	if input.Folder != "" && input.Q != "" {
 		return nil, validationRefusal(ctx, "query.folder", domain.FieldNotAllowed)
 	}
@@ -146,11 +146,14 @@ func (r *router) libraryListing(ctx context.Context, input *libraryInput) (*libr
 		body.Folder = &folder
 	}
 	for _, item := range listing.Items {
-		if item.Material != nil {
+		switch {
+		case item.Material != nil:
 			body.Items = append(body.Items, materialBody(*item.Material))
-			continue
+		case item.Task != nil:
+			body.Items = append(body.Items, taskItemBody(*item.Task))
+		default:
+			body.Items = append(body.Items, templateItemBody(*item.Template))
 		}
-		body.Items = append(body.Items, templateItemBody(*item.Template))
 	}
 	return &libraryOutput{CacheControl: noStore, Body: body}, nil
 }
@@ -351,4 +354,28 @@ func (r *router) libraryError(ctx context.Context, event string, err error) erro
 		return NewError(ctx, domain.ErrorServiceUnavailable)
 	}
 	return r.internal(ctx, event, err)
+}
+
+func taskItemBody(task library.TaskListItem) schemas.LibraryItem {
+	blockCount, version := task.BlockCount, task.Version
+	body := schemas.LibraryItem{
+		Kind: domain.LibraryItemTask, ID: task.ID.String(), Title: task.Title, UpdatedAt: task.UpdatedAt.UTC(),
+		Subject: taskNodeBody(task.Subject), Section: taskNodeBody(task.Section), Topic: taskNodeBody(task.Topic), Part: task.Part,
+		Line: task.Line, BlockCount: &blockCount, Version: &version,
+	}
+	if task.Exam != nil {
+		body.Exam = taskNodeBody(*task.Exam)
+	}
+	if task.Folder != nil {
+		folder := task.Folder.String()
+		body.FolderID = &folder
+	}
+	if task.Path != nil {
+		body.Path = pathBody(task.Path)
+	}
+	return body
+}
+
+func taskNodeBody(node library.TaskNode) *schemas.BankNodeName {
+	return &schemas.BankNodeName{ID: node.ID.String(), Name: node.Name}
 }

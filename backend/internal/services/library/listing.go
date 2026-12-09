@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -16,16 +17,39 @@ import (
 const cursorSeparator = "\n"
 
 type ListingQuery struct {
-	Folder *domain.FolderID
-	Query  *string
-	Limit  int32
-	Cursor string
+	Folder    *domain.FolderID
+	Query     *string
+	Limit     int32
+	Cursor    string
+	WithTasks bool
 }
 
 type LibraryItem struct {
 	Kind     domain.LibraryItemKind
 	Material *Material
 	Template *TemplateListItem
+	Task     *TaskListItem
+}
+
+type TaskNode struct {
+	ID   domain.BankNodeID
+	Name string
+}
+
+type TaskListItem struct {
+	ID         domain.BankTaskID
+	Title      string
+	Folder     *domain.FolderID
+	Path       []PathEntry
+	UpdatedAt  time.Time
+	Subject    TaskNode
+	Section    TaskNode
+	Topic      TaskNode
+	Exam       *TaskNode
+	Part       *int32
+	Line       *int32
+	BlockCount int32
+	Version    int64
 }
 
 type orderedItem struct {
@@ -125,7 +149,11 @@ func (s *Service) listing(
 	if listing.TemplateCount, err = repos.Library.LiveTemplateCount(ctx, tutor); err != nil {
 		return Listing{}, err
 	}
-	ordered := make([]orderedItem, 0, len(materials)+len(templates))
+	tasks, err := listedTasks(ctx, repos, tutor, query, page)
+	if err != nil {
+		return Listing{}, err
+	}
+	ordered := make([]orderedItem, 0, len(materials)+len(templates)+len(tasks))
 	for _, row := range materials {
 		material := s.materialOf(row, now)
 		ordered = append(ordered, orderedItem{
@@ -140,6 +168,13 @@ func (s *Service) listing(
 			item:  LibraryItem{Kind: domain.LibraryItemTemplate, Template: &template}, path: row.FolderID,
 		})
 	}
+	for index := range tasks {
+		task := &tasks[index]
+		ordered = append(ordered, orderedItem{
+			after: repositories.MaterialListAfter{Title: task.normalisedTitle, Kind: domain.LibraryItemTask, ID: domain.EntityID(task.item.ID)},
+			item:  LibraryItem{Kind: domain.LibraryItemTask, Task: &task.item}, path: task.item.Folder,
+		})
+	}
 	slices.SortFunc(ordered, func(left, right orderedItem) int { return compareAfter(left.after, right.after) })
 	if len(ordered) > int(query.Limit) {
 		ordered = ordered[:query.Limit]
@@ -150,9 +185,12 @@ func (s *Service) listing(
 	for _, entry := range ordered {
 		if query.Query != nil {
 			path := pathOf(tree, names, entry.path)
-			if entry.item.Material != nil {
+			switch {
+			case entry.item.Material != nil:
 				entry.item.Material.Path = path
-			} else {
+			case entry.item.Task != nil:
+				entry.item.Task.Path = path
+			default:
 				entry.item.Template.Path = path
 			}
 		}
@@ -214,7 +252,7 @@ func parseCursor(text string) (repositories.MaterialListAfter, bool) {
 		return repositories.MaterialListAfter{}, false
 	}
 	kind := domain.LibraryItemKind(parts[0])
-	if kind != domain.LibraryItemMaterial && kind != domain.LibraryItemTemplate {
+	if kind != domain.LibraryItemMaterial && kind != domain.LibraryItemTemplate && kind != domain.LibraryItemTask {
 		return repositories.MaterialListAfter{}, false
 	}
 	id, valid := domain.ParseUUID[domain.EntityID](parts[1])
@@ -223,4 +261,105 @@ func parseCursor(text string) (repositories.MaterialListAfter, bool) {
 		return repositories.MaterialListAfter{}, false
 	}
 	return repositories.MaterialListAfter{Title: title, Kind: kind, ID: id}, true
+}
+
+type listedTask struct {
+	normalisedTitle string
+	item            TaskListItem
+}
+
+func listedTasks(
+	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, query ListingQuery, page repositories.MaterialPage,
+) ([]listedTask, error) {
+	if !query.WithTasks {
+		return nil, nil
+	}
+	rows, err := repos.Library.Tasks(ctx, page)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	user, err := repos.Users.ByID(ctx, tutor)
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := repos.Bank.NodesByID(ctx, taskNodeIDs(rows))
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[domain.BankNodeID]string, len(nodes))
+	for _, node := range nodes {
+		names[node.ID] = BankNodeName(node, user.Language)
+	}
+	tasks := make([]listedTask, 0, len(rows))
+	for _, row := range rows {
+		item, err := taskItemOf(row, names)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, listedTask{normalisedTitle: row.NormalisedTitle, item: item})
+	}
+	return tasks, nil
+}
+
+var errListedTaskNodeGone = errors.New("a listed own bank task names a bank node that does not exist")
+
+func taskItemOf(row repositories.LibraryTaskRow, names map[domain.BankNodeID]string) (TaskListItem, error) {
+	node := func(id domain.BankNodeID) (TaskNode, error) {
+		name, found := names[id]
+		if !found {
+			return TaskNode{}, errListedTaskNodeGone
+		}
+		return TaskNode{ID: id, Name: name}, nil
+	}
+	subject, err := node(row.SubjectID)
+	if err != nil {
+		return TaskListItem{}, err
+	}
+	section, err := node(row.SectionID)
+	if err != nil {
+		return TaskListItem{}, err
+	}
+	topic, err := node(row.TopicID)
+	if err != nil {
+		return TaskListItem{}, err
+	}
+	item := TaskListItem{
+		ID: row.ID, Title: row.Title, Folder: row.FolderID, UpdatedAt: row.UpdatedAt, Subject: subject, Section: section, Topic: topic,
+		Part: row.Part, Line: row.Line, BlockCount: row.BlockCount, Version: row.Version,
+	}
+	if row.ExamID != nil {
+		exam, err := node(*row.ExamID)
+		if err != nil {
+			return TaskListItem{}, err
+		}
+		item.Exam = &exam
+	}
+	return item, nil
+}
+
+func taskNodeIDs(rows []repositories.LibraryTaskRow) []domain.BankNodeID {
+	seen := make(map[domain.BankNodeID]struct{}, len(rows))
+	ids := make([]domain.BankNodeID, 0, len(rows))
+	add := func(id domain.BankNodeID) {
+		if _, found := seen[id]; !found {
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	for _, row := range rows {
+		add(row.SubjectID)
+		add(row.SectionID)
+		add(row.TopicID)
+		if row.ExamID != nil {
+			add(*row.ExamID)
+		}
+	}
+	return ids
+}
+
+func BankNodeName(row repositories.BankNodeRow, language domain.Language) string {
+	if language == domain.LanguageEnglish {
+		return row.NameEn
+	}
+	return row.NameRu
 }

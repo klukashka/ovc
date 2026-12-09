@@ -266,3 +266,29 @@ func (r Library) DeleteLeafFoldersBatchOfTutor(ctx context.Context, tutor domain
 	deleted, err := r.queries.DeleteTutorLeafFoldersBatch(ctx, dbgen.DeleteTutorLeafFoldersBatchParams{TutorID: tutor, BatchSize: batch})
 	return counted(deleted, err, "delete a batch of the tutor's leaf folders")
 }
+
+type LibraryTaskRow = dbgen.ListRootLibraryBankTasksRow
+
+func (r Library) Tasks(ctx context.Context, page MaterialPage) ([]LibraryTaskRow, error) {
+	afterID := pgtype.UUID{Bytes: page.After.ID, Valid: true}
+	kind := string(page.After.Kind)
+	switch {
+	case page.Pattern != nil:
+		rows, err := r.queries.SearchLibraryBankTasks(ctx, dbgen.SearchLibraryBankTasksParams{
+			TutorID: page.Tutor, Pattern: *page.Pattern, AfterTitle: page.After.Title, AfterKind: kind, AfterID: afterID, PageSize: page.PageSize,
+		})
+		return convertRows(rows, err, "search own bank tasks", func(row dbgen.SearchLibraryBankTasksRow) LibraryTaskRow { return LibraryTaskRow(row) })
+	case page.Folder != nil:
+		rows, err := r.queries.ListFolderLibraryBankTasks(ctx, dbgen.ListFolderLibraryBankTasksParams{
+			TutorID: page.Tutor, FolderID: optionalUUID(page.Folder), AfterTitle: page.After.Title, AfterKind: kind, AfterID: afterID,
+			PageSize: page.PageSize,
+		})
+		return convertRows(rows, err, "own bank tasks of a folder", func(row dbgen.ListFolderLibraryBankTasksRow) LibraryTaskRow {
+			return LibraryTaskRow(row)
+		})
+	}
+	rows, err := r.queries.ListRootLibraryBankTasks(ctx, dbgen.ListRootLibraryBankTasksParams{
+		TutorID: page.Tutor, AfterTitle: page.After.Title, AfterKind: kind, AfterID: afterID, PageSize: page.PageSize,
+	})
+	return convertRows(rows, err, "own bank tasks at the root", func(row dbgen.ListRootLibraryBankTasksRow) LibraryTaskRow { return row })
+}

@@ -41,6 +41,13 @@ export const libraryTexts = {
   confirmDeleteFolder: 'Delete folder',
   confirmDeleteMaterial: 'Delete material',
   confirmDeleteTemplate: 'Delete assignment',
+  deleteTask:
+    'The task leaves your bank and your selection. Templates it was already added to stay as they are. Nobody is notified. It cannot be undone.',
+  deleteTaskTitle: 'Delete the bank task {name}?',
+  confirmDeleteTask: 'Delete bank task',
+  taskKind: 'Bank task',
+  blockCount: '{count, plural, one {# block} other {# blocks}}',
+  examLine: '{exam}, line {line}',
   gone: 'This item is no longer in your library.',
   folderChoice: 'Folder',
   path: 'Folder path',

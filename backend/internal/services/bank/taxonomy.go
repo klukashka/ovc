@@ -56,10 +56,7 @@ func languageOf(ctx context.Context, repos repositories.Repositories, viewer dom
 }
 
 func nameIn(row repositories.BankNodeRow, language domain.Language) string {
-	if language == domain.LanguageEnglish {
-		return row.NameEn
-	}
-	return row.NameRu
+	return library.BankNodeName(row, language)
 }
 
 func lookupOf(rows []repositories.BankNodeRow) domain.BankNodeLookup {

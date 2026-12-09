@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
 import { BackButton } from '../../components/ui/BackButton.tsx';
@@ -54,9 +54,11 @@ import {
   problemsByBlock,
 } from '../builder/display.ts';
 import { focusId } from '../builder/fields.tsx';
+import { FolderBack } from '../builder/FolderBack.tsx';
 import { type ChosenMaterial, MaterialPicker } from '../builder/MaterialPicker.tsx';
 import { PreviewDialog } from '../builder/PreviewDialog.tsx';
 import { builderTextLoaders } from '../builder/texts.ts';
+import { libraryFolderOf, libraryListsKey, openedFromLibrary } from '../library/api.ts';
 import { LibraryUpload } from '../library/upload.ts';
 import {
   type BankNode,
@@ -570,6 +572,7 @@ function Editor({
       }
       const task = answer.task;
       queryClient.setQueryData(ownTaskKey(task.id), task);
+      void queryClient.invalidateQueries({ queryKey: libraryListsKey });
       if (saved === null) {
         void navigate(ownTaskAddress(task.id), {
           replace: true,
@@ -855,6 +858,8 @@ export function OwnTaskEditorPage(): ReactElement {
   const me = useSignedInAccount();
   const location = useLocation();
   const { taskId = 'new' } = useParams();
+  const [searchParams] = useSearchParams();
+  const fromLibrary = openedFromLibrary(searchParams);
   const arrival = arrivalState(location.state);
   const client = useApiClient();
   const bankTexts = useFeatureTexts('bank', bankTextLoaders);
@@ -890,7 +895,15 @@ export function OwnTaskEditorPage(): ReactElement {
       headingDir="auto"
       focusTitle={missing || epoch > 0 || (arrival.saved && !arrival.preview)}
       focusRequest={epoch}
-      {...(ready ? { back: <BackButton to={bankAddress('own')} label={t('bank.editor.back')} /> } : {})}
+      {...(ready
+        ? {
+            back: fromLibrary ? (
+              <FolderBack folderId={task.data?.folder_id ?? libraryFolderOf(searchParams)} />
+            ) : (
+              <BackButton to={bankAddress('own')} label={t('bank.editor.back')} />
+            ),
+          }
+        : {})}
     >
       {ready ? (
         <>

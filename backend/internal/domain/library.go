@@ -24,6 +24,7 @@ type LibraryItemKind string
 const (
 	LibraryItemMaterial LibraryItemKind = "material"
 	LibraryItemTemplate LibraryItemKind = "template"
+	LibraryItemTask     LibraryItemKind = "task"
 )
 
 const FieldTaken FieldCode = "taken"

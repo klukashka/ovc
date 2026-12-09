@@ -536,6 +536,13 @@ func TestTutorExportHoldsOwnBankTasks(t *testing.T) {
 	if held := archive.heldTexts("Deleted bank task", "Other tutor's bank task"); len(held) != 0 {
 		t.Errorf("the export holds %v", held)
 	}
+	for _, item := range archive.tutor.LibraryItems {
+		if kind := decodedAs[struct {
+			Kind string `json:"kind"`
+		}](t, item).Kind; kind == string(domain.LibraryItemTask) {
+			t.Errorf("the data copy's library items hold the bank task %s", item)
+		}
+	}
 }
 
 type tutorExportBankFile struct {

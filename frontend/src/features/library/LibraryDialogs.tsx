@@ -481,12 +481,18 @@ function deleteQuestion(t: TFunction, target: LibraryTarget): string {
   if (target.kind === 'folder') {
     return t('library.deleteFolder');
   }
+  if (target.item.kind === 'task') {
+    return t('library.deleteTask');
+  }
   return target.item.kind === 'material' ? t('library.deleteMaterial') : t('library.deleteTemplate');
 }
 
 function deleteTitle(t: TFunction, target: LibraryTarget): string {
   if (target.kind === 'folder') {
     return t('library.deleteFolderTitle', { name: target.folder.name });
+  }
+  if (target.item.kind === 'task') {
+    return t('library.deleteTaskTitle', { name: target.item.title });
   }
   return target.item.kind === 'material'
     ? t('library.deleteMaterialTitle', { name: target.item.title })
@@ -496,6 +502,9 @@ function deleteTitle(t: TFunction, target: LibraryTarget): string {
 function deleteLabel(t: TFunction, target: LibraryTarget): string {
   if (target.kind === 'folder') {
     return t('library.confirmDeleteFolder');
+  }
+  if (target.item.kind === 'task') {
+    return t('library.confirmDeleteTask');
   }
   return target.item.kind === 'material' ? t('library.confirmDeleteMaterial') : t('library.confirmDeleteTemplate');
 }
@@ -546,7 +555,9 @@ export function DeleteDialog({
           ? await client.DELETE('/api/v1/library/folders/{id}', { params: { path: { id: chosen.folder.id } } })
           : chosen.item.kind === 'material'
             ? await client.DELETE('/api/v1/library/materials/{id}', { params: { path: { id: chosen.item.id } } })
-            : await client.DELETE('/api/v1/library/templates/{id}', { params: { path: { id: chosen.item.id } } });
+            : chosen.item.kind === 'task'
+              ? await client.DELETE('/api/v1/bank/own/tasks/{id}', { params: { path: { id: chosen.item.id } } })
+              : await client.DELETE('/api/v1/library/templates/{id}', { params: { path: { id: chosen.item.id } } });
       return answer.response.ok ? done : refusedBy(answer.response, answer.error);
     });
   }

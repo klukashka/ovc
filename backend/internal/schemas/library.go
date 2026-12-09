@@ -24,7 +24,7 @@ type LibraryPathEntry struct {
 }
 
 type LibraryItem struct {
-	Kind          domain.LibraryItemKind `json:"kind" enum:"material,template"`
+	Kind          domain.LibraryItemKind `json:"kind" enum:"material,template,task"`
 	ID            string                 `json:"id" format:"uuid"`
 	Title         string                 `json:"title"`
 	FolderID      *string                `json:"folder_id" format:"uuid" nullable:"true"`
@@ -42,6 +42,13 @@ type LibraryItem struct {
 	MaxPoints     *int32                 `json:"max_points,omitempty"`
 	Ready         *bool                  `json:"ready,omitempty"`
 	Version       *int64                 `json:"version,omitempty"`
+	Subject       *BankNodeName          `json:"subject,omitempty"`
+	Section       *BankNodeName          `json:"section,omitempty"`
+	Topic         *BankNodeName          `json:"topic,omitempty"`
+	Exam          *BankNodeName          `json:"exam,omitempty"`
+	Part          *int32                 `json:"part,omitempty"`
+	Line          *int32                 `json:"line,omitempty"`
+	BlockCount    *int32                 `json:"block_count,omitempty"`
 }
 
 type Library struct {

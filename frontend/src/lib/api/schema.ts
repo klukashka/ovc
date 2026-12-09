@@ -2697,6 +2697,9 @@ export interface components {
         LibraryItem: {
             /** Format: uuid */
             attachment_id?: string;
+            /** Format: int32 */
+            block_count?: number;
+            exam?: components["schemas"]["BankNodeName"];
             /** Format: date-time */
             expires_at: string | null;
             filename?: string;
@@ -2707,17 +2710,24 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "material" | "template";
+            kind: "material" | "template" | "task";
+            /** Format: int32 */
+            line?: number;
             /** Format: int32 */
             max_points?: number;
             media_type?: string;
+            /** Format: int32 */
+            part?: number;
             path: components["schemas"]["LibraryPathEntry"][] | null;
             /** Format: int32 */
             question_count?: number;
             ready?: boolean;
+            section?: components["schemas"]["BankNodeName"];
             /** Format: int64 */
             size_bytes?: number;
+            subject?: components["schemas"]["BankNodeName"];
             title: string;
+            topic?: components["schemas"]["BankNodeName"];
             /** Format: date-time */
             updated_at: string;
             url: string | null;
@@ -18138,7 +18148,7 @@ export const lessonMemberLabel_kindValues: ReadonlyArray<FlattenedDeepRequired<c
 export const lessonPatchScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LessonPatch"]["scope"]> = ["this", "following"];
 export const lessonTutorColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LessonTutor"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const lessonViewStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LessonView"]["status"]> = ["scheduled", "live", "ended", "cancelled"];
-export const libraryItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryItem"]["kind"]> = ["material", "template"];
+export const libraryItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryItem"]["kind"]> = ["material", "template", "task"];
 export const liveStatusStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LiveStatus"]["status"]> = ["ok"];
 export const meLanguageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Me"]["language"]> = ["ru", "en"];
 export const meRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Me"]["role"]> = ["tutor", "student"];
