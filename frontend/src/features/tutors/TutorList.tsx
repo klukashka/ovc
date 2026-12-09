@@ -193,7 +193,10 @@ function MessagesLink({ tutor }: { readonly tutor: MyTutor }): ReactElement | nu
     return null;
   }
   return (
-    <Link to={`/messages/${encodeURIComponent(tutor.channel_id)}`} className={`${actionClass} whitespace-nowrap`}>
+    <Link
+      to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
+      className={`${actionClass} whitespace-nowrap max-tablet:[&>svg]:hidden`}
+    >
       <ChatIcon />
       {t('section.messages')}
     </Link>
