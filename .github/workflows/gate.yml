@@ -1209,20 +1209,21 @@ jobs:
             esac
             redact "$output"
             token="$(openssl rand -hex 16)"
+            stop_token="$(openssl rand -hex 16)"
             echo "evidence run $run/$runs nonce: $token"
             echo "::group::evidence run $run/$runs output"
-            echo "::stop-commands::$token"
+            echo "::stop-commands::$stop_token"
             cat "$output"
-            echo "::$token::"
+            echo "::$stop_token::"
             echo "::endgroup::"
-            echo "::stop-commands::$token"
+            echo "::stop-commands::$stop_token"
             echo "evidence run $run/$runs recorded lines:"
             if [[ -n "$record_pattern" ]]; then
               grep -E -- "$record_pattern" "$output" || true
             else
               tail -n 20 "$output"
             fi
-            echo "::$token::"
+            echo "::$stop_token::"
             if [[ -n "$test_pattern" ]] && ! grep -qE -- "$test_pattern" "$output"; then
               no_test=$((no_test + 1))
               echo "evidence result: run=$run/$runs outcome=no-test nonce=$token"

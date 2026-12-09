@@ -2456,6 +2456,7 @@ SELECTION_LINE = re.compile(r"evidence selection: (\S+)")
 HEADER_LINE = re.compile(r"evidence series (before-first|before-rest|after) of candidate ([0-9a-f]{40}): ([0-9]+) runs of the (go|playwright|check) selection")
 NONCE_LINE = re.compile(r"evidence run ([0-9]+)/([0-9]+) nonce: ([0-9a-f]{32})")
 RESULT_LINE = re.compile(r"evidence result: run=([0-9]+)/([0-9]+) outcome=(passed|failed|no-test) nonce=([0-9a-f]{32})")
+MASKED_NONCE_LINE = re.compile(r"evidence (?:run [0-9]+/[0-9]+ nonce: |result: run=[0-9]+/[0-9]+ outcome=(?:passed|failed|no-test) nonce=)[*]{3}")
 SUMMARY_LINE = re.compile(r"evidence series (before-first|before-rest|after): ([0-9]+) runs, ([0-9]+) passed, ([0-9]+) failed, ([0-9]+) ran no test")
 SELECTION_KINDS = {"go": ("package", "test"), "playwright": ("project", "title"), "check": ("entry",)}
 SELECTION_FIELDS = ("package", "test", "project", "title", "entry")
@@ -3227,6 +3228,8 @@ def harness_series(texts, series, count, commit, selection_wanted, url):
     label = "the evidence log of " + url
     if summary.group(1) != series or int(summary.group(2)) != count:
         fail(label + " ends with the summary of the " + summary.group(1) + " series of " + summary.group(2) + " runs, not of the " + series + " series of " + str(count) + " runs")
+    if any(MASKED_NONCE_LINE.fullmatch(text) for text in texts):
+        fail(label + " holds a nonce line or a result line with its nonce masked as ***, so the harness printed a nonce GitHub masks, such as its stop-commands token; the run is not recorded, report it to the owner")
     outcomes = {}
     position = summary_index
     for number in range(count, 0, -1):
