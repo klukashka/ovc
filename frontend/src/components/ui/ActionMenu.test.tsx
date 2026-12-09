@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { ActionMenu, type MenuItem } from './ActionMenu.tsx';
+import { pressWithSafariMouse } from './safariMousePress.ts';
 
 afterEach(() => {
   cleanup();
@@ -233,5 +234,40 @@ describe('an action menu with a primary trigger', () => {
 
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe('an action menu opened with the keyboard and then pressed with the mouse in Safari', () => {
+  function openWithTheKeyboard(chosen: string[]): HTMLElement {
+    render(
+      <main tabIndex={-1}>
+        <ActionMenu label="More actions" unavailable={false} items={itemChoices(chosen)}>
+          More
+        </ActionMenu>
+      </main>,
+    );
+    const trigger = screen.getByRole('button', { name: 'More actions' });
+    act(() => {
+      trigger.focus();
+      trigger.click();
+    });
+    return trigger;
+  }
+
+  test('chooses the pressed item', () => {
+    const chosen: string[] = [];
+    openWithTheKeyboard(chosen);
+
+    pressWithSafariMouse(screen.getByRole('button', { name: 'Rename' }));
+
+    expect(chosen).toEqual(['Rename']);
+  });
+
+  test('closes when its button is pressed again', () => {
+    const trigger = openWithTheKeyboard([]);
+
+    pressWithSafariMouse(trigger);
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 });

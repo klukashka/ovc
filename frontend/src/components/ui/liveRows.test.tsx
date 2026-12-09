@@ -105,7 +105,7 @@ function RowsWithDialog({
         ))}
       </ul>
       {opened ? (
-        <dialog ref={dialog} open aria-label="Delete">
+        <dialog ref={dialog} open tabIndex={-1} aria-label="Delete">
           {open ? (
             <>
               <button type="button" onClick={removeTheOpenerRow}>
@@ -207,6 +207,16 @@ describe('the focus after a removed row', () => {
   test('a row removed while the dialog it opened is open hands focus to the row that took its place when the dialog closes', () => {
     render(<RowsWithDialog keys={['first', 'second', 'third']} opener="second" />);
     openTheDialogFromAndRemoveTheRow('second');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'third' }));
+  });
+
+  test('a row removed while its dialog is open hands focus to the row that took its place when the closed dialog itself still holds focus', () => {
+    render(<RowsWithDialog keys={['first', 'second', 'third']} opener="second" />);
+    openTheDialogFromAndRemoveTheRow('second');
+    screen.getByRole('dialog').focus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
