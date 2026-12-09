@@ -8,8 +8,12 @@ function recordPointer(): void {
   lastModality = 'pointer';
 }
 
+function isOptionShortcut(event: KeyboardEvent): boolean {
+  return event.altKey && event.key !== 'Tab';
+}
+
 function recordKeyboard(event: KeyboardEvent): void {
-  if (event.metaKey || event.ctrlKey || event.altKey || modifierKeys.has(event.key)) {
+  if (event.metaKey || event.ctrlKey || isOptionShortcut(event) || modifierKeys.has(event.key)) {
     return;
   }
   lastModality = 'keyboard';

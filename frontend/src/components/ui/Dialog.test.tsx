@@ -36,6 +36,21 @@ describe('dialog focus return', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
   });
 
+  test('a closed dialog that still holds focus and whose opener is gone moves focus to the page heading', () => {
+    const opener = pageWithOpener();
+    const dialog = document.createElement('dialog');
+    dialog.tabIndex = -1;
+    dialog.open = true;
+    screen.getByRole('main').append(dialog);
+    dialog.focus();
+    dialog.open = false;
+    opener.remove();
+
+    returnFocusTo(opener);
+
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
   test('a closed dialog without an opener moves focus to the page heading', () => {
     pageWithOpener();
 
