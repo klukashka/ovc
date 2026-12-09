@@ -159,41 +159,53 @@ function TutorCell({
   const ended = useEndedText(tutor);
   return (
     <th scope="row" className={primaryCellClass}>
-      <span className="flex min-w-0 items-center gap-3">
-        <Avatar name={profile.name} avatarId={profile.avatar_id} />
-        <span className="flex min-w-0 flex-col gap-1">
-          <span className="inline-flex min-w-0 items-center gap-2 text-strong">
-            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[tutor.colour]}`} />
-            <span dir="auto" className="min-w-0">
-              {profile.name}
+      <span className="flex min-w-0 flex-col items-start gap-2">
+        <span className="flex min-w-0 items-center gap-3 self-stretch">
+          <Avatar name={profile.name} avatarId={profile.avatar_id} />
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="inline-flex min-w-0 items-center gap-2 text-strong">
+              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[tutor.colour]}`} />
+              <span dir="auto" className="min-w-0">
+                {profile.name}
+              </span>
             </span>
+            {subjects === '' ? null : (
+              <span dir="auto" className={`text-small text-text-muted ${narrowOnlyClass}`}>
+                {subjects}
+              </span>
+            )}
+            {endedOnNarrow && ended !== null ? (
+              <span className={`text-small text-text-muted ${narrowOnlyClass}`}>{ended}</span>
+            ) : null}
+            {withBio && profile.bio !== '' ? (
+              <span dir="auto" title={profile.bio} className="line-clamp-2 text-small font-normal whitespace-pre-line">
+                {profile.bio}
+              </span>
+            ) : null}
           </span>
-          {subjects === '' ? null : (
-            <span dir="auto" className={`text-small text-text-muted ${narrowOnlyClass}`}>
-              {subjects}
-            </span>
-          )}
-          {endedOnNarrow && ended !== null ? (
-            <span className={`text-small text-text-muted ${narrowOnlyClass}`}>{ended}</span>
-          ) : null}
-          {withBio && profile.bio !== '' ? (
-            <span dir="auto" title={profile.bio} className="line-clamp-2 text-small font-normal whitespace-pre-line">
-              {profile.bio}
-            </span>
-          ) : null}
         </span>
+        <MessagesLink tutor={tutor} className={narrowOnlyClass} />
       </span>
     </th>
   );
 }
 
-function MessagesLink({ tutor }: { readonly tutor: MyTutor }): ReactElement | null {
+function MessagesLink({
+  tutor,
+  className,
+}: {
+  readonly tutor: MyTutor;
+  readonly className: string;
+}): ReactElement | null {
   const { t } = useTranslation();
   if (tutor.channel_id === null) {
     return null;
   }
   return (
-    <Link to={`/messages/${encodeURIComponent(tutor.channel_id)}`} className={`${actionClass} whitespace-nowrap`}>
+    <Link
+      to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
+      className={`${actionClass} whitespace-nowrap ${className}`}
+    >
       <ChatIcon />
       {t('section.messages')}
     </Link>
@@ -227,9 +239,9 @@ export function CurrentTutorTable({
     'button',
   );
   const columns: readonly TableColumn[] = [
-    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-2/3 tablet:w-6/12' },
+    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-2/3 tablet:w-auto' },
     { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-3/12' },
-    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-3/12' },
+    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-52' },
   ];
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>
@@ -239,7 +251,7 @@ export function CurrentTutorTable({
           <SubjectsCell tutor={tutor} />
           <td className={endCellClass}>
             <span className="flex flex-wrap items-center justify-end gap-x-2">
-              <MessagesLink tutor={tutor} />
+              <MessagesLink tutor={tutor} className="max-tablet:hidden" />
               {tutor.state === 'ended' ? null : (
                 <ActionMenu
                   label={t('tutors.more', { name: tutor.tutor.name })}
@@ -280,10 +292,10 @@ export function PastTutorTable({
     'a',
   );
   const columns: readonly TableColumn[] = [
-    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-2/3 tablet:w-4/12' },
-    { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-3/12' },
-    { key: 'ended', label: t('tutors.columns.ended'), secondary: true, width: 'w-3/12' },
-    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-2/12' },
+    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'tablet:w-4/12' },
+    { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-2/12' },
+    { key: 'ended', label: t('tutors.columns.ended'), secondary: true, width: 'w-2/12' },
+    { key: 'actions', label: t('tutors.columns.actions'), secondary: true, visuallyHidden: true, width: 'w-40' },
   ];
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>
@@ -294,8 +306,8 @@ export function PastTutorTable({
           <td className={secondaryCellClass}>
             <EndedLine tutor={tutor} />
           </td>
-          <td className={endCellClass}>
-            <MessagesLink tutor={tutor} />
+          <td className={`${endCellClass} hidden tablet:table-cell`}>
+            <MessagesLink tutor={tutor} className="" />
           </td>
         </tr>
       ))}

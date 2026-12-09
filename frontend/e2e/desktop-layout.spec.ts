@@ -25,6 +25,7 @@ import {
   callApi,
   createCard,
   createGroup,
+  endRelationship,
   seedActiveStudent,
   seedBlockedStudent,
 } from './tutoring.ts';
@@ -615,6 +616,79 @@ async function isBelow(lower: Locator, upper: Locator): Promise<boolean> {
   return (await boxOf(lower)).top >= (await boxOf(upper)).bottom - 0.5;
 }
 
+interface Rect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+async function rectOf(locator: Locator): Promise<Rect> {
+  const box = await locator.boundingBox();
+  if (box === null) {
+    throw new Error('the element has no layout box');
+  }
+  return { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height };
+}
+
+function liesInside(inner: Rect, outer: Rect): boolean {
+  return (
+    inner.left >= outer.left - 0.5 &&
+    inner.top >= outer.top - 0.5 &&
+    inner.right <= outer.right + 0.5 &&
+    inner.bottom <= outer.bottom + 0.5
+  );
+}
+
+function intersects(first: Rect, second: Rect): boolean {
+  return (
+    first.left < second.right - 0.5 &&
+    second.left < first.right - 0.5 &&
+    first.top < second.bottom - 0.5 &&
+    second.top < first.bottom - 0.5
+  );
+}
+
+async function messagesLinkFacts(page: Page, table: string, label: string): Promise<LayoutFacts> {
+  const row = tableRows(page, table).first();
+  const cell = row.getByRole('cell').last();
+  const link = await rectOf(cell.getByRole('link', { name: 'Messages' }));
+  const subjects = await rectOf(row.getByRole('cell').first());
+  return {
+    [`My tutors: ${label}, the Messages link lies inside its cell`]: liesInside(link, await rectOf(cell)),
+    [`My tutors: ${label}, the Messages link stays clear of Subjects`]: !intersects(link, subjects),
+  };
+}
+
+const widestSidebar = '320';
+const tablet = { width: 768, height: 1024 } as const;
+
+async function myTutorsMessagesLinkFactsAtWiderWidths(page: Page): Promise<LayoutFacts> {
+  await page.evaluate(() => {
+    globalThis.localStorage.setItem('ovc.sidebar', 'shown');
+  });
+  await seedPanelWidths(page, widestSidebar);
+  await resizeTo(page, savedWindow);
+  await page.reload();
+  await page.locator(`[role="separator"][aria-valuenow="${widestSidebar}"]`).waitFor();
+  await tableRows(page, 'Past tutors').first().waitFor();
+  await pageLoaded(page);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const atSidebarDesktop = {
+    ...(await messagesLinkFacts(page, 'Tutors', 'at 1280 px with a 320 px sidebar, current tutors')),
+    ...(await messagesLinkFacts(page, 'Past tutors', 'at 1280 px with a 320 px sidebar, past tutors')),
+  };
+  await resizeTo(page, tablet);
+  const atTablet = {
+    ...(await messagesLinkFacts(page, 'Tutors', 'at 768 px, current tutors')),
+    ...(await messagesLinkFacts(page, 'Past tutors', 'at 768 px, past tutors')),
+  };
+  await resizeTo(page, phone);
+  return { ...atSidebarDesktop, ...atTablet };
+}
+
 function pageColumn(page: Page): Locator {
   return page.locator('main article').first();
 }
@@ -821,11 +895,12 @@ test.describe('the 360 px sweeps', () => {
   }) => {
     const { student } = await tutorWithStudentInGroup(deployment, longWord, longWord);
     const secondTutor = await seedVerifiedUser(deployment, longWord, 'en');
-    await acceptSignedIn(
-      deployment,
-      student,
-      (await createCard(deployment, secondTutor, longWord, student.email)).link,
-    );
+    const secondCard = await createCard(deployment, secondTutor, longWord, student.email);
+    await acceptSignedIn(deployment, student, secondCard.link);
+    const pastTutor = await seedVerifiedUser(deployment, longWord, 'en');
+    const pastCard = await createCard(deployment, pastTutor, longWord, student.email);
+    await acceptSignedIn(deployment, student, pastCard.link);
+    await endRelationship(deployment, pastTutor, pastCard.id);
     await signInThroughTheApi(page, student);
     const measured: Record<string, boolean> = {};
 
@@ -880,10 +955,20 @@ test.describe('the 360 px sweeps', () => {
             'My tutors: the row menu is a 44 px target': await isTarget(
               firstTableRow(shown).getByRole('button', { name: /^More actions for/ }),
             ),
+            'My tutors: Message sits under a current tutor’s name': await firstTableRow(shown)
+              .getByRole('rowheader')
+              .getByRole('link', { name: 'Messages' })
+              .isVisible(),
+            'My tutors: Message sits under a past tutor’s name': await tableRows(shown, 'Past tutors')
+              .first()
+              .getByRole('rowheader')
+              .getByRole('link', { name: 'Messages' })
+              .isVisible(),
             'My tutors: Send request is at the full width of its field': await atFullWidth(
               shown.getByRole('button', { name: 'Send request' }),
               shown.getByRole('textbox', { name: 'Tutor code', exact: true }),
             ),
+            ...(await myTutorsMessagesLinkFactsAtWiderWidths(shown)),
           }),
         },
       ],
@@ -892,7 +977,7 @@ test.describe('the 360 px sweeps', () => {
 
     expect(sideways).toEqual([]);
     expect(measured).toEqual(allTrue(measured));
-    expect(Object.keys(measured)).toHaveLength(13);
+    expect(Object.keys(measured)).toHaveLength(23);
     const main = await boxOf(page.locator('[data-column="main"]'));
     const aside = await boxOf(page.locator('[data-column="aside"]'));
     expect(aside.top).toBeGreaterThanOrEqual(main.bottom);
