@@ -12,7 +12,7 @@ Behavior for FR-14 and every upload in OVC. Storage is S3-compatible object stor
 | `chat` | active members of a writable channel whose email is confirmed (slice 6) | the channel | images, PDF, office documents, audio, plain text | 25 MB; a WebP picture at most 8 MiB | 10 per message |
 | `answer` | the submission's student whose email is confirmed (slice 9) | `submission:<submission id>:<question id>` | the kinds in the question's `allowed_kinds` | 25 MB; a WebP picture at most 8 MiB | up to the question's `max_files` |
 | `corrected` | the issue's tutor whose email is confirmed (slice 9) | `submission:<submission id>:<question id>` | images, PDF, office documents, audio | 25 MB; a WebP picture at most 8 MiB | 5 per answer |
-| `bank_import` | nobody through the API: `ovc-admin bank import` stages the picture and the worker stores it (task bank stage, pending owner review) | — (the shared task) | JPEG, PNG, WebP, GIF | 5 MB; a WebP picture at most 8 MiB | 3 per prompt |
+| `bank_import` | nobody through the API: `ovc-admin bank import` stages the picture and the worker stores it (task bank stage, pending owner review) | — (the shared task) | JPEG, PNG, WebP, GIF | 5 MB, a WebP picture included (pending owner review) | 3 per prompt |
 
 - **Kinds** map to an explicit allowlist of media types:
   - images: JPEG, PNG, WebP, GIF;
