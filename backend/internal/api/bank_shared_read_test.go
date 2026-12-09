@@ -508,6 +508,39 @@ func TestSharedTaskPicturesAreRefusedOnceUnlistedOrTakenDown(t *testing.T) {
 	}
 }
 
+func TestOnlyConfirmedActiveTutorsMintSharedTaskAddresses(t *testing.T) {
+	t.Parallel()
+	h := newUploadHarness(t)
+	h.seedBankTaxonomy(t)
+	_, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	_, studentToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 3, studentEmail)
+	_, unconfirmedToken := h.signedInAs(t, domain.RoleTutor, domain.AccountUnverified, 4, unconfirmedBankEmail)
+	blocked, blockedToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 5, "blocked-tutor@example.org")
+	task, picture := sharedTaskID(78), bankImportPictureID(78)
+	h.listedSharedTask(t, 78, 1, bankPlainPlace, imageQuestion(blockID(78, 1), picture))
+	h.bindBankImportPicture(t, task, picture, "image-1.png")
+	if _, err := h.store.Repositories().Users.Block(t.Context(), blocked, authStart); err != nil {
+		t.Fatal(err)
+	}
+	query := "?ref=shared_task:" + task + "&disposition=attachment"
+
+	allowed, _ := h.addressOf(t, tutorToken, picture, query)
+	random, _ := h.addressOf(t, tutorToken, fixtureID(78, 2), query)
+	student, _ := h.addressOf(t, studentToken, picture, query)
+	unconfirmed, _ := h.addressOf(t, unconfirmedToken, picture, query)
+	blockedMint, _ := h.addressOf(t, blockedToken, picture, query)
+
+	h.mustAnswer(t, allowed, http.StatusOK)
+	for name, refused := range map[string]response{"a student": student, "an unconfirmed tutor": unconfirmed} {
+		if refused.status != http.StatusNotFound || refusal(t, refused) != refusal(t, random) {
+			t.Errorf("%s minting answered %s, a random identifier %s", name, describe(refused), describe(random))
+		}
+	}
+	if blockedMint.status != http.StatusForbidden || code(t, blockedMint) != "account_blocked" {
+		t.Errorf("a blocked tutor minting answered %s", describe(blockedMint))
+	}
+}
+
 func TestBankSearchQueryAndPaging(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)

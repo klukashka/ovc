@@ -65,7 +65,10 @@ func newBodyServerWithLimits(t *testing.T, limits bodyServerLimits) *httptest.Se
 		writeDeadline: limits.write,
 	}
 	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
+	t.Cleanup(func() {
+		server.Close()
+		server.Config.Handler = nil
+	})
 	return server
 }
 
