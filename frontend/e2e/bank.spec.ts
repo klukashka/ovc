@@ -715,6 +715,7 @@ test.describe('мой банк', () => {
 test.describe('переключение банка', () => {
   const heldRequests: (() => Promise<void>)[] = [];
   const ownSearch = '**/api/v1/bank/own/search';
+  const sharedSearch = '**/api/v1/bank/shared/search';
 
   test.afterEach(async () => {
     for (const releaseHeld of heldRequests.splice(0)) {
@@ -728,6 +729,25 @@ test.describe('переключение банка', () => {
 
   function waitingList(page: Page): Locator {
     return page.locator('div[inert][aria-busy="true"]');
+  }
+
+  async function holdSearch(page: Page, address: string): Promise<void> {
+    let release: () => void = () => undefined;
+    let held = false;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(address, async (route) => {
+      held = true;
+      await resumed;
+      await route.continue();
+    });
+    heldRequests.push(async () => {
+      const answered = held ? page.waitForResponse(address) : null;
+      release();
+      await answered;
+      await page.unroute(address);
+    });
   }
 
   async function sharedListScrolled(page: Page, deployment: Deployment): Promise<number> {
@@ -747,22 +767,7 @@ test.describe('переключение банка', () => {
     deployment,
   }) => {
     const scrolled = await sharedListScrolled(page, deployment);
-    let release: () => void = () => undefined;
-    let held = false;
-    const resumed = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(ownSearch, async (route) => {
-      held = true;
-      await resumed;
-      await route.continue();
-    });
-    heldRequests.push(async () => {
-      const answered = held ? page.waitForResponse(ownSearch) : null;
-      release();
-      await answered;
-      await page.unroute(ownSearch);
-    });
+    await holdSearch(page, ownSearch);
 
     await bankButton(page, 'Мой банк').click();
 
@@ -784,5 +789,20 @@ test.describe('переключение банка', () => {
     await expect(taskSection(page, 2)).toHaveCount(0);
     await expect(page.locator('div[inert]')).toHaveCount(0);
     await expect(bankButton(page, 'Мой банк')).toBeFocused();
+  });
+
+  test('switching from an empty own bank keeps «Ваш банк пуст» on the page, busy and inert, until the shared bank answers', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor, '/bank?bank=own');
+    await page.getByRole('heading', { level: 2, name: 'Ваш банк пуст' }).waitFor();
+    await holdSearch(page, sharedSearch);
+
+    await bankButton(page, 'Общий банк').click();
+
+    await expect(waitingList(page)).toContainText('Ваш банк пуст');
+    await expect(bankButton(page, 'Общий банк')).toBeFocused();
   });
 });

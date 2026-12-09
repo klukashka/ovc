@@ -44,6 +44,24 @@ import { bankTextLoaders } from './texts.ts';
 const banks: readonly BankKind[] = ['shared', 'own'];
 const ignoreAddressFailure = (): undefined => undefined;
 
+function HeldEmptyState({
+  held,
+  busy,
+  children,
+}: {
+  readonly held: boolean;
+  readonly busy: boolean;
+  readonly children: ReactElement;
+}): ReactElement {
+  return held ? (
+    <div aria-busy={busy} inert className="w-full opacity-60">
+      {children}
+    </div>
+  ) : (
+    children
+  );
+}
+
 type FilterKey = PlaceField | 'blockType' | 'query';
 
 interface AppliedChip {
@@ -251,10 +269,12 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   }
 
   const shown = results?.bank === bank ? results : null;
-  const previous = switching && results.tasks.length > 0 ? results : null;
+  const previous = switching ? results : null;
   const listed = shown ?? previous;
   const stale = shown === null || !sameFilters(draft, shown.filters);
-  const emptyOwn = shown !== null && shown.bank === 'own' && shown.total === 0 && sameFilters(shown.filters, noFilters);
+  const emptyOwn =
+    listed !== null && listed.bank === 'own' && listed.total === 0 && sameFilters(listed.filters, noFilters);
+  const busy = loading === 'search' || loading === 'refresh';
 
   function remove(key: FilterKey): void {
     const listedFilters = listed?.filters ?? noFilters;
@@ -318,34 +338,34 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
           <DelayedLoading />
         )
       ) : emptyOwn ? (
-        <EmptyState title={t('bank.emptyOwn')} sentence={t('bank.emptyOwnBody')}>
-          <Link to={bankAddress('shared')} aria-label={t('bank.openShared')} className={actionClass}>
-            <BankIcon />
-            {t('bank.openSharedShort')}
-          </Link>
-        </EmptyState>
+        <HeldEmptyState held={previous !== null} busy={busy}>
+          <EmptyState title={t('bank.emptyOwn')} sentence={t('bank.emptyOwnBody')}>
+            <Link to={bankAddress('shared')} aria-label={t('bank.openShared')} className={actionClass}>
+              <BankIcon />
+              {t('bank.openSharedShort')}
+            </Link>
+          </EmptyState>
+        </HeldEmptyState>
       ) : listed.tasks.length === 0 ? (
-        <EmptyState title={t('bank.nothingFound')} sentence={t('bank.nothingFoundBody')}>
-          {sameFilters(listed.filters, noFilters) ? undefined : (
-            <button
-              type="button"
-              onClick={() => {
-                reset();
-                searchField.current?.focus();
-              }}
-              className={actionClass}
-            >
-              <FilterOffIcon />
-              {t('bank.resetShort')}
-            </button>
-          )}
-        </EmptyState>
+        <HeldEmptyState held={previous !== null} busy={busy}>
+          <EmptyState title={t('bank.nothingFound')} sentence={t('bank.nothingFoundBody')}>
+            {sameFilters(listed.filters, noFilters) ? undefined : (
+              <button
+                type="button"
+                onClick={() => {
+                  reset();
+                  searchField.current?.focus();
+                }}
+                className={actionClass}
+              >
+                <FilterOffIcon />
+                {t('bank.resetShort')}
+              </button>
+            )}
+          </EmptyState>
+        </HeldEmptyState>
       ) : (
-        <div
-          aria-busy={loading === 'search' || loading === 'refresh'}
-          inert={previous !== null}
-          className={previous === null ? 'w-full' : 'w-full opacity-60'}
-        >
+        <div aria-busy={busy} inert={previous !== null} className={previous === null ? 'w-full' : 'w-full opacity-60'}>
           <TaskList
             key={listed.searchId}
             results={listed}
