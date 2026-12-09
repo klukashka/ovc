@@ -279,6 +279,31 @@ function check_evidence(   s) {
     }
   }
   if (!index(job_text["evidence"], "--retries=0")) report(job_line["evidence"], "the evidence job must run Playwright with --retries=0")
+  check_evidence_stop_tokens(job_text["evidence"])
+}
+function variables_after(text, marker,   rest, at, name, names) {
+  names = " "
+  rest = text
+  while ((at = index(rest, marker)) > 0) {
+    rest = substr(rest, at + length(marker))
+    if (match(rest, /^[{]?[A-Za-z_][A-Za-z0-9_]*/)) {
+      name = substr(rest, RSTART, RLENGTH)
+      sub(/^[{]/, "", name)
+      names = names name " "
+    }
+  }
+  return names
+}
+function check_evidence_stop_tokens(text,   stops, nonces, count, i, list) {
+  stops = variables_after(text, "::stop-commands::$")
+  nonces = variables_after(text, "nonce: $") variables_after(text, "nonce=$")
+  count = split(stops, list, " ")
+  for (i = 1; i <= count; i++) {
+    if (index(nonces, " " list[i] " ")) {
+      report(job_line["evidence"], "the evidence job must not use a printed nonce as its stop-commands token, because GitHub masks that token and the nonce lines then read ***")
+      return
+    }
+  }
 }
 function check_title_bindings(   i, name) {
   for (i = 1; i <= jobs_count; i++) {
