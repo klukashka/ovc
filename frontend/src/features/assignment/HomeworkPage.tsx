@@ -70,6 +70,7 @@ function StatusTabs({
   return (
     <RouteTabs
       label={t('assignment.list.tabs')}
+      onPhones="scroll"
       current={current}
       tabs={shown.map((status) => ({
         key: status,

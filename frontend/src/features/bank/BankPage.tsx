@@ -106,12 +106,14 @@ function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
 function AppliedFilters({
   nodes,
   filters,
+  refusals,
   searchField,
   onRemove,
   onReset,
 }: {
   readonly nodes: readonly BankNode[];
   readonly filters: SearchFilters;
+  readonly refusals: number;
   readonly searchField: RefObject<HTMLInputElement | null>;
   readonly onRemove: (key: FilterKey) => void;
   readonly onReset: () => void;
@@ -131,6 +133,10 @@ function AppliedFilters({
     const removers = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]') ?? []);
     (removers[pending.index] ?? removers.at(-1) ?? searchField.current)?.focus();
   });
+
+  useLayoutEffect(() => {
+    pendingFocus.current = null;
+  }, [refusals]);
 
   if (chips.length === 0) {
     return null;
@@ -224,6 +230,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<BankRefusal | null>(null);
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
+  const [refusals, setRefusals] = useState(0);
   const [settledBank, setSettledBank] = useState<BankKind | null>(null);
   const showButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
@@ -242,6 +249,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         setRefreshProblem(null);
         return;
       }
+      setRefusals((count) => count + 1);
       if (outcome.refusal.error.status === 422 && outcome.refusal.error.fieldCode('q') !== undefined) {
         setQueryProblem(t('bank.enterWord'));
         return;
@@ -315,6 +323,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       <AppliedFilters
         nodes={nodes}
         filters={listed?.filters ?? noFilters}
+        refusals={refusals}
         searchField={searchField}
         onRemove={remove}
         onReset={reset}
@@ -325,7 +334,9 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
           error={refreshProblem.error}
           onRetry={() => {
             void refresh().then((outcome) => {
-              setRefreshProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+              if (outcome.kind !== 'superseded') {
+                setRefreshProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+              }
             });
           }}
         />
@@ -372,7 +383,9 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
             loadingMore={loading === 'more'}
             onMore={() => {
               void more().then((outcome) => {
-                setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                if (outcome.kind !== 'superseded') {
+                  setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                }
               });
             }}
             onAddressFailed={previous === null ? onAddressFailed : ignoreAddressFailure}

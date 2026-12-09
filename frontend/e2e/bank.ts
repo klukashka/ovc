@@ -313,6 +313,58 @@ export async function createOwnTask(
   return { id: textOf(created, 'id'), version: numberOf(created, 'version') };
 }
 
+const pictureBytes = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
+
+export const ownPictureName = 'dot.png';
+
+async function uploadPicture(deployment: Deployment, account: TestAccount): Promise<string> {
+  const body = new FormData();
+  body.append('file', new Blob([new Uint8Array(pictureBytes)], { type: 'image/png' }), ownPictureName);
+  const response = await fetch(`${deployment.apiUrl}/api/v1/uploads?context=prompt_image`, {
+    signal: AbortSignal.timeout(10_000),
+    method: 'POST',
+    headers: {
+      Origin: deployment.origin,
+      'X-Forwarded-For': testNetAddress(),
+      Authorization: `Bearer ${await accessToken(deployment, account)}`,
+    },
+    body,
+  });
+  if (response.status !== 201) {
+    throw new Error(`uploading a picture answered ${String(response.status)}`);
+  }
+  return textOf(await response.json(), 'id');
+}
+
+export async function createOwnPictureTask(
+  deployment: Deployment,
+  tutor: TestAccount,
+  title: string,
+  place: OwnTaskPlace,
+): Promise<SavedOwnTask> {
+  const pictureId = await uploadPicture(deployment, tutor);
+  const created = await send(deployment, tutor, 'POST', '/bank/own/tasks', 201, {
+    ...ownTaskBody(title, place, 0),
+    blocks: [
+      {
+        id: randomUUID(),
+        type: 'single_choice',
+        prompt: 'Что на картинке?',
+        points: 1,
+        image_ids: [pictureId],
+        options: [
+          { id: randomUUID(), text: 'Точка', correct: true },
+          { id: randomUUID(), text: 'Линия', correct: false },
+        ],
+      },
+    ],
+  });
+  return { id: textOf(created, 'id'), version: numberOf(created, 'version') };
+}
+
 export async function renameOwnTask(
   deployment: Deployment,
   tutor: TestAccount,

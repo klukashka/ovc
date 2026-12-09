@@ -6,7 +6,9 @@ import {
   type SharedBank,
   createInstructionTemplate,
   createOwnChoiceTask,
+  createOwnPictureTask,
   createOwnTask,
+  ownPictureName,
   pickIntoTemplate,
   retitleTemplate,
   seedSharedBank,
@@ -14,10 +16,17 @@ import {
   templateBlocks,
 } from './bank.ts';
 import type { Deployment } from './deployment.ts';
-import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
+import { diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
+import { HeldRequests } from './held-requests.ts';
 
 const seededBanks = new WeakMap<Deployment, Promise<SharedBank>>();
 const sharedTaskCount = 23;
+const addressLifetimeMilliseconds = 11 * 60_000;
+const held = new HeldRequests();
+
+test.afterEach(async () => {
+  await held.releaseAll();
+});
 
 async function sharedBank(deployment: Deployment): Promise<SharedBank> {
   const known = seededBanks.get(deployment);
@@ -403,6 +412,83 @@ test.describe('лист «Из банка заданий» в конструкт
     await expect(sheet(page)).toBeHidden();
     await expect(titleField(page)).toBeFocused();
     await expect(titleField(page)).toHaveValue('Вариант с другого устройства');
+  });
+});
+
+test.describe('открытие листа и картинки в нём', () => {
+  test('«Из банка заданий» stays busy while the bank places load', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await held.hold(page, '**/api/v1/bank/nodes');
+
+    const nodesRequested = page.waitForRequest('**/api/v1/bank/nodes');
+
+    await entry(page).click();
+
+    await nodesRequested;
+    await expect(entry(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test('«Из банка заданий» with a blank title keeps the sheet closed and focuses the title', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await titleField(page).fill('');
+
+    await entry(page).click();
+
+    await expect(titleField(page)).toBeFocused();
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test('«Показать задание» shows an own task picture from this site without a referrer', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, 'Картинка', bank);
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await chooseOwnBank(page);
+    await sheet(page).getByText('Найдено 1 задание', { exact: true }).waitFor();
+
+    await sheet(page).getByRole('button', { name: 'Показать задание 1', exact: true }).click();
+
+    const picture = sheet(page).getByRole('img', { name: ownPictureName, exact: true });
+    await expect
+      .poll(() => picture.evaluate((image) => image instanceof HTMLImageElement && image.naturalWidth))
+      .toBe(1);
+    await expect(picture).toHaveAttribute('referrerpolicy', 'no-referrer');
+    const address = await picture.getAttribute('src');
+    expect(new URL(address ?? '', page.url()).origin).toBe(new URL(page.url()).origin);
+  });
+
+  test('an address refresh due during a switch of bank leaves the other bank listed', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, 'Картинка', bank);
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await chooseOwnBank(page);
+    await sheet(page).getByText('Найдено 1 задание', { exact: true }).waitFor();
+    const releaseShared = await held.hold(page, '**/api/v1/bank/shared/search');
+    await sheet(page).getByRole('button', { name: 'Общий банк', exact: true }).click();
+    await page.clock.fastForward(addressLifetimeMilliseconds);
+
+    await releaseShared();
+
+    await expect(sheet(page).getByText(/^Найдено \d+ задани/)).toBeVisible();
+    await expect(task(page, 1)).toBeVisible();
+    await expect(sheet(page)).not.toContainText('Что на картинке?');
   });
 });
 
