@@ -301,6 +301,55 @@ func TestBankImportSkipsEachRefusalByItsReason(t *testing.T) {
 	}
 }
 
+func (h *authHarness) importSinglePicture(t *testing.T, picture []byte) bankCommandResult {
+	t.Helper()
+	file := writeBankImport(t, map[string][]byte{"diagram.png": picture},
+		encodedImportLine(t, withPictures(importedQuestion("pictured", "Pictured?"), "diagram.png")))
+	return h.bankCommand("bank", "import", file)
+}
+
+func assertOnlyPictureSkip(t *testing.T, h *authHarness, result bankCommandResult, reason domain.BankImportSkip, other domain.BankImportSkip) {
+	t.Helper()
+	if result.code != admin.ExitOK {
+		t.Fatalf("the import exited %d: %s", result.code, result.stderr)
+	}
+	counts := bankCounts(result.stdout)
+	expected := map[string]string{
+		"imported": "0", "skipped": "1", "pictures_staged": "0", "skipped_" + string(reason): "1", "skipped_" + string(other): "",
+	}
+	for name, value := range expected {
+		if counts[name] != value {
+			t.Errorf("%s printed %q instead of %q", name, counts[name], value)
+		}
+	}
+	if left := h.bankRows(t, `SELECT (SELECT count(id) FROM shared_tasks) + (SELECT count(id) FROM bank_import_pictures)
+    + (SELECT count(id) FROM attachments WHERE context = 'bank_import')`); left != 0 {
+		t.Fatalf("the refused picture left %d rows behind", left)
+	}
+}
+
+func TestBankImportRefusesAPictureWithoutDimensionsAsItsType(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	h.seedBankTaxonomy(t)
+	sizeless := pngWithDeclaredWidth(t, 0)
+
+	result := h.importSinglePicture(t, sizeless)
+
+	assertOnlyPictureSkip(t, h, result, domain.BankSkipPictureType, domain.BankSkipPictureLarge)
+}
+
+func TestBankImportRefusesAPictureAbove50MegapixelsAsTooLarge(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	h.seedBankTaxonomy(t)
+	huge := pngWithDeclaredWidth(t, domain.PreviewMaxPixels+1)
+
+	result := h.importSinglePicture(t, huge)
+
+	assertOnlyPictureSkip(t, h, result, domain.BankSkipPictureLarge, domain.BankSkipPictureType)
+}
+
 func TestBankImportCreatesUnlistedTasks(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
