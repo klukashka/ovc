@@ -173,6 +173,35 @@ function RowFocusedBeforeTracking(): ReactElement {
   );
 }
 
+function RowsWithAHiddenCopy(): ReactElement {
+  const list = useRef<HTMLUListElement>(null);
+  const [keys, setKeys] = useState<readonly string[]>(['first', 'second', 'third']);
+  useFocusAfterRemovedRow(list, keys, 'button');
+  return (
+    <main>
+      <h1 tabIndex={-1}>My tutors</h1>
+      <ul ref={list}>
+        {keys.map((key) => (
+          <li key={key} {...{ [rowKeyAttribute]: key }}>
+            <span style={{ display: 'none' }}>
+              <button type="button">{`${key} hidden copy`}</button>
+            </span>
+            <button type="button">{key}</button>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={() => {
+          setKeys((shown) => shown.filter((key) => key !== 'second'));
+        }}
+      >
+        Remove the second row elsewhere
+      </button>
+    </main>
+  );
+}
+
 function openTheDialogFrom(key: string): void {
   const row = screen.getByRole('button', { name: key });
   row.focus();
@@ -246,5 +275,14 @@ describe('the focus after a removed row', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Decline elsewhere' }));
 
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Needs attention' }));
+  });
+
+  test('a removed row hands focus to the first rendered match in the row that took its place, past a hidden copy', () => {
+    render(<RowsWithAHiddenCopy />);
+    screen.getByRole('button', { name: 'second' }).focus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the second row elsewhere' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'third' }));
   });
 });
