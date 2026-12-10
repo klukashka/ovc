@@ -142,7 +142,7 @@ export const bankTexts = {
     sentence: 'The assignment keeps its block; the copy in your bank changes separately.',
     submit: 'Save to bank',
     cancel: 'Cancel',
-    saved: 'Saved to your bank: {title}.',
+    saved: 'Saved to your bank: {title}',
     open: 'Open',
   },
   sheet: {
