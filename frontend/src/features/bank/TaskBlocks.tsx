@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { MaterialEntry, Pictures, questionNumbers } from '../assignment/StudentBlocks.tsx';
 import type { StudentBlock } from '../assignment/studentView.ts';
+import { type PictureRecovery, pictureKey } from './search.ts';
 import type { TaskView } from './taskView.ts';
 
 export type QuestionBlock = Exclude<StudentBlock, { readonly type: 'instruction' | 'material' }>;
@@ -31,7 +32,7 @@ function TaskBlock({
   block,
   question,
   origin,
-  onAddressFailed,
+  pictures,
   extra,
   options,
 }: {
@@ -39,7 +40,7 @@ function TaskBlock({
   readonly block: StudentBlock;
   readonly question: number;
   readonly origin: string;
-  readonly onAddressFailed: (address: string) => void;
+  readonly pictures: PictureRecovery;
   readonly extra: (block: QuestionBlock, question: number) => ReactNode;
   readonly options: boolean;
 }): ReactElement | null {
@@ -57,7 +58,17 @@ function TaskBlock({
         {t('bank.question', { number: question })}
       </p>
       <Markdown source={block.prompt} />
-      <Pictures images={block.images} origin={origin} onAddressFailed={onAddressFailed} />
+      <Pictures
+        key={pictures.revision}
+        images={block.images}
+        origin={origin}
+        onAddressFailed={(address, index) => {
+          pictures.onFailed(pictureKey(view.id, block.id, index), address);
+        }}
+        onAddressLoaded={(address, index) => {
+          pictures.onLoaded(pictureKey(view.id, block.id, index), address);
+        }}
+      />
       {extra(block, question)}
       {(options || view.bank === 'own') && (block.type === 'single_choice' || block.type === 'multiple_choice') ? (
         <ol className="flex list-decimal flex-col gap-1 ps-5">
@@ -78,12 +89,12 @@ function nothingExtra(): ReactNode {
 
 export function TaskBlocks({
   view,
-  onAddressFailed,
+  pictures,
   extra = nothingExtra,
   options = false,
 }: {
   readonly view: TaskView;
-  readonly onAddressFailed: (address: string) => void;
+  readonly pictures: PictureRecovery;
   readonly extra?: (block: QuestionBlock, question: number) => ReactNode;
   readonly options?: boolean;
 }): ReactElement {
@@ -98,7 +109,7 @@ export function TaskBlocks({
             block={block}
             question={numbers.get(block.id) ?? 0}
             origin={origin}
-            onAddressFailed={onAddressFailed}
+            pictures={pictures}
             extra={extra}
             options={options}
           />

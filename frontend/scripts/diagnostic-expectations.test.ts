@@ -1,7 +1,7 @@
 import { ownFailurePosition } from '../e2e/diagnostic-expectations.ts';
 import { expect, test } from 'vitest';
 
-import { HttpNegativePhase, LanguageFailurePhase } from '../e2e/diagnostic-expectations.ts';
+import { BankRequestPhase, HttpNegativePhase, LanguageFailurePhase } from '../e2e/diagnostic-expectations.ts';
 
 const origin = 'https://fixture.example';
 const address = `${origin}/api/v1/auth/login`;
@@ -198,4 +198,298 @@ test('failure position exports only local source coordinates from real stack fra
   expect(position.column).toBeGreaterThan(0);
   expect(JSON.stringify(position)).not.toContain('private diagnostic content');
   expect(unrelated).toEqual({ line: -1, column: -1 });
+});
+
+const bankPicture = `${origin}/api/v1/files/11111111-1111-4111-8111-111111111111?t=synthetic-capability`;
+const bankSearch = `${origin}/api/v1/bank/own/search`;
+const outageConsole = 'Failed to load resource: the server responded with a status of 502 (Bad Gateway)';
+
+function outagePhase(): BankRequestPhase {
+  const phase = new BankRequestPhase('chromium', origin, 'api_outage', 1);
+  phase.expect(1, 'GET', bankPicture);
+  return phase;
+}
+
+function completeOutage(phase: BankRequestPhase, id: number, method: string, address: string): boolean {
+  phase.response(id, method, address, 502);
+  return phase.terminal(id, method, address, 'finished');
+}
+
+test.each(['console_first', 'terminal_first', 'no_console'] as const)(
+  'BANK API outage phase pairs a single exact request with %s diagnostics',
+  (ordering) => {
+    const phase = outagePhase();
+
+    if (ordering === 'console_first') phase.capture(outageConsole, bankPicture);
+    const accepted = completeOutage(phase, 1, 'GET', bankPicture);
+    if (ordering === 'terminal_first') phase.capture(outageConsole, bankPicture);
+    phase.seal();
+    const result = phase.finish();
+
+    expect(accepted).toBe(true);
+    expect(result).toEqual({ requestFailures: 0, consoleFailures: 0 });
+    expect(JSON.stringify(result)).not.toContain('synthetic-capability');
+  },
+);
+
+test('BANK API outage phase binds the image and following search independently', () => {
+  const phase = new BankRequestPhase('chromium', origin, 'api_outage', 2);
+  phase.expect(1, 'GET', bankPicture);
+
+  completeOutage(phase, 1, 'GET', bankPicture);
+  phase.expect(2, 'POST', bankSearch);
+  completeOutage(phase, 2, 'POST', bankSearch);
+  phase.capture(outageConsole, bankPicture);
+  phase.capture(outageConsole, bankSearch);
+  phase.seal();
+  const result = phase.finish();
+
+  expect(result).toEqual({ requestFailures: 0, consoleFailures: 0 });
+});
+
+test.each(['identity', 'method', 'query', 'origin', 'reason', 'failed', 'duplicate'] as const)(
+  'BANK API outage phase refuses a terminal with wrong %s',
+  (failure) => {
+    const phase = outagePhase();
+    if (failure === 'duplicate') completeOutage(phase, 1, 'GET', bankPicture);
+
+    phase.response(1, 'GET', bankPicture, 502);
+    const accepted = phase.terminal(
+      failure === 'identity' ? 2 : 1,
+      failure === 'method' ? 'POST' : 'GET',
+      failure === 'query'
+        ? `${bankPicture}-different`
+        : failure === 'origin'
+          ? bankPicture.replace(origin, 'https://other.example')
+          : bankPicture,
+      failure === 'failed' ? 'failed' : 'finished',
+      failure === 'reason' ? 'net::ERR_CONNECTION_RESET' : '',
+    );
+    phase.seal();
+    const result = phase.finish();
+
+    expect(accepted).toBe(false);
+    expect(result.requestFailures).toBeGreaterThan(0);
+  },
+);
+
+test.each(['missing_declaration', 'missing_terminal', 'unclosed', 'duplicate_console', 'orphan_console'] as const)(
+  'BANK API outage phase reports %s rather than silently forgiving diagnostics',
+  (failure) => {
+    const phase = new BankRequestPhase('chromium', origin, 'api_outage', 1);
+    if (failure !== 'missing_declaration') phase.expect(1, 'GET', bankPicture);
+
+    if (!['missing_declaration', 'missing_terminal', 'orphan_console'].includes(failure))
+      completeOutage(phase, 1, 'GET', bankPicture);
+    if (failure === 'duplicate_console' || failure === 'orphan_console') phase.capture(outageConsole, bankPicture);
+    if (failure === 'duplicate_console') phase.capture(outageConsole, bankPicture);
+    if (failure !== 'unclosed') phase.seal();
+    const result = phase.finish();
+
+    expect(result.requestFailures + result.consoleFailures).toBeGreaterThan(0);
+  },
+);
+
+test.each(['address', 'query', 'empty_location', 'reason', 'arbitrary_text'] as const)(
+  'BANK diagnostics leave an unrelated console %s observable',
+  (difference) => {
+    const phase = outagePhase();
+    completeOutage(phase, 1, 'GET', bankPicture);
+
+    const captured = phase.capture(
+      difference === 'reason'
+        ? 'Failed to load resource: net::ERR_CONNECTION_RESET'
+        : difference === 'arbitrary_text'
+          ? 'synthetic-unrelated-error'
+          : outageConsole,
+      difference === 'address'
+        ? bankSearch
+        : difference === 'query'
+          ? `${bankPicture}-different`
+          : difference === 'empty_location'
+            ? ''
+            : bankPicture,
+    );
+    phase.seal();
+    const result = phase.finish();
+
+    expect(captured).toBe(false);
+    expect(result).toEqual({ requestFailures: 0, consoleFailures: 0 });
+  },
+);
+
+test('closing a BANK phase revokes its console and request permissions', () => {
+  const phase = outagePhase();
+  completeOutage(phase, 1, 'GET', bankPicture);
+  phase.seal();
+  phase.finish();
+
+  const captured = phase.capture(outageConsole, bankPicture);
+  const terminal = completeOutage(phase, 1, 'GET', bankPicture);
+
+  expect(captured).toBe(false);
+  expect(terminal).toBe(false);
+});
+
+test('a closed BANK phase cannot declare a new request', () => {
+  const phase = outagePhase();
+  completeOutage(phase, 1, 'GET', bankPicture);
+  phase.seal();
+  phase.finish();
+
+  const declaration = (): void => {
+    phase.expect(2, 'GET', bankPicture);
+  };
+
+  expect(declaration).toThrow('bank_request_declaration_invalid');
+});
+
+test('sealing a BANK phase prevents extending its declaration while native console events drain', () => {
+  const phase = new BankRequestPhase('chromium', origin, 'api_outage', 2);
+  phase.expect(1, 'GET', bankPicture);
+  phase.seal();
+
+  const declaration = (): void => {
+    phase.expect(2, 'POST', bankSearch);
+  };
+
+  expect(declaration).toThrow('bank_request_declaration_invalid');
+});
+
+test.each([
+  ['chromium', 'net::ERR_ABORTED'],
+  ['firefox', 'NS_BINDING_ABORTED'],
+  ['webkit', 'cancelled'],
+] as const)('removed BANK image accepts its exact %s native cancellation', (engine, reason) => {
+  const phase = new BankRequestPhase(engine, origin, 'removed_picture', 1);
+  phase.expect(1, 'GET', bankPicture);
+
+  const accepted = phase.terminal(1, 'GET', bankPicture, 'failed', reason);
+  phase.capture(`Failed to load resource: ${reason}`, bankPicture);
+  phase.seal();
+  const result = phase.finish();
+
+  expect(accepted).toBe(true);
+  expect(result).toEqual({ requestFailures: 0, consoleFailures: 0 });
+});
+
+test('removed BANK image accepts a completed real transfer without any failure console', () => {
+  const phase = new BankRequestPhase('chromium', origin, 'removed_picture', 1);
+  phase.expect(1, 'GET', bankPicture);
+
+  const accepted = phase.terminal(1, 'GET', bankPicture, 'finished');
+  phase.seal();
+  const result = phase.finish();
+
+  expect(accepted).toBe(true);
+  expect(result).toEqual({ requestFailures: 0, consoleFailures: 0 });
+});
+
+test('removed BANK image never lends a failure console permission to a successful transfer', () => {
+  const phase = new BankRequestPhase('chromium', origin, 'removed_picture', 1);
+  phase.expect(1, 'GET', bankPicture);
+
+  phase.capture('Failed to load resource: net::ERR_ABORTED', bankPicture);
+  phase.terminal(1, 'GET', bankPicture, 'finished');
+  phase.seal();
+  const result = phase.finish();
+
+  expect(result.consoleFailures).toBe(1);
+});
+
+test.each(['count', 'scope', 'method', 'origin', 'duplicate_identity', 'duplicate_address'] as const)(
+  'BANK declarations reject invalid %s with credential-free errors',
+  (failure) => {
+    const phase = new BankRequestPhase('chromium', origin, 'api_outage', failure === 'count' ? 1 : 2);
+    phase.expect(1, 'GET', bankPicture);
+
+    const declaration = (): void => {
+      phase.expect(
+        failure === 'duplicate_identity' ? 1 : 2,
+        failure === 'method' ? 'DELETE' : 'GET',
+        failure === 'scope'
+          ? `${origin}/api/v1/students`
+          : failure === 'origin'
+            ? bankPicture.replace(origin, 'https://other.example')
+            : failure === 'duplicate_identity' || failure === 'duplicate_address'
+              ? bankPicture
+              : bankPicture.replace('11111111-', '22222222-'),
+      );
+    };
+
+    expect(declaration).toThrow('bank_request_declaration_invalid');
+  },
+);
+
+test.each(['chromium', 'firefox', 'webkit'])('BANK API outage accepts an exact completed 502 in %s', (engine) => {
+  const phase = new BankRequestPhase(engine, origin, 'api_outage', 1);
+  phase.expect(1, 'GET', bankPicture);
+
+  const accepted = completeOutage(phase, 1, 'GET', bankPicture);
+  phase.capture(outageConsole, bankPicture);
+  phase.seal();
+  const result = phase.finish();
+
+  expect(accepted).toBe(true);
+  expect(result).toEqual({ requestFailures: 0, consoleFailures: 0 });
+});
+
+test.each([
+  ['api_outage', 'net::ERR_ABORTED'],
+  ['removed_picture', 'net::ERR_INTERNET_DISCONNECTED'],
+] as const)('BANK %s refuses the other phase native failure', (kind, reason) => {
+  const phase = new BankRequestPhase('chromium', origin, kind, 1);
+  phase.expect(1, 'GET', bankPicture);
+
+  const accepted = phase.terminal(1, 'GET', bankPicture, 'failed', reason);
+  const consoleAccepted = phase.capture(`Failed to load resource: ${reason}`, bankPicture);
+  phase.seal();
+  const result = phase.finish();
+
+  expect(accepted).toBe(false);
+  expect(consoleAccepted).toBe(false);
+  expect(result.requestFailures).toBeGreaterThan(0);
+});
+
+test('BANK API outage phase cannot close after only part of the declared request count', () => {
+  const phase = new BankRequestPhase('chromium', origin, 'api_outage', 2);
+  phase.expect(1, 'GET', bankPicture);
+
+  completeOutage(phase, 1, 'GET', bankPicture);
+  phase.seal();
+  const result = phase.finish();
+
+  expect(result).toEqual({ requestFailures: 1, consoleFailures: 0 });
+});
+
+test.each(['status', 'identity', 'method', 'address', 'duplicate', 'after_close'] as const)(
+  'BANK API outage rejects a response with wrong %s',
+  (failure) => {
+    const phase = outagePhase();
+    if (failure === 'duplicate') phase.response(1, 'GET', bankPicture, 502);
+    if (failure === 'after_close') {
+      phase.seal();
+      phase.finish();
+    }
+
+    const accepted = phase.response(
+      failure === 'identity' ? 2 : 1,
+      failure === 'method' ? 'POST' : 'GET',
+      failure === 'address' ? `${bankPicture}-other` : bankPicture,
+      failure === 'status' ? 503 : 502,
+    );
+
+    expect(accepted).toBe(false);
+  },
+);
+
+test('BANK API outage requires an actual 502 response before successful completion', () => {
+  const phase = outagePhase();
+
+  const accepted = phase.terminal(1, 'GET', bankPicture, 'finished');
+  phase.seal();
+  const result = phase.finish();
+
+  expect(accepted).toBe(false);
+  expect(result.requestFailures).toBeGreaterThan(0);
 });

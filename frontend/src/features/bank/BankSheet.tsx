@@ -8,7 +8,7 @@ import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { ActionButton, FormAlert, primaryButtonClass } from '../../components/ui/Form.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { EyeIcon, EyeOffIcon } from '../../components/ui/icons.tsx';
-import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
+import { DelayedLoading, LoadFailed, RefetchFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
 import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { SegmentedControl } from '../../components/ui/Tabs.tsx';
@@ -31,7 +31,7 @@ import {
 } from './api.ts';
 import { BankFilters } from './BankFilters.tsx';
 import { bankRefusalText } from './refusals.ts';
-import { type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
+import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
 import { TaskBlocks, firstPrompt, taskMetadata } from './TaskBlocks.tsx';
 import { bankTextLoaders } from './texts.ts';
 import type { TaskView } from './taskView.ts';
@@ -52,6 +52,7 @@ export interface BankSheetProps {
   readonly onClose: () => void;
   readonly onAdded: (template: PickedTemplate, count: number) => void;
   readonly onReload: () => Promise<boolean>;
+  readonly onReady: (ready: boolean) => void;
 }
 
 type SheetAlert =
@@ -77,7 +78,7 @@ function SheetRow({
   full,
   fullHintId,
   onToggle,
-  onAddressFailed,
+  pictures,
 }: {
   readonly view: TaskView;
   readonly number: number;
@@ -85,7 +86,7 @@ function SheetRow({
   readonly full: boolean;
   readonly fullHintId: string;
   readonly onToggle: () => void;
-  readonly onAddressFailed: (address: string) => void;
+  readonly pictures: PictureRecovery;
 }): ReactElement {
   const { t } = useTranslation();
   const headingId = useId();
@@ -120,7 +121,7 @@ function SheetRow({
         </p>
         {expanded ? (
           <div id={bodyId} className="pt-2">
-            <TaskBlocks view={view} onAddressFailed={onAddressFailed} options />
+            <TaskBlocks view={view} pictures={pictures} options />
           </div>
         ) : (
           <div className="line-clamp-2 min-w-0 break-words">
@@ -154,7 +155,7 @@ function SheetList({
   fullHintId,
   onToggle,
   onMore,
-  onAddressFailed,
+  pictures,
 }: {
   readonly results: SearchResults;
   readonly loadingMore: boolean;
@@ -162,7 +163,7 @@ function SheetList({
   readonly fullHintId: string;
   readonly onToggle: (view: TaskView) => void;
   readonly onMore: () => void;
-  readonly onAddressFailed: (address: string) => void;
+  readonly pictures: PictureRecovery;
 }): ReactElement {
   const { t } = useTranslation();
   const { listRef, loadingMore: markLoadingMore } = useFocusOnFirstNewRow<HTMLOListElement>(
@@ -185,7 +186,7 @@ function SheetList({
               onToggle={() => {
                 onToggle(view);
               }}
-              onAddressFailed={onAddressFailed}
+              pictures={pictures}
             />
           </li>
         ))}
@@ -233,8 +234,13 @@ function SheetContent({
   const [alert, setAlert] = useState<SheetAlert | null>(null);
   const [reloading, setReloading] = useState(false);
   const attempts = useRef(0);
+  const heading = useRef<HTMLHeadingElement>(null);
   const showButton = useRef<HTMLButtonElement>(null);
-  const onAddressFailed = useAddressRefresh(results, refresh, setRefreshProblem);
+  const { pictures, imageFailed, retry } = useAddressRefresh(
+    results?.bank === choice.bank ? results : null,
+    refresh,
+    setRefreshProblem,
+  );
 
   useEffect(() => {
     let active = true;
@@ -330,7 +336,7 @@ function SheetContent({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-6 py-3 max-tablet:px-4">
-        <h2 id={headingId} className="grow font-serif text-title">
+        <h2 ref={heading} id={headingId} tabIndex={-1} className="grow font-serif text-title">
           {t('bank.sheet.heading')}
         </h2>
         <CloseButton label={t('bank.sheet.close')} onClick={props.onClose} />
@@ -363,13 +369,20 @@ function SheetContent({
         </div>
         <div className="px-6 py-3 max-tablet:px-4 tablet:min-h-0 tablet:flex-1 tablet:overflow-y-auto">
           {problem === null ? null : <FormAlert>{bankRefusalText(t, problem)}</FormAlert>}
-          {refreshProblem === null ? null : (
+          {refreshProblem === null && !imageFailed ? null : (
             <RefetchFailed
-              error={refreshProblem.error}
-              onRetry={() => {
-                void refresh().then((outcome) => {
-                  setRefreshProblem(outcome.kind === 'refused' ? outcome.refusal : null);
-                });
+              error={refreshProblem?.error ?? asApiError(undefined)}
+              onRetry={retry}
+              focusIfLost={() => {
+                const element = heading.current;
+                if (
+                  props.open &&
+                  element?.isConnected === true &&
+                  element.closest<HTMLDialogElement>('dialog')?.open === true &&
+                  focusIsLost()
+                ) {
+                  element.focus();
+                }
               }}
             />
           )}
@@ -393,10 +406,12 @@ function SheetContent({
                 onToggle={toggle}
                 onMore={() => {
                   void more().then((outcome) => {
-                    setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                    if (outcome.kind !== 'superseded') {
+                      setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                    }
                   });
                 }}
-                onAddressFailed={onAddressFailed}
+                pictures={pictures}
               />
             </div>
           )}
@@ -456,6 +471,12 @@ export function BankSheet(props: BankSheetProps): ReactElement {
     enabled: props.open,
   });
   const ready = texts.ready && (nodes.data !== undefined || nodes.isError);
+  const { onReady } = props;
+
+  useEffect(() => {
+    onReady(ready);
+  }, [ready, onReady]);
+
   return (
     <ModalDialog
       open={props.open && ready}
