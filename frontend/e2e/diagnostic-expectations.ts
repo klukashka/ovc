@@ -233,3 +233,132 @@ export function ownFailurePosition(
   }
   return { line: -1, column: -1 };
 }
+
+export type BankRequestPhaseKind = 'offline' | 'removed_picture';
+type BankNativeFailure =
+  | 'net::ERR_INTERNET_DISCONNECTED'
+  | 'NS_ERROR_OFFLINE'
+  | 'The Internet connection appears to be offline.'
+  | 'net::ERR_ABORTED'
+  | 'NS_BINDING_ABORTED'
+  | 'cancelled';
+
+interface BankRequestGrant {
+  readonly method: string;
+  readonly address: string;
+  terminal: 'pending' | 'finished' | 'failed';
+  consoles: number;
+}
+
+export class BankRequestPhase {
+  private readonly grants = new Map<number, BankRequestGrant>();
+  private readonly kind: BankRequestPhaseKind;
+  private readonly count: number;
+  private readonly origin: string;
+  private readonly reason: BankNativeFailure;
+  private sealed = false;
+  private closed = false;
+  private faults = 0;
+
+  constructor(engine: string, origin: string, kind: BankRequestPhaseKind, count: number) {
+    if (!Number.isInteger(count) || count < 1 || count > (kind === 'offline' ? 3 : 1))
+      throw new Error('bank_request_phase_count_invalid');
+    this.kind = kind;
+    this.count = count;
+    this.origin = origin;
+    switch (engine) {
+      case 'chromium':
+        this.reason = kind === 'offline' ? 'net::ERR_INTERNET_DISCONNECTED' : 'net::ERR_ABORTED';
+        break;
+      case 'firefox':
+        this.reason = kind === 'offline' ? 'NS_ERROR_OFFLINE' : 'NS_BINDING_ABORTED';
+        break;
+      case 'webkit':
+        this.reason = kind === 'offline' ? 'The Internet connection appears to be offline.' : 'cancelled';
+        break;
+      default:
+        throw new Error('bank_request_phase_engine_invalid');
+    }
+  }
+
+  expect(id: number, method: string, address: string): void {
+    const url = URL.canParse(address) ? new URL(address) : null;
+    const picture =
+      url !== null &&
+      method === 'GET' &&
+      /^\/api\/v1\/files\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(url.pathname) &&
+      url.searchParams.getAll('t').length === 1 &&
+      [...url.searchParams.keys()].every((key) => key === 't');
+    const search =
+      this.kind === 'offline' &&
+      url !== null &&
+      method === 'POST' &&
+      ['/api/v1/bank/own/search', '/api/v1/bank/shared/search'].includes(url.pathname) &&
+      url.search === '';
+    if (
+      this.sealed ||
+      this.closed ||
+      this.grants.size >= this.count ||
+      this.grants.has(id) ||
+      [...this.grants.values()].some((grant) => grant.address === address) ||
+      url === null ||
+      url.origin !== this.origin ||
+      url.username !== '' ||
+      url.password !== '' ||
+      url.hash !== '' ||
+      (!picture && !search)
+    ) {
+      this.faults += 1;
+      throw new Error('bank_request_declaration_invalid');
+    }
+    this.grants.set(id, { method, address, terminal: 'pending', consoles: 0 });
+  }
+
+  terminal(id: number, method: string, address: string, outcome: 'finished' | 'failed', reason = ''): boolean {
+    const grant = this.grants.get(id);
+    if (
+      this.closed ||
+      grant === undefined ||
+      grant.terminal !== 'pending' ||
+      grant.method !== method ||
+      grant.address !== address ||
+      (outcome === 'finished' ? this.kind !== 'removed_picture' || reason !== '' : reason !== this.reason)
+    ) {
+      this.faults += 1;
+      return false;
+    }
+    grant.terminal = outcome;
+    return true;
+  }
+
+  capture(text: string, address: string): boolean {
+    if (this.closed || text !== `Failed to load resource: ${this.reason}`) return false;
+    const grant = [...this.grants.values()].find((entry) => entry.address === address);
+    if (grant === undefined) return false;
+    grant.consoles = Math.min(1_000_000, grant.consoles + 1);
+    return true;
+  }
+
+  seal(): void {
+    if (this.sealed || this.closed) throw new Error('bank_request_phase_already_closed');
+    this.sealed = true;
+  }
+
+  finish(): { readonly requestFailures: number; readonly consoleFailures: number } {
+    if (this.closed) throw new Error('bank_request_phase_already_closed');
+    this.closed = true;
+    const result = {
+      requestFailures:
+        this.faults +
+        (this.sealed ? 0 : 1) +
+        (this.count - this.grants.size) +
+        [...this.grants.values()].filter((grant) => grant.terminal === 'pending').length,
+      consoleFailures: [...this.grants.values()].reduce(
+        (sum, grant) => sum + Math.max(0, grant.consoles - (grant.terminal === 'failed' ? 1 : 0)),
+        0,
+      ),
+    };
+    this.grants.clear();
+    return result;
+  }
+}

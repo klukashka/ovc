@@ -38,11 +38,10 @@ import { useBasket } from './basket.ts';
 import { ConfirmBankPrompt } from './ConfirmBankPrompt.tsx';
 import { type PlaceField, choose, nodeName } from './nodes.ts';
 import { bankRefusalText } from './refusals.ts';
-import { type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
+import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
 import { bankTextLoaders } from './texts.ts';
 
 const banks: readonly BankKind[] = ['shared', 'own'];
-const ignoreAddressFailure = (): undefined => undefined;
 
 function HeldEmptyState({
   held,
@@ -106,12 +105,14 @@ function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
 function AppliedFilters({
   nodes,
   filters,
+  refusals,
   searchField,
   onRemove,
   onReset,
 }: {
   readonly nodes: readonly BankNode[];
   readonly filters: SearchFilters;
+  readonly refusals: number;
   readonly searchField: RefObject<HTMLInputElement | null>;
   readonly onRemove: (key: FilterKey) => void;
   readonly onReset: () => void;
@@ -131,6 +132,10 @@ function AppliedFilters({
     const removers = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]') ?? []);
     (removers[pending.index] ?? removers.at(-1) ?? searchField.current)?.focus();
   });
+
+  useLayoutEffect(() => {
+    pendingFocus.current = null;
+  }, [refusals]);
 
   if (chips.length === 0) {
     return null;
@@ -167,12 +172,12 @@ function TaskList({
   results,
   loadingMore,
   onMore,
-  onAddressFailed,
+  pictures,
 }: {
   readonly results: SearchResults;
   readonly loadingMore: boolean;
   readonly onMore: () => void;
-  readonly onAddressFailed: (address: string) => void;
+  readonly pictures: PictureRecovery;
 }): ReactElement {
   const { t } = useTranslation();
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
@@ -193,9 +198,10 @@ function TaskList({
                 view={view}
                 number={index + 1}
                 onGone={() => {
+                  pictures.onRemoved(view.id);
                   setGone((previous) => new Set(previous).add(view.id));
                 }}
-                onAddressFailed={onAddressFailed}
+                pictures={pictures}
               />
             )}
           </li>
@@ -224,11 +230,12 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<BankRefusal | null>(null);
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
+  const [refusals, setRefusals] = useState(0);
   const [settledBank, setSettledBank] = useState<BankKind | null>(null);
   const showButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const switching = results !== null && results.bank !== bank && settledBank !== bank;
-  const onAddressFailed = useAddressRefresh(switching ? null : results, refresh, setRefreshProblem);
+  const { pictures, imageFailed, retry } = useAddressRefresh(switching ? null : results, refresh, setRefreshProblem);
 
   useEffect(() => {
     let active = true;
@@ -242,6 +249,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         setRefreshProblem(null);
         return;
       }
+      setRefusals((count) => count + 1);
       if (outcome.refusal.error.status === 422 && outcome.refusal.error.fieldCode('q') !== undefined) {
         setQueryProblem(t('bank.enterWord'));
         return;
@@ -315,20 +323,14 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       <AppliedFilters
         nodes={nodes}
         filters={listed?.filters ?? noFilters}
+        refusals={refusals}
         searchField={searchField}
         onRemove={remove}
         onReset={reset}
       />
       {problem === null ? null : <FormAlert>{bankRefusalText(t, problem)}</FormAlert>}
-      {refreshProblem === null ? null : (
-        <RefetchFailed
-          error={refreshProblem.error}
-          onRetry={() => {
-            void refresh().then((outcome) => {
-              setRefreshProblem(outcome.kind === 'refused' ? outcome.refusal : null);
-            });
-          }}
-        />
+      {refreshProblem === null && !imageFailed ? null : (
+        <RefetchFailed error={refreshProblem?.error ?? asApiError(undefined)} onRetry={retry} />
       )}
       <p aria-live="polite" className={listed?.total === 0 ? 'sr-only' : 'text-small text-text-muted'}>
         {listed === null || emptyOwn ? null : t('bank.found', { count: listed.total })}
@@ -372,10 +374,12 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
             loadingMore={loading === 'more'}
             onMore={() => {
               void more().then((outcome) => {
-                setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                if (outcome.kind !== 'superseded') {
+                  setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                }
               });
             }}
-            onAddressFailed={previous === null ? onAddressFailed : ignoreAddressFailure}
+            pictures={pictures}
           />
         </div>
       )}

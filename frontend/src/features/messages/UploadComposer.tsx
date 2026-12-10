@@ -18,7 +18,7 @@ function UploadFailure({ item, texts }: { readonly item: UploadItem; readonly te
     if (item.state === 'failed') notice.current?.focus();
   }, [item.state]);
   return item.error === null ? null : (
-    <p ref={notice} role="alert" tabIndex={-1} className="min-w-0 text-danger">
+    <p ref={notice} role="alert" tabIndex={-1} className="min-w-0 text-danger wrap-anywhere">
       {fieldMessage(t, item.error, 'file') ??
         (item.error.code === 'payload_too_large' ? texts.fileTooLarge : errorMessage(t, item.error, null))}
     </p>

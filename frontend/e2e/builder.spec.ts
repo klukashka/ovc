@@ -1495,6 +1495,51 @@ test.describe('builder order and focus', () => {
     expect(saves).toEqual([]);
   });
 
+  for (const kind of ['pointercancel', 'capture'] as const) {
+    test(
+      kind === 'pointercancel'
+        ? 'a pointercancel during a block drag puts every block back and saves nothing'
+        : 'losing pointer capture during a block drag puts every block back and saves nothing',
+      async ({ page, deployment }) => {
+        const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+        const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
+        await page.setViewportSize(tallViewport);
+        await openBuilder(page, tutor, template.id, { pageClock: true });
+        const saves = templateSaves(page, template.id);
+        const first = await boxOf(block(page, '1. Instruction'));
+        const second = await boxOf(block(page, '2. Instruction'));
+        const dragHandle = block(page, '1. Instruction').locator('[data-drag-handle]');
+        await dragHandle.evaluate((element): void => {
+          element.addEventListener(
+            'pointerdown',
+            (event): void => {
+              if (event instanceof PointerEvent) element.setAttribute('data-test-pointer', String(event.pointerId));
+            },
+            { once: true },
+          );
+        });
+        const handle = await liftByHandle(page, dragHandle);
+        await movePointerTo(page, handle, second.y + second.height - liftDistance);
+        await placeholderTopReaches(page, second.y + second.height - first.height);
+
+        await dragHandle.evaluate((element, operation): void => {
+          const pointerId = Number(element.getAttribute('data-test-pointer'));
+          if (operation === 'capture') element.releasePointerCapture(pointerId);
+          else element.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true }));
+        }, kind);
+        await page.mouse.up();
+        await skipSaveDelay(page);
+        await afterTwoFrames(page);
+
+        await expect(placeholderOf(page)).toBeHidden();
+        await expect(block(page, '2. Instruction')).toHaveAttribute('style', '');
+        expect(await boxOf(block(page, '1. Instruction'))).toEqual(first);
+        expect(await textareaValues(page, 'Text')).toEqual(['First', 'Second', 'Third']);
+        expect(saves).toEqual([]);
+      },
+    );
+  }
+
   test('a block drag released where it started changes nothing and saves nothing', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());

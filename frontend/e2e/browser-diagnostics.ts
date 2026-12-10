@@ -1,5 +1,11 @@
 import type { ReadinessFailure, ReadinessPhase } from './navigation-readiness.ts';
-import { HttpNegativePhase, LanguageFailurePhase, type HttpNegative } from './diagnostic-expectations.ts';
+import {
+  BankRequestPhase,
+  type BankRequestPhaseKind,
+  HttpNegativePhase,
+  LanguageFailurePhase,
+  type HttpNegative,
+} from './diagnostic-expectations.ts';
 import {
   type FailedRequestAt,
   type NoticeAt,
@@ -90,6 +96,11 @@ function redactedEvidence(evidence: DiagnosticEvidence | undefined): RedactedEvi
   return { method: redactMethod(evidence.method), path: redactAddress(evidence.path), status: evidence.status };
 }
 
+export interface BankRequestExpectation {
+  readonly expect: (request: Request) => void;
+  readonly close: () => Promise<void>;
+}
+
 export interface ConsoleExpectation {
   readonly expected: string[];
   readonly abortedPaths: RegExp[];
@@ -126,6 +137,13 @@ export function observeBrowserContext(
   readonly details: () => DiagnosticDetails;
   readonly expect: (page: Page) => ConsoleExpectation;
   readonly expectHttp: (page: Page, negative: HttpNegative) => void;
+  readonly beginBankRequestPhase: (
+    page: Page,
+    origin: string,
+    kind: BankRequestPhaseKind,
+    count: number,
+  ) => BankRequestExpectation;
+  readonly expectedBankFailure: (request: Request) => boolean;
   readonly finishHttp: (page: Page) => Promise<void>;
   readonly beginLanguageFailure: (page: Page, origin: string, language: 'en' | 'ru') => void;
   readonly finishLanguageFailure: (page: Page) => Promise<void>;
@@ -167,6 +185,18 @@ export function observeBrowserContext(
       route,
       count: Math.min(1_000_000, (previous?.count ?? 0) + 1),
     });
+  };
+  const bankPhases = new Map<Page, BankRequestPhase>();
+  const bankPhaseCounts = new Map<Page, number>();
+  const bankRequests = new WeakMap<Request, { readonly phase: BankRequestPhase; readonly id: number }>();
+  const bankFailures = new WeakSet<Request>();
+  const terminalRequests = new WeakSet<Request>();
+  const finishBankPhase = (page: Page, phase: BankRequestPhase): boolean => {
+    bankPhases.delete(page);
+    const result = phase.finish();
+    for (let index = 0; index < result.requestFailures; index += 1) record('expectation_failure', page);
+    for (let index = 0; index < result.consoleFailures; index += 1) record('console_error', page);
+    return result.requestFailures === 0 && result.consoleFailures === 0;
   };
   const phases = new Map<Page, HttpNegativePhase>();
   const languages = new Map<Page, LanguageFailurePhase>();
@@ -251,8 +281,29 @@ export function observeBrowserContext(
       started.set(request, { phase, id: sequence });
     }
   });
+  context.on('requestfinished', (request) => {
+    terminalRequests.add(request);
+    const entry = bankRequests.get(request);
+    if (entry !== undefined && !entry.phase.terminal(entry.id, request.method(), request.url(), 'finished'))
+      record('expectation_failure', pageOf(request));
+  });
   context.on('requestfailed', (request) => {
+    terminalRequests.add(request);
     const page = pageOf(request);
+    const bankEntry = bankRequests.get(request);
+    if (bankEntry !== undefined) {
+      if (
+        bankEntry.phase.terminal(
+          bankEntry.id,
+          request.method(),
+          request.url(),
+          'failed',
+          request.failure()?.errorText ?? '',
+        )
+      )
+        bankFailures.add(request);
+      else record('request_failure', page);
+    }
     if (page === null) {
       if (issuedBeforeItsFrame.has(request))
         record('request_failure', null, {
@@ -350,6 +401,7 @@ export function observeBrowserContext(
     if (severity === 'error') {
       const text = message.text();
       const address = message.location().url;
+      if (page !== null && bankPhases.get(page)?.capture(text, address) === true) return;
       if (page !== null && phases.get(page)?.capture(text, address) === true) return;
       const expectation = page === null ? undefined : expectations.get(page);
       const index = expectation?.expected.indexOf(text) ?? -1;
@@ -396,6 +448,48 @@ export function observeBrowserContext(
       expectations.set(page, created);
       return created;
     },
+    beginBankRequestPhase: (
+      page: Page,
+      origin: string,
+      kind: BankRequestPhaseKind,
+      count: number,
+    ): BankRequestExpectation => {
+      const previous = bankPhaseCounts.get(page) ?? 0;
+      if (bankPhases.has(page) || previous >= 8) {
+        record('expectation_failure', page);
+        throw new Error('bank_request_phase_limit');
+      }
+      const phase = new BankRequestPhase(engine, origin, kind, count);
+      bankPhases.set(page, phase);
+      bankPhaseCounts.set(page, previous + 1);
+      return {
+        expect: (request): void => {
+          if (pageOf(request) !== page || terminalRequests.has(request) || bankRequests.has(request)) {
+            record('expectation_failure', page);
+            throw new Error('bank_request_identity_invalid');
+          }
+          sequence += 1;
+          try {
+            phase.expect(sequence, request.method(), request.url());
+          } catch (error) {
+            record('expectation_failure', page);
+            throw error;
+          }
+          bankRequests.set(request, { phase, id: sequence });
+        },
+        close: async (): Promise<void> => {
+          phase.seal();
+          let valid = false;
+          try {
+            if (!page.isClosed()) await page.evaluate(() => Promise.resolve());
+          } finally {
+            valid = finishBankPhase(page, phase);
+          }
+          if (!valid) throw new Error('bank_request_phase_failed');
+        },
+      };
+    },
+    expectedBankFailure: (request: Request): boolean => bankFailures.has(request),
     expectHttp: (page: Page, negative: HttpNegative): void => {
       const phase = phases.get(page) ?? new HttpNegativePhase();
       phase.add(negative);
@@ -431,6 +525,7 @@ export function observeBrowserContext(
         .reduce((sum, entry) => sum + entry.count, 0),
     verify: (): void => {
       settleNotices();
+      for (const [page, phase] of bankPhases) finishBankPhase(page, phase);
       for (const page of phases.keys()) finishPhase(page);
       for (const [page, phase] of languages) {
         finishLanguage(page, phase);
