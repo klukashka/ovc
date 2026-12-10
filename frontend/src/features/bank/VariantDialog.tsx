@@ -207,6 +207,7 @@ function DialogBody({
   const client = useApiClient();
   const basketActions = useBasketActions();
   const prefix = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const [mode, setMode] = useState<VariantMode>('basket');
   const [scope, setScope] = useState<Scope>({ subjectId: null, examId: null });
   const [counts, setCounts] = useState<Counts>(new Map<string, number>());
@@ -358,7 +359,7 @@ function DialogBody({
       }}
       className="flex max-h-[calc(100dvh-6rem)] flex-col gap-4 max-tablet:max-h-none"
     >
-      <h2 id={headingId} className="font-serif text-title">
+      <h2 id={headingId} ref={heading} tabIndex={-1} className="font-serif text-title outline-none">
         {t('bank.basket.createVariant')}
       </h2>
       <ErrorSummary problems={summary} attempt={attempt.number} />
@@ -369,6 +370,7 @@ function DialogBody({
             <ActionButton
               busy={false}
               onClick={() => {
+                heading.current?.focus();
                 setAlert(null);
                 void basketActions.reload();
               }}
