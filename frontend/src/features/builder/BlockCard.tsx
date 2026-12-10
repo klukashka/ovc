@@ -1,6 +1,7 @@
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
+  type ReactNode,
   useEffect,
   useId,
   useRef,
@@ -727,10 +728,14 @@ export function BlockCard({
   block,
   context,
   actions,
+  notice = null,
+  problem = null,
 }: {
   readonly block: Block;
   readonly context: BlockContext;
   readonly actions: BlockActions;
+  readonly notice?: ReactNode;
+  readonly problem?: ReactNode;
 }): ReactElement {
   const { t } = useTranslation();
   const problemText = useProblemText(context.problems);
@@ -807,6 +812,13 @@ export function BlockCard({
           </ActionMenu>
         </div>
       </div>
+      <div
+        role="status"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border px-4 py-3 empty:hidden"
+      >
+        {notice}
+      </div>
+      {problem}
       {block.type === 'instruction' ? (
         <TextArea
           id={id('first')}

@@ -20,12 +20,14 @@ import {
   signInThroughTheApi,
 } from './accounts.ts';
 import {
+  type BankRequestExpectation,
   type DiagnosticDetails,
   type ObservedBrowser,
   installPolicyObserver,
   observeBrowserContext,
   observedBrowser,
 } from './browser-diagnostics.ts';
+import type { BankRequestPhaseKind } from './diagnostic-expectations.ts';
 import { type Deployment, readE2ESettings, startDeployment } from './deployment.ts';
 import { redactAddress, redactPath } from './diagnostic-redaction.ts';
 import { type SocketSlotHolder, socketSlotHolder } from './realtime.ts';
@@ -262,6 +264,7 @@ export interface ExpectedFailure {
 }
 
 export interface PageDiagnostics {
+  readonly beginBankRequestPhase: (kind: BankRequestPhaseKind, count: number) => BankRequestExpectation;
   readonly expectFailure: (failure: ExpectedFailure) => void;
   readonly expectAbortedRequest: (path: RegExp) => void;
   readonly finishHttpPhase: () => Promise<void>;
@@ -338,6 +341,7 @@ function pathOf(address: string): string {
 }
 
 interface FailedAt {
+  readonly request: Request;
   readonly failed: FailedRequest;
   readonly path: string;
   readonly address: string;
@@ -374,6 +378,7 @@ export function watchPage(page: Page, origin: string, registry: DiagnosticRegist
   page.on('requestfailed', (request) => {
     const started = startOf.get(request) ?? Number.POSITIVE_INFINITY;
     failedRequests.push({
+      request,
       failed: {
         method: request.method(),
         description: request.method(),
@@ -388,14 +393,20 @@ export function watchPage(page: Page, origin: string, registry: DiagnosticRegist
     });
   });
   const unexpectedRequests = (): FailedAt[] =>
-    unexpectedAborts(failedRequests, abortedPaths).filter((failure) =>
-      isUnexpectedFailure(failure.failed, recorder.activity()),
+    unexpectedAborts(failedRequests, abortedPaths).filter(
+      (failure) =>
+        !registry.console(page).expectedBankFailure(failure.request) &&
+        isUnexpectedFailure(failure.failed, recorder.activity()),
     );
   let recorded = false;
   page.on('response', (response) => {
     answeredRequests.add(response.request());
     const url = new URL(response.url());
-    if (response.status() >= 400 && url.origin === origin) {
+    if (
+      response.status() >= 400 &&
+      url.origin === origin &&
+      !registry.console(page).expectedBankFailure(response.request())
+    ) {
       failures.push(`${response.request().method()} ${url.pathname}${url.search} ${String(response.status())}`);
     }
   });
@@ -404,6 +415,8 @@ export function watchPage(page: Page, origin: string, registry: DiagnosticRegist
     markClose: (): void => {
       recorder.close();
     },
+    beginBankRequestPhase: (kind, count): BankRequestExpectation =>
+      registry.console(page).beginBankRequestPhase(page, origin, kind, count),
     expectFailure: (failure): void => {
       registry.console(page).expectHttp(page, {
         method: failure.method,
@@ -457,6 +470,7 @@ export const diagnosedTest = test.extend<{ diagnostics: Diagnostics }>({
       const others: WatchedPage[] = [];
       const pages = new Map<Page, WatchedPage>([[page, main]]);
       await use({
+        beginBankRequestPhase: main.beginBankRequestPhase,
         expectFailure: main.expectFailure,
         finishHttpPhase: main.finishHttpPhase,
         beginLanguageFailure: main.beginLanguageFailure,

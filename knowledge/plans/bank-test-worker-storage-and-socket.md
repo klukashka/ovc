@@ -1,0 +1,25 @@
+# BANK test-worker storage configuration and outage socket evidence
+
+Approved by the owner on 2026-12-10 before implementation. Standard tier; security trigger: configuration of test control, operator storage quota and diagnostic ownership. Approval covers the implementation, one fresh combined review and one selected diagnostic CI attempt below; no automatic repeat, gate or merge. Previous candidate af0b3a887d2816fd8a1229ef2fe25cf2169f8464 and failed run 48641486633 remain preserved. Main is unchanged.
+
+## Proven failures and objective
+
+The selected run had 1850 passing and 18 failing E2E, plus two new lint findings. All six shared-picture prerequisites imported successfully but reached pictures_failed=1 after tick. ProcessAPI settings do not load BankStorage; its embedded test worker therefore receives zero, whereas the separately invoked operator loads 10 GiB. The staged picture exceeds zero and is failed before S3. Chromium reports the observed HTTP502 console suffix `502 ()`; the fixture currently requires `502 (Bad Gateway)`. API outages also produce strict WebSocket diagnostic failures in all three engines. Their exact instance/event ownership remains unproved and must not be silently permitted.
+
+## Implementation order and files
+
+1. Extend BankStorage configuration loading to ProcessAPI with TestControl, in backend/internal/core/settings.go. Preserve normal API behavior, Worker/Admin values, defaults, validation and quota enforcement. Extend real configuration tests in settings_test.go (default, configured value and invalid value in test API, plus normal API boundary). Use the existing real import -> API test tick -> publication -> served picture E2E as the integration regression; do not substitute a fake worker or direct service call.
+2. Fix only the two reported lint expressions in frontend/e2e/browser-diagnostics.ts and deployment.ts. No rule or configuration changes.
+3. In diagnostic-expectations.ts and its tests, match the observed Chromium 502 console form for the same exact Request and real completed HTTP502 response. Preserve the existing exact form where observed in other engines, exact-address accounting, duplicate/missing/wrong-status refusal, and all other diagnostics.
+4. Add passive, bounded socket lifecycle observations to frontend/e2e/bank-picture-outage.ts, with stop-stage markers in bank.spec.ts and builder-bank.spec.ts: at most 64 fixed-category/ordinal records; distinguish sockets observed before stop, during confirmed outage and after readiness; observe ready frames only as a boolean, never serialize payloads, addresses, tokens or raw native error text. Correlate native console categories with socket creation/error/close and stop/start stages where evidence permits. Mark ambiguity explicitly. Preserve the underlying error and cleanup failure. Emit one bounded snapshot at observation completion as well as on failure, because strict diagnostics may fail later in afterEach. No WebSocket interception, application patch, global permission or expected-WebSocket-error allowance.
+5. Record the approved change in knowledge/plans/, update the BANK review and boundary 9/test-control threat model wording (pending owner review), plus development configuration wording only if it states the affected process applicability. Keep previous failures and no false readiness claim. Other production features and tests remain unchanged.
+
+## Review and bounded execution
+
+One fresh independent combined standard/full-security review of this entire follow-up, including configuration and diagnostic boundaries, before runtime. File-writing formatters and the allowed local documentation aid only on the laptop. No more than three active working sessions.
+
+Then one CI change dispatch selecting backend-checks, backend-tests:1, backend-tests:2, backend-tests:3, frontend-checks, e2e:1, e2e:6, e2e:7, e2e:10, e2e:11. This is the one diagnostic/verification attempt for this follow-up, not a gate, merge or acceptance of existing WebSocket errors. Keep existing deadlines, retries, full assertions and job configuration. The known strict WebSocket failure may recur and is recorded, not forgiven; any new unknown failure or incomplete cleanup blocks further dispatches. No automatic repeat. Actual named configuration and picture-publication results must be collected; an absent selected test is not a pass.
+
+## Checkable outcomes and remaining decision
+
+Configuration tests prove equal configured/default quota for the embedded test worker and operator/worker; invalid settings remain rejected. The actual API tick permits picture movement, publication and rendering with all prior assertions. Frontend lint passes and HTTP502 grants remain exact. Socket evidence either identifies the exact shutdown/reconnect lifecycle or explicitly leaves it unknown. This stage never permits a new WebSocket exclusion: any required change of expected diagnostics or connection lifecycle needs a concrete follow-up plan and owner approval. Full acceptance, negative control, remaining rendered review and exact-tree gate remain outstanding.

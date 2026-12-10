@@ -40,10 +40,12 @@ export function Pictures({
   images,
   origin,
   onAddressFailed,
+  onAddressLoaded,
 }: {
   readonly images: readonly StudentFile[];
   readonly origin: string;
-  readonly onAddressFailed: ((address: string) => void) | null;
+  readonly onAddressFailed: ((address: string, index: number) => void) | null;
+  readonly onAddressLoaded?: (address: string, index: number) => void;
 }): ReactElement | null {
   if (images.length === 0) {
     return null;
@@ -65,8 +67,15 @@ export function Pictures({
             height={image.height ?? undefined}
             style={pictureBox(image)}
             referrerPolicy="no-referrer"
-            onError={() => {
-              onAddressFailed?.(address);
+            onError={(event) => {
+              if (event.currentTarget.isConnected) {
+                onAddressFailed?.(address, index);
+              }
+            }}
+            onLoad={(event) => {
+              if (event.currentTarget.isConnected) {
+                onAddressLoaded?.(address, index);
+              }
             }}
             className="h-auto max-h-80 w-auto max-w-full rounded-md border border-border"
           />
