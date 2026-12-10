@@ -1,0 +1,19 @@
+# Restore the tools scan and verify BANK on the updated base
+
+At intake main and origin/main are b4a32e441ee9c0556ef9b6350f02d4925f1df606. No open pull requests or active CI runs were found. BANK r11 is 3a80885165f40ef5f073860ea93b947694f3a97f. Preserve its branch, logs and uncommitted run record. Run 48657319704 is a consumed change dispatch, not a gate. All 1868 selected E2E passed, but the eight named BANK cases were seen only in Firefox and WebKit. Its frontend job failed OSV on GO-2026-7051 and GO-2026-7052 in tools/go.mod before typecheck, lint and Vitest.
+
+## One separate tools change
+
+Use standard verification with a separate security reviewer because dependencies are a pre-release trust-boundary family. In a clean one-change branch on refreshed main, use the pinned Go toolchain to resolve golang.org/x/net v0.64.0 in tools, then tidy tools/go.mod and tools/go.sum and inspect the exact selected graph and checksums. The official Go proxy timestamps v0.64.0 at 2026-12-08 21:49:24 UTC. ADR-0017's 72 hours elapse at 2026-12-11 21:49:24 UTC, or 2026-12-12 00:49:24 Moscow. On 2026-12-11 the owner explicitly approved early adoption of this exact tag in tools. ADR-0017 records that one-time exception. The module directly requires x/crypto v0.60.0, x/sys v0.50.0, x/term v0.48.0, x/text v0.44.0. The x/text graph also names x/tools v0.52.0, x/mod v0.42.0 and x/sync v0.25.0. The resolved graph also raises x/telemetry to v0.0.0-20261009151841-97e8ea77aa2a as required by x/tools v0.52.0. Every transitive selection already exceeds 72 hours. Record the actual versions selected, verify age for any additional version and investigate unexplained expansion before publishing. Preserve the Go pin, other modules and scanner rules.
+
+Record the reason and version provenance in the repository. Rebuild the five pinned tools in CI and run change checks for tools dependencies, including frontend-checks, backend-checks, and the three backend test jobs using the rebuilt lint tool. Use the ordinary full gate for the exact candidate before integrating the tools change. Acceptance requires matching tool build metadata, no such OSV findings, all change checks and a passing full gate. No scanner exceptions.
+
+## Resume BANK after the tools change
+
+Refresh main, rebuild the reviewed bank candidate as one commit above the updated base and carry forward its old evidence and the failed r11 change-run record. Confirm the production and fixture diffs against r11 and resolve any overlap without changing test contracts. Target one change dispatch with frontend-checks and all 12 E2E shards. A hard-coded Chromium shard is unsafe because introducing the BANK worker fixture changed Playwright grouping. Require 24 named passes across the run: seven recovery journeys and one unpublished-picture case in each of Chromium, Firefox and WebKit. The frontend job must reach and pass typecheck, lint, format, Vitest and build. A selected run is change evidence. Complete already applicable visual review and BANK gate requirements before merging and starting the demo. Any new failure follows the repository's existing failure rules.
+
+Keep local heavy checks off the laptop. Verify the gate claim and queued/running jobs before each dispatch and run the two integration sequences in order. No duplicate CI.
+
+The official OSV entries also list Go standard-library fixes in 1.27.5 and 1.26.12. That is a separate toolchain decision. The current candidate preserves both existing Go pins. If CI reports a remaining finding, preserve the result and reassess the affected scope.
+
+Module resolution and tidy ran with Go 1.27.4. The only selected module changes and checksum replacements were x/net v0.64.0, x/crypto v0.60.0, x/mod v0.42.0, x/sync v0.25.0, x/sys v0.50.0, x/telemetry v0.0.0-20261009151841-97e8ea77aa2a, x/term v0.48.0, x/text v0.44.0 and x/tools v0.52.0.
