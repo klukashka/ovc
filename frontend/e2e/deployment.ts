@@ -88,11 +88,27 @@ export interface MeasurementPeer {
   readonly stop: (options?: MeasurementPeerStopOptions) => Promise<void>;
 }
 
+export interface BankAdminResult {
+  readonly ok: boolean;
+  readonly counters: Readonly<Record<string, number>>;
+  readonly failure:
+    | 'none'
+    | 'unknown_source_key'
+    | 'pictures_not_moved'
+    | 'wrong_state'
+    | 'tombstoned'
+    | 'operator_failed'
+    | 'invalid_output';
+}
+
 export interface Deployment {
   readonly origin: string;
   readonly apiUrl: string;
   readonly roomOrigin: string;
   readonly administer: (args: readonly string[]) => void;
+  readonly administerBank: (args: readonly string[]) => BankAdminResult;
+  readonly stopBankApi: () => Promise<void>;
+  readonly restoreBankApi: () => Promise<void>;
   readonly startMeasurementPeer?: () => Promise<MeasurementPeer>;
   readonly measurementProcessIds?: () => readonly number[];
   readonly measurementQuery?: (sql: string) => string;
@@ -441,6 +457,102 @@ function runToCompletion(binary: string, args: string[], environment: NodeJS.Pro
   }
 }
 
+const bankImportCounters = ['imported', 'updated', 'unchanged', 'skipped', 'pictures_staged'];
+const bankSkipCounters = [
+  'line_too_long',
+  'malformed',
+  'source_key',
+  'field_too_long',
+  'markup',
+  'answer_type',
+  'blocks',
+  'unknown_node',
+  'retired_node',
+  'place',
+  'picture_name',
+  'picture_missing',
+  'picture_type',
+  'picture_too_large',
+  'tombstoned',
+  'taken_down',
+].map((reason) => `skipped_${reason}`);
+const bankStatusCounters = [
+  'tasks_unlisted',
+  'tasks_listed',
+  'tasks_taken_down',
+  'pictures_staged',
+  'pictures_moved',
+  'pictures_failed',
+  'tombstones',
+  'stored_bytes',
+  'storage_bytes',
+];
+
+function bankAdminOutput(command: string, output: string): BankAdminResult {
+  const counters: Record<string, number> = {};
+  const required = command === 'import' ? bankImportCounters : command === 'status' ? bankStatusCounters : [];
+  const allowed = new Set(command === 'import' ? [...required, ...bankSkipCounters] : required);
+  let runSeen = false;
+  let published = 0;
+  const invalid: BankAdminResult = { ok: false, counters: {}, failure: 'invalid_output' };
+  if (!output.endsWith('\n') && output !== '') return invalid;
+  for (const line of output === '' ? [] : output.slice(0, -1).split('\n')) {
+    if (command === 'import' && /^run\t[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(line)) {
+      if (runSeen) return invalid;
+      runSeen = true;
+      continue;
+    }
+    if (command === 'publish' && /^listed\t[A-Za-z0-9._:-]{1,200}$/.test(line)) {
+      published += 1;
+      continue;
+    }
+    const fields = /^([a-z_]+)\t(0|[1-9][0-9]*)$/.exec(line);
+    const name = fields?.[1];
+    const value = Number(fields?.[2]);
+    if (name === undefined || !allowed.has(name) || Object.hasOwn(counters, name) || !Number.isSafeInteger(value))
+      return invalid;
+    counters[name] = value;
+  }
+  if (required.some((name) => !Object.hasOwn(counters, name)) || (command === 'import' && !runSeen)) return invalid;
+  if (command === 'publish') counters.published_count = published;
+  return { ok: true, counters, failure: 'none' };
+}
+
+function runBankAdmin(args: readonly string[], environment: NodeJS.ProcessEnv): BankAdminResult {
+  const command = args[1];
+  const valid =
+    args[0] === 'bank' &&
+    ((command === 'import' && args.length === 3 && args[2] !== '' && !args[2]?.startsWith('-')) ||
+      (command === 'status' && args.length === 2) ||
+      (command === 'publish' && args.length > 2 && args.slice(2).every((key) => /^[A-Za-z0-9._:-]{1,200}$/.test(key))));
+  if (!valid) throw new Error('bank_admin_diagnostic_command_invalid');
+  const failed: BankAdminResult = { ok: false, counters: {}, failure: 'operator_failed' };
+  try {
+    const result = spawnSync(join(binariesRoot, 'ovc-admin'), [...args], {
+      env: adminEnvironment(environment),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 1024 * 1024,
+    });
+    if (result.error !== undefined || result.signal !== null) return failed;
+    if (result.status === 0) return bankAdminOutput(command, result.stdout);
+    if (result.status !== 1) return failed;
+    const refusals: Readonly<Record<string, BankAdminResult['failure']>> = {
+      'refused: no shared task has this source key': 'unknown_source_key',
+      "refused: the task's pictures have not been moved to storage yet": 'pictures_not_moved',
+      "refused: the task's state does not allow this change": 'wrong_state',
+      'refused: the source key is tombstoned': 'tombstoned',
+    };
+    const reasons = result.stderr
+      .split('\n')
+      .flatMap((line) => (Object.hasOwn(refusals, line) ? [refusals[line]] : []));
+    const reason = reasons.length === 1 ? reasons[0] : undefined;
+    return reason === undefined ? failed : { ok: false, counters: {}, failure: reason };
+  } catch {
+    return failed;
+  }
+}
+
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, milliseconds));
 }
@@ -611,6 +723,11 @@ export async function startDeployment(
   runInPostgresContainer('createdb', connection, [database]);
   const environment = backendEnvironment(database, settings, apiAddress, origin, roomOrigin);
   const processes: ManagedProcess[] = [];
+  let api: ManagedProcess | undefined;
+  let bankApiStopped = false;
+  let bankApiClock: string | undefined;
+  let bankApiRestore: Promise<void> | undefined;
+  let bankApiOrdinal = 0;
   let roomServer: RoomOriginServer | undefined;
   let temporaryTls: string | undefined;
   const heldMeasurements = new Set<() => Promise<void>>();
@@ -657,7 +774,7 @@ export async function startDeployment(
       throw new Error('the migrated database has no valid daily upload activation');
     }
     const initialClock = new Date(Math.max(Date.now(), activation)).toISOString();
-    const api = start('api', join(binariesRoot, 'api'), [], environment, `api-${label}-${String(slot)}.log`);
+    api = start('api', join(binariesRoot, 'api'), [], environment, `api-${label}-${String(slot)}.log`);
     processes.push(
       api,
       start('worker', join(binariesRoot, 'worker'), [], environment, `worker-${label}-${String(slot)}.log`),
@@ -719,6 +836,55 @@ export async function startDeployment(
       `admin-${label}-${String(slot)}-${randomBytes(4).toString('hex')}.log`,
     );
   };
+  const readBankClock = (): string => {
+    const instant = runInPostgresContainer('psql', connection, [
+      '--dbname',
+      database,
+      '--no-psqlrc',
+      '--tuples-only',
+      '--no-align',
+      '--set',
+      'ON_ERROR_STOP=1',
+      '--command',
+      'SELECT to_char(instant AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.US"Z"\') FROM test_clock WHERE id = 1',
+    ]).trim();
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(instant)) throw new Error('bank_api_clock_invalid');
+    return instant;
+  };
+  const stopBankApi = async (): Promise<void> => {
+    if (api === undefined || bankApiStopped) throw new Error('bank_api_outage_state_invalid');
+    bankApiClock = readBankClock();
+    bankApiStopped = true;
+    bankApiRestore = undefined;
+    try {
+      await stop(api);
+    } finally {
+      if (hasExited(api.child)) processes.splice(processes.indexOf(api), 1);
+    }
+  };
+  const restoreBankApi = (): Promise<void> => {
+    if (!bankApiStopped) return Promise.resolve();
+    bankApiRestore ??= (async (): Promise<void> => {
+      if (api === undefined || !hasExited(api.child)) throw new Error('bank_api_exit_unconfirmed');
+      if (bankApiClock === undefined || readBankClock() !== bankApiClock) throw new Error('bank_api_clock_changed');
+      await assertAddressFree(apiAddress);
+      bankApiOrdinal += 1;
+      api = start(
+        'api',
+        join(binariesRoot, 'api'),
+        [],
+        environment,
+        `api-${label}-${String(slot)}-restart-${String(bankApiOrdinal)}.log`,
+      );
+      processes.push(api);
+      if (api.child.pid !== undefined) lifecycle?.processStarted(api.child.pid);
+      await waitUntilOk(api, `${apiUrl}/api/v1/health/live`);
+      await waitUntilOk(api, `${apiUrl}/api/v1/health/ready`);
+      if (readBankClock() !== bankApiClock) throw new Error('bank_api_clock_changed');
+      bankApiStopped = false;
+    })();
+    return bankApiRestore;
+  };
   let measurementPeerOrdinal = 0;
   const startMeasurementPeer = async (): Promise<MeasurementPeer> => {
     if (measurement === undefined) {
@@ -764,6 +930,9 @@ export async function startDeployment(
     apiUrl,
     roomOrigin,
     administer,
+    administerBank: (args): BankAdminResult => runBankAdmin(args, environment),
+    stopBankApi,
+    restoreBankApi,
     stop: teardown,
     ...(measurement === undefined
       ? {}

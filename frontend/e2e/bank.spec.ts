@@ -1,9 +1,31 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
-import { type OwnTaskPlace, type SharedBank, createOwnTask, renameOwnTask, seedSharedBank, unpublish } from './bank.ts';
+import {
+  type OwnTaskPlace,
+  type SharedBank,
+  createOwnPictureTask,
+  createOwnTask,
+  ownPictureName,
+  renameOwnTask,
+  seedSharedBank,
+  unpublish,
+} from './bank.ts';
+import {
+  BankPictureTransition,
+  bankPictureOutage,
+  expectFailedBankPicture,
+  expectRecoveredBankPicture,
+  holdBankPicture,
+  holdBankRefresh,
+  ownPictureSearchPath,
+  removedBankPicture,
+  waitForFailedBankPicture,
+  trackBankSearches,
+} from './bank-picture-outage.ts';
 import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
+import { HeldRequests } from './held-requests.ts';
 import {
   boxOf,
   liftByHandle,
@@ -15,7 +37,16 @@ import {
 } from './pointerDrag.ts';
 
 const searchPath = '/api/v1/bank/shared/search';
+const ownSearchPath = '/api/v1/bank/own/search';
+const ownSearch = '**/api/v1/bank/own/search';
+const sharedSearch = '**/api/v1/bank/shared/search';
+const addressLifetimeMilliseconds = 11 * 60_000;
 const seededBanks = new WeakMap<Deployment, Promise<SharedBank>>();
+const held = new HeldRequests();
+
+test.afterEach(async () => {
+  await held.releaseAll();
+});
 
 async function sharedBank(deployment: Deployment): Promise<SharedBank> {
   const known = seededBanks.get(deployment);
@@ -49,9 +80,15 @@ function showButton(page: Page): Locator {
   return page.getByRole('search').getByRole('button', { name: 'Показать' });
 }
 
-async function openBank(page: Page, tutor: TestAccount, address = '/bank', heading = 'Банк заданий'): Promise<void> {
+async function openBank(
+  page: Page,
+  tutor: TestAccount,
+  address = '/bank',
+  heading = 'Банк заданий',
+  waitUntil: 'load' | 'domcontentloaded' = 'load',
+): Promise<void> {
   await signInThroughTheApi(page, tutor);
-  await page.goto(address);
+  await page.goto(address, { waitUntil });
   await page.getByRole('heading', { level: 1, name: heading }).waitFor();
 }
 
@@ -400,6 +437,32 @@ test.describe('общий банк', () => {
     await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0);
   });
 
+  test('after a refused chip removal, a search that changes the chips leaves focus on «Показать»', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'));
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+    deployment.administer(['bank', 'nodes', 'retire', bank.subject.id]);
+    diagnostics.expectFailure({ method: 'POST', path: searchPath, status: 404 });
+    const refused = page.waitForResponse(
+      (response) => response.url().endsWith(searchPath) && response.status() === 404,
+    );
+    await removeChip(page, 'Один вариант').click();
+    await refused;
+    await removeChip(page, 'Один вариант').waitFor();
+    await choose(page, 'Предмет', 'Любой предмет');
+
+    await showButton(page).click();
+
+    await expect(removeChip(page, bank.subject.name)).toHaveCount(0);
+    await expect(removeChip(page, `«${searchWord}»`)).toBeVisible();
+    await expect(showButton(page)).toBeFocused();
+  });
+
   test('a task taken down between the list and Check is replaced by a notice that takes focus', async ({
     page,
     deployment,
@@ -713,41 +776,12 @@ test.describe('мой банк', () => {
 });
 
 test.describe('переключение банка', () => {
-  const heldRequests: (() => Promise<void>)[] = [];
-  const ownSearch = '**/api/v1/bank/own/search';
-  const sharedSearch = '**/api/v1/bank/shared/search';
-
-  test.afterEach(async () => {
-    for (const releaseHeld of heldRequests.splice(0)) {
-      await releaseHeld();
-    }
-  });
-
   function bankButton(page: Page, name: string): Locator {
     return page.getByRole('group', { name: 'Банк', exact: true }).getByRole('button', { name, exact: true });
   }
 
   function waitingList(page: Page): Locator {
     return page.locator('div[inert][aria-busy="true"]');
-  }
-
-  async function holdSearch(page: Page, address: string): Promise<void> {
-    let release: () => void = () => undefined;
-    let held = false;
-    const resumed = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(address, async (route) => {
-      held = true;
-      await resumed;
-      await route.continue();
-    });
-    heldRequests.push(async () => {
-      const answered = held ? page.waitForResponse(address) : null;
-      release();
-      await answered;
-      await page.unroute(address);
-    });
   }
 
   async function sharedListScrolled(page: Page, deployment: Deployment): Promise<number> {
@@ -767,7 +801,7 @@ test.describe('переключение банка', () => {
     deployment,
   }) => {
     const scrolled = await sharedListScrolled(page, deployment);
-    await holdSearch(page, ownSearch);
+    await held.hold(page, ownSearch);
 
     await bankButton(page, 'Мой банк').click();
 
@@ -798,11 +832,417 @@ test.describe('переключение банка', () => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openBank(page, tutor, '/bank?bank=own');
     await page.getByRole('heading', { level: 2, name: 'Ваш банк пуст' }).waitFor();
-    await holdSearch(page, sharedSearch);
+    await held.hold(page, sharedSearch);
 
     await bankButton(page, 'Общий банк').click();
 
     await expect(waitingList(page)).toContainText('Ваш банк пуст');
     await expect(bankButton(page, 'Общий банк')).toBeFocused();
+  });
+});
+
+test.describe('адреса картинок', () => {
+  function picture(page: Page): Locator {
+    return taskSection(page, 1).getByRole('img', { name: ownPictureName, exact: true });
+  }
+
+  async function pictureLoaded(page: Page): Promise<void> {
+    await expect
+      .poll(() => picture(page).evaluate((image) => image instanceof HTMLImageElement && image.naturalWidth))
+      .toBe(1);
+  }
+
+  async function openOwnBankOnTheSharedClock(
+    page: Page,
+    deployment: Deployment,
+    tutor: TestAccount,
+    pictureHeld = false,
+  ): Promise<void> {
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor, '/bank?bank=own', 'Банк заданий', pictureHeld ? 'domcontentloaded' : 'load');
+  }
+
+  test('an own task picture shows from this site without a referrer', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, 'Картинка', ownPlace(bank));
+
+    await openBank(page, tutor, '/bank?bank=own');
+
+    await pictureLoaded(page);
+    await expect(picture(page)).toHaveAttribute('referrerpolicy', 'no-referrer');
+    const address = await picture(page).getAttribute('src');
+    expect(new URL(address ?? '', page.url()).origin).toBe(new URL(page.url()).origin);
+  });
+
+  test('Retry reloads a failed picture at the same address and preserves the solution', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, 'Картинка', ownPlace(bank));
+    const transition = new BankPictureTransition();
+    await transition.observe(page, async () => {
+      const pending = await holdBankPicture(page, transition);
+      let outage: ReturnType<typeof bankPictureOutage> | undefined;
+      await transition.run(
+        async () => {
+          await openOwnBankOnTheSharedClock(page, deployment, tutor, true);
+          const request = await pending.requested;
+          const address = (await picture(page).getAttribute('src')) ?? '';
+          await solutionButton(page).click();
+          await solutionButton(page).and(page.locator('[aria-expanded="true"]')).waitFor();
+          transition.watchSearch();
+          outage = bankPictureOutage(page, diagnostics, request, 1);
+          const failedSearch = page.waitForEvent('requestfinished', {
+            predicate: (failed) => new URL(failed.url()).pathname === ownPictureSearchPath,
+          });
+          transition.record('api_stop_started');
+          await deployment.stopBankApi();
+          transition.record('api_stopped');
+          await pending.release();
+          await failedSearch;
+          await waitForFailedBankPicture(picture(page));
+          await outage.close();
+          await deployment.restoreBankApi();
+          transition.record('api_ready');
+          const retry = page.getByRole('button', { name: 'Повторить', exact: true });
+          await retry.waitFor();
+
+          await retry.click();
+
+          await expectRecoveredBankPicture(picture(page), address);
+          await expect(retry).toHaveCount(0);
+          await expect(solutionButton(page)).toHaveAttribute('aria-expanded', 'true');
+          await expect(page.getByRole('heading', { level: 1, name: 'Банк заданий' })).toBeFocused();
+        },
+        async () => {
+          await deployment.restoreBankApi();
+          transition.record('api_ready');
+          await pending.release();
+          await outage?.close();
+        },
+      );
+    });
+  });
+
+  for (const scenario of ['automatic', 'repeated', 'manual-after-repeated'] as const) {
+    const names = {
+      automatic: 'automatic refresh reloads a failed same-address picture once and preserves focus',
+      repeated: 'a repeated same-address picture failure leaves manual Retry without an automatic loop',
+      'manual-after-repeated': 'manual Retry recovers the same address after the automatic image retry also fails',
+    };
+    test(names[scenario], async ({ page, deployment, diagnostics }) => {
+      const bank = await sharedBank(deployment);
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      await createOwnPictureTask(deployment, tutor, 'Картинка', ownPlace(bank));
+      const transition = new BankPictureTransition();
+      await transition.observe(page, async () => {
+        const initial = await holdBankPicture(page, transition);
+        let outage: ReturnType<typeof bankPictureOutage> | undefined;
+        let searches: ReturnType<typeof trackBankSearches> | undefined;
+        let repeated: Awaited<ReturnType<typeof holdBankPicture>> | undefined;
+        let refreshHeld: Awaited<ReturnType<typeof holdBankRefresh>> | undefined;
+        await transition.run(
+          async () => {
+            await openOwnBankOnTheSharedClock(page, deployment, tutor, true);
+            const request = await initial.requested;
+            const address = (await picture(page).getAttribute('src')) ?? '';
+            const focusedSolution = solutionButton(page);
+            await focusedSolution.click();
+            await focusedSolution.and(page.locator('[aria-expanded="true"]')).waitFor();
+            outage = bankPictureOutage(page, diagnostics, request, 0);
+            searches = trackBankSearches(page);
+            transition.watchSearch();
+            refreshHeld = await holdBankRefresh(page, transition);
+            const releaseRefresh = refreshHeld.release;
+            const refreshRequested = refreshHeld.requested;
+            transition.record('api_stop_started');
+            await deployment.stopBankApi();
+            transition.record('api_stopped');
+            await initial.release();
+            const refresh = await refreshRequested;
+            await waitForFailedBankPicture(picture(page));
+            await outage.close();
+            await deployment.restoreBankApi();
+            transition.record('api_ready');
+            if (scenario === 'automatic') {
+              transition.record('release_requested', refresh);
+              await releaseRefresh();
+              transition.record('release_completed', refresh);
+
+              await expectRecoveredBankPicture(picture(page), address);
+              await expect(focusedSolution).toHaveAttribute('aria-expanded', 'true');
+              await expect(focusedSolution).toBeFocused();
+              await expect(page.getByRole('button', { name: 'Повторить', exact: true })).toHaveCount(0);
+              expect(searches.requests).toHaveLength(1);
+            } else {
+              repeated = await holdBankPicture(page, transition);
+              transition.record('release_requested', refresh);
+              await releaseRefresh();
+              transition.record('release_completed', refresh);
+              const next = await repeated.requested;
+              const sameAddress = next.url() === request.url();
+              outage = bankPictureOutage(page, diagnostics, next, 0);
+              const failed = page.waitForEvent('requestfinished', { predicate: (sent) => sent === next });
+              transition.record('api_stop_started');
+              await deployment.stopBankApi();
+              transition.record('api_stopped');
+              const retry = page.getByRole('button', { name: 'Повторить', exact: true });
+              if (scenario === 'repeated') {
+                await repeated.release();
+                await failed;
+                await outage.close();
+                await deployment.restoreBankApi();
+                transition.record('api_ready');
+                await page.clock.runFor(1000);
+
+                await expectFailedBankPicture(picture(page));
+                await expect(retry).toBeVisible();
+                expect(searches.requests).toHaveLength(1);
+              } else {
+                await repeated.release();
+                await failed;
+                await waitForFailedBankPicture(picture(page));
+                await outage.close();
+                await deployment.restoreBankApi();
+                transition.record('api_ready');
+                await retry.waitFor();
+
+                await retry.click();
+
+                await expectRecoveredBankPicture(picture(page), address);
+                await expect(retry).toHaveCount(0);
+                expect(searches.requests).toHaveLength(2);
+              }
+              expect(sameAddress).toBe(true);
+              await expect(focusedSolution).toHaveAttribute('aria-expanded', 'true');
+            }
+          },
+          async () => {
+            try {
+              await deployment.restoreBankApi();
+              transition.record('api_ready');
+              await initial.release();
+              await repeated?.release();
+              await refreshHeld?.release();
+              await outage?.close();
+            } finally {
+              searches?.dispose();
+            }
+          },
+        );
+      });
+    });
+  }
+
+  test('same-address picture Retry preserves a shared answer, check result and expanded solution', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const operator = await seedVerifiedUser(deployment, 'Оператор');
+    const bank = await seedSharedBank(deployment, operator, true);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor);
+    await showLine(page, bank, bank.vanishing.line);
+    const transition = new BankPictureTransition();
+    await transition.observe(page, async () => {
+      const pending = await holdBankPicture(page, transition);
+      let outage: ReturnType<typeof bankPictureOutage> | undefined;
+      await transition.run(
+        async () => {
+          await showLine(page, bank, bank.choice.line);
+          const request = await pending.requested;
+          const image = taskSection(page, 1).getByRole('img', { name: 'image-1.png', exact: true });
+          const address = (await image.getAttribute('src')) ?? '';
+          await taskSection(page, 1).getByLabel(bank.choice.right).check();
+          await checkButton(page).click();
+          await taskSection(page, 1).getByRole('status').filter({ hasText: /Верно/ }).waitFor();
+          await solutionButton(page).click();
+          await page
+            .getByRole('region', { name: 'Решение задания 1' })
+            .getByText(bank.choice.explanation, { exact: true })
+            .waitFor();
+          transition.watchSearch(searchPath);
+          outage = bankPictureOutage(page, diagnostics, request, 1, searchPath);
+          const failedSearch = page.waitForEvent('requestfinished', {
+            predicate: (failed) => new URL(failed.url()).pathname === searchPath,
+          });
+          transition.record('api_stop_started');
+          await deployment.stopBankApi();
+          transition.record('api_stopped');
+          await pending.release();
+          await failedSearch;
+          await waitForFailedBankPicture(image);
+          await outage.close();
+          await deployment.restoreBankApi();
+          transition.record('api_ready');
+          const retry = page.getByRole('button', { name: 'Повторить', exact: true });
+          await retry.waitFor();
+
+          await retry.click();
+
+          await expectRecoveredBankPicture(image, address);
+          await expect(taskSection(page, 1).getByLabel(bank.choice.right)).toBeChecked();
+          await expect(taskSection(page, 1).getByRole('status')).toHaveText(/Верно/);
+          await expect(solutionButton(page)).toHaveAttribute('aria-expanded', 'true');
+          await expect(page.getByRole('region', { name: 'Решение задания 1' })).toContainText(bank.choice.explanation);
+          await expect(retry).toHaveCount(0);
+        },
+        async () => {
+          await deployment.restoreBankApi();
+          transition.record('api_ready');
+          await pending.release();
+          await outage?.close();
+        },
+      );
+    });
+  });
+
+  test('an old picture terminal after switching banks leaves the new results and focus intact', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, 'Картинка', ownPlace(bank));
+    const pending = await holdBankPicture(page);
+    let terminal: ReturnType<typeof removedBankPicture> | undefined;
+    let searches: ReturnType<typeof trackBankSearches> | undefined;
+    try {
+      await openOwnBankOnTheSharedClock(page, deployment, tutor, true);
+      terminal = removedBankPicture(page, diagnostics, await pending.requested);
+      const shared = page.getByRole('button', { name: 'Общий банк', exact: true });
+      searches = trackBankSearches(page);
+      const switched = page.waitForResponse(sharedSearch);
+
+      await shared.click();
+      await switched;
+      await picture(page).waitFor({ state: 'detached' });
+      await pending.release();
+      await terminal.finish();
+
+      await expect(shared).toHaveAttribute('aria-pressed', 'true');
+      await expect(shared).toBeFocused();
+      await expect(page.getByText(/^Найдено \d+ задани/)).toBeVisible();
+      await expect(picture(page)).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Повторить', exact: true })).toHaveCount(0);
+      expect(searches.requests).toEqual(['POST']);
+    } finally {
+      try {
+        await pending.release();
+        await terminal?.finish();
+      } finally {
+        searches?.dispose();
+      }
+    }
+  });
+
+  test('an old picture terminal after its task becomes unavailable preserves the removal notice', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), true);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor);
+    await showLine(page, bank, bank.vanishing.line);
+    const pending = await holdBankPicture(page);
+    let terminal: ReturnType<typeof removedBankPicture> | undefined;
+    let searches: ReturnType<typeof trackBankSearches> | undefined;
+    try {
+      const id = await showLineOfOneTask(page, bank, bank.choice.line);
+      terminal = removedBankPicture(page, diagnostics, await pending.requested);
+      await taskSection(page, 1).getByLabel(bank.choice.right).check();
+      searches = trackBankSearches(page);
+      unpublish(deployment, bank.choice);
+      diagnostics.expectFailure({ method: 'POST', path: `/api/v1/bank/shared/tasks/${id}/check`, status: 404 });
+      const notice = page.getByText('Это задание больше недоступно.');
+
+      await checkButton(page).click();
+      await notice.waitFor();
+      await diagnostics.finishHttpPhase();
+      await pending.release();
+      await terminal.finish();
+
+      await expect(notice).toBeFocused();
+      await expect(taskSection(page, 1)).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Повторить', exact: true })).toHaveCount(0);
+      expect(searches.requests).toEqual([]);
+    } finally {
+      try {
+        await pending.release();
+        await terminal?.finish();
+      } finally {
+        searches?.dispose();
+      }
+    }
+  });
+
+  test('the address refresh after the server passes the address lifetime shows the picture at a new address', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, 'Картинка', ownPlace(bank));
+    await openOwnBankOnTheSharedClock(page, deployment, tutor);
+    await pictureLoaded(page);
+    const expired = new URL((await picture(page).getAttribute('src')) ?? '', page.url()).href;
+    await control.advance(addressLifetimeMilliseconds / 1000);
+    const searched = page.waitForResponse(
+      (response) => response.url().endsWith(ownSearchPath) && response.request().method() === 'POST',
+    );
+    const renewed = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname.startsWith('/api/v1/files/') &&
+        response.url() !== expired,
+    );
+
+    await page.clock.fastForward(addressLifetimeMilliseconds);
+
+    expect((await searched).status()).toBe(200);
+    const download = await renewed;
+    expect(download.status()).toBe(200);
+    await expect
+      .poll(() =>
+        picture(page).evaluate(
+          (image, address) => image instanceof HTMLImageElement && image.complete && image.currentSrc === address,
+          download.url(),
+        ),
+      )
+      .toBe(true);
+    await pictureLoaded(page);
+    await expect(picture(page)).toHaveAttribute('referrerpolicy', 'no-referrer');
+  });
+
+  test('an address refresh during «Показать ещё» lets it finish and focus the first new task', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await createOwnPictureTask(deployment, tutor, '0 Картинка', ownPlace(bank));
+    for (let index = 1; index <= 20; index += 1) {
+      await createOwnTask(deployment, tutor, `Задача ${String(index).padStart(2, '0')}`, ownPlace(bank), 1);
+    }
+    await openOwnBankOnTheSharedClock(page, deployment, tutor);
+    await pictureLoaded(page);
+    const releaseMore = await held.hold(page, ownSearch);
+    await page.getByRole('button', { name: 'Показать ещё' }).click();
+    await page.clock.fastForward(addressLifetimeMilliseconds);
+
+    await releaseMore();
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Задание 21', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0);
   });
 });

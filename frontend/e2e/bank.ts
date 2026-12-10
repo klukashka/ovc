@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { type TestAccount, testNetAddress } from './accounts.ts';
-import type { Deployment } from './deployment.ts';
+import type { BankAdminResult, Deployment } from './deployment.ts';
+import { testControl } from './fixtures.ts';
 import { accessToken } from './tutoring.ts';
 
 export interface SeededNode {
@@ -170,7 +171,7 @@ function choiceTask(suffix: string, keyLabel: string, label: string, line: numbe
   };
 }
 
-function choiceLineOf(task: SeededTask, place: Record<string, unknown>): Record<string, unknown> {
+function choiceLineOf(task: SeededTask, place: Record<string, unknown>, picture = false): Record<string, unknown> {
   return {
     ...place,
     source_key: task.key,
@@ -180,6 +181,7 @@ function choiceLineOf(task: SeededTask, place: Record<string, unknown>): Record<
         id: randomUUID(),
         type: 'single_choice',
         prompt: task.prompt,
+        ...(picture ? { image_ids: [{ picture: ownPictureName }] } : {}),
         points: 1,
         explanation: task.explanation,
         options: [
@@ -208,7 +210,74 @@ function fillerLineOf(index: number, suffix: string, place: Record<string, unkno
   };
 }
 
-export async function seedSharedBank(deployment: Deployment, operator: TestAccount): Promise<SharedBank> {
+type PictureFixtureStage = 'before_import' | 'import' | 'worker_tick' | 'after_tick' | 'publish';
+
+interface PictureFixtureEvidence {
+  readonly stage: PictureFixtureStage;
+  readonly counters: Readonly<Record<string, number>>;
+}
+
+function pictureFixtureFailure(
+  stage: PictureFixtureStage,
+  category:
+    | BankAdminResult['failure']
+    | 'import_incomplete'
+    | 'picture_import_incomplete'
+    | 'worker_tick_failed'
+    | 'publication_incomplete',
+  evidence: readonly PictureFixtureEvidence[],
+): Error {
+  return new Error(`shared-picture fixture prerequisite failed: ${JSON.stringify({ stage, category, evidence })}`);
+}
+
+function pictureFixtureCommand(
+  deployment: Deployment,
+  stage: PictureFixtureStage,
+  args: readonly string[],
+  evidence: PictureFixtureEvidence[],
+): Readonly<Record<string, number>> {
+  const result = deployment.administerBank(args);
+  evidence.push({ stage, counters: result.counters });
+  if (!result.ok) {
+    throw pictureFixtureFailure(stage, result.failure, evidence);
+  }
+  return result.counters;
+}
+
+async function importSharedPictures(
+  deployment: Deployment,
+  file: string,
+  expectedTasks: number,
+  evidence: PictureFixtureEvidence[],
+): Promise<void> {
+  pictureFixtureCommand(deployment, 'before_import', ['bank', 'status'], evidence);
+  const imported = pictureFixtureCommand(deployment, 'import', ['bank', 'import', file], evidence);
+  if (
+    imported.imported !== expectedTasks ||
+    imported.updated !== 0 ||
+    imported.unchanged !== 0 ||
+    imported.skipped !== 0
+  ) {
+    throw pictureFixtureFailure('import', 'import_incomplete', evidence);
+  }
+  if (imported.pictures_staged !== 1) {
+    throw pictureFixtureFailure('import', 'picture_import_incomplete', evidence);
+  }
+  const control = testControl(deployment);
+  try {
+    await control.advance(60);
+    await control.tick();
+  } catch {
+    throw pictureFixtureFailure('worker_tick', 'worker_tick_failed', evidence);
+  }
+  pictureFixtureCommand(deployment, 'after_tick', ['bank', 'status'], evidence);
+}
+
+export async function seedSharedBank(
+  deployment: Deployment,
+  operator: TestAccount,
+  withChoicePicture = false,
+): Promise<SharedBank> {
   const suffix = randomBytes(4).toString('hex');
   const subject = await addNode(deployment, operator, 'subject', `Биология ${suffix}`, null);
   const exam = await addNode(deployment, operator, 'exam', `ОГЭ ${suffix}`, null);
@@ -226,15 +295,24 @@ export async function seedSharedBank(deployment: Deployment, operator: TestAccou
   const choice = choiceTask(suffix, 'main', 'основной', choiceLine);
   const vanishing = choiceTask(suffix, 'vanishing', 'исчезающий', vanishingLine);
   const lines = [
-    choiceLineOf(choice, place),
+    choiceLineOf(choice, place, withChoicePicture),
     choiceLineOf(vanishing, place),
     ...Array.from({ length: fillerCount }, (_, index) => fillerLineOf(index + 1, suffix, place)),
   ];
+  const pictureEvidence: PictureFixtureEvidence[] = [];
   const folder = await mkdtemp(join(tmpdir(), 'ovc-bank-import-'));
   try {
     const file = join(folder, 'tasks.jsonl');
     await writeFile(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`, { mode: 0o600 });
-    deployment.administer(['bank', 'import', file]);
+    if (withChoicePicture) {
+      await mkdir(`${file}.pictures`, { mode: 0o700 });
+      await writeFile(join(`${file}.pictures`, ownPictureName), pictureBytes, { mode: 0o600 });
+    }
+    if (withChoicePicture) {
+      await importSharedPictures(deployment, file, lines.length, pictureEvidence);
+    } else {
+      deployment.administer(['bank', 'import', file]);
+    }
     const structure = join(folder, 'structure.json');
     await writeFile(
       structure,
@@ -247,7 +325,15 @@ export async function seedSharedBank(deployment: Deployment, operator: TestAccou
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
-  deployment.administer(['bank', 'publish', ...lines.map((line) => textOf(line, 'source_key'))]);
+  const publish = ['bank', 'publish', ...lines.map((line) => textOf(line, 'source_key'))];
+  if (withChoicePicture) {
+    const published = pictureFixtureCommand(deployment, 'publish', publish, pictureEvidence);
+    if (published.published_count !== lines.length) {
+      throw pictureFixtureFailure('publish', 'publication_incomplete', pictureEvidence);
+    }
+  } else {
+    deployment.administer(publish);
+  }
   return { subject, exam, section, topic, sourceName, choice, vanishing, fillerCount };
 }
 
@@ -310,6 +396,58 @@ export async function createOwnTask(
     201,
     ownTaskBody(title, place, blockCount, folderId),
   );
+  return { id: textOf(created, 'id'), version: numberOf(created, 'version') };
+}
+
+const pictureBytes = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
+
+export const ownPictureName = 'dot.png';
+
+async function uploadPicture(deployment: Deployment, account: TestAccount): Promise<string> {
+  const body = new FormData();
+  body.append('file', new Blob([new Uint8Array(pictureBytes)], { type: 'image/png' }), ownPictureName);
+  const response = await fetch(`${deployment.apiUrl}/api/v1/uploads?context=prompt_image`, {
+    signal: AbortSignal.timeout(10_000),
+    method: 'POST',
+    headers: {
+      Origin: deployment.origin,
+      'X-Forwarded-For': testNetAddress(),
+      Authorization: `Bearer ${await accessToken(deployment, account)}`,
+    },
+    body,
+  });
+  if (response.status !== 201) {
+    throw new Error(`uploading a picture answered ${String(response.status)}`);
+  }
+  return textOf(await response.json(), 'id');
+}
+
+export async function createOwnPictureTask(
+  deployment: Deployment,
+  tutor: TestAccount,
+  title: string,
+  place: OwnTaskPlace,
+): Promise<SavedOwnTask> {
+  const pictureId = await uploadPicture(deployment, tutor);
+  const created = await send(deployment, tutor, 'POST', '/bank/own/tasks', 201, {
+    ...ownTaskBody(title, place, 0),
+    blocks: [
+      {
+        id: randomUUID(),
+        type: 'single_choice',
+        prompt: 'Что на картинке?',
+        points: 1,
+        image_ids: [pictureId],
+        options: [
+          { id: randomUUID(), text: 'Точка', correct: true },
+          { id: randomUUID(), text: 'Линия', correct: false },
+        ],
+      },
+    ],
+  });
   return { id: textOf(created, 'id'), version: numberOf(created, 'version') };
 }
 

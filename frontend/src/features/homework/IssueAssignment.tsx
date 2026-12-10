@@ -136,6 +136,7 @@ export function HomeworkTabs({ current }: { readonly current: HomeworkTab }): Re
   return (
     <RouteTabs
       label={t('section.homework')}
+      onPhones="scroll"
       current={current}
       tabs={tabs.map((entry) => ({ ...entry, label: t(`homework.tabs.${entry.key}`) }))}
     />
