@@ -32,6 +32,20 @@ Decided by the owner on 2026-12-03, pending owner review.
 - **Unchanged:** the security trigger and its other consequences (a change that meets it is never trivial or light), the slice review with its security reviewer, and every rule enforced in code and tests. (pending owner review)
 - **Before the period ends**, the item of the [roadmap](../roadmap.md#before-the-pilot) runs a full security review of the whole codebase against the threat model and then restores the rules this section relaxes. The light tier is not part of this relaxation and stays. (pending owner review)
 
+## BANK frontend rendered-evidence exception
+
+Decided by the project owner on 2026-12-10, wording pending owner review. This exception applies to the frontend BANK follow-up only: commit `954a2399e210d366d11680ce1f7a63c2689fb419`, tree `94d5228da2882234a80f22237c121fd340e621ad`, base `146b6ad596696e388334ab01c9d3fe1470ec35bb`.
+
+- Builder bank entry while bank texts and taxonomy load.
+- A pending bank switch.
+- Show more pending when address refresh becomes due.
+- A basket write while Create variant is unavailable.
+- The Library Duplicate 409 refusal, in Russian and English.
+- Failure to load the builder's bank texts below the add bar for the sheet.
+- Failure to load the builder's bank texts below the block header for Save to bank.
+
+These screenshots are absent and the listed states remain visually unverified. The four busy states are reachable but transient. The ordinary fixtures used for review did not hold the Library refusal or reproduce the text-load errors. This decision applies only to those screenshots. The [rendered review](../../knowledge/reviews/bank-picture-retry.md#rendered-screen-review-on-r12) records separately the approved local Chromium substitution and the inspected cases. Existing automated checks, gate requirements and unrelated findings retain their own dispositions.
+
 ## Alternatives considered
 
 - **Keep the full matrix for every change:** thorough, but its cost dominated small changes and mostly produced minor findings.
