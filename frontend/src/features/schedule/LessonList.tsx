@@ -71,7 +71,7 @@ export function LessonList({
               to={`/lessons/${encodeURIComponent(item.id)}`}
               className={`flex min-h-11 min-w-0 flex-col gap-0.5 rounded-sm border border-l-4 border-border bg-surface px-3 py-2 text-small hover:border-border-strong ${edge}`}
             >
-              <span className="tabular text-text-muted">{lessonWhen(t, item, me)}</span>
+              <span className="tabular font-semibold">{lessonWhen(t, item, me)}</span>
               <span className="text-strong">
                 <LessonTitle title={item.title} cancelled={item.status === 'cancelled'} />
               </span>

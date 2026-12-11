@@ -33,14 +33,14 @@
   --text-title--line-height: 36px;
   --text-heading: 18px;
   --text-heading--line-height: 26px;
-  --text-heading--font-weight: 500;
+  --text-heading--font-weight: 600;
   --text-body: 15px;
   --text-body--line-height: 22px;
   --text-body-phone: 16px;
   --text-body-phone--line-height: 24px;
   --text-strong: 15px;
   --text-strong--line-height: 22px;
-  --text-strong--font-weight: 500;
+  --text-strong--font-weight: 600;
   --text-button: 15px;
   --text-button--line-height: 22px;
   --text-button--font-weight: 500;
@@ -48,7 +48,7 @@
   --text-small--line-height: 20px;
   --text-label: 13px;
   --text-label--line-height: 18px;
-  --text-label--font-weight: 600;
+  --text-label--font-weight: 500;
   --text-caption: 12px;
   --text-caption--line-height: 16px;
   --text-caption--font-weight: 500;
@@ -208,6 +208,7 @@
     background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-sans);
+    font-synthesis-weight: none;
     -webkit-text-size-adjust: 100%;
   }
 

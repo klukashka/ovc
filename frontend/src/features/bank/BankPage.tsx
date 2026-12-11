@@ -350,7 +350,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         </HeldEmptyState>
       ) : listed.tasks.length === 0 ? (
         <HeldEmptyState held={previous !== null} busy={busy}>
-          <EmptyState title={t('bank.nothingFound')} sentence={t('bank.nothingFoundBody')}>
+          <EmptyState title={t('bank.nothingFound')} muted sentence={t('bank.nothingFoundBody')}>
             {sameFilters(listed.filters, noFilters) ? undefined : (
               <button
                 type="button"

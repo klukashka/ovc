@@ -270,7 +270,7 @@ function EmptyLibrary({
   return (
     <section className="flex flex-col items-start gap-3">
       <h2 className="text-heading">{t('library.emptyTitle')}</h2>
-      <p className="text-text-muted">{t('library.emptyBody')}</p>
+      <p>{t('library.emptyBody')}</p>
       <button
         type="button"
         data-drop-zone=""

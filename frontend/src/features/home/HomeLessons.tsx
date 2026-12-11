@@ -131,7 +131,7 @@ function LeadPanel({ next, me }: { readonly next: CalendarItem; readonly me: Me 
             <Avatar name={next.tutor?.name ?? ''} colour={next.tutor?.colour ?? null} avatarId={null} size="large" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
-            <span className="tabular text-small text-text-muted">{lessonWhen(t, next, me)}</span>
+            <span className="tabular text-small font-semibold">{lessonWhen(t, next, me)}</span>
             <span className="text-heading">
               <LessonTitle title={next.title} cancelled={next.status === 'cancelled'} />
             </span>
@@ -200,7 +200,7 @@ export function NextSevenDays({
         heading={heading}
         action={<ScheduleLink address={scheduleAddress} />}
       />
-      {week.length === 0 ? <p className="text-text-muted">{t('home.noLessonsThisWeek')}</p> : null}
+      {week.length === 0 ? <p>{t('home.noLessonsThisWeek')}</p> : null}
       <LessonList
         heading={heading}
         items={week}

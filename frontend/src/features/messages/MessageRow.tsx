@@ -248,7 +248,10 @@ export function MessageRow({
           }}
           className={`flex min-w-0 flex-col gap-1 rounded-lg px-3 py-1.5 ${own ? 'bg-mine' : 'border border-border bg-surface'} ${bubbleCorners(own, place)}`}
         >
-          <span dir="auto" className={senderShown ? 'text-label text-accent-text [overflow-wrap:anywhere]' : 'sr-only'}>
+          <span
+            dir="auto"
+            className={senderShown ? 'text-label font-semibold text-accent-text [overflow-wrap:anywhere]' : 'sr-only'}
+          >
             {sender}
           </span>
           {message.reply_to === null || message.deleted || message.erased ? null : (

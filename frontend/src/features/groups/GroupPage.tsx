@@ -999,7 +999,7 @@ function GroupLessons({ group }: { readonly group: GroupDetail }): ReactElement 
       </div>
       {empty ? (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-text-muted">{t('lessons.noNext')}</p>
+          <p>{t('lessons.noNext')}</p>
           {group.archived_at === null && me.state === 'active' ? (
             <NewLessonButton
               audience={{ kind: 'group', id: group.id, name: group.name }}

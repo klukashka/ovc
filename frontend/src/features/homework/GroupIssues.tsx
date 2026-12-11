@@ -86,7 +86,7 @@ export function GroupIssues({ groupId }: { readonly groupId: string }): ReactEle
         ) : null}
         {items.length === 0 ? (
           <>
-            <p className="text-text-muted">{t('homework.empty.group')}</p>
+            <p>{t('homework.empty.group')}</p>
             {group?.archived_at !== null || group.members.length === 0 ? null : (
               <IssueAssignmentButton
                 opener={groupEmptyIssueOpener}

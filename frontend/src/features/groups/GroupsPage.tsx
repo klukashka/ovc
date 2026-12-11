@@ -170,7 +170,7 @@ function GroupList({
     return (
       <section className="flex flex-col items-start gap-3">
         <h2 className="text-heading">{t('groups.emptyTitle')}</h2>
-        <p className="text-text-muted">{t('groups.emptyBody')}</p>
+        <p>{t('groups.emptyBody')}</p>
         {addButton}
       </section>
     );
