@@ -14,7 +14,13 @@ function safeAddress(candidate: string): string | null {
   }
 }
 
-export function MessageBody({ body }: { readonly body: string }): ReactElement {
+export function MessageBody({
+  body,
+  trailing = null,
+}: {
+  readonly body: string;
+  readonly trailing?: ReactNode;
+}): ReactElement {
   const parts: ReactNode[] = [];
   let end = 0;
   for (const match of body.matchAll(/\S+/gu)) {
@@ -42,7 +48,8 @@ export function MessageBody({ body }: { readonly body: string }): ReactElement {
   parts.push(body.slice(end));
   return (
     <p dir="auto" className="whitespace-pre-wrap break-words">
-      {parts}
+      {trailing === null ? parts : <span className="[unicode-bidi:isolate]">{parts}</span>}
+      {trailing}
     </p>
   );
 }
