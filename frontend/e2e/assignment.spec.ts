@@ -741,6 +741,62 @@ async function linkTargets(region: Locator): Promise<readonly (string | null)[]>
 }
 
 test.describe('the student’s Homework list', () => {
+  test('a long Russian status stays inside its column beside the assignment date', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел', 'ru');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Анна', 'ru');
+    const template = await createPastSimpleTemplate(deployment, tutor);
+    const now = await control.now();
+    const date = addDays(localDate(now, 'Europe/Moscow'), 1);
+    const deadlineAt = `${date}T12:00:00+03:00`;
+    await issueThroughTheApi(deployment, tutor, template, { relationship_id: cardId }, { deadlineAt });
+    const submission = await onlySubmission(deployment, student);
+    await control.advance(Math.ceil((Date.parse(deadlineAt) - now) / 1000) + 60);
+    await submitThroughTheApi(deployment, student, submission);
+    await signInThroughTheApi(page, student);
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.goto('/homework?status=submitted');
+    const row = page.getByRole('table', { name: 'Задания' }).getByRole('row').filter({ hasText: pastSimple.title });
+    const status = row.getByRole('cell').filter({ hasText: 'Сдано с опозданием' });
+    const pill = status.locator('[data-status-pill]');
+    const dateCell = row.getByRole('cell', { name: /^Сдано [0-9]/ });
+    await expect(pill).toBeVisible();
+    await expect(dateCell).toBeVisible();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await expect
+      .poll(async () => {
+        const [pillBox, statusBox, dateBox] = await Promise.all([
+          pill.boundingBox(),
+          status.boundingBox(),
+          dateCell.boundingBox(),
+        ]);
+        const textFits = await pill.evaluate((element) => {
+          const label = element.lastChild;
+          if (label === null) return false;
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const bounds = element.getBoundingClientRect();
+          return [...range.getClientRects()].every(
+            (line) => line.right <= bounds.right && line.left >= bounds.left && line.bottom <= bounds.bottom,
+          );
+        });
+        return (
+          textFits &&
+          pillBox !== null &&
+          statusBox !== null &&
+          dateBox !== null &&
+          pillBox.x + pillBox.width <= statusBox.x + statusBox.width &&
+          pillBox.x + pillBox.width <= dateBox.x
+        );
+      })
+      .toBe(true);
+  });
+
   test('a Homework list deadline two Moscow dates ahead reads in 2 days', async ({
     page,
     deployment,

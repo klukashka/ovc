@@ -168,7 +168,9 @@ function AssignmentRow({
       <td className={secondaryCellClass}>
         <TutorName name={item.tutor.name} colour={item.tutor.colour} />
       </td>
-      <td className={secondaryCellClass}>
+      <td
+        className={`${secondaryCellClass} [&_[data-status-pill]]:h-auto [&_[data-status-pill]]:min-h-6.5 [&_[data-status-pill]]:max-w-full [&_[data-status-pill]]:whitespace-normal [&_[data-status-pill]>span:first-child]:shrink-0`}
+      >
         <StateLabel status={item.status} deadline={item.deadline_at} late={item.late} now={now} />
       </td>
       <td className={secondaryCellClass}>
@@ -230,9 +232,9 @@ function AssignmentList({
     );
   }
   const columns: readonly TableColumn[] = [
-    { key: 'assignment', label: t('assignment.list.assignment'), width: 'w-full tablet:w-5/12' },
+    { key: 'assignment', label: t('assignment.list.assignment'), width: 'w-full tablet:w-4/12' },
     { key: 'tutor', label: t('assignment.list.tutor'), secondary: true, width: 'w-2/12' },
-    { key: 'state', label: t('assignment.list.state'), secondary: true, width: 'w-2/12' },
+    { key: 'state', label: t('assignment.list.state'), secondary: true, width: 'w-3/12' },
     { key: 'when', label: t('assignment.list.when'), secondary: true, width: 'w-3/12' },
   ];
   return (
