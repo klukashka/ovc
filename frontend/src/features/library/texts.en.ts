@@ -48,6 +48,8 @@ export const libraryTexts = {
   taskKind: 'Bank task',
   blockCount: '{count, plural, one {# block} other {# blocks}}',
   examLine: '{exam}, line {line}',
+  copiedFromUnavailable:
+    'A block of this item was copied from a shared task that is no longer available. Try again in a few minutes.',
   gone: 'This item is no longer in your library.',
   folderChoice: 'Folder',
   path: 'Folder path',

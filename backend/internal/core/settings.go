@@ -282,7 +282,7 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 		settings.MailFrom = from
 	}
 
-	if process == ProcessWorker || process == ProcessAdmin {
+	if process == ProcessWorker || process == ProcessAdmin || (process == ProcessAPI && settings.TestControl) {
 		bankStorage, err := bytesOr(lookup, varBankStorage, defaultBankStorageBytes)
 		if err != nil {
 			problems = append(problems, err)

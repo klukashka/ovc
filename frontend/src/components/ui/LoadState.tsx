@@ -153,15 +153,17 @@ export function LoadFailed({
 export function RefetchFailed({
   error,
   onRetry,
+  focusIfLost = focusHeadingIfLost,
 }: {
   readonly error: ApiError;
   readonly onRetry: () => void;
+  readonly focusIfLost?: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   const retried = useRef(false);
   const container = useRef<HTMLDivElement>(null);
-  useFocusAfterRetry(retried, focusHeadingIfLost);
-  useFocusWhenRemovedHoldingFocus(container);
+  useFocusAfterRetry(retried, focusIfLost);
+  useFocusWhenRemovedHoldingFocus(container, focusIfLost);
   return (
     <div ref={container} className="flex flex-col items-start gap-2">
       <LiveNotice message={t('load.refetchFailed')} />
