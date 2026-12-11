@@ -7,6 +7,7 @@ import { useFocusOnMount } from '../../components/ui/LiveNotice.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import { type SolutionBlock, fetchSolution, ownTaskAddress } from './api.ts';
 import { CollectActions } from './CollectActions.tsx';
+import type { PictureRecovery } from './search.ts';
 import { TaskBlocks, taskMetadata } from './TaskBlocks.tsx';
 import { TaskCheck, isCheckedBlock } from './TaskCheck.tsx';
 import { SolutionButton, SolutionPanel, useTaskSolution } from './TaskSolution.tsx';
@@ -27,12 +28,12 @@ export function BankTaskSection({
   view,
   number,
   onGone,
-  onAddressFailed,
+  pictures,
 }: {
   readonly view: TaskView;
   readonly number: number;
   readonly onGone: () => void;
-  readonly onAddressFailed: (address: string) => void;
+  readonly pictures: PictureRecovery;
 }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
@@ -57,7 +58,7 @@ export function BankTaskSection({
       </div>
       <TaskBlocks
         view={view}
-        onAddressFailed={onAddressFailed}
+        pictures={pictures}
         extra={(block, question) =>
           view.bank === 'shared' && isCheckedBlock(block) ? (
             <TaskCheck taskId={view.id} block={block} question={question} task={number} onGone={onGone} />

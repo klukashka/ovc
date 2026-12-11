@@ -666,6 +666,8 @@ export function LibraryPage(): ReactElement {
         const refused = refusedBy(response, error);
         if (response.status === 404) {
           itemGone();
+        } else if (response.status === 409) {
+          showAlert(t('library.copiedFromUnavailable'));
         } else {
           showAlert(actionRefusal(t, refused) ?? '');
         }

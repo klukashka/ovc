@@ -35,7 +35,7 @@ import { ChevronRightIcon, RefreshIcon } from '../../components/ui/icons.tsx';
 import { useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { CheckIcon, DashIcon, WarningIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
-import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
+import { DelayedLoading, LoadFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { type SaveStateKind, SaveState } from '../../components/ui/SaveState.tsx';
@@ -111,6 +111,11 @@ function loadBankSheet(): Promise<BankSheetComponent> {
 }
 
 const LazyBankSheet = lazy(async () => ({ default: await loadBankSheet() }));
+
+interface SavedBlock {
+  readonly task: SavedToBank;
+  readonly blockId: string;
+}
 
 function IssueButton({
   busy,
@@ -368,12 +373,13 @@ function Editor({
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewAlert, setPreviewAlert] = useState<string | null>(null);
   const [saveTarget, setSaveTarget] = useState<SaveToBankTarget | null>(null);
-  const [savedToBank, setSavedToBank] = useState<SavedToBank | null>(null);
+  const [savedToBank, setSavedToBank] = useState<SavedBlock | null>(null);
   const [lastPlace, setLastPlace] = useState<Place>(emptyPlace);
   const bankEntry = useRef<HTMLButtonElement>(null);
   const [bankLoaded, setBankLoaded] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
   const [bankOpening, setBankOpening] = useState(false);
+  const [bankReady, setBankReady] = useState(false);
   const [bankVersion, setBankVersion] = useState(initial.version);
   const [bankFailed, setBankFailed] = useState(0);
   const saveOpener = useRef<HTMLElement | null>(null);
@@ -749,6 +755,8 @@ function Editor({
     const clean = await autosave.flush();
     if (clean) {
       setSaveTarget({ templateId: initial.id, blockId: block.id, position: index + 1, prompt: blockPrompt(block) });
+    } else if (autosave.snapshot().kind === 'blankTitle') {
+      focus(titleId);
     }
   }
 
@@ -760,6 +768,8 @@ function Editor({
       if (clean) {
         setBankVersion(autosave.savedVersion);
         setBankOpen(true);
+      } else if (autosave.snapshot().kind === 'blankTitle') {
+        focus(titleId);
       }
     } catch (error: unknown) {
       console.error('bank_sheet_load_failed', error instanceof Error ? error.name : typeof error);
@@ -910,17 +920,6 @@ function Editor({
               header.actions,
             )}
         {issued === null ? null : <IssuedNotice key={issued.count} issueId={issued.issueId} />}
-        <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
-          {savedToBank === null ? null : (
-            <>
-              <span className="min-w-0 break-words">{t('bank.save.saved', { title: savedToBank.title })}</span>
-              <Link to={ownTaskAddress(savedToBank.id)} className={actionClass}>
-                <ChevronRightIcon />
-                {t('bank.save.open')}
-              </Link>
-            </>
-          )}
-        </p>
         {failure === null ? null : <FormAlert key={`${status.kind}:${failure}`}>{failure}</FormAlert>}
         {previewAlert === null ? null : <FormAlert>{previewAlert}</FormAlert>}
         {status.kind === 'conflict' ? <ConflictNotice onReload={onReload} /> : null}
@@ -956,6 +955,32 @@ function Editor({
                       addressFailed,
                     }}
                     actions={blockActions(block, index)}
+                    notice={
+                      savedToBank?.blockId === block.id ? (
+                        <>
+                          <span className="min-w-0 break-words">
+                            {t('bank.save.saved', { title: savedToBank.task.title })}
+                          </span>
+                          <Link to={ownTaskAddress(savedToBank.task.id)} className={actionClass}>
+                            <ChevronRightIcon />
+                            {t('bank.save.open')}
+                          </Link>
+                        </>
+                      ) : null
+                    }
+                    problem={
+                      saveTarget?.blockId === block.id && bankTexts.failed ? (
+                        <LoadFailed
+                          error={asApiError(undefined)}
+                          onRetry={bankTexts.retry}
+                          focusIfLost={() => {
+                            if (focusIsLost()) {
+                              focus(focusId(prefix, block.id, 'actions'));
+                            }
+                          }}
+                        />
+                      ) : null
+                    }
                   />
                 ))}
               </div>
@@ -971,7 +996,7 @@ function Editor({
               me.email_verified
                 ? {
                     waitReason: uploads.length > 0 ? t('builder.waitForPictures') : null,
-                    busy: bankOpening,
+                    busy: bankOpening || (bankOpen && !bankReady && !bankTexts.failed),
                     onOpen: (): void => {
                       void openBankSheet();
                     },
@@ -981,6 +1006,17 @@ function Editor({
             onChoose={addBlock}
           />
           {bankFailed === 0 ? null : <FormAlert key={bankFailed}>{t('errors.internal')}</FormAlert>}
+          {bankOpen && bankTexts.failed ? (
+            <LoadFailed
+              error={asApiError(undefined)}
+              onRetry={bankTexts.retry}
+              focusIfLost={() => {
+                if (focusIsLost()) {
+                  bankEntry.current?.focus();
+                }
+              }}
+            />
+          ) : null}
         </div>
       </div>
       <SaveToBankDialog
@@ -992,8 +1028,8 @@ function Editor({
           setSaveTarget(null);
         }}
         onSaved={(saved, place) => {
+          setSavedToBank(saveTarget === null ? null : { task: saved, blockId: saveTarget.blockId });
           setSaveTarget(null);
-          setSavedToBank(saved);
           setLastPlace(place);
         }}
       />
@@ -1055,6 +1091,7 @@ function Editor({
               onBankAdded(template, count, template.blocks[blocksValue.current.length]?.id ?? null);
             }}
             onReload={onReload}
+            onReady={setBankReady}
           />
         </Suspense>
       ) : null}
