@@ -127,3 +127,7 @@ Partly decided by the owner on 2026-11-23, by multiple-choice questions, each an
 | Order | All CRM stages before the pilot: the interface rework, finances, booking, the task tracker, the bot, then 10.4 and 10.5; later the same day the bot was left out and a phone stage placed before 10.4 |
 
 The resulting requirement, specification and decision record changes are made by the stages above, each after the owner accepts the wording of this proposal for its part.
+
+## Order amendment, 2026-12-10
+
+The owner moved the separate PHONE stage after beta launch ([decision](../../knowledge/plans/phone-after-beta.md)). The current sequence is UI, BANK, FIN, BOOK, TASK, 10.4, 10.5, beta deployment/launch, then PHONE. This supersedes the earlier order above without deleting its decision history. Existing mobile verification and deployment prerequisites remain in force. Wording pending owner review.
