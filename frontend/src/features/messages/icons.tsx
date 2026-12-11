@@ -48,3 +48,20 @@ export function SendIcon({ size }: { readonly size: number }): ReactElement {
 export function EmojiIcon({ size }: { readonly size: number }): ReactElement {
   return <Outline size={size} path="M8 14a6 6 0 100-12 6 6 0 000 12zM5 9.5c1 2 5 2 6 0M5.5 6h.01M10.5 6h.01" />;
 }
+
+export function BubbleTail({ own }: { readonly own: boolean }): ReactElement {
+  return (
+    <svg
+      data-tail=""
+      width={11}
+      height={17}
+      viewBox="0 0 11 17"
+      aria-hidden="true"
+      focusable="false"
+      className={`pointer-events-none absolute ${own ? '-end-2.5 bottom-0 -scale-x-100 fill-mine' : '-start-2.5 -bottom-px fill-surface stroke-border'}`}
+    >
+      <path d="M11 0H10C10 8 7.5 13 1.2 16.1C0.6 16.4 0.8 17 1.4 17H11Z" stroke="none" />
+      {own ? null : <path d="M10 0.5C10 8 7.5 13 1.2 16.1C0.6 16.4 0.8 16.5 1.4 16.5H11" fill="none" />}
+    </svg>
+  );
+}

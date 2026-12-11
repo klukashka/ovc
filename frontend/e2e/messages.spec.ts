@@ -1481,6 +1481,56 @@ test.describe('search in a conversation', () => {
   });
 });
 
+test('time shares the last row of wrapped reactions when the row has room', async ({ page, deployment }) => {
+  await page.setViewportSize({ width: 360, height: 812 });
+  const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+  const students = await Promise.all(
+    ['Anna', 'Boris', 'Clara', 'David', 'Eva'].map((name) => seedActiveStudent(deployment, tutor, name)),
+  );
+  const group = await createGroup(
+    deployment,
+    tutor,
+    'Reading group',
+    students.map(({ cardId }) => cardId),
+  );
+  const channel = await channelOf(deployment, tutor, `/groups/${group}`);
+  const body = 'The six reactions below take more than one visible row.';
+  const id = await postMessage(deployment, tutor, channel, body, null);
+  const accounts = [tutor, ...students.map(({ student }) => student)];
+  const reactions = ['thumbs_up', 'heart', 'joy', 'wow', 'sad', 'check'];
+  for (const [index, reaction] of reactions.entries()) {
+    const account = accounts[index];
+    if (account === undefined) throw new Error('each reaction needs a distinct account');
+    const answer = await callApi(
+      deployment,
+      await accessToken(deployment, account),
+      'PUT',
+      `/messages/${id}/reaction`,
+      {
+        reaction,
+      },
+    );
+    if (answer.status !== 204) throw new Error(`seeding a reaction answered ${String(answer.status)}`);
+  }
+  await signInThroughTheApi(page, tutor);
+  await page.goto(`/messages/${channel}`);
+  const row = messages(page).filter({ hasText: body });
+  const chips = row.locator('[data-reaction]');
+  await chips.nth(5).waitFor();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const first = await chips.first().boundingBox();
+  const last = await chips.last().boundingBox();
+  const time = await row.locator('time').boundingBox();
+  if (first === null || last === null || time === null) throw new Error('reaction layout has no visible geometry');
+  await expect(chips).toHaveCount(6);
+  expect(last.y).toBeGreaterThan(first.y);
+  expect(time.y).toBeLessThan(last.y + last.height);
+  expect(time.y + time.height).toBeGreaterThan(last.y);
+  expect(time.x).toBeGreaterThan(last.x + last.width);
+});
+
 test.describe('reactions in a group chat', () => {
   test.use({ locale: 'en-GB', timezoneId: 'Europe/Moscow', viewport: { width: 1280, height: 800 } });
 
@@ -2456,3 +2506,170 @@ test.describe('an open conversation on a phone', () => {
     await expect(page.getByRole('link', { name: 'Back to the list', exact: true })).toBeVisible();
   });
 });
+
+interface InlineTimeGeometry {
+  readonly bubbleHeight: number;
+  readonly timeInsideBubble: boolean;
+  readonly timeOverlapsText: boolean;
+  readonly timeBesideLastLine: boolean;
+  readonly timeBelowLastLine: boolean;
+  readonly timeAtTheLeftOfLastLine: boolean;
+  readonly tailed: boolean;
+}
+
+async function inlineTimeGeometry(row: Locator): Promise<InlineTimeGeometry> {
+  return row.evaluate((element) => {
+    const bubble = element.querySelector('[data-bubble]');
+    const text = element.querySelector('[data-bubble] > p');
+    const time = element.querySelector('[data-bubble] time');
+    const reserve = element.querySelector('[data-bubble] > p > [data-meta-reserve]');
+    if (bubble === null || text === null || time === null || reserve === null) {
+      throw new Error('the bubble has no text, time or reserve');
+    }
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEndBefore(reserve);
+    const lines = Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+    const last = lines.reduce((lowest, rect) => (rect.bottom > lowest.bottom ? rect : lowest));
+    const shown = time.getBoundingClientRect();
+    const box = bubble.getBoundingClientRect();
+    return {
+      bubbleHeight: box.height,
+      timeInsideBubble:
+        shown.left >= box.left && shown.right <= box.right && shown.top >= box.top && shown.bottom <= box.bottom,
+      timeOverlapsText: lines.some(
+        (rect) =>
+          rect.right > shown.left && rect.left < shown.right && rect.bottom > shown.top && rect.top < shown.bottom,
+      ),
+      timeBesideLastLine: shown.top < last.bottom && shown.bottom > last.top && shown.left >= last.right,
+      timeBelowLastLine: shown.top >= last.bottom - 1,
+      timeAtTheLeftOfLastLine: shown.top < last.bottom && shown.bottom > last.top && shown.right <= last.left,
+      tailed: bubble.querySelector(':scope > [data-tail]') !== null,
+    };
+  });
+}
+
+async function charactersPerLine(row: Locator): Promise<number> {
+  return row.evaluate((element) => {
+    const text = element.querySelector('[data-bubble] > p');
+    if (text === null) throw new Error('the probe has no paragraph');
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node instanceof Text && node.length === 0) node = walker.nextNode();
+    if (!(node instanceof Text)) throw new Error('the probe has no text');
+    const range = document.createRange();
+    range.setStart(node, 0);
+    for (let end = 1; end <= node.length; end += 1) {
+      range.setEnd(node, end);
+      const tops = new Set(
+        Array.from(range.getClientRects())
+          .filter((rect) => rect.width > 0)
+          .map((rect) => Math.round(rect.top)),
+      );
+      if (tops.size > 1) return end - 1;
+    }
+    throw new Error('the probe fits on one line');
+  });
+}
+
+async function directChat(deployment: Deployment): Promise<{ readonly tutor: TestAccount; readonly channel: string }> {
+  const tutor = await seedVerifiedUser(deployment, 'Inline Tutor', 'en');
+  const { cardId } = await seedActiveStudent(deployment, tutor, 'Inline Student', 'en');
+  return { tutor, channel: await channelOf(deployment, tutor, `/students/${cardId}`) };
+}
+
+for (const viewport of [
+  { width: 375, height: 812 },
+  { width: 1280, height: 800 },
+]) {
+  test.describe(`the inline time and the bubble tail at ${String(viewport.width)} px`, () => {
+    test.use({ locale: 'en-GB', timezoneId: 'Europe/Moscow', viewport });
+
+    test('a short message is one line with its time beside the text and a tail on its bubble', async ({
+      page,
+      deployment,
+    }) => {
+      const { tutor, channel } = await directChat(deployment);
+      await postMessage(deployment, tutor, channel, 'ок', null);
+      await signInThroughTheApi(page, tutor);
+
+      await openSettledConversation(page, channel, viewport.width < 768 ? 'conversation only' : 'with the chat list');
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+
+      const geometry = await inlineTimeGeometry(messages(page).filter({ has: page.getByText('ок', { exact: true }) }));
+      expect(geometry.bubbleHeight).toBeLessThan(40);
+      expect(geometry.timeInsideBubble).toBe(true);
+      expect(geometry.timeBesideLastLine).toBe(true);
+      expect(geometry.timeOverlapsText).toBe(false);
+      expect(geometry.tailed).toBe(true);
+    });
+
+    test('a message whose last line is full moves its time below that line without overlapping the text', async ({
+      page,
+      deployment,
+    }) => {
+      const { tutor, channel } = await directChat(deployment);
+      const probe = 'ш'.repeat(400);
+      await postMessage(deployment, tutor, channel, probe, null);
+      await signInThroughTheApi(page, tutor);
+      await openSettledConversation(page, channel, viewport.width < 768 ? 'conversation only' : 'with the chat list');
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      const full = 'ш'.repeat(
+        2 * (await charactersPerLine(messages(page).filter({ has: page.getByText(probe, { exact: true }) }))),
+      );
+
+      await postMessage(deployment, tutor, channel, full, null);
+      const row = messages(page).filter({ has: page.getByText(full, { exact: true }) });
+      await row.waitFor();
+
+      const geometry = await inlineTimeGeometry(row);
+      expect(geometry.timeInsideBubble).toBe(true);
+      expect(geometry.timeBelowLastLine).toBe(true);
+      expect(geometry.timeOverlapsText).toBe(false);
+      expect(geometry.tailed).toBe(true);
+    });
+
+    test('directional formatting in the message body leaves time outside the text', async ({ page, deployment }) => {
+      const { tutor, channel } = await directChat(deployment);
+      const body = 'X\u202eabc';
+      await postMessage(deployment, tutor, channel, body, null);
+      await signInThroughTheApi(page, tutor);
+      await page.goto(`/messages/${channel}`);
+      const row = messages(page).filter({ has: page.getByText(body, { exact: true }) });
+      await row.waitFor();
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      const geometry = await inlineTimeGeometry(row);
+      expect(geometry.timeInsideBubble).toBe(true);
+      expect(geometry.timeBesideLastLine).toBe(true);
+      expect(geometry.timeOverlapsText).toBe(false);
+    });
+
+    test('a short right-to-left message keeps its time beside the text at the left end of the bubble', async ({
+      page,
+      deployment,
+    }) => {
+      const { tutor, channel } = await directChat(deployment);
+      await postMessage(deployment, tutor, channel, 'شكرا', null);
+      await signInThroughTheApi(page, tutor);
+
+      await openSettledConversation(page, channel, viewport.width < 768 ? 'conversation only' : 'with the chat list');
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+
+      const geometry = await inlineTimeGeometry(
+        messages(page).filter({ has: page.getByText('شكرا', { exact: true }) }),
+      );
+      expect(geometry.bubbleHeight).toBeLessThan(40);
+      expect(geometry.timeInsideBubble).toBe(true);
+      expect(geometry.timeAtTheLeftOfLastLine).toBe(true);
+      expect(geometry.timeOverlapsText).toBe(false);
+    });
+  });
+}

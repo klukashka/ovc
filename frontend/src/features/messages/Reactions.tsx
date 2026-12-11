@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { messageReactionReactionValues } from '../../lib/api/schema.ts';
 
@@ -47,15 +47,17 @@ export function Reactions({
   texts,
   writable,
   onToggle,
+  trailing = null,
 }: {
   readonly reactions: readonly MessageReaction[];
   readonly texts: ChatTexts;
   readonly writable: boolean;
   readonly onToggle: (reaction: ReactionValue, mine: boolean) => void;
+  readonly trailing?: ReactNode;
 }): ReactElement | null {
   if (reactions.length === 0) return null;
   return (
-    <ul aria-label={texts.reactions} className="flex flex-wrap gap-1">
+    <ul aria-label={texts.reactions} className="flex flex-wrap items-end gap-1">
       {reactions.map((reaction) => {
         const names = reactorNames(texts, reaction);
         const content = (
@@ -92,6 +94,11 @@ export function Reactions({
           </li>
         );
       })}
+      {trailing === null ? null : (
+        <li aria-hidden="true" className="flex min-h-6 items-end">
+          {trailing}
+        </li>
+      )}
     </ul>
   );
 }
