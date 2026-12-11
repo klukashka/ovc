@@ -244,6 +244,42 @@ func anotherTutorsBankTask(method string, suffix string, bodyOf func(*testing.T)
 	}
 }
 
+type bankFolderWrite func(t *testing.T, h *authHarness, token string, task string, folder *string, save string) response
+
+func savedIntoFolder(t *testing.T, h *authHarness, token string, task string, folder *string, save string) response {
+	t.Helper()
+	return h.saveBankTaskAnswer(t, token, task, saveBankTaskJSON(t, "Filed", folder, bankPlainPlace, 1, save, instructionBlock(blockID(55, 1), "Read")))
+}
+
+func movedIntoFolder(t *testing.T, h *authHarness, token string, task string, folder *string, _ string) response {
+	t.Helper()
+	return h.moveBankTask(t, token, task, folder, 1)
+}
+
+func duplicatedIntoFolder(t *testing.T, h *authHarness, token string, task string, folder *string, _ string) response {
+	t.Helper()
+	return h.duplicateBankTask(t, token, task, "Copy", folder)
+}
+
+func anotherTutorsBankFolder(write bankFolderWrite) denialCase {
+	return func(t *testing.T, h *authHarness) (response, response) {
+		t.Helper()
+		h.seedBankTaxonomy(t)
+		_, ownerToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+		intruder, intruderToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 2, "another-tutor@example.org")
+		folder := h.createFolder(t, ownerToken, "Unit 1", nil)
+		task := h.createBankTask(t, intruderToken, "Mine", nil, bankPlainPlace, instructionBlock(blockID(55, 1), "Read"))
+		randomFolder := randomCardID
+		outOfScope := write(t, h, intruderToken, task.ID, &folder.ID, saveA)
+		random := write(t, h, intruderToken, task.ID, &randomFolder, saveB)
+		if h.countRows(t, "SELECT count(id) FROM bank_tasks WHERE tutor_id = $1::uuid AND folder_id IS NULL AND version = 1", intruder.String()) != 1 ||
+			h.countRows(t, "SELECT count(id) FROM bank_tasks WHERE folder_id = $1::uuid", folder.ID) != 0 {
+			t.Fatal("a bank task was filed in another tutor's folder")
+		}
+		return outOfScope, random
+	}
+}
+
 type bankStudentFileBody struct {
 	Filename  string `json:"filename"`
 	MediaType string `json:"media_type"`

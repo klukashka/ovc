@@ -23,12 +23,14 @@ var forbiddenStudentGoNames = []string{
 	"Points", "MaxPoints", "AutoPoints", "FinalPoints", "ManualPoints", "OverridePoints", "OverrideReason", "Overrides", "Total", "Totals",
 	"Score", "Scores", "Percentage", "Correct", "AutoCorrect", "Correctness", "CorrectOptionIDs", "AcceptedAnswers", "CorrectValue",
 	"Tolerance", "Explanation", "Scoring", "ScoringMode", "HasManualQuestions", "Normalised", "NormaliserVersion",
+	"BankLinked", "SourceName",
 }
 
 var forbiddenStudentJSONKeys = []string{
 	"points", "max_points", "auto_points", "final_points", "manual_points", "override_points", "override_reason", "overrides", "total",
 	"totals", "score", "scores", "percentage", "correct", "auto_correct", "correctness", "correct_option_ids", "accepted_answers",
 	"correct_value", "tolerance", "explanation", "scoring", "scoring_mode", "has_manual_questions", "normalised", "normaliser_version",
+	"bank_linked", "source_name",
 }
 
 var pinnedRevealedFields = map[string][]string{

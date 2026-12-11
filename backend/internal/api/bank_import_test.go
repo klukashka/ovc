@@ -3,8 +3,10 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -474,6 +476,70 @@ func TestBankPictureMoveStoresStagedPictures(t *testing.T) {
 	}
 	if h.bankRows(t, "SELECT count(attachment_id) FROM upload_intents") != 0 {
 		t.Fatal("the move left an upload intent")
+	}
+}
+
+func operatorWebPChunk(t *testing.T, fourCC string, body []byte) []byte {
+	t.Helper()
+	chunk := binary.LittleEndian.AppendUint32([]byte(fourCC), length32(t, len(body)))
+	chunk = append(chunk, body...)
+	if len(body)%2 == 1 {
+		chunk = append(chunk, 0)
+	}
+	return chunk
+}
+
+func operatorWebPWithMetadata(t *testing.T) []byte {
+	t.Helper()
+	const widthLess, heightLess = 63, 47
+	extended := []byte{0x08 | 0x04, 0, 0, 0, widthLess, 0, 0, heightLess, 0, 0}
+	lossless := []byte{
+		0x2f, 0x3f, 0xc0, 0x0b, 0x00, 0x07, 0x50, 0xa5, 0x92, 0x54, 0xaf, 0xff,
+		0x01, 0x20, 0x21, 0xfc, 0x5f, 0x2f, 0x46, 0xf4, 0x3f, 0xf5, 0x03,
+	}
+	data := []byte("RIFF\x00\x00\x00\x00WEBP")
+	data = append(data, operatorWebPChunk(t, "VP8X", extended)...)
+	data = append(data, operatorWebPChunk(t, "VP8L", lossless)...)
+	data = append(data, operatorWebPChunk(t, "EXIF", []byte("GPS 55.7558N 37.6173E"))...)
+	data = append(data, operatorWebPChunk(t, "XMP ", []byte("<x:xmpmeta>creator</x:xmpmeta>"))...)
+	binary.LittleEndian.PutUint32(data[4:], length32(t, len(data)-8))
+	return data
+}
+
+func TestBankPictureMoveStoresImportedPicturesWithoutTheirMetadata(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	h.seedBankTaxonomy(t)
+	h.mustImport(t, writeBankImport(t, map[string][]byte{"map.jpg": pictureWithLocation(t), "sticker.webp": operatorWebPWithMetadata(t)},
+		encodedImportLine(t, withPictures(importedQuestion("located", "Located?"), "map.jpg", "sticker.webp"))))
+	pictures := h.importedPictures(t, "located")
+
+	h.tick(t)
+
+	if len(pictures) != 2 {
+		t.Fatalf("the import staged %d pictures", len(pictures))
+	}
+	for index, id := range pictures {
+		moved := h.movedPicture(t, id)
+		stored, found := h.storedObject(t, moved.storageKey)
+		filename := []string{"image-1.jpg", "image-2.webp"}[index]
+		if !found || moved.filename != filename || moved.picture != string(domain.BankPictureMoved) {
+			t.Fatalf("the picture %s moved as %+v, stored %t", id, moved, found)
+		}
+		if index == 1 {
+			decoded, format, err := image.Decode(bytes.NewReader(stored))
+			if err != nil {
+				t.Fatalf("decode the stored WebP: %v", err)
+			}
+			if format != "webp" || decoded.Bounds().Size() != (image.Point{X: 64, Y: 48}) {
+				t.Fatalf("the stored WebP decoded as %s with size %v", format, decoded.Bounds().Size())
+			}
+		}
+		for _, marker := range []string{"GPS", "Exif", "EXIF", "XMP ", "xmpmeta"} {
+			if bytes.Contains(stored, []byte(marker)) {
+				t.Errorf("the stored %s kept %q", filename, marker)
+			}
+		}
 	}
 }
 

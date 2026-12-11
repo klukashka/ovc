@@ -462,17 +462,20 @@ var denialCases = map[string]denialCase{
 }
 
 var bodyIdentifierDenialCases = map[string]denialCase{
-	"POST /api/v1/lessons":           anotherTutorsLessonAudience,
-	"POST /api/v1/library/folders":   anotherTutorsParentFolder,
-	"POST /api/v1/library/materials": anotherTutorsLibraryUpload,
-	"GET /api/v1/library":            anotherTutorsListedFolder,
-	"POST /api/v1/library/templates": anotherTutorsTemplateFolder,
-	"POST /api/v1/issues":            anotherTutorsIssueTemplate,
-	"GET /api/v1/issues":             anotherTutorsIssueFilter,
-	"GET /api/v1/assignments":        anotherStudentsTutorFilter,
-	"GET /api/v1/home":               anotherStudentsHomeFilter,
-	"GET /api/v1/review-queue":       anotherTutorsQueueFilter,
-	"POST /api/v1/bank/basket":       anotherTutorsBasketTask,
+	"POST /api/v1/lessons":                       anotherTutorsLessonAudience,
+	"POST /api/v1/library/folders":               anotherTutorsParentFolder,
+	"POST /api/v1/library/materials":             anotherTutorsLibraryUpload,
+	"GET /api/v1/library":                        anotherTutorsListedFolder,
+	"POST /api/v1/library/templates":             anotherTutorsTemplateFolder,
+	"POST /api/v1/issues":                        anotherTutorsIssueTemplate,
+	"GET /api/v1/issues":                         anotherTutorsIssueFilter,
+	"GET /api/v1/assignments":                    anotherStudentsTutorFilter,
+	"GET /api/v1/home":                           anotherStudentsHomeFilter,
+	"GET /api/v1/review-queue":                   anotherTutorsQueueFilter,
+	"POST /api/v1/bank/basket":                   anotherTutorsBasketTask,
+	"PUT /api/v1/bank/own/tasks/{id}":            anotherTutorsBankFolder(savedIntoFolder),
+	"PATCH /api/v1/bank/own/tasks/{id}":          anotherTutorsBankFolder(movedIntoFolder),
+	"POST /api/v1/bank/own/tasks/{id}/duplicate": anotherTutorsBankFolder(duplicatedIntoFolder),
 }
 
 var denialStatuses = map[string]int{
