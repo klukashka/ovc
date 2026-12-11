@@ -45,7 +45,7 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
 | Students without an account in groups | Later, under Q4 A |
 | Parents' access | Out of the product (proposal 0007) |
 | Online booking | The booking stage (`BOOK`) |
-| The phone design of the finance pages | The phone stage (`PHONE`) |
+| The phone design of the finance pages | The phone stage (`PHONE`), after beta launch ([owner decision, 2026-12-10](phone-after-beta.md)) |
 | Web push for finance reminders | Sub-slice 10.4, under ADR-0015's rule on new kinds |
 | Importing balances from another tool | Deferred with the import (proposal 0007) |
 

@@ -18,7 +18,7 @@ Three alternative directions were compared on the prototype: a notebook look wit
 - **Colour** (amended 2026-12-01 for redesign R17, pending owner review): warm paper background and near-black ink text, with a warm night-ink dark theme whose surface levels stay distinct; one olive accent, saturated enough to read as colour in both themes, whose filled form marks only the primary action of a view (its other uses are the tab underline, selected radios and checkboxes, the focus ring, and a soft accent tint with a 3 px accent bar on the current sidebar item and the current Settings section; its text shade colours links, the news dot and the states that invite action); statuses are words with a small dot, never filled pills; tutors are told apart by a colour from a distinct, moderately saturated palette, shown as an 8 px dot or as the fill of an avatar without a photo, always beside the name. Light and dark themes both follow this language.
 - **Navigation:** both roles use a collapsible left sidebar in the manner of document tools: the user's name at the top, sections with outline icons and counts, notifications and settings in the same list.
 - **Student Home uses the computer width.** Besides the next lesson, work to do and recently checked work (now with the opening of the feedback and a corrected-file note), Home gains a side column with the lessons of the next seven days and the student's tutors; FR-15.3 and the `/home` response are amended accordingly.
-- **Computers first for both roles.** Every page, including the student's, is designed for a computer screen first. Phone layouts are an adaptation designed in a later slice; until then pages degrade to one column and stay usable from 360 px.
+- **Computers first for both roles.** Every page, including the student's, is designed for a computer screen first. The original decision deferred the dedicated phone design and required usable one-column layouts from 360 px in the meantime. The scope amendments below record the delivered 10.3 layouts and the date of the separate PHONE stage.
 
 ## Alternatives considered
 
@@ -34,7 +34,7 @@ Three alternative directions were compared on the prototype: a notebook look wit
 - The frontend scaffold self-hosts Golos Text, Literata and JetBrains Mono instead of Nunito.
 - FR-15.3 and the student `/home` response in the [API specification](../../knowledge/specs/api.md) gain the next seven days' lessons, the tutors, feedback openings and the corrected-file note.
 - NFR-5.2 is amended from "student pages are designed for phones first" to computers first for every page.
-- Until dedicated phone layouts land in slice 10 of the [roadmap](../roadmap.md), narrow screens use a top bar with an overlay sidebar and one-column pages; a student bottom bar is a candidate for that slice, not a decision.
+- The original interim layout used a top bar with an overlay sidebar and one-column pages until 10.3 delivered dedicated phone layouts. The separate PHONE stage for subsequently reworked pages now follows beta launch, under the [owner decision of 2026-12-10](0011-tiered-verification.md#phone-after-beta-owner-decision-2026-12-10). This changes its delivery date, not the existing 360 px usability, accessibility requirements or responsive checks; it does not roll back the delivered mobile navigation. Wording pending owner review.
 - A [clickable prototype](../../knowledge/design/web/prototype/README.md) of five screens is kept as a visual reference; the specifications remain normative.
 
 ## Where it is applied
