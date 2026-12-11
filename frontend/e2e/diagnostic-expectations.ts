@@ -233,3 +233,162 @@ export function ownFailurePosition(
   }
   return { line: -1, column: -1 };
 }
+
+export type BankRequestPhaseKind = 'api_outage' | 'removed_picture' | 'unpublished_picture';
+type BankNativeFailure = 'net::ERR_ABORTED' | 'NS_BINDING_ABORTED' | 'cancelled';
+
+interface BankRequestGrant {
+  readonly method: string;
+  readonly address: string;
+  terminal: 'pending' | 'finished' | 'failed';
+  nativeConsoles: number;
+  httpConsoles: number;
+  response: boolean;
+}
+
+export class BankRequestPhase {
+  private readonly grants = new Map<number, BankRequestGrant>();
+  private readonly kind: BankRequestPhaseKind;
+  private readonly count: number;
+  private readonly origin: string;
+  private readonly reason: BankNativeFailure;
+  private readonly httpConsole: string | undefined;
+  private readonly expectedStatus: number | undefined;
+  private sealed = false;
+  private closed = false;
+  private faults = 0;
+
+  constructor(engine: string, origin: string, kind: BankRequestPhaseKind, count: number) {
+    if (!Number.isInteger(count) || count < 1 || count > (kind === 'api_outage' ? 3 : 1))
+      throw new Error('bank_request_phase_count_invalid');
+    this.kind = kind;
+    this.count = count;
+    this.origin = origin;
+    if (kind === 'api_outage') {
+      this.expectedStatus = 502;
+      this.httpConsole = `Failed to load resource: the server responded with a status of 502 (${engine === 'chromium' ? '' : 'Bad Gateway'})`;
+    } else if (kind === 'unpublished_picture') {
+      this.expectedStatus = 404;
+      if (engine === 'chromium' || engine === 'webkit')
+        this.httpConsole = `Failed to load resource: the server responded with a status of 404 (${engine === 'chromium' ? '' : 'Not Found'})`;
+    }
+    switch (engine) {
+      case 'chromium':
+        this.reason = 'net::ERR_ABORTED';
+        break;
+      case 'firefox':
+        this.reason = 'NS_BINDING_ABORTED';
+        break;
+      case 'webkit':
+        this.reason = 'cancelled';
+        break;
+      default:
+        throw new Error('bank_request_phase_engine_invalid');
+    }
+  }
+
+  expect(id: number, method: string, address: string): void {
+    const url = URL.canParse(address) ? new URL(address) : null;
+    const picture =
+      url !== null &&
+      method === 'GET' &&
+      /^\/api\/v1\/files\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(url.pathname) &&
+      url.searchParams.getAll('t').length === 1 &&
+      [...url.searchParams.keys()].every((key) => key === 't');
+    const search =
+      this.kind === 'api_outage' &&
+      url !== null &&
+      method === 'POST' &&
+      ['/api/v1/bank/own/search', '/api/v1/bank/shared/search'].includes(url.pathname) &&
+      url.search === '';
+    if (
+      this.sealed ||
+      this.closed ||
+      this.grants.size >= this.count ||
+      this.grants.has(id) ||
+      [...this.grants.values()].some((grant) => grant.address === address) ||
+      url?.origin !== this.origin ||
+      url.username !== '' ||
+      url.password !== '' ||
+      url.hash !== '' ||
+      (!picture && !search)
+    ) {
+      this.faults += 1;
+      throw new Error('bank_request_declaration_invalid');
+    }
+    this.grants.set(id, { method, address, terminal: 'pending', nativeConsoles: 0, httpConsoles: 0, response: false });
+  }
+
+  terminal(id: number, method: string, address: string, outcome: 'finished' | 'failed', reason = ''): boolean {
+    const grant = this.grants.get(id);
+    if (
+      this.closed ||
+      grant?.terminal !== 'pending' ||
+      grant.method !== method ||
+      grant.address !== address ||
+      (outcome === 'finished'
+        ? reason !== '' || (this.expectedStatus !== undefined && !grant.response)
+        : this.kind === 'api_outage' || grant.response || reason !== this.reason)
+    ) {
+      this.faults += 1;
+      return false;
+    }
+    grant.terminal = outcome;
+    return true;
+  }
+
+  response(id: number, method: string, address: string, status: number): boolean {
+    const grant = this.grants.get(id);
+    if (this.expectedStatus === undefined) return false;
+    if (
+      this.closed ||
+      grant?.terminal !== 'pending' ||
+      grant.response ||
+      grant.method !== method ||
+      grant.address !== address ||
+      status !== this.expectedStatus
+    ) {
+      this.faults += 1;
+      return false;
+    }
+    grant.response = true;
+    return true;
+  }
+
+  capture(text: string, address: string): boolean {
+    if (this.closed) return false;
+    const grant = [...this.grants.values()].find((entry) => entry.address === address);
+    if (grant === undefined) return false;
+    if (text === this.httpConsole) grant.httpConsoles = Math.min(1_000_000, grant.httpConsoles + 1);
+    else if (this.kind !== 'api_outage' && text === `Failed to load resource: ${this.reason}`)
+      grant.nativeConsoles = Math.min(1_000_000, grant.nativeConsoles + 1);
+    else return false;
+    return true;
+  }
+
+  seal(): void {
+    if (this.sealed || this.closed) throw new Error('bank_request_phase_already_closed');
+    this.sealed = true;
+  }
+
+  finish(): { readonly requestFailures: number; readonly consoleFailures: number } {
+    if (this.closed) throw new Error('bank_request_phase_already_closed');
+    this.closed = true;
+    const result = {
+      requestFailures:
+        this.faults +
+        (this.sealed ? 0 : 1) +
+        (this.count - this.grants.size) +
+        [...this.grants.values()].filter((grant) => grant.terminal === 'pending').length,
+      consoleFailures: [...this.grants.values()].reduce(
+        (sum, grant) =>
+          sum +
+          Math.max(0, grant.nativeConsoles - (grant.terminal === 'failed' ? 1 : 0)) +
+          Math.max(0, grant.httpConsoles - (grant.response && grant.terminal === 'finished' ? 1 : 0)),
+        0,
+      ),
+    };
+    this.grants.clear();
+    return result;
+  }
+}

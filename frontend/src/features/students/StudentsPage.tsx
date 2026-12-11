@@ -114,7 +114,7 @@ function Tabs({ view, query }: { readonly view: ListView; readonly query: Studen
   return (
     <RouteTabs
       label={t('studentList.lists')}
-      spreadOnPhones
+      onPhones="spread"
       current={view.state}
       tabs={studentListStates.map((state) => ({
         key: state,

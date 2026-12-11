@@ -223,6 +223,76 @@ func TestLoadAcceptsTestControlOnLoopback(t *testing.T) {
 	}
 }
 
+func bankTestControlValues() map[string]string {
+	values := validValues()
+	values["OVC_TEST_CONTROL"] = "1"
+	values["OVC_CLOCK"] = "test"
+	values["OVC_STORAGE_ENDPOINT"] = "http://127.0.0.1:58333"
+	return values
+}
+
+func TestLoadBankStorageMatchesForTheTestAPIWorkerAndAdmin(t *testing.T) {
+	cases := map[string]struct {
+		value string
+		want  int64
+	}{
+		"default":    {value: "", want: 10 << 30},
+		"configured": {value: "1048576", want: 1 << 20},
+		"zero":       {value: "0", want: 0},
+	}
+	for name, testCase := range cases {
+		for label, process := range map[string]core.Process{"test API": core.ProcessAPI, "worker": core.ProcessWorker, "admin": core.ProcessAdmin} {
+			t.Run(name+"/"+label, func(t *testing.T) {
+				values := bankTestControlValues()
+				if testCase.value != "" {
+					values["OVC_BANK_STORAGE_BYTES"] = testCase.value
+				}
+
+				settings, err := core.Load(lookupFrom(values), process)
+
+				if err != nil || settings.BankStorage != testCase.want {
+					t.Fatalf("expected bank storage %d, got %d, %v", testCase.want, settings.BankStorage, err)
+				}
+			})
+		}
+	}
+}
+
+func TestLoadRefusesInvalidBankStorageForTheTestAPIWorkerAndAdmin(t *testing.T) {
+	for name, value := range map[string]string{"negative": "-1", "not bytes": "invalid", "overflow": "9223372036854775808"} {
+		for label, process := range map[string]core.Process{"test API": core.ProcessAPI, "worker": core.ProcessWorker, "admin": core.ProcessAdmin} {
+			t.Run(name+"/"+label, func(t *testing.T) {
+				values := bankTestControlValues()
+				values["OVC_BANK_STORAGE_BYTES"] = value
+
+				_, err := core.Load(lookupFrom(values), process)
+
+				var settingsError *core.SettingsError
+				if !errors.As(err, &settingsError) || settingsError.Variable != "OVC_BANK_STORAGE_BYTES" {
+					t.Fatalf("expected a bank storage settings error, got %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestLoadNormalAPILeavesBankStorageUnused(t *testing.T) {
+	for name, value := range map[string]string{"default": "", "configured": "1048576", "invalid": "invalid"} {
+		t.Run(name, func(t *testing.T) {
+			values := validValues()
+			if value != "" {
+				values["OVC_BANK_STORAGE_BYTES"] = value
+			}
+
+			settings, err := core.Load(lookupFrom(values), core.ProcessAPI)
+
+			if err != nil || settings.TestControl || settings.BankStorage != 0 {
+				t.Fatalf("the normal API loaded bank storage %d or refused the unused setting: %v", settings.BankStorage, err)
+			}
+		})
+	}
+}
+
 func TestLoadErrorsNeverContainValues(t *testing.T) {
 	values := map[string]string{"OVC_DATABASE_URL": "", "OVC_LOG_LEVEL": "sentinel-value"}
 

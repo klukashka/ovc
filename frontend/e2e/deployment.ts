@@ -11,11 +11,13 @@ import {
   readdirSync,
   rmSync,
 } from 'node:fs';
+import { createInterface } from 'node:readline';
 import { createConnection } from 'node:net';
 import { request as httpsRequest } from 'node:https';
 import { tmpdir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { type BankApiRelay, startBankApiRelay } from './bank-api-relay.ts';
 import {
   type RunLockHolder,
   acquireRunLock,
@@ -88,11 +90,26 @@ export interface MeasurementPeer {
   readonly stop: (options?: MeasurementPeerStopOptions) => Promise<void>;
 }
 
+export interface BankAdminResult {
+  readonly ok: boolean;
+  readonly counters: Readonly<Record<string, number>>;
+  readonly failure:
+    | 'none'
+    | 'unknown_source_key'
+    | 'pictures_not_moved'
+    | 'wrong_state'
+    | 'tombstoned'
+    | 'operator_failed'
+    | 'invalid_output';
+}
+
 export interface Deployment {
   readonly origin: string;
   readonly apiUrl: string;
   readonly roomOrigin: string;
   readonly administer: (args: readonly string[]) => void;
+  readonly administerBank: (args: readonly string[]) => BankAdminResult;
+  readonly bankApiRelay?: BankApiRelay;
   readonly startMeasurementPeer?: () => Promise<MeasurementPeer>;
   readonly measurementProcessIds?: () => readonly number[];
   readonly measurementQuery?: (sql: string) => string;
@@ -410,11 +427,17 @@ function start(
   environment: NodeJS.ProcessEnv,
   logName: string,
   cleanExits: ReadonlySet<string> = goExits,
+  redactProxyErrors = false,
 ): ManagedProcess {
   const log = createWriteStream(join(outputRoot, logName));
   const child = spawn(command, args, { cwd: frontendRoot, env: environment, stdio: ['ignore', 'pipe', 'pipe'] });
-  child.stdout.pipe(log, { end: false });
-  child.stderr.pipe(log, { end: false });
+  for (const stream of [child.stdout, child.stderr]) {
+    if (redactProxyErrors) {
+      createInterface({ input: stream }).on('line', (line) => {
+        log.write(line.includes('http proxy error:') ? 'bank_preview_proxy_error\n' : `${line}\n`);
+      });
+    } else stream.pipe(log, { end: false });
+  }
   child.once('close', () => {
     log.end();
   });
@@ -438,6 +461,102 @@ function runToCompletion(binary: string, args: string[], environment: NodeJS.Pro
     throw new Error(`${binary} ${args.join(' ')} failed; see ${log}`, { cause: error });
   } finally {
     closeSync(descriptor);
+  }
+}
+
+const bankImportCounters = ['imported', 'updated', 'unchanged', 'skipped', 'pictures_staged'];
+const bankSkipCounters = [
+  'line_too_long',
+  'malformed',
+  'source_key',
+  'field_too_long',
+  'markup',
+  'answer_type',
+  'blocks',
+  'unknown_node',
+  'retired_node',
+  'place',
+  'picture_name',
+  'picture_missing',
+  'picture_type',
+  'picture_too_large',
+  'tombstoned',
+  'taken_down',
+].map((reason) => `skipped_${reason}`);
+const bankStatusCounters = [
+  'tasks_unlisted',
+  'tasks_listed',
+  'tasks_taken_down',
+  'pictures_staged',
+  'pictures_moved',
+  'pictures_failed',
+  'tombstones',
+  'stored_bytes',
+  'storage_bytes',
+];
+
+function bankAdminOutput(command: string, output: string): BankAdminResult {
+  const counters: Record<string, number> = {};
+  const required = command === 'import' ? bankImportCounters : command === 'status' ? bankStatusCounters : [];
+  const allowed = new Set(command === 'import' ? [...required, ...bankSkipCounters] : required);
+  let runSeen = false;
+  let published = 0;
+  const invalid: BankAdminResult = { ok: false, counters: {}, failure: 'invalid_output' };
+  if (!output.endsWith('\n') && output !== '') return invalid;
+  for (const line of output === '' ? [] : output.slice(0, -1).split('\n')) {
+    if (command === 'import' && /^run\t[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(line)) {
+      if (runSeen) return invalid;
+      runSeen = true;
+      continue;
+    }
+    if (command === 'publish' && /^listed\t[A-Za-z0-9._:-]{1,200}$/.test(line)) {
+      published += 1;
+      continue;
+    }
+    const fields = /^([a-z_]+)\t(0|[1-9][0-9]*)$/.exec(line);
+    const name = fields?.[1];
+    const value = Number(fields?.[2]);
+    if (name === undefined || !allowed.has(name) || Object.hasOwn(counters, name) || !Number.isSafeInteger(value))
+      return invalid;
+    counters[name] = value;
+  }
+  if (required.some((name) => !Object.hasOwn(counters, name)) || (command === 'import' && !runSeen)) return invalid;
+  if (command === 'publish') counters.published_count = published;
+  return { ok: true, counters, failure: 'none' };
+}
+
+function runBankAdmin(args: readonly string[], environment: NodeJS.ProcessEnv): BankAdminResult {
+  const command = args[1];
+  const valid =
+    args[0] === 'bank' &&
+    ((command === 'import' && args.length === 3 && args[2] !== '' && !args[2]?.startsWith('-')) ||
+      (command === 'status' && args.length === 2) ||
+      (command === 'publish' && args.length > 2 && args.slice(2).every((key) => /^[A-Za-z0-9._:-]{1,200}$/.test(key))));
+  if (!valid) throw new Error('bank_admin_diagnostic_command_invalid');
+  const failed: BankAdminResult = { ok: false, counters: {}, failure: 'operator_failed' };
+  try {
+    const result = spawnSync(join(binariesRoot, 'ovc-admin'), [...args], {
+      env: adminEnvironment(environment),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 1024 * 1024,
+    });
+    if (result.error !== undefined || result.signal !== null) return failed;
+    if (result.status === 0) return bankAdminOutput(command, result.stdout);
+    if (result.status !== 1) return failed;
+    const refusals: Readonly<Record<string, BankAdminResult['failure']>> = {
+      'refused: no shared task has this source key': 'unknown_source_key',
+      "refused: the task's pictures have not been moved to storage yet": 'pictures_not_moved',
+      "refused: the task's state does not allow this change": 'wrong_state',
+      'refused: the source key is tombstoned': 'tombstoned',
+    };
+    const reasons = result.stderr
+      .split('\n')
+      .flatMap((line) => (Object.hasOwn(refusals, line) ? [refusals[line]] : []));
+    const reason = reasons.length === 1 ? reasons[0] : undefined;
+    return reason === undefined ? failed : { ok: false, counters: {}, failure: reason };
+  } catch {
+    return failed;
   }
 }
 
@@ -594,6 +713,7 @@ export async function startDeployment(
   measurement?: MeasurementDeploymentOptions,
   frontendMode: 'preview' | 'measurement-dev-tls' = 'preview',
   lifecycle?: DevelopmentLifecycleObserver,
+  bankPictureRelay = false,
 ): Promise<Deployment> {
   assertFrontendPreparation(frontendMode, tlsRoot);
   mkdirSync(outputRoot, { recursive: true });
@@ -611,14 +731,16 @@ export async function startDeployment(
   runInPostgresContainer('createdb', connection, [database]);
   const environment = backendEnvironment(database, settings, apiAddress, origin, roomOrigin);
   const processes: ManagedProcess[] = [];
+  let bankApiRelay: BankApiRelay | undefined;
   let roomServer: RoomOriginServer | undefined;
   let temporaryTls: string | undefined;
   const heldMeasurements = new Set<() => Promise<void>>();
   const teardown = async (): Promise<void> => {
     const released = await Promise.allSettled([...heldMeasurements].map((release) => release()));
     const room = await Promise.allSettled(roomServer === undefined ? [] : [roomServer.stop()]);
+    const relay = await Promise.allSettled(bankApiRelay === undefined ? [] : [bankApiRelay.stop()]);
     const stopped = await Promise.allSettled(processes.map((managed) => stop(managed)));
-    const problems = [...failures(released), ...failures(room), ...failures(stopped)];
+    const problems = [...failures(released), ...failures(room), ...failures(relay), ...failures(stopped)];
     if (temporaryTls !== undefined && processes.every((managed) => hasExited(managed.child))) {
       try {
         rmSync(temporaryTls, { recursive: true });
@@ -677,6 +799,7 @@ export async function startDeployment(
       tls = createFixtureCertificate(temporaryTls);
     }
     roomServer = await startRoomOrigin(tls, roomPort, firstApiPort + slot);
+    if (bankPictureRelay) bankApiRelay = await startBankApiRelay(firstApiPort + slot);
     await lifecycle?.beforeFrontendStart?.(previewPort);
     const preview = start(
       frontendMode === 'preview' ? 'preview' : 'development',
@@ -690,13 +813,14 @@ export async function startDeployment(
       {
         PATH: process.env.PATH,
         HOME: process.env.HOME,
-        OVC_FRONTEND_API_TARGET: apiUrl,
+        OVC_FRONTEND_API_TARGET: bankApiRelay?.url ?? apiUrl,
         OVC_FRONTEND_TEST_ROOM_ORIGIN: roomOrigin,
         OVC_FRONTEND_PREVIEW_CERTIFICATE: tls.certificate,
         OVC_FRONTEND_PREVIEW_PRIVATE_KEY: tls.privateKey,
       },
       `preview-${label}-${String(slot)}.log`,
       previewExits,
+      bankPictureRelay,
     );
     processes.push(preview);
     if (preview.child.pid !== undefined) lifecycle?.processStarted(preview.child.pid);
@@ -764,6 +888,8 @@ export async function startDeployment(
     apiUrl,
     roomOrigin,
     administer,
+    administerBank: (args): BankAdminResult => runBankAdmin(args, environment),
+    ...(bankApiRelay === undefined ? {} : { bankApiRelay }),
     stop: teardown,
     ...(measurement === undefined
       ? {}
