@@ -148,7 +148,7 @@ export const bankTexts: BankTexts = {
     sentence: 'Блок останется в задании; копия в вашем банке меняется отдельно.',
     submit: 'Сохранить в банк',
     cancel: 'Отмена',
-    saved: 'Сохранено в ваш банк: {title}.',
+    saved: 'Сохранено в ваш банк: {title}',
     open: 'Открыть',
   },
   sheet: {

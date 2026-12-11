@@ -51,6 +51,8 @@ export const libraryTexts: LibraryTexts = {
   taskKind: 'Задание банка',
   blockCount: '{count, plural, one {# блок} few {# блока} many {# блоков} other {# блока}}',
   examLine: '{exam}, линия {line}',
+  copiedFromUnavailable:
+    'Блок этого элемента скопирован из задания общего банка, которое больше недоступно. Попробуйте ещё раз через несколько минут.',
   gone: 'Этого элемента больше нет в библиотеке.',
   folderChoice: 'Папка',
   path: 'Путь к папке',
