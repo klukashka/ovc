@@ -45,6 +45,7 @@ export const builderTexts = {
   reload: 'Reload',
   preview: 'Preview',
   blocks: 'Blocks',
+  addAfter: 'Add block after item {position}',
   addBlock: 'Add block',
   fromBank: 'From the task bank',
   fromBankHint: 'Tasks from the shared bank and yours',

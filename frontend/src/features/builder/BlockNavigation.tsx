@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { type ReactElement, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { linkClass } from '../../components/ui/Form.tsx';
@@ -16,6 +16,35 @@ export function BlockNavigation({
   readonly onMove: (from: number, to: number) => void;
 }): ReactElement {
   const { t } = useTranslation();
+  const releaseSpace = useRef<(() => void) | null>(null);
+  useEffect(() => () => releaseSpace.current?.(), []);
+
+  function showCard(blockId: string): void {
+    const heading = document.getElementById(focusId(prefix, blockId, 'heading'));
+    const card = heading?.closest('section');
+    const editor = card?.closest<HTMLElement>('[data-block-editor]');
+    if (!heading || !card || !editor) return;
+
+    releaseSpace.current?.();
+    const viewport = document.documentElement;
+    const end = viewport.scrollHeight - viewport.clientHeight;
+    const extra = Math.ceil(card.getBoundingClientRect().top + window.scrollY - end);
+    if (extra > 0) {
+      editor.style.paddingBottom = `${String(extra)}px`;
+      const release = (): void => {
+        window.removeEventListener('scroll', onScroll);
+        editor.style.removeProperty('padding-bottom');
+        releaseSpace.current = null;
+      };
+      function onScroll(): void {
+        if (window.scrollY <= end) release();
+      }
+      releaseSpace.current = release;
+      window.addEventListener('scroll', onScroll, { passive: true });
+    }
+    heading.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }
   const { listRef, placeholderRef, startDrag } = useReorderDrag({
     enabled: blocks.length > 1,
     itemKeys: blocks.map((block) => block.id),
@@ -44,9 +73,7 @@ export function BlockNavigation({
                 type="button"
                 className={`${linkClass} w-full text-left text-small`}
                 onClick={() => {
-                  const heading = document.getElementById(focusId(prefix, block.id, 'heading'));
-                  heading?.scrollIntoView({ block: 'nearest' });
-                  heading?.focus();
+                  showCard(block.id);
                 }}
               >
                 {t('builder.blockHeading', { position: index + 1, type: t(`builder.types.${block.type}`) })}

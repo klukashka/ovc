@@ -73,6 +73,7 @@ async function openBuilder(page: Page, tutor: TestAccount, templateId: string): 
   await signInThroughTheApi(page, tutor);
   await page.goto(`/homework/templates/${templateId}`);
   await titleField(page).waitFor();
+  await page.getByRole('button', { name: 'Добавить блок', exact: true }).click();
 }
 
 function titleField(page: Page): Locator {
@@ -438,6 +439,27 @@ test.describe('открытие листа и картинки в нём', () =>
 
     await nodesRequested;
     await expect(entry(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test('collapsing the add section cancels a pending bank sheet and returns focus to the plus', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    const release = await held.hold(page, '**/api/v1/bank/nodes');
+    const nodesRequested = page.waitForRequest('**/api/v1/bank/nodes');
+    await entry(page).click();
+    await nodesRequested;
+
+    await entry(page).press('Escape');
+    await release();
+
+    const plus = page.getByRole('button', { name: 'Добавить блок', exact: true });
+    await expect(plus).toBeFocused();
+    await expect(plus).toHaveAttribute('aria-expanded', 'false');
     await expect(sheet(page)).toHaveCount(0);
   });
 

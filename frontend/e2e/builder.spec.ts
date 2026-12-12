@@ -256,11 +256,12 @@ function addBar(page: Page, label = 'Add block'): Locator {
   return page.getByRole('region', { name: label, exact: true });
 }
 
-function addBarHeading(page: Page): Locator {
-  return addBar(page).getByRole('heading', { name: 'Add block', exact: true });
+function addTrigger(page: Page): Locator {
+  return addBar(page).getByRole('button', { name: 'Add block', exact: true });
 }
 
 async function addBlock(page: Page, type: string, label = 'Add block'): Promise<void> {
+  await addBar(page, label).getByRole('button', { name: label, exact: true }).click();
   await addBar(page, label).getByRole('button', { name: type, exact: true }).click();
 }
 
@@ -454,7 +455,8 @@ const choices = [
 ] as const;
 
 async function expectChoices(container: Locator): Promise<void> {
-  await expect(container.getByRole('button')).toHaveCount(choices.length);
+  await container.getByRole('button', { name: 'Add block', exact: true }).click();
+  await expect(container.getByRole('button')).toHaveCount(choices.length + 1);
   for (const [name, hint] of choices) {
     await expect(container.getByRole('button', { name, exact: true })).toHaveAccessibleDescription(hint);
   }
@@ -564,7 +566,7 @@ test.describe('builder heading and readiness', () => {
     expect(Math.round(issueBox.x + issueBox.width)).toBe(Math.round(headerBox.x + headerBox.width));
   });
 
-  test("Issue on an assignment with no blocks reveals the problem and focuses the add bar's heading", async ({
+  test('Issue on an assignment with no blocks reveals the problem and focuses the add trigger', async ({
     page,
     deployment,
   }) => {
@@ -575,7 +577,7 @@ test.describe('builder heading and readiness', () => {
 
     await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
 
-    await expect(addBarHeading(page)).toBeFocused();
+    await expect(addTrigger(page)).toBeFocused();
     await expect(page.getByText('Add at least one block', { exact: true })).toBeVisible();
     await expectNoIssue(page, template.id, requests);
   });
@@ -752,7 +754,7 @@ test.describe('builder block actions', () => {
     await expect(page.getByRole('button', { name: 'Actions for block 1. Instruction', exact: true })).toBeFocused();
   });
 
-  test('at 100 blocks a press on a type in the add bar inserts nothing', async ({ page, deployment }) => {
+  test('at 100 blocks a press on the add trigger inserts nothing', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(
       deployment,
@@ -761,10 +763,11 @@ test.describe('builder block actions', () => {
       Array.from({ length: 100 }, () => instruction('Read')),
     );
     await openBuilder(page, tutor, template.id);
-    const instructionButton = addBar(page).getByRole('button', { name: 'Instruction', exact: true });
+    const instructionButton = addTrigger(page);
 
     await instructionButton.dispatchEvent('click');
 
+    await expect(instructionButton).toHaveAttribute('aria-expanded', 'false');
     await expect(instructionButton).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toHaveCount(100);
   });
@@ -799,10 +802,7 @@ test.describe('wide builder', () => {
     await expect(page.getByRole('navigation', { name: 'Block navigation' })).toBeVisible();
   });
 
-  test("Issue on an assignment with no blocks focuses the add bar's heading at 1440 px", async ({
-    page,
-    deployment,
-  }) => {
+  test('Issue on an assignment with no blocks focuses the add trigger at 1440 px', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
     await openBuilder(page, tutor, template.id);
@@ -811,24 +811,30 @@ test.describe('wide builder', () => {
 
     await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'Add block', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Add block', exact: true })).toBeFocused();
     await expect(page.getByText('Add at least one block', { exact: true })).toBeVisible();
     await expectNoIssue(page, template.id, requests);
   });
 
-  test('choosing a block in the navigation focuses its heading', async ({ page, deployment }) => {
-    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
-    const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
-    await openBuilder(page, tutor, template.id);
-    await waitForWideBuilder(page);
-
-    await page
-      .getByRole('navigation', { name: 'Block navigation' })
-      .getByRole('button', { name: '1. Instruction', exact: true })
-      .click();
-
-    await expect(block(page, '1. Instruction').getByRole('heading')).toBeFocused();
-  });
+  for (const position of [1, 3, 5]) {
+    test(`choosing block ${String(position)} in the navigation aligns it and focuses its heading`, async ({
+      page,
+      deployment,
+    }) => {
+      const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+      const template = await createTemplate(deployment, tutor, 'Verbs', longTemplate(5));
+      await openBuilder(page, tutor, template.id);
+      await waitForWideBuilder(page);
+      const name = `${String(position)}. Instruction`;
+      await page
+        .getByRole('navigation', { name: 'Block navigation' })
+        .getByRole('button', { name, exact: true })
+        .click();
+      const card = block(page, name);
+      await expect(card.getByRole('heading')).toBeFocused();
+      await expect.poll(async () => Math.abs((await edges(card)).top)).toBeLessThanOrEqual(1);
+    });
+  }
 
   test('dragging by the navigation handle changes the block order and saves it after reload', async ({
     page,
@@ -872,15 +878,12 @@ test.describe('wide builder', () => {
     await openBuilder(page, tutor, template.id);
     await waitForWideBuilder(page);
 
-    await page
-      .getByRole('region', { name: 'Add block', exact: true })
-      .getByRole('button', { name: 'Instruction', exact: true })
-      .click();
+    await addBlock(page, 'Instruction');
 
     await expect(block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true })).toBeFocused();
   });
 
-  test('cancelling the picker opened from the add bar returns focus to its Material button', async ({
+  test('cancelling the picker opened from the add bar returns focus to the add trigger', async ({
     page,
     deployment,
   }) => {
@@ -888,18 +891,11 @@ test.describe('wide builder', () => {
     const template = await createTemplate(deployment, tutor, 'Verbs');
     await openBuilder(page, tutor, template.id);
     await waitForWideBuilder(page);
-    await page
-      .getByRole('region', { name: 'Add block', exact: true })
-      .getByRole('button', { name: 'Material', exact: true })
-      .click();
+    await addBlock(page, 'Material');
 
     await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
 
-    await expect(
-      page
-        .getByRole('region', { name: 'Add block', exact: true })
-        .getByRole('button', { name: 'Material', exact: true }),
-    ).toBeFocused();
+    await expect(addTrigger(page)).toBeFocused();
   });
 
   test("choosing a material from the add bar focuses the new block's Change material", async ({ page, deployment }) => {
@@ -908,10 +904,7 @@ test.describe('wide builder', () => {
     const template = await createTemplate(deployment, tutor, 'Materials', [instruction('Read it.')]);
     await openBuilder(page, tutor, template.id);
     await waitForWideBuilder(page);
-    await page
-      .getByRole('region', { name: 'Add block', exact: true })
-      .getByRole('button', { name: 'Material', exact: true })
-      .click();
+    await addBlock(page, 'Material');
 
     await dialog(page)
       .getByRole('button', { name: /^Verb table/ })
@@ -922,7 +915,7 @@ test.describe('wide builder', () => {
     await expect(material.getByText('Verb table.pdf')).toBeVisible();
   });
 
-  test("deleting the only block at 1440 px focuses the add bar's heading", async ({ page, deployment }) => {
+  test('deleting the only block at 1440 px focuses the add trigger', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
     await openBuilder(page, tutor, template.id);
@@ -931,7 +924,7 @@ test.describe('wide builder', () => {
 
     await dialog(page).getByRole('button', { name: 'Delete block', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'Add block', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Add block', exact: true })).toBeFocused();
   });
 
   test('a title and a folder name with markup show as text in the builder header and navigation', async ({
@@ -960,13 +953,15 @@ test.describe('wide builder', () => {
 });
 
 test.describe('builder layout switches', () => {
-  test('widening from 1280 to 1440 px with an add-bar button focused keeps focus on it', async ({
+  test('widening from 1024 to 1440 px with an add-bar button focused keeps focus on it', async ({
     page,
     deployment,
   }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
     await openBuilder(page, tutor, template.id);
+    await addTrigger(page).click();
     const material = addBar(page).getByRole('button', { name: 'Material', exact: true });
     await material.focus();
 
@@ -976,10 +971,11 @@ test.describe('builder layout switches', () => {
     await expect(material).toBeFocused();
   });
 
-  test('narrowing from 1440 to 1280 px with a navigation entry focused moves focus to the heading', async ({
+  test('narrowing from 1440 to 1024 px with a navigation entry focused moves focus to the heading', async ({
     page,
     deployment,
   }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -990,15 +986,16 @@ test.describe('builder layout switches', () => {
       .getByRole('button', { name: '1. Instruction', exact: true })
       .focus();
 
-    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.setViewportSize({ width: 1024, height: 900 });
 
     await expect(page.getByRole('heading', { level: 1, name: 'Verbs', exact: true })).toBeFocused();
   });
 
-  test('a focused block field keeps focus and its unsaved text across a widening from 1280 to 1440 px', async ({
+  test('a focused block field keeps focus and its unsaved text across a widening from 1024 to 1440 px', async ({
     page,
     deployment,
   }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
     await openBuilder(page, tutor, template.id, { pageClock: true });
@@ -1012,13 +1009,13 @@ test.describe('builder layout switches', () => {
     await expect(field).toBeFocused();
     await expect(field).toHaveValue('Unsaved text');
     expect(await original.evaluate((element) => element.isConnected && element === document.activeElement)).toBe(true);
-    await expect(page.getByRole('heading', { name: 'Add block', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add block', exact: true })).toBeVisible();
     await original.dispose();
   });
 });
 
 test.describe('builder add bar', () => {
-  test("the add bar stays at the window's bottom edge while the list is taller than the window", async ({
+  test('the add bar stays below the last block while the list is taller than the window', async ({
     page,
     deployment,
   }) => {
@@ -1030,8 +1027,7 @@ test.describe('builder add bar', () => {
     await expect(addBar(page)).toBeVisible();
     const bar = await edges(addBar(page));
     const lastBlock = await edges(block(page, '30. Instruction'));
-    expect(900 - bar.bottom).toBeGreaterThanOrEqual(12);
-    expect(900 - bar.bottom).toBeLessThanOrEqual(24);
+    expect(bar.top).toBeGreaterThanOrEqual(lastBlock.bottom);
     expect(lastBlock.bottom).toBeGreaterThan(900);
   });
 
@@ -1053,26 +1049,42 @@ test.describe('builder add bar', () => {
       .toBeGreaterThanOrEqual(0);
   });
 
-  test('a field focused by Tab is not hidden under the sticky add bar', async ({ page, deployment }) => {
+  test('between blocks Escape restores focus', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
-    const template = await createTemplate(deployment, tutor, 'Long reading', longTemplate(30));
-    await openBuilder(page, tutor, template.id);
-    await addBar(page).waitFor();
-    const barTop = (await edges(addBar(page))).top;
-    const texts = page.getByRole('textbox', { name: 'Text', exact: true });
-    let under = 0;
-    while ((await edges(texts.nth(under))).top <= barTop) under += 1;
-    const name = `${String(under + 1)}. Instruction`;
-    await block(page, name)
-      .getByRole('button', { name: `Actions for block ${name}`, exact: true })
-      .focus();
+    const template = await createTemplate(deployment, tutor, 'Order', [instruction('One'), instruction('Two')]);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const label = 'Add block after item 1';
+    const trigger = page.getByRole('button', { name: label, exact: true });
+    await trigger.focus();
+    await trigger.press('Enter');
+    await trigger.press('Tab');
 
-    await page.keyboard.press('Tab');
+    await addBar(page, label).getByRole('button', { name: 'Instruction', exact: true }).press('Escape');
 
-    await expect(texts.nth(under)).toBeFocused();
-    await expect
-      .poll(async (): Promise<number> => (await edges(texts.nth(under))).bottom - (await edges(addBar(page))).top)
-      .toBeLessThanOrEqual(0);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toHaveCSS('opacity', '1');
+  });
+
+  test('between blocks insertion saves at the selected position', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Order', [instruction('One'), instruction('Two')]);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const label = 'Add block after item 1';
+    const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await addBlock(page, 'Instruction', label);
+    const text = block(page, '2. Instruction').getByRole('textbox', { name: 'Text', exact: true });
+    const focused = await text.evaluate((element) => document.activeElement === element);
+    await text.fill('Middle');
+    await skipSaveDelay(page);
+    const response = await saved;
+    await page.reload();
+    await block(page, '3. Instruction').waitFor();
+
+    expect(focused).toBe(true);
+    expect(response.ok()).toBe(true);
+    expect(await textareaValues(page, 'Text')).toEqual(['One', 'Middle', 'Two']);
   });
 
   test('a new block from the add bar goes to the end after an earlier block was focused', async ({
@@ -1094,15 +1106,17 @@ test.describe('builder add bar', () => {
   });
 
   for (const width of [1440, 1024, 390]) {
-    test(`the add bar's heading stands above its buttons at ${String(width)} px`, async ({ page, deployment }) => {
+    test(`the add trigger stands above its buttons at ${String(width)} px`, async ({ page, deployment }) => {
       const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
       const template = await createTemplate(deployment, tutor, 'Verbs');
       await page.setViewportSize({ width, height: 900 });
 
       await openBuilder(page, tutor, template.id);
 
-      const heading = await edges(addBarHeading(page));
+      await addTrigger(page).click();
+      const heading = await edges(addTrigger(page));
       const tops = await addBar(page)
+        .getByRole('group')
         .getByRole('button')
         .evaluateAll((buttons): number[] => buttons.map((button): number => button.getBoundingClientRect().top));
       expect(tops).toHaveLength(choices.length);
@@ -1114,7 +1128,7 @@ test.describe('builder add bar', () => {
 test.describe('builder add bar at 1440 px', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('the add bar sits beside the navigation at 1440 px with no right-hand column', async ({ page, deployment }) => {
+  test('the add bar sits to the left of navigation at 1440 px', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs', [instruction('Read')]);
 
@@ -1124,7 +1138,7 @@ test.describe('builder add bar at 1440 px', () => {
     const navigation = await edges(page.getByRole('navigation', { name: 'Block navigation' }));
     const blocks = await edges(page.getByRole('region', { name: 'Blocks', exact: true }));
     const bar = await edges(addBar(page));
-    expect(bar.left).toBeGreaterThan(navigation.right);
+    expect(bar.right).toBeLessThan(navigation.left);
     expect(Math.abs(bar.left - blocks.left)).toBeLessThanOrEqual(1);
     expect(Math.abs(bar.right - blocks.right)).toBeLessThanOrEqual(1);
   });
@@ -1497,9 +1511,9 @@ test.describe('builder order and focus', () => {
     const texts = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
     const template = await createTemplate(deployment, tutor, 'Long order', texts.map(instruction));
     await openBuilder(page, tutor, template.id, { pageClock: true });
-    const bar = await boxOf(addBar(page));
+    const bottom = await page.evaluate(() => window.innerHeight);
     const handle = await liftByHandle(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
-    await movePointerTo(page, handle, bar.y - liftDistance * 2);
+    await movePointerTo(page, handle, bottom - liftDistance * 2);
     await placeholderReachesListEnd(page);
     const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
 
@@ -1743,7 +1757,7 @@ test.describe('builder order and focus', () => {
     await expect(block(page, '1. Instruction').getByRole('heading', { level: 2 })).toBeFocused();
   });
 
-  test("deleting the only block focuses the add bar's heading", async ({ page, deployment }) => {
+  test('deleting the only block focuses the add trigger', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Removals', [instruction('First')]);
     await openBuilder(page, tutor, template.id, { pageClock: true });
@@ -1751,7 +1765,7 @@ test.describe('builder order and focus', () => {
     await deleteBlock(page, '1. Instruction');
     await skipSaveDelay(page);
 
-    await expect(addBarHeading(page)).toBeFocused();
+    await expect(addTrigger(page)).toBeFocused();
   });
 
   test('Add option focuses the new option', async ({ page, deployment }) => {
@@ -1902,7 +1916,7 @@ test.describe('builder material picker', () => {
     await releaseSave();
     await material.getByRole('link', { name: 'Download', exact: true, disabled: false }).waitFor();
 
-    await addBar(page).getByRole('button', { name: 'Material', exact: true }).click();
+    await addBlock(page, 'Material');
 
     expect((await layoutBox(material)).height).toBe(heightBeforeAnswer);
     await expect(dialog(page)).toBeVisible();
@@ -2015,7 +2029,7 @@ test.describe('builder material picker', () => {
     });
   }
 
-  test("cancelling the picker of a new block inserts nothing and returns focus to the add bar's Material", async ({
+  test('cancelling the picker of a new block inserts nothing and returns focus to the add trigger', async ({
     page,
     deployment,
   }) => {
@@ -2027,7 +2041,7 @@ test.describe('builder material picker', () => {
 
     await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
 
-    await expect(addBar(page).getByRole('button', { name: 'Material', exact: true })).toBeFocused();
+    await expect(addTrigger(page)).toBeFocused();
     await expect(page.getByRole('region', { name: /Material$/ })).toHaveCount(0);
   });
 });

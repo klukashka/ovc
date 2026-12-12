@@ -119,6 +119,7 @@ export function TextInput({
 }
 
 export function IntegerField({
+  inline = false,
   id,
   label,
   value,
@@ -126,6 +127,7 @@ export function IntegerField({
   rangeMessage,
   onChange,
 }: {
+  readonly inline?: boolean;
   readonly id: string;
   readonly label: string;
   readonly value: number;
@@ -137,7 +139,7 @@ export function IntegerField({
   const messageId = useId();
   const invalid = draft !== null && parseInteger(draft, range) === null;
   return (
-    <div className="flex flex-col gap-1">
+    <div className={inline ? 'answer-setting' : 'flex flex-col gap-1'}>
       <label htmlFor={id} className="text-strong">
         {label}
       </label>
@@ -159,7 +161,7 @@ export function IntegerField({
         className={`${fieldClass} max-w-32`}
       />
       {invalid ? (
-        <p id={messageId} className="text-small text-danger">
+        <p id={messageId} className="col-span-full text-small text-danger">
           {rangeMessage}
         </p>
       ) : null}
