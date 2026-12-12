@@ -16,6 +16,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   ChevronDownIcon,
+  CrossIcon,
   DownloadIcon,
   MoreIcon,
   TrashIcon,
@@ -410,10 +411,10 @@ function PicturesEditor({
                 ? null
                 : downloadAddress(attachmentId, image.url, context.origin);
             return (
-              <li key={attachmentId} className="flex max-w-48 flex-col items-start gap-1">
+              <li key={attachmentId} className="relative w-48 max-w-full self-start">
                 {address === null ? (
-                  <p dir="auto" className="text-small break-words text-text-muted">
-                    {t('builder.pictureSaving', { filename })}
+                  <p className="min-h-14 rounded-md border border-border bg-surface p-2 pe-12 text-small [overflow-wrap:anywhere] text-text-muted">
+                    <bdi dir="auto">{t('builder.pictureSaving', { filename })}</bdi>
                   </p>
                 ) : (
                   <img
@@ -423,17 +424,19 @@ function PicturesEditor({
                       context.addressFailed(address);
                     }}
                     referrerPolicy="no-referrer"
-                    className="h-auto max-h-32 max-w-full rounded-md border border-border"
+                    className="h-32 w-full rounded-md border border-border bg-surface object-scale-down"
                   />
                 )}
-                <IconButton
-                  id={focusId(context.prefix, block.id, `remove-picture-${attachmentId}`)}
-                  label={t('builder.removePicture', { filename })}
-                  icon={<TrashIcon size={20} />}
-                  onClick={() => {
-                    removePicture(index);
-                  }}
-                />
+                <span className="absolute end-0 top-0 flex rounded-md bg-surface [&_[data-tooltip]]:end-0 [&_[data-tooltip]]:start-auto [&_[data-tooltip]]:max-w-48">
+                  <IconButton
+                    id={focusId(context.prefix, block.id, `remove-picture-${attachmentId}`)}
+                    label={t('builder.removePicture', { filename })}
+                    icon={<CrossIcon size={20} />}
+                    onClick={() => {
+                      removePicture(index);
+                    }}
+                  />
+                </span>
               </li>
             );
           })}

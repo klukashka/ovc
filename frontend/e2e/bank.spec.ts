@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
+import { pictureFile } from './assignment.ts';
 import {
   type OwnTaskPlace,
   type SharedBank,
@@ -526,6 +527,38 @@ test.describe('мой банк', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Новое задание' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Место в банке' })).toBeVisible();
     await expect(page.getByText('0 из 10')).toBeVisible();
+  });
+
+  test('a tutor can attach and detach a prompt picture while choosing the allowed answer files', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor, '/bank/tasks/new', 'Новое задание');
+    await addBar(page).getByRole('button', { name: 'Файл', exact: true }).click();
+    const question = editorBlock(page, '1. Файл');
+    const answerFiles = question.getByRole('group', {
+      name: 'Какие файлы ученик может прикрепить к ответу',
+      exact: true,
+    });
+    const audio = answerFiles.getByRole('checkbox', { name: 'Аудио', exact: true });
+    await audio.check();
+    const add = question.getByRole('button', { name: 'Добавить изображение к условию', exact: true });
+    const chooser = page.waitForEvent('filechooser');
+    await add.click();
+    await (await chooser).setFiles(pictureFile);
+
+    const detach = question.getByRole('button', { name: `Открепить изображение ${pictureFile.name}`, exact: true });
+    await detach.waitFor();
+    const target = await boxOf(detach);
+
+    await detach.press('Enter');
+
+    expect(target.width).toBeGreaterThanOrEqual(44);
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    await expect(detach).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await expect(audio).toBeChecked();
   });
 
   test('Save without a topic shows the error summary, which takes focus', async ({ page, deployment }) => {

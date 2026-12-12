@@ -1198,7 +1198,10 @@ test.describe('builder blocks', () => {
     await editInItsOwnSaveWindow(control, () =>
       file.getByRole('textbox', { name: 'Question', exact: true }).fill('Record yourself.'),
     );
-    await editInItsOwnSaveWindow(control, () => file.getByRole('checkbox', { name: 'Audio', exact: true }).check());
+    const answerFiles = file.getByRole('group', { name: 'Files the student can attach to their answer', exact: true });
+    await editInItsOwnSaveWindow(control, () =>
+      answerFiles.getByRole('checkbox', { name: 'Audio', exact: true }).check(),
+    );
     await editInItsOwnSaveWindow(control, () =>
       file.getByRole('textbox', { name: 'Maximum number of files', exact: true }).fill('2'),
     );
@@ -2001,7 +2004,7 @@ test.describe('builder pictures', () => {
     const question = block(page, '1. Single choice');
 
     const chooser = page.waitForEvent('filechooser');
-    await question.getByRole('button', { name: 'Add picture', exact: true }).click();
+    await question.getByRole('button', { name: 'Add picture to the prompt', exact: true }).click();
     await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: pictureBytes });
     const picture = question.getByRole('img', { name: 'dot.png', exact: true });
     await picture.waitFor();
@@ -2012,7 +2015,70 @@ test.describe('builder pictures', () => {
     expect(await pictureCount(deployment, tutor, template.id)).toBe(1);
   });
 
-  test('removing a prompt picture focuses Add picture', async ({ page, deployment }) => {
+  test('the detach button stays in the top right corner of both portrait and landscape previews', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const pictures = [
+      {
+        name: 'portrait.png',
+        width: 8,
+        height: 24,
+        png: 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAYCAAAAADisuPMAAAAD0lEQVR4nGNogAKG4cUAAIMwYAHbEWOGAAAAAElFTkSuQmCC',
+      },
+      {
+        name: 'landscape.png',
+        width: 32,
+        height: 8,
+        png: 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAICAAAAAC97qJzAAAAD0lEQVR4nGNoIAAYRoYCAATmgAETmYTJAAAAAElFTkSuQmCC',
+      },
+    ];
+    const ids: string[] = [];
+    for (const picture of pictures) {
+      ids.push(
+        await upload(deployment, tutor, 'prompt_image', {
+          name: picture.name,
+          type: 'image/png',
+          bytes: Buffer.from(picture.png, 'base64'),
+        }),
+      );
+    }
+    await page.setViewportSize({ width: 360, height: 900 });
+    const template = await createTemplate(deployment, tutor, 'Picture frames', [
+      { ...singleChoice('Which?', ['a', 'b']), image_ids: ids },
+    ]);
+
+    await openBuilder(page, tutor, template.id);
+
+    const question = block(page, '1. Single choice');
+    for (const picture of pictures) {
+      const preview = question.getByRole('img', { name: picture.name, exact: true });
+      await expect
+        .poll(() =>
+          preview.evaluate((image) =>
+            image instanceof HTMLImageElement ? [image.naturalWidth, image.naturalHeight] : [],
+          ),
+        )
+        .toEqual([picture.width, picture.height]);
+      const label = `Detach picture ${picture.name}`;
+      const detach = question.getByRole('button', { name: label, exact: true });
+      await detach.focus();
+      const tooltip = question.getByText(label, { exact: true });
+      await expect(tooltip).toBeVisible();
+      const tip = await boxOf(tooltip);
+      const frame = await boxOf(preview);
+      const button = await boxOf(detach);
+      expect(tip.x).toBeGreaterThanOrEqual(0);
+      expect(tip.x + tip.width).toBeLessThanOrEqual(360);
+      expect(button.y).toBeCloseTo(frame.y, 0);
+      expect(button.x + button.width).toBeCloseTo(frame.x + frame.width, 0);
+      expect(button.x).toBeGreaterThanOrEqual(frame.x);
+      expect(button.y + button.height).toBeLessThanOrEqual(frame.y + frame.height);
+    }
+  });
+
+  test('removing a prompt picture focuses Add picture to the prompt', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const pictureId = await upload(deployment, tutor, 'prompt_image', {
       name: 'dot.png',
@@ -2025,9 +2091,9 @@ test.describe('builder pictures', () => {
     await openBuilder(page, tutor, template.id);
     const question = block(page, '1. Single choice');
 
-    await question.getByRole('button', { name: 'Remove the picture dot.png', exact: true }).click();
+    await question.getByRole('button', { name: 'Detach picture dot.png', exact: true }).press('Enter');
 
-    await expect(question.getByRole('button', { name: 'Add picture', exact: true })).toBeFocused();
+    await expect(question.getByRole('button', { name: 'Add picture to the prompt', exact: true })).toBeFocused();
     await expect(question.getByRole('img')).toHaveCount(0);
   });
 
@@ -2043,24 +2109,24 @@ test.describe('builder pictures', () => {
     await openBuilder(page, tutor, template.id);
     const question = block(page, '1. Single choice');
 
-    await question.getByRole('button', { name: 'Remove the picture one.png', exact: true }).click();
+    await question.getByRole('button', { name: 'Detach picture one.png', exact: true }).press('Space');
 
-    await expect(question.getByRole('button', { name: 'Remove the picture two.png', exact: true })).toBeFocused();
+    await expect(question.getByRole('button', { name: 'Detach picture two.png', exact: true })).toBeFocused();
   });
 
-  test('closing a picture refusal returns focus to Add picture', async ({ page, deployment }) => {
+  test('closing a picture refusal returns focus to Add picture to the prompt', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Pictures', [singleChoice('Which?', ['a', 'b'])]);
     await openBuilder(page, tutor, template.id);
     const question = block(page, '1. Single choice');
     const chooser = page.waitForEvent('filechooser');
-    await question.getByRole('button', { name: 'Add picture', exact: true }).click();
+    await question.getByRole('button', { name: 'Add picture to the prompt', exact: true }).click();
     await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') });
     await question.getByRole('alert').waitFor();
 
     await question.getByRole('button', { name: 'Close', exact: true }).click();
 
-    await expect(question.getByRole('button', { name: 'Add picture', exact: true })).toBeFocused();
+    await expect(question.getByRole('button', { name: 'Add picture to the prompt', exact: true })).toBeFocused();
     await expect(question.getByRole('alert')).toHaveCount(0);
   });
 
@@ -2073,7 +2139,7 @@ test.describe('builder pictures', () => {
     await openBuilder(page, tutor, template.id);
     const question = block(page, '1. Single choice');
     const chooser = page.waitForEvent('filechooser');
-    await question.getByRole('button', { name: 'Add picture', exact: true }).click();
+    await question.getByRole('button', { name: 'Add picture to the prompt', exact: true }).click();
 
     await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') });
 
@@ -2090,7 +2156,7 @@ test.describe('builder pictures', () => {
     await addBlock(page, 'Single choice');
 
     await expect(block(page, '1. Single choice').getByRole('textbox', { name: 'Question', exact: true })).toBeFocused();
-    await expect(page.getByRole('button', { name: 'Add picture', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add picture to the prompt', exact: true })).toHaveCount(0);
   });
 });
 
