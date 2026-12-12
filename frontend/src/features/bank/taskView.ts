@@ -63,6 +63,7 @@ export function ownStudentBlocks(blocks: readonly TemplateBlockResponse[]): read
           prompt: block.prompt,
           images,
           allowedKinds: block.allowedKinds,
+          allowedExtensions: block.allowedExtensions,
           maxFiles: block.maxFiles,
           ...(block.allowTextAnswer ? { allowTextAnswer: true } : {}),
         };

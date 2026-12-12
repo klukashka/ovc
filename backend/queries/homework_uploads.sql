@@ -7,8 +7,8 @@ SELECT state FROM relationships WHERE id = @id AND tutor_id = @tutor_id FOR SHAR
 
 -- name: LockUploadIssue :one
 SELECT status, (erase_pending_since IS NOT NULL)::boolean AS marked_for_erasure,
-    (SELECT block -> 'allowed_kinds' FROM jsonb_array_elements(issues.snapshot) AS block
-        WHERE block ->> 'id' = sqlc.arg(question_id)::text AND block ->> 'type' = 'file' LIMIT 1)::jsonb AS allowed_kinds
+    (SELECT block FROM jsonb_array_elements(issues.snapshot) AS block
+        WHERE block ->> 'id' = sqlc.arg(question_id)::text AND block ->> 'type' = 'file' LIMIT 1)::jsonb AS file_question
 FROM issues WHERE id = @id AND tutor_id = @tutor_id FOR SHARE;
 
 -- name: LockUploadSubmission :one

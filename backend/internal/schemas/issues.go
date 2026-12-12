@@ -113,23 +113,24 @@ type IssueMaterial struct {
 }
 
 type IssueBlock struct {
-	ID              string                   `json:"id" format:"uuid"`
-	Type            domain.BlockType         `json:"type" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
-	Text            *string                  `json:"text,omitempty"`
-	Material        *IssueMaterial           `json:"material,omitempty"`
-	Prompt          *string                  `json:"prompt,omitempty"`
-	Images          *[]TemplateFile          `json:"images,omitempty"`
-	Options         *[]TemplateOption        `json:"options,omitempty"`
-	Scoring         *domain.ScoringMode      `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
-	AcceptedAnswers *[]string                `json:"accepted_answers,omitempty"`
-	Value           *string                  `json:"value,omitempty"`
-	Tolerance       *string                  `json:"tolerance,omitempty"`
-	MaxLength       *int32                   `json:"max_length,omitempty"`
-	AllowedKinds    *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
-	MaxFiles        *int32                   `json:"max_files,omitempty"`
-	AllowTextAnswer *bool                    `json:"allow_text_answer,omitempty"`
-	Points          *int32                   `json:"points,omitempty"`
-	Explanation     *string                  `json:"explanation,omitempty"`
+	ID                string                   `json:"id" format:"uuid"`
+	Type              domain.BlockType         `json:"type" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
+	Text              *string                  `json:"text,omitempty"`
+	Material          *IssueMaterial           `json:"material,omitempty"`
+	Prompt            *string                  `json:"prompt,omitempty"`
+	Images            *[]TemplateFile          `json:"images,omitempty"`
+	Options           *[]TemplateOption        `json:"options,omitempty"`
+	Scoring           *domain.ScoringMode      `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	AcceptedAnswers   *[]string                `json:"accepted_answers,omitempty"`
+	Value             *string                  `json:"value,omitempty"`
+	Tolerance         *string                  `json:"tolerance,omitempty"`
+	MaxLength         *int32                   `json:"max_length,omitempty"`
+	AllowedKinds      *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string                `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32                   `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool                    `json:"allow_text_answer,omitempty"`
+	Points            *int32                   `json:"points,omitempty"`
+	Explanation       *string                  `json:"explanation,omitempty"`
 }
 
 type IssueSubmissionStudent struct {

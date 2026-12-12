@@ -21,7 +21,11 @@ interface IssuedWork {
   readonly submissionId: string;
 }
 
-async function issueMixedTask(deployment: Deployment, fileKinds: readonly string[]): Promise<IssuedWork> {
+async function issueMixedTask(
+  deployment: Deployment,
+  fileKinds: readonly string[],
+  extensions?: readonly string[],
+): Promise<IssuedWork> {
   const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
   const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Anna');
   const created = await callApi(deployment, await accessToken(deployment, tutor), 'POST', '/library/templates', {
@@ -52,6 +56,7 @@ async function issueMixedTask(deployment: Deployment, fileKinds: readonly string
         prompt: 'Photograph exercise 6',
         points: 6,
         allowed_kinds: [...fileKinds],
+        ...(extensions === undefined ? {} : { allowed_extensions: [...extensions] }),
         max_files: 2,
       },
     ],
@@ -138,6 +143,26 @@ test.describe('the answer drop zone', () => {
     deployment,
   }) => {
     const work = await issueMixedTask(deployment, ['pdf']);
+    await openWork(page, work);
+    const uploads: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/v1/uploads') {
+        uploads.push(request.method());
+      }
+    });
+
+    await dropPicture(dropZone(page, 3), 'exercise 6.png');
+
+    await expect(question(page, 3).getByRole('alert')).toHaveText('This file type is not allowed here');
+    await expect(question(page, 3).getByRole('alert')).toBeFocused();
+    expect(uploads).toEqual([]);
+  });
+
+  test('an unselected extension inside an allowed category dropped on the drop zone shows the inline refusal, which takes focus', async ({
+    page,
+    deployment,
+  }) => {
+    const work = await issueMixedTask(deployment, ['images'], ['.jpg']);
     await openWork(page, work);
     const uploads: string[] = [];
     page.on('request', (request) => {

@@ -115,23 +115,24 @@ type TemplateOption struct {
 }
 
 type TemplateBlock struct {
-	ID              string            `json:"id"`
-	Type            BlockType         `json:"type"`
-	Text            *string           `json:"text,omitempty"`
-	MaterialID      *string           `json:"material_id,omitempty"`
-	Prompt          *string           `json:"prompt,omitempty"`
-	ImageIDs        *[]string         `json:"image_ids,omitempty"`
-	Options         *[]TemplateOption `json:"options,omitempty"`
-	Scoring         *ScoringMode      `json:"scoring,omitempty"`
-	AcceptedAnswers *[]string         `json:"accepted_answers,omitempty"`
-	Value           *string           `json:"value,omitempty"`
-	Tolerance       *string           `json:"tolerance,omitempty"`
-	MaxLength       *int32            `json:"max_length,omitempty"`
-	AllowedKinds    *[]AnswerFileKind `json:"allowed_kinds,omitempty"`
-	MaxFiles        *int32            `json:"max_files,omitempty"`
-	AllowTextAnswer *bool             `json:"allow_text_answer,omitempty"`
-	Points          *int32            `json:"points,omitempty"`
-	Explanation     *string           `json:"explanation,omitempty"`
+	ID                string            `json:"id"`
+	Type              BlockType         `json:"type"`
+	Text              *string           `json:"text,omitempty"`
+	MaterialID        *string           `json:"material_id,omitempty"`
+	Prompt            *string           `json:"prompt,omitempty"`
+	ImageIDs          *[]string         `json:"image_ids,omitempty"`
+	Options           *[]TemplateOption `json:"options,omitempty"`
+	Scoring           *ScoringMode      `json:"scoring,omitempty"`
+	AcceptedAnswers   *[]string         `json:"accepted_answers,omitempty"`
+	Value             *string           `json:"value,omitempty"`
+	Tolerance         *string           `json:"tolerance,omitempty"`
+	MaxLength         *int32            `json:"max_length,omitempty"`
+	AllowedKinds      *[]AnswerFileKind `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string         `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32            `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool             `json:"allow_text_answer,omitempty"`
+	Points            *int32            `json:"points,omitempty"`
+	Explanation       *string           `json:"explanation,omitempty"`
 }
 
 type FieldIssue struct {
@@ -187,6 +188,7 @@ var blockFields = []blockField{
 	{"value", func(b TemplateBlock) bool { return b.Value != nil }, []BlockType{BlockShortNumber}},
 	{"tolerance", func(b TemplateBlock) bool { return b.Tolerance != nil }, []BlockType{BlockShortNumber}},
 	{"max_length", func(b TemplateBlock) bool { return b.MaxLength != nil }, []BlockType{BlockLongText}},
+	{"allowed_extensions", func(b TemplateBlock) bool { return b.AllowedExtensions != nil }, []BlockType{BlockFile}},
 	{"allowed_kinds", func(b TemplateBlock) bool { return b.AllowedKinds != nil }, []BlockType{BlockFile}},
 	{"allow_text_answer", func(b TemplateBlock) bool { return b.AllowTextAnswer != nil }, []BlockType{BlockFile}},
 	{"max_files", func(b TemplateBlock) bool { return b.MaxFiles != nil }, []BlockType{BlockFile}},
@@ -380,9 +382,44 @@ func (c *templateChecker) settings(path string, block TemplateBlock) {
 	if block.Scoring != nil && *block.Scoring != ScoringAllOrNothing && *block.Scoring != ScoringPartial {
 		c.refuse(path+".scoring", FieldInvalid)
 	}
+	if block.Type == BlockFile && block.AllowedExtensions != nil && (block.AllowedKinds == nil || !ValidAnswerExtensions(*block.AllowedKinds, *block.AllowedExtensions)) {
+		c.refuse(path+".allowed_extensions", FieldInvalid)
+	}
 	if block.AllowedKinds != nil && !ValidAllowedKinds(*block.AllowedKinds) {
 		c.refuse(path+".allowed_kinds", FieldInvalid)
 	}
+}
+
+func ValidAnswerExtensions(kinds []AnswerFileKind, extensions []string) bool {
+	if !ValidAllowedKinds(kinds) || len(extensions) == 0 || len(extensions) > 18 {
+		return false
+	}
+	covered := make(map[AnswerFileKind]bool)
+	seen := make(map[string]bool)
+	for _, extension := range extensions {
+		if seen[extension] {
+			return false
+		}
+		seen[extension] = true
+		switch extension {
+		case ".jpg", ".jpeg", ".png", ".webp", ".gif":
+			covered[AnswerFileImages] = true
+		case ".pdf":
+			covered[AnswerFilePDF] = true
+		case ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp":
+			covered[AnswerFileOffice] = true
+		case ".mp3", ".m4a", ".ogg", ".oga", ".opus", ".wav":
+			covered[AnswerFileAudio] = true
+		default:
+			return false
+		}
+	}
+	for _, kind := range kinds {
+		if !covered[kind] {
+			return false
+		}
+	}
+	return len(covered) == len(kinds)
 }
 
 func ValidAllowedKinds(kinds []AnswerFileKind) bool {

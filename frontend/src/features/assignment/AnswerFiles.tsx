@@ -203,7 +203,7 @@ export function AnswerFiles({
       return;
     }
     for (const file of chosen) {
-      const refusal = fileRefusal(file, block.allowedKinds);
+      const refusal = fileRefusal(file, block.allowedKinds, block.allowedExtensions);
       if (refusal !== null) {
         refuse(refusal);
         return;
@@ -307,7 +307,9 @@ export function AnswerFiles({
                 {remaining === 0
                   ? t('assignment.full', { count: block.maxFiles })
                   : t('assignment.remaining', {
-                      kinds: block.allowedKinds.map((kind) => t(`assignment.kinds.${kind}`)).join(', '),
+                      kinds:
+                        block.allowedExtensions?.join(', ') ??
+                        block.allowedKinds.map((kind) => t(`assignment.kinds.${kind}`)).join(', '),
                       count: remaining,
                     })}
               </p>
@@ -332,7 +334,7 @@ export function AnswerFiles({
                 type="file"
                 hidden
                 multiple={block.maxFiles > 1}
-                accept={acceptList(block.allowedKinds)}
+                accept={acceptList(block.allowedKinds, block.allowedExtensions)}
                 onChange={(event) => {
                   choose(Array.from(event.currentTarget.files ?? []));
                   event.currentTarget.value = '';
@@ -343,7 +345,7 @@ export function AnswerFiles({
                   ref={photoInput}
                   type="file"
                   hidden
-                  accept={pictureAcceptList()}
+                  accept={pictureAcceptList(block.allowedExtensions)}
                   capture="environment"
                   onChange={(event) => {
                     choose(Array.from(event.currentTarget.files ?? []));
@@ -360,7 +362,9 @@ export function AnswerFiles({
       {editable && confirmed ? (
         <p id={hintId} className="text-small text-text-muted desktop:hidden">
           {t('assignment.fileHint', {
-            kinds: block.allowedKinds.map((kind) => t(`assignment.kinds.${kind}`)).join(', '),
+            kinds:
+              block.allowedExtensions?.join(', ') ??
+              block.allowedKinds.map((kind) => t(`assignment.kinds.${kind}`)).join(', '),
             count: block.maxFiles,
           })}
         </p>

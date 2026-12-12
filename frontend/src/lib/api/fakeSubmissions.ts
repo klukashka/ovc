@@ -460,7 +460,12 @@ export class FakeSubmissionServer {
       return fakeRefusal(413, 'payload_too_large');
     }
     const kind = answerFileKinds[file.type];
-    if (kind === undefined || !(block.allowed_kinds ?? []).includes(kind)) {
+    if (
+      kind === undefined ||
+      !(block.allowed_kinds ?? []).includes(kind) ||
+      (block.allowed_extensions !== undefined &&
+        !block.allowed_extensions.some((extension) => file.name.toLowerCase().endsWith(extension)))
+    ) {
       return fakeRefusal(415, 'unsupported_media_type');
     }
     this.uploaded += 1;

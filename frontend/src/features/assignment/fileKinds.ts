@@ -36,11 +36,14 @@ export function answerExtensions(kind: StudentFileKind): readonly string[] {
   return kindFormats[kind].extensions;
 }
 
-export function acceptList(kinds: readonly StudentFileKind[]): string {
+export function acceptList(kinds: readonly StudentFileKind[], extensions?: readonly string[]): string {
+  if (extensions !== undefined) return extensions.join(',');
   return kinds.flatMap((kind) => [...kindFormats[kind].mediaTypes, ...kindFormats[kind].extensions]).join(',');
 }
 
-export function pictureAcceptList(): string {
+export function pictureAcceptList(extensions?: readonly string[]): string {
+  if (extensions !== undefined)
+    return extensions.filter((extension) => kindFormats.images.extensions.includes(extension)).join(',');
   return kindFormats.images.mediaTypes.join(',');
 }
 
@@ -62,8 +65,12 @@ export function isWebp(file: File): boolean {
 
 export type FileRefusal = 'tooLarge' | 'webpTooLarge' | 'wrongType';
 
-export function fileRefusal(file: File, kinds: readonly StudentFileKind[]): FileRefusal | null {
-  if (!allowedFile(file, kinds)) {
+export function fileRefusal(
+  file: File,
+  kinds: readonly StudentFileKind[],
+  extensions?: readonly string[],
+): FileRefusal | null {
+  if (!allowedFile(file, kinds) || (extensions !== undefined && !extensions.includes(extensionOf(file.name)))) {
     return 'wrongType';
   }
   if (isWebp(file) && file.size > webpLimitBytes) {

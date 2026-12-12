@@ -3,6 +3,7 @@ package api_test
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -124,6 +125,43 @@ func assertRefused(t *testing.T, label string, answer response, status int, erro
 	t.Helper()
 	if answer.status != status || code(t, answer) != errorCode {
 		t.Fatalf("%s answered %s", label, describe(answer))
+	}
+}
+
+func TestAnswerUploadExactExtensions(t *testing.T) {
+	t.Parallel()
+	h := newUploadHarness(t)
+	parties := h.activeStudentInAGroup(t)
+	h.seedBankTaxonomy(t)
+	question := fileBlock(blockID(60, 4), "images")
+	question.AllowedExtensions = textList(".jpg")
+	task := h.createBankTask(t, parties.tutorToken, "Exact picture", nil, bankPlainPlace, question)
+	empty := h.createTemplate(t, parties.tutorToken, "Only JPG", nil)
+	template := h.picked(t, parties.tutorToken, empty.ID, empty.Version, ownPick(task.ID))
+	issue := h.issued(t, parties.tutorToken, issueJSON(template.ID, toCard(parties.card.ID)))
+	submission := submissionOf(t, h, issue.ID, parties.student)
+	route := homeworkRoute(domain.ContextAnswer, submission, template.Blocks[0].ID)
+	data := pictureWithLocation(t)
+
+	work := decodeLibrary[struct {
+		Blocks []templateBlockJSON `json:"blocks"`
+	}](t, h.submissionAnswer(t, parties.studentToken, submission))
+	accepted := h.homeworkUpload(t, parties.studentToken, route, "photo.JPG", data)
+	assertPictureFiltered(t, h, parties.student, domain.ContextAnswer, accepted)
+	rejected := h.homeworkUpload(t, parties.studentToken, route, "photo.jpeg", data)
+	disguised := h.homeworkUpload(t, parties.studentToken, route, "photo.jpg", pdfFile(64))
+
+	for name, blocks := range map[string][]templateBlockJSON{"task": {task.Blocks[0].templateBlockJSON}, "template": {template.Blocks[0].templateBlockJSON}, "submission": work.Blocks} {
+		if len(blocks) != 1 || blocks[0].AllowedExtensions == nil || !slices.Equal(*blocks[0].AllowedExtensions, []string{".jpg"}) {
+			t.Fatalf("%s lost the exact extension", name)
+		}
+	}
+	assertRefused(t, "JPEG alias outside the exact set", rejected, http.StatusUnsupportedMediaType, "unsupported_media_type")
+	assertRefused(t, "PDF with a selected image extension", disguised, http.StatusUnsupportedMediaType, "unsupported_media_type")
+	uploads := h.uploadsIn(t, parties.student, domain.ContextAnswer)
+	pending := uploadsInState(uploads, domain.AttachmentPending)
+	if len(uploads) != 3 || len(uploadsInState(uploads, domain.AttachmentDeleted)) != 2 || len(pending) != 1 || pending[0].ID != decodeUploaded(t, accepted).ID {
+		t.Fatal("only the accepted JPG should remain pending after two rejected uploads")
 	}
 }
 

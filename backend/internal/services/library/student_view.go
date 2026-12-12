@@ -29,17 +29,18 @@ type StudentOption struct {
 }
 
 type StudentBlock struct {
-	ID              string
-	Type            domain.BlockType
-	Text            *string
-	Prompt          *string
-	Options         []StudentOption
-	MaxLength       *int32
-	AllowedKinds    []domain.AnswerFileKind
-	MaxFiles        *int32
-	AllowTextAnswer *bool
-	Material        *StudentMaterial
-	Images          []StudentFile
+	ID                string
+	Type              domain.BlockType
+	Text              *string
+	Prompt            *string
+	Options           []StudentOption
+	MaxLength         *int32
+	AllowedKinds      []domain.AnswerFileKind
+	AllowedExtensions *[]string
+	MaxFiles          *int32
+	AllowTextAnswer   *bool
+	Material          *StudentMaterial
+	Images            []StudentFile
 }
 
 type StudentTemplate struct {
@@ -91,6 +92,7 @@ func studentBlockOf(block TemplateBlock) StudentBlock {
 		student.AllowTextAnswer = block.AllowTextAnswer
 		if block.AllowedKinds != nil {
 			student.AllowedKinds = *block.AllowedKinds
+			student.AllowedExtensions = block.AllowedExtensions
 		}
 	}
 	return student

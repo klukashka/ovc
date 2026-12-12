@@ -146,6 +146,12 @@ func TestTemplateStructuralRefusals(t *testing.T) {
 		{"a zero maximum length", "Quiz", []templateBlockJSON{{ID: blockID(4, 8), Type: "long_text", MaxLength: points(0), Points: points(1)}}, "body.blocks[0].max_length", "invalid"},
 		{"too many files", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: textList("pdf"), MaxFiles: points(6), Points: points(1)}}, "body.blocks[0].max_files", "invalid"},
 		{"no allowed kinds", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: &[]string{}, MaxFiles: points(1), Points: points(1)}}, "body.blocks[0].allowed_kinds", "invalid"},
+		{"empty extension list", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: textList("images"), AllowedExtensions: &[]string{}, MaxFiles: points(1), Points: points(1)}}, "body.blocks[0].allowed_extensions", "invalid"},
+		{"duplicate extension list", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: textList("images"), AllowedExtensions: textList(".jpg", ".jpg"), MaxFiles: points(1), Points: points(1)}}, "body.blocks[0].allowed_extensions", "invalid"},
+		{"unknown extension list", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: textList("images"), AllowedExtensions: textList(".exe"), MaxFiles: points(1), Points: points(1)}}, "body.blocks[0].allowed_extensions", "invalid"},
+		{"noncanonical extension list", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: textList("images"), AllowedExtensions: textList(".JPG"), MaxFiles: points(1), Points: points(1)}}, "body.blocks[0].allowed_extensions", "invalid"},
+		{"unselected category extension list", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: textList("images"), AllowedExtensions: textList(".jpg", ".pdf"), MaxFiles: points(1), Points: points(1)}}, "body.blocks[0].allowed_extensions", "invalid"},
+		{"missing category extension list", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: textList("images", "pdf"), AllowedExtensions: textList(".jpg"), MaxFiles: points(1), Points: points(1)}}, "body.blocks[0].allowed_extensions", "invalid"},
 		{"a repeated allowed kind", "Quiz", []templateBlockJSON{{ID: blockID(4, 9), Type: "file", AllowedKinds: textList("pdf", "pdf"), MaxFiles: points(1), Points: points(1)}}, "body.blocks[0].allowed_kinds", "invalid"},
 		{"an empty title", " ", nil, "body.title", "required"},
 		{"a long title", strings.Repeat("t", 201), nil, "body.title", "too_long"},
@@ -165,6 +171,7 @@ func TestTemplateStructuralRefusals(t *testing.T) {
 		{"a material on a question", "Quiz", []templateBlockJSON{question(func(b *templateBlockJSON) { b.MaterialID = text(randomCardID) })}, "body.blocks[0].material_id", "not_allowed"},
 		{"scoring on a single choice", "Quiz", []templateBlockJSON{question(func(b *templateBlockJSON) { b.Scoring = text("partial") })}, "body.blocks[0].scoring", "not_allowed"},
 		{"a value on a long text", "Quiz", []templateBlockJSON{{ID: blockID(4, 8), Type: "long_text", MaxLength: points(5), Value: text("1"), Points: points(1)}}, "body.blocks[0].value", "not_allowed"},
+		{"answer extensions on a choice", "Quiz", []templateBlockJSON{question(func(b *templateBlockJSON) { b.AllowedExtensions = textList(".jpg") })}, "body.blocks[0].allowed_extensions", "not_allowed"},
 		{"a file answer setting on a choice", "Quiz", []templateBlockJSON{question(func(b *templateBlockJSON) { b.AllowTextAnswer = flag(false) })}, "body.blocks[0].allow_text_answer", "not_allowed"},
 		{"files on a material", "Quiz", []templateBlockJSON{{ID: blockID(4, 5), Type: "material", MaterialID: text(randomCardID), MaxFiles: points(1)}}, "body.blocks[0].max_files", "not_allowed"},
 	}
@@ -330,7 +337,7 @@ func TestTemplateStudentViewAllowlist(t *testing.T) {
 		{ID: blockID(14, 5), Type: "short_text", Prompt: text("Say"), AcceptedAnswers: textList(sentinels[0]), Points: points(1), Explanation: text(sentinels[3])},
 		{ID: blockID(14, 6), Type: "short_number", Prompt: text("Count"), Value: text(sentinels[1]), Tolerance: text(sentinels[2]), Points: points(1)},
 		{ID: blockID(14, 7), Type: "long_text", Prompt: text("Write"), MaxLength: points(500), Points: points(4)},
-		{ID: blockID(14, 8), Type: "file", Prompt: text("Upload"), AllowedKinds: textList("pdf"), MaxFiles: points(2), AllowTextAnswer: flag(true), Points: points(4)},
+		{ID: blockID(14, 8), Type: "file", Prompt: text("Upload"), AllowedKinds: textList("pdf"), AllowedExtensions: textList(".pdf"), MaxFiles: points(2), AllowTextAnswer: flag(true), Points: points(4)},
 	}
 	template := h.createTemplate(t, token, "Quiz", nil, blocks...)
 
@@ -359,7 +366,7 @@ func TestTemplateStudentViewAllowlist(t *testing.T) {
 		"short_text":      question,
 		"short_number":    question,
 		"long_text":       append(slices.Clone(question), "max_length"),
-		"file":            append(slices.Clone(question), "allowed_kinds", "max_files", "allow_text_answer"),
+		"file":            append(slices.Clone(question), "allowed_kinds", "allowed_extensions", "max_files", "allow_text_answer"),
 	}
 	fileKeys := []string{"filename", "media_type", "size_bytes", "width", "height", "url", "expires_at"}
 	for index, raw := range studentBlocks {

@@ -251,6 +251,11 @@
   font-size: var(--text-small);
   font-weight: 500;
 }
+.answer-format[aria-pressed='mixed'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
 .answer-format:hover {
   background: var(--color-hover);
 }

@@ -149,6 +149,7 @@ const submissionKeys: Readonly<Record<string, readonly string[]>> = {
     'max_length',
     'allow_text_answer',
     'allowed_kinds',
+    'allowed_extensions',
     'max_files',
     'material',
   ],
