@@ -62,7 +62,7 @@ function LessonTile({ card }: { readonly card: StudentCardDetail }): ReactElemen
   }
   const shown = current ?? card.next_lessons[0];
   if (shown === undefined) {
-    return <p className="text-text-muted">{t('studentCard.noLessons')}</p>;
+    return <p>{t('studentCard.noLessons')}</p>;
   }
   return <p className="tabular">{lessonWhen(t, shown, me)}</p>;
 }
@@ -85,11 +85,7 @@ export function CardTiles({ card }: { readonly card: StudentCardDetail }): React
         </p>
       </Tile>
       <Tile title={t('studentCard.tileGroups')}>
-        {card.groups.length === 0 ? (
-          <p className="text-text-muted">{t('studentCard.noGroups')}</p>
-        ) : (
-          <GroupDots groups={card.groups} />
-        )}
+        {card.groups.length === 0 ? <p>{t('studentCard.noGroups')}</p> : <GroupDots groups={card.groups} />}
       </Tile>
     </div>
   );

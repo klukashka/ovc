@@ -1010,7 +1010,7 @@ function NextLessons({ card }: { readonly card: StudentCardDetail }): ReactEleme
         {t('lessons.next')}
       </h2>
       {empty ? (
-        <p className="text-text-muted">{t('lessons.noNext')}</p>
+        <p>{t('lessons.noNext')}</p>
       ) : (
         <LessonList items={card.next_lessons} label={t('lessons.next')} me={me} showAudience />
       )}
@@ -1068,7 +1068,7 @@ function CardLessonHistory({ cardId }: { readonly cardId: string }): ReactElemen
     return (
       <div className="flex flex-col items-start gap-4">
         {failure}
-        <p className="text-text-muted">
+        <p>
           {t('lessons.historyEmpty')} {t('studentCard.historyEmptyBody')}
         </p>
       </div>

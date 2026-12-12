@@ -350,7 +350,7 @@ function BlockedStudentsSection(): ReactElement {
         )}
         {action.state.kind === 'done' ? <FormNotice takeFocus>{t('teachingSettings.unblocked')}</FormNotice> : null}
         {students.length === 0 ? (
-          <p className="text-text-muted">{t('teachingSettings.blockedEmpty')}</p>
+          <p>{t('teachingSettings.blockedEmpty')}</p>
         ) : (
           <div className="self-stretch">
             <DataTable label={t('teachingSettings.blocked')} columns={blockedColumns} bodyRef={listRef}>

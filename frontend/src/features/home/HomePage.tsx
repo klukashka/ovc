@@ -68,7 +68,7 @@ function FirstTutor(): ReactElement {
   }
   return (
     <>
-      <p className="text-text-muted">{t('tutors.empty')}</p>
+      <p>{t('tutors.empty')}</p>
       <CodeEntry label={t('tutors.firstCode')} waiting={hasPendingRequest(query)} replaceWhenSent />
     </>
   );

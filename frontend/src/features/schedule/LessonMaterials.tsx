@@ -273,7 +273,7 @@ export function LessonMaterials({
         ) : null}
       </div>
       {lesson.materials.length === 0 ? (
-        <p className="text-small text-text-muted">{texts.noMaterials}</p>
+        <p className="text-small">{texts.noMaterials}</p>
       ) : (
         <ul ref={list} aria-labelledby={headingId} className="flex flex-col border-t border-border">
           {lesson.materials.map((material): ReactElement => {

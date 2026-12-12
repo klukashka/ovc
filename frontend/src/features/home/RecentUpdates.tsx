@@ -121,7 +121,7 @@ export function RecentUpdates({
           <DelayedLoading />
         )
       ) : items.length === 0 ? (
-        <p className="text-text-muted">{t('recentUpdates.empty')}</p>
+        <p>{t('recentUpdates.empty')}</p>
       ) : (
         <ul ref={list} aria-labelledby={headingId} className="border-b border-border">
           {items.map((item) => (

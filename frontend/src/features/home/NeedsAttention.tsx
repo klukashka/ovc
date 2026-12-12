@@ -218,7 +218,7 @@ export function NeedsAttention({
         </Link>
       ) : null}
       {keys.length === 0 && (home.join_requests?.items.length ?? 0) === 0 ? (
-        <p className="text-text-muted">{t('homeworkPanels.nothingNeedsAttention')}</p>
+        <p>{t('homeworkPanels.nothingNeedsAttention')}</p>
       ) : null}
     </section>
   );

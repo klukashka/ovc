@@ -29,7 +29,7 @@ export function Agenda({
     return lessons === undefined ? [] : [{ day, lessons }];
   });
   if (days.length === 0) {
-    return <p className="text-text-muted">{t('schedulePage.empty')}</p>;
+    return <p>{t('schedulePage.empty')}</p>;
   }
   return (
     <section aria-label={t('schedulePage.agenda')} className="flex flex-col gap-4">

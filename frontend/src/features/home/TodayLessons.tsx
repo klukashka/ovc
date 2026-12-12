@@ -42,7 +42,7 @@ export function TodayLessons({
       </div>
       {lessons.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-text-muted">{t('today.noLessons')}</p>
+          <p>{t('today.noLessons')}</p>
           <Link to="/schedule" aria-label={t('today.openSchedule')} className={actionClass}>
             <CalendarIcon />
             {t('section.schedule')}
@@ -56,7 +56,7 @@ export function TodayLessons({
                 to={`/lessons/${encodeURIComponent(item.id)}`}
                 className="-mx-3 flex min-h-11 gap-3 rounded-sm px-3 py-1 hover:bg-hover focus-visible:-outline-offset-2"
               >
-                <span className="shrink-0 tabular text-small text-text-muted">
+                <span className="shrink-0 tabular text-small font-semibold">
                   {formatClock(item.starts_at, me.language, me.timezone)}
                 </span>
                 <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">

@@ -104,7 +104,7 @@ export function CardHomeworkTab({ relationshipId }: { readonly relationshipId: s
       {failure}
       {items.length === 0 ? (
         <>
-          <p className="text-text-muted">{t('homework.empty.card')}</p>
+          <p>{t('homework.empty.card')}</p>
           {issuable(card) ? (
             <IssueAssignmentButton
               opener={cardEmptyIssueOpener}
@@ -187,7 +187,7 @@ export function CardOpenAssignments({
           <DelayedLoading />
         )
       ) : open.length === 0 ? (
-        <p className="text-text-muted">{t('homework.empty.cardOpen')}</p>
+        <p>{t('homework.empty.cardOpen')}</p>
       ) : (
         <ul
           aria-label={t('homework.sections.open')}
