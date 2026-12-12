@@ -149,6 +149,24 @@ test.describe('panel limits and reset', (): void => {
     expect(await menu.boundingBox()).toEqual(before);
     await expect(menu.getByRole('button', { name: 'Шире', exact: true })).toBeFocused();
   });
+  test('clicking a different width command keeps the menu open and makes one change', async ({ page, tutor }) => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/favicon.svg');
+    await seedPanelWidths(page, '224');
+    await page.goto('/today');
+    const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+    await separator.click();
+    const menu = page.getByRole('group', { name: 'Ширина боковой панели' });
+    const wider = menu.getByRole('button', { name: 'Шире', exact: true });
+    const narrower = menu.getByRole('button', { name: 'Уже', exact: true });
+    await wider.focus();
+
+    await narrower.click();
+
+    await expect(separator).toHaveAttribute('aria-valuenow', '208');
+    await expect(narrower).toBeFocused();
+    await expect(menu).toBeVisible();
+  });
   test('an arrow key step changes the sidebar width at once, without animation', async ({
     page,
     tutor,
