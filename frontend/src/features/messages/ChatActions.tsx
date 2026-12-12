@@ -63,6 +63,7 @@ export function ChatActions({
       <button
         ref={button}
         type="button"
+        tabIndex={0}
         aria-label={texts.chatActions}
         aria-expanded={open}
         aria-controls={id}
@@ -80,13 +81,14 @@ export function ChatActions({
           className="absolute top-full right-0 z-20 flex w-max max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-md border border-border bg-surface p-2 shadow-raised"
         >
           {destination === null ? null : (
-            <Link to={destination.to} className={quietButtonClass}>
+            <Link to={destination.to} tabIndex={0} className={quietButtonClass}>
               {destination.label}
             </Link>
           )}
           {members === null ? null : (
             <button
               type="button"
+              tabIndex={0}
               aria-expanded={members.open}
               aria-controls={members.listId}
               className={quietButtonClass}

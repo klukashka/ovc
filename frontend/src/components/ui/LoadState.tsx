@@ -38,7 +38,13 @@ export function DelayedLoading(): ReactElement {
 
 export function focusIsLost(): boolean {
   const focused = document.activeElement;
-  return focused === null || focused === document.body || !focused.isConnected || focused.matches('main');
+  return (
+    focused === null ||
+    focused === document.body ||
+    !focused.isConnected ||
+    focused.matches('main') ||
+    focused.closest('dialog:not([open])') !== null
+  );
 }
 
 export function focusHeadingIfLost(): void {

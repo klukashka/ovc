@@ -83,6 +83,7 @@ export function ActionMenu({
       <button
         key={item.label}
         type="button"
+        tabIndex={0}
         aria-labelledby={item.hint === undefined ? undefined : `${itemId}-label`}
         aria-describedby={item.hint === undefined ? undefined : `${itemId}-hint`}
         aria-disabled={unavailable || item.unavailable === true}
@@ -156,6 +157,7 @@ export function ActionMenu({
         id={buttonId}
         ref={button}
         type="button"
+        tabIndex={0}
         aria-expanded={open}
         aria-controls={menuId}
         aria-label={trigger === 'primary' ? undefined : label}
