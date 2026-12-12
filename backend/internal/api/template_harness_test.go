@@ -33,6 +33,7 @@ type templateBlockJSON struct {
 	MaxLength       *int32                `json:"max_length,omitempty"`
 	AllowedKinds    *[]string             `json:"allowed_kinds,omitempty"`
 	MaxFiles        *int32                `json:"max_files,omitempty"`
+	AllowTextAnswer *bool                 `json:"allow_text_answer,omitempty"`
 	Points          *int32                `json:"points,omitempty"`
 	Explanation     *string               `json:"explanation,omitempty"`
 	LinkFrom        *string               `json:"link_from,omitempty"`

@@ -281,8 +281,21 @@ function TypeFields({
         </div>
       );
     case 'long_text':
-    case 'file':
       return null;
+    case 'file':
+      return (
+        <label className="flex min-h-11 items-center gap-2">
+          <input
+            type="checkbox"
+            checked={question.allowTextAnswer ?? false}
+            disabled={locked}
+            onChange={(event) => {
+              onChange({ ...question, allowTextAnswer: event.currentTarget.checked });
+            }}
+          />
+          {t('homework.newTask.allowTextAnswer')}
+        </label>
+      );
   }
 }
 

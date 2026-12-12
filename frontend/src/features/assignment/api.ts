@@ -174,7 +174,7 @@ export function answered(block: QuestionBlock, answer: Answer | undefined): bool
     case 'multiple_choice':
       return answer.optionIds.length > 0;
     case 'file':
-      return answer.files.length > 0;
+      return answer.files.length > 0 || (block.allowTextAnswer === true && answer.text.trim() !== '');
     case 'short_text':
     case 'short_number':
     case 'long_text':
@@ -191,6 +191,7 @@ export function sameAnswer(block: QuestionBlock, left: Answer, right: Answer): b
       );
     case 'file':
       return (
+        left.text === right.text &&
         left.files.length === right.files.length &&
         left.files.every((file, index) => file.attachmentId === right.files[index]?.attachmentId)
       );
@@ -207,6 +208,9 @@ function answerValue(block: QuestionBlock, answer: Answer): components['schemas'
     case 'multiple_choice':
       return { option_ids: [...answer.optionIds] };
     case 'file':
+      if (block.allowTextAnswer && answer.text !== '') {
+        return { text: answer.text };
+      }
       return { attachment_ids: answer.files.map((file) => file.attachmentId) };
     case 'short_text':
     case 'short_number':

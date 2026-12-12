@@ -2,6 +2,15 @@ import type { AssignmentTexts } from './texts.ts';
 
 export const assignmentTexts: AssignmentTexts = {
   question: 'Вопрос {number}',
+  mode: {
+    label: 'Способ ответа',
+    text: 'Написать текст',
+    file: 'Прикрепить файл',
+    replace: 'Заменить ответ?',
+    loseFiles: 'Прикреплённые файлы будут убраны из ответа.',
+    loseText: 'Введённый текст будет удалён из ответа.',
+    confirm: 'Заменить',
+  },
   answer: 'Ваш ответ',
   lengthHint: 'Не больше {count, plural, one {# символа} few {# символов} many {# символов} other {# символа}}',
   fileHint: '{kinds}; не больше {count, plural, one {# файла} few {# файлов} many {# файлов} other {# файла}}',

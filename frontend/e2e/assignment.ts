@@ -100,6 +100,7 @@ export interface TemplateOptions {
   readonly texts?: PastSimpleTexts;
   readonly withSentinels?: boolean;
   readonly withMaterial?: boolean;
+  readonly allowTextAnswer?: boolean;
   readonly fileKinds?: readonly string[];
   readonly maxFiles?: number;
 }
@@ -146,6 +147,7 @@ export async function createPastSimpleTemplate(
       type: 'file',
       prompt: texts.filePrompt,
       points: 6,
+      ...(options.allowTextAnswer ? { allow_text_answer: true } : {}),
       allowed_kinds: options.fileKinds ?? ['images', 'pdf'],
       max_files: options.maxFiles ?? 2,
       explanation: marked ? sentinel.explanation : 'Check the word order.',

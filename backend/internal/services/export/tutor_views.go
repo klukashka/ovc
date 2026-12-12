@@ -109,7 +109,7 @@ func issueBlockBody(block homework.IssueBlock, at files.DownloadReference, path 
 	base := schemas.IssueBlock{
 		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers,
 		Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength, AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
-		Points: block.Points, Explanation: block.Explanation,
+		AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 	}
 	if block.Options != nil {
 		options := make([]schemas.TemplateOption, 0, len(*block.Options))
@@ -304,7 +304,8 @@ func tutorTemplateBlocks(blocks []library.TemplateBlock, at files.DownloadRefere
 		view := schemas.TemplateBlock{
 			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
 			Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
-			AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles, Points: block.Points, Explanation: block.Explanation,
+			AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
+			AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 			BankLinked: block.Linked, SourceName: block.SourceName,
 		}
 		if block.Options != nil {

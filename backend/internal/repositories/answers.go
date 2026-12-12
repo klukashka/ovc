@@ -209,9 +209,13 @@ func (r Homework) RefreshFileBytes(ctx context.Context, id domain.SubmissionID) 
 	return one(total, err, "refresh the file bytes of a submission")
 }
 
-func (r Homework) AnswerReferences(ctx context.Context, submission domain.SubmissionID) ([]AnswerReference, error) {
-	rows, err := r.queries.ListAnswerReferences(ctx, pgtype.UUID{Bytes: submission, Valid: true})
-	return one(rows, err, "the answer references of a submission")
+func (r Homework) AnswerReferences(
+	ctx context.Context, student domain.UserID, submission domain.SubmissionID, questions []domain.QuestionID,
+) ([]AnswerReference, error) {
+	rows, err := r.queries.ListAnswerReferences(ctx, dbgen.ListAnswerReferencesParams{
+		StudentID: student, SubmissionID: submission, QuestionIds: uuids(questions),
+	})
+	return one(rows, err, "the answer references of the student's selected questions")
 }
 
 func (r Homework) LockBindableAnswerUploads(

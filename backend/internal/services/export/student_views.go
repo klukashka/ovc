@@ -151,6 +151,7 @@ func templateFileBody(file library.StudentFile, at files.DownloadReference, path
 func blockBody(block library.StudentBlock, at files.DownloadReference, path filePaths) schemas.StudentExportTemplateBlock {
 	student := schemas.StudentTemplateBlock{
 		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, MaxLength: block.MaxLength, MaxFiles: block.MaxFiles,
+		AllowTextAnswer: block.AllowTextAnswer,
 	}
 	if block.Options != nil {
 		options := make([]schemas.StudentTemplateOption, 0, len(block.Options))

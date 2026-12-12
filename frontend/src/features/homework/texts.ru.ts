@@ -238,6 +238,7 @@ export const homeworkTexts: HomeworkTexts = {
     },
   },
   newTask: {
+    allowTextAnswer: 'Разрешить ответ текстом',
     steps: { task: 'Задание', questions: 'Вопросы' },
     summary: {
       task: 'Задание',

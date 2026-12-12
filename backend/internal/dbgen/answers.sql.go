@@ -496,11 +496,19 @@ func (q *Queries) InsertAnswerReferences(ctx context.Context, arg InsertAnswerRe
 
 const listAnswerReferences = `-- name: ListAnswerReferences :many
 SELECT attachment_references.attachment_id, attachment_references.question_id, attachments.size_bytes::bigint AS size_bytes
-FROM attachment_references
+FROM submissions
+JOIN attachment_references ON attachment_references.ref_kind = 'answer' AND attachment_references.ref_id = submissions.id
 JOIN attachments ON attachments.id = attachment_references.attachment_id
-WHERE attachment_references.ref_kind = 'answer' AND attachment_references.ref_id = $1::uuid
+WHERE submissions.id = $1 AND submissions.student_id = $2
+    AND attachment_references.question_id = ANY ($3::uuid[])
 ORDER BY attachment_references.attachment_id
 `
+
+type ListAnswerReferencesParams struct {
+	SubmissionID domain.SubmissionID
+	StudentID    domain.UserID
+	QuestionIds  []pgtype.UUID
+}
 
 type ListAnswerReferencesRow struct {
 	AttachmentID domain.AttachmentID
@@ -508,8 +516,8 @@ type ListAnswerReferencesRow struct {
 	SizeBytes    int64
 }
 
-func (q *Queries) ListAnswerReferences(ctx context.Context, submissionID pgtype.UUID) ([]ListAnswerReferencesRow, error) {
-	rows, err := q.db.Query(ctx, listAnswerReferences, submissionID)
+func (q *Queries) ListAnswerReferences(ctx context.Context, arg ListAnswerReferencesParams) ([]ListAnswerReferencesRow, error) {
+	rows, err := q.db.Query(ctx, listAnswerReferences, arg.SubmissionID, arg.StudentID, arg.QuestionIds)
 	if err != nil {
 		return nil, err
 	}

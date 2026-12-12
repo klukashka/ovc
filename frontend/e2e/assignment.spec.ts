@@ -326,7 +326,94 @@ function expectNoPoints(texts: readonly string[], values: readonly number[]): vo
   }
 }
 
+async function openOptionalQuestion(page: Page, deployment: Deployment): Promise<IssuedWork> {
+  const actors = await pavelWithAnna(deployment);
+  const template = await createPastSimpleTemplate(deployment, actors.pavel, { allowTextAnswer: true });
+  const issueId = await issueThroughTheApi(deployment, actors.pavel, template, { relationship_id: actors.annaCard });
+  const submissionId = await onlySubmission(deployment, actors.anna);
+  await openAssignment(page, actors.anna, submissionId);
+  return { ...actors, submissionId, issueId };
+}
+
+async function writeOptionalAnswer(page: Page): Promise<void> {
+  const field = question(page, 3);
+  await field.getByRole('radio', { name: 'Write an answer' }).check();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' && new URL(response.url()).pathname.endsWith('/answers') && response.ok(),
+  );
+  await field.getByRole('textbox').fill('Written solution');
+  await saved;
+}
+
 test.describe('answering an assignment', () => {
+  test('a written alternative survives reload', async ({ page, deployment }) => {
+    const { anna, submissionId } = await openOptionalQuestion(page, deployment);
+    await writeOptionalAnswer(page);
+    const traffic = trafficAfterReady(page, [`/api/v1/submissions/${submissionId}`]);
+
+    await page.reload();
+    await expectSettledAfterTheSocketIsReady(page, traffic);
+
+    await expect(question(page, 3).getByRole('textbox')).toHaveValue('Written solution');
+    expectStudentSubmissionKeys(await studentRead(deployment, anna, `/submissions/${submissionId}`));
+  });
+
+  test('cancelling a change of format keeps the written response', async ({ page, deployment }) => {
+    await openOptionalQuestion(page, deployment);
+    await writeOptionalAnswer(page);
+    const field = question(page, 3);
+    await field.getByRole('radio', { name: 'Attach a file' }).click();
+
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    await expect(field.getByRole('textbox')).toHaveValue('Written solution');
+  });
+
+  test('a confirmed replacement saves a PDF and removes the written response', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { anna, submissionId } = await openOptionalQuestion(page, deployment);
+    await writeOptionalAnswer(page);
+    await control.advance(1);
+    await question(page, 3).getByRole('radio', { name: 'Attach a file' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Replace', exact: true }).click();
+
+    await attach(page, 3, pdfFile);
+
+    await expect
+      .poll(async () => {
+        const saved = await storedAnswers(deployment, anna, submissionId);
+        return { texts: saved.texts, files: saved.files };
+      })
+      .toEqual({ texts: [], files: [pdfFile.name] });
+  });
+
+  test('a refused file save preserves the newer written answer', async ({ page, deployment, diagnostics }) => {
+    const { pavel, anna, submissionId } = await openOptionalQuestion(page, deployment);
+    const field = question(page, 3);
+    const release = await holdAnswerSaves(page);
+    const saving = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/answers'),
+    );
+    diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/submissions/${submissionId}/answers`, status: 507 });
+    await attach(page, 3, pdfFile);
+    await saving;
+    deployment.administer(['tutors', 'set-quota', pavel.email, '--files', '1', '--recordings', '1']);
+    await field.getByRole('radio', { name: 'Write an answer' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Replace', exact: true }).click();
+    await field.getByRole('textbox').fill('Keep the new response');
+
+    await release();
+
+    await expect
+      .poll(async () => (await storedAnswers(deployment, anna, submissionId)).texts)
+      .toEqual(['Keep the new response']);
+    await expect(field.getByRole('alert')).toHaveCount(0);
+  });
+
   test('typing an answer shows Saving… then Saved and stores the answer', async ({ page, deployment }) => {
     const { anna, submissionId } = await issuedToAnna(deployment);
     await openAssignment(page, anna, submissionId);

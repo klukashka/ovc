@@ -48,14 +48,17 @@ type bankPictureJSON struct {
 }
 
 type bankImportBlockJSON struct {
-	ID         string                `json:"id"`
-	Type       string                `json:"type"`
-	Text       *string               `json:"text,omitempty"`
-	MaterialID *string               `json:"material_id,omitempty"`
-	Prompt     *string               `json:"prompt,omitempty"`
-	ImageIDs   *[]bankPictureJSON    `json:"image_ids,omitempty"`
-	Options    *[]templateOptionJSON `json:"options,omitempty"`
-	Points     *int32                `json:"points,omitempty"`
+	AllowedKinds    *[]string             `json:"allowed_kinds,omitempty"`
+	MaxFiles        *int32                `json:"max_files,omitempty"`
+	AllowTextAnswer *bool                 `json:"allow_text_answer,omitempty"`
+	ID              string                `json:"id"`
+	Type            string                `json:"type"`
+	Text            *string               `json:"text,omitempty"`
+	MaterialID      *string               `json:"material_id,omitempty"`
+	Prompt          *string               `json:"prompt,omitempty"`
+	ImageIDs        *[]bankPictureJSON    `json:"image_ids,omitempty"`
+	Options         *[]templateOptionJSON `json:"options,omitempty"`
+	Points          *int32                `json:"points,omitempty"`
 }
 
 type bankImportLineJSON struct {
@@ -356,7 +359,12 @@ func TestBankImportCreatesUnlistedTasks(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
 	h.seedBankTaxonomy(t)
-	file := writeBankImport(t, nil, encodedImportLine(t, importedQuestion("first", "First?")), "", encodedImportLine(t, importedQuestion("second", "Second?")))
+	second := importedQuestion("second", "Send your work")
+	second.Blocks = []bankImportBlockJSON{{
+		ID: blockID(90, 1), Type: string(domain.BlockFile), Prompt: text("Send your work"), Points: points(2),
+		AllowedKinds: textList("pdf"), MaxFiles: points(1), AllowTextAnswer: flag(true),
+	}}
+	file := writeBankImport(t, nil, encodedImportLine(t, importedQuestion("first", "First?")), "", encodedImportLine(t, second))
 
 	result := h.bankCommand("bank", "import", file)
 
@@ -368,6 +376,9 @@ func TestBankImportCreatesUnlistedTasks(t *testing.T) {
 		if state := h.bankText(t, bankTaskState, key); state != string(domain.SharedTaskUnlisted) {
 			t.Errorf("the task %s is %s", key, state)
 		}
+	}
+	if allowed := h.bankText(t, "SELECT blocks -> 0 ->> 'allow_text_answer' FROM shared_tasks WHERE source_key = $1", "second"); allowed != "true" {
+		t.Fatalf("the imported file question has allow_text_answer %q", allowed)
 	}
 	if h.bankRows(t, "SELECT count(DISTINCT source_order) FROM shared_tasks WHERE import_digest IS NOT NULL") != 2 {
 		t.Fatal("the imported tasks share a source order or lack a digest")
