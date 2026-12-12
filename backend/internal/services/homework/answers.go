@@ -195,33 +195,29 @@ func (s *Service) SaveAnswers(ctx context.Context, principal accounts.Principal,
 }
 
 func (s *Service) decideFiles(ctx context.Context, student domain.UserID, id domain.SubmissionID, save AnswersSave) (bool, error) {
-	if !slices.ContainsFunc(save.Answers, func(answer AnswerInput) bool { return answer.Value.AttachmentIDs != nil }) {
+	var questions []domain.QuestionID
+	for _, answer := range save.Answers {
+		if answer.Value.AttachmentIDs == nil && answer.Value.Text == nil {
+			continue
+		}
+		if question, valid := domain.ParseUUID[domain.QuestionID](answer.Question); valid {
+			questions = append(questions, question)
+		}
+	}
+	if len(questions) == 0 {
 		return false, nil
 	}
-	var touches bool
-	err := s.deps.Store.WithReadTx(ctx, func(repos repositories.Repositories) error {
-		if _, err := repos.Homework.SubmissionParties(ctx, student, id); errors.Is(err, repositories.ErrNotFound) {
-			return nil
-		} else if err != nil {
-			return err
-		}
-		existing, err := repos.Homework.AnswerReferences(ctx, id)
-		if err != nil {
-			return err
-		}
-		touches = requestTouchesFiles(save, existing)
-		return nil
-	})
-	return touches, err
+	existing, err := s.deps.Store.Repositories().Homework.AnswerReferences(ctx, student, id, questions)
+	if err != nil {
+		return false, err
+	}
+	return requestTouchesFiles(save, existing), nil
 }
 
 func requestTouchesFiles(save AnswersSave, existing []repositories.AnswerReference) bool {
 	for _, answer := range save.Answers {
-		if answer.Value.AttachmentIDs == nil {
-			continue
-		}
 		held := heldFiles(existing, answer.Question)
-		wanted := *answer.Value.AttachmentIDs
+		wanted := answerFiles(answer.Value)
 		if len(held) != len(wanted) {
 			return true
 		}
@@ -233,6 +229,13 @@ func requestTouchesFiles(save AnswersSave, existing []repositories.AnswerReferen
 		}
 	}
 	return false
+}
+
+func answerFiles(value domain.AnswerValue) []string {
+	if value.AttachmentIDs == nil {
+		return nil
+	}
+	return *value.AttachmentIDs
 }
 
 func heldFiles(existing []repositories.AnswerReference, question string) []domain.AttachmentID {
@@ -274,7 +277,7 @@ func (s *Service) saveAnswers(
 		if err != nil {
 			return err
 		}
-		plan, err = s.planFiles(ctx, repos, student, id, save, questions, locked.now)
+		plan, err = s.planFiles(ctx, repos, student, id, save, questions, &locked)
 		if err != nil {
 			return err
 		}
@@ -359,7 +362,7 @@ func checkAnswers(answers []AnswerInput, locked studentLocks) ([]domain.Question
 }
 
 func checkValue(block domain.IssueBlock, value domain.AnswerValue, path string) *ValidationError {
-	if !value.FitsQuestion(block.Type) {
+	if !value.FitsQuestion(block) {
 		return invalid(path, domain.FieldInvalid)
 	}
 	switch block.Type {
@@ -389,6 +392,9 @@ func checkValue(block domain.IssueBlock, value domain.AnswerValue, path string) 
 		}
 		return textWithin(*value.Text, int(*block.MaxLength), path)
 	case domain.BlockFile:
+		if value.Text != nil {
+			return textWithin(*value.Text, domain.TemplateLongTextMax, path)
+		}
 		files := *value.AttachmentIDs
 		for index, text := range files {
 			if _, valid := domain.ParseUUID[domain.AttachmentID](text); !valid || slices.Contains(files[:index], text) {
@@ -425,12 +431,12 @@ func containsNull(text string) bool {
 
 func (s *Service) planFiles(
 	ctx context.Context, repos repositories.Repositories, student domain.UserID, id domain.SubmissionID, save AnswersSave,
-	questions []domain.QuestionID, now time.Time,
+	questions []domain.QuestionID, locked *studentLocks,
 ) (filePlan, error) {
-	if !slices.ContainsFunc(save.Answers, func(answer AnswerInput) bool { return answer.Value.AttachmentIDs != nil }) {
+	if locked.submission.FileBytes == 0 && !slices.ContainsFunc(save.Answers, func(answer AnswerInput) bool { return answer.Value.AttachmentIDs != nil }) {
 		return filePlan{}, nil
 	}
-	existing, err := repos.Homework.AnswerReferences(ctx, id)
+	existing, err := repos.Homework.AnswerReferences(ctx, student, id, questions)
 	if err != nil {
 		return filePlan{}, err
 	}
@@ -438,12 +444,9 @@ func (s *Service) planFiles(
 	var fresh []domain.AttachmentID
 	wantedBy := map[domain.AttachmentID]domain.QuestionID{}
 	for index, answer := range save.Answers {
-		if answer.Value.AttachmentIDs == nil {
-			continue
-		}
 		held := heldFiles(existing, answer.Question)
 		var wanted []domain.AttachmentID
-		for _, text := range *answer.Value.AttachmentIDs {
+		for _, text := range answerFiles(answer.Value) {
 			attachment, _ := domain.ParseUUID[domain.AttachmentID](text)
 			wanted = append(wanted, attachment)
 			if !slices.Contains(held, attachment) {
@@ -462,7 +465,7 @@ func (s *Service) planFiles(
 			plan.bytes -= reference.SizeBytes
 		}
 	}
-	bindable, err := repos.Homework.LockBindableAnswerUploads(ctx, student, id, fresh, now)
+	bindable, err := repos.Homework.LockBindableAnswerUploads(ctx, student, id, fresh, locked.now)
 	if err != nil {
 		return filePlan{}, err
 	}

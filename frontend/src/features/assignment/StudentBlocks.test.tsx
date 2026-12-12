@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -46,4 +46,31 @@ describe('a question of the student view', () => {
 
     expect(screen.queryByRole('group', { name: 'Вопрос 1', description: prompt })).not.toBeNull();
   });
+});
+
+const fileQuestion = {
+  type: 'file',
+  id: 'file-question',
+  prompt,
+  images: [],
+  allowedKinds: ['pdf'],
+  maxFiles: 1,
+} as const;
+
+test('an existing file-only question keeps its original upload control', async () => {
+  await renderQuestion(fileQuestion);
+
+  expect(screen.getByLabelText(assignmentTexts.attach)).toBeInstanceOf(HTMLInputElement);
+  expect(screen.queryByRole('radio')).toBeNull();
+});
+
+test('the written alternative accepts twenty thousand Unicode characters', async () => {
+  await renderQuestion({ ...fileQuestion, allowTextAnswer: true });
+  fireEvent.click(screen.getByRole('radio', { name: assignmentTexts.mode.text }));
+  const field = screen.getByRole('textbox');
+  const text = '😀'.repeat(20_000);
+
+  fireEvent.change(field, { target: { value: text + 'x' } });
+
+  expect(field).toHaveProperty('value', text);
 });

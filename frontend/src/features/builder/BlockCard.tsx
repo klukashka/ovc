@@ -638,6 +638,16 @@ function QuestionEditor({
       {block.type === 'file' ? (
         <>
           <FileKinds block={block} actions={actions} />
+          <label className="flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={block.allowTextAnswer ?? false}
+              onChange={(event) => {
+                actions.change({ ...block, allowTextAnswer: event.currentTarget.checked });
+              }}
+            />
+            {t('builder.allowTextAnswer')}
+          </label>
           <IntegerField
             id={id('max-files')}
             label={t('builder.maxFiles')}

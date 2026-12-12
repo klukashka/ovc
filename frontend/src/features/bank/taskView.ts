@@ -64,6 +64,7 @@ export function ownStudentBlocks(blocks: readonly TemplateBlockResponse[]): read
           images,
           allowedKinds: block.allowedKinds,
           maxFiles: block.maxFiles,
+          ...(block.allowTextAnswer ? { allowTextAnswer: true } : {}),
         };
     }
   });

@@ -207,9 +207,11 @@ RETURNING submissions.file_bytes;
 
 -- name: ListAnswerReferences :many
 SELECT attachment_references.attachment_id, attachment_references.question_id, attachments.size_bytes::bigint AS size_bytes
-FROM attachment_references
+FROM submissions
+JOIN attachment_references ON attachment_references.ref_kind = 'answer' AND attachment_references.ref_id = submissions.id
 JOIN attachments ON attachments.id = attachment_references.attachment_id
-WHERE attachment_references.ref_kind = 'answer' AND attachment_references.ref_id = sqlc.arg(submission_id)::uuid
+WHERE submissions.id = @submission_id AND submissions.student_id = @student_id
+    AND attachment_references.question_id = ANY (sqlc.arg(question_ids)::uuid[])
 ORDER BY attachment_references.attachment_id;
 
 -- name: LockBindableAnswerUploads :many
