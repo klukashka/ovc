@@ -113,7 +113,7 @@ export const builderTexts: BuilderTexts = {
   kinds: { images: 'Изображения', pdf: 'PDF', office: 'Офисные документы', audio: 'Аудио' },
   maxFiles: 'Максимум файлов',
   maxFilesRange: 'Введите целое число от 1 до 5',
-  pictures: 'Изображения',
+  pictures: 'Изображение к условию',
   addPicture: 'Добавить изображение к условию',
   removePicture: 'Открепить изображение {filename}',
   pictureUploading: 'Загрузка: {filename}',

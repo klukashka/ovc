@@ -111,7 +111,7 @@ export const builderTexts = {
   kinds: { images: 'Pictures', pdf: 'PDF', office: 'Office documents', audio: 'Audio' },
   maxFiles: 'Maximum number of files',
   maxFilesRange: 'Enter a whole number from 1 to 5',
-  pictures: 'Pictures',
+  pictures: 'Prompt image',
   addPicture: 'Add picture to the prompt',
   removePicture: 'Detach picture {filename}',
   pictureUploading: 'Uploading {filename}',

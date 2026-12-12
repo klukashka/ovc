@@ -830,6 +830,42 @@ test.describe('wide builder', () => {
     await expect(block(page, '1. Instruction').getByRole('heading')).toBeFocused();
   });
 
+  test('dragging by the navigation handle changes the block order and saves it after reload', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const first = instruction('First');
+    const second = singleChoice('Choose', ['a', 'b']);
+    const template = await createTemplate(deployment, tutor, 'Order', [first, second]);
+    await signInThroughTheApi(page, tutor);
+    const traffic = trafficAfterReady(page, [`/api/v1/library/templates/${template.id}`]);
+    await traffic.initialize();
+    await page.goto(`/homework/templates/${template.id}`);
+    await waitForWideBuilder(page);
+    await expectRefetchedAfterTheSocketIsReady(traffic);
+    const nav = page.getByRole('navigation', { name: 'Block navigation', exact: true });
+    const rows = nav.getByRole('listitem');
+    const from = await boxOf(rows.first().getByTitle('Drag to reorder', { exact: true }));
+    const to = await boxOf(rows.last());
+    const x = from.x + from.width / 2;
+    await page.mouse.move(x, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, to.y + to.height - 4, { steps: 12 });
+    await expect(rows.first()).toHaveAttribute('data-lifted', '');
+    const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await page.mouse.up();
+    expect((await saved).ok()).toBe(true);
+    expect((await savedBlocks(deployment, tutor, template.id)).map((entry) => entry.id)).toEqual([second.id, first.id]);
+
+    await page.reload();
+    await expect(nav.getByRole('button')).toHaveText(['1. Single choice', '2. Instruction']);
+    await expect(block(page, '2. Instruction').getByRole('textbox', { name: 'Text', exact: true })).toHaveValue(
+      'First',
+    );
+  });
+
   test('choosing a type in the add bar inserts it and focuses its first field', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
@@ -1200,7 +1236,7 @@ test.describe('builder blocks', () => {
     );
     const answerFiles = file.getByRole('group', { name: 'Files the student can attach to their answer', exact: true });
     await editInItsOwnSaveWindow(control, () =>
-      answerFiles.getByRole('checkbox', { name: 'Audio', exact: true }).check(),
+      answerFiles.getByRole('button', { name: 'MP3 · M4A · OGG · OGA · OPUS · WAV', exact: true }).click(),
     );
     await editInItsOwnSaveWindow(control, () =>
       file.getByRole('textbox', { name: 'Maximum number of files', exact: true }).fill('2'),
@@ -2113,6 +2149,7 @@ test.describe('builder pictures', () => {
     const pictures = [
       await upload(deployment, tutor, 'prompt_image', { name: 'one.png', type: 'image/png', bytes: pictureBytes }),
       await upload(deployment, tutor, 'prompt_image', { name: 'two.png', type: 'image/png', bytes: pictureBytes }),
+      await upload(deployment, tutor, 'prompt_image', { name: 'three.png', type: 'image/png', bytes: pictureBytes }),
     ];
     const template = await createTemplate(deployment, tutor, 'Pictures', [
       { ...singleChoice('Which?', ['a', 'b']), image_ids: pictures },
@@ -2120,8 +2157,20 @@ test.describe('builder pictures', () => {
     await openBuilder(page, tutor, template.id);
     const question = block(page, '1. Single choice');
 
+    const group = question.getByRole('group', { name: 'Prompt image', exact: true });
+    const add = group.getByRole('button', { name: 'Add picture to the prompt', exact: true });
+    await expect(group.getByRole('listitem').last().getByRole('button')).toHaveAccessibleName(
+      'Add picture to the prompt',
+    );
+    await expect(add).toBeDisabled();
+    await expect(group.locator('input[type="file"]')).toBeDisabled();
+    const tile = await boxOf(add);
+    expect([tile.width, tile.height]).toEqual([128, 128]);
+
     await question.getByRole('button', { name: 'Detach picture one.png', exact: true }).press('Space');
 
+    await expect(add).toBeEnabled();
+    await expect(group.locator('input[type="file"]')).toBeEnabled();
     await expect(question.getByRole('button', { name: 'Detach picture two.png', exact: true })).toBeFocused();
   });
 

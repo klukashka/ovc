@@ -541,8 +541,15 @@ test.describe('мой банк', () => {
       name: 'Какие файлы ученик может прикрепить к ответу',
       exact: true,
     });
-    const audio = answerFiles.getByRole('checkbox', { name: 'Аудио', exact: true });
-    await audio.check();
+    const audio = answerFiles.getByRole('button', { name: 'MP3 · M4A · OGG · OGA · OPUS · WAV', exact: true });
+    await expect(audio).toHaveAttribute('aria-pressed', 'false');
+    await audio.click();
+    const text = question.getByRole('button', { name: 'Разрешить ответ текстом', exact: true });
+    await expect(text).toHaveAttribute('aria-pressed', 'false');
+    await text.click();
+    await expect(text).toHaveAttribute('aria-pressed', 'true');
+    await text.click();
+    await expect(text).toHaveAttribute('aria-pressed', 'false');
     const add = question.getByRole('button', { name: 'Добавить изображение к условию', exact: true });
     const chooser = page.waitForEvent('filechooser');
     await add.click();
@@ -558,7 +565,9 @@ test.describe('мой банк', () => {
     expect(target.height).toBeGreaterThanOrEqual(44);
     await expect(detach).toHaveCount(0);
     await expect(add).toBeFocused();
-    await expect(audio).toBeChecked();
+    await expect(audio).toHaveAttribute('aria-pressed', 'true');
+    await audio.click();
+    await expect(audio).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('Save without a topic shows the error summary, which takes focus', async ({ page, deployment }) => {

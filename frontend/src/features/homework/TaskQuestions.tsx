@@ -284,17 +284,17 @@ function TypeFields({
       return null;
     case 'file':
       return (
-        <label className="flex min-h-11 items-center gap-2">
-          <input
-            type="checkbox"
-            checked={question.allowTextAnswer ?? false}
-            disabled={locked}
-            onChange={(event) => {
-              onChange({ ...question, allowTextAnswer: event.currentTarget.checked });
-            }}
-          />
+        <button
+          type="button"
+          className="answer-format self-start"
+          aria-pressed={question.allowTextAnswer ?? false}
+          disabled={locked}
+          onClick={() => {
+            onChange({ ...question, allowTextAnswer: !question.allowTextAnswer });
+          }}
+        >
           {t('homework.newTask.allowTextAnswer')}
-        </label>
+        </button>
       );
   }
 }

@@ -19,6 +19,7 @@ import {
   CrossIcon,
   DownloadIcon,
   MoreIcon,
+  PlusIcon,
   TrashIcon,
 } from '../../components/ui/icons.tsx';
 
@@ -27,6 +28,7 @@ import { Tooltip } from '../../components/ui/Tooltip.tsx';
 import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { liftedItemClass } from '../../components/ui/reorderDrag.ts';
+import { answerExtensions } from '../assignment/fileKinds.ts';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
 import {
   type Block,
@@ -402,52 +404,85 @@ function PicturesEditor({
 
   return (
     <Group label={t('builder.pictures')}>
-      {block.imageIds.length === 0 ? null : (
-        <ul className="flex flex-wrap gap-3">
-          {block.imageIds.map((attachmentId, index) => {
-            const image = context.images.get(attachmentId);
-            const filename = image?.filename ?? '';
-            const address =
-              image?.url === null || image === undefined
-                ? null
-                : downloadAddress(attachmentId, image.url, context.origin);
-            return (
-              <li key={attachmentId} className="relative w-48 max-w-full self-start">
-                {address === null ? (
-                  <p className="min-h-14 rounded-md border border-border bg-surface p-2 pe-12 text-small [overflow-wrap:anywhere] text-text-muted">
-                    <bdi dir="auto">{t('builder.pictureSaving', { filename })}</bdi>
-                  </p>
-                ) : (
-                  <img
-                    src={address}
-                    alt={filename}
-                    onError={() => {
-                      context.addressFailed(address);
+      <ul className="flex flex-wrap items-start gap-3">
+        {block.imageIds.map((attachmentId, index) => {
+          const image = context.images.get(attachmentId);
+          const filename = image?.filename ?? '';
+          const address =
+            image?.url === null || image === undefined
+              ? null
+              : downloadAddress(attachmentId, image.url, context.origin);
+          return (
+            <li key={attachmentId} className="relative w-48 max-w-full self-start">
+              {address === null ? (
+                <p className="min-h-14 rounded-md border border-border bg-surface p-2 pe-12 text-small [overflow-wrap:anywhere] text-text-muted">
+                  <bdi dir="auto">{t('builder.pictureSaving', { filename })}</bdi>
+                </p>
+              ) : (
+                <img
+                  src={address}
+                  alt={filename}
+                  onError={() => {
+                    context.addressFailed(address);
+                  }}
+                  referrerPolicy="no-referrer"
+                  className="h-32 w-full rounded-md border border-border bg-surface object-scale-down"
+                />
+              )}
+              <span className="absolute end-0 top-0 flex [&_[data-tooltip]]:end-0 [&_[data-tooltip]]:start-auto [&_[data-tooltip]]:max-w-48">
+                <Tooltip text={t('builder.removePicture', { filename })}>
+                  <button
+                    type="button"
+                    id={focusId(context.prefix, block.id, `remove-picture-${attachmentId}`)}
+                    aria-label={t('builder.removePicture', { filename })}
+                    className="inline-flex size-11 items-center justify-center rounded-md picture-detach"
+                    onClick={() => {
+                      removePicture(index);
                     }}
-                    referrerPolicy="no-referrer"
-                    className="h-32 w-full rounded-md border border-border bg-surface object-scale-down"
-                  />
-                )}
-                <span className="absolute end-0 top-0 flex [&_[data-tooltip]]:end-0 [&_[data-tooltip]]:start-auto [&_[data-tooltip]]:max-w-48">
-                  <Tooltip text={t('builder.removePicture', { filename })}>
-                    <button
-                      type="button"
-                      id={focusId(context.prefix, block.id, `remove-picture-${attachmentId}`)}
-                      aria-label={t('builder.removePicture', { filename })}
-                      className="inline-flex size-11 items-center justify-center rounded-md picture-detach"
-                      onClick={() => {
-                        removePicture(index);
-                      }}
-                    >
-                      <CrossIcon size={22} />
-                    </button>
-                  </Tooltip>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  >
+                    <CrossIcon size={22} />
+                  </button>
+                </Tooltip>
+              </span>
+            </li>
+          );
+        })}
+        {context.canAddPictures ? (
+          <li>
+            <button
+              type="button"
+              id={addId}
+              aria-disabled={full}
+              aria-label={t('builder.addPicture')}
+              title={t('builder.addPicture')}
+              className="picture-add aria-disabled:opacity-60 flex size-32 items-center justify-center rounded-md border border-dashed border-border-strong text-icon hover:border-accent hover:bg-accent-soft hover:text-accent-text"
+              onClick={() => {
+                if (!full) fileInput.current?.click();
+              }}
+            >
+              <PlusIcon size={24} />
+            </button>
+          </li>
+        ) : null}
+      </ul>
+      {context.canAddPictures ? (
+        <input
+          ref={fileInput}
+          type="file"
+          disabled={full}
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.item(0) ?? null;
+            event.target.value = '';
+            if (file !== null && !full) {
+              actions.addPicture(file);
+            }
+          }}
+        />
+      ) : null}
       {context.uploads.length === 0 ? null : (
         <ul className="flex flex-col gap-2">
           {context.uploads.map((entry) => (
@@ -455,36 +490,6 @@ function PicturesEditor({
           ))}
         </ul>
       )}
-      {context.canAddPictures ? (
-        <div>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            tabIndex={-1}
-            aria-hidden="true"
-            className="sr-only"
-            onChange={(event) => {
-              const file = event.target.files?.item(0) ?? null;
-              event.target.value = '';
-              if (file !== null) {
-                actions.addPicture(file);
-              }
-            }}
-          />
-          <ActionButton
-            busy={false}
-            unavailable={full}
-            onClick={() => {
-              fileInput.current?.click();
-            }}
-            className={quietButtonClass}
-            id={addId}
-          >
-            {t('builder.addPicture')}
-          </ActionButton>
-        </div>
-      ) : null}
     </Group>
   );
 }
@@ -558,19 +563,29 @@ function FileKinds({
 
   return (
     <Group label={t('builder.allowedKinds')}>
-      {fileKinds.map((kind) => (
-        <label key={kind} className="flex min-h-11 items-center gap-2">
-          <input
-            type="checkbox"
-            checked={block.allowedKinds.includes(kind)}
-            onChange={(event) => {
-              toggle(kind, event.target.checked);
-            }}
-            className="size-5"
-          />
-          {t(`builder.kinds.${kind}`)}
-        </label>
-      ))}
+      <div className="flex max-w-full gap-2 overflow-x-auto p-1">
+        {fileKinds.map((kind) => {
+          const selected = block.allowedKinds.includes(kind);
+          const extensions = answerExtensions(kind)
+            .map((ext) => ext.slice(1).toUpperCase())
+            .join(' · ');
+          return (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={selected}
+              aria-disabled={selected && block.allowedKinds.length === 1}
+              title={t(`builder.kinds.${kind}`) + ': ' + extensions}
+              className="answer-format shrink-0"
+              onClick={() => {
+                toggle(kind, !selected);
+              }}
+            >
+              {extensions}
+            </button>
+          );
+        })}
+      </div>
     </Group>
   );
 }
@@ -644,16 +659,16 @@ function QuestionEditor({
       {block.type === 'file' ? (
         <>
           <FileKinds block={block} actions={actions} />
-          <label className="flex min-h-11 items-center gap-2">
-            <input
-              type="checkbox"
-              checked={block.allowTextAnswer ?? false}
-              onChange={(event) => {
-                actions.change({ ...block, allowTextAnswer: event.currentTarget.checked });
-              }}
-            />
+          <button
+            type="button"
+            className="answer-format self-start"
+            aria-pressed={block.allowTextAnswer ?? false}
+            onClick={() => {
+              actions.change({ ...block, allowTextAnswer: !block.allowTextAnswer });
+            }}
+          >
             {t('builder.allowTextAnswer')}
-          </label>
+          </button>
           <IntegerField
             id={id('max-files')}
             label={t('builder.maxFiles')}

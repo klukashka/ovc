@@ -413,9 +413,7 @@ function Editor({
   } = useReorderDrag({
     enabled: true,
     itemKeys: blocks.map((block) => block.id),
-    onMove: (from, to) => {
-      changeBlocks((current) => placeBlock(current, from, to));
-    },
+    onMove: reorderBlocks,
   });
   const failedAddresses = useRef(new Set<string>());
   const titleValue = useRef(title);
@@ -593,6 +591,10 @@ function Editor({
 
   function changeBlocks(change: (current: readonly Block[]) => readonly Block[]): void {
     commit(titleValue.current, change(blocksValue.current));
+  }
+
+  function reorderBlocks(from: number, to: number): void {
+    changeBlocks((current) => placeBlock(current, from, to));
   }
 
   function insertAt(index: number, block: Block): void {
@@ -926,7 +928,7 @@ function Editor({
       </div>
       <div className={wide ? 'grid grid-cols-[200px_minmax(0,1fr)] items-start gap-6' : 'flex min-w-0 flex-col gap-6'}>
         <div ref={navigation} className={wide ? 'min-w-0' : 'hidden'}>
-          {wide ? <BlockNavigation blocks={blocks} prefix={prefix} /> : null}
+          {wide ? <BlockNavigation blocks={blocks} prefix={prefix} onMove={reorderBlocks} /> : null}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-label={t('builder.blocks')} className="flex min-w-0 flex-col gap-2">

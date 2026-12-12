@@ -32,6 +32,10 @@ export const answerFileLimitBytes = 25_000_000;
 
 export const webpLimitBytes = 8 * 1024 * 1024;
 
+export function answerExtensions(kind: StudentFileKind): readonly string[] {
+  return kindFormats[kind].extensions;
+}
+
 export function acceptList(kinds: readonly StudentFileKind[]): string {
   return kinds.flatMap((kind) => [...kindFormats[kind].mediaTypes, ...kindFormats[kind].extensions]).join(',');
 }
