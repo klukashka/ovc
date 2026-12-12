@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
@@ -264,6 +264,7 @@ function Editor({
   const fieldProblems = useFieldProblems();
   const [title, setTitle] = useState(initial?.title ?? '');
   const [place, setPlace] = useState<Place>(() => placeOf(initial));
+  const [insertSlot, setInsertSlot] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<readonly Block[]>(() => (initial?.blocks ?? []).map(parseBlock));
   const savedQuery = useQuery({
     queryKey: ownTaskKey(initial?.id ?? 'new'),
@@ -371,17 +372,21 @@ function Editor({
     focus(focusId(prefix, block.id, 'first'));
   }
 
-  function addBlock(type: NewBlockType | 'material', opener: HTMLElement | null): void {
+  function addBlock(
+    type: NewBlockType | 'material',
+    opener: HTMLElement | null,
+    at = blocksValue.current.length,
+  ): void {
     if (blocksValue.current.length >= bankBlockLimit) {
       return;
     }
     if (type === 'material') {
       pickerOpener.current = opener;
-      setPicker({ kind: 'insert', at: blocksValue.current.length });
+      setPicker({ kind: 'insert', at });
       return;
     }
     insertAt(
-      blocksValue.current.length,
+      at,
       newBlock(type, () => crypto.randomUUID()),
     );
   }
@@ -667,27 +672,43 @@ function Editor({
       <div className="flex min-w-0 flex-col gap-4">
         <section aria-label={t('bank.editor.blocks')} className="flex min-w-0 flex-col gap-2">
           <div className="relative">
-            <div ref={listRef} className="flex flex-col divide-y divide-border">
+            <div ref={listRef} className="flex flex-col">
               {blocks.map((block, index) => (
-                <BlockCard
-                  key={block.id}
-                  block={block}
-                  context={{
-                    prefix,
-                    origin: window.location.origin,
-                    index,
-                    count: blocks.length,
-                    problems: revealed ? (blockProblems.get(block.id) ?? []) : [],
-                    materials: display.materials,
-                    images: display.images,
-                    uploads: uploads.filter((entry) => entry.blockId === block.id),
-                    canAddPictures: true,
-                    full,
-                    fullHint: t('bank.editor.blockLimit'),
-                    addressFailed,
-                  }}
-                  actions={blockActions(block, index)}
-                />
+                <Fragment key={block.id}>
+                  <BlockCard
+                    block={block}
+                    context={{
+                      prefix,
+                      origin: window.location.origin,
+                      index,
+                      count: blocks.length,
+                      problems: revealed ? (blockProblems.get(block.id) ?? []) : [],
+                      materials: display.materials,
+                      images: display.images,
+                      uploads: uploads.filter((entry) => entry.blockId === block.id),
+                      canAddPictures: true,
+                      full,
+                      fullHint: t('bank.editor.blockLimit'),
+                      addressFailed,
+                    }}
+                    actions={blockActions(block, index)}
+                  />
+                  {index < blocks.length - 1 ? (
+                    <AddBlockChoices
+                      controlId={`${prefix}-insert-${block.id}`}
+                      after={index + 1}
+                      expanded={insertSlot === block.id}
+                      onExpand={(open) => {
+                        setInsertSlot(open ? block.id : null);
+                      }}
+                      unavailable={full}
+                      limitDescriptionId={full ? `${addBlockId}-full` : undefined}
+                      onChoose={(type, opener) => {
+                        addBlock(type, opener, index + 1);
+                      }}
+                    />
+                  ) : null}
+                </Fragment>
               ))}
             </div>
             <div ref={placeholderRef} hidden data-drop-placeholder="" className={dropPlaceholderClass} />
@@ -699,6 +720,10 @@ function Editor({
           capacity={{
             label: t('bank.editor.capacity', { count: blocks.length, limit: bankBlockLimit }),
             fullHint: full ? t('bank.editor.blockLimit') : null,
+          }}
+          expanded={insertSlot === 'end'}
+          onExpand={(open) => {
+            setInsertSlot(open ? 'end' : null);
           }}
           onChoose={addBlock}
         />

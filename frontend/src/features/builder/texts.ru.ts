@@ -46,6 +46,7 @@ export const builderTexts: BuilderTexts = {
   reload: 'Обновить',
   preview: 'Предпросмотр',
   blocks: 'Блоки',
+  addAfter: 'Добавить блок после задания {position}',
   addBlock: 'Добавить блок',
   fromBank: 'Из банка заданий',
   fromBankHint: 'Задания из общего банка и вашего',

@@ -659,17 +659,19 @@ function QuestionEditor({
       {block.type === 'file' ? (
         <>
           <FileKinds block={block} actions={actions} />
-          <button
-            type="button"
-            className="answer-format self-start"
-            aria-pressed={block.allowTextAnswer ?? false}
-            onClick={() => {
-              actions.change({ ...block, allowTextAnswer: !block.allowTextAnswer });
-            }}
-          >
+          <label className="answer-setting min-h-11 cursor-pointer text-strong">
             {t('builder.allowTextAnswer')}
-          </button>
+            <input
+              type="checkbox"
+              className="answer-check"
+              checked={block.allowTextAnswer ?? false}
+              onChange={(event) => {
+                actions.change({ ...block, allowTextAnswer: event.target.checked });
+              }}
+            />
+          </label>
           <IntegerField
+            inline
             id={id('max-files')}
             label={t('builder.maxFiles')}
             value={block.maxFiles}
@@ -682,6 +684,7 @@ function QuestionEditor({
         </>
       ) : null}
       <IntegerField
+        inline
         id={id('points')}
         label={t('builder.points')}
         value={block.points}

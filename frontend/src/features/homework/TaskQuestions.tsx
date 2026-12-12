@@ -284,17 +284,18 @@ function TypeFields({
       return null;
     case 'file':
       return (
-        <button
-          type="button"
-          className="answer-format self-start"
-          aria-pressed={question.allowTextAnswer ?? false}
-          disabled={locked}
-          onClick={() => {
-            onChange({ ...question, allowTextAnswer: !question.allowTextAnswer });
-          }}
-        >
+        <label className="answer-setting min-h-11 cursor-pointer text-label">
           {t('homework.newTask.allowTextAnswer')}
-        </button>
+          <input
+            type="checkbox"
+            className="answer-check"
+            checked={question.allowTextAnswer ?? false}
+            disabled={locked}
+            onChange={(event) => {
+              onChange({ ...question, allowTextAnswer: event.target.checked });
+            }}
+          />
+        </label>
       );
   }
 }
@@ -340,7 +341,7 @@ function QuestionCard({
       />
       <TypeFields question={question} message={message} locked={locked} onChange={onChange} />
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
+        <div className="answer-setting min-w-0 flex-1">
           <label htmlFor={pointsId} className="text-label">
             {t('homework.newTask.points')}
           </label>

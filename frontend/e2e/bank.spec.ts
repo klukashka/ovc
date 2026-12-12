@@ -535,6 +535,7 @@ test.describe('мой банк', () => {
   }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openBank(page, tutor, '/bank/tasks/new', 'Новое задание');
+    await addBar(page).getByRole('button', { name: 'Добавить блок', exact: true }).click();
     await addBar(page).getByRole('button', { name: 'Файл', exact: true }).click();
     const question = editorBlock(page, '1. Файл');
     const answerFiles = question.getByRole('group', {
@@ -544,12 +545,12 @@ test.describe('мой банк', () => {
     const audio = answerFiles.getByRole('button', { name: 'MP3 · M4A · OGG · OGA · OPUS · WAV', exact: true });
     await expect(audio).toHaveAttribute('aria-pressed', 'false');
     await audio.click();
-    const text = question.getByRole('button', { name: 'Разрешить ответ текстом', exact: true });
-    await expect(text).toHaveAttribute('aria-pressed', 'false');
+    const text = question.getByRole('checkbox', { name: 'Разрешить ответ текстом', exact: true });
+    await expect(text).not.toBeChecked();
     await text.click();
-    await expect(text).toHaveAttribute('aria-pressed', 'true');
+    await expect(text).toBeChecked();
     await text.click();
-    await expect(text).toHaveAttribute('aria-pressed', 'false');
+    await expect(text).not.toBeChecked();
     const add = question.getByRole('button', { name: 'Добавить изображение к условию', exact: true });
     const chooser = page.waitForEvent('filechooser');
     await add.click();
@@ -577,7 +578,8 @@ test.describe('мой банк', () => {
     await page.getByLabel('Название', { exact: true }).fill('Органоиды клетки');
     await choose(page, 'Предмет', bank.subject.name);
     await choose(page, 'Раздел', bank.section.name);
-    await page.getByRole('button', { name: 'Инструкция', exact: true }).click();
+    await addBar(page).getByRole('button', { name: 'Добавить блок', exact: true }).click();
+    await addBar(page).getByRole('button', { name: 'Инструкция', exact: true }).click();
 
     await page.getByRole('button', { name: 'Сохранить' }).click();
 
@@ -597,7 +599,8 @@ test.describe('мой банк', () => {
     await choose(page, 'Предмет', bank.subject.name);
     await choose(page, 'Раздел', bank.section.name);
     await choose(page, 'Тема', bank.topic.name);
-    await page.getByRole('button', { name: 'Инструкция', exact: true }).click();
+    await addBar(page).getByRole('button', { name: 'Добавить блок', exact: true }).click();
+    await addBar(page).getByRole('button', { name: 'Инструкция', exact: true }).click();
     await page.keyboard.type('Прочитайте параграф.');
 
     await page.getByRole('button', { name: 'Сохранить' }).click();
@@ -631,6 +634,7 @@ test.describe('мой банк', () => {
     const bar = addBar(page);
     await bar.getByText('9 из 10').waitFor();
 
+    await bar.getByRole('button', { name: 'Добавить блок', exact: true }).click();
     await bar.getByRole('button', { name: 'Инструкция', exact: true }).click();
 
     await expect(bar).toContainText('10 из 10');
@@ -662,6 +666,7 @@ test.describe('мой банк', () => {
     const task = await createOwnTask(deployment, tutor, 'Порядок', ownPlace(bank), 1);
     await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Порядок');
 
+    await addBar(page).getByRole('button', { name: 'Добавить блок', exact: true }).click();
     await addBar(page).getByRole('button', { name: 'Инструкция', exact: true }).click();
 
     await expect(editorBlock(page, '2. Инструкция').getByRole('textbox', { name: 'Текст', exact: true })).toBeFocused();
@@ -744,7 +749,7 @@ test.describe('мой банк', () => {
 
     await page.getByRole('dialog').getByRole('button', { name: 'Удалить блок', exact: true }).click();
 
-    await expect(addBar(page).getByRole('heading', { name: 'Добавить блок', exact: true })).toBeFocused();
+    await expect(addBar(page).getByRole('button', { name: 'Добавить блок', exact: true })).toBeFocused();
   });
 
   test('a stale version shows the conflict notice with «Обновить» and keeps the unsaved title', async ({

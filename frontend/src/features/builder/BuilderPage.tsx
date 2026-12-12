@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Fragment,
   type ReactElement,
   type RefObject,
   Suspense,
@@ -18,7 +19,6 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
 
 import { useScheduler } from '../../app/clock.ts';
-import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -138,7 +138,6 @@ function IssueButton({
 
 const expiryMarginMilliseconds = 30_000;
 const minimumRefetchMilliseconds = 5_000;
-const stickyBarOffset = 12;
 
 type PickerTarget =
   { readonly kind: 'insert'; readonly at: number } | { readonly kind: 'replace'; readonly blockId: string };
@@ -363,6 +362,7 @@ function Editor({
   useEffect(() => {
     onTitle(title);
   }, [title, onTitle]);
+  const [insertSlot, setInsertSlot] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<readonly Block[]>(() => initial.blocks.map(parseBlock));
   const [picked, setPicked] = useState<DisplayEntries>(noDisplayEntries);
   const display = useMemo(() => displayEntries(latest, picked), [latest, picked]);
@@ -378,6 +378,7 @@ function Editor({
   const bankEntry = useRef<HTMLButtonElement>(null);
   const [bankLoaded, setBankLoaded] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
+  const bankRequest = useRef(0);
   const [bankOpening, setBankOpening] = useState(false);
   const [bankReady, setBankReady] = useState(false);
   const [bankVersion, setBankVersion] = useState(initial.version);
@@ -395,8 +396,6 @@ function Editor({
     issuedId === null ? null : { issueId: issuedId, count: 1 },
   );
   const root = useRef<HTMLDivElement>(null);
-  const addBar = useRef<HTMLElement>(null);
-  const stickyBar = useMediaQuery(wideLayoutQuery);
   const navigation = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   const layoutWide = useRef(false);
@@ -453,7 +452,7 @@ function Editor({
       if (element === null) {
         return;
       }
-      const next = element.getBoundingClientRect().width >= 1048;
+      const next = element.getBoundingClientRect().width >= 960;
       if (next === layoutWide.current) {
         return;
       }
@@ -477,57 +476,6 @@ function Editor({
       root.current?.closest('article')?.querySelector('h1')?.focus();
     }
   }, [wide]);
-
-  useLayoutEffect(() => {
-    const bar = addBar.current;
-    const documentRoot = document.documentElement;
-    if (bar === null || !stickyBar) {
-      return undefined;
-    }
-    const measured: HTMLElement = bar;
-    function follow(): void {
-      documentRoot.style.setProperty('--add-bar-height', `${String(measured.offsetHeight + stickyBarOffset)}px`);
-    }
-    follow();
-    const observer = new ResizeObserver(follow);
-    observer.observe(measured);
-    return (): void => {
-      observer.disconnect();
-      documentRoot.style.removeProperty('--add-bar-height');
-    };
-  }, [stickyBar]);
-
-  useEffect(() => {
-    const editor = root.current;
-    if (editor === null) {
-      return undefined;
-    }
-    let frame = 0;
-    function reveal(event: FocusEvent): void {
-      const focused = event.target;
-      const bar = addBar.current;
-      if (
-        !(focused instanceof Element) ||
-        bar === null ||
-        bar.contains(focused) ||
-        focused.closest('dialog') !== null
-      ) {
-        return;
-      }
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        const overlap = focused.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
-        if (document.activeElement === focused && overlap > 0 && getComputedStyle(bar).position === 'sticky') {
-          window.scrollBy({ top: overlap });
-        }
-      });
-    }
-    editor.addEventListener('focusin', reveal);
-    return (): void => {
-      editor.removeEventListener('focusin', reveal);
-      window.cancelAnimationFrame(frame);
-    };
-  }, []);
 
   useEffect(
     () => (): void => {
@@ -602,14 +550,18 @@ function Editor({
     focus(focusId(prefix, block.id, 'first'));
   }
 
-  function addBlock(type: NewBlockType | 'material', opener: HTMLElement | null): void {
+  function addBlock(
+    type: NewBlockType | 'material',
+    opener: HTMLElement | null,
+    at = blocksValue.current.length,
+  ): void {
     if (type === 'material') {
       pickerOpener.current = opener;
-      setPicker({ kind: 'insert', at: blocksValue.current.length });
+      setPicker({ kind: 'insert', at });
       return;
     }
     insertAt(
-      blocksValue.current.length,
+      at,
       newBlock(type, () => crypto.randomUUID()),
     );
   }
@@ -762,10 +714,21 @@ function Editor({
     }
   }
 
+  function changeInsertion(slot: string | null): void {
+    if (slot !== 'end') {
+      bankRequest.current += 1;
+      setBankOpening(false);
+      setBankOpen(false);
+    }
+    setInsertSlot(slot);
+  }
+
   async function openBankSheet(): Promise<void> {
+    const request = ++bankRequest.current;
     setBankOpening(true);
     try {
       const [clean] = await Promise.all([autosave.flush(), loadBankSheet()]);
+      if (request !== bankRequest.current) return;
       setBankLoaded(true);
       if (clean) {
         setBankVersion(autosave.savedVersion);
@@ -775,9 +738,9 @@ function Editor({
       }
     } catch (error: unknown) {
       console.error('bank_sheet_load_failed', error instanceof Error ? error.name : typeof error);
-      setBankFailed((count) => count + 1);
+      if (request === bankRequest.current) setBankFailed((count) => count + 1);
     } finally {
-      setBankOpening(false);
+      if (request === bankRequest.current) setBankOpening(false);
     }
   }
 
@@ -847,7 +810,7 @@ function Editor({
   }
 
   return (
-    <div ref={root} className="flex min-w-0 flex-col gap-6">
+    <div ref={root} data-block-editor="" className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-3 border-b border-border pb-4">
         <div className="flex flex-col gap-1">
           <label htmlFor={titleId} className="text-strong">
@@ -926,10 +889,7 @@ function Editor({
         {previewAlert === null ? null : <FormAlert>{previewAlert}</FormAlert>}
         {status.kind === 'conflict' ? <ConflictNotice onReload={onReload} /> : null}
       </div>
-      <div className={wide ? 'grid grid-cols-[200px_minmax(0,1fr)] items-start gap-6' : 'flex min-w-0 flex-col gap-6'}>
-        <div ref={navigation} className={wide ? 'min-w-0' : 'hidden'}>
-          {wide ? <BlockNavigation blocks={blocks} prefix={prefix} onMove={reorderBlocks} /> : null}
-        </div>
+      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_200px] items-start gap-6' : 'flex min-w-0 flex-col gap-6'}>
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-label={t('builder.blocks')} className="flex min-w-0 flex-col gap-2">
             {templateProblems.length === 0 ? null : (
@@ -938,59 +898,73 @@ function Editor({
               </p>
             )}
             <div className="relative">
-              <div ref={listRef} aria-busy={bankTexts.pending} className="flex flex-col divide-y divide-border">
+              <div ref={listRef} aria-busy={bankTexts.pending} className="flex flex-col">
                 {blocks.map((block, index) => (
-                  <BlockCard
-                    key={block.id}
-                    block={block}
-                    context={{
-                      prefix,
-                      origin: window.location.origin,
-                      index,
-                      count: blocks.length,
-                      problems: showProblems ? (summary.problems.get(block.id) ?? []) : [],
-                      materials: display.materials,
-                      images: display.images,
-                      uploads: uploads.filter((entry) => entry.blockId === block.id),
-                      canAddPictures: me.email_verified,
-                      full: blocks.length >= limits.blocks,
-                      addressFailed,
-                    }}
-                    actions={blockActions(block, index)}
-                    notice={
-                      savedToBank?.blockId === block.id ? (
-                        <>
-                          <span className="min-w-0 break-words">
-                            {t('bank.save.saved', { title: savedToBank.task.title })}
-                          </span>
-                          <Link to={ownTaskAddress(savedToBank.task.id)} className={actionClass}>
-                            <ChevronRightIcon />
-                            {t('bank.save.open')}
-                          </Link>
-                        </>
-                      ) : null
-                    }
-                    problem={
-                      saveTarget?.blockId === block.id && bankTexts.failed ? (
-                        <LoadFailed
-                          error={asApiError(undefined)}
-                          onRetry={bankTexts.retry}
-                          focusIfLost={() => {
-                            if (focusIsLost()) {
-                              focus(focusId(prefix, block.id, 'actions'));
-                            }
-                          }}
-                        />
-                      ) : null
-                    }
-                  />
+                  <Fragment key={block.id}>
+                    <BlockCard
+                      block={block}
+                      context={{
+                        prefix,
+                        origin: window.location.origin,
+                        index,
+                        count: blocks.length,
+                        problems: showProblems ? (summary.problems.get(block.id) ?? []) : [],
+                        materials: display.materials,
+                        images: display.images,
+                        uploads: uploads.filter((entry) => entry.blockId === block.id),
+                        canAddPictures: me.email_verified,
+                        full: blocks.length >= limits.blocks,
+                        addressFailed,
+                      }}
+                      actions={blockActions(block, index)}
+                      notice={
+                        savedToBank?.blockId === block.id ? (
+                          <>
+                            <span className="min-w-0 break-words">
+                              {t('bank.save.saved', { title: savedToBank.task.title })}
+                            </span>
+                            <Link to={ownTaskAddress(savedToBank.task.id)} className={actionClass}>
+                              <ChevronRightIcon />
+                              {t('bank.save.open')}
+                            </Link>
+                          </>
+                        ) : null
+                      }
+                      problem={
+                        saveTarget?.blockId === block.id && bankTexts.failed ? (
+                          <LoadFailed
+                            error={asApiError(undefined)}
+                            onRetry={bankTexts.retry}
+                            focusIfLost={() => {
+                              if (focusIsLost()) {
+                                focus(focusId(prefix, block.id, 'actions'));
+                              }
+                            }}
+                          />
+                        ) : null
+                      }
+                    />
+                    {index < blocks.length - 1 ? (
+                      <AddBlockChoices
+                        controlId={`${prefix}-insert-${block.id}`}
+                        after={index + 1}
+                        expanded={insertSlot === block.id}
+                        onExpand={(open) => {
+                          changeInsertion(open ? block.id : null);
+                        }}
+                        unavailable={blocks.length >= limits.blocks}
+                        onChoose={(type, opener) => {
+                          addBlock(type, opener, index + 1);
+                        }}
+                      />
+                    ) : null}
+                  </Fragment>
                 ))}
               </div>
               <div ref={placeholderRef} hidden data-drop-placeholder="" className={dropPlaceholderClass} />
             </div>
           </section>
           <AddBlockChoices
-            barRef={addBar}
             controlId={`${prefix}-add-block`}
             unavailable={blocks.length >= limits.blocks}
             bankButton={bankEntry}
@@ -1005,6 +979,10 @@ function Editor({
                   }
                 : undefined
             }
+            expanded={insertSlot === 'end'}
+            onExpand={(open) => {
+              changeInsertion(open ? 'end' : null);
+            }}
             onChoose={addBlock}
           />
           {bankFailed === 0 ? null : <FormAlert key={bankFailed}>{t('errors.internal')}</FormAlert>}
@@ -1019,6 +997,9 @@ function Editor({
               }}
             />
           ) : null}
+        </div>
+        <div ref={navigation} className={wide ? 'min-w-0' : 'hidden'}>
+          {wide ? <BlockNavigation blocks={blocks} prefix={prefix} onMove={reorderBlocks} /> : null}
         </div>
       </div>
       <SaveToBankDialog
