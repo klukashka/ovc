@@ -121,6 +121,15 @@
   transition: none;
 }
 
+.picture-detach {
+  color: white;
+  background: transparent;
+}
+
+.picture-detach svg {
+  filter: drop-shadow(0 1px 0 #262016) drop-shadow(0 1px 2px #262016);
+}
+
 .panel-separator {
   width: 44px;
 }

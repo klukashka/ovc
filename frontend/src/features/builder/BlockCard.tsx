@@ -23,6 +23,7 @@ import {
 } from '../../components/ui/icons.tsx';
 
 import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
+import { Tooltip } from '../../components/ui/Tooltip.tsx';
 import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { liftedItemClass } from '../../components/ui/reorderDrag.ts';
@@ -427,15 +428,20 @@ function PicturesEditor({
                     className="h-32 w-full rounded-md border border-border bg-surface object-scale-down"
                   />
                 )}
-                <span className="absolute end-0 top-0 flex rounded-md bg-surface [&_[data-tooltip]]:end-0 [&_[data-tooltip]]:start-auto [&_[data-tooltip]]:max-w-48">
-                  <IconButton
-                    id={focusId(context.prefix, block.id, `remove-picture-${attachmentId}`)}
-                    label={t('builder.removePicture', { filename })}
-                    icon={<CrossIcon size={20} />}
-                    onClick={() => {
-                      removePicture(index);
-                    }}
-                  />
+                <span className="absolute end-0 top-0 flex [&_[data-tooltip]]:end-0 [&_[data-tooltip]]:start-auto [&_[data-tooltip]]:max-w-48">
+                  <Tooltip text={t('builder.removePicture', { filename })}>
+                    <button
+                      type="button"
+                      id={focusId(context.prefix, block.id, `remove-picture-${attachmentId}`)}
+                      aria-label={t('builder.removePicture', { filename })}
+                      className="inline-flex size-11 items-center justify-center rounded-md picture-detach"
+                      onClick={() => {
+                        removePicture(index);
+                      }}
+                    >
+                      <CrossIcon size={22} />
+                    </button>
+                  </Tooltip>
                 </span>
               </li>
             );

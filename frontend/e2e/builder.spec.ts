@@ -2066,9 +2066,20 @@ test.describe('builder pictures', () => {
       await detach.focus();
       const tooltip = question.getByText(label, { exact: true });
       await expect(tooltip).toBeVisible();
-      const tip = await boxOf(tooltip);
-      const frame = await boxOf(preview);
-      const button = await boxOf(detach);
+      const { tip, frame, button } = await detach.evaluate((element) => {
+        const picture = element.closest('li')?.querySelector('img');
+        const hint = element.parentElement?.querySelector('[data-tooltip]');
+        if (!picture || !hint) throw new Error('The picture and its visible tooltip must share the detach control');
+        function bounds(node: Element): { x: number; y: number; width: number; height: number } {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          return { x, y, width, height };
+        }
+        return {
+          tip: bounds(hint),
+          frame: bounds(picture),
+          button: bounds(element),
+        };
+      });
       expect(tip.x).toBeGreaterThanOrEqual(0);
       expect(tip.x + tip.width).toBeLessThanOrEqual(360);
       expect(button.y).toBeCloseTo(frame.y, 0);
