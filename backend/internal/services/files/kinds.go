@@ -95,8 +95,9 @@ func kindForExtension(name string) (fileKind, bool) {
 var zipSignature = []byte{'P', 'K', 0x03, 0x04}
 
 type kindPolicy struct {
-	allowed []fileKind
-	video   bool
+	extensions []string
+	allowed    []fileKind
+	video      bool
 }
 
 var (
@@ -111,6 +112,9 @@ var (
 )
 
 func (p kindPolicy) detect(head []byte, name string) (fileKind, bool) {
+	if p.extensions != nil && !slices.Contains(p.extensions, strings.ToLower(path.Ext(name))) {
+		return "", false
+	}
 	kind, detected := detectKind(head, name)
 	if p.video && ftypBox(head) {
 		kind, detected = detectBrandedKind(head, name)

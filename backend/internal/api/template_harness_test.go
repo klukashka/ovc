@@ -19,24 +19,25 @@ type templateOptionJSON struct {
 }
 
 type templateBlockJSON struct {
-	ID              string                `json:"id"`
-	Type            string                `json:"type"`
-	Text            *string               `json:"text,omitempty"`
-	MaterialID      *string               `json:"material_id,omitempty"`
-	Prompt          *string               `json:"prompt,omitempty"`
-	ImageIDs        *[]string             `json:"image_ids,omitempty"`
-	Options         *[]templateOptionJSON `json:"options,omitempty"`
-	Scoring         *string               `json:"scoring,omitempty"`
-	AcceptedAnswers *[]string             `json:"accepted_answers,omitempty"`
-	Value           *string               `json:"value,omitempty"`
-	Tolerance       *string               `json:"tolerance,omitempty"`
-	MaxLength       *int32                `json:"max_length,omitempty"`
-	AllowedKinds    *[]string             `json:"allowed_kinds,omitempty"`
-	MaxFiles        *int32                `json:"max_files,omitempty"`
-	AllowTextAnswer *bool                 `json:"allow_text_answer,omitempty"`
-	Points          *int32                `json:"points,omitempty"`
-	Explanation     *string               `json:"explanation,omitempty"`
-	LinkFrom        *string               `json:"link_from,omitempty"`
+	ID                string                `json:"id"`
+	Type              string                `json:"type"`
+	Text              *string               `json:"text,omitempty"`
+	MaterialID        *string               `json:"material_id,omitempty"`
+	Prompt            *string               `json:"prompt,omitempty"`
+	ImageIDs          *[]string             `json:"image_ids,omitempty"`
+	Options           *[]templateOptionJSON `json:"options,omitempty"`
+	Scoring           *string               `json:"scoring,omitempty"`
+	AcceptedAnswers   *[]string             `json:"accepted_answers,omitempty"`
+	Value             *string               `json:"value,omitempty"`
+	Tolerance         *string               `json:"tolerance,omitempty"`
+	MaxLength         *int32                `json:"max_length,omitempty"`
+	AllowedKinds      *[]string             `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string             `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32                `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool                 `json:"allow_text_answer,omitempty"`
+	Points            *int32                `json:"points,omitempty"`
+	Explanation       *string               `json:"explanation,omitempty"`
+	LinkFrom          *string               `json:"link_from,omitempty"`
 }
 
 type templateFileBody struct {

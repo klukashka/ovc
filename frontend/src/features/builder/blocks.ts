@@ -69,6 +69,7 @@ type BlockContent =
   | (QuestionFields & { readonly type: 'long_text'; readonly maxLength: number })
   | (QuestionFields & {
       readonly type: 'file';
+      readonly allowedExtensions?: readonly string[] | undefined;
       readonly allowedKinds: readonly FileKind[];
       readonly maxFiles: number;
       readonly allowTextAnswer?: boolean;
@@ -164,6 +165,7 @@ function parseContent(block: TemplateBlockResponse): BlockContent {
         ...questionFields(block),
         type: 'file',
         allowedKinds: kinds.filter(isFileKind),
+        allowedExtensions: block.allowed_extensions,
         maxFiles: required(block.max_files, 'max_files'),
         ...(block.allow_text_answer ? { allowTextAnswer: true } : {}),
       };
@@ -211,6 +213,7 @@ function contentInput(block: Block): TemplateBlockInput {
       return {
         ...questionInput(block),
         allowed_kinds: [...block.allowedKinds],
+        ...(block.allowedExtensions === undefined ? {} : { allowed_extensions: [...block.allowedExtensions] }),
         max_files: block.maxFiles,
         ...(block.allowTextAnswer ? { allow_text_answer: true } : {}),
       };

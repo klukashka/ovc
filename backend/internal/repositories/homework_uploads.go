@@ -18,10 +18,11 @@ var ErrMalformedAllowedKinds = errors.New("a file question's allowed kinds are m
 type UploadSubmission = dbgen.GetUploadSubmissionRow
 
 type LockedUploadIssue struct {
-	Status           domain.IssueStatus
-	MarkedForErasure bool
-	FileQuestion     bool
-	AllowedKinds     []domain.AnswerFileKind
+	Status            domain.IssueStatus
+	MarkedForErasure  bool
+	FileQuestion      bool
+	AllowedKinds      []domain.AnswerFileKind
+	AllowedExtensions []string
 }
 
 func (r Homework) UploadSubmission(ctx context.Context, id domain.SubmissionID, caller domain.UserID, asStudent bool) (UploadSubmission, error) {
@@ -40,17 +41,25 @@ func (r Homework) LockUploadIssue(ctx context.Context, id domain.IssueID, tutor 
 		return LockedUploadIssue{}, err
 	}
 	locked := LockedUploadIssue{Status: row.Status, MarkedForErasure: row.MarkedForErasure}
-	if row.AllowedKinds == nil {
+	if row.FileQuestion == nil {
 		return locked, nil
 	}
-	var kinds []domain.AnswerFileKind
-	if err := json.Unmarshal(row.AllowedKinds, &kinds); err != nil {
+	var policy struct {
+		Kinds      []domain.AnswerFileKind `json:"allowed_kinds"`
+		Extensions json.RawMessage         `json:"allowed_extensions"`
+	}
+	if err := json.Unmarshal(row.FileQuestion, &policy); err != nil {
 		return LockedUploadIssue{}, fmt.Errorf("%w: %w", ErrMalformedAllowedKinds, err)
 	}
-	if !domain.ValidAllowedKinds(kinds) {
+	if !domain.ValidAllowedKinds(policy.Kinds) {
 		return LockedUploadIssue{}, ErrMalformedAllowedKinds
 	}
-	locked.FileQuestion, locked.AllowedKinds = true, kinds
+	if policy.Extensions != nil {
+		if err := json.Unmarshal(policy.Extensions, &locked.AllowedExtensions); err != nil || !domain.ValidAnswerExtensions(policy.Kinds, locked.AllowedExtensions) {
+			return LockedUploadIssue{}, ErrMalformedAllowedKinds
+		}
+	}
+	locked.FileQuestion, locked.AllowedKinds = true, policy.Kinds
 	return locked, nil
 }
 

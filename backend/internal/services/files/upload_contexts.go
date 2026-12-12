@@ -152,6 +152,7 @@ func (c submissionScope) lock(
 		return lockedScope{}, repositories.ErrNotFound
 	}
 	kinds := answerKinds(issue.AllowedKinds)
+	kinds.extensions = issue.AllowedExtensions
 	locked := lockedScope{tutor: submission.TutorID, kinds: &kinds}
 	if !domain.WritableStudentSubmission(status, relationship) {
 		locked.closure = &scopeClosure{reason: domain.RejectedNotEditable, err: ErrNotEditable}

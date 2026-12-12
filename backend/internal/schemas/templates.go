@@ -13,24 +13,25 @@ type TemplateOption struct {
 }
 
 type TemplateBlockInput struct {
-	ID              string                   `json:"id" format:"uuid"`
-	Type            domain.BlockType         `json:"type" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
-	Text            *string                  `json:"text,omitempty"`
-	MaterialID      *string                  `json:"material_id,omitempty" format:"uuid"`
-	Prompt          *string                  `json:"prompt,omitempty"`
-	ImageIDs        *[]string                `json:"image_ids,omitempty"`
-	Options         *[]TemplateOption        `json:"options,omitempty"`
-	Scoring         *domain.ScoringMode      `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
-	AcceptedAnswers *[]string                `json:"accepted_answers,omitempty"`
-	Value           *string                  `json:"value,omitempty"`
-	Tolerance       *string                  `json:"tolerance,omitempty"`
-	MaxLength       *int32                   `json:"max_length,omitempty"`
-	AllowedKinds    *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
-	MaxFiles        *int32                   `json:"max_files,omitempty"`
-	AllowTextAnswer *bool                    `json:"allow_text_answer,omitempty"`
-	Points          *int32                   `json:"points,omitempty"`
-	Explanation     *string                  `json:"explanation,omitempty"`
-	LinkFrom        *string                  `json:"link_from,omitempty" format:"uuid"`
+	ID                string                   `json:"id" format:"uuid"`
+	Type              domain.BlockType         `json:"type" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
+	Text              *string                  `json:"text,omitempty"`
+	MaterialID        *string                  `json:"material_id,omitempty" format:"uuid"`
+	Prompt            *string                  `json:"prompt,omitempty"`
+	ImageIDs          *[]string                `json:"image_ids,omitempty"`
+	Options           *[]TemplateOption        `json:"options,omitempty"`
+	Scoring           *domain.ScoringMode      `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	AcceptedAnswers   *[]string                `json:"accepted_answers,omitempty"`
+	Value             *string                  `json:"value,omitempty"`
+	Tolerance         *string                  `json:"tolerance,omitempty"`
+	MaxLength         *int32                   `json:"max_length,omitempty"`
+	AllowedKinds      *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string                `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32                   `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool                    `json:"allow_text_answer,omitempty"`
+	Points            *int32                   `json:"points,omitempty"`
+	Explanation       *string                  `json:"explanation,omitempty"`
+	LinkFrom          *string                  `json:"link_from,omitempty" format:"uuid"`
 }
 
 type TemplateFile struct {
@@ -59,27 +60,28 @@ type TemplateMaterial struct {
 }
 
 type TemplateBlock struct {
-	ID              string                   `json:"id" format:"uuid"`
-	Type            domain.BlockType         `json:"type" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
-	Text            *string                  `json:"text,omitempty"`
-	MaterialID      *string                  `json:"material_id,omitempty" format:"uuid"`
-	Material        *TemplateMaterial        `json:"material,omitempty"`
-	Prompt          *string                  `json:"prompt,omitempty"`
-	ImageIDs        *[]string                `json:"image_ids,omitempty"`
-	Images          *[]TemplateFile          `json:"images,omitempty"`
-	Options         *[]TemplateOption        `json:"options,omitempty"`
-	Scoring         *domain.ScoringMode      `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
-	AcceptedAnswers *[]string                `json:"accepted_answers,omitempty"`
-	Value           *string                  `json:"value,omitempty"`
-	Tolerance       *string                  `json:"tolerance,omitempty"`
-	MaxLength       *int32                   `json:"max_length,omitempty"`
-	AllowedKinds    *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
-	MaxFiles        *int32                   `json:"max_files,omitempty"`
-	AllowTextAnswer *bool                    `json:"allow_text_answer,omitempty"`
-	Points          *int32                   `json:"points,omitempty"`
-	Explanation     *string                  `json:"explanation,omitempty"`
-	BankLinked      bool                     `json:"bank_linked,omitempty"`
-	SourceName      *string                  `json:"source_name,omitempty"`
+	ID                string                   `json:"id" format:"uuid"`
+	Type              domain.BlockType         `json:"type" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
+	Text              *string                  `json:"text,omitempty"`
+	MaterialID        *string                  `json:"material_id,omitempty" format:"uuid"`
+	Material          *TemplateMaterial        `json:"material,omitempty"`
+	Prompt            *string                  `json:"prompt,omitempty"`
+	ImageIDs          *[]string                `json:"image_ids,omitempty"`
+	Images            *[]TemplateFile          `json:"images,omitempty"`
+	Options           *[]TemplateOption        `json:"options,omitempty"`
+	Scoring           *domain.ScoringMode      `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	AcceptedAnswers   *[]string                `json:"accepted_answers,omitempty"`
+	Value             *string                  `json:"value,omitempty"`
+	Tolerance         *string                  `json:"tolerance,omitempty"`
+	MaxLength         *int32                   `json:"max_length,omitempty"`
+	AllowedKinds      *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string                `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32                   `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool                    `json:"allow_text_answer,omitempty"`
+	Points            *int32                   `json:"points,omitempty"`
+	Explanation       *string                  `json:"explanation,omitempty"`
+	BankLinked        bool                     `json:"bank_linked,omitempty"`
+	SourceName        *string                  `json:"source_name,omitempty"`
 }
 
 type TemplateProblem struct {
@@ -151,17 +153,18 @@ type StudentTemplateOption struct {
 }
 
 type StudentTemplateBlock struct {
-	ID              string                   `json:"id" format:"uuid"`
-	Type            domain.BlockType         `json:"type" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
-	Text            *string                  `json:"text,omitempty"`
-	Prompt          *string                  `json:"prompt,omitempty"`
-	Options         *[]StudentTemplateOption `json:"options,omitempty"`
-	MaxLength       *int32                   `json:"max_length,omitempty"`
-	AllowedKinds    *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
-	MaxFiles        *int32                   `json:"max_files,omitempty"`
-	AllowTextAnswer *bool                    `json:"allow_text_answer,omitempty"`
-	Material        *StudentTemplateMaterial `json:"material,omitempty"`
-	Images          *[]StudentTemplateFile   `json:"images,omitempty"`
+	ID                string                   `json:"id" format:"uuid"`
+	Type              domain.BlockType         `json:"type" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
+	Text              *string                  `json:"text,omitempty"`
+	Prompt            *string                  `json:"prompt,omitempty"`
+	Options           *[]StudentTemplateOption `json:"options,omitempty"`
+	MaxLength         *int32                   `json:"max_length,omitempty"`
+	AllowedKinds      *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string                `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32                   `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool                    `json:"allow_text_answer,omitempty"`
+	Material          *StudentTemplateMaterial `json:"material,omitempty"`
+	Images            *[]StudentTemplateFile   `json:"images,omitempty"`
 }
 
 type StudentTemplate struct {

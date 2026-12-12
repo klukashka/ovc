@@ -89,8 +89,8 @@ func (q *Queries) GetUploadSubmission(ctx context.Context, arg GetUploadSubmissi
 
 const lockUploadIssue = `-- name: LockUploadIssue :one
 SELECT status, (erase_pending_since IS NOT NULL)::boolean AS marked_for_erasure,
-    (SELECT block -> 'allowed_kinds' FROM jsonb_array_elements(issues.snapshot) AS block
-        WHERE block ->> 'id' = $1::text AND block ->> 'type' = 'file' LIMIT 1)::jsonb AS allowed_kinds
+    (SELECT block FROM jsonb_array_elements(issues.snapshot) AS block
+        WHERE block ->> 'id' = $1::text AND block ->> 'type' = 'file' LIMIT 1)::jsonb AS file_question
 FROM issues WHERE id = $2 AND tutor_id = $3 FOR SHARE
 `
 
@@ -103,13 +103,13 @@ type LockUploadIssueParams struct {
 type LockUploadIssueRow struct {
 	Status           domain.IssueStatus
 	MarkedForErasure bool
-	AllowedKinds     []byte
+	FileQuestion     []byte
 }
 
 func (q *Queries) LockUploadIssue(ctx context.Context, arg LockUploadIssueParams) (LockUploadIssueRow, error) {
 	row := q.db.QueryRow(ctx, lockUploadIssue, arg.QuestionID, arg.ID, arg.TutorID)
 	var i LockUploadIssueRow
-	err := row.Scan(&i.Status, &i.MarkedForErasure, &i.AllowedKinds)
+	err := row.Scan(&i.Status, &i.MarkedForErasure, &i.FileQuestion)
 	return i, err
 }
 

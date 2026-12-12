@@ -45,6 +45,7 @@ export type StudentBlock =
   | (StudentQuestion & { readonly type: 'long_text'; readonly maxLength: number })
   | (StudentQuestion & {
       readonly type: 'file';
+      readonly allowedExtensions?: readonly string[] | undefined;
       readonly allowedKinds: readonly StudentFileKind[];
       readonly maxFiles: number;
       readonly allowTextAnswer?: boolean;
@@ -115,6 +116,7 @@ function block(entry: StudentBlockResponse): StudentBlock {
       return {
         ...question(entry),
         type: entry.type,
+        allowedExtensions: entry.allowed_extensions,
         allowedKinds: present(entry.allowed_kinds, 'allowed_kinds').filter(isFileKind),
         maxFiles: present(entry.max_files, 'max_files'),
         ...(entry.allow_text_answer ? { allowTextAnswer: true } : {}),

@@ -654,3 +654,7 @@ Owner-approved on 2026-12-12, wording pending owner review. Boundary 9/T-41. The
 ## Written alternatives on file questions
 
 T-6, T-9 and T-13 (owner decision of 2026-12-12, pending owner review). The issued question controls whether its student may replace files with plain text. The answer accepts a single value shape, and switching forms uses the same versioned draft save and file-reference rules. Upload limits, ownership and question scope apply to every attached file. A written response is rendered as text in the submission and tutor review. Both forms follow the manual grading and student visibility rules of [homework](../knowledge/specs/homework.md).
+
+## Exact answer extensions
+
+Owner decision of 2026-12-13, pending owner review. T-13. A tutor can narrow file categories in a template or bank task. For a student upload the locked issued snapshot supplies both the allowed categories and the optional exact extensions. An unknown, empty, repeated or inconsistent selection fails validation. The server checks the final case-insensitive suffix as well as the detected kind before accepting an answer. Filename aliases are distinct. Renaming a file can change its suffix, so this setting cannot distinguish encodings or validate office archive contents beyond the existing detection rules. Browser picker filters are advisory. Existing assignments without the field retain category checks. Tutor corrections and prompt images keep their own policies.

@@ -390,12 +390,14 @@ function AnswerField({
               id={fieldId}
               type="file"
               multiple={block.maxFiles > 1}
-              accept={acceptList(block.allowedKinds)}
+              accept={acceptList(block.allowedKinds, block.allowedExtensions)}
               aria-describedby={hintId}
             />
             <p id={hintId} className="text-small text-text-muted">
               {t('assignment.fileHint', {
-                kinds: block.allowedKinds.map((kind) => t(`assignment.kinds.${kind}`)).join(', '),
+                kinds:
+                  block.allowedExtensions?.join(', ') ??
+                  block.allowedKinds.map((kind) => t(`assignment.kinds.${kind}`)).join(', '),
                 count: block.maxFiles,
               })}
             </p>

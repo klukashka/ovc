@@ -48,17 +48,18 @@ type bankPictureJSON struct {
 }
 
 type bankImportBlockJSON struct {
-	AllowedKinds    *[]string             `json:"allowed_kinds,omitempty"`
-	MaxFiles        *int32                `json:"max_files,omitempty"`
-	AllowTextAnswer *bool                 `json:"allow_text_answer,omitempty"`
-	ID              string                `json:"id"`
-	Type            string                `json:"type"`
-	Text            *string               `json:"text,omitempty"`
-	MaterialID      *string               `json:"material_id,omitempty"`
-	Prompt          *string               `json:"prompt,omitempty"`
-	ImageIDs        *[]bankPictureJSON    `json:"image_ids,omitempty"`
-	Options         *[]templateOptionJSON `json:"options,omitempty"`
-	Points          *int32                `json:"points,omitempty"`
+	AllowedKinds      *[]string             `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string             `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32                `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool                 `json:"allow_text_answer,omitempty"`
+	ID                string                `json:"id"`
+	Type              string                `json:"type"`
+	Text              *string               `json:"text,omitempty"`
+	MaterialID        *string               `json:"material_id,omitempty"`
+	Prompt            *string               `json:"prompt,omitempty"`
+	ImageIDs          *[]bankPictureJSON    `json:"image_ids,omitempty"`
+	Options           *[]templateOptionJSON `json:"options,omitempty"`
+	Points            *int32                `json:"points,omitempty"`
 }
 
 type bankImportLineJSON struct {
@@ -362,7 +363,7 @@ func TestBankImportCreatesUnlistedTasks(t *testing.T) {
 	second := importedQuestion("second", "Send your work")
 	second.Blocks = []bankImportBlockJSON{{
 		ID: blockID(90, 1), Type: string(domain.BlockFile), Prompt: text("Send your work"), Points: points(2),
-		AllowedKinds: textList("pdf"), MaxFiles: points(1), AllowTextAnswer: flag(true),
+		AllowedKinds: textList("pdf"), AllowedExtensions: textList(".pdf"), MaxFiles: points(1), AllowTextAnswer: flag(true),
 	}}
 	file := writeBankImport(t, nil, encodedImportLine(t, importedQuestion("first", "First?")), "", encodedImportLine(t, second))
 
@@ -376,6 +377,9 @@ func TestBankImportCreatesUnlistedTasks(t *testing.T) {
 		if state := h.bankText(t, bankTaskState, key); state != string(domain.SharedTaskUnlisted) {
 			t.Errorf("the task %s is %s", key, state)
 		}
+	}
+	if ext := h.bankText(t, "SELECT blocks -> 0 -> 'allowed_extensions' ->> 0 FROM shared_tasks WHERE source_key = $1", "second"); ext != ".pdf" {
+		t.Fatalf("imported extension = %q", ext)
 	}
 	if allowed := h.bankText(t, "SELECT blocks -> 0 ->> 'allow_text_answer' FROM shared_tasks WHERE source_key = $1", "second"); allowed != "true" {
 		t.Fatalf("the imported file question has allow_text_answer %q", allowed)

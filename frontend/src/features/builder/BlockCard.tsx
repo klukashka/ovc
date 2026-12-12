@@ -34,7 +34,6 @@ import {
   type Block,
   type ChoiceBlock,
   type ChoiceOption,
-  type FileKind,
   type QuestionBlock,
   cutToCodePoints,
   fileKinds,
@@ -551,41 +550,88 @@ function FileKinds({
   readonly actions: BlockActions;
 }): ReactElement {
   const { t } = useTranslation();
+  const selected = block.allowedExtensions ?? block.allowedKinds.flatMap(answerExtensions);
+  const [expanded, setExpanded] = useState(false);
 
-  function toggle(kind: FileKind, checked: boolean): void {
-    const next = checked
-      ? fileKinds.filter((entry) => entry === kind || block.allowedKinds.includes(entry))
-      : block.allowedKinds.filter((entry) => entry !== kind);
-    if (next.length > 0) {
-      actions.change({ ...block, allowedKinds: next });
-    }
+  function toggle(formats: readonly string[]): void {
+    const remove = formats.every((format) => selected.includes(format));
+    const next = fileKinds
+      .flatMap(answerExtensions)
+      .filter((format) => (formats.includes(format) ? !remove : selected.includes(format)));
+    if (next.length === 0) return;
+    const allowedKinds = fileKinds.filter((kind) => answerExtensions(kind).some((format) => next.includes(format)));
+    actions.change({
+      ...block,
+      allowedKinds,
+      allowedExtensions: next.length === allowedKinds.flatMap(answerExtensions).length ? undefined : next,
+    });
   }
 
   return (
     <Group label={t('builder.allowedKinds')}>
-      <div className="flex max-w-full gap-2 overflow-x-auto p-1">
+      <div className="flex flex-wrap items-center gap-2 py-1">
         {fileKinds.map((kind) => {
-          const selected = block.allowedKinds.includes(kind);
-          const extensions = answerExtensions(kind)
-            .map((ext) => ext.slice(1).toUpperCase())
-            .join(' · ');
+          const formats = answerExtensions(kind);
+          const count = formats.filter((format) => selected.includes(format)).length;
+          const partial = count > 0 && count < formats.length;
           return (
             <button
               key={kind}
               type="button"
-              aria-pressed={selected}
-              aria-disabled={selected && block.allowedKinds.length === 1}
-              title={t(`builder.kinds.${kind}`) + ': ' + extensions}
-              className="answer-format shrink-0"
+              aria-pressed={partial ? 'mixed' : count > 0}
+              aria-disabled={count === formats.length && count === selected.length}
+              className="answer-format"
               onClick={() => {
-                toggle(kind, !selected);
+                toggle(formats);
               }}
             >
-              {extensions}
+              {t(`builder.kinds.${kind}`)}
+              {partial ? ' · ' + t('builder.formatCount', { count, total: formats.length }) : null}
             </button>
           );
         })}
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center gap-2 px-1 text-small text-accent-text hover:underline"
+          aria-expanded={expanded}
+          onClick={() => {
+            setExpanded(!expanded);
+          }}
+        >
+          {t(expanded ? 'builder.hideFormats' : 'builder.chooseFormats')}
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d={expanded ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5'} stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+        </button>
       </div>
+      {expanded ? (
+        <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+          {fileKinds.map((kind) => {
+            const formats = answerExtensions(kind);
+            if (formats.length === 1) return null;
+            const label = t(`builder.kinds.${kind}`);
+            return (
+              <div key={kind} role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
+                <span className="w-full text-small text-text-muted tablet:w-28">{label}</span>
+                {formats.map((extension) => (
+                  <button
+                    key={extension}
+                    type="button"
+                    aria-pressed={selected.includes(extension)}
+                    aria-disabled={selected.includes(extension) && selected.length === 1}
+                    className="answer-format"
+                    onClick={() => {
+                      toggle([extension]);
+                    }}
+                  >
+                    {extension.slice(1).toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </Group>
   );
 }

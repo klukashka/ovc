@@ -1049,6 +1049,32 @@ test.describe('builder add bar', () => {
       .toBeGreaterThanOrEqual(0);
   });
 
+  test('narrowing the picture category survives a template reload', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Photos', [
+      { id: randomUUID(), type: 'file', prompt: 'Photo', allowed_kinds: ['images'], max_files: 1, points: 1 },
+    ]);
+    await openBuilder(page, tutor, template.id, { pageClock: true });
+    const file = block(page, '1. File');
+    const choose = file.getByRole('button', { name: 'Choose formats', exact: true });
+    await choose.click();
+    const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
+
+    await file.getByRole('button', { name: 'JPEG', exact: true }).click();
+    await skipSaveDelay(page);
+    const response = await saved;
+    await page.reload();
+    await choose.click();
+
+    expect(response.ok()).toBe(true);
+    await expect(file.getByRole('button', { name: 'Pictures · 4 of 5', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'mixed',
+    );
+    await expect(file.getByRole('button', { name: 'JPEG', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(file.getByRole('button', { name: 'JPG', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('between blocks Escape restores focus', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', [instruction('One'), instruction('Two')]);
@@ -1250,7 +1276,7 @@ test.describe('builder blocks', () => {
     );
     const answerFiles = file.getByRole('group', { name: 'Files the student can attach to their answer', exact: true });
     await editInItsOwnSaveWindow(control, () =>
-      answerFiles.getByRole('button', { name: 'MP3 · M4A · OGG · OGA · OPUS · WAV', exact: true }).click(),
+      answerFiles.getByRole('button', { name: 'Audio', exact: true }).click(),
     );
     await editInItsOwnSaveWindow(control, () =>
       file.getByRole('textbox', { name: 'Maximum number of files', exact: true }).fill('2'),

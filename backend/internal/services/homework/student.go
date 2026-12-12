@@ -405,6 +405,7 @@ func studentBlockOf(block IssueBlock) library.StudentBlock {
 		student.AllowTextAnswer = block.AllowTextAnswer
 		if block.AllowedKinds != nil {
 			student.AllowedKinds = *block.AllowedKinds
+			student.AllowedExtensions = block.AllowedExtensions
 		}
 	}
 	return student

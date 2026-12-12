@@ -542,7 +542,7 @@ test.describe('мой банк', () => {
       name: 'Какие файлы ученик может прикрепить к ответу',
       exact: true,
     });
-    const audio = answerFiles.getByRole('button', { name: 'MP3 · M4A · OGG · OGA · OPUS · WAV', exact: true });
+    const audio = answerFiles.getByRole('button', { name: 'Аудио', exact: true });
     await expect(audio).toHaveAttribute('aria-pressed', 'false');
     await audio.click();
     const text = question.getByRole('checkbox', { name: 'Разрешить ответ текстом', exact: true });
