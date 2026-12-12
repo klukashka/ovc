@@ -25,7 +25,7 @@ export function quotedText(quote: Quoted, texts: ChatTexts): string {
 export function QuoteLines({ quote, texts }: { readonly quote: Quoted; readonly texts: ChatTexts }): ReactElement {
   return (
     <>
-      <span dir="auto" className="block truncate text-label text-accent-text">
+      <span dir="auto" className="block truncate text-label font-semibold text-accent-text">
         {quotedSender(quote, texts)}
       </span>
       <span dir="auto" className="block truncate text-small text-text-muted">

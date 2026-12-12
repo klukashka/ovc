@@ -394,7 +394,7 @@ function SheetContent({
               <DelayedLoading />
             )
           ) : shown.tasks.length === 0 ? (
-            <EmptyState level={3} title={t('bank.nothingFound')} sentence={t('bank.nothingFoundBody')} />
+            <EmptyState level={3} title={t('bank.nothingFound')} muted sentence={t('bank.nothingFoundBody')} />
           ) : (
             <div aria-busy={loading === 'search' || loading === 'refresh'} className="w-full">
               <SheetList

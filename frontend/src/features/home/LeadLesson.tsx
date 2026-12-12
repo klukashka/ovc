@@ -105,7 +105,7 @@ export function LeadLesson({
           <p className="text-small text-text-muted">
             <bdi>{lesson.title}</bdi>
           </p>
-          <p className="tabular text-small text-text-muted">
+          <p className="tabular text-small font-semibold">
             {t('lesson.timeRange', { start: time, end: formatClock(lesson.ends_at, me.language, me.timezone) })}
           </p>
           <p className={live ? 'text-small text-live' : 'text-small text-text-muted'}>{state}</p>

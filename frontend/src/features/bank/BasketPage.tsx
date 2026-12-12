@@ -320,7 +320,7 @@ function BasketContent({
           <h2 ref={emptyHeading} tabIndex={-1} className="text-heading outline-none">
             {t('bank.basket.empty')}
           </h2>
-          <p className="text-text-muted">{t('bank.basket.emptyBody')}</p>
+          <p>{t('bank.basket.emptyBody')}</p>
           <Link to={bankAddress('shared')} aria-label={t('bank.basket.openBank')} className={actionClass}>
             <BankIcon />
             {t('bank.basket.openBankShort')}

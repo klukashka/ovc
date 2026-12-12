@@ -143,7 +143,7 @@ function IssuedList({
           </EmptyState>
         ) : (
           <>
-            <p className="text-text-muted">{t('homework.empty.withdrawn')}</p>
+            <p>{t('homework.empty.withdrawn')}</p>
             <Link
               to="/homework/issued"
               onClick={() => {

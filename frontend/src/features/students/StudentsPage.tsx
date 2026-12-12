@@ -474,16 +474,12 @@ function EmptyList({ view, actions }: { readonly view: ListView; readonly action
     );
   }
   if (!firstStudent) {
-    return (
-      <p className="text-text-muted">
-        {t(state === 'invited' ? 'studentList.emptyInvited' : 'studentList.emptyEnded')}
-      </p>
-    );
+    return <p>{t(state === 'invited' ? 'studentList.emptyInvited' : 'studentList.emptyEnded')}</p>;
   }
   return (
     <section className="flex flex-col items-start gap-3">
       <h2 className="text-heading">{t('studentList.emptyTitle')}</h2>
-      <p className="text-text-muted">{t('studentList.emptyBody')}</p>
+      <p>{t('studentList.emptyBody')}</p>
       {code.isSuccess ? (
         <p className="text-text-muted">
           {t('studentList.emptyCode')} <span className="font-mono text-text">{code.data.code}</span>

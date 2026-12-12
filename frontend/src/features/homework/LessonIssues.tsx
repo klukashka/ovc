@@ -78,7 +78,7 @@ function LessonIssueList({
       ) : null}
       {issues.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-text-muted">{t('homework.empty.lesson')}</p>
+          <p>{t('homework.empty.lesson')}</p>
           {preset === null ? null : (
             <IssueAssignmentButton opener={lessonEmptyIssueOpener} preset={preset}>
               {t('homework.empty.issueForLesson')}

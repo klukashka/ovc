@@ -312,9 +312,9 @@ function JoinRequestList({
         )}
         {requests.length === 0 ? (
           embedded === undefined ? (
-            <div className="flex flex-col gap-1 text-text-muted">
+            <div className="flex flex-col gap-1">
               <p>{t('joinRequests.empty')}</p>
-              <p className="text-small">{t('joinRequests.emptyHint')}</p>
+              <p className="text-small text-text-muted">{t('joinRequests.emptyHint')}</p>
             </div>
           ) : null
         ) : (
