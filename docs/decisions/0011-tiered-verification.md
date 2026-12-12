@@ -46,6 +46,14 @@ Decided by the project owner on 2026-12-10, wording pending owner review. This e
 
 These screenshots are absent and the listed states remain visually unverified. The four busy states are reachable but transient. The ordinary fixtures used for review did not hold the Library refusal or reproduce the text-load errors. This decision applies only to those screenshots. The [rendered review](../../knowledge/reviews/bank-picture-retry.md#rendered-screen-review-on-r12) records separately the approved local Chromium substitution and the inspected cases. Existing automated checks, gate requirements and unrelated findings retain their own dispositions.
 
+## Messages rendered-evidence exception
+
+Decided by the project owner on 2026-12-12, wording pending owner review. The decision applies to commit `2e6512082bfa909905ed21705e0c05c9f28b20fc`, tree `ac02b1c6139dbdc6f04cc2b00520bbeb2d5721e3`.
+
+The owner approved pinned local Playwright Chromium on the real local stack with synthetic data for this rendered review. The 32 captures cover tutor and student views in light and dark themes at 360, 390, 800 and 1280 px. The review covered timestamps and bubble tails in direct conversations, including Arabic and mixed-direction text and a picture attachment, and the placement of time beside or below reactions in group conversations.
+
+The owner accepted the absence of separate captures for transient loading, the error state and the indicator on messages sent before account reclaim. Those states remain visually unverified for this change. Automated checks and the [full gate](https://github.com/klukashka/ovc/actions/runs/48886994533) passed for the recorded tree.
+
 ## Alternatives considered
 
 - **Keep the full matrix for every change:** thorough, but its cost dominated small changes and mostly produced minor findings.

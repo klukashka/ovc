@@ -642,3 +642,7 @@ Owner-approved on 2026-12-10, wording pending owner review. Boundary 9/T-41. The
 ## PHONE sequencing decision, 2026-12-10
 
 Boundary 9 / T-41: the owner moved the separate PHONE stage after beta launch ([decision](decisions/0011-tiered-verification.md#phone-after-beta-owner-decision-2026-12-10)). TASK closing records and follow-ups now pass to 10.4; 10.5 retains its cumulative security review and complete commit accounting. Deferred PHONE work remains explicitly tracked rather than being reported as verified. Existing responsive, accessibility, per-change review, security and deployment gates are unchanged. A beta deployment reachable by real users ends the pre-release policy exceptions under the existing rule; unfinished PHONE work does not extend them. The local synthetic-data demo after BANK is not beta launch. Wording pending owner review.
+
+## Messages rendered-evidence exception
+
+Owner-approved on 2026-12-12, wording pending owner review. Boundary 9/T-41. The [ADR-0011 exception](decisions/0011-tiered-verification.md#messages-rendered-evidence-exception) binds the accepted omissions to the reviewed Messages commit and tree. Transient loading, the error state and the indicator on messages sent before account reclaim have no separate rendered evidence. Automated checks and the full gate remained required and passed.
