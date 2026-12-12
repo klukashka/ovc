@@ -118,8 +118,6 @@ export const homeworkTexts: HomeworkTexts = {
   sections: {
     homework: 'Задания',
     open: 'Открытые задания',
-    all: 'Все задания',
-    allShort: 'Все',
     assignments: 'Задания',
   },
   groupMemberNote: 'Ученики, которых вы добавите сейчас, не получат задания, выданные раньше.',

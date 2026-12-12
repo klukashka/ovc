@@ -531,6 +531,18 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await signInThroughTheApi(page, pavel);
     await page.goto(`/homework/templates/${template.id}`);
     await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+    const students = issueDialog(page).getByRole('list', { name: 'Students', exact: true });
+    const groups = issueDialog(page).getByRole('list', { name: 'Groups', exact: true });
+    await expect(students.getByRole('listitem')).toHaveCount(2);
+    await expect(groups.getByRole('listitem')).toHaveCount(1);
+    await expect(students.getByRole('listitem').last()).toHaveCSS('border-bottom-width', '1px');
+    await expect(groups).toHaveCSS('border-top-width', '0px');
+    await expect
+      .poll(async () => {
+        const bottom = await students.evaluate((list) => list.getBoundingClientRect().bottom);
+        return groups.evaluate((list, edge) => list.getBoundingClientRect().top - edge, bottom);
+      })
+      .toBe(0);
     await issueDialog(page).getByRole('button', { name: 'Evening algebra', exact: true }).click();
     await issueDialog(page).getByText('2 students will receive this', { exact: true }).waitFor();
 
@@ -614,7 +626,8 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     page,
     deployment,
   }) => {
-    const { pavel, annaCard } = await pavelWithAnna(deployment);
+    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const { student, cardId: annaCard } = await seedActiveStudent(deployment, pavel, 'Anna');
     await createReadyTemplate(deployment, pavel, 'Fractions');
     await signInThroughTheApi(page, pavel);
     await page.goto(`/students/${annaCard}`);
@@ -629,6 +642,12 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await expect(open).toHaveCount(1);
     await expect(open).toContainText('Fractions');
     await expect(open).toContainText('Not submitted');
+    const submission = await onlySubmission(deployment, student);
+    await expect(open.getByRole('link', { name: 'Fractions', exact: true })).toHaveAttribute(
+      'href',
+      `/homework/review/${submission}?student=${annaCard}`,
+    );
+    await expect(page.getByRole('link', { name: 'All homework', exact: true })).toHaveCount(0);
   });
 
   test('the answer-visibility hint that arrives after choosing a template leaves the Issue button in place', async ({
@@ -1568,39 +1587,43 @@ test.describe('homework on the student card and the group page', () => {
     ).toBeVisible();
   });
 
-  test('a withdrawal that removes the focused row of the card’s Homework tab moves focus to the row that took its place', async ({
-    page,
-    deployment,
-  }) => {
-    const { pavel, annaCard } = await pavelWithAnna(deployment);
-    const fractions = await issueThroughTheApi(
+  for (const section of ['Homework tab', 'Overview'] as const) {
+    test(`a withdrawal that removes the focused row of the card’s ${section} moves focus to the row that took its place`, async ({
+      page,
       deployment,
-      pavel,
-      (await createReadyTemplate(deployment, pavel, 'Fractions')).id,
-      { relationship_id: annaCard },
-    );
-    const decimals = await issueThroughTheApi(
-      deployment,
-      pavel,
-      (await createReadyTemplate(deployment, pavel, 'Decimals')).id,
-      { relationship_id: annaCard },
-    );
-    await signInThroughTheApi(page, pavel);
-    const traffic = trafficAfterReady(page, ['/api/v1/issues']);
-    await traffic.initialize();
-    await page.goto(`/students/${annaCard}?tab=homework`);
-    const rows = page.getByRole('list', { name: 'Homework', exact: true }).getByRole('listitem');
-    await expect(rows).toHaveCount(2);
-    await expectRefetchedAfterTheSocketIsReady(traffic);
-    const firstIsFractions = (await rows.first().innerText()).includes('Fractions');
-    const remaining = firstIsFractions ? 'Decimals' : 'Fractions';
-    await rows.first().locator('[data-row-focus]').focus();
+    }) => {
+      const { pavel, annaCard } = await pavelWithAnna(deployment);
+      const fractions = await issueThroughTheApi(
+        deployment,
+        pavel,
+        (await createReadyTemplate(deployment, pavel, 'Fractions')).id,
+        { relationship_id: annaCard },
+      );
+      const decimals = await issueThroughTheApi(
+        deployment,
+        pavel,
+        (await createReadyTemplate(deployment, pavel, 'Decimals')).id,
+        { relationship_id: annaCard },
+      );
+      await signInThroughTheApi(page, pavel);
+      const traffic = trafficAfterReady(page, ['/api/v1/issues']);
+      await traffic.initialize();
+      await page.goto(`/students/${annaCard}${section === 'Homework tab' ? '?tab=homework' : ''}`);
+      const rows = page
+        .getByRole('list', { name: section === 'Homework tab' ? 'Homework' : 'Open assignments', exact: true })
+        .getByRole('listitem');
+      await expect(rows).toHaveCount(2);
+      await expectRefetchedAfterTheSocketIsReady(traffic);
+      const firstIsFractions = (await rows.first().innerText()).includes('Fractions');
+      const remaining = firstIsFractions ? 'Decimals' : 'Fractions';
+      await rows.first().locator('[data-row-focus]').focus();
 
-    await withdrawThroughTheApi(deployment, pavel, firstIsFractions ? fractions : decimals);
+      await withdrawThroughTheApi(deployment, pavel, firstIsFractions ? fractions : decimals);
 
-    await expect(rows).toHaveCount(1);
-    await expect(rows.filter({ hasText: remaining }).locator('[data-row-focus]')).toBeFocused();
-  });
+      await expect(rows).toHaveCount(1);
+      await expect(rows.filter({ hasText: remaining }).locator('[data-row-focus]')).toBeFocused();
+    });
+  }
 
   test('a withdrawal that removes the focused row of the group’s assignments moves focus to the row that took its place', async ({
     page,

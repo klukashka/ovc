@@ -231,7 +231,7 @@ From slice 9. Each table names the text section it belongs to: the global langua
 | Issued list | Active / Withdrawn / Assignment / Audience / Issued / Deadline / Progress / No deadline | Действующие / Отозванные / Задание / Кому / Выдано / Срок / Ход работы / Без срока |
 | Progress | {submitted}/{total} submitted / {count} checked / {count} late / {count} to check | Сдали {submitted} из {total} / Проверено: {count} / С опозданием: {count} / Ждут проверки: {count} |
 | Empty lists | Nothing issued yet / Open the library / No withdrawn assignments. / No assignments yet. / No open assignments. / No assignments for this group. / No assignments for this lesson | Выданных заданий пока нет / Открыть библиотеку / Отозванных заданий нет. / Заданий пока нет. / Открытых заданий нет. / У группы нет заданий. / К этому уроку нет заданий |
-| Card, group and lesson sections | Homework / Open assignments / All homework / Assignments | Задания / Открытые задания / Все задания / Задания |
+| Card, group and lesson sections | Homework / Open assignments / Assignments | Задания / Открытые задания / Задания |
 | Note in the group's Add students dialog | Students you add now do not get assignments issued earlier. | Ученики, которых вы добавите сейчас, не получат задания, выданные раньше. |
 | Issue page | Back to issued work / Assignment actions / About the assignment / Student / State / Points / Contains questions you check by hand / Withdrawn {date} | К выданным заданиям / Действия с заданием / О задании / Ученик / Состояние / Баллы / Есть вопросы, которые вы проверяете сами / Отозвано {date} |
 | Issue actions | Change deadline / Change linked lesson / Withdraw | Изменить срок / Изменить связанный урок / Отозвать |

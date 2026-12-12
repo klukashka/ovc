@@ -115,8 +115,6 @@ export const homeworkTexts = {
   sections: {
     homework: 'Homework',
     open: 'Open assignments',
-    all: 'All homework',
-    allShort: 'All',
     assignments: 'Assignments',
   },
   groupMemberNote: 'Students you add now do not get assignments issued earlier.',

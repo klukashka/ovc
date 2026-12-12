@@ -153,9 +153,9 @@ function Choices({
     return <p className="text-small text-text-muted">{t('newLesson.nothingFound')}</p>;
   }
   return (
-    <div className="-mx-3 -my-1 flex max-h-64 flex-col gap-2 overflow-y-auto px-3 py-1">
+    <div className="-mx-3 -my-1 flex max-h-64 flex-col overflow-y-auto px-3 py-1">
       {pinned === null ? null : (
-        <ul aria-label={t('newLesson.preselected')} className="flex flex-col border-t border-border">
+        <ul aria-label={t('newLesson.preselected')} className="flex flex-col border-border first:border-t">
           <Choice
             label={pinned.name}
             hint={null}
@@ -167,7 +167,7 @@ function Choices({
         </ul>
       )}
       {cards.length === 0 ? null : (
-        <ul ref={listRef} aria-label={t('newLesson.students')} className="flex flex-col border-t border-border">
+        <ul ref={listRef} aria-label={t('newLesson.students')} className="flex flex-col border-border first:border-t">
           {cards.map((card) => (
             <Choice
               key={card.id}
@@ -191,7 +191,7 @@ function Choices({
         />
       ) : null}
       {shownGroups.length === 0 ? null : (
-        <ul aria-label={t('newLesson.groups')} className="flex flex-col border-t border-border">
+        <ul aria-label={t('newLesson.groups')} className="flex flex-col border-border first:border-t">
           {shownGroups.map((group) => (
             <Choice
               key={group.id}

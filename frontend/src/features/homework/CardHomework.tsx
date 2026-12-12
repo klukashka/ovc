@@ -4,13 +4,11 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { type ReactElement, useId } from 'react';
+import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { actionClass } from '../../components/ui/Actions.tsx';
 import { linkClass } from '../../components/ui/Form.tsx';
-import { ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -45,6 +43,29 @@ function useCardIssues(relationshipId: string): UseInfiniteQueryResult<InfiniteD
 function isOpen(item: IssueItem): boolean {
   const status = item.submission?.status;
   return status === 'not_started' || status === 'draft' || status === 'returned' || status === 'submitted';
+}
+
+function CardIssueTitle({
+  item,
+  relationshipId,
+}: {
+  readonly item: IssueItem;
+  readonly relationshipId: string;
+}): ReactElement {
+  return item.submission === undefined ? (
+    <span data-row-focus="" tabIndex={-1} dir="auto" className="font-medium outline-none">
+      {item.title}
+    </span>
+  ) : (
+    <Link
+      data-row-focus=""
+      to={`/homework/review/${encodeURIComponent(item.submission.id)}?student=${encodeURIComponent(relationshipId)}`}
+      dir="auto"
+      className={`${linkClass} min-h-0 break-words`}
+    >
+      {item.title}
+    </Link>
+  );
 }
 
 function CardIssueState({ item }: { readonly item: IssueItem }): ReactElement | null {
@@ -122,20 +143,7 @@ export function CardHomeworkTab({ relationshipId }: { readonly relationshipId: s
       >
         {items.map((item) => (
           <li key={item.id} data-row={item.id} className="flex flex-col gap-1 py-3">
-            {item.submission === undefined ? (
-              <span data-row-focus="" tabIndex={-1} dir="auto" className="font-medium outline-none">
-                {item.title}
-              </span>
-            ) : (
-              <Link
-                data-row-focus=""
-                to={`/homework/review/${encodeURIComponent(item.submission.id)}?student=${encodeURIComponent(relationshipId)}`}
-                dir="auto"
-                className={`${linkClass} min-h-0 break-words`}
-              >
-                {item.title}
-              </Link>
-            )}
+            <CardIssueTitle item={item} relationshipId={relationshipId} />
             {item.submission?.issued_before_reclaim === true ? <ReclaimCue /> : null}
             <span className="text-small text-text-muted">
               {formatDate(item.issued_at, me.language, me.timezone)}
@@ -159,17 +167,17 @@ export function CardHomeworkTab({ relationshipId }: { readonly relationshipId: s
   );
 }
 
-export function CardOpenAssignments({
-  relationshipId,
-  homeworkAddress,
-}: {
-  readonly relationshipId: string;
-  readonly homeworkAddress: string;
-}): ReactElement {
+export function CardOpenAssignments({ relationshipId }: { readonly relationshipId: string }): ReactElement {
   const { t } = useTranslation();
   const headingId = useId();
   const query = useCardIssues(relationshipId);
   const open = (query.data?.pages[0]?.items ?? []).filter(isOpen).slice(0, overviewLimit);
+  const listRef = useRef<HTMLUListElement>(null);
+  useFocusAfterRemovedRow(
+    listRef,
+    open.map((item) => item.id),
+    '[data-row-focus]',
+  );
   return (
     <section aria-labelledby={headingId} className="flex flex-col items-start gap-3">
       <h2 id={headingId} className="text-heading">
@@ -190,14 +198,13 @@ export function CardOpenAssignments({
         <p>{t('homework.empty.cardOpen')}</p>
       ) : (
         <ul
+          ref={listRef}
           aria-label={t('homework.sections.open')}
           className="flex w-full flex-col divide-y divide-border border-y border-border"
         >
           {open.map((item) => (
             <li key={item.id} data-row={item.id} className="flex flex-col gap-1 py-3">
-              <span dir="auto" className="font-medium">
-                {item.title}
-              </span>
+              <CardIssueTitle item={item} relationshipId={relationshipId} />
               <span className="text-small text-text-muted">
                 <DeadlineText deadline={item.deadline_at} />
               </span>
@@ -206,12 +213,6 @@ export function CardOpenAssignments({
           ))}
         </ul>
       )}
-      <p>
-        <Link to={homeworkAddress} aria-label={t('homework.sections.all')} className={actionClass}>
-          <ChevronRightIcon />
-          {t('homework.sections.allShort')}
-        </Link>
-      </p>
     </section>
   );
 }

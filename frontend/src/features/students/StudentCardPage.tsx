@@ -1113,9 +1113,7 @@ function CardTabContent({
   return (
     <>
       <NextLessons card={card} />
-      {homework ? (
-        <CardOpenAssignments relationshipId={card.id} homeworkAddress={cardTabAddress(card.id, 'homework')} />
-      ) : null}
+      {homework ? <CardOpenAssignments relationshipId={card.id} /> : null}
     </>
   );
 }
