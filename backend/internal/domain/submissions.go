@@ -64,14 +64,17 @@ const (
 	AssignmentsClosed    AssignmentGroup = "closed"
 )
 
-func (v AnswerValue) FitsQuestion(question BlockType) bool {
-	switch question {
+func (v AnswerValue) FitsQuestion(block IssueBlock) bool {
+	switch block.Type {
 	case BlockSingleChoice, BlockMultipleChoice:
 		return v.OptionIDs != nil && v.Text == nil && v.AttachmentIDs == nil
 	case BlockShortText, BlockShortNumber, BlockLongText:
 		return v.Text != nil && v.OptionIDs == nil && v.AttachmentIDs == nil
 	case BlockFile:
-		return v.AttachmentIDs != nil && v.OptionIDs == nil && v.Text == nil
+		if v.Text != nil {
+			return block.AllowTextAnswer != nil && *block.AllowTextAnswer && v.OptionIDs == nil && v.AttachmentIDs == nil
+		}
+		return v.AttachmentIDs != nil && v.OptionIDs == nil
 	case BlockInstruction, BlockMaterial:
 		return false
 	}
@@ -120,7 +123,7 @@ func ScoreAnswerV1(block IssueBlock, value AnswerValue) (StoredScore, error) {
 	if !block.Type.Automatic() || block.Points == nil {
 		return StoredScore{}, ErrNotAQuestion
 	}
-	if value.Answered() && !value.FitsQuestion(block.Type) {
+	if value.Answered() && !value.FitsQuestion(block) {
 		return StoredScore{}, ErrAnswerShapeInvalid
 	}
 	points := *block.Points

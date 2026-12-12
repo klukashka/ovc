@@ -202,8 +202,8 @@ func blocksOf(inputs []schemas.TemplateBlockInput) ([]domain.TemplateBlock, []do
 		block := domain.TemplateBlock{
 			ID: input.ID, Type: input.Type, Text: input.Text, MaterialID: input.MaterialID, Prompt: input.Prompt, ImageIDs: input.ImageIDs,
 			Scoring: input.Scoring, AcceptedAnswers: input.AcceptedAnswers, Value: input.Value, Tolerance: input.Tolerance,
-			MaxLength: input.MaxLength, AllowedKinds: input.AllowedKinds, MaxFiles: input.MaxFiles, Points: input.Points,
-			Explanation: input.Explanation,
+			MaxLength: input.MaxLength, AllowedKinds: input.AllowedKinds, MaxFiles: input.MaxFiles,
+			AllowTextAnswer: input.AllowTextAnswer, Points: input.Points, Explanation: input.Explanation,
 		}
 		if input.Options != nil {
 			options := make([]domain.TemplateOption, 0, len(*input.Options))
@@ -240,7 +240,8 @@ func templateBlockBody(block library.TemplateBlock) schemas.TemplateBlock {
 	body := schemas.TemplateBlock{
 		ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
 		Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
-		AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles, Points: block.Points, Explanation: block.Explanation,
+		AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
+		AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 		BankLinked: block.Linked, SourceName: block.SourceName,
 	}
 	if block.Options != nil {
@@ -280,7 +281,10 @@ func studentTemplateBody(view library.StudentTemplate) schemas.StudentTemplate {
 }
 
 func studentBlockBody(block library.StudentBlock) schemas.StudentTemplateBlock {
-	student := schemas.StudentTemplateBlock{ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, MaxLength: block.MaxLength, MaxFiles: block.MaxFiles}
+	student := schemas.StudentTemplateBlock{
+		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt,
+		MaxLength: block.MaxLength, MaxFiles: block.MaxFiles, AllowTextAnswer: block.AllowTextAnswer,
+	}
 	if block.Options != nil {
 		options := make([]schemas.StudentTemplateOption, 0, len(block.Options))
 		for _, option := range block.Options {

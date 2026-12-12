@@ -34,7 +34,7 @@ var (
 		"instruction": {"id", "type", "text"}, "material": {"id", "type", "material"},
 		"single_choice": {"id", "type", "prompt", "images", "options"}, "multiple_choice": {"id", "type", "prompt", "images", "options"},
 		"short_text": {"id", "type", "prompt", "images"}, "short_number": {"id", "type", "prompt", "images"},
-		"long_text": {"id", "type", "prompt", "images", "max_length"}, "file": {"id", "type", "prompt", "images", "allowed_kinds", "max_files"},
+		"long_text": {"id", "type", "prompt", "images", "max_length"}, "file": {"id", "type", "prompt", "images", "allowed_kinds", "max_files", "allow_text_answer"},
 	}
 	revealedKeysByQuestion = map[string][]string{
 		contractQuestion(2): {"question_id", "correct_option_ids", "explanation"}, contractQuestion(3): {"question_id", "correct_option_ids", "explanation"},
@@ -71,7 +71,7 @@ func contractBlocks(image string, material string) []templateBlockJSON {
 		{ID: contractQuestion(6), Type: string(domain.BlockLongText), Prompt: text("Essay"), MaxLength: points(500), Points: points(73),
 			Explanation: explanation("long")},
 		{ID: contractQuestion(7), Type: string(domain.BlockFile), Prompt: text("Photo"), AllowedKinds: textList(string(domain.AnswerFilePDF)),
-			MaxFiles: points(2), Points: points(71), Explanation: explanation("file")},
+			MaxFiles: points(2), AllowTextAnswer: flag(true), Points: points(71), Explanation: explanation("file")},
 		materialBlock(contractQuestion(8), material),
 	}
 }

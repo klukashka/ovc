@@ -235,6 +235,7 @@ export const homeworkTexts = {
     },
   },
   newTask: {
+    allowTextAnswer: 'Allow a written answer',
     steps: { task: 'Task', questions: 'Questions' },
     summary: {
       task: 'Task',

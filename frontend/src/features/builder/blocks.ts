@@ -71,6 +71,7 @@ type BlockContent =
       readonly type: 'file';
       readonly allowedKinds: readonly FileKind[];
       readonly maxFiles: number;
+      readonly allowTextAnswer?: boolean;
     });
 
 export type Block = BlockContent & { readonly link?: BlockLink };
@@ -164,6 +165,7 @@ function parseContent(block: TemplateBlockResponse): BlockContent {
         type: 'file',
         allowedKinds: kinds.filter(isFileKind),
         maxFiles: required(block.max_files, 'max_files'),
+        ...(block.allow_text_answer ? { allowTextAnswer: true } : {}),
       };
     }
   }
@@ -206,7 +208,12 @@ function contentInput(block: Block): TemplateBlockInput {
     case 'long_text':
       return { ...questionInput(block), max_length: block.maxLength };
     case 'file':
-      return { ...questionInput(block), allowed_kinds: [...block.allowedKinds], max_files: block.maxFiles };
+      return {
+        ...questionInput(block),
+        allowed_kinds: [...block.allowedKinds],
+        max_files: block.maxFiles,
+        ...(block.allowTextAnswer ? { allow_text_answer: true } : {}),
+      };
   }
 }
 
@@ -275,10 +282,7 @@ export function storedCopy(block: Block): Block {
   return block.link?.kind === 'from' ? { ...block, link: { kind: 'linked' } } : block;
 }
 
-export function cutToCodePoints(text: string, limit: number): string {
-  const points = Array.from(text);
-  return points.length <= limit ? text : points.slice(0, limit).join('');
-}
+export { cutToCodePoints } from '../../lib/cutToCodePoints.ts';
 
 export function clampInteger(value: number, range: { readonly min: number; readonly max: number }): number {
   return Math.min(range.max, Math.max(range.min, Math.trunc(value)));

@@ -322,7 +322,7 @@ func issueBlockBody(block homework.IssueBlock) schemas.IssueBlock {
 	body := schemas.IssueBlock{
 		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers,
 		Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength, AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
-		Points: block.Points, Explanation: block.Explanation,
+		AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 	}
 	if block.Options != nil {
 		options := make([]schemas.TemplateOption, 0, len(*block.Options))

@@ -213,7 +213,7 @@ function valueFits(block: StudentTemplateBlock, value: StudentAnswerValue): bool
     case 'long_text':
       return value.text !== undefined;
     case 'file':
-      return value.attachment_ids !== undefined;
+      return value.attachment_ids !== undefined || (block.allow_text_answer === true && value.text !== undefined);
     case 'instruction':
     case 'material':
       return false;
@@ -222,7 +222,13 @@ function valueFits(block: StudentTemplateBlock, value: StudentAnswerValue): bool
 
 function textProblem(block: StudentTemplateBlock, text: string, path: string): FieldProblem | null {
   const limit =
-    block.type === 'short_text' ? shortTextLimit : block.type === 'short_number' ? numberTextLimit : block.max_length;
+    block.type === 'short_text'
+      ? shortTextLimit
+      : block.type === 'short_number'
+        ? numberTextLimit
+        : block.type === 'file'
+          ? 20000
+          : block.max_length;
   if (limit === undefined) {
     return { path, code: 'invalid' };
   }

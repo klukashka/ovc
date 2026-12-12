@@ -192,6 +192,13 @@ function AnswerValue({
         </ul>
       );
     case 'file':
+      if (answer?.text) {
+        return (
+          <p dir="auto" className="break-words whitespace-pre-wrap">
+            {answer.text}
+          </p>
+        );
+      }
       return answer === undefined || answer.files.length === 0 ? (
         <p className="text-text-muted">{t('homework.review.noAnswer')}</p>
       ) : (
