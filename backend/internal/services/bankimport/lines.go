@@ -44,6 +44,7 @@ type importBlock struct {
 	MaxLength       *int32                   `json:"max_length,omitempty"`
 	AllowedKinds    *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
 	MaxFiles        *int32                   `json:"max_files,omitempty"`
+	AllowTextAnswer *bool                    `json:"allow_text_answer,omitempty"`
 	Points          *int32                   `json:"points,omitempty"`
 	Explanation     *string                  `json:"explanation,omitempty"`
 }
@@ -246,8 +247,8 @@ func checkedBlocks(parsed []importBlock, temporaries map[string]string) ([]domai
 		converted := domain.TemplateBlock{
 			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, Options: block.Options,
 			Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance,
-			MaxLength: block.MaxLength, AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles, Points: block.Points,
-			Explanation: block.Explanation,
+			MaxLength: block.MaxLength, AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
+			AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 		}
 		if block.ImageIDs != nil {
 			images := make([]string, 0, len(*block.ImageIDs))

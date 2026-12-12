@@ -1,5 +1,14 @@
 export const assignmentTexts = {
   question: 'Question {number}',
+  mode: {
+    label: 'Answer format',
+    text: 'Write an answer',
+    file: 'Attach a file',
+    replace: 'Replace your answer?',
+    loseFiles: 'Your attached files will be removed from this answer.',
+    loseText: 'Your written answer will be removed.',
+    confirm: 'Replace',
+  },
   answer: 'Your answer',
   lengthHint: 'Up to {count, plural, one {# character} other {# characters}}',
   fileHint: '{kinds}; up to {count, plural, one {# file} other {# files}}',

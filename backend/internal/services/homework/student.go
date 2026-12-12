@@ -402,6 +402,7 @@ func studentBlockOf(block IssueBlock) library.StudentBlock {
 	case domain.BlockFile:
 		studentQuestion(&student, block)
 		student.MaxFiles = block.MaxFiles
+		student.AllowTextAnswer = block.AllowTextAnswer
 		if block.AllowedKinds != nil {
 			student.AllowedKinds = *block.AllowedKinds
 		}

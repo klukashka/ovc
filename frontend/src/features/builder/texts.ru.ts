@@ -108,6 +108,7 @@ export const builderTexts: BuilderTexts = {
   tolerance: 'Погрешность',
   maxLength: 'Максимальная длина в символах',
   maxLengthRange: 'Введите целое число от 1 до 20 000',
+  allowTextAnswer: 'Разрешить ответ текстом',
   allowedKinds: 'Разрешённые типы файлов',
   kinds: { images: 'Изображения', pdf: 'PDF', office: 'Офисные документы', audio: 'Аудио' },
   maxFiles: 'Максимум файлов',

@@ -22,7 +22,7 @@ Behavior for FR-14 and every upload in OVC. Storage is S3-compatible object stor
   - video: MP4;
   - plain text.
 
-  A `file` question's `allowed_kinds` name the kinds `images`, `pdf`, `office` and `audio` of this list; an `answer` upload whose detected kind is outside its question's `allowed_kinds` is refused with `415 unsupported_media_type` (slice 9). Video and plain text are never accepted in the `answer` and `corrected` contexts.
+  A `file` question's `allowed_kinds` name the kinds `images`, `pdf`, `office` and `audio` of this list; an `answer` upload whose detected kind is outside its question's `allowed_kinds` is refused with `415 unsupported_media_type` (slice 9). Video and plain text files are never accepted in the `answer` and `corrected` contexts. A written alternative on a file question is an answer value, independent of the upload types. Saving it replaces the previous answer's file references under the existing submission and question scope.
 - **Type detection** reads the content, not the client's claim, with the standard library only (no sniffing dependency):
   - ordinary kinds by magic bytes from the first part: JPEG, PNG, WebP, GIF, PDF; MP3 by an ID3 tag or, without one, at least three consecutive valid MPEG audio frame headers; M4A by its `ftyp` brand (a major or compatible brand in the `chat`, `answer` and `corrected` contexts; in the `library` context the major brand alone, by the [MP4 rule](#mp4-video)); OGG by a Vorbis or Opus first page; WAV; and, for the `library` context only, MP4 video by the [MP4 rule](#mp4-video) (slice 8);
   - plain text as valid UTF-8 without NUL or control characters other than tab, line feed and carriage return, checked over the whole stream, served as `text/plain; charset=utf-8`;

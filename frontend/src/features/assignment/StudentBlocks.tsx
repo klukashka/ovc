@@ -1,14 +1,17 @@
-import { type CSSProperties, type ReactElement, type ReactNode, useId } from 'react';
+import { type CSSProperties, type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { fieldClass, linkClass } from '../../components/ui/Form.tsx';
+import { ModalDialog } from '../../components/ui/Dialog.tsx';
+import { actionClass, quietButtonClass, fieldClass, linkClass } from '../../components/ui/Form.tsx';
 import { studentFileAddress } from '../../lib/files/downloadAddress.ts';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
+import { cutToCodePoints } from '../../lib/cutToCodePoints.ts';
 import { formatStorage } from '../settings/storageAmount.ts';
 import { type Answer, type QuestionBlock, emptyAnswer, isQuestion } from './api.ts';
 import { acceptList } from './fileKinds.ts';
 import type { StudentAssignment, StudentBlock, StudentFile, StudentMaterial } from './studentView.ts';
 
+const writtenAnswerLimit = 20_000;
 const shortAnswerLimit = 500;
 
 const shortNumberLimit = 64;
@@ -27,6 +30,7 @@ function pictureBox(image: StudentFile): CSSProperties | undefined {
 }
 
 export interface Answering {
+  readonly uploading?: ReadonlySet<string>;
   readonly answers: ReadonlyMap<string, Answer>;
   readonly editable: ReadonlySet<string>;
   readonly onChange: (block: QuestionBlock, answer: Answer) => void;
@@ -174,6 +178,124 @@ function ChoiceField({
   );
 }
 
+function OptionalWrittenAnswer({
+  children,
+  answer,
+  editable,
+  uploading,
+  invalid,
+  onChange,
+}: {
+  readonly children: ReactNode;
+  readonly answer: Answer | null;
+  readonly editable: boolean;
+  readonly uploading: boolean;
+  readonly invalid: boolean;
+  readonly onChange: (answer: Answer) => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const name = useId();
+  const title = useId();
+  const [emptyMode, setEmptyMode] = useState<'text' | 'file'>('file');
+  const [pending, setPending] = useState<'text' | 'file' | null>(null);
+  const [previewText, setPreviewText] = useState('');
+  const fileInput = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLInputElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const text = answer?.text ?? previewText;
+  const hasFiles = (answer?.files.length ?? 0) > 0;
+  const mode = text !== '' ? 'text' : hasFiles ? 'file' : emptyMode;
+
+  function switchTo(next: 'text' | 'file'): void {
+    setEmptyMode(next);
+    setPreviewText('');
+    if (answer !== null && (text !== '' || hasFiles)) {
+      onChange(emptyAnswer);
+    }
+    setPending(null);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {editable ? (
+        <fieldset className="flex flex-wrap gap-x-4">
+          <legend>{t('assignment.mode.label')}</legend>
+          {(['file', 'text'] as const).map((value) => (
+            <label key={value} className="flex min-h-11 items-center gap-2">
+              <input
+                type="radio"
+                name={name}
+                checked={mode === value}
+                disabled={uploading}
+                onChange={(event) => {
+                  trigger.current = event.currentTarget;
+                  const previewFiles = fileInput.current?.querySelector('input')?.files?.length ?? 0;
+                  if (text !== '' || hasFiles || previewFiles > 0) {
+                    setPending(value);
+                  } else {
+                    switchTo(value);
+                  }
+                }}
+              />
+              {t(value === 'text' ? 'assignment.mode.text' : 'assignment.mode.file')}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      {mode === 'text' ? (
+        <label className="flex flex-col gap-1">
+          {t('assignment.answer')}
+          <textarea
+            rows={5}
+            dir="auto"
+            className={`${fieldClass} py-2`}
+            value={text}
+            readOnly={!editable}
+            aria-invalid={invalid || undefined}
+            onChange={(event) => {
+              const value = cutToCodePoints(event.currentTarget.value, writtenAnswerLimit);
+              setEmptyMode('text');
+              if (answer === null) {
+                setPreviewText(value);
+              } else {
+                onChange({ ...emptyAnswer, text: value });
+              }
+            }}
+          />
+          <span className="text-small text-text-muted">
+            {t('assignment.lengthHint', { count: writtenAnswerLimit })}
+          </span>
+        </label>
+      ) : (
+        <div ref={fileInput}>{children}</div>
+      )}
+      {pending !== null && editable ? (
+        <ModalDialog
+          open
+          busy={false}
+          labelledBy={title}
+          returnFocus={trigger}
+          initialFocus={cancel}
+          onClose={() => setPending(null)}
+        >
+          <h2 id={title} className="text-heading">
+            {t('assignment.mode.replace')}
+          </h2>
+          <p>{t(mode === 'file' ? 'assignment.mode.loseFiles' : 'assignment.mode.loseText')}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" ref={cancel} className={quietButtonClass} onClick={() => setPending(null)}>
+              {t('assignment.submit.cancel')}
+            </button>
+            <button type="button" className={actionClass} onClick={() => switchTo(pending)}>
+              {t('assignment.mode.confirm')}
+            </button>
+          </div>
+        </ModalDialog>
+      ) : null}
+    </div>
+  );
+}
+
 function AnswerField({
   block,
   answering,
@@ -247,28 +369,43 @@ function AnswerField({
           </p>
         </div>
       );
-    case 'file':
-      if (answering !== null && answer !== null) {
-        return <>{answering.fileControl(block, answer)}</>;
+    case 'file': {
+      const files =
+        answering !== null && answer !== null ? (
+          answering.fileControl(block, answer)
+        ) : (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={fieldId}>{t('assignment.attach')}</label>
+            <input
+              id={fieldId}
+              type="file"
+              multiple={block.maxFiles > 1}
+              accept={acceptList(block.allowedKinds)}
+              aria-describedby={hintId}
+            />
+            <p id={hintId} className="text-small text-text-muted">
+              {t('assignment.fileHint', {
+                kinds: block.allowedKinds.map((kind) => t(`assignment.kinds.${kind}`)).join(', '),
+                count: block.maxFiles,
+              })}
+            </p>
+          </div>
+        );
+      if (!block.allowTextAnswer) {
+        return <>{files}</>;
       }
       return (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={fieldId}>{t('assignment.attach')}</label>
-          <input
-            id={fieldId}
-            type="file"
-            multiple={block.maxFiles > 1}
-            accept={acceptList(block.allowedKinds)}
-            aria-describedby={hintId}
-          />
-          <p id={hintId} className="text-small text-text-muted">
-            {t('assignment.fileHint', {
-              kinds: block.allowedKinds.map((kind) => t(`assignment.kinds.${kind}`)).join(', '),
-              count: block.maxFiles,
-            })}
-          </p>
-        </div>
+        <OptionalWrittenAnswer
+          answer={answer}
+          editable={editable}
+          invalid={invalid}
+          uploading={answering?.uploading?.has(block.id) ?? false}
+          onChange={change}
+        >
+          {files}
+        </OptionalWrittenAnswer>
       );
+    }
   }
 }
 

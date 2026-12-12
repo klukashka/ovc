@@ -67,6 +67,7 @@ type studentSubmissionBody struct {
 }
 
 type tutorAnswerBody struct {
+	Value             answerValueJSON      `json:"value"`
 	QuestionID        string               `json:"question_id"`
 	Normalised        *string              `json:"normalised"`
 	NormaliserVersion *int32               `json:"normaliser_version"`

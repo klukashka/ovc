@@ -45,9 +45,10 @@ func TestAutosaveRefusals(t *testing.T) {
 		answers []answerJSON
 		field   string
 	}{
-		"an unknown question":        {[]answerJSON{typedAnswer(blockID(71, 1), "x")}, "body.answers[0].question_id:invalid"},
-		"a repeated question":        {[]answerJSON{typedAnswer(workQuestion(5), "a"), typedAnswer(workQuestion(5), "b")}, "body.answers[1].question_id:invalid"},
-		"a value of the wrong shape": {[]answerJSON{typedAnswer(workQuestion(1), "Paris")}, "body.answers[0].value:invalid"},
+		"an unknown question":          {[]answerJSON{typedAnswer(blockID(71, 1), "x")}, "body.answers[0].question_id:invalid"},
+		"a repeated question":          {[]answerJSON{typedAnswer(workQuestion(5), "a"), typedAnswer(workQuestion(5), "b")}, "body.answers[1].question_id:invalid"},
+		"text on a file-only question": {[]answerJSON{typedAnswer(workQuestion(6), "Essay")}, "body.answers[0].value:invalid"},
+		"a value of the wrong shape":   {[]answerJSON{typedAnswer(workQuestion(1), "Paris")}, "body.answers[0].value:invalid"},
 		"an option of another question": {
 			[]answerJSON{chosen(workQuestion(1), options[workQuestion(2)][0])}, "body.answers[0].value.option_ids:invalid",
 		},

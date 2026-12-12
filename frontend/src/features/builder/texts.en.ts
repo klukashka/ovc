@@ -106,6 +106,7 @@ export const builderTexts = {
   tolerance: 'Tolerance',
   maxLength: 'Maximum length in characters',
   maxLengthRange: 'Enter a whole number from 1 to 20,000',
+  allowTextAnswer: 'Allow a written answer',
   allowedKinds: 'Allowed file types',
   kinds: { images: 'Pictures', pdf: 'PDF', office: 'Office documents', audio: 'Audio' },
   maxFiles: 'Maximum number of files',

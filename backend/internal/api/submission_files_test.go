@@ -299,3 +299,78 @@ func TestSubmissionRecordsCarryNoContent(t *testing.T) {
 		t.Fatal("a record carries a score")
 	}
 }
+
+func TestFileQuestionAlternativeSwitchAndManualReview(t *testing.T) {
+	t.Parallel()
+	h := newUploadHarness(t)
+	question := workQuestion(6)
+	block := fileBlock(question, string(domain.AnswerFilePDF))
+	block.AllowTextAnswer = flag(true)
+	parties := h.workParties(t, block)
+	file := h.answerFile(t, parties.studentToken, parties.submission, question, "answer.pdf", 100)
+	usage := h.fileUsage(t, parties.tutor)
+	save := func(version int64, key byte, answer answerJSON) studentSubmissionBody {
+		return h.saved(t, parties.studentToken, parties.submission, answersJSON(t, version, saveID(key), answer))
+	}
+	essay := strings.Repeat("界", domain.TemplateLongTextMax)
+
+	draft := save(1, 1, typedAnswer(question, ""))
+	initial := save(draft.Version, 2, typedAnswer(question, "First draft"))
+	bound := save(initial.Version, 3, attached(question, file))
+	mixed := attached(question, file)
+	mixed.Value.Text = &essay
+	refused := h.saveAnswers(t, parties.studentToken, parties.submission, answersJSON(t, bound.Version, saveID(4), mixed))
+	tooLong := h.saveAnswers(t, parties.studentToken, parties.submission, answersJSON(t, bound.Version, saveID(5), typedAnswer(question, essay+"x")))
+	written := save(bound.Version, 6, typedAnswer(question, essay))
+	submitted := h.submitted(t, parties.studentToken, parties.submission, written.Version)
+	work := h.tutorWork(t, parties.tutorToken, parties.submission)
+	h.reviewSaved(t, parties.tutorToken, parties.submission, reviewJSON(t, 1, 0, saveID(6), "", scored(question, 4)))
+	checked := h.published(t, parties.tutorToken, parties.submission, domain.ReviewCheck, 1)
+
+	if draft.Status != string(domain.SubmissionDraft) || len(draft.Answers) != 1 || draft.Answers[0].Value.Text == nil || *draft.Answers[0].Value.Text != "" {
+		t.Fatal("an empty text alternative did not save as a draft")
+	}
+	if len(bound.Answers) != 1 || bound.Answers[0].Value.Text != nil || fileIDs(bound.Answers[0].Files) != file {
+		t.Fatal("switching to a file kept the text or lost the file")
+	}
+	if refused.status != http.StatusUnprocessableEntity || fieldList(t, refused) != "body.answers[0].value:invalid" {
+		t.Fatalf("a mixed answer returned %s", describe(refused))
+	}
+	if tooLong.status != http.StatusUnprocessableEntity || fieldList(t, tooLong) != "body.answers[0].value.text:too_long" {
+		t.Fatalf("an overlong text returned status %d and fields %s", tooLong.status, fieldList(t, tooLong))
+	}
+	if h.answerReferences(t, parties.submission) != 0 || h.fileUsage(t, parties.tutor) != usage || !h.storageDeleteQueued(t, file) ||
+		h.submissionField(t, parties.submission, "file_bytes") != "0" {
+		t.Fatal("switching to text did not release the answer file and its charge")
+	}
+	if submitted.Status != string(domain.SubmissionSubmitted) || len(submitted.Answers) != 1 || submitted.Answers[0].Value.Text == nil ||
+		*submitted.Answers[0].Value.Text != essay || submitted.Answers[0].Value.AttachmentIDs != nil || len(submitted.Answers[0].Files) != 0 {
+		t.Fatal("the submitted answer did not contain exactly the student's text")
+	}
+	if len(work.Answers) != 1 || work.Answers[0].Value.Text == nil || *work.Answers[0].Value.Text != essay || len(work.Answers[0].Files) != 0 ||
+		checked.Status != string(domain.SubmissionChecked) || checked.FinalPoints == nil || *checked.FinalPoints != 4 {
+		t.Fatal("the tutor could not read or manually score the written answer")
+	}
+}
+
+func TestUnverifiedStudentCanSubmitTextOnOptionalFileQuestion(t *testing.T) {
+	t.Parallel()
+	h := newUploadHarness(t)
+	_, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	card, _ := h.linkedStudent(t, tutorToken, newcomerEmail)
+	student := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+	question := fileBlock(workQuestion(6), string(domain.AnswerFilePDF))
+	question.AllowTextAnswer = flag(true)
+	_, submissions := h.issueWork(t, tutorToken, toCard(card.ID), "Text alternative", string(domain.AnswerPolicyNever), nil, question)
+	id := submissions[0].id
+
+	draft := h.saved(t, student, id, answersJSON(t, 1, saveID(1), typedAnswer(question.ID, "My answer")))
+	upload := h.startUploadTo(t, student, homeworkRoute(domain.ContextAnswer, id, question.ID)).answer(t)
+	submitted := h.submitted(t, student, id, draft.Version)
+
+	assertRefused(t, "an unverified student's upload", upload, http.StatusForbidden, "email_not_verified")
+	if submitted.Status != string(domain.SubmissionSubmitted) || len(submitted.Answers) != 1 || submitted.Answers[0].Value.Text == nil ||
+		*submitted.Answers[0].Value.Text != "My answer" {
+		t.Fatal("the provisional student could not submit the text alternative")
+	}
+}

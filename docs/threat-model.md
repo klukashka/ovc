@@ -650,3 +650,7 @@ Owner-approved on 2026-12-12, wording pending owner review. Boundary 9/T-41. The
 ## Typography rendered-evidence exception
 
 Owner-approved on 2026-12-12, wording pending owner review. Boundary 9/T-41. The [ADR-0011 exception](decisions/0011-tiered-verification.md#typography-rendered-evidence-exception) binds the accepted manual gaps to the reviewed typography commit and tree. The record states the scope of the Chromium review, and the rare or indirect states that remain visually unverified. The change passed automated checks and its full gate.
+
+## Written alternatives on file questions
+
+T-6, T-9 and T-13 (owner decision of 2026-12-12, pending owner review). The issued question controls whether its student may replace files with plain text. The answer accepts a single value shape, and switching forms uses the same versioned draft save and file-reference rules. Upload limits, ownership and question scope apply to every attached file. A written response is rendered as text in the submission and tutor review. Both forms follow the manual grading and student visibility rules of [homework](../knowledge/specs/homework.md).

@@ -2353,6 +2353,7 @@ export interface components {
         };
         IssueBlock: {
             accepted_answers?: string[];
+            allow_text_answer?: boolean;
             allowed_kinds?: string[];
             explanation?: string;
             /** Format: uuid */
@@ -3427,6 +3428,7 @@ export interface components {
             title: string;
         };
         StudentTemplateBlock: {
+            allow_text_answer?: boolean;
             allowed_kinds?: string[];
             /** Format: uuid */
             id: string;
@@ -3512,6 +3514,7 @@ export interface components {
         };
         TemplateBlock: {
             accepted_answers?: string[];
+            allow_text_answer?: boolean;
             allowed_kinds?: string[];
             bank_linked?: boolean;
             explanation?: string;
@@ -3541,6 +3544,7 @@ export interface components {
         };
         TemplateBlockInput: {
             accepted_answers?: string[];
+            allow_text_answer?: boolean;
             allowed_kinds?: string[];
             explanation?: string;
             /** Format: uuid */

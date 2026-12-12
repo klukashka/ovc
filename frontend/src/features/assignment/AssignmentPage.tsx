@@ -122,7 +122,7 @@ function answerText(block: QuestionBlock, answer: Answer): string {
         .map((option) => option.text)
         .join(', ');
     case 'file':
-      return answer.files.map((file) => file.filename).join(', ');
+      return answer.text || answer.files.map((file) => file.filename).join(', ');
     case 'short_text':
     case 'short_number':
     case 'long_text':
@@ -433,8 +433,11 @@ function AssignmentForm({
     refusalHandler.current = handleRefusal;
   });
 
-  function revertFiles(sent: readonly SentAnswer[]): void {
-    const files = sent.filter((entry) => entry.block.type === 'file');
+  function refuseFiles(sent: readonly SentAnswer[], reason: FileRefusalReason): void {
+    const files = sent.filter(({ block, answer }) => {
+      const current = displayedValue.current.get(block.id);
+      return block.type === 'file' && answer.text === '' && current !== undefined && sameAnswer(block, current, answer);
+    });
     setLocal((previous) => {
       let next = previous;
       for (const entry of files) {
@@ -446,10 +449,6 @@ function AssignmentForm({
       return next;
     });
     autosave.forget(files.map((entry) => entry.block.id));
-  }
-
-  function flagFiles(sent: readonly SentAnswer[], reason: FileRefusalReason): void {
-    const files = sent.filter((entry) => entry.block.type === 'file');
     setFileRefusals((previous) => {
       const next = new Map(previous);
       for (const entry of files) {
@@ -477,15 +476,8 @@ function AssignmentForm({
         );
         return;
       case 'gone':
-        revertFiles(sent);
-        void reload().then(
-          () => {
-            flagFiles(sent, 'unavailable');
-          },
-          () => {
-            flagFiles(sent, 'unavailable');
-          },
-        );
+        refuseFiles(sent, 'unavailable');
+        void queryClient.invalidateQueries({ queryKey: key });
         return;
       case 'invalid': {
         const problems = new Map<string, ApiError>();
@@ -501,8 +493,7 @@ function AssignmentForm({
         return;
       }
       case 'storageFull':
-        revertFiles(sent);
-        flagFiles(sent, 'storageFull');
+        refuseFiles(sent, 'storageFull');
     }
   }
 
@@ -686,6 +677,7 @@ function AssignmentForm({
 
   const answering: Answering = {
     answers: displayed,
+    uploading,
     editable: writable ? submission.editable : new Set(),
     invalid: new Set(invalid.keys()),
     onChange: change,

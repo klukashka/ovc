@@ -47,6 +47,7 @@ export type StudentBlock =
       readonly type: 'file';
       readonly allowedKinds: readonly StudentFileKind[];
       readonly maxFiles: number;
+      readonly allowTextAnswer?: boolean;
     });
 
 export interface StudentAssignment {
@@ -116,6 +117,7 @@ function block(entry: StudentBlockResponse): StudentBlock {
         type: entry.type,
         allowedKinds: present(entry.allowed_kinds, 'allowed_kinds').filter(isFileKind),
         maxFiles: present(entry.max_files, 'max_files'),
+        ...(entry.allow_text_answer ? { allowTextAnswer: true } : {}),
       };
   }
 }

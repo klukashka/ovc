@@ -129,6 +129,7 @@ type TemplateBlock struct {
 	MaxLength       *int32            `json:"max_length,omitempty"`
 	AllowedKinds    *[]AnswerFileKind `json:"allowed_kinds,omitempty"`
 	MaxFiles        *int32            `json:"max_files,omitempty"`
+	AllowTextAnswer *bool             `json:"allow_text_answer,omitempty"`
 	Points          *int32            `json:"points,omitempty"`
 	Explanation     *string           `json:"explanation,omitempty"`
 }
@@ -187,6 +188,7 @@ var blockFields = []blockField{
 	{"tolerance", func(b TemplateBlock) bool { return b.Tolerance != nil }, []BlockType{BlockShortNumber}},
 	{"max_length", func(b TemplateBlock) bool { return b.MaxLength != nil }, []BlockType{BlockLongText}},
 	{"allowed_kinds", func(b TemplateBlock) bool { return b.AllowedKinds != nil }, []BlockType{BlockFile}},
+	{"allow_text_answer", func(b TemplateBlock) bool { return b.AllowTextAnswer != nil }, []BlockType{BlockFile}},
 	{"max_files", func(b TemplateBlock) bool { return b.MaxFiles != nil }, []BlockType{BlockFile}},
 	{"points", func(b TemplateBlock) bool { return b.Points != nil }, questionTypes},
 	{"explanation", func(b TemplateBlock) bool { return b.Explanation != nil }, questionTypes},
