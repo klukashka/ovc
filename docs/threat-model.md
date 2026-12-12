@@ -646,3 +646,7 @@ Boundary 9 / T-41: the owner moved the separate PHONE stage after beta launch ([
 ## Messages rendered-evidence exception
 
 Owner-approved on 2026-12-12, wording pending owner review. Boundary 9/T-41. The [ADR-0011 exception](decisions/0011-tiered-verification.md#messages-rendered-evidence-exception) binds the accepted omissions to the reviewed Messages commit and tree. Transient loading, the error state and the indicator on messages sent before account reclaim have no separate rendered evidence. Automated checks and the full gate remained required and passed.
+
+## Typography rendered-evidence exception
+
+Owner-approved on 2026-12-12, wording pending owner review. Boundary 9/T-41. The [ADR-0011 exception](decisions/0011-tiered-verification.md#typography-rendered-evidence-exception) binds the accepted manual gaps to the reviewed typography commit and tree. The record states the scope of the Chromium review, and the rare or indirect states that remain visually unverified. The change passed automated checks and its full gate.

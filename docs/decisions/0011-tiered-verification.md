@@ -54,6 +54,14 @@ The owner approved pinned local Playwright Chromium on the real local stack with
 
 The owner accepted the absence of separate captures for transient loading, the error state and the indicator on messages sent before account reclaim. Those states remain visually unverified for this change. Automated checks and the [full gate](https://github.com/klukashka/ovc/actions/runs/48886994533) passed for the recorded tree.
 
+## Typography rendered-evidence exception
+
+Decided by the project owner on 2026-12-12, wording pending owner review. The decision applies to commit `af13e7fa5668179a7a7834f1a8f581cd6c1ed1c1`, tree `eb55a42a3db79ed7ca084ea31d8bed89998ef7f0`.
+
+The owner approved pinned local Playwright Chromium on the real local stack with synthetic data and accepted the 174 settled captures on `c00d9362` of principal tutor and student screens, including empty tutor states, at 360, 800 and 1280 px in both themes. The initial skeleton-only sweep is outside that count. After integration with the Messages change, an additional 32 captures on the final typography candidate covered both roles and themes at 360, 390, 800 and 1280 px, including mixed-direction text, an image attachment and reaction wrapping.
+
+The approved omissions are the separate captures of rare loading and failure states, additional public pages, and forms and editor transitions affected transitively by shared typography. These omissions remain visually unverified. Automated checks remained required and the [full gate](https://github.com/klukashka/ovc/actions/runs/48971931158) passed for this exact tree.
+
 ## Alternatives considered
 
 - **Keep the full matrix for every change:** thorough, but its cost dominated small changes and mostly produced minor findings.
