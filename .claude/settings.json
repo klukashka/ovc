@@ -47,6 +47,8 @@
       "mcp__plugin_design_slack__*",
       "mcp__plugin_ui-design-review_uxkin__*",
       "mcp__plugin_engineering_github__*",
+      "mcp__plugin_engineering_datadog__*",
+      "mcp__plugin_engineering_pagerduty__*",
       "Edit(**/.git/config)",
       "Edit(**/.git/**)",
       "Edit(~/.gitconfig)",

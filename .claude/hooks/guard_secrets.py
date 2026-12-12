@@ -113,7 +113,7 @@ SHELL_PUNCTUATION = ";&|()<>\n"
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 WRAPPERS = {
     "command", "builtin", "exec", "nohup", "time", "sudo", "xargs", "stdbuf", "caffeinate", "watch", "arch", "dev-env.sh",
-    ".", "source",
+    ".", "source", "xcrun", "taskpolicy",
     "{", "!", "if", "then", "else", "elif", "do", "while", "until",
 }
 WRAPPER_OPTIONS_WITH_VALUES = {
@@ -125,11 +125,15 @@ WRAPPER_OPTIONS_WITH_VALUES = {
     "xargs": {"-I", "-n", "-L", "-P", "-s", "-E", "-J", "-R"},
     "uv": {"--with", "--python", "-p", "--project", "--directory", "--env-file", "--package"},
     "sudo": {"-u", "-g", "-C", "-h", "-p"},
+    "taskpolicy": {"-c", "-d", "-g", "-t", "-l", "-p"},
+    "script": {"-t", "-T"},
+    "xcrun": {"--sdk", "--toolchain"},
     "pnpm": {"--dir", "-C", "--filter", "-F"},
     "pnpm-dlx": {"--package"},
     "npx": {"-p", "--package", "-c", "--call"},
     "pnpx": {"-p", "--package", "-c", "--call"},
 }
+WRAPPERS_WITH_LEADING_OPERAND = {"timeout", "script"}
 PACKAGE_RUNNERS = {"npx", "pnpx"}
 PNPM_RUNNERS = {"exec", "dlx"}
 RUNNER_PROGRAMS = {"pnpm", "npm", "npx", "pnpx"}
@@ -201,7 +205,7 @@ def unwrap(words: list[str]) -> list[str]:
                 return ["env"]
             words = rest
             continue
-        if program == "timeout":
+        if program in WRAPPERS_WITH_LEADING_OPERAND:
             rest = skip_options(program, words[1:])
             words = rest[1:]
             continue
@@ -573,6 +577,22 @@ GIT_GLOBAL_OPTIONS_WITH_VALUES = {
     "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env", "--super-prefix", "--attr-source",
 }
 GIT_CONFIG_OVERRIDES = {"-c", "--config-env"}
+GIT_GLOBAL_OVERRIDE_PREFIXES = ("--config-env=", "--exec-path")
+GIT_REPOSITORY_OPTIONS = {"-C", "--git-dir", "--work-tree"}
+GIT_REPOSITORY_PREFIXES = ("--git-dir=", "--work-tree=")
+GIT_PROGRAM_SUBCOMMANDS = {"lfs", "filter-branch", "send-email", "difftool", "mergetool", "submodule--helper"}
+GIT_REMOTE_PROGRAM_SUBCOMMANDS = {"clone", "fetch", "ls-remote", "pull"}
+GIT_SHORT_EXEC_SUBCOMMANDS = {"rebase", "difftool"}
+GIT_PROGRAM_OPTIONS = ("--exec", "--extcmd")
+GIT_REMOTE_PROGRAM_OPTIONS = ("--upload-pack", "--receive-pack")
+GIT_PAGER_OPTIONS = ("--open-files-in-pager",)
+GIT_CLONE_CONFIGURATION_OPTIONS = ("--config", "--template")
+GIT_INIT_CONFIGURATION_OPTIONS = ("--template",)
+SHORTEST_ABBREVIATION = 3
+GIT_EXT_ADDRESS = "ext::"
+GIT_DASHED_PREFIX = "git-"
+GIT_LATER_PUSH_WORDS = {"push", "send-pack"}
+REDIRECTION_CHARACTERS = frozenset("<>")
 PUSH_FAMILY_SUBCOMMANDS = {"push", "send-pack", "remote", "config"}
 PUSH_FAMILY_PROGRAMS = {"git-push", "git-send-pack", "git-remote", "git-config"}
 GIT_BUILTINS = {
@@ -688,22 +708,110 @@ def flat_tokens(words: list[str]) -> list[str]:
     return [token.strip("'\"") for token in command_tokens(" ".join(shlex.quote(word) for word in words))]
 
 
-def git_subcommand(tokens: list[str]) -> tuple[str | None, list[str], bool]:
+def git_subcommand(tokens: list[str]) -> tuple[str | None, list[str], list[str]]:
     index = 0
-    overrides_alias = False
     while index < len(tokens):
         token = tokens[index]
         if token in GIT_GLOBAL_OPTIONS_WITH_VALUES:
-            following = tokens[index + 1] if index + 1 < len(tokens) else ""
-            if token in GIT_CONFIG_OVERRIDES and following.lower().startswith("alias."):
-                overrides_alias = True
             index += 2
             continue
         if token.startswith("-"):
             index += 1
             continue
-        return token, tokens[index + 1 :], overrides_alias
-    return None, [], overrides_alias
+        return token, tokens[index + 1 :], tokens[:index]
+    return None, [], tokens
+
+
+def overrides_configuration(options: list[str]) -> bool:
+    return any(option in GIT_CONFIG_OVERRIDES or option.startswith(GIT_GLOBAL_OVERRIDE_PREFIXES) for option in options)
+
+
+def selects_repository(options: list[str]) -> bool:
+    return any(option in GIT_REPOSITORY_OPTIONS or option.startswith(GIT_REPOSITORY_PREFIXES) for option in options)
+
+
+def abbreviates_any(word: str, options: tuple[str, ...]) -> bool:
+    name = word.partition("=")[0]
+    return len(name) >= SHORTEST_ABBREVIATION and any(option.startswith(name) for option in options)
+
+
+def option_runs_program(subcommand: str | None, word: str) -> bool:
+    if word.lower().startswith(GIT_EXT_ADDRESS) or abbreviates_any(word, GIT_PROGRAM_OPTIONS):
+        return True
+    if subcommand in GIT_SHORT_EXEC_SUBCOMMANDS and is_short_flag_with(word, "x"):
+        return True
+    if subcommand == "grep" and (is_short_flag_with(word, "O") or abbreviates_any(word, GIT_PAGER_OPTIONS)):
+        return True
+    if subcommand == "clone" and is_short_flag_with(word, "c"):
+        return True
+    if subcommand == "clone" and abbreviates_any(word, GIT_CLONE_CONFIGURATION_OPTIONS):
+        return True
+    if subcommand == "init" and abbreviates_any(word, GIT_INIT_CONFIGURATION_OPTIONS):
+        return True
+    if subcommand in GIT_REMOTE_PROGRAM_SUBCOMMANDS:
+        return is_short_flag_with(word, "u") or abbreviates_any(word, GIT_REMOTE_PROGRAM_OPTIONS)
+    return False
+
+
+def runs_other_programs(subcommand: str | None, after: list[str]) -> bool:
+    if subcommand in GIT_PROGRAM_SUBCOMMANDS:
+        return True
+    if subcommand == "bisect" and leading_operands(after, set())[:1] == ["run"]:
+        return True
+    if subcommand == "submodule" and "foreach" in after:
+        return True
+    return any(option_runs_program(subcommand, word) for word in after)
+
+
+def prepares_git(prefix: list[str]) -> bool:
+    return any(is_assignment(word) or os.path.basename(word) == "xargs" for word in prefix)
+
+
+def relevant_git_call(prefix: list[str], arguments: list[str], cwd: str) -> bool:
+    subcommand, after, options = git_subcommand(arguments)
+    if subcommand is None or prepares_git(prefix) or overrides_configuration(options):
+        return True
+    if subcommand in PUSH_FAMILY_SUBCOMMANDS or runs_other_programs(subcommand, after):
+        return True
+    if subcommand in GIT_BUILTINS:
+        return False
+    if not ALIAS_NAME.match(subcommand) or selects_repository(options):
+        return True
+    return git_alias_exists(subcommand, cwd)
+
+
+def names_later_push_or_gh(words: list[str]) -> bool:
+    if not words or os.path.basename(words[0]) in VALUE_PRINTERS:
+        return False
+    for index, word in enumerate(words[1:], start=1):
+        name = os.path.basename(word)
+        if name == "gh" or name in PUSH_FAMILY_PROGRAMS:
+            return True
+        if name == "git" and GIT_LATER_PUSH_WORDS & set(words[index + 1 :]):
+            return True
+    return False
+
+
+def runner_script_relevant(words: list[str], cwd: str, depth: int) -> bool:
+    for index, word in enumerate(words):
+        if os.path.basename(word) not in RUNNER_PROGRAMS:
+            continue
+        later = words[index + 1 :]
+        if any(item.partition("=")[0] in RUNNER_SCRIPT_OPTIONS for item in later):
+            if any(relevant_script(item, cwd, depth + 1) for item in later):
+                return True
+        return any(relevant_words(later[offset:], cwd, depth + 1) for offset in range(len(later)))
+    return False
+
+
+def runs_git(words: list[str]) -> bool:
+    command = unwrap(words)
+    if not command:
+        return False
+    name = os.path.basename(command[0])
+    if name == "git" or name.startswith(GIT_DASHED_PREFIX):
+        return True
+    return (name in SHELLS or name in OPAQUE_PROGRAMS) and names_github_program(command[1:])
 
 
 def touches_gh_credentials(token: str) -> bool:
@@ -809,16 +917,27 @@ def parsed_commands(script: str) -> list[list[str]] | None:
     except ValueError:
         return None
     commands: list[list[str]] = [[]]
+    redirection_target = False
     for word in words:
         if word and all(character in SHELL_PUNCTUATION for character in word):
-            commands.append([])
-        else:
-            commands[-1].append(word)
+            if set(word) <= REDIRECTION_CHARACTERS:
+                redirection_target = True
+            else:
+                commands.append([])
+            continue
+        if redirection_target:
+            redirection_target = False
+            continue
+        commands[-1].append(word)
     return [command for command in commands if command]
 
 
 def relevant_words(words: list[str], cwd: str, depth: int) -> bool:
+    if depth > MAX_NESTING:
+        return True
     if any(word in SPLIT_STRING_OPTIONS or word.startswith("--split-string=") for word in words) and names_github_program(words):
+        return True
+    if names_later_push_or_gh(words) or runner_script_relevant(words, cwd, depth):
         return True
     command = unwrap(words)
     if not command:
@@ -827,13 +946,10 @@ def relevant_words(words: list[str], cwd: str, depth: int) -> bool:
     rest = command[1:]
     if any(character in name for character in DYNAMIC_CHARACTERS):
         return True
-    if name == "gh" or name in PUSH_FAMILY_PROGRAMS:
+    if name == "gh" or name.startswith(GIT_DASHED_PREFIX):
         return True
     if name == "git":
-        subcommand, _, overrides_alias = git_subcommand(rest)
-        if overrides_alias or subcommand in PUSH_FAMILY_SUBCOMMANDS:
-            return True
-        return bool(subcommand) and subcommand not in GIT_BUILTINS and git_alias_exists(subcommand, cwd)
+        return relevant_git_call(words[: len(words) - len(command)], rest, cwd)
     if name in SHELLS:
         script = shell_command_argument(rest)
         if script is not None:
@@ -850,6 +966,10 @@ def relevant_script(script: str, cwd: str, depth: int = 0) -> bool:
     commands = parsed_commands(script)
     if commands is None:
         return names_github_program([script])
+    if any(runs_git(words) for words in commands):
+        dynamic = any(character in without_single_quoted(script) for character in DYNAMIC_CHARACTERS)
+        if dynamic or len(commands) > 1:
+            return True
     return any(relevant_words(words, cwd, depth) for words in commands)
 
 
@@ -1230,6 +1350,18 @@ def git_form_refusal(arguments: list[str], cwd: str, lock_dir: str) -> str | Non
         return None if config_is_read(arguments[1:]) else "a git config write"
     if arguments[:1] == ["remote"]:
         return None if remote_is_read(arguments[1:]) else "a git remote write"
+    subcommand, after, options = git_subcommand(arguments)
+    if overrides_configuration(options):
+        return "a git call with a -c, --config-env or --exec-path option in front of its subcommand"
+    if runs_other_programs(subcommand, after):
+        return (
+            "a git form that can run another program or set its configuration (an --exec, --extcmd, -u, --upload-pack "
+            "or --receive-pack option or an abbreviation of one, rebase or difftool -x, grep -O, clone -c, --config or "
+            "--template, init --template, an ext:: address, bisect run, submodule foreach, submodule--helper, lfs, "
+            "filter-branch, send-email, difftool or mergetool)"
+        )
+    if subcommand is None or subcommand not in GIT_BUILTINS:
+        return "a git call without a built-in subcommand, which may run an alias or another program"
     return "a git push, send-pack, remote or config call outside the allowed forms, or a git option or alias in front of it"
 
 
@@ -1457,7 +1589,7 @@ def allowed_form_refusal(command: str, cwd: str, lock_dir: str) -> str | None:
         return git_form_refusal(words[1:], cwd, lock_dir)
     if words[0] == "gh":
         return gh_form_refusal(words[1:], cwd, lock_dir)
-    return "an indirect call of git or gh (wrapper, environment prefix, path or shell)"
+    return "an indirect call of git or gh (wrapper, environment assignment, path, dashed git- program or shell)"
 
 
 def bash_token_lists(command: str) -> list[list[str]]:
@@ -1678,7 +1810,8 @@ def unallowed_form_refusal(reason: str) -> int:
     print(
         f"Refused: {reason}. Only the exact allowed push, dispatch and read forms run, and the guard never asks the owner. "
         "Rewrite the call in an allowed form: a gh or git push call as the whole command, without --repo, ;, |, &&, "
-        "redirection or $(...); read-only git loops in a script file; no local checks, which run in CI. "
+        "redirection or $(...); one read-only git command per call, never a loop moved into a script file; "
+        "no local checks, which run in CI. "
         "If the action really needs the owner, give the owner the exact command to run himself.",
         file=sys.stderr,
     )
