@@ -201,7 +201,7 @@ func blocksOf(inputs []schemas.TemplateBlockInput) ([]domain.TemplateBlock, []do
 		}
 		block := domain.TemplateBlock{
 			ID: input.ID, Type: input.Type, Text: input.Text, MaterialID: input.MaterialID, Prompt: input.Prompt, ImageIDs: input.ImageIDs,
-			Scoring: input.Scoring, Structure: input.Structure, AcceptedAnswers: input.AcceptedAnswers, Value: input.Value, Tolerance: input.Tolerance,
+			Scoring: input.Scoring, Structure: input.Structure, ComparisonProfile: input.ComparisonProfile, AcceptedAnswers: input.AcceptedAnswers, Value: input.Value, Tolerance: input.Tolerance,
 			MaxLength: input.MaxLength, AllowedKinds: input.AllowedKinds, MaxFiles: input.MaxFiles,
 			AllowedExtensions: input.AllowedExtensions, AllowTextAnswer: input.AllowTextAnswer, Points: input.Points, Explanation: input.Explanation,
 		}
@@ -239,7 +239,7 @@ func templateBody(template library.Template) schemas.Template {
 func templateBlockBody(block library.TemplateBlock) schemas.TemplateBlock {
 	body := schemas.TemplateBlock{
 		ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
-		Scoring: block.Scoring, Structure: block.Structure, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
+		Scoring: block.Scoring, Structure: block.Structure, ComparisonProfile: block.ComparisonProfile, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
 		AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
 		AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 		BankLinked: block.Linked, SourceName: block.SourceName,

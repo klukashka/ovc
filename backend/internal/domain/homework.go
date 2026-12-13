@@ -124,13 +124,20 @@ func ScoreMultipleChoice(points int32, mode ScoringMode, correctOptionIDs []stri
 }
 
 func ScoreShortText(points int32, acceptedAnswers []string, answer string) (AutoScore, error) {
+	return scoreTextProfile(points, acceptedAnswers, answer, nil)
+}
+
+func scoreTextProfile(points int32, acceptedAnswers []string, answer string, profile *ComparisonProfile) (AutoScore, error) {
+	if profile != nil && !validComparison(*profile) {
+		return AutoScore{}, ErrAnswerKeyInvalid
+	}
 	if len(acceptedAnswers) == 0 || !questionPointsValid(points) {
 		return AutoScore{}, ErrAnswerKeyInvalid
 	}
-	normalised := NormaliseTextV1(answer)
+	normalised := comparisonText(profile, answer)
 	matched := false
 	for _, accepted := range acceptedAnswers {
-		normalisedAccepted := NormaliseTextV1(accepted)
+		normalisedAccepted := comparisonText(profile, accepted)
 		if normalisedAccepted == "" {
 			return AutoScore{}, ErrAnswerKeyInvalid
 		}

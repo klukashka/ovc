@@ -113,6 +113,7 @@ From slice 8. One `TemplateBlock` struct carries `id`, `type` and the optional f
 | `image_ids` | question types | 0 to 3 attachment identifiers, without repeats, each a picture (JPEG, PNG, WebP or GIF) | `images: [{attachment_id, filename, media_type, size_bytes, width, height, url, expires_at}]` in the same order |
 | `options` | `single_choice`, `multiple_choice` | 0 to 10 `{id, text, correct}`: `id` a version 4 UUID unique within the template, `text` 0 to 500 code points, `correct` a boolean | — |
 | `scoring` | `multiple_choice` | `all_or_nothing` or `partial`, required | — |
+| `comparison_profile` | `short_text` | optional `es_exam_v1` or `fr_exam_v1` | — |
 | `accepted_answers` | `short_text` | 0 to 20 strings of up to 500 code points | — |
 | `value`, `tolerance` | `short_number` | strings of up to 64 code points | — |
 | `max_length` | `long_text` | integer from 1 to 20,000, required | — |
@@ -186,7 +187,9 @@ Paragraphs, bold, italic, ordered and unordered lists, inline code, code blocks 
 4. Dashes `‐`, `‑`, `‒`, `–`, `—`, `―`, `−` → `-`.
 5. Trim, and collapse every run of whitespace to one space.
 
-A `short_text` answer is correct when its normalised form equals the normalised form of any accepted answer. An accepted answer whose normalised form is empty is a completeness problem of the template (`accepted_answer_empty`), which keeps it from being issued ([validation](#validation)).
+For exam answer sheets only, a tutor or the importer may choose a `comparison_profile` on a `short_text` block. After NFC and simple lowercasing of the Latin alphabet (ASCII, Latin-1, Ÿ and Œ), compare both the given answer and the accepted forms without the marks on Spanish áéíóúüñ (`es_exam_v1`) or French àâäçéèêëîïôöùûüÿ (`fr_exam_v1`). Other marks, punctuation, spacing and compatibility distinctions remain significant. The issued snapshot fixes this choice. Stored answers, version 1 normalisation, search and long-form writing are unchanged. Owner decision of 2026-12-14, wording pending owner review.
+
+Without a profile, a `short_text` answer is correct when its normalised form equals the normalised form of any accepted answer. An accepted answer whose normalised form is empty is a completeness problem of the template (`accepted_answer_empty`), which keeps it from being issued ([validation](#validation)).
 
 From slice 8 both rules live in `internal/domain` as pure functions with unit tests for every step, idempotence and the Russian cases: text normalisation uses `golang.org/x/text/unicode/norm` for NFKC and `golang.org/x/text/cases` for case folding, and number parsing parses into `math/big` rationals, so slice 9 needs no new parser ([stack](../architecture/detailed.md#stack-per-component)).
 
@@ -503,7 +506,7 @@ The owning student's `GET /submissions/{id}` (`unverified ok`) answers `{id, tit
 `POST /submissions/{id}/submit {version}` (`student, unverified ok`) answers the student schema.
 
 - **Order of checks** after parsing and schema: the session under the student's row lock (`401`); the rates of [autosave](#autosave) (`429`); readability (`404`); a submission already `submitted` or `checked` answers its current state whatever the version, so a retried submit after a lost answer succeeds; `409 not_editable` for `closed` or an `ended` relationship; `409 conflict` for a stale `version`. It takes the locks of autosave without the profile lock.
-- **Scoring:** every automatic question still unscored is scored by the [scoring rules](#scoring-rules) with text normalisation and number parsing version 1, storing the raw value, the normalised or parsed form, the version, `auto_points` and `auto_correct`; those answers are frozen (`frozen_at`). An unanswered automatic question scores 0 and is frozen unanswered.
+- **Scoring:** every automatic question still unscored is scored by the [scoring rules](#scoring-rules) using the issued comparison profile where present and retaining version 1 for stored text normalisation and number parsing, storing the raw value, the normalised or parsed form, the version, `auto_points` and `auto_correct`; those answers are frozen (`frozen_at`). An unanswered automatic question scores 0 and is frozen unanswered.
 - **Timestamps and lateness:** `first_submitted_at` is set on the first submission only, `submitted_at` on each; `late` is set when the first submission came after the submission's `deadline_at`.
 - **Scores:** `auto_points` is the sum of the automatic points and `final_points` the [final score](#scoring-rules) as it stands.
 - **Without manual questions** the submission becomes `checked` at once with `checked_at`, and the student gets `submission.checked` for review revision 0, which names the automatic check and has no review revision row; `published_revision_id` stays null. **Otherwise** it becomes `submitted` and the tutor gets `submission.submitted`, keyed by the new `submitted_at`.
@@ -524,7 +527,7 @@ Pure functions in `internal/domain`, unit-tested:
 
 - **`single_choice`:** the full points when the one correct option is selected, otherwise 0.
 - **`multiple_choice`:** all or nothing, the full points when the selected set equals the correct set exactly, otherwise 0; partial, `floor(points × max(0, correct_selected − incorrect_selected) / correct_options)` in integers.
-- **`short_text`:** the full points when the answer's normalised form equals the normalised form of any accepted answer ([short-answer normalisation](#short-answer-normalisation)).
+- **`short_text`:** the full points when the answer matches an accepted answer using the issued comparison profile or, if omitted, version 1 ([short-answer normalisation](#short-answer-normalisation)).
 - **`short_number`:** the full points when the answer parses and `|answer − value| ≤ tolerance`, in `math/big` rationals.
 - **Unanswered questions** score 0.
 - **Correctness** of an automatic question is stored with the answer as a boolean when it is scored; a tutor override changes the question's points, not its stored correctness.

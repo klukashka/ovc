@@ -1,6 +1,12 @@
 import type { Resources } from './resources.ts';
 
 export const en: Resources = {
+  spelling: {
+    comparison: 'Spelling check',
+    regular: 'Standard',
+    spanishExam: 'Spanish exam',
+    frenchExam: 'French exam',
+  },
   structured: {
     measurement: 'Reading and uncertainty',
     reading: 'Reading',

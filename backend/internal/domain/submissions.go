@@ -188,7 +188,7 @@ func ScoreAnswerV1(block IssueBlock, value AnswerValue) (StoredScore, error) {
 			return StoredScore{}, ErrAnswerKeyInvalid
 		}
 		text := textOf(value)
-		score, err := ScoreShortText(points, *block.AcceptedAnswers, text)
+		score, err := scoreTextProfile(points, *block.AcceptedAnswers, text, block.ComparisonProfile)
 		normalised := string(NormaliseTextV1(text))
 		version := NormalisationVersion1
 		return StoredScore{Points: score.Points, Correct: score.Correct, Normalised: &normalised, Version: &version}, err

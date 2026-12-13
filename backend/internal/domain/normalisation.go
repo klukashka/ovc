@@ -69,3 +69,64 @@ func ParseNumberV1(text string) (*big.Rat, error) {
 	}
 	return value, nil
 }
+
+type ComparisonProfile string
+
+const (
+	spanishExam ComparisonProfile = "es_exam_v1"
+	frenchExam  ComparisonProfile = "fr_exam_v1"
+)
+
+func validComparison(profile ComparisonProfile) bool {
+	return profile == spanishExam || profile == frenchExam
+}
+
+func examLetter(profile ComparisonProfile, r rune) rune {
+	if profile == spanishExam {
+		switch r {
+		case 'á':
+			return 'a'
+		case 'é':
+			return 'e'
+		case 'í':
+			return 'i'
+		case 'ó':
+			return 'o'
+		case 'ú', 'ü':
+			return 'u'
+		case 'ñ':
+			return 'n'
+		}
+	}
+	if profile == frenchExam {
+		switch r {
+		case 'à', 'â', 'ä':
+			return 'a'
+		case 'ç':
+			return 'c'
+		case 'é', 'è', 'ê', 'ë':
+			return 'e'
+		case 'î', 'ï':
+			return 'i'
+		case 'ô', 'ö':
+			return 'o'
+		case 'ù', 'û', 'ü':
+			return 'u'
+		case 'ÿ':
+			return 'y'
+		}
+	}
+	return r
+}
+
+func comparisonText(profile *ComparisonProfile, value string) NormalisedText {
+	if profile == nil {
+		return NormaliseTextV1(value)
+	}
+	return NormalisedText(strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' || r >= 'À' && r <= 'Þ' || r == 'Ÿ' || r == 'Œ' {
+			r = unicode.ToLower(r)
+		}
+		return examLetter(*profile, r)
+	}, NormaliseNFC(value)))
+}

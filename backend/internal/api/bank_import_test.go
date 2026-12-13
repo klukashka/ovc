@@ -48,6 +48,8 @@ type bankPictureJSON struct {
 }
 
 type bankImportBlockJSON struct {
+	AcceptedAnswers   *[]string             `json:"accepted_answers,omitempty"`
+	ComparisonProfile *string               `json:"comparison_profile,omitempty"`
 	AllowedKinds      *[]string             `json:"allowed_kinds,omitempty"`
 	AllowedExtensions *[]string             `json:"allowed_extensions,omitempty"`
 	MaxFiles          *int32                `json:"max_files,omitempty"`

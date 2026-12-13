@@ -399,3 +399,7 @@ For a cloze only, the optional integer `structure.digit_max` from 1 to 9 restric
 ## Measurement pairs
 
 For cloze blocks the optional boolean `structure.decimal_pair` defaults to false. When true, omit `digit_max`, leave `require_complete` false and use the two keys and scale in [structured blocks](homework.md#structured-blocks). The flag travels through import, template, copy and issue. The student view exposes the flag and public fragments. The student sends only the usual answer parts. Existing cloze blocks keep their original interpretation. (Owner decision of 2026-12-14, wording pending owner review.)
+
+## Short-text exam comparison
+
+Owner decision of 2026-12-14, wording pending owner review. Only `short_text` template and bank blocks accept optional `comparison_profile` (`es_exam_v1`, `fr_exam_v1`). Omission retains [ordinary comparison](homework.md#short-answer-normalisation). Import, copies and issue preserve the choice. The student submits the same text field as before.

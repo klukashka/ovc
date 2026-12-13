@@ -666,3 +666,7 @@ T-9, T-30 and T-50 (owner decision of 2026-12-13, wording pending owner review).
 ## Measurement pairs in assignments
 
 T-9, T-30 and T-50. The server validates the key pair, its fixed scale and the shape of answers against the issued snapshot. A student cannot change the mode or supply grading tolerances. Only the mode and public labels accompany the inputs. The editor keeps private keys out of the labels on mode changes. Bounded decimal parsing rejects exponents and avoids floating point rounding. (Owner decision of 2026-12-14, wording pending owner review.)
+
+## Exam spelling comparison
+
+T-9, T-30, T-50 and T-51 (2026-12-14, pending owner review). Only template authors and the operator select the short-text comparison profile. The server checks the closed set and applies the issued snapshot to the student's text. The profile travels with the imported content digest. Copy warnings still compare the private keys independently of that choice. No extra key or comparison field is accepted in a student answer.

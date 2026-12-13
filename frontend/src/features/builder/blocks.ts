@@ -86,7 +86,11 @@ type BlockContent =
       readonly options: readonly ChoiceOption[];
       readonly scoring: Scoring;
     })
-  | (QuestionFields & { readonly type: 'short_text'; readonly acceptedAnswers: readonly string[] })
+  | (QuestionFields & {
+      readonly type: 'short_text';
+      readonly comparisonProfile?: TemplateBlockInput['comparison_profile'];
+      readonly acceptedAnswers: readonly string[];
+    })
   | (QuestionFields & { readonly type: 'short_number'; readonly value: string; readonly tolerance: string })
   | (QuestionFields & { readonly type: 'long_text'; readonly maxLength: number })
   | (QuestionFields & {
@@ -173,7 +177,12 @@ function parseContent(block: TemplateBlockResponse): BlockContent {
     case 'table':
       return { ...questionFields(block), type: block.type, structure: required(block.structure, 'structure') };
     case 'short_text':
-      return { ...questionFields(block), type: 'short_text', acceptedAnswers: block.accepted_answers ?? [] };
+      return {
+        ...questionFields(block),
+        type: 'short_text',
+        comparisonProfile: block.comparison_profile,
+        acceptedAnswers: block.accepted_answers ?? [],
+      };
     case 'short_number':
       return {
         ...questionFields(block),
@@ -236,7 +245,11 @@ function contentInput(block: Block): TemplateBlockInput {
     case 'table':
       return { ...questionInput(block), structure: block.structure };
     case 'short_text':
-      return { ...questionInput(block), accepted_answers: [...block.acceptedAnswers] };
+      return {
+        ...questionInput(block),
+        ...(block.comparisonProfile ? { comparison_profile: block.comparisonProfile } : {}),
+        accepted_answers: [...block.acceptedAnswers],
+      };
     case 'short_number':
       return { ...questionInput(block), value: block.value, tolerance: block.tolerance };
     case 'long_text':

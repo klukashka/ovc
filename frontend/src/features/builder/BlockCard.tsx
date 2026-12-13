@@ -25,6 +25,7 @@ import {
 
 import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
 import { Tooltip } from '../../components/ui/Tooltip.tsx';
+import { ComparisonProfile } from './ComparisonProfile.tsx';
 import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { liftedItemClass } from '../../components/ui/reorderDrag.ts';
@@ -239,6 +240,7 @@ function AnswersEditor({
 
   return (
     <Group label={t('builder.acceptedAnswers')}>
+      <ComparisonProfile block={block} onChange={actions.change} />
       {block.acceptedAnswers.length === 0 ? null : (
         <ul className="flex flex-wrap gap-2">
           {block.acceptedAnswers.map((answer, index) => (

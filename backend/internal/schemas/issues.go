@@ -122,6 +122,7 @@ type IssueBlock struct {
 	Options           *[]TemplateOption          `json:"options,omitempty"`
 	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
+	ComparisonProfile *domain.ComparisonProfile  `json:"comparison_profile,omitempty" enum:"es_exam_v1,fr_exam_v1"`
 	AcceptedAnswers   *[]string                  `json:"accepted_answers,omitempty"`
 	Value             *string                    `json:"value,omitempty"`
 	Tolerance         *string                    `json:"tolerance,omitempty"`

@@ -2358,6 +2358,8 @@ export interface components {
             allow_text_answer?: boolean;
             allowed_extensions?: string[];
             allowed_kinds?: string[];
+            /** @enum {string} */
+            comparison_profile?: "es_exam_v1" | "fr_exam_v1";
             explanation?: string;
             /** Format: uuid */
             id: string;
@@ -3548,6 +3550,8 @@ export interface components {
             allowed_extensions?: string[];
             allowed_kinds?: string[];
             bank_linked?: boolean;
+            /** @enum {string} */
+            comparison_profile?: "es_exam_v1" | "fr_exam_v1";
             explanation?: string;
             /** Format: uuid */
             id: string;
@@ -3579,6 +3583,8 @@ export interface components {
             allow_text_answer?: boolean;
             allowed_extensions?: string[];
             allowed_kinds?: string[];
+            /** @enum {string} */
+            comparison_profile?: "es_exam_v1" | "fr_exam_v1";
             explanation?: string;
             /** Format: uuid */
             id: string;
@@ -18168,6 +18174,7 @@ export const invitationAcceptRequestLanguageValues: ReadonlyArray<FlattenedDeepR
 export const issueAnswer_policyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Issue"]["answer_policy"]> = ["never", "after_submission", "after_check"];
 export const issueStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Issue"]["status"]> = ["active", "withdrawn"];
 export const issueAudienceLabel_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueAudience"]["label_kind"]> = ["former_student", "removed_student"];
+export const issueBlockComparison_profileValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueBlock"]["comparison_profile"]> = ["es_exam_v1", "fr_exam_v1"];
 export const issueBlockScoringValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueBlock"]["scoring"]> = ["all_or_nothing", "partial"];
 export const issueBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
 export const issueItemAnswer_policyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueItem"]["answer_policy"]> = ["never", "after_submission", "after_check"];
@@ -18229,8 +18236,10 @@ export const studentRecentUpdateEventValues: ReadonlyArray<FlattenedDeepRequired
 export const studentRecentUpdateLabel_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentRecentUpdate"]["label_kind"]> = ["group", "removed_student", "former_student"];
 export const studentSubmissionStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentSubmission"]["status"]> = ["not_started", "draft", "submitted", "returned", "checked", "closed"];
 export const studentTemplateBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentTemplateBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
+export const templateBlockComparison_profileValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlock"]["comparison_profile"]> = ["es_exam_v1", "fr_exam_v1"];
 export const templateBlockScoringValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlock"]["scoring"]> = ["all_or_nothing", "partial"];
 export const templateBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
+export const templateBlockInputComparison_profileValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlockInput"]["comparison_profile"]> = ["es_exam_v1", "fr_exam_v1"];
 export const templateBlockInputScoringValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlockInput"]["scoring"]> = ["all_or_nothing", "partial"];
 export const templateBlockInputTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlockInput"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
 export const templateProblemCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateProblem"]["code"]> = ["no_blocks", "text_missing", "prompt_missing", "too_few_options", "option_empty", "correct_count", "no_correct_option", "no_accepted_answer", "accepted_answer_empty", "value_invalid", "tolerance_invalid", "structure_invalid"];

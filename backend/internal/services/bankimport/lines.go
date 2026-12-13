@@ -39,6 +39,7 @@ type importBlock struct {
 	Options           *[]domain.TemplateOption   `json:"options,omitempty"`
 	Scoring           *domain.ScoringMode        `json:"scoring,omitempty"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
+	ComparisonProfile *domain.ComparisonProfile  `json:"comparison_profile,omitempty" enum:"es_exam_v1,fr_exam_v1"`
 	AcceptedAnswers   *[]string                  `json:"accepted_answers,omitempty"`
 	Value             *string                    `json:"value,omitempty"`
 	Tolerance         *string                    `json:"tolerance,omitempty"`
@@ -252,7 +253,7 @@ func checkedBlocks(parsed []importBlock, temporaries map[string]string) ([]domai
 	for _, block := range parsed {
 		converted := domain.TemplateBlock{
 			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, Options: block.Options,
-			Scoring: block.Scoring, Structure: block.Structure, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance,
+			Scoring: block.Scoring, Structure: block.Structure, ComparisonProfile: block.ComparisonProfile, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance,
 			MaxLength: block.MaxLength, AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
 			AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 		}

@@ -1,6 +1,7 @@
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ComparisonProfile } from '../builder/ComparisonProfile.tsx';
 import { SelectChevron, fieldClass, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
 import { IconButton } from '../../components/ui/Actions.tsx';
 import { TrashIcon } from '../../components/ui/icons.tsx';
@@ -259,24 +260,28 @@ function TypeFields({
       );
     case 'short_text':
       return (
-        <TextInput
-          id={questionFieldId(question.id, 'answers')}
-          label={t('homework.newTask.acceptedAnswers')}
-          hint={t('homework.newTask.acceptedAnswersHint')}
-          value={question.acceptedAnswers.join('\n')}
-          error={message('answers')}
-          locked={locked}
-          multiline
-          onChange={(value) => {
-            onChange({
-              ...question,
-              acceptedAnswers: value
-                .split('\n')
-                .slice(0, limits.acceptedAnswers)
-                .map((answer) => cutToCodePoints(answer, limits.acceptedAnswer)),
-            });
-          }}
-        />
+        <>
+          {' '}
+          <ComparisonProfile block={question} onChange={onChange} disabled={locked} />
+          <TextInput
+            id={questionFieldId(question.id, 'answers')}
+            label={t('homework.newTask.acceptedAnswers')}
+            hint={t('homework.newTask.acceptedAnswersHint')}
+            value={question.acceptedAnswers.join('\n')}
+            error={message('answers')}
+            locked={locked}
+            multiline
+            onChange={(value) => {
+              onChange({
+                ...question,
+                acceptedAnswers: value
+                  .split('\n')
+                  .slice(0, limits.acceptedAnswers)
+                  .map((answer) => cutToCodePoints(answer, limits.acceptedAnswer)),
+              });
+            }}
+          />
+        </>
       );
     case 'short_number':
       return (

@@ -28,6 +28,7 @@ type templateBlockJSON struct {
 	Options           *[]templateOptionJSON      `json:"options,omitempty"`
 	Scoring           *string                    `json:"scoring,omitempty"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
+	ComparisonProfile *string                    `json:"comparison_profile,omitempty"`
 	AcceptedAnswers   *[]string                  `json:"accepted_answers,omitempty"`
 	Value             *string                    `json:"value,omitempty"`
 	Tolerance         *string                    `json:"tolerance,omitempty"`

@@ -1,6 +1,12 @@
 import type { ErrorCode } from '../api/client.ts';
 
 export const ru = {
+  spelling: {
+    comparison: 'Проверка написания',
+    regular: 'Обычная',
+    spanishExam: 'Испанский · экзамен',
+    frenchExam: 'Французский · экзамен',
+  },
   structured: {
     measurement: 'Показание и погрешность',
     reading: 'Показание',

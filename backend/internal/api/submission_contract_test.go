@@ -88,7 +88,7 @@ func contractBlocks(image string, material string) []templateBlockJSON {
 			Points: points(97), Explanation: explanation("single")},
 		{ID: contractQuestion(3), Type: string(domain.BlockMultipleChoice), Prompt: text("Colours"), Options: &multiple,
 			Scoring: text(string(domain.ScoringPartial)), Points: points(89), Explanation: explanation("multiple")},
-		{ID: contractQuestion(4), Type: string(domain.BlockShortText), Prompt: text("Word"), AcceptedAnswers: textList("sentinel-accepted-answer"),
+		{ID: contractQuestion(4), Type: string(domain.BlockShortText), Prompt: text("Word"), AcceptedAnswers: textList("sentinel-accepted-answer"), ComparisonProfile: text("fr_exam_v1"),
 			Points: points(83), Explanation: explanation("text")},
 		{ID: contractQuestion(5), Type: string(domain.BlockShortNumber), Prompt: text("Number"), Value: text("4321.12345"), Tolerance: text("0.000917"),
 			Points: points(79), Explanation: explanation("number")},

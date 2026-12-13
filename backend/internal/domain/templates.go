@@ -129,6 +129,7 @@ type TemplateBlock struct {
 	ImageIDs          *[]string           `json:"image_ids,omitempty"`
 	Options           *[]TemplateOption   `json:"options,omitempty"`
 	Scoring           *ScoringMode        `json:"scoring,omitempty"`
+	ComparisonProfile *ComparisonProfile  `json:"comparison_profile,omitempty" enum:"es_exam_v1,fr_exam_v1"`
 	AcceptedAnswers   *[]string           `json:"accepted_answers,omitempty"`
 	Value             *string             `json:"value,omitempty"`
 	Tolerance         *string             `json:"tolerance,omitempty"`
@@ -191,6 +192,7 @@ var blockFields = []blockField{
 	{"image_ids", func(b TemplateBlock) bool { return b.ImageIDs != nil }, questionTypes},
 	{"options", func(b TemplateBlock) bool { return b.Options != nil }, []BlockType{BlockSingleChoice, BlockMultipleChoice}},
 	{"scoring", func(b TemplateBlock) bool { return b.Scoring != nil }, []BlockType{BlockMultipleChoice}},
+	{"comparison_profile", func(b TemplateBlock) bool { return b.ComparisonProfile != nil }, []BlockType{BlockShortText}},
 	{"accepted_answers", func(b TemplateBlock) bool { return b.AcceptedAnswers != nil }, []BlockType{BlockShortText}},
 	{"value", func(b TemplateBlock) bool { return b.Value != nil }, []BlockType{BlockShortNumber}},
 	{"tolerance", func(b TemplateBlock) bool { return b.Tolerance != nil }, []BlockType{BlockShortNumber}},
@@ -278,6 +280,9 @@ func (c *templateChecker) block(position int, block TemplateBlock) {
 	c.images(path, position, &block)
 	c.optionList(path, &block)
 	c.answers(path, block.AcceptedAnswers)
+	if block.ComparisonProfile != nil && !validComparison(*block.ComparisonProfile) {
+		c.refuse(path+".comparison_profile", FieldInvalid)
+	}
 	c.settings(path, block)
 	if block.Type.Structured() && block.Structure != nil && block.Points != nil && !block.validStructure() {
 		c.refuse(path+".structure", FieldInvalid)
