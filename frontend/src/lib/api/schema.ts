@@ -3175,6 +3175,7 @@ export interface components {
         StructuredQuestion: {
             /** Format: int32 */
             columns: number;
+            decimal_pair?: boolean;
             /** Format: int32 */
             digit_max?: number;
             holes: number[];
@@ -3187,6 +3188,7 @@ export interface components {
             choices: string[];
             /** Format: int32 */
             columns: number;
+            decimal_pair?: boolean;
             /** Format: int32 */
             digit_max?: number;
             holes: number[];

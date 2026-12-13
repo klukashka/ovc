@@ -1,3 +1,4 @@
+import { validMeasurement } from '../../lib/measurement.ts';
 import {
   type Block,
   type ChoiceOption,
@@ -231,6 +232,8 @@ function fieldProblems(question: QuestionBlock): readonly QuestionProblem[] {
     case 'cloze':
     case 'table':
       return question.structure.keys.some(blank) ||
+        (question.structure.decimal_pair === true &&
+          (question.structure.keys.length !== 2 || !question.structure.keys.every(validMeasurement))) ||
         (question.structure.digit_max !== undefined &&
           question.structure.keys.some(
             (key) => !/^[1-9]$/.test(key) || Number(key) > (question.structure.digit_max ?? 9),

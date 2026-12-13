@@ -1,6 +1,7 @@
 import { Fragment, type ReactElement, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass, quietButtonClass, selectClass, SelectChevron } from '../../components/ui/Form.tsx';
+import { validMeasurement } from '../../lib/measurement.ts';
 import type { components } from '../../lib/api/schema.ts';
 
 type View = components['schemas']['StructuredView'];
@@ -47,6 +48,7 @@ function AnswerFields({
     next[i] = text;
     onChange(next);
   }
+  const measurement = kind === 'cloze' && view.decimal_pair === true;
   function input(i: number): ReactElement {
     if (kind === 'cloze' && view.digit_max !== undefined)
       return (
@@ -73,7 +75,14 @@ function AnswerFields({
     return (
       <input
         className={fieldClass}
-        aria-label={t('structured.answer') + ' ' + String(i + 1)}
+        aria-label={
+          measurement
+            ? t(i === 0 ? 'structured.reading' : 'structured.uncertainty')
+            : t('structured.answer') + ' ' + String(i + 1)
+        }
+        aria-invalid={
+          measurement && !disabled && (value[i] ?? '') !== '' && !validMeasurement(value[i] ?? '', i) ? true : undefined
+        }
         dir="auto"
         maxLength={500}
         readOnly={disabled}
@@ -233,12 +242,20 @@ function AnswerFields({
   if (kind === 'cloze')
     return (
       <div className="break-words whitespace-pre-wrap">
+        {measurement && !disabled ? (
+          <p className="text-small text-text-muted">{t('structured.measurementHint')}</p>
+        ) : null}
         {view.labels.map((v, i) => (
           <Fragment key={i}>
             {v}
             {i < count ? <span className="mx-1 inline-block w-36 max-w-full py-1">{input(i)}</span> : null}
           </Fragment>
         ))}
+        {measurement && !disabled && value.some((v, i) => v !== '' && !validMeasurement(v, i)) ? (
+          <p className="text-danger" role="status">
+            {t('structured.invalidMeasurement')}
+          </p>
+        ) : null}
       </div>
     );
   return (

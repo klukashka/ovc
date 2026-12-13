@@ -200,3 +200,36 @@ describe('task attachments', () => {
     expect(missing).toBeNull();
   });
 });
+
+test.each([
+  ['-1,0', '0.001', true],
+  ['+5.200', '-0,00', true],
+  [' 2 ', ' 1 ', true],
+  ['1 0', '2', false],
+  ['3', '-0.00001', false],
+  ['1e5', '1', false],
+  ['2', '', false],
+  ['9'.repeat(64), '1', true],
+  ['9'.repeat(65), '1', false],
+] as const)('validates measurement answers %s and %s', (reading, uncertainty, valid) => {
+  const question = {
+    id: 'measure',
+    type: 'cloze' as const,
+    prompt: 'V',
+    points: 1,
+    explanation: '',
+    imageIds: [],
+    structure: {
+      decimal_pair: true,
+      keys: [reading, uncertainty],
+      labels: ['V', '±', ''],
+      holes: [],
+      columns: 0,
+      scale: [1, 0, 0],
+    },
+  };
+
+  const problems = questionProblemsOf(question);
+
+  expect(problems.map((p) => p.code)).toEqual(valid ? [] : ['structure_invalid']);
+});

@@ -162,6 +162,9 @@ func ScoreAnswerV1(block IssueBlock, value AnswerValue) (StoredScore, error) {
 		if value.Parts != nil {
 			parts = *value.Parts
 		}
+		if block.Structure.DecimalPair {
+			return scoreDecimalPair(block, parts)
+		}
 		for _, key := range block.Structure.Keys {
 			if !block.Structure.validDigit(key) {
 				return StoredScore{}, ErrAnswerKeyInvalid

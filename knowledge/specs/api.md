@@ -395,3 +395,7 @@ The end-to-end test control surface is not part of this API. It exists only in t
 ## Digit positions
 
 For a cloze only, the optional integer `structure.digit_max` from 1 to 9 restricts each nonempty part to a single ASCII digit from 1 through that maximum. Empty strings preserve draft positions. The optional boolean `structure.require_complete` defaults to false. True requires a digit range. These settings accompany the teacher key through import, copy, template and issue. Only the public upper bound accompanies the student view. The server evaluates [the frozen grading policy](homework.md#structured-blocks). Existing payloads without either setting retain their meaning (owner decision of 2026-12-13, wording pending owner review).
+
+## Measurement pairs
+
+For cloze blocks the optional boolean `structure.decimal_pair` defaults to false. When true, omit `digit_max`, leave `require_complete` false and use the two keys and scale in [structured blocks](homework.md#structured-blocks). The flag travels through import, template, copy and issue. The student view exposes the flag and public fragments. The student sends only the usual answer parts. Existing cloze blocks keep their original interpretation. (Owner decision of 2026-12-14, wording pending owner review.)

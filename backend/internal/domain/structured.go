@@ -6,6 +6,7 @@ import (
 )
 
 type StructuredQuestion struct {
+	DecimalPair     bool     `json:"decimal_pair,omitempty"`
 	DigitMax        *int32   `json:"digit_max,omitempty" minimum:"1" maximum:"9"`
 	RequireComplete bool     `json:"require_complete,omitempty"`
 	Labels          []string `json:"labels" nullable:"false"`
@@ -16,11 +17,12 @@ type StructuredQuestion struct {
 }
 
 type StructuredView struct {
-	DigitMax *int32   `json:"digit_max,omitempty" minimum:"1" maximum:"9"`
-	Labels   []string `json:"labels" nullable:"false"`
-	Choices  []string `json:"choices" nullable:"false"`
-	Columns  int32    `json:"columns"`
-	Holes    []int32  `json:"holes" nullable:"false"`
+	DecimalPair bool     `json:"decimal_pair,omitempty"`
+	DigitMax    *int32   `json:"digit_max,omitempty" minimum:"1" maximum:"9"`
+	Labels      []string `json:"labels" nullable:"false"`
+	Choices     []string `json:"choices" nullable:"false"`
+	Columns     int32    `json:"columns"`
+	Holes       []int32  `json:"holes" nullable:"false"`
 }
 
 func (t BlockType) Structured() bool {
@@ -32,7 +34,7 @@ func (b TemplateBlock) StructuredView() *StructuredView {
 	if q == nil {
 		return nil
 	}
-	v := &StructuredView{DigitMax: q.DigitMax, Labels: q.Labels, Columns: q.Columns, Holes: q.Holes, Choices: []string{}}
+	v := &StructuredView{DecimalPair: q.DecimalPair, DigitMax: q.DigitMax, Labels: q.Labels, Columns: q.Columns, Holes: q.Holes, Choices: []string{}}
 	if b.Type == BlockMatching || b.Type == BlockOrdering {
 		v.Choices = slices.Clone(q.Keys)
 		slices.Sort(v.Choices)
@@ -49,6 +51,9 @@ func (b TemplateBlock) validStructure() bool {
 		return false
 	}
 	n := len(q.Keys)
+	if q.DecimalPair && (b.Type != BlockCloze || n != 2 || q.DigitMax != nil || q.Scale[1] != 0) {
+		return false
+	}
 	for _, x := range q.Keys {
 		if !validPartText(x) || strings.ContainsRune(x, 0) {
 			return false
@@ -92,6 +97,12 @@ func structuredProblems(b TemplateBlock) []ProblemCode {
 		return []ProblemCode{ProblemStructure}
 	}
 	q := b.Structure
+	if q.DecimalPair {
+		if _, ok := parseDecimalPair(q.Keys); !ok {
+			return []ProblemCode{ProblemStructure}
+		}
+		return nil
+	}
 	seen := map[NormalisedText]bool{}
 	for _, x := range q.Keys {
 		k := NormaliseTextV1(x)

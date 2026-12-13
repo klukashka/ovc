@@ -662,3 +662,7 @@ Owner decision of 2026-12-13, pending owner review. T-13. A tutor can narrow fil
 ## Digit positions in assignments
 
 T-9, T-30 and T-50 (owner decision of 2026-12-13, wording pending owner review). The tutor supplies the public range independently of the private keys. The student receives that range, never a list computed from keys, a scale or the completeness policy. Server-side validation applies to the bank check and issued answers, including restored drafts. A student cannot supply a scoring policy. The bank check returns correctness only. Issued scores use the frozen rule even after template edits.
+
+## Measurement pairs in assignments
+
+T-9, T-30 and T-50. The server validates the key pair, its fixed scale and the shape of answers against the issued snapshot. A student cannot change the mode or supply grading tolerances. Only the mode and public labels accompany the inputs. The editor keeps private keys out of the labels on mode changes. Bounded decimal parsing rejects exponents and avoids floating point rounding. (Owner decision of 2026-12-14, wording pending owner review.)

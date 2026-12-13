@@ -1,6 +1,7 @@
 import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass, quietButtonClass, selectClass, SelectChevron } from '../../components/ui/Form.tsx';
+import { validMeasurement } from '../../lib/measurement.ts';
 import type { Structure, StructuredType } from './blocks.ts';
 
 export function StructuredEditor({
@@ -23,6 +24,9 @@ export function StructuredEditor({
   const root = useRef<HTMLFieldSetElement>(null);
   const drag = useRef<number | null>(null);
   const count = q.keys.length;
+  const measurement = kind === 'cloze' && q.decimal_pair === true;
+  const partial = q.scale.slice(1).some((score) => score > 0);
+  const modeHint = measurement || q.digit_max !== undefined || count > 2 || partial;
   function shift(i: number, j: number): void {
     if (i === j || j < 0 || j >= count) return;
     const keys = [...q.keys];
@@ -33,6 +37,7 @@ export function StructuredEditor({
     }
   }
   function fragment(i: number): ReactElement {
+    if (measurement) return text('labels', i, t('structured.text') + ' ' + String(i + 1));
     return (
       <div className="flex flex-wrap items-center gap-1">
         <div className="min-w-32 flex-1">{text('labels', i, t('structured.text') + ' ' + String(i + 1))}</div>
@@ -66,6 +71,35 @@ export function StructuredEditor({
     );
   }
   const max = q.scale[0] ?? 0;
+  function changeMode(value: string): void {
+    if (value === 'measurement') {
+      if (count > 2) return;
+      const labels = [...q.labels];
+      if (count === 1) labels.push('');
+      if (!labels.some((v) => v !== '')) {
+        labels[0] = t('structured.reading') + ': ';
+        labels[1] = ' ' + t('structured.uncertainty') + ': ';
+      }
+      onChange({
+        decimal_pair: true,
+        labels,
+        keys: [q.keys[0] ?? '', q.keys[1] ?? ''],
+        scale: [max, 0, 0],
+        columns: 0,
+        holes: [],
+      });
+      return;
+    }
+    const next = { ...q };
+    delete next.decimal_pair;
+    if (value === '0' || measurement) {
+      next.keys = q.keys.map(() => '');
+      delete next.digit_max;
+      delete next.require_complete;
+    }
+    if (value !== '0') next.digit_max = Number(value);
+    onChange(next);
+  }
   function update(patch: Partial<Structure>): void {
     const next = { ...q, ...patch };
     const n = next.keys.length;
@@ -99,7 +133,7 @@ export function StructuredEditor({
     );
   }
   function mergedLabel(i: number): string {
-    const restored = q.digit_max === undefined ? (q.keys[i] ?? '') : '';
+    const restored = !measurement && q.digit_max === undefined ? (q.keys[i] ?? '') : '';
     return (q.labels[i] ?? '') + restored + (q.labels[i + 1] ?? '');
   }
   function remove(i: number): void {
@@ -142,19 +176,16 @@ export function StructuredEditor({
             <span className="relative min-w-0">
               <select
                 className={selectClass}
-                aria-describedby={q.digit_max === undefined ? undefined : warning}
-                value={q.digit_max ?? 0}
+                aria-describedby={modeHint ? warning : undefined}
+                value={measurement ? 'measurement' : (q.digit_max ?? 0)}
                 onChange={(event) => {
-                  const limit = Number(event.currentTarget.value);
-                  if (limit === 0) {
-                    const next = { ...q, keys: q.keys.map(() => '') };
-                    delete next.digit_max;
-                    delete next.require_complete;
-                    onChange(next);
-                  } else update({ digit_max: limit });
+                  changeMode(event.currentTarget.value);
                 }}
               >
                 <option value={0}>{t('structured.free')}</option>
+                <option value="measurement" disabled={count > 2}>
+                  {t('structured.measurement')}
+                </option>
                 {Array.from({ length: 9 }, (_, i) => (
                   <option key={i} value={i + 1}>
                     1–{i + 1}
@@ -164,11 +195,29 @@ export function StructuredEditor({
               <SelectChevron />
             </span>
           </label>
+          {modeHint ? (
+            <div id={warning} className="text-small text-text-muted">
+              {measurement ? (
+                <>
+                  <p>{t('structured.measurementHint')}</p>
+                  <p>{t('structured.clearMeasurement')}</p>
+                </>
+              ) : null}
+              {q.digit_max !== undefined ? <p>{t('structured.clearDigits')}</p> : null}
+              {count > 2 ? (
+                <p>{t('structured.limitMeasurement')}</p>
+              ) : partial ? (
+                <p>{t('structured.resetScale')}</p>
+              ) : null}
+            </div>
+          ) : null}
+          {measurement && q.keys.some((v, i) => v !== '' && !validMeasurement(v, i)) ? (
+            <p className="text-danger" role="alert">
+              {t('structured.invalidMeasurement')}
+            </p>
+          ) : null}
           {q.digit_max === undefined ? null : (
             <>
-              <p id={warning} className="text-small text-text-muted">
-                {t('structured.clearDigits')}
-              </p>
               <label className="flex min-h-11 items-center gap-2">
                 <input
                   type="checkbox"
@@ -261,7 +310,9 @@ export function StructuredEditor({
         </>
       ) : (
         <>
-          {kind === 'cloze' ? <p className="text-small text-text-muted">{t('structured.gapHint')}</p> : null}
+          {kind === 'cloze' && !measurement ? (
+            <p className="text-small text-text-muted">{t('structured.gapHint')}</p>
+          ) : null}
           {q.keys.map((_, i) => (
             <div className="flex flex-col gap-1" key={i}>
               {kind === 'cloze' ? fragment(i) : null}
@@ -298,7 +349,9 @@ export function StructuredEditor({
                 {text(
                   'keys',
                   i,
-                  t(kind === 'ordering' ? 'structured.step' : 'structured.answer') + ' ' + String(i + 1),
+                  measurement
+                    ? t(i === 0 ? 'structured.reading' : 'structured.uncertainty')
+                    : t(kind === 'ordering' ? 'structured.step' : 'structured.answer') + ' ' + String(i + 1),
                 )}
                 {kind === 'ordering'
                   ? [-1, 1].map((n) => (
@@ -316,59 +369,71 @@ export function StructuredEditor({
                       </button>
                     ))
                   : null}
-                <button
-                  type="button"
-                  aria-label={t('structured.remove') + ' ' + String(i + 1)}
-                  disabled={count <= minCount || (kind === 'cloze' && mergedLabel(i).length > 500)}
-                  className={quietButtonClass}
-                  onClick={() => {
-                    remove(i);
-                  }}
-                >
-                  ×
-                </button>
+                {measurement ? null : (
+                  <button
+                    type="button"
+                    aria-label={t('structured.remove') + ' ' + String(i + 1)}
+                    disabled={count <= minCount || (kind === 'cloze' && mergedLabel(i).length > 500)}
+                    className={quietButtonClass}
+                    onClick={() => {
+                      remove(i);
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
               </div>
             </div>
           ))}
           {kind === 'cloze' ? fragment(count) : null}
-          <button
-            type="button"
-            className={quietButtonClass + ' self-start'}
-            disabled={count >= maxCount}
-            onClick={() => {
-              update({ keys: [...q.keys, ''], labels: kind === 'ordering' ? [] : [...q.labels, ''] });
-            }}
-          >
-            ＋{' '}
-            {t(kind === 'matching' ? 'structured.pair' : kind === 'ordering' ? 'structured.step' : 'structured.blank')}
-          </button>
+          {measurement ? null : (
+            <button
+              type="button"
+              className={quietButtonClass + ' self-start'}
+              disabled={count >= maxCount}
+              onClick={() => {
+                update({ keys: [...q.keys, ''], labels: kind === 'ordering' ? [] : [...q.labels, ''] });
+              }}
+            >
+              ＋{' '}
+              {t(
+                kind === 'matching' ? 'structured.pair' : kind === 'ordering' ? 'structured.step' : 'structured.blank',
+              )}
+            </button>
+          )}
         </>
       )}
       {error === undefined ? null : <p className="text-danger">{error}</p>}
-      <details>
-        <summary className="min-h-11 cursor-pointer text-strong">
+      {measurement ? (
+        <p className="text-small text-text-muted">
           {t('structured.scale')} · {q.scale.join(' / ')}
-        </summary>
-        <div className="flex flex-wrap gap-3">
-          {q.scale.map((score, i) => (
-            <label className="flex w-24 flex-col gap-1 text-small" key={i}>
-              {t('structured.errors')} · {i}
-              <input
-                className={fieldClass}
-                type="number"
-                min={0}
-                max={max}
-                readOnly={i === 0 || i === count}
-                value={score}
-                onChange={(e) => {
-                  const x = Math.min(max, Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)));
-                  update({ scale: q.scale.map((v, j) => (i === j ? x : j < i ? Math.max(x, v) : Math.min(x, v))) });
-                }}
-              />
-            </label>
-          ))}
-        </div>
-      </details>
+        </p>
+      ) : (
+        <details>
+          <summary className="min-h-11 cursor-pointer text-strong">
+            {t('structured.scale')} · {q.scale.join(' / ')}
+          </summary>
+          <div className="flex flex-wrap gap-3">
+            {q.scale.map((score, i) => (
+              <label className="flex w-24 flex-col gap-1 text-small" key={i}>
+                {t('structured.errors')} · {i}
+                <input
+                  className={fieldClass}
+                  type="number"
+                  min={0}
+                  max={max}
+                  readOnly={i === 0 || i === count}
+                  value={score}
+                  onChange={(e) => {
+                    const x = Math.min(max, Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)));
+                    update({ scale: q.scale.map((v, j) => (i === j ? x : j < i ? Math.max(x, v) : Math.min(x, v))) });
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
     </fieldset>
   );
 }

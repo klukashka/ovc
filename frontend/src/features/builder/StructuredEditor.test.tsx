@@ -142,3 +142,67 @@ test.each([true, false])(
     expect(screen.getByLabelText<HTMLInputElement>('Текст 1').value).toBe('A: B: ');
   },
 );
+
+test('measurement mode fixes the fields and scale and rejects a negative uncertainty', async () => {
+  await show(<Exercise />);
+  const mode = screen.getByRole('combobox', { name: 'Ответ по позициям' });
+  fireEvent.change(screen.getByLabelText('Текст 1'), { target: { value: 'V: ' } });
+
+  fireEvent.change(mode, { target: { value: 'measurement' } });
+  fireEvent.change(screen.getByLabelText('Показание'), { target: { value: '-10,25' } });
+  fireEvent.change(screen.getByLabelText('Абсолютная погрешность'), { target: { value: '-0.5' } });
+
+  expect(screen.getByRole('alert').textContent).toContain('неотрицательной');
+  expect(screen.getByText('Шкала баллов · 1 / 0 / 0')).not.toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getByText('При смене режима правильные ответы сотрутся.')).not.toBeNull();
+});
+test('leaving measurement mode clears both keys and does not move them into the prompt', async () => {
+  await show(<Exercise />);
+  const mode = screen.getByRole('combobox', { name: 'Ответ по позициям' });
+  fireEvent.change(screen.getByLabelText('Текст 1'), { target: { value: 'V: ' } });
+  fireEvent.change(mode, { target: { value: 'measurement' } });
+  fireEvent.change(screen.getByLabelText('Показание'), { target: { value: '-10,25' } });
+  fireEvent.change(screen.getByLabelText('Абсолютная погрешность'), { target: { value: '0.5' } });
+
+  fireEvent.change(mode, { target: { value: '0' } });
+  const cleared = ['Ответ 1', 'Ответ 2'].map((label) => screen.getByLabelText<HTMLInputElement>(label).value);
+  fireEvent.click(screen.getByLabelText('Удалить 1'));
+
+  expect(cleared).toEqual(['', '']);
+  expect(screen.getByLabelText<HTMLInputElement>('Текст 1').value).toBe('V: ');
+});
+
+test('measurement mode never truncates a third gap', async () => {
+  await show(<Exercise />);
+
+  fireEvent.click(screen.getByText(/＋.*Пропуск/));
+  fireEvent.click(screen.getByText(/＋.*Пропуск/));
+
+  expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Показание и погрешность' }).disabled).toBe(true);
+});
+
+test('measurement input preserves partial and malformed drafts and marks invalid numbers', async () => {
+  function Measurement(): ReactElement {
+    const [parts, set] = useState(['-2,500', '']);
+    return (
+      <StructuredAnswer
+        kind="cloze"
+        view={{ decimal_pair: true, labels: ['Показание: ', 'Погрешность: ', ''], choices: [], holes: [], columns: 0 }}
+        value={parts}
+        disabled={false}
+        onChange={set}
+      />
+    );
+  }
+  await show(<Measurement />);
+  const uncertainty = screen.getByLabelText<HTMLInputElement>('Абсолютная погрешность');
+
+  fireEvent.change(uncertainty, { target: { value: '1 5' } });
+  const invalid = [uncertainty.value, uncertainty.getAttribute('aria-invalid')];
+  fireEvent.change(uncertainty, { target: { value: '0.025' } });
+
+  expect(invalid).toEqual(['1 5', 'true']);
+  expect(uncertainty.getAttribute('aria-invalid')).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>('Показание').value).toBe('-2,500');
+});

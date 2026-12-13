@@ -2,6 +2,16 @@ import type { Resources } from './resources.ts';
 
 export const en: Resources = {
   structured: {
+    measurement: 'Reading and uncertainty',
+    reading: 'Reading',
+    uncertainty: 'Absolute uncertainty',
+    measurementHint:
+      'Enter two numbers without units. Uncertainty cannot be negative. Both numbers must be correct to earn points.',
+    invalidMeasurement:
+      'Enter up to 64 characters without internal spaces. Use a comma or a period. Uncertainty must be non-negative.',
+    limitMeasurement: 'Keep at most two gaps to enable measurement mode.',
+    resetScale: 'Measurement mode clears partial credit.',
+    clearMeasurement: 'Switching modes will clear the answer key.',
     digits: 'Response by position',
     free: 'Free text',
     complete: 'Zero points for incomplete answers',
