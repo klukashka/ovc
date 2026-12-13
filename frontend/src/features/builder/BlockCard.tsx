@@ -31,6 +31,7 @@ import { liftedItemClass } from '../../components/ui/reorderDrag.ts';
 import { answerExtensions } from '../assignment/fileKinds.ts';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
 import {
+  withPoints,
   type Block,
   type ChoiceBlock,
   type ChoiceOption,
@@ -43,6 +44,8 @@ import {
 } from './blocks.ts';
 import type { ImageInfo, MaterialInfo, PictureUpload, ProblemCode } from './display.ts';
 import { Group, IntegerField, TextArea, TextInput, Warnings, focusId } from './fields.tsx';
+
+import { StructuredEditor } from './StructuredEditor.tsx';
 
 export interface BlockActions {
   readonly change: (block: Block) => void;
@@ -663,6 +666,16 @@ function QuestionEditor({
       />
       <PicturesEditor block={block} context={context} actions={actions} />
       {isChoice(block) ? <OptionsEditor block={block} context={context} actions={actions} /> : null}
+      {'structure' in block ? (
+        <StructuredEditor
+          kind={block.type}
+          value={block.structure}
+          onChange={(structure) => {
+            actions.change({ ...block, structure });
+          }}
+          error={problemText(['structure_invalid'])[0]}
+        />
+      ) : null}
       {block.type === 'short_text' ? <AnswersEditor block={block} context={context} actions={actions} /> : null}
       {block.type === 'short_number' ? (
         <div className="flex flex-wrap gap-4">
@@ -737,7 +750,7 @@ function QuestionEditor({
         range={limits.points}
         rangeMessage={t('builder.pointsRange')}
         onChange={(points) => {
-          actions.change({ ...block, points });
+          actions.change(withPoints(block, points));
         }}
       />
       <Explanation block={block} context={context} actions={actions} />

@@ -179,7 +179,7 @@ func TestScoringRules(t *testing.T) {
 
 	t.Run("checked by the tutor", func(t *testing.T) {
 		automatic := map[domain.BlockType]bool{
-			domain.BlockSingleChoice: true, domain.BlockMultipleChoice: true, domain.BlockShortText: true, domain.BlockShortNumber: true,
+			domain.BlockMatching: true, domain.BlockOrdering: true, domain.BlockCloze: true, domain.BlockTable: true, domain.BlockSingleChoice: true, domain.BlockMultipleChoice: true, domain.BlockShortText: true, domain.BlockShortNumber: true,
 		}
 		manual := map[domain.BlockType]bool{domain.BlockLongText: true, domain.BlockFile: true}
 

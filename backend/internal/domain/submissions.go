@@ -50,6 +50,7 @@ const (
 var ErrAnswerShapeInvalid = errors.New("the answer value does not fit the question type")
 
 type AnswerValue struct {
+	Parts         *[]string `json:"parts,omitempty"`
 	OptionIDs     *[]string `json:"option_ids,omitempty"`
 	Text          *string   `json:"text,omitempty"`
 	AttachmentIDs *[]string `json:"attachment_ids,omitempty"`
@@ -65,7 +66,12 @@ const (
 )
 
 func (v AnswerValue) FitsQuestion(block IssueBlock) bool {
+	if v.Parts != nil && !block.Type.Structured() {
+		return false
+	}
 	switch block.Type {
+	case BlockMatching, BlockOrdering, BlockCloze, BlockTable:
+		return v.Parts != nil && v.Text == nil && v.AttachmentIDs == nil && v.OptionIDs == nil && block.ValidParts(*v.Parts)
 	case BlockSingleChoice, BlockMultipleChoice:
 		return v.OptionIDs != nil && v.Text == nil && v.AttachmentIDs == nil
 	case BlockShortText, BlockShortNumber, BlockLongText:
@@ -83,6 +89,13 @@ func (v AnswerValue) FitsQuestion(block IssueBlock) bool {
 
 func (v AnswerValue) Answered() bool {
 	switch {
+	case v.Parts != nil:
+		for _, s := range *v.Parts {
+			if s != "" {
+				return true
+			}
+		}
+		return false
 	case v.OptionIDs != nil:
 		return len(*v.OptionIDs) > 0
 	case v.Text != nil:
@@ -140,6 +153,16 @@ func ScoreAnswerV1(block IssueBlock, value AnswerValue) (StoredScore, error) {
 			return StoredScore{}, ErrAnswerKeyInvalid
 		}
 		score, err := ScoreMultipleChoice(points, *block.Scoring, correctOptions(block), optionsOf(value))
+		return StoredScore{Points: score.Points, Correct: score.Correct}, err
+	case BlockMatching, BlockOrdering, BlockCloze, BlockTable:
+		if !block.validStructure() {
+			return StoredScore{}, ErrAnswerKeyInvalid
+		}
+		var parts []string
+		if value.Parts != nil {
+			parts = *value.Parts
+		}
+		score, err := ScorePartsV1(points, block.Structure.Scale, block.Structure.Keys, parts)
 		return StoredScore{Points: score.Points, Correct: score.Correct}, err
 	case BlockShortText:
 		if block.AcceptedAnswers == nil {

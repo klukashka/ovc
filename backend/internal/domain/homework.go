@@ -70,7 +70,7 @@ func SubmissionTransitionAllowed(from SubmissionStatus, to SubmissionStatus) boo
 }
 
 func (t BlockType) Automatic() bool {
-	return t == BlockSingleChoice || t == BlockMultipleChoice || t == BlockShortText || t == BlockShortNumber
+	return t.Structured() || t == BlockSingleChoice || t == BlockMultipleChoice || t == BlockShortText || t == BlockShortNumber
 }
 
 func (t BlockType) Manual() bool {

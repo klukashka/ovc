@@ -79,6 +79,7 @@ type StudentAnswer struct {
 
 type RevealedQuestion struct {
 	Question         string
+	Parts            *[]string
 	CorrectOptionIDs *[]string
 	AcceptedAnswers  *[]string
 	CorrectValue     *string
@@ -394,6 +395,9 @@ func studentBlockOf(block IssueBlock) library.StudentBlock {
 				student.Options = append(student.Options, library.StudentOption{ID: option.ID, Text: option.Text})
 			}
 		}
+	case domain.BlockMatching, domain.BlockOrdering, domain.BlockCloze, domain.BlockTable:
+		studentQuestion(&student, block)
+		student.Structure = block.StructuredView()
 	case domain.BlockShortText, domain.BlockShortNumber:
 		studentQuestion(&student, block)
 	case domain.BlockLongText:
@@ -452,6 +456,10 @@ func revealedOf(blocks []domain.IssueBlock) []RevealedQuestion {
 				}
 			}
 			question.CorrectOptionIDs = &correct
+		case domain.BlockMatching, domain.BlockOrdering, domain.BlockCloze, domain.BlockTable:
+			if block.Structure != nil {
+				question.Parts = &block.Structure.Keys
+			}
 		case domain.BlockShortText:
 			accepted := []string{}
 			if block.AcceptedAnswers != nil {

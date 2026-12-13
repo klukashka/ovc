@@ -17,8 +17,8 @@ import (
 const contractGroup = 73
 
 var (
-	sentinelPoints  = []string{"97", "89", "83", "79", "73", "71", "492", "180"}
-	sentinelStrings = []string{"sentinel-accepted-answer", "4321.12345", "0.000917", "sentinel-explanation"}
+	sentinelPoints  = []string{"97", "89", "83", "79", "73", "71", "492", "180", "504", "192"}
+	sentinelStrings = []string{"sentinel-gap", "sentinel-cell", "sentinel-accepted-answer", "4321.12345", "0.000917", "sentinel-explanation"}
 	answerFileKeys  = []string{"attachment_id", "filename", "media_type", "size_bytes", "width", "height", "url", "expires_at"}
 	studentFileKeys = []string{"filename", "media_type", "size_bytes", "width", "height", "url", "expires_at"}
 	submissionKeys  = []string{
@@ -31,12 +31,14 @@ var (
 	}
 	tutorRefKeys    = []string{"relationship_id", "name", "colour"}
 	blockKeysByType = map[string][]string{
+		"matching": {"id", "type", "prompt", "images", "structure"}, "ordering": {"id", "type", "prompt", "images", "structure"}, "cloze": {"id", "type", "prompt", "images", "structure"}, "table": {"id", "type", "prompt", "images", "structure"},
 		"instruction": {"id", "type", "text"}, "material": {"id", "type", "material"},
 		"single_choice": {"id", "type", "prompt", "images", "options"}, "multiple_choice": {"id", "type", "prompt", "images", "options"},
 		"short_text": {"id", "type", "prompt", "images"}, "short_number": {"id", "type", "prompt", "images"},
 		"long_text": {"id", "type", "prompt", "images", "max_length"}, "file": {"id", "type", "prompt", "images", "allowed_kinds", "allowed_extensions", "max_files", "allow_text_answer"},
 	}
 	revealedKeysByQuestion = map[string][]string{
+		contractQuestion(9): {"question_id", "parts", "explanation"}, contractQuestion(10): {"question_id", "parts", "explanation"}, contractQuestion(11): {"question_id", "parts", "explanation"}, contractQuestion(12): {"question_id", "parts", "explanation"},
 		contractQuestion(2): {"question_id", "correct_option_ids", "explanation"}, contractQuestion(3): {"question_id", "correct_option_ids", "explanation"},
 		contractQuestion(4): {"question_id", "accepted_answers", "explanation"},
 		contractQuestion(5): {"question_id", "correct_value", "tolerance", "explanation"},
@@ -52,13 +54,35 @@ func contractOption(n byte) string {
 	return optionID(contractGroup, n)
 }
 
+func contractStructures() []templateBlockJSON {
+	blocks := []templateBlockJSON{
+		structuredBlock(9, domain.BlockMatching, []string{"first", "second"}, []string{"zebra", "apple"}),
+		structuredBlock(10, domain.BlockOrdering, []string{}, []string{"start", "end"}),
+		structuredBlock(11, domain.BlockCloze, []string{"one ", " two ", "."}, []string{"sentinel-gap", "other"}),
+		structuredBlock(12, domain.BlockTable, []string{"L", "R", "", ""}, []string{"sentinel-cell", "cell"}),
+	}
+	blocks[3].Structure.Columns = 2
+	blocks[3].Structure.Holes = []int32{2, 3}
+	for i := range blocks {
+		blocks[i].Points = points(3)
+		blocks[i].Structure.Scale = []int32{3, 1, 0}
+		blocks[i].ID = contractQuestion([]byte{9, 10, 11, 12}[i])
+		blocks[i].Explanation = text("sentinel-explanation-" + blocks[i].Type)
+	}
+	return blocks
+}
+func contractParts() answerJSON {
+	answer := partAnswer(11, "guess", "")
+	answer.QuestionID = contractQuestion(11)
+	return answer
+}
 func contractBlocks(image string, material string) []templateBlockJSON {
 	explanation := func(kind string) *string { return text("sentinel-explanation-" + kind) }
 	single := []templateOptionJSON{{ID: contractOption(1), Text: "Paris", Correct: flag(true)}, {ID: contractOption(2), Text: "Rome", Correct: flag(false)}}
 	multiple := []templateOptionJSON{
 		{ID: contractOption(3), Text: "Red", Correct: flag(true)}, {ID: contractOption(4), Text: "Blue", Correct: flag(false)},
 	}
-	return []templateBlockJSON{
+	return append([]templateBlockJSON{
 		instructionBlock(contractQuestion(1), "Read first"),
 		{ID: contractQuestion(2), Type: string(domain.BlockSingleChoice), Prompt: text("Capital"), ImageIDs: textList(image), Options: &single,
 			Points: points(97), Explanation: explanation("single")},
@@ -73,14 +97,14 @@ func contractBlocks(image string, material string) []templateBlockJSON {
 		{ID: contractQuestion(7), Type: string(domain.BlockFile), Prompt: text("Photo"), AllowedKinds: textList(string(domain.AnswerFilePDF)), AllowedExtensions: textList(".pdf"),
 			MaxFiles: points(2), AllowTextAnswer: flag(true), Points: points(71), Explanation: explanation("file")},
 		materialBlock(contractQuestion(8), material),
-	}
+	}, contractStructures()...)
 }
 
 func contractAutomaticBlocks() []templateBlockJSON {
 	blocks := contractBlocks("", "")
 	automatic := []templateBlockJSON{blocks[1], blocks[3]}
 	automatic[0].ImageIDs = nil
-	return automatic
+	return append(automatic, contractStructures()...)
 }
 
 type contractCheck struct {
@@ -212,6 +236,7 @@ func (c contractCheck) submission(label string, raw []byte, revealed bool) {
 	}
 	decoded := c.object(label, raw, allowed)
 	c.object(label+".tutor", decoded["tutor"], tutorRefKeys)
+	c.requireStructures(label, decoded["blocks"], "id")
 	for _, block := range c.array(label+".blocks", decoded["blocks"]) {
 		var typed struct {
 			Type string `json:"type"`
@@ -220,6 +245,9 @@ func (c contractCheck) submission(label string, raw []byte, revealed bool) {
 			c.t.Fatal(err)
 		}
 		fields := c.object(label+".blocks."+typed.Type, block, blockKeysByType[typed.Type])
+		if structure, found := fields["structure"]; found {
+			c.checkStructure(label, structure, typed.Type)
+		}
 		if options, found := fields["options"]; found {
 			for _, option := range c.array(label+".options", options) {
 				c.object(label+".option", option, []string{"id", "text"})
@@ -237,7 +265,7 @@ func (c contractCheck) submission(label string, raw []byte, revealed bool) {
 	for _, answer := range c.array(label+".answers", decoded["answers"]) {
 		fields := c.object(label+".answer", answer, []string{"question_id", "value", "files"})
 		value := c.objectKeys(label+".answer.value", fields["value"])
-		if len(value) != 1 || !slices.Contains([]string{"option_ids", "text", "attachment_ids"}, value[0]) {
+		if len(value) != 1 || !slices.Contains([]string{"option_ids", "text", "attachment_ids", "parts"}, value[0]) {
 			c.t.Errorf("%s holds the answer value keys %v", label, value)
 		}
 		for _, file := range c.array(label+".files", fields["files"]) {
@@ -254,17 +282,7 @@ func (c contractCheck) submission(label string, raw []byte, revealed bool) {
 		}
 	}
 	if revealed {
-		questions := c.object(label+".revealed", decoded["revealed"], []string{"questions"})
-		for _, question := range c.array(label+".revealed.questions", questions["questions"]) {
-			var identified struct {
-				QuestionID string `json:"question_id"`
-			}
-			if err := json.Unmarshal(question, &identified); err != nil {
-				c.t.Fatal(err)
-			}
-			c.object(label+".revealed."+identified.QuestionID, question, revealedKeysByQuestion[identified.QuestionID])
-		}
-		c.noSentinelNumber(label+".revealed", decoded["revealed"])
+		c.revealedQuestions(label, decoded["revealed"])
 		delete(decoded, "revealed")
 	}
 	stripped, err := json.Marshal(decoded)
@@ -397,7 +415,7 @@ func TestAnswerKeyContract(t *testing.T) {
 		options := h.workOptions(t, parties.studentToken, work.full)
 		draft := h.saveAnswers(t, parties.studentToken, work.full, answersJSON(t, 1, saveID(1),
 			chosen(contractQuestion(2), options[contractQuestion(2)][1]), typedAnswer(contractQuestion(4), "a guess"), typedAnswer(contractQuestion(5), "12"),
-			typedAnswer(contractQuestion(6), "An essay"), attached(contractQuestion(7), uploadedID(t, upload))))
+			typedAnswer(contractQuestion(6), "An essay"), attached(contractQuestion(7), uploadedID(t, upload)), contractParts()))
 		h.mustAnswer(t, draft, http.StatusOK)
 		check.submission(label+"draft save", []byte(draft.body), false)
 		check.submission(label+"draft", []byte(h.submissionAnswer(t, parties.studentToken, work.full).body), false)
@@ -613,4 +631,48 @@ func issueOf(t *testing.T, h *authHarness, submission string) string {
 		t.Fatal(err)
 	}
 	return issue
+}
+
+func (c contractCheck) revealedQuestions(label string, raw json.RawMessage) {
+	c.t.Helper()
+	questions := c.object(label+".revealed", raw, []string{"questions"})
+	c.requireStructures(label, questions["questions"], "question_id")
+	for _, question := range c.array(label+".revealed.questions", questions["questions"]) {
+		var identified struct {
+			QuestionID string `json:"question_id"`
+		}
+		if err := json.Unmarshal(question, &identified); err != nil {
+			c.t.Fatal(err)
+		}
+		fields := c.object(label+".revealed."+identified.QuestionID, question, revealedKeysByQuestion[identified.QuestionID])
+		for _, block := range contractStructures() {
+			if identified.QuestionID == block.ID && !slices.Equal(decodedAs[[]string](c.t, fields["parts"]), block.Structure.Keys) {
+				c.t.Error("revealed parts do not match the key")
+			}
+		}
+	}
+	c.noSentinelNumber(label+".revealed", raw)
+}
+
+func (c contractCheck) checkStructure(label string, raw json.RawMessage, kind string) {
+	c.t.Helper()
+	fields := c.object(label+".structure", raw, []string{"labels", "choices", "columns", "holes"})
+	wanted := map[string][]string{"ordering": {"end", "start"}, "matching": {"apple", "zebra"}}
+	if !slices.Equal(decodedAs[[]string](c.t, fields["choices"]), wanted[kind]) {
+		c.t.Errorf("%s: unexpected public choices for %s", label, kind)
+	}
+}
+
+func (c contractCheck) requireStructures(label string, raw json.RawMessage, field string) {
+	c.t.Helper()
+	seen := map[string]int{}
+	for _, item := range c.array(label, raw) {
+		fields := decodedAs[map[string]json.RawMessage](c.t, item)
+		seen[decodedAs[string](c.t, fields[field])]++
+	}
+	for _, block := range contractStructures() {
+		if seen[block.ID] != 1 {
+			c.t.Errorf("%s: expected one %s in %s", label, block.Type, field)
+		}
+	}
 }

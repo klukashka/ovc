@@ -382,6 +382,8 @@ func checkValue(block domain.IssueBlock, value domain.AnswerValue, path string) 
 				return invalid(path+".option_ids", domain.FieldInvalid)
 			}
 		}
+	case domain.BlockMatching, domain.BlockOrdering, domain.BlockCloze, domain.BlockTable:
+		return nil
 	case domain.BlockShortText:
 		return textWithin(*value.Text, domain.AnswerShortTextMaxRunes, path)
 	case domain.BlockShortNumber:

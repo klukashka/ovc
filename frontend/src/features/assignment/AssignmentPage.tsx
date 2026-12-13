@@ -123,6 +123,11 @@ function answerText(block: QuestionBlock, answer: Answer): string {
         .join(', ');
     case 'file':
       return answer.text || answer.files.map((file) => file.filename).join(', ');
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return answer.parts?.join(' · ') ?? '';
     case 'short_text':
     case 'short_number':
     case 'long_text':

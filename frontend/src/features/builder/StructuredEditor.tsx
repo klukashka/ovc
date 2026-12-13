@@ -1,0 +1,334 @@
+import { type ReactElement, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import type { Structure, StructuredType } from './blocks.ts';
+
+export function StructuredEditor({
+  kind,
+  value: q,
+  onChange,
+  error,
+  id,
+  disabled = false,
+}: {
+  readonly kind: StructuredType;
+  readonly value: Structure;
+  readonly onChange: (q: Structure) => void;
+  readonly error: string | undefined;
+  readonly id?: string;
+  readonly disabled?: boolean;
+}): ReactElement {
+  const { t } = useTranslation();
+  const root = useRef<HTMLFieldSetElement>(null);
+  const drag = useRef<number | null>(null);
+  const fragments = useRef(new Map<number, HTMLInputElement>());
+  const count = q.keys.length;
+  function shift(i: number, j: number): void {
+    if (i === j || j < 0 || j >= count) return;
+    const keys = [...q.keys];
+    const item = keys.splice(i, 1)[0];
+    if (item !== undefined) {
+      keys.splice(j, 0, item);
+      update({ keys });
+    }
+  }
+  function fragment(i: number): ReactElement {
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        <div className="min-w-32 flex-1">{text('labels', i, t('structured.text') + ' ' + String(i + 1))}</div>
+        <button
+          type="button"
+          className={quietButtonClass}
+          disabled={count >= 12}
+          onClick={() => {
+            const f = fragments.current.get(i);
+            if (!f) return;
+            const start = f.selectionStart ?? 0,
+              end = f.selectionEnd ?? 0;
+            const v = f.value,
+              selected = v.slice(start, end);
+            if (selected.trim() === '') {
+              f.focus();
+              return;
+            }
+            const labels = [...q.labels],
+              keys = [...q.keys];
+            const reuse = i === count - 1 && keys[i] === '' && labels[i + 1] === '';
+            labels.splice(i, reuse ? 2 : 1, v.slice(0, start), v.slice(end));
+            keys.splice(i, reuse ? 1 : 0, selected);
+            update({ labels, keys });
+            f.focus();
+          }}
+        >
+          {t('structured.gap')}
+        </button>
+      </div>
+    );
+  }
+  const max = q.scale[0] ?? 0;
+  function update(patch: Partial<Structure>): void {
+    const next = { ...q, ...patch };
+    const n = next.keys.length;
+    if (n !== count)
+      next.scale = Array.from({ length: n + 1 }, (_, i) =>
+        i === n
+          ? 0
+          : i === 0
+            ? max
+            : i < count
+              ? (q.scale[i] ?? 0)
+              : Math.min(q.scale[count - 1] ?? max, Math.max(0, max - i)),
+      );
+    onChange(next);
+  }
+  function text(key: 'keys' | 'labels', i: number, label: string): ReactElement {
+    return (
+      <input
+        className={fieldClass + ' min-w-0'}
+        ref={
+          kind === 'cloze' && key === 'labels'
+            ? (node) => {
+                if (node) fragments.current.set(i, node);
+                else fragments.current.delete(i);
+              }
+            : undefined
+        }
+        aria-label={label}
+        placeholder={label}
+        dir="auto"
+        maxLength={500}
+        value={q[key][i] ?? ''}
+        onChange={(e) => {
+          const list = [...q[key]];
+          list[i] = e.currentTarget.value;
+          update({ [key]: list });
+        }}
+      />
+    );
+  }
+  function remove(i: number): void {
+    const keys = q.keys.filter((_, j) => i !== j);
+    const labels = [...q.labels];
+    if (kind === 'matching') labels.splice(i, 1);
+    if (kind === 'cloze') {
+      labels.splice(i, 2, (labels[i] ?? '') + (q.keys[i] ?? '') + (labels[i + 1] ?? ''));
+    }
+    update({ keys, labels });
+    root.current?.focus();
+  }
+  function table(cols: number, rows: number, toggle?: number): void {
+    const labels: string[] = [],
+      keys: string[] = [],
+      holes: number[] = [];
+    for (let i = 0; i < rows; i++)
+      for (let j = 0; j < cols; j++) {
+        const pos = i * q.columns + j;
+        const old = j < q.columns ? q.holes.indexOf(pos) : -1;
+        const v = j >= q.columns ? '' : old < 0 ? (q.labels[pos] ?? '') : (q.keys[old] ?? '');
+        if (old >= 0 !== (toggle === pos && j < q.columns)) {
+          holes.push(labels.length);
+          keys.push(v);
+          labels.push('');
+        } else labels.push(v);
+      }
+    if (!holes.length) return;
+    update({ labels, keys, holes, columns: cols });
+  }
+  const rows = q.columns === 0 ? 0 : q.labels.length / q.columns;
+  const maxCount = kind === 'matching' ? 10 : 12;
+  const minCount = kind === 'cloze' ? 1 : 2;
+  return (
+    <fieldset ref={root} tabIndex={-1} id={id} disabled={disabled} className="flex min-w-0 flex-col gap-3">
+      {kind === 'table' ? (
+        <>
+          <p className="text-small text-text-muted">{t('structured.mark')}</p>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <tbody>
+                {Array.from({ length: rows }, (_, i) => (
+                  <tr key={i}>
+                    {Array.from({ length: q.columns }, (_, j) => {
+                      const pos = i * q.columns + j;
+                      const h = q.holes.indexOf(pos);
+                      const coordinate = String(i + 1) + ', ' + String(j + 1);
+                      return (
+                        <td
+                          className={h < 0 ? 'border border-border p-1' : 'border border-border bg-accent-soft p-1'}
+                          key={j}
+                        >
+                          <div className="flex min-w-32 items-center">
+                            {text(h < 0 ? 'labels' : 'keys', h < 0 ? pos : h, t('structured.cell') + ' ' + coordinate)}
+                            <label className="inline-flex size-11 shrink-0 items-center justify-center">
+                              <input
+                                type="checkbox"
+                                className="size-5 accent-accent"
+                                aria-label={t('structured.blank') + ' ' + coordinate}
+                                checked={h >= 0}
+                                disabled={h >= 0 && count === 1}
+                                onChange={() => {
+                                  table(q.columns, rows, pos);
+                                }}
+                              />
+                            </label>
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {[true, false].map((row) => {
+              const label = t(row ? 'structured.rows' : 'structured.cols');
+              return (
+                <div key={label} className="flex items-center gap-2">
+                  {label}
+                  {[-1, 1].map((delta) => {
+                    const dim = row ? rows : q.columns;
+                    const lost =
+                      delta < 0 &&
+                      q.holes.every((pos) => (row ? pos >= (rows - 1) * q.columns : pos % q.columns === q.columns - 1));
+                    return (
+                      <button
+                        className={quietButtonClass}
+                        type="button"
+                        key={delta}
+                        disabled={lost || (delta < 0 ? dim <= 2 : dim >= (row ? 10 : 6))}
+                        aria-label={label + ' ' + t(delta < 0 ? 'structured.remove' : 'structured.add')}
+                        onClick={() => {
+                          table(q.columns + (row ? 0 : delta), rows + (row ? delta : 0));
+                        }}
+                      >
+                        {delta < 0 ? '−' : '+'}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <>
+          {kind === 'cloze' ? <p className="text-small text-text-muted">{t('structured.gapHint')}</p> : null}
+          {q.keys.map((_, i) => (
+            <div className="flex flex-col gap-1" key={i}>
+              {kind === 'cloze' ? fragment(i) : null}
+              <div
+                className="flex items-center gap-1"
+                onDragOver={
+                  kind === 'ordering'
+                    ? (e) => {
+                        e.preventDefault();
+                      }
+                    : undefined
+                }
+                onDrop={
+                  kind === 'ordering'
+                    ? (e) => {
+                        e.preventDefault();
+                        if (drag.current !== null) shift(drag.current, i);
+                        drag.current = null;
+                      }
+                    : undefined
+                }
+              >
+                {kind === 'ordering' ? (
+                  <span
+                    draggable={!disabled}
+                    className="inline-flex size-11 shrink-0 cursor-grab items-center justify-center"
+                    onDragStart={(e) => {
+                      drag.current = i;
+                      e.dataTransfer.setData('text/plain', String(i));
+                    }}
+                    onDragEnd={() => {
+                      drag.current = null;
+                    }}
+                  >
+                    ⠿ {i + 1}
+                  </span>
+                ) : null}
+                {kind === 'matching' ? text('labels', i, t('structured.item') + ' ' + String(i + 1)) : null}
+                {text(
+                  'keys',
+                  i,
+                  t(kind === 'ordering' ? 'structured.step' : 'structured.answer') + ' ' + String(i + 1),
+                )}
+                {kind === 'ordering'
+                  ? [-1, 1].map((n) => (
+                      <button
+                        type="button"
+                        key={n}
+                        className={quietButtonClass}
+                        aria-label={t(n < 0 ? 'structured.up' : 'structured.down') + ' ' + String(i + 1)}
+                        aria-disabled={i + n < 0 || i + n >= count}
+                        onClick={() => {
+                          shift(i, i + n);
+                        }}
+                      >
+                        {n < 0 ? '↑' : '↓'}
+                      </button>
+                    ))
+                  : null}
+                <button
+                  type="button"
+                  aria-label={t('structured.remove') + ' ' + String(i + 1)}
+                  disabled={
+                    count <= minCount ||
+                    (kind === 'cloze' &&
+                      ((q.labels[i] ?? '') + (q.keys[i] ?? '') + (q.labels[i + 1] ?? '')).length > 500)
+                  }
+                  className={quietButtonClass}
+                  onClick={() => {
+                    remove(i);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          ))}
+          {kind === 'cloze' ? fragment(count) : null}
+          <button
+            type="button"
+            className={quietButtonClass + ' self-start'}
+            disabled={count >= maxCount}
+            onClick={() => {
+              update({ keys: [...q.keys, ''], labels: kind === 'ordering' ? [] : [...q.labels, ''] });
+            }}
+          >
+            ＋{' '}
+            {t(kind === 'matching' ? 'structured.pair' : kind === 'ordering' ? 'structured.step' : 'structured.blank')}
+          </button>
+        </>
+      )}
+      {error === undefined ? null : <p className="text-danger">{error}</p>}
+      <details>
+        <summary className="min-h-11 cursor-pointer text-strong">
+          {t('structured.scale')} · {q.scale.join(' / ')}
+        </summary>
+        <div className="flex flex-wrap gap-3">
+          {q.scale.map((score, i) => (
+            <label className="flex w-24 flex-col gap-1 text-small" key={i}>
+              {t('structured.errors')} · {i}
+              <input
+                className={fieldClass}
+                type="number"
+                min={0}
+                max={max}
+                readOnly={i === 0 || i === count}
+                value={score}
+                onChange={(e) => {
+                  const x = Math.min(max, Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)));
+                  update({ scale: q.scale.map((v, j) => (i === j ? x : j < i ? Math.max(x, v) : Math.min(x, v))) });
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      </details>
+    </fieldset>
+  );
+}

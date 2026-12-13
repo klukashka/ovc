@@ -30,24 +30,25 @@ type importLine struct {
 }
 
 type importBlock struct {
-	ID                string                   `json:"id"`
-	Type              domain.BlockType         `json:"type"`
-	Text              *string                  `json:"text,omitempty"`
-	MaterialID        *string                  `json:"material_id,omitempty"`
-	Prompt            *string                  `json:"prompt,omitempty"`
-	ImageIDs          *[]importPicture         `json:"image_ids,omitempty"`
-	Options           *[]domain.TemplateOption `json:"options,omitempty"`
-	Scoring           *domain.ScoringMode      `json:"scoring,omitempty"`
-	AcceptedAnswers   *[]string                `json:"accepted_answers,omitempty"`
-	Value             *string                  `json:"value,omitempty"`
-	Tolerance         *string                  `json:"tolerance,omitempty"`
-	MaxLength         *int32                   `json:"max_length,omitempty"`
-	AllowedKinds      *[]domain.AnswerFileKind `json:"allowed_kinds,omitempty"`
-	AllowedExtensions *[]string                `json:"allowed_extensions,omitempty"`
-	MaxFiles          *int32                   `json:"max_files,omitempty"`
-	AllowTextAnswer   *bool                    `json:"allow_text_answer,omitempty"`
-	Points            *int32                   `json:"points,omitempty"`
-	Explanation       *string                  `json:"explanation,omitempty"`
+	ID                string                     `json:"id"`
+	Type              domain.BlockType           `json:"type"`
+	Text              *string                    `json:"text,omitempty"`
+	MaterialID        *string                    `json:"material_id,omitempty"`
+	Prompt            *string                    `json:"prompt,omitempty"`
+	ImageIDs          *[]importPicture           `json:"image_ids,omitempty"`
+	Options           *[]domain.TemplateOption   `json:"options,omitempty"`
+	Scoring           *domain.ScoringMode        `json:"scoring,omitempty"`
+	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
+	AcceptedAnswers   *[]string                  `json:"accepted_answers,omitempty"`
+	Value             *string                    `json:"value,omitempty"`
+	Tolerance         *string                    `json:"tolerance,omitempty"`
+	MaxLength         *int32                     `json:"max_length,omitempty"`
+	AllowedKinds      *[]domain.AnswerFileKind   `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string                  `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32                     `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool                      `json:"allow_text_answer,omitempty"`
+	Points            *int32                     `json:"points,omitempty"`
+	Explanation       *string                    `json:"explanation,omitempty"`
 }
 
 type importPicture struct {
@@ -188,6 +189,10 @@ func lineHasMarkup(parsed importLine) bool {
 				texts = append(texts, option.Text)
 			}
 		}
+		if block.Structure != nil {
+			texts = append(texts, block.Structure.Labels...)
+			texts = append(texts, block.Structure.Keys...)
+		}
 		if block.AcceptedAnswers != nil {
 			texts = append(texts, *block.AcceptedAnswers...)
 		}
@@ -247,7 +252,7 @@ func checkedBlocks(parsed []importBlock, temporaries map[string]string) ([]domai
 	for _, block := range parsed {
 		converted := domain.TemplateBlock{
 			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, Options: block.Options,
-			Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance,
+			Scoring: block.Scoring, Structure: block.Structure, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance,
 			MaxLength: block.MaxLength, AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
 			AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 		}

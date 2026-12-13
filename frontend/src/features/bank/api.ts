@@ -161,14 +161,16 @@ export async function checkAnswer(
   client: ApiClient,
   taskId: string,
   blockId: string,
-  answer: { readonly optionIds: readonly string[] } | { readonly text: string },
+  answer: { readonly parts: readonly string[] } | { readonly optionIds: readonly string[] } | { readonly text: string },
 ): Promise<CheckResult> {
   const { data, error, response } = await client.POST('/api/v1/bank/shared/tasks/{id}/check', {
     params: { path: { id: taskId } },
     body:
-      'optionIds' in answer
-        ? { block_id: blockId, option_ids: [...answer.optionIds] }
-        : { block_id: blockId, text: answer.text },
+      'parts' in answer
+        ? { block_id: blockId, parts: [...answer.parts] }
+        : 'optionIds' in answer
+          ? { block_id: blockId, option_ids: [...answer.optionIds] }
+          : { block_id: blockId, text: answer.text },
   });
   if (data === undefined) throw refusal(response, error);
   return data.result;
