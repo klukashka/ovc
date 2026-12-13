@@ -482,7 +482,7 @@ function StudentBlockView({
   const { t } = useTranslation();
   const promptId = useId();
   if (block.type === 'instruction') {
-    return <Markdown source={block.text} />;
+    return <Markdown promptTables source={block.text} />;
   }
   if (block.type === 'material') {
     return block.material === null ? <></> : <MaterialEntry material={block.material} origin={origin} />;
@@ -495,7 +495,7 @@ function StudentBlockView({
           : `${t('assignment.question', { number })} · ${t(`assignment.checker.${checkerOf(block.type)}`)}`}
       </legend>
       <div id={promptId}>
-        <Markdown source={block.prompt} />
+        <Markdown promptTables source={block.prompt} />
       </div>
       <Pictures images={block.images} origin={origin} onAddressFailed={onAddressFailed} />
       <AnswerField block={block} answering={answering} />

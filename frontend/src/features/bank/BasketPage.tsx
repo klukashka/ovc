@@ -145,7 +145,7 @@ function Entry({
         {metadataOf(entry, line)}
       </p>
       <div className="line-clamp-2 min-w-0 break-words">
-        <Markdown source={promptOf(entry)} />
+        <Markdown promptTables source={promptOf(entry)} />
       </div>
     </section>
   );

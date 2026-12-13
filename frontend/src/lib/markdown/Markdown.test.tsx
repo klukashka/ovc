@@ -132,3 +132,39 @@ describe('restricted Markdown renderer', () => {
     expect(container.textContent.replaceAll(/[\sa]/gu, '')).toBe('');
   });
 });
+
+describe('tables in task prompts', () => {
+  const example = 'Таблица «Биологические науки»\n\nНаука | Объект изучения\nИхтиология | Рыбы\n? | Птицы';
+
+  test('plain rows keep the title, column headers and unanswered cell', () => {
+    const view = render(<Markdown promptTables source={example} />);
+    expect(view.getByText('Таблица «Биологические науки»').tagName).toBe('P');
+    expect(view.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Наука', 'Объект изучения']);
+    expect(view.getAllByRole('cell').map((c) => c.textContent)).toEqual(['Ихтиология', 'Рыбы', '?', 'Птицы']);
+    view.rerender(<Markdown source={example} />);
+    expect(view.queryByRole('table')).toBeNull();
+  });
+
+  test('a delimiter row is omitted and cell text stays inert', () => {
+    const view = render(<Markdown promptTables source={'|A|B|\n|:---|---:|\n|**X**|<img src=x>|'} />);
+    expect(view.getAllByRole('row')).toHaveLength(2);
+    expect(view.getByText('X').tagName).toBe('STRONG');
+    expect(view.getByText('<img src=x>').tagName).toBe('TD');
+    expect(view.container.querySelector('img')).toBeNull();
+  });
+
+  test.each([
+    'one | two',
+    'A | B\nC | D | E',
+    'A | B\n--- | ---',
+    '~~~\nA | B\nC | D\n~~~',
+    'a & (b | c)\nd & (e | f)',
+    '|x| + |y|\n|a| + |b|',
+    'a \u0060b | c\u0060\nd | e',
+    'A | B\nC \\| D',
+  ])('keeps non-tables as text: %s', (source) => {
+    const view = render(<Markdown promptTables source={source} />);
+    expect(view.queryByRole('table')).toBeNull();
+    expect(view.container.textContent).toContain('|');
+  });
+});

@@ -113,14 +113,69 @@ function interruptsParagraph(marker: ListMarker | null): boolean {
   return marker !== null && marker.content !== '' && (marker.kind === 'unordered' || marker.start === 1);
 }
 
+function cells(line: string, counter: StepCounter): string[] | null {
+  counter.steps += line.length;
+  if (!line.includes('|') || line.includes('`') || line.includes('\\') || line.includes('](')) return null;
+  const framed = line.startsWith('|') && line.endsWith('|');
+  if (!framed && (line.includes(' & ') || line.includes(' ∨ ') || line.includes(' ∧ '))) return null;
+  const parts = (framed ? line.slice(1, -1) : line).split('|');
+  if (parts.length < 2 || parts.length > 16 || (framed && parts.some((part) => /^[+−*/=-]$/.test(part.trim()))))
+    return null;
+  if (
+    !framed &&
+    !parts.every((part, i) => (i === 0 || part.startsWith(' ')) && (i === parts.length - 1 || part.endsWith(' ')))
+  )
+    return null;
+  return parts.map((part) => part.trim());
+}
+
+function promptBlocks(lines: readonly string[], counter: StepCounter): BlockNode[] {
+  const result: BlockNode[] = [];
+  let text: string[] = [];
+  let rows: string[][] = [];
+  function emitText(): void {
+    if (text.length > 0) result.push({ kind: 'paragraph', content: parseInline(text.join('\n'), counter) });
+    text = [];
+  }
+  function emitRows(end: number): void {
+    if (!rows.length) return;
+    const second = rows[1];
+    const separator = second !== undefined && second.every((v) => /^:?-{3,}:?$/.test(v));
+    if (
+      rows.length > (separator ? 2 : 1) &&
+      rows[0]?.every(Boolean) &&
+      rows.every((row) => row.length === rows[0]?.length)
+    ) {
+      emitText();
+      result.push({
+        kind: 'table',
+        rows: rows.filter((_, i) => !separator || i !== 1).map((row) => row.map((cell) => parseInline(cell, counter))),
+      });
+    } else text.push(...lines.slice(end - rows.length, end));
+    rows = [];
+  }
+  lines.forEach((line, i) => {
+    const parts = cells(line, counter);
+    if (parts === null) {
+      emitRows(i);
+      text.push(line);
+    } else rows.push(parts);
+  });
+  emitRows(lines.length);
+  emitText();
+  return result;
+}
+
 class BlockParser {
+  private readonly tables: boolean;
   private index = 0;
   private readonly blocks: BlockNode[] = [];
 
   private readonly lines: readonly string[];
   private readonly counter: StepCounter;
 
-  constructor(lines: readonly string[], counter: StepCounter) {
+  constructor(lines: readonly string[], counter: StepCounter, tables: boolean) {
+    this.tables = tables;
     this.lines = lines;
     this.counter = counter;
   }
@@ -175,6 +230,10 @@ class BlockParser {
       this.counter.steps += line.length;
       content.push(line.trim());
       this.index += 1;
+    }
+    if (this.tables) {
+      this.blocks.push(...promptBlocks(content, this.counter));
+      return;
     }
     this.blocks.push({ kind: 'paragraph', content: parseInline(content.join('\n'), this.counter) });
   }
@@ -237,12 +296,15 @@ class BlockParser {
   }
 }
 
-export function parseMarkdownCounted(source: string): { readonly blocks: BlockNode[]; readonly steps: number } {
+export function parseMarkdownCounted(
+  source: string,
+  tables = false,
+): { readonly blocks: BlockNode[]; readonly steps: number } {
   const counter: StepCounter = { steps: 0 };
-  const blocks = new BlockParser(splitLines(source, counter), counter).parse();
+  const blocks = new BlockParser(splitLines(source, counter), counter, tables).parse();
   return { blocks, steps: counter.steps };
 }
 
-export function parseMarkdown(source: string): BlockNode[] {
-  return parseMarkdownCounted(source).blocks;
+export function parseMarkdown(source: string, tables = false): BlockNode[] {
+  return parseMarkdownCounted(source, tables).blocks;
 }

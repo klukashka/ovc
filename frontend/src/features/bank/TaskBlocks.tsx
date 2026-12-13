@@ -48,7 +48,7 @@ function TaskBlock({
   const { t } = useTranslation();
   const labelId = useId();
   if (block.type === 'instruction') {
-    return <Markdown source={block.text} />;
+    return <Markdown promptTables source={block.text} />;
   }
   if (block.type === 'material') {
     return block.material === null ? null : <MaterialEntry material={block.material} origin={origin} />;
@@ -58,7 +58,7 @@ function TaskBlock({
       <p id={labelId} className="text-label text-text-muted">
         {t('bank.question', { number: question })}
       </p>
-      <Markdown source={block.prompt} />
+      <Markdown promptTables source={block.prompt} />
       <Pictures
         key={pictures.revision}
         images={block.images}

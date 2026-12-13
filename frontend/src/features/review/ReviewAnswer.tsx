@@ -265,7 +265,7 @@ export function QuestionAnswer({
       <h2 id={headingId} className="text-strong">
         {t('homework.review.question', { number })}
       </h2>
-      <Markdown source={question.prompt} />
+      <Markdown promptTables source={question.prompt} />
       {question.images.length === 0 ? null : <FileList files={question.images} onFailed={onFailed} />}
       <div className="flex flex-col gap-1">
         <span className="text-label text-text-muted">{t('homework.review.answer')}</span>

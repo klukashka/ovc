@@ -79,6 +79,7 @@ describe('restricted Markdown parser steps', () => {
     (_name, source) => {
       const input = source;
 
+      expect(parseMarkdownCounted(input, true).steps).toBeLessThanOrEqual(stepsPerCharacter * input.length);
       const { steps } = parseMarkdownCounted(input);
 
       expect(input).toHaveLength(adversarialLength);
