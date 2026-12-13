@@ -270,6 +270,9 @@ func acceptedAnswers(block schemas.TutorExportIssueBlock) string {
 			}
 		}
 	}
+	if block.Structure != nil {
+		parts = append(parts, block.Structure.Keys...)
+	}
 	if block.AcceptedAnswers != nil {
 		parts = append(parts, *block.AcceptedAnswers...)
 	}
@@ -294,7 +297,7 @@ func (b *tutorBuild) writeAnswers(ctx context.Context, sheet *exportformat.Sheet
 					attached = append(attached, b.fileCell(file.Filename, file.Path))
 				}
 				if err := b.row(sheet, core.ExportSheetAnswers, exportformat.Text(work.Title), exportformat.Text(work.Student.DisplayName),
-					exportformat.Text(optional(block.Prompt)), exportformat.Text(optional(answer.Value.Text)),
+					exportformat.Text(optional(block.Prompt)), exportformat.Text(answerCell(answer.Value)),
 					exportformat.Text(tutorOptionTexts(block, answer.Value.OptionIDs)), exportformat.Text(strings.Join(attached, "\n")),
 					optionalInteger(answer.AutoPoints), exportformat.Text(acceptedAnswers(block))); err != nil {
 					return err

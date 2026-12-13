@@ -8,6 +8,7 @@ import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { cutToCodePoints } from '../../lib/cutToCodePoints.ts';
 import { formatStorage } from '../settings/storageAmount.ts';
 import { type Answer, type QuestionBlock, emptyAnswer, isQuestion } from './api.ts';
+import { StructuredAnswer } from './StructuredAnswer.tsx';
 import { acceptList } from './fileKinds.ts';
 import type { StudentAssignment, StudentBlock, StudentFile, StudentMaterial } from './studentView.ts';
 
@@ -316,6 +317,7 @@ function AnswerField({
   const { t } = useTranslation();
   const fieldId = useId();
   const hintId = useId();
+  const [preview, setPreview] = useState<readonly string[]>([]);
   const answer = answering === null ? null : (answering.answers.get(block.id) ?? emptyAnswer);
   const editable = answering?.editable.has(block.id) ?? true;
   const invalid = answering?.invalid.has(block.id) === true;
@@ -343,6 +345,22 @@ function AnswerField({
           editable={editable}
           correct={answering?.correctOptions(block) ?? noOptions}
           onChange={change}
+        />
+      );
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return (
+        <StructuredAnswer
+          kind={block.type}
+          view={block.structure}
+          value={answer === null ? preview : (answer.parts ?? [])}
+          disabled={!editable}
+          onChange={(parts) => {
+            if (answer === null) setPreview(parts);
+            else change({ ...answer, parts });
+          }}
         />
       );
     case 'short_text':
@@ -437,6 +455,10 @@ function checkerOf(type: QuestionBlock['type']): 'automatic' | 'tutor' {
     case 'multiple_choice':
     case 'short_text':
     case 'short_number':
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
       return 'automatic';
     case 'long_text':
     case 'file':

@@ -24,11 +24,15 @@ func (c contractCheck) exportSubmission(label string, raw json.RawMessage, revea
 	}
 	decoded := c.object(label, raw, allowed)
 	c.object(label+".tutor", decoded["tutor"], tutorRefKeys)
+	c.requireStructures(label, decoded["blocks"], "id")
 	for _, block := range c.array(label+".blocks", decoded["blocks"]) {
 		typed := decodedAs[struct {
 			Type string `json:"type"`
 		}](c.t, block)
 		fields := c.object(label+".blocks."+typed.Type, block, blockKeysByType[typed.Type])
+		if structure, found := fields["structure"]; found {
+			c.checkStructure(label, structure, typed.Type)
+		}
 		if images, found := fields["images"]; found {
 			for _, image := range c.array(label+".images", images) {
 				c.object(label+".image", image, exportStudentFileKeys)
@@ -40,6 +44,9 @@ func (c contractCheck) exportSubmission(label string, raw json.RawMessage, revea
 	}
 	for _, answer := range c.array(label+".answers", decoded["answers"]) {
 		fields := c.object(label+".answer", answer, []string{"question_id", "value", "files"})
+		if decodedAs[string](c.t, fields["question_id"]) == contractQuestion(11) {
+			c.object(label+".answer.value", fields["value"], []string{"parts"})
+		}
 		for _, file := range c.array(label+".files", fields["files"]) {
 			c.object(label+".file", file, exportAnswerFileKeys)
 		}
@@ -54,7 +61,7 @@ func (c contractCheck) exportSubmission(label string, raw json.RawMessage, revea
 		}
 	}
 	if revealed {
-		c.noSentinelNumber(label+".revealed", decoded["revealed"])
+		c.revealedQuestions(label, decoded["revealed"])
 		delete(decoded, "revealed")
 	}
 	stripped, err := json.Marshal(decoded)
@@ -162,7 +169,7 @@ func (h *authHarness) answeredContractWork(t *testing.T, parties endingParties, 
 	options := h.workOptions(t, parties.studentToken, work.full)
 	draft := h.saved(t, parties.studentToken, work.full, answersJSON(t, 1, saveID(1),
 		chosen(contractQuestion(2), options[contractQuestion(2)][1]), typedAnswer(contractQuestion(4), "a guess"), typedAnswer(contractQuestion(5), "12"),
-		typedAnswer(contractQuestion(6), "An essay"), attached(contractQuestion(7), upload)))
+		typedAnswer(contractQuestion(6), "An essay"), attached(contractQuestion(7), upload), contractParts()))
 	h.mustAnswer(t, h.submitWork(t, parties.studentToken, work.full, draft.Version), http.StatusOK)
 	automaticOptions := h.workOptions(t, parties.studentToken, work.automatic)
 	answered := h.saved(t, parties.studentToken, work.automatic, answersJSON(t, 1, saveID(2),

@@ -21,6 +21,7 @@ const (
 var errSharedKeyUnscorable = errors.New("a listed shared task holds an automatic block it cannot score")
 
 type CheckRequest struct {
+	Parts     *[]string
 	Block     string
 	OptionIDs *[]string
 	Text      *string
@@ -37,6 +38,7 @@ type SolutionOption struct {
 }
 
 type SolutionBlock struct {
+	Structure       *domain.StructuredQuestion
 	ID              string
 	Options         []SolutionOption
 	AcceptedAnswers *[]string
@@ -62,6 +64,15 @@ func checkShape(request CheckRequest) []domain.FieldIssue {
 }
 
 func answerIssues(block domain.TemplateBlock, request CheckRequest) []domain.FieldIssue {
+	if block.Type.Structured() {
+		if request.Parts == nil || request.Text != nil || request.OptionIDs != nil || !block.ValidParts(*request.Parts) {
+			return []domain.FieldIssue{{Path: "body.parts", Code: domain.FieldInvalid}}
+		}
+		return nil
+	}
+	if request.Parts != nil {
+		return []domain.FieldIssue{{Path: "body.parts", Code: domain.FieldNotAllowed}}
+	}
 	choice := block.Type == domain.BlockSingleChoice || block.Type == domain.BlockMultipleChoice
 	required, forbidden := fieldCheckText, fieldCheckOptions
 	present, extra := request.Text != nil, request.OptionIDs != nil
@@ -120,7 +131,7 @@ func (s *Service) Check(ctx context.Context, viewer domain.UserID, id domain.Sha
 		if issues := answerIssues(block, request); len(issues) > 0 {
 			return validationOf(issues)
 		}
-		score, err := domain.ScoreAnswerV1(domain.IssueBlock{TemplateBlock: block}, domain.AnswerValue{OptionIDs: request.OptionIDs, Text: request.Text})
+		score, err := domain.ScoreAnswerV1(domain.IssueBlock{TemplateBlock: block}, domain.AnswerValue{Parts: request.Parts, OptionIDs: request.OptionIDs, Text: request.Text})
 		if err != nil {
 			return fmt.Errorf("%w: %w", errSharedKeyUnscorable, err)
 		}
@@ -179,7 +190,7 @@ func (s *Service) Solution(ctx context.Context, viewer domain.UserID, id domain.
 
 func solutionOf(block domain.TemplateBlock) SolutionBlock {
 	solution := SolutionBlock{
-		ID: block.ID, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, Scoring: block.Scoring,
+		ID: block.ID, Structure: block.Structure, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, Scoring: block.Scoring,
 		Explanation: block.Explanation,
 	}
 	if block.Options != nil && (block.Type == domain.BlockSingleChoice || block.Type == domain.BlockMultipleChoice) {

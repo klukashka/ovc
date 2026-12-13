@@ -51,6 +51,22 @@ export function ownStudentBlocks(blocks: readonly TemplateBlockResponse[]): read
           images,
           options: block.options.map((option) => ({ id: option.id, text: option.text })),
         };
+      case 'matching':
+      case 'ordering':
+      case 'cloze':
+      case 'table':
+        return {
+          type: block.type,
+          id: block.id,
+          prompt: block.prompt,
+          images,
+          structure: {
+            labels: block.structure.labels,
+            columns: block.structure.columns,
+            holes: block.structure.holes,
+            choices: block.type === 'matching' || block.type === 'ordering' ? [...block.structure.keys].sort() : [],
+          },
+        };
       case 'short_text':
       case 'short_number':
         return { type: block.type, id: block.id, prompt: block.prompt, images };
@@ -88,6 +104,11 @@ export function ownSolution(blocks: readonly TemplateBlockResponse[]): readonly 
       ];
     }
     switch (block.type) {
+      case 'matching':
+      case 'ordering':
+      case 'cloze':
+      case 'table':
+        return [{ block_id: block.id, structure: block.structure, ...explanation }];
       case 'short_text':
         return [{ block_id: block.id, accepted_answers: [...block.acceptedAnswers], ...explanation }];
       case 'short_number':

@@ -275,6 +275,10 @@ export const homeworkTexts = {
     types: {
       single_choice: 'Single choice',
       multiple_choice: 'Multiple choice',
+      matching: 'Matching',
+      ordering: 'Ordering',
+      cloze: 'Fill the gaps',
+      table: 'Table',
       short_text: 'Short answer',
       short_number: 'Number',
       long_text: 'Text answer',
@@ -321,6 +325,7 @@ export const homeworkTexts = {
       no_accepted_answer: 'Question {number}: add an accepted answer.',
       accepted_answer_empty: 'Question {number}: an accepted answer is empty.',
       value_invalid: 'Question {number}: enter a number with at most 6 decimal places.',
+      structure_invalid: 'Question {number}. Complete all entries and remove duplicate choices',
       tolerance_invalid: 'Question {number}: enter a difference of 0 or more with at most 6 decimal places.',
     },
     saved: 'The task is saved as a draft in the library. Its content can now be changed only in the builder.',

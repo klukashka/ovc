@@ -141,10 +141,20 @@ func revealedOf(submission schemas.StudentExportSubmission, question string) (sc
 	return schemas.StudentRevealedQuestion{}, false
 }
 
+func answerCell(value schemas.StudentAnswerValue) string {
+	if value.Parts != nil {
+		return strings.Join(*value.Parts, "\n")
+	}
+	return optional(value.Text)
+}
+
 func correctAnswer(block schemas.StudentExportTemplateBlock, revealed schemas.StudentRevealedQuestion) string {
 	var parts []string
 	if chosen := optionTexts(block, revealed.CorrectOptionIDs); chosen != "" {
 		parts = append(parts, chosen)
+	}
+	if revealed.Parts != nil {
+		parts = append(parts, *revealed.Parts...)
 	}
 	if revealed.AcceptedAnswers != nil {
 		parts = append(parts, strings.Join(*revealed.AcceptedAnswers, "\n"))
@@ -174,7 +184,7 @@ func (b *studentBuild) writeAnswers(ctx context.Context, sheet *exportformat.She
 					correct, explanation = correctAnswer(block, revealed), optional(revealed.Explanation)
 				}
 				if err := b.row(sheet, core.ExportSheetAnswers, exportformat.Text(submission.Title), exportformat.Text(optional(block.Prompt)),
-					exportformat.Text(optional(answer.Value.Text)), exportformat.Text(optionTexts(block, answer.Value.OptionIDs)),
+					exportformat.Text(answerCell(answer.Value)), exportformat.Text(optionTexts(block, answer.Value.OptionIDs)),
 					exportformat.Text(strings.Join(attached, "\n")), exportformat.Text(correct), exportformat.Text(explanation)); err != nil {
 					return err
 				}

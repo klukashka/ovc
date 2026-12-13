@@ -18,6 +18,10 @@ const blockTypes: readonly Block['type'][] = [
   'multiple_choice',
   'short_text',
   'short_number',
+  'matching',
+  'ordering',
+  'cloze',
+  'table',
   'long_text',
   'file',
 ];
@@ -42,7 +46,7 @@ async function showAddBar(unavailable: boolean, chosen: Block['type'][], capacit
 }
 
 describe('the add-block bar', () => {
-  test('the add bar offers eight buttons in three named groups, each described by its hint', async () => {
+  test('the add bar offers twelve buttons in three named groups, each described by its hint', async () => {
     await showAddBar(false, []);
 
     const bar = screen.getByRole('region', { name: 'Добавить блок' });
@@ -50,7 +54,7 @@ describe('the add-block bar', () => {
     expect(within(bar).getByRole('group', { name: 'Материалы' })).not.toBeNull();
     expect(within(bar).getByRole('group', { name: 'Проверяются автоматически' })).not.toBeNull();
     expect(within(bar).getByRole('group', { name: 'Проверяете вы' })).not.toBeNull();
-    expect(within(bar).getAllByRole('button')).toHaveLength(9);
+    expect(within(bar).getAllByRole('button')).toHaveLength(13);
     for (const type of blockTypes) {
       expect(
         within(bar).getByRole('button', { name: builderTexts.types[type], description: builderTexts.hints[type] }),
@@ -79,7 +83,7 @@ describe('the add-block bar', () => {
     expect(within(bar).getByText('10 из 10')).not.toBeNull();
     expect(buttons.every((button) => button.getAttribute('aria-disabled') === 'true')).toBe(true);
     expect(within(bar).getAllByRole('button', { description: /В задании банка не больше 10 блоков\./ })).toHaveLength(
-      9,
+      13,
     );
     expect(chosen).toEqual([]);
   });

@@ -1,0 +1,61 @@
+package api_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"ovc/backend/internal/domain"
+)
+
+func structuredBlock(n byte, kind domain.BlockType, labels, keys []string) templateBlockJSON {
+	return templateBlockJSON{ID: workQuestion(n), Type: string(kind), Prompt: text("Complete the exercise"), Points: points(2),
+		Structure: &domain.StructuredQuestion{Labels: labels, Keys: keys, Holes: []int32{}, Scale: []int32{2, 1, 0}}}
+}
+
+func partAnswer(n byte, values ...string) answerJSON {
+	return answerJSON{QuestionID: workQuestion(n), Value: answerValueJSON{Parts: &values}}
+}
+
+func TestStructuredWorkScoringAndVisibility(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	table := structuredBlock(4, domain.BlockTable, []string{"A", "B", "", ""}, []string{"private-cell", "16"})
+	table.Structure.Columns = 2
+	table.Structure.Holes = []int32{2, 3}
+	parties := h.workParties(t,
+		structuredBlock(1, domain.BlockMatching, []string{"Canada", "France"}, []string{"Ottawa", "Paris"}),
+		structuredBlock(2, domain.BlockOrdering, []string{}, []string{"Start", "End"}),
+		structuredBlock(3, domain.BlockCloze, []string{"First ", " then ", "."}, []string{"private-gap", "Ёлка"}), table)
+	token, id := parties.studentToken, parties.submission
+	body := answersJSON(t, 1, saveID(4), partAnswer(1, "Ottawa", ""), partAnswer(2, "End", "Start"), partAnswer(3, "", "елка"), partAnswer(4, "private-cell", "16"))
+
+	initial := h.submissionAnswer(t, token, id)
+	bad := h.saveAnswers(t, token, id, answersJSON(t, 1, saveID(1), partAnswer(1, "Paris", "Paris")))
+	unknown := h.saveAnswers(t, token, id, answersJSON(t, 1, saveID(2), partAnswer(2, "Other", "End")))
+	wrongLength := h.saveAnswers(t, token, id, answersJSON(t, 1, saveID(3), partAnswer(4, "16")))
+	saved := h.saved(t, token, id, body)
+	read := h.studentWork(t, token, id)
+	submitted := h.submitted(t, token, id, saved.Version)
+	review := h.tutorWork(t, parties.tutorToken, id)
+
+	for _, secret := range []string{"private-cell", "private-gap", `"keys"`, `"scale"`, `"points"`, `"Start","End"`} {
+		if strings.Contains(initial.body, secret) {
+			t.Error("a private structured field reached the student")
+		}
+	}
+	for _, refused := range []response{bad, unknown, wrongLength} {
+		if refused.status != http.StatusUnprocessableEntity {
+			t.Errorf("invalid parts returned %d", refused.status)
+		}
+	}
+	if len(read.Answers) != 4 || read.Answers[0].Value.Parts == nil || len(*read.Answers[0].Value.Parts) != 2 {
+		t.Fatal("structured autosave was not restored")
+	}
+	if submitted.Revealed != nil || submitted.Status != string(domain.SubmissionChecked) {
+		t.Fatal("unexpected automatic submission disclosure or status")
+	}
+	if review.AutoPoints == nil || *review.AutoPoints != 4 || review.MaxPoints != 8 {
+		t.Fatal("expected matching 1, ordering 0, cloze 1 and table 2")
+	}
+}

@@ -4,7 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { SelectChevron, fieldClass, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
 import { IconButton } from '../../components/ui/Actions.tsx';
 import { TrashIcon } from '../../components/ui/icons.tsx';
-import { type ChoiceBlock, type QuestionBlock, clampInteger, cutToCodePoints, limits } from '../builder/blocks.ts';
+import {
+  withPoints,
+  type ChoiceBlock,
+  type QuestionBlock,
+  clampInteger,
+  cutToCodePoints,
+  limits,
+} from '../builder/blocks.ts';
 import {
   type QuestionField,
   type QuestionType,
@@ -16,6 +23,8 @@ import {
   problemKey,
   resultHintOf,
 } from './newTask.ts';
+
+import { StructuredEditor } from '../builder/StructuredEditor.tsx';
 
 export function questionFieldId(questionId: string, field: QuestionField): string {
   return `question-${questionId}-${field}`;
@@ -232,6 +241,22 @@ function TypeFields({
     case 'single_choice':
     case 'multiple_choice':
       return <ChoiceFields question={question} error={message('options')} locked={locked} onChange={onChange} />;
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return (
+        <StructuredEditor
+          kind={question.type}
+          value={question.structure}
+          onChange={(structure) => {
+            onChange({ ...question, structure });
+          }}
+          error={message('answers')}
+          id={questionFieldId(question.id, 'answers')}
+          disabled={locked}
+        />
+      );
     case 'short_text':
       return (
         <TextInput
@@ -354,7 +379,7 @@ function QuestionCard({
             readOnly={locked}
             onChange={(event) => {
               const parsed = Number(event.target.value);
-              onChange({ ...question, points: clampInteger(Number.isFinite(parsed) ? parsed : 0, limits.points) });
+              onChange(withPoints(question, clampInteger(Number.isFinite(parsed) ? parsed : 0, limits.points)));
             }}
             className={`${fieldClass} w-24`}
           />

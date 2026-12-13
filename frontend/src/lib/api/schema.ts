@@ -1775,6 +1775,7 @@ export interface components {
         BankCheck: {
             block_id: string;
             option_ids?: string[];
+            parts?: string[];
             text?: string;
         };
         BankCheckResult: {
@@ -1819,7 +1820,7 @@ export interface components {
         };
         BankOwnSearch: {
             /** @enum {string|null} */
-            block_type?: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | null;
+            block_type?: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | "matching" | "ordering" | "cloze" | "table" | null;
             cursor?: string | null;
             /** Format: uuid */
             exam_id?: string | null;
@@ -1856,7 +1857,7 @@ export interface components {
         };
         BankSearch: {
             /** @enum {string|null} */
-            block_type?: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | null;
+            block_type?: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | "matching" | "ordering" | "cloze" | "table" | null;
             cursor?: string | null;
             /** Format: uuid */
             exam_id?: string | null;
@@ -1908,6 +1909,7 @@ export interface components {
             options?: components["schemas"]["BankSolutionOption"][];
             /** @enum {string} */
             scoring?: "all_or_nothing" | "partial";
+            structure?: components["schemas"]["StructuredQuestion"];
             tolerance?: string;
             value?: string;
         };
@@ -2371,10 +2373,11 @@ export interface components {
             prompt?: string;
             /** @enum {string} */
             scoring?: "all_or_nothing" | "partial";
+            structure?: components["schemas"]["StructuredQuestion"];
             text?: string;
             tolerance?: string;
             /** @enum {string} */
-            type: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file";
+            type: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | "matching" | "ordering" | "cloze" | "table";
             value?: string;
         };
         IssueItem: {
@@ -3169,6 +3172,21 @@ export interface components {
         SignedInAcceptance: {
             tutor: components["schemas"]["MyTutor"];
         };
+        StructuredQuestion: {
+            /** Format: int32 */
+            columns: number;
+            holes: number[];
+            keys: string[];
+            labels: string[];
+            scale: number[];
+        };
+        StructuredView: {
+            choices: string[];
+            /** Format: int32 */
+            columns: number;
+            holes: number[];
+            labels: string[];
+        };
         StudentAnswer: {
             files: components["schemas"]["SubmissionFile"][];
             /** Format: uuid */
@@ -3182,6 +3200,7 @@ export interface components {
         StudentAnswerValue: {
             attachment_ids?: string[];
             option_ids?: string[];
+            parts?: string[];
             text?: string;
         };
         StudentAnswersSave: {
@@ -3387,6 +3406,7 @@ export interface components {
             correct_option_ids?: string[];
             correct_value?: string;
             explanation?: string;
+            parts?: string[];
             /** Format: uuid */
             question_id: string;
             tolerance?: string;
@@ -3442,9 +3462,10 @@ export interface components {
             max_length?: number;
             options?: components["schemas"]["StudentTemplateOption"][];
             prompt?: string;
+            structure?: components["schemas"]["StructuredView"];
             text?: string;
             /** @enum {string} */
-            type: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file";
+            type: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | "matching" | "ordering" | "cloze" | "table";
         };
         StudentTemplateFile: {
             /** Format: date-time */
@@ -3539,10 +3560,11 @@ export interface components {
             /** @enum {string} */
             scoring?: "all_or_nothing" | "partial";
             source_name?: string;
+            structure?: components["schemas"]["StructuredQuestion"];
             text?: string;
             tolerance?: string;
             /** @enum {string} */
-            type: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file";
+            type: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | "matching" | "ordering" | "cloze" | "table";
             value?: string;
         };
         TemplateBlockInput: {
@@ -3568,10 +3590,11 @@ export interface components {
             prompt?: string;
             /** @enum {string} */
             scoring?: "all_or_nothing" | "partial";
+            structure?: components["schemas"]["StructuredQuestion"];
             text?: string;
             tolerance?: string;
             /** @enum {string} */
-            type: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file";
+            type: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | "matching" | "ordering" | "cloze" | "table";
             value?: string;
         };
         TemplateDuplicate: {
@@ -3629,7 +3652,7 @@ export interface components {
             /** Format: uuid */
             block_id: string | null;
             /** @enum {string} */
-            code: "no_blocks" | "text_missing" | "prompt_missing" | "too_few_options" | "option_empty" | "correct_count" | "no_correct_option" | "no_accepted_answer" | "accepted_answer_empty" | "value_invalid" | "tolerance_invalid";
+            code: "no_blocks" | "text_missing" | "prompt_missing" | "too_few_options" | "option_empty" | "correct_count" | "no_correct_option" | "no_accepted_answer" | "accepted_answer_empty" | "value_invalid" | "tolerance_invalid" | "structure_invalid";
         };
         TemplateSave: {
             blocks: components["schemas"]["TemplateBlockInput"][];
@@ -18105,9 +18128,9 @@ export const bankBasketAdditionBankValues: ReadonlyArray<FlattenedDeepRequired<c
 export const bankBuildModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankBuild"]["mode"]> = ["basket", "draw", "full"];
 export const bankCheckResultResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankCheckResult"]["result"]> = ["correct", "incorrect"];
 export const bankNodeKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankNode"]["kind"]> = ["subject", "exam", "section", "topic"];
-export const bankOwnSearchBlock_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankOwnSearch"]["block_type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file"];
+export const bankOwnSearchBlock_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankOwnSearch"]["block_type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
 export const bankPickBankValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankPick"]["bank"]> = ["shared", "own"];
-export const bankSearchBlock_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSearch"]["block_type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file"];
+export const bankSearchBlock_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSearch"]["block_type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
 export const bankSharedTaskBankValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSharedTask"]["bank"]> = ["shared"];
 export const bankSolutionBlockScoringValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSolutionBlock"]["scoring"]> = ["all_or_nothing", "partial"];
 export const bankTaskBankValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankTask"]["bank"]> = ["own"];
@@ -18139,7 +18162,7 @@ export const issueAnswer_policyValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const issueStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Issue"]["status"]> = ["active", "withdrawn"];
 export const issueAudienceLabel_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueAudience"]["label_kind"]> = ["former_student", "removed_student"];
 export const issueBlockScoringValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueBlock"]["scoring"]> = ["all_or_nothing", "partial"];
-export const issueBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file"];
+export const issueBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
 export const issueItemAnswer_policyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueItem"]["answer_policy"]> = ["never", "after_submission", "after_check"];
 export const issueItemStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueItem"]["status"]> = ["active", "withdrawn"];
 export const issueStudentSubmissionStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["IssueStudentSubmission"]["status"]> = ["not_started", "draft", "submitted", "returned", "checked", "closed"];
@@ -18198,12 +18221,12 @@ export const studentRecentUpdateColourValues: ReadonlyArray<FlattenedDeepRequire
 export const studentRecentUpdateEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentRecentUpdate"]["event"]> = ["join_request.accepted", "join_request.declined", "relationship.ended", "group.archived", "issue.withdrawn", "export.ready", "export.failed"];
 export const studentRecentUpdateLabel_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentRecentUpdate"]["label_kind"]> = ["group", "removed_student", "former_student"];
 export const studentSubmissionStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentSubmission"]["status"]> = ["not_started", "draft", "submitted", "returned", "checked", "closed"];
-export const studentTemplateBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentTemplateBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file"];
+export const studentTemplateBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentTemplateBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
 export const templateBlockScoringValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlock"]["scoring"]> = ["all_or_nothing", "partial"];
-export const templateBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file"];
+export const templateBlockTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlock"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
 export const templateBlockInputScoringValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlockInput"]["scoring"]> = ["all_or_nothing", "partial"];
-export const templateBlockInputTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlockInput"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file"];
-export const templateProblemCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateProblem"]["code"]> = ["no_blocks", "text_missing", "prompt_missing", "too_few_options", "option_empty", "correct_count", "no_correct_option", "no_accepted_answer", "accepted_answer_empty", "value_invalid", "tolerance_invalid"];
+export const templateBlockInputTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateBlockInput"]["type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
+export const templateProblemCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TemplateProblem"]["code"]> = ["no_blocks", "text_missing", "prompt_missing", "too_few_options", "option_empty", "correct_count", "no_correct_option", "no_accepted_answer", "accepted_answer_empty", "value_invalid", "tolerance_invalid", "structure_invalid"];
 export const tutorHomeChannelColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorHomeChannel"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const tutorHomeChannelLabel_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorHomeChannel"]["label_kind"]> = ["deleted_user", "former_student", "removed_student"];
 export const tutorRecentUpdateColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorRecentUpdate"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];

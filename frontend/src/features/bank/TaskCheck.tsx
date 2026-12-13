@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
+import { StructuredAnswer } from '../assignment/StructuredAnswer.tsx';
 import type { StudentBlock } from '../assignment/studentView.ts';
 import { cutToCodePoints } from '../builder/blocks.ts';
 import { type CheckResult, asBankRefusal, checkAnswer } from './api.ts';
@@ -12,13 +13,17 @@ const answerLimit = 500;
 
 export type CheckedBlock = Extract<
   StudentBlock,
-  { readonly type: 'single_choice' | 'multiple_choice' | 'short_text' | 'short_number' }
+  {
+    readonly type:
+      'matching' | 'ordering' | 'cloze' | 'table' | 'single_choice' | 'multiple_choice' | 'short_text' | 'short_number';
+  }
 >;
 
 export function isCheckedBlock(block: StudentBlock): block is CheckedBlock {
   return (
     block.type === 'single_choice' ||
     block.type === 'multiple_choice' ||
+    'structure' in block ||
     block.type === 'short_text' ||
     block.type === 'short_number'
   );
@@ -102,6 +107,7 @@ export function TaskCheck({
   const fieldId = useId();
   const problemId = useId();
   const [optionIds, setOptionIds] = useState<readonly string[]>([]);
+  const [parts, setParts] = useState<readonly string[]>([]);
   const [text, setText] = useState('');
   const [result, setResult] = useState<CheckResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,7 +122,9 @@ export function TaskCheck({
   }
 
   async function check(): Promise<void> {
-    if (choice ? optionIds.length === 0 : text.trim() === '') {
+    if (
+      'structure' in block ? !parts.some((v) => v.trim() !== '') : choice ? optionIds.length === 0 : text.trim() === ''
+    ) {
       setResult(null);
       setProblem(t(choice ? 'bank.optionMissing' : 'bank.answerMissing'));
       return;
@@ -125,7 +133,12 @@ export function TaskCheck({
     setProblem(null);
     const checkedVersion = answerVersion.current;
     try {
-      const answered = await checkAnswer(client, taskId, block.id, choice ? { optionIds } : { text });
+      const answered = await checkAnswer(
+        client,
+        taskId,
+        block.id,
+        'structure' in block ? { parts } : choice ? { optionIds } : { text },
+      );
       if (answerVersion.current === checkedVersion) {
         setResult(answered);
       }
@@ -147,7 +160,18 @@ export function TaskCheck({
 
   return (
     <div className="flex flex-col gap-2">
-      {block.type === 'single_choice' || block.type === 'multiple_choice' ? (
+      {'structure' in block ? (
+        <StructuredAnswer
+          view={block.structure}
+          kind={block.type}
+          value={parts}
+          disabled={busy}
+          onChange={(next) => {
+            changed();
+            setParts(next);
+          }}
+        />
+      ) : block.type === 'single_choice' || block.type === 'multiple_choice' ? (
         <ChoiceAnswer
           block={block}
           name={`${fieldId}-answer`}

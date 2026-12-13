@@ -449,6 +449,10 @@ const choices = [
   ['Multiple choice', 'Several correct options'],
   ['Short text', 'An answer checked against accepted text'],
   ['Number', 'A number with an allowed tolerance'],
+  ['Matching', 'Match pairs'],
+  ['Ordering', 'Put items in order'],
+  ['Fill the gaps', 'Complete a text'],
+  ['Table', 'Fill selected cells'],
   ['Long text', 'A written answer for you to check'],
   ['File', 'Files for you to check'],
   ['From the task bank', 'Tasks from the shared bank and yours'],
@@ -523,7 +527,7 @@ test.describe('builder heading and readiness', () => {
     await expect(page).toHaveTitle('Assignment builder · OVC');
   });
 
-  test('the add bar offers the eight types and the task bank in four groups, each with its hint', async ({
+  test('the add bar offers the twelve types and the task bank in four groups, each with its hint', async ({
     page,
     deployment,
   }) => {

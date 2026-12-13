@@ -1,6 +1,32 @@
 import type { Resources } from './resources.ts';
 
 export const en: Resources = {
+  structured: {
+    item: 'Item',
+    pair: 'Pair',
+    answer: 'Answer',
+    step: 'Step',
+    add: 'Add',
+    remove: 'Remove',
+    up: 'Move up',
+    down: 'Move down',
+    gap: 'Make a gap',
+    gapHint: 'Select part of the text to make a gap.',
+    text: 'Text',
+    rows: 'Rows',
+    cols: 'Columns',
+    mark: 'Mark the cells for students to fill.',
+    cell: 'Cell',
+    blank: 'Gap',
+    scale: 'Scoring scale',
+    errors: 'Errors',
+    points: 'Points',
+    choose: 'Choose…',
+    order: 'Arrange in order. Drag the rows or use the arrows.',
+    keep: 'Keep this order',
+    fill: 'Fill in the gaps.',
+    match: 'Match each row.',
+  },
   app: {
     name: 'OVC',
     placeholder: 'This page arrives in a later stage.',

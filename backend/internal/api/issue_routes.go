@@ -320,7 +320,7 @@ func issueBody(issue homework.Issue) schemas.Issue {
 
 func issueBlockBody(block homework.IssueBlock) schemas.IssueBlock {
 	body := schemas.IssueBlock{
-		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers,
+		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, Scoring: block.Scoring, Structure: block.Structure, AcceptedAnswers: block.AcceptedAnswers,
 		Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength, AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
 		AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 	}

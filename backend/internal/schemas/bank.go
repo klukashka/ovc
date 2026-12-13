@@ -120,7 +120,7 @@ type BankSearch struct {
 	TopicID   *string           `json:"topic_id,omitempty" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
 	Part      *int32            `json:"part,omitempty" nullable:"true"`
 	Line      *int32            `json:"line,omitempty" nullable:"true"`
-	BlockType *domain.BlockType `json:"block_type,omitempty" nullable:"true" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file"`
+	BlockType *domain.BlockType `json:"block_type,omitempty" nullable:"true" enum:"instruction,material,single_choice,multiple_choice,short_text,short_number,long_text,file,matching,ordering,cloze,table"`
 	Q         *string           `json:"q,omitempty" nullable:"true" maxLength:"1000"`
 	Cursor    *string           `json:"cursor,omitempty" nullable:"true" maxLength:"2048"`
 }
@@ -144,6 +144,7 @@ type BankOwnSearchPage struct {
 
 type BankCheck struct {
 	BlockID   string    `json:"block_id" maxLength:"64"`
+	Parts     *[]string `json:"parts,omitempty" nullable:"false" maxItems:"60"`
 	OptionIDs *[]string `json:"option_ids,omitempty" nullable:"false"`
 	Text      *string   `json:"text,omitempty" nullable:"false"`
 }
@@ -159,13 +160,14 @@ type BankSolutionOption struct {
 }
 
 type BankSolutionBlock struct {
-	BlockID         string                `json:"block_id"`
-	Options         *[]BankSolutionOption `json:"options,omitempty"`
-	AcceptedAnswers *[]string             `json:"accepted_answers,omitempty"`
-	Value           *string               `json:"value,omitempty"`
-	Tolerance       *string               `json:"tolerance,omitempty"`
-	Scoring         *domain.ScoringMode   `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
-	Explanation     *string               `json:"explanation,omitempty"`
+	BlockID         string                     `json:"block_id"`
+	Options         *[]BankSolutionOption      `json:"options,omitempty"`
+	Structure       *domain.StructuredQuestion `json:"structure,omitempty"`
+	AcceptedAnswers *[]string                  `json:"accepted_answers,omitempty"`
+	Value           *string                    `json:"value,omitempty"`
+	Tolerance       *string                    `json:"tolerance,omitempty"`
+	Scoring         *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	Explanation     *string                    `json:"explanation,omitempty"`
 }
 
 type BankSolution struct {

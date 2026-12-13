@@ -35,6 +35,7 @@ type BankLinkFrom struct {
 }
 
 type BankCopyKey struct {
+	Parts           *[]string `json:"parts,omitempty"`
 	AcceptedAnswers *[]string `json:"accepted_answers,omitempty"`
 	OptionIDs       *[]string `json:"option_ids,omitempty"`
 	Tolerance       *string   `json:"tolerance,omitempty"`
@@ -50,6 +51,12 @@ func BankCopyKeyOf(block TemplateBlock) (BankCopyKey, bool) {
 		}
 		slices.Sort(correct)
 		return BankCopyKey{OptionIDs: &correct}, true
+	case BlockMatching, BlockOrdering, BlockCloze, BlockTable:
+		if block.Structure == nil {
+			return BankCopyKey{}, false
+		}
+		parts := slices.Clone(block.Structure.Keys)
+		return BankCopyKey{Parts: &parts}, true
 	case BlockShortText:
 		if block.AcceptedAnswers == nil || len(*block.AcceptedAnswers) == 0 {
 			return BankCopyKey{}, false
@@ -143,6 +150,11 @@ func (k BankCopyKey) answersFor(block TemplateBlock) []AnswerValue {
 			return nil
 		}
 		return []AnswerValue{{OptionIDs: &present}}
+	case BlockMatching, BlockOrdering, BlockCloze, BlockTable:
+		if k.Parts == nil {
+			return nil
+		}
+		return []AnswerValue{{Parts: k.Parts}}
 	case BlockShortText:
 		if k.AcceptedAnswers == nil {
 			return nil

@@ -19,6 +19,7 @@ const (
 )
 
 type answerValueJSON struct {
+	Parts         *[]string `json:"parts,omitempty"`
 	OptionIDs     *[]string `json:"option_ids,omitempty"`
 	Text          *string   `json:"text,omitempty"`
 	AttachmentIDs *[]string `json:"attachment_ids,omitempty"`

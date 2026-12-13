@@ -21,7 +21,7 @@ Both behave like the compared exam-preparation service, in OVC's own style. Unti
 ## Decision
 
 1. **Two banks.**
-   - **The shared bank** holds tasks that the operator imports or writes. A shared task holds 1 to 10 blocks of `instruction` and the six question types, and no `material` block. It carries its place in the taxonomy and its source collection's name, never a person's name.
+   - **The shared bank** holds tasks that the operator imports or writes. A shared task holds 1 to 10 blocks of `instruction` and the ten question types (matching, ordering, gap filling and tables added by the owner on 2026-12-13, wording pending owner review), and no `material` block. It carries its place in the taxonomy and its source collection's name, never a person's name.
    - **The own bank** is a new library item kind, the task. Each task has a title, a place in the same taxonomy, and 1 to 10 blocks of the existing types. It lives in the library's folders and counts against the library's caps.
 2. **Readers.**
    - **Shared bank:** any active tutor whose email is confirmed reads every listed shared task. A task is listed when the operator has published it and has not taken it down. Refusals follow the API conventions:

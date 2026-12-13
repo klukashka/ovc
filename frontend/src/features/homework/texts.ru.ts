@@ -278,6 +278,10 @@ export const homeworkTexts: HomeworkTexts = {
     types: {
       single_choice: 'Один вариант',
       multiple_choice: 'Несколько вариантов',
+      matching: 'Соответствие',
+      ordering: 'Последовательность',
+      cloze: 'Пропуски',
+      table: 'Таблица',
       short_text: 'Короткий ответ',
       short_number: 'Число',
       long_text: 'Текстовый ответ',
@@ -324,6 +328,7 @@ export const homeworkTexts: HomeworkTexts = {
       no_accepted_answer: 'Вопрос {number}: добавьте принимаемый ответ.',
       accepted_answer_empty: 'Вопрос {number}: один из принимаемых ответов пуст.',
       value_invalid: 'Вопрос {number}: введите число, не больше 6 знаков после запятой.',
+      structure_invalid: 'Вопрос {number}. Заполните все элементы и уберите повторы в вариантах',
       tolerance_invalid: 'Вопрос {number}: введите разницу от 0, не больше 6 знаков после запятой.',
     },
     saved: 'Задание сохранено в библиотеке как черновик. Изменить его содержание теперь можно только в конструкторе.',
