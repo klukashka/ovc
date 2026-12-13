@@ -20,7 +20,7 @@ type TemplateBlockInput struct {
 	Prompt            *string                    `json:"prompt,omitempty"`
 	ImageIDs          *[]string                  `json:"image_ids,omitempty"`
 	Options           *[]TemplateOption          `json:"options,omitempty"`
-	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial,one_error"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
 	ComparisonProfile *domain.ComparisonProfile  `json:"comparison_profile,omitempty" enum:"es_exam_v1,fr_exam_v1"`
 	AcceptedAnswers   *[]string                  `json:"accepted_answers,omitempty"`
@@ -71,7 +71,7 @@ type TemplateBlock struct {
 	ImageIDs          *[]string                  `json:"image_ids,omitempty"`
 	Images            *[]TemplateFile            `json:"images,omitempty"`
 	Options           *[]TemplateOption          `json:"options,omitempty"`
-	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial,one_error"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
 	ComparisonProfile *domain.ComparisonProfile  `json:"comparison_profile,omitempty" enum:"es_exam_v1,fr_exam_v1"`
 	AcceptedAnswers   *[]string                  `json:"accepted_answers,omitempty"`

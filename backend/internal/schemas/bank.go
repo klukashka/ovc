@@ -166,7 +166,7 @@ type BankSolutionBlock struct {
 	AcceptedAnswers *[]string                  `json:"accepted_answers,omitempty"`
 	Value           *string                    `json:"value,omitempty"`
 	Tolerance       *string                    `json:"tolerance,omitempty"`
-	Scoring         *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	Scoring         *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial,one_error"`
 	Explanation     *string                    `json:"explanation,omitempty"`
 }
 

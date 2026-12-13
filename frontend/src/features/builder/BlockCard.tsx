@@ -194,7 +194,7 @@ function OptionsEditor({
       {block.type === 'multiple_choice' ? (
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-strong">{t('builder.scoring')}</legend>
-          {(['all_or_nothing', 'partial'] as const).map((scoring) => (
+          {(['all_or_nothing', 'partial', 'one_error'] as const).map((scoring) => (
             <label key={scoring} className="flex min-h-11 items-center gap-2">
               <input
                 type="radio"

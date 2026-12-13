@@ -108,3 +108,35 @@ func TestIssuedDigitPositions(t *testing.T) {
 		t.Fatal("expected strict zero plus one partial point")
 	}
 }
+
+func TestSingleExchangeInIssuedWork(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	block := workBlocks()[1]
+	block.Scoring = text(string(domain.ScoringOneError))
+	block.Points = points(2)
+	parties := h.workParties(t, block)
+	token, id := parties.studentToken, parties.submission
+	options := h.workOptions(t, token, id)[block.ID]
+	body := answersJSON(t, 1, saveID(4), chosen(block.ID, options[0], options[2]))
+
+	initial := h.submissionAnswer(t, token, id)
+	saved := h.saved(t, token, id, body)
+	submitted := h.submitted(t, token, id, saved.Version)
+	review := h.tutorWork(t, parties.tutorToken, id)
+	after := h.submissionAnswer(t, token, id)
+
+	h.mustAnswer(t, initial, http.StatusOK)
+	h.mustAnswer(t, after, http.StatusOK)
+	for _, field := range []string{`"points"`, `"scoring"`, string(domain.ScoringOneError)} {
+		if strings.Contains(initial.body, field) || strings.Contains(after.body, field) {
+			t.Fatalf("student response contains %s", field)
+		}
+	}
+	if submitted.Revealed != nil || submitted.Status != string(domain.SubmissionChecked) {
+		t.Fatal("expected checked work without a revealed key")
+	}
+	if review.AutoPoints == nil || *review.AutoPoints != 1 || review.MaxPoints != 2 {
+		t.Fatal("one replacement must earn one of two points")
+	}
+}

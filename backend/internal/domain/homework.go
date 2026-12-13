@@ -116,6 +116,14 @@ func ScoreMultipleChoice(points int32, mode ScoringMode, correctOptionIDs []stri
 			return AutoScore{Points: points, Correct: true}, nil
 		}
 		return AutoScore{}, nil
+	case ScoringOneError:
+		if exact {
+			return AutoScore{Points: points, Correct: true}, nil
+		}
+		if len(selectedOptionIDs) > 0 && max(correctOptions-correctSelected, incorrectSelected) == 1 {
+			return AutoScore{Points: points / 2}, nil
+		}
+		return AutoScore{}, nil
 	case ScoringPartial:
 		credited := max(0, correctSelected-incorrectSelected)
 		return AutoScore{Points: points * credited / correctOptions, Correct: exact}, nil

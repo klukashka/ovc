@@ -60,6 +60,7 @@ type ScoringMode string
 const (
 	ScoringAllOrNothing ScoringMode = "all_or_nothing"
 	ScoringPartial      ScoringMode = "partial"
+	ScoringOneError     ScoringMode = "one_error"
 )
 
 type AnswerFileKind string
@@ -399,7 +400,7 @@ func (c *templateChecker) settings(path string, block TemplateBlock) {
 	if block.MaxFiles != nil && (*block.MaxFiles < 1 || *block.MaxFiles > TemplateMaxFiles) {
 		c.refuse(path+".max_files", FieldInvalid)
 	}
-	if block.Scoring != nil && *block.Scoring != ScoringAllOrNothing && *block.Scoring != ScoringPartial {
+	if block.Scoring != nil && *block.Scoring != ScoringAllOrNothing && *block.Scoring != ScoringPartial && *block.Scoring != ScoringOneError {
 		c.refuse(path+".scoring", FieldInvalid)
 	}
 	if block.Type == BlockFile && block.AllowedExtensions != nil && (block.AllowedKinds == nil || !ValidAnswerExtensions(*block.AllowedKinds, *block.AllowedExtensions)) {

@@ -106,6 +106,7 @@ export const builderTexts = {
   optionLimit: 'At most 10 options',
   scoring: 'Scoring',
   all_or_nothing: 'All or nothing',
+  one_error: 'Half credit for one error, rounded down. One swap counts as one error',
   partial: 'Partial credit',
   acceptedAnswers: 'Accepted answers',
   newAnswer: 'New accepted answer',

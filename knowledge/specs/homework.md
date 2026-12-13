@@ -59,7 +59,7 @@ An assignment is a title of 1 to 200 code points and an ordered list of at most 
 | `instruction` | text in the [restricted Markdown subset](#restricted-markdown), up to 10,000 code points | — |
 | `material` | a reference to a library material | — |
 | `single_choice` | prompt; 2–10 options, exactly one correct; points; explanation | automatically |
-| `multiple_choice` | prompt; 2–10 options, at least one correct; points; scoring `all_or_nothing` (default) or `partial`; explanation | automatically |
+| `multiple_choice` | prompt; 2–10 options, at least one correct; points; scoring `all_or_nothing` (default), `partial` or `one_error`; explanation | automatically |
 | `short_text` | prompt; 1–20 accepted answers of up to 500 code points each; points; explanation; student answers up to 500 characters | automatically, after normalisation |
 | `short_number` | prompt; value and absolute tolerance ≥ 0, as decimal strings with at most 6 fractional digits; points; explanation | automatically, in exact decimal arithmetic |
 | `matching` | prompt, 2–10 pairs | automatically by error scale |
@@ -75,6 +75,7 @@ An assignment is a title of 1 to 200 code points and an ordered list of at most 
 - **Scoring of `multiple_choice`:**
   - **All or nothing:** the full points when the selected set equals the correct set exactly, otherwise 0.
   - **Partial:** `floor(points × max(0, correct_selected − incorrect_selected) / correct_options)`, computed in integers.
+  - **One error** (`one_error`, owner decision of 2026-12-13, wording pending owner review). For a nonempty set the error count is the greater of missing and extra options. An exact set earns full points, one error earns half rounded down, more errors earn zero. Only an exact set is correct. A single replacement counts once. The two-point exam rubric therefore awards 2, 1 or 0. Existing modes and frozen issues retain their original rules.
 - **Unanswered questions** score 0.
 
 ### Error scales for structured answers
@@ -112,7 +113,7 @@ From slice 8. One `TemplateBlock` struct carries `id`, `type` and the optional f
 | `allow_text_answer` | `file` | optional boolean, false when absent; when true, the student may submit a written answer instead of files | — |
 | `image_ids` | question types | 0 to 3 attachment identifiers, without repeats, each a picture (JPEG, PNG, WebP or GIF) | `images: [{attachment_id, filename, media_type, size_bytes, width, height, url, expires_at}]` in the same order |
 | `options` | `single_choice`, `multiple_choice` | 0 to 10 `{id, text, correct}`: `id` a version 4 UUID unique within the template, `text` 0 to 500 code points, `correct` a boolean | — |
-| `scoring` | `multiple_choice` | `all_or_nothing` or `partial`, required | — |
+| `scoring` | `multiple_choice` | `all_or_nothing`, `partial` or `one_error`, required | — |
 | `comparison_profile` | `short_text` | optional `es_exam_v1` or `fr_exam_v1` | — |
 | `accepted_answers` | `short_text` | 0 to 20 strings of up to 500 code points | — |
 | `value`, `tolerance` | `short_number` | strings of up to 64 code points | — |
@@ -527,6 +528,7 @@ Pure functions in `internal/domain`, unit-tested:
 
 - **`single_choice`:** the full points when the one correct option is selected, otherwise 0.
 - **`multiple_choice`:** all or nothing, the full points when the selected set equals the correct set exactly, otherwise 0; partial, `floor(points × max(0, correct_selected − incorrect_selected) / correct_options)` in integers.
+  - For `one_error`, apply the one-error rule defined above for multiple choice.
 - **`short_text`:** the full points when the answer matches an accepted answer using the issued comparison profile or, if omitted, version 1 ([short-answer normalisation](#short-answer-normalisation)).
 - **`short_number`:** the full points when the answer parses and `|answer − value| ≤ tolerance`, in `math/big` rationals.
 - **Unanswered questions** score 0.

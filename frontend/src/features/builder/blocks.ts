@@ -26,7 +26,7 @@ export const fileKinds = ['images', 'pdf', 'office', 'audio'] as const;
 
 export type FileKind = (typeof fileKinds)[number];
 
-export type Scoring = 'all_or_nothing' | 'partial';
+export type Scoring = 'all_or_nothing' | 'partial' | 'one_error';
 
 export const limits = {
   title: 200,
