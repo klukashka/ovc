@@ -223,6 +223,7 @@ function AnswerValue({
             labels: q.labels,
             columns: q.columns,
             holes: q.holes,
+            ...(q.digit_max === undefined ? {} : { digit_max: q.digit_max }),
             choices: question.type === 'matching' ? q.keys : [],
           }}
           value={answer.parts}

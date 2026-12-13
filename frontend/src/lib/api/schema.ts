@@ -3175,15 +3175,20 @@ export interface components {
         StructuredQuestion: {
             /** Format: int32 */
             columns: number;
+            /** Format: int32 */
+            digit_max?: number;
             holes: number[];
             keys: string[];
             labels: string[];
+            require_complete?: boolean;
             scale: number[];
         };
         StructuredView: {
             choices: string[];
             /** Format: int32 */
             columns: number;
+            /** Format: int32 */
+            digit_max?: number;
             holes: number[];
             labels: string[];
         };

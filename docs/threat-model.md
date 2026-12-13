@@ -658,3 +658,7 @@ T-6, T-9 and T-13 (owner decision of 2026-12-12, pending owner review). The issu
 ## Exact answer extensions
 
 Owner decision of 2026-12-13, pending owner review. T-13. A tutor can narrow file categories in a template or bank task. For a student upload the locked issued snapshot supplies both the allowed categories and the optional exact extensions. An unknown, empty, repeated or inconsistent selection fails validation. The server checks the final case-insensitive suffix as well as the detected kind before accepting an answer. Filename aliases are distinct. Renaming a file can change its suffix, so this setting cannot distinguish encodings or validate office archive contents beyond the existing detection rules. Browser picker filters are advisory. Existing assignments without the field retain category checks. Tutor corrections and prompt images keep their own policies.
+
+## Digit positions in assignments
+
+T-9, T-30 and T-50 (owner decision of 2026-12-13, wording pending owner review). The tutor supplies the public range independently of the private keys. The student receives that range, never a list computed from keys, a scale or the completeness policy. Server-side validation applies to the bank check and issued answers, including restored drafts. A student cannot supply a scoring policy. The bank check returns correctness only. Issued scores use the frozen rule even after template edits.

@@ -1,6 +1,6 @@
-import { type ReactElement, useRef } from 'react';
+import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { fieldClass, quietButtonClass, selectClass, SelectChevron } from '../../components/ui/Form.tsx';
 import type { Structure, StructuredType } from './blocks.ts';
 
 export function StructuredEditor({
@@ -19,6 +19,7 @@ export function StructuredEditor({
   readonly disabled?: boolean;
 }): ReactElement {
   const { t } = useTranslation();
+  const warning = useId();
   const root = useRef<HTMLFieldSetElement>(null);
   const drag = useRef<number | null>(null);
   const count = q.keys.length;
@@ -97,12 +98,16 @@ export function StructuredEditor({
       />
     );
   }
+  function mergedLabel(i: number): string {
+    const restored = q.digit_max === undefined ? (q.keys[i] ?? '') : '';
+    return (q.labels[i] ?? '') + restored + (q.labels[i + 1] ?? '');
+  }
   function remove(i: number): void {
     const keys = q.keys.filter((_, j) => i !== j);
     const labels = [...q.labels];
     if (kind === 'matching') labels.splice(i, 1);
     if (kind === 'cloze') {
-      labels.splice(i, 2, (labels[i] ?? '') + (q.keys[i] ?? '') + (labels[i + 1] ?? ''));
+      labels.splice(i, 2, mergedLabel(i));
     }
     update({ keys, labels });
     root.current?.focus();
@@ -130,6 +135,59 @@ export function StructuredEditor({
   const minCount = kind === 'cloze' ? 1 : 2;
   return (
     <fieldset ref={root} tabIndex={-1} id={id} disabled={disabled} className="flex min-w-0 flex-col gap-3">
+      {kind === 'cloze' ? (
+        <div className="flex flex-col gap-2">
+          <label className="flex flex-wrap items-center gap-2">
+            {t('structured.digits')}
+            <span className="relative min-w-0">
+              <select
+                className={selectClass}
+                aria-describedby={q.digit_max === undefined ? undefined : warning}
+                value={q.digit_max ?? 0}
+                onChange={(event) => {
+                  const limit = Number(event.currentTarget.value);
+                  if (limit === 0) {
+                    const next = { ...q, keys: q.keys.map(() => '') };
+                    delete next.digit_max;
+                    delete next.require_complete;
+                    onChange(next);
+                  } else update({ digit_max: limit });
+                }}
+              >
+                <option value={0}>{t('structured.free')}</option>
+                {Array.from({ length: 9 }, (_, i) => (
+                  <option key={i} value={i + 1}>
+                    1–{i + 1}
+                  </option>
+                ))}
+              </select>
+              <SelectChevron />
+            </span>
+          </label>
+          {q.digit_max === undefined ? null : (
+            <>
+              <p id={warning} className="text-small text-text-muted">
+                {t('structured.clearDigits')}
+              </p>
+              <label className="flex min-h-11 items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={q.require_complete ?? false}
+                  onChange={(event) => {
+                    update({ require_complete: event.currentTarget.checked });
+                  }}
+                />
+                {t('structured.complete')}
+              </label>
+              {q.keys.some((key) => key !== '' && (!/^[1-9]$/.test(key) || Number(key) > (q.digit_max ?? 9))) ? (
+                <p className="text-danger" role="alert">
+                  {t('structured.invalidDigit')}
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
       {kind === 'table' ? (
         <>
           <p className="text-small text-text-muted">{t('structured.mark')}</p>
@@ -261,11 +319,7 @@ export function StructuredEditor({
                 <button
                   type="button"
                   aria-label={t('structured.remove') + ' ' + String(i + 1)}
-                  disabled={
-                    count <= minCount ||
-                    (kind === 'cloze' &&
-                      ((q.labels[i] ?? '') + (q.keys[i] ?? '') + (q.labels[i + 1] ?? '')).length > 500)
-                  }
+                  disabled={count <= minCount || (kind === 'cloze' && mergedLabel(i).length > 500)}
                   className={quietButtonClass}
                   onClick={() => {
                     remove(i);

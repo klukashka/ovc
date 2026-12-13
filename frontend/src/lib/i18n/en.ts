@@ -2,6 +2,12 @@ import type { Resources } from './resources.ts';
 
 export const en: Resources = {
   structured: {
+    digits: 'Response by position',
+    free: 'Free text',
+    complete: 'Zero points for incomplete answers',
+    clearDigits: 'Switching to free text will clear the answer key.',
+    invalidDigit: 'Enter one digit in the selected range for each gap.',
+
     item: 'Item',
     pair: 'Pair',
     answer: 'Answer',

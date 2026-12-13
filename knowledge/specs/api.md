@@ -391,3 +391,7 @@ Behavior: [files](files.md).
 | GET | `/health/ready` | public | Database and storage bucket each reachable within 1 s: `{"status":"ready","checks":{"database":"ok","storage":"ok"}}`, otherwise 503 `service_unavailable` without driver detail, and the `health.ready.failed` record names the failed check. Concurrent requests share one check, and its result is reused for 1 s, so the route holds at most one database connection |
 
 The end-to-end test control surface is not part of this API. It exists only in test deployments ([development](../../docs/development.md#end-to-end-test-harness)).
+
+## Digit positions
+
+For a cloze only, the optional integer `structure.digit_max` from 1 to 9 restricts each nonempty part to a single ASCII digit from 1 through that maximum. Empty strings preserve draft positions. The optional boolean `structure.require_complete` defaults to false. True requires a digit range. These settings accompany the teacher key through import, copy, template and issue. Only the public upper bound accompanies the student view. The server evaluates [the frozen grading policy](homework.md#structured-blocks). Existing payloads without either setting retain their meaning (owner decision of 2026-12-13, wording pending owner review).

@@ -2,6 +2,12 @@ import type { ErrorCode } from '../api/client.ts';
 
 export const ru = {
   structured: {
+    digits: 'Ответ по позициям',
+    free: 'Свободный ввод',
+    complete: 'Ноль баллов за неполный ответ',
+    clearDigits: 'При переходе к свободному вводу правильные ответы сотрутся.',
+    invalidDigit: 'Для каждого пропуска укажите одну цифру из выбранного диапазона.',
+
     item: 'Элемент',
     pair: 'Пара',
     answer: 'Ответ',

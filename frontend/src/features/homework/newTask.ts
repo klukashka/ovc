@@ -231,6 +231,10 @@ function fieldProblems(question: QuestionBlock): readonly QuestionProblem[] {
     case 'cloze':
     case 'table':
       return question.structure.keys.some(blank) ||
+        (question.structure.digit_max !== undefined &&
+          question.structure.keys.some(
+            (key) => !/^[1-9]$/.test(key) || Number(key) > (question.structure.digit_max ?? 9),
+          )) ||
         question.structure.labels.some(
           (v, i) => question.type !== 'cloze' && !question.structure.holes.includes(i) && blank(v),
         )

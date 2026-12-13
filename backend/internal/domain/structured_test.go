@@ -78,3 +78,62 @@ func TestAmbiguousMatchingPair(t *testing.T) {
 		t.Fatal("accepted ambiguous pair")
 	}
 }
+
+func TestDigitPositionScale(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		answer []string
+		want   int32
+	}{
+		{"repeated digits", []string{"2", "2", "1"}, 2},
+		{"one replacement", []string{"2", "3", "1"}, 1},
+		{"two replacements", []string{"3", "3", "1"}, 1},
+		{"incomplete", []string{"2", "", "1"}, 0},
+		{"all wrong", []string{"3", "3", "3"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := matchingFixture()
+			maxDigit := int32(3)
+			b.Type = domain.BlockCloze
+			b.Structure = &domain.StructuredQuestion{Labels: []string{"A", "B", "C", ""}, Keys: []string{"2", "2", "1"}, Scale: []int32{2, 1, 1, 0}, Holes: []int32{}, DigitMax: &maxDigit, RequireComplete: true}
+
+			score, err := domain.ScoreAnswerV1(domain.IssueBlock{TemplateBlock: b}, domain.AnswerValue{Parts: &tc.answer})
+
+			if err != nil || score.Points != tc.want || score.Correct != (tc.want == 2) {
+				t.Fatalf("unexpected score %+v: %v", score, err)
+			}
+		})
+	}
+}
+
+func TestDigitPositionConfiguration(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		limit int32
+		key   string
+		kind  domain.BlockType
+	}{
+		{"zero", 0, "1", domain.BlockCloze}, {"large", 10, "1", domain.BlockCloze}, {"wrong kind", 3, "1", domain.BlockMatching}, {"missing limit", -1, "1", domain.BlockCloze}, {"outside", 3, "4", domain.BlockCloze}, {"multiple", 3, "12", domain.BlockCloze},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := matchingFixture()
+			b.Type = tc.kind
+			if b.Type == domain.BlockCloze {
+				b.Structure.Labels = append(b.Structure.Labels, "")
+			}
+			b.Structure.Keys = []string{tc.key, "2"}
+			b.Structure.RequireComplete = true
+			if tc.limit >= 0 {
+				b.Structure.DigitMax = &tc.limit
+			}
+
+			problems := domain.TemplateProblems([]domain.TemplateBlock{b})
+
+			if len(problems) == 0 {
+				t.Fatal("invalid digit configuration accepted")
+			}
+		})
+	}
+}

@@ -64,6 +64,7 @@ export function ownStudentBlocks(blocks: readonly TemplateBlockResponse[]): read
             labels: block.structure.labels,
             columns: block.structure.columns,
             holes: block.structure.holes,
+            ...(block.structure.digit_max === undefined ? {} : { digit_max: block.structure.digit_max }),
             choices: block.type === 'matching' || block.type === 'ordering' ? [...block.structure.keys].sort() : [],
           },
         };

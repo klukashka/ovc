@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -57,5 +58,53 @@ func TestStructuredWorkScoringAndVisibility(t *testing.T) {
 	}
 	if review.AutoPoints == nil || *review.AutoPoints != 4 || review.MaxPoints != 8 {
 		t.Fatal("expected matching 1, ordering 0, cloze 1 and table 2")
+	}
+}
+
+func TestIssuedDigitPositions(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	maxDigit := int32(7)
+	strict := structuredBlock(1, domain.BlockCloze, []string{"A", "B", ""}, []string{"2", "2"})
+	strict.Structure.DigitMax = &maxDigit
+	strict.Structure.RequireComplete = true
+	loose := structuredBlock(2, domain.BlockCloze, []string{"A", "B", ""}, []string{"2", "2"})
+	loose.Structure.DigitMax = &maxDigit
+	parties := h.workParties(t, strict, loose)
+	token, id := parties.studentToken, parties.submission
+	body := answersJSON(t, 1, saveID(4), partAnswer(1, "2", ""), partAnswer(2, "2", ""))
+
+	initial := h.submissionAnswer(t, token, id)
+	multi := h.saveAnswers(t, token, id, answersJSON(t, 1, saveID(1), partAnswer(1, "12", "2")))
+	outside := h.saveAnswers(t, token, id, answersJSON(t, 1, saveID(2), partAnswer(1, "8", "2")))
+	saved := h.saved(t, token, id, body)
+	restored := h.studentWork(t, token, id)
+	submitted := h.submitted(t, token, id, saved.Version)
+	review := h.tutorWork(t, parties.tutorToken, id)
+
+	h.mustAnswer(t, initial, http.StatusOK)
+	var response struct {
+		Blocks []struct {
+			Structure json.RawMessage `json:"structure"`
+		} `json:"blocks"`
+	}
+	if err := json.Unmarshal([]byte(initial.body), &response); err != nil || len(response.Blocks) != 2 {
+		t.Fatal("missing digit questions")
+	}
+	check := contractCheck{t: t}
+	for _, block := range response.Blocks {
+		fields := check.object("digit structure", block.Structure, []string{"labels", "choices", "columns", "holes", "digit_max"})
+		if decodedAs[int32](t, fields["digit_max"]) != 7 {
+			t.Fatal("missing digit limit")
+		}
+	}
+	if multi.status != http.StatusUnprocessableEntity || outside.status != http.StatusUnprocessableEntity {
+		t.Fatal("invalid position accepted")
+	}
+	if len(restored.Answers) != 2 || restored.Answers[0].Value.Parts == nil || len(*restored.Answers[0].Value.Parts) != 2 || (*restored.Answers[0].Value.Parts)[1] != "" {
+		t.Fatal("missing position lost during autosave")
+	}
+	if submitted.Revealed != nil || review.AutoPoints == nil || *review.AutoPoints != 1 || review.MaxPoints != 4 {
+		t.Fatal("expected strict zero plus one partial point")
 	}
 }

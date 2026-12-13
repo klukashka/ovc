@@ -6,18 +6,21 @@ import (
 )
 
 type StructuredQuestion struct {
-	Labels  []string `json:"labels" nullable:"false"`
-	Keys    []string `json:"keys" nullable:"false"`
-	Columns int32    `json:"columns"`
-	Holes   []int32  `json:"holes" nullable:"false"`
-	Scale   []int32  `json:"scale" nullable:"false"`
+	DigitMax        *int32   `json:"digit_max,omitempty" minimum:"1" maximum:"9"`
+	RequireComplete bool     `json:"require_complete,omitempty"`
+	Labels          []string `json:"labels" nullable:"false"`
+	Keys            []string `json:"keys" nullable:"false"`
+	Columns         int32    `json:"columns"`
+	Holes           []int32  `json:"holes" nullable:"false"`
+	Scale           []int32  `json:"scale" nullable:"false"`
 }
 
 type StructuredView struct {
-	Labels  []string `json:"labels" nullable:"false"`
-	Choices []string `json:"choices" nullable:"false"`
-	Columns int32    `json:"columns"`
-	Holes   []int32  `json:"holes" nullable:"false"`
+	DigitMax *int32   `json:"digit_max,omitempty" minimum:"1" maximum:"9"`
+	Labels   []string `json:"labels" nullable:"false"`
+	Choices  []string `json:"choices" nullable:"false"`
+	Columns  int32    `json:"columns"`
+	Holes    []int32  `json:"holes" nullable:"false"`
 }
 
 func (t BlockType) Structured() bool {
@@ -29,7 +32,7 @@ func (b TemplateBlock) StructuredView() *StructuredView {
 	if q == nil {
 		return nil
 	}
-	v := &StructuredView{Labels: q.Labels, Columns: q.Columns, Holes: q.Holes, Choices: []string{}}
+	v := &StructuredView{DigitMax: q.DigitMax, Labels: q.Labels, Columns: q.Columns, Holes: q.Holes, Choices: []string{}}
 	if b.Type == BlockMatching || b.Type == BlockOrdering {
 		v.Choices = slices.Clone(q.Keys)
 		slices.Sort(v.Choices)
@@ -40,6 +43,9 @@ func (b TemplateBlock) StructuredView() *StructuredView {
 func (b TemplateBlock) validStructure() bool {
 	q := b.Structure
 	if q == nil || b.Points == nil || q.Labels == nil || len(q.Labels) > StructuredMaxParts || q.Holes == nil || !ValidErrorScale(*b.Points, len(q.Keys), q.Scale) {
+		return false
+	}
+	if q.DigitMax != nil && (b.Type != BlockCloze || *q.DigitMax < 1 || *q.DigitMax > 9) || q.RequireComplete && q.DigitMax == nil {
 		return false
 	}
 	n := len(q.Keys)
@@ -77,6 +83,10 @@ func (b TemplateBlock) validStructure() bool {
 	return true
 }
 
+func (q StructuredQuestion) validDigit(s string) bool {
+	return q.DigitMax == nil || len(s) == 1 && s[0] >= '1' && int32(s[0]-'0') <= *q.DigitMax
+}
+
 func structuredProblems(b TemplateBlock) []ProblemCode {
 	if !b.validStructure() {
 		return []ProblemCode{ProblemStructure}
@@ -85,7 +95,7 @@ func structuredProblems(b TemplateBlock) []ProblemCode {
 	seen := map[NormalisedText]bool{}
 	for _, x := range q.Keys {
 		k := NormaliseTextV1(x)
-		if k == "" || ((b.Type == BlockMatching || b.Type == BlockOrdering) && seen[k]) {
+		if !q.validDigit(x) || k == "" || ((b.Type == BlockMatching || b.Type == BlockOrdering) && seen[k]) {
 			return []ProblemCode{ProblemStructure}
 		}
 		seen[k] = true
@@ -110,6 +120,9 @@ func (b TemplateBlock) ValidParts(parts []string) bool {
 	}
 	for i, x := range parts {
 		if !validPartText(x) || strings.ContainsRune(x, 0) {
+			return false
+		}
+		if x != "" && !b.Structure.validDigit(x) {
 			return false
 		}
 		if x != "" && (b.Type == BlockOrdering || b.Type == BlockMatching) {

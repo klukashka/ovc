@@ -48,6 +48,28 @@ function AnswerFields({
     onChange(next);
   }
   function input(i: number): ReactElement {
+    if (kind === 'cloze' && view.digit_max !== undefined)
+      return (
+        <span className="relative min-w-0">
+          <select
+            className={selectClass}
+            aria-label={t('structured.answer') + ' ' + String(i + 1)}
+            disabled={disabled}
+            value={value[i] ?? ''}
+            onChange={(e) => {
+              put(i, e.currentTarget.value);
+            }}
+          >
+            <option value="">{t('structured.choose')}</option>
+            {Array.from({ length: view.digit_max }, (_, j) => (
+              <option key={j} value={j + 1}>
+                {j + 1}
+              </option>
+            ))}
+          </select>
+          <SelectChevron />
+        </span>
+      );
     return (
       <input
         className={fieldClass}

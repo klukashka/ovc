@@ -162,7 +162,23 @@ func ScoreAnswerV1(block IssueBlock, value AnswerValue) (StoredScore, error) {
 		if value.Parts != nil {
 			parts = *value.Parts
 		}
+		for _, key := range block.Structure.Keys {
+			if !block.Structure.validDigit(key) {
+				return StoredScore{}, ErrAnswerKeyInvalid
+			}
+		}
+		if block.Structure.DigitMax != nil && len(parts) > 0 && !block.ValidParts(parts) {
+			return StoredScore{}, ErrAnswerShapeInvalid
+		}
 		score, err := ScorePartsV1(points, block.Structure.Scale, block.Structure.Keys, parts)
+		if block.Structure.RequireComplete {
+			for _, part := range parts {
+				if part == "" {
+					score.Points = 0
+					break
+				}
+			}
+		}
 		return StoredScore{Points: score.Points, Correct: score.Correct}, err
 	case BlockShortText:
 		if block.AcceptedAnswers == nil {

@@ -80,3 +80,65 @@ test('a partially saved order can be completed explicitly', async () => {
 
   expect(changes).toEqual([['A', 'B']]);
 });
+
+test('digit positions can reuse any public digit and leave a position unanswered', async () => {
+  function Positions(): ReactElement {
+    const [parts, set] = useState<string[]>([]);
+    return (
+      <StructuredAnswer
+        kind="cloze"
+        view={{ labels: ['A', 'B', ''], columns: 0, holes: [], choices: [], digit_max: 3 }}
+        value={parts}
+        disabled={false}
+        onChange={set}
+      />
+    );
+  }
+  await show(<Positions />);
+  const a = screen.getByLabelText<HTMLSelectElement>('Ответ 1');
+  const b = screen.getByLabelText<HTMLSelectElement>('Ответ 2');
+
+  fireEvent.change(a, { target: { value: '2' } });
+  fireEvent.change(b, { target: { value: '2' } });
+  const repeated = [a.value, b.value];
+  fireEvent.change(a, { target: { value: '' } });
+
+  expect(Array.from(a.options, (o) => o.value)).toEqual(['', '1', '2', '3']);
+  expect(repeated).toEqual(['2', '2']);
+  expect(a.value).toBe('');
+  expect(b.value).toBe('2');
+});
+
+test('switching back to free text removes the complete-answer control', async () => {
+  await show(<Exercise />);
+  const mode = screen.getByRole('combobox', { name: 'Ответ по позициям' });
+
+  fireEvent.change(mode, { target: { value: '7' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Ноль баллов за неполный ответ' }));
+  fireEvent.click(screen.getByText(/＋.*Пропуск/));
+  fireEvent.change(screen.getByLabelText('Ответ 1'), { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('Ответ 2'), { target: { value: '5' } });
+  fireEvent.change(mode, { target: { value: '0' } });
+
+  expect(screen.getByLabelText<HTMLInputElement>('Ответ 1').value).toBe('');
+  expect(screen.getByLabelText<HTMLInputElement>('Ответ 2').value).toBe('');
+  expect(screen.queryByRole('checkbox', { name: 'Ноль баллов за неполный ответ' })).toBeNull();
+});
+
+test.each([true, false])(
+  'removing a digit position keeps its key out of the prompt after mode switch: %s',
+  async (switchMode) => {
+    await show(<Exercise />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ответ по позициям' }), { target: { value: '7' } });
+    fireEvent.click(screen.getByText(/＋.*Пропуск/));
+    fireEvent.change(screen.getByLabelText('Текст 1'), { target: { value: 'A: ' } });
+    fireEvent.change(screen.getByLabelText('Текст 2'), { target: { value: 'B: ' } });
+    fireEvent.change(screen.getByLabelText('Ответ 1'), { target: { value: '2' } });
+
+    if (switchMode)
+      fireEvent.change(screen.getByRole('combobox', { name: 'Ответ по позициям' }), { target: { value: '0' } });
+    fireEvent.click(screen.getByLabelText('Удалить 1'));
+
+    expect(screen.getByLabelText<HTMLInputElement>('Текст 1').value).toBe('A: B: ');
+  },
+);
