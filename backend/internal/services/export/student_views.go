@@ -151,7 +151,7 @@ func templateFileBody(file library.StudentFile, at files.DownloadReference, path
 func blockBody(block library.StudentBlock, at files.DownloadReference, path filePaths) schemas.StudentExportTemplateBlock {
 	student := schemas.StudentTemplateBlock{
 		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, MaxLength: block.MaxLength, MaxFiles: block.MaxFiles,
-		AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer,
+		Structure: block.Structure, AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer,
 	}
 	if block.Options != nil {
 		options := make([]schemas.StudentTemplateOption, 0, len(block.Options))
@@ -194,7 +194,7 @@ func submissionBody(work homework.StudentWork, path filePaths) schemas.StudentEx
 		revealed := schemas.StudentRevealed{Questions: make([]schemas.StudentRevealedQuestion, 0, len(*work.Revealed))}
 		for _, question := range *work.Revealed {
 			revealed.Questions = append(revealed.Questions, schemas.StudentRevealedQuestion{
-				QuestionID: question.Question, CorrectOptionIDs: question.CorrectOptionIDs, AcceptedAnswers: question.AcceptedAnswers,
+				QuestionID: question.Question, Parts: question.Parts, CorrectOptionIDs: question.CorrectOptionIDs, AcceptedAnswers: question.AcceptedAnswers,
 				CorrectValue: question.CorrectValue, Tolerance: question.Tolerance, Explanation: question.Explanation,
 			})
 		}
@@ -211,7 +211,7 @@ func submissionBody(work homework.StudentWork, path filePaths) schemas.StudentEx
 		body.Answers = append(body.Answers, schemas.StudentExportAnswer{
 			StudentAnswer: schemas.StudentAnswer{
 				QuestionID: answer.Question,
-				Value:      schemas.StudentAnswerValue{OptionIDs: answer.Value.OptionIDs, Text: answer.Value.Text, AttachmentIDs: answer.Value.AttachmentIDs},
+				Value:      schemas.StudentAnswerValue{Parts: answer.Value.Parts, OptionIDs: answer.Value.OptionIDs, Text: answer.Value.Text, AttachmentIDs: answer.Value.AttachmentIDs},
 				Files:      []schemas.SubmissionFile{},
 			},
 			Files: exportFiles(answer.Files, answers, path),

@@ -77,12 +77,12 @@ Specified in [library](../../knowledge/specs/homework.md#library); the task bank
 
 ## FR-7 Assignment builder
 
-- **FR-7.1** An assignment is an ordered list of blocks with a title. Content blocks are instruction text and attached materials. Question blocks are single choice, multiple choice, short text answer, short numeric answer, long text answer and file answer.
-- **FR-7.2** Single choice, multiple choice, short text and short numeric answers are checked automatically: short text against a list of accepted answers after normalisation, short numeric against a value and tolerance.
+- **FR-7.1** An assignment is an ordered list of blocks with a title. Content blocks are instruction text and attached materials. Question blocks are single choice, multiple choice, short text answer, short numeric answer, matching, ordering, gap filling, table completion, long text answer and file answer (2026-12-13, pending owner review).
+- **FR-7.2** Single choice, multiple choice, short text and short numeric answers are checked automatically: short text against a list of accepted answers after normalisation, short numeric against a value and tolerance. Matching, ordering, gap filling and tables receive automatic partial credit according to the tutor’s scale by number of mistakes, fixed at issue. Each incorrect or omitted pair, position, gap or marked cell counts once (2026-12-13, pending owner review).
 - **FR-7.3** Long text and file answers are checked by the tutor.
 - **FR-7.4** Every question has points and an optional explanation shown with the correct answer.
 - **FR-7.5** The builder previews the assignment as a student will see it.
-- **FR-7.6** Besides the builder, a tutor can write a task on one page, attaching files and pictures while writing it, add questions of any of the six types to one list, and issue it in the same flow; the task is saved as an ordinary template that the builder opens (amended 2026-11-23 by change U1b of the [interface rework plan](../../knowledge/plans/ui-rework.md) with [proposal 0007](../proposals/0007-tutor-crm-scope.md), pending owner review).
+- **FR-7.6** Besides the builder, a tutor can write a task on one page, attaching files and pictures while writing it, add questions of any of the ten types (2026-12-13, pending owner review) to one list, and issue it in the same flow; the task is saved as an ordinary template that the builder opens (amended 2026-11-23 by change U1b of the [interface rework plan](../../knowledge/plans/ui-rework.md) with [proposal 0007](../proposals/0007-tutor-crm-scope.md), pending owner review).
 
 Specified in [assignment blocks](../../knowledge/specs/homework.md#assignment-blocks), [short-answer normalisation](../../knowledge/specs/homework.md#short-answer-normalisation), [the one-page task](../../knowledge/specs/homework.md#the-one-page-task).
 

@@ -164,7 +164,7 @@ func (r *router) saveAnswers(ctx context.Context, input *saveAnswersInput) (*stu
 	for _, answer := range input.Body.Answers {
 		save.Answers = append(save.Answers, homework.AnswerInput{
 			Question: answer.QuestionID,
-			Value:    domain.AnswerValue{OptionIDs: answer.Value.OptionIDs, Text: answer.Value.Text, AttachmentIDs: answer.Value.AttachmentIDs},
+			Value:    domain.AnswerValue{Parts: answer.Value.Parts, OptionIDs: answer.Value.OptionIDs, Text: answer.Value.Text, AttachmentIDs: answer.Value.AttachmentIDs},
 		})
 	}
 	work, err := r.homework.SaveAnswers(ctx, principalFrom(ctx), id, save)
@@ -232,7 +232,7 @@ func studentSubmissionBody(work homework.StudentWork) schemas.StudentSubmission 
 		revealed := schemas.StudentRevealed{Questions: make([]schemas.StudentRevealedQuestion, 0, len(*work.Revealed))}
 		for _, question := range *work.Revealed {
 			revealed.Questions = append(revealed.Questions, schemas.StudentRevealedQuestion{
-				QuestionID: question.Question, CorrectOptionIDs: question.CorrectOptionIDs, AcceptedAnswers: question.AcceptedAnswers,
+				QuestionID: question.Question, Parts: question.Parts, CorrectOptionIDs: question.CorrectOptionIDs, AcceptedAnswers: question.AcceptedAnswers,
 				CorrectValue: question.CorrectValue, Tolerance: question.Tolerance, Explanation: question.Explanation,
 			})
 		}
@@ -283,7 +283,7 @@ func tutorSubmissionBody(work homework.TutorWork) schemas.TutorSubmission {
 }
 
 func answerValueBody(value domain.AnswerValue) schemas.StudentAnswerValue {
-	return schemas.StudentAnswerValue{OptionIDs: value.OptionIDs, Text: value.Text, AttachmentIDs: value.AttachmentIDs}
+	return schemas.StudentAnswerValue{Parts: value.Parts, OptionIDs: value.OptionIDs, Text: value.Text, AttachmentIDs: value.AttachmentIDs}
 }
 
 func submissionFilesBody(files []homework.AnswerFileView) []schemas.SubmissionFile {

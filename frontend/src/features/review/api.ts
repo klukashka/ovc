@@ -34,7 +34,17 @@ export interface ReviewOption {
   readonly correct: boolean;
 }
 
-export type QuestionType = 'single_choice' | 'multiple_choice' | 'short_text' | 'short_number' | 'long_text' | 'file';
+export type QuestionType =
+  | 'matching'
+  | 'ordering'
+  | 'cloze'
+  | 'table'
+  | 'single_choice'
+  | 'multiple_choice'
+  | 'short_text'
+  | 'short_number'
+  | 'long_text'
+  | 'file';
 
 export interface ReviewQuestion {
   readonly id: string;
@@ -42,6 +52,7 @@ export interface ReviewQuestion {
   readonly prompt: string;
   readonly points: number;
   readonly options: readonly ReviewOption[];
+  readonly structure?: components['schemas']['StructuredQuestion'];
   readonly acceptedAnswers: readonly string[];
   readonly value: string;
   readonly tolerance: string;
@@ -51,6 +62,7 @@ export interface ReviewQuestion {
 export interface ReviewAnswer {
   readonly optionIds: readonly string[];
   readonly text: string;
+  readonly parts?: readonly string[];
   readonly normalised: string | null;
   readonly autoPoints: number | null;
   readonly autoCorrect: boolean | null;
@@ -97,6 +109,10 @@ const questionTypes: readonly QuestionType[] = [
   'multiple_choice',
   'short_text',
   'short_number',
+  'matching',
+  'ordering',
+  'cloze',
+  'table',
   'long_text',
   'file',
 ];
@@ -143,7 +159,8 @@ function parseQuestion(block: IssueBlock): ReviewQuestion | null {
       text: option.text,
       correct: option.correct === true,
     })),
-    acceptedAnswers: block.accepted_answers ?? [],
+    ...(block.structure === undefined ? {} : { structure: block.structure }),
+    acceptedAnswers: block.structure?.keys ?? block.accepted_answers ?? [],
     value: block.value ?? '',
     tolerance: block.tolerance ?? '',
     images: (block.images ?? []).map(parseFile),
@@ -176,6 +193,7 @@ export function parseReviewSubmission(data: TutorSubmission): ReviewSubmission {
   for (const answer of data.answers) {
     answers.set(answer.question_id, {
       optionIds: answer.value.option_ids ?? [],
+      ...(answer.value.parts === undefined ? {} : { parts: answer.value.parts }),
       text: answer.value.text ?? '',
       normalised: answer.normalised,
       autoPoints: answer.auto_points,

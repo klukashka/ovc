@@ -41,6 +41,10 @@ export type StudentBlock =
       readonly type: 'single_choice' | 'multiple_choice';
       readonly options: readonly StudentOption[];
     })
+  | (StudentQuestion & {
+      readonly type: 'matching' | 'ordering' | 'cloze' | 'table';
+      readonly structure: components['schemas']['StructuredView'];
+    })
   | (StudentQuestion & { readonly type: 'short_text' | 'short_number' })
   | (StudentQuestion & { readonly type: 'long_text'; readonly maxLength: number })
   | (StudentQuestion & {
@@ -107,6 +111,11 @@ function block(entry: StudentBlockResponse): StudentBlock {
         type: entry.type,
         options: present(entry.options, 'options').map((option) => ({ id: option.id, text: option.text })),
       };
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return { ...question(entry), type: entry.type, structure: present(entry.structure, 'structure') };
     case 'short_text':
     case 'short_number':
       return { ...question(entry), type: entry.type };

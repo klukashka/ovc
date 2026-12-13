@@ -12,6 +12,10 @@ export const blockTypes = [
   'multiple_choice',
   'short_text',
   'short_number',
+  'matching',
+  'ordering',
+  'cloze',
+  'table',
   'long_text',
   'file',
 ] as const;
@@ -55,7 +59,25 @@ interface QuestionFields {
 
 export type BlockLink = { readonly kind: 'linked' } | { readonly kind: 'from'; readonly blockId: string };
 
+export type StructuredType = 'matching' | 'ordering' | 'cloze' | 'table';
+export type Structure = components['schemas']['StructuredQuestion'];
+export function initialStructure(type: StructuredType): Structure {
+  if (type === 'cloze') return { keys: [''], labels: ['', ''], columns: 0, holes: [], scale: [1, 0] };
+  if (type === 'table')
+    return { keys: ['', ''], labels: ['', '', '', '', '', ''], columns: 2, holes: [3, 5], scale: [2, 1, 0] };
+  return { keys: ['', ''], labels: type === 'matching' ? ['', ''] : [], columns: 0, holes: [], scale: [2, 1, 0] };
+}
+export function withPoints(q: QuestionBlock, points: number): QuestionBlock {
+  if (!('structure' in q)) return { ...q, points };
+  const { structure } = q;
+  return {
+    ...q,
+    points,
+    structure: { ...structure, scale: structure.scale.map((v, i) => (i === 0 ? points : Math.min(v, points))) },
+  };
+}
 type BlockContent =
+  | (QuestionFields & { readonly type: StructuredType; readonly structure: Structure })
   | { readonly type: 'instruction'; readonly id: string; readonly text: string }
   | { readonly type: 'material'; readonly id: string; readonly materialId: string }
   | (QuestionFields & { readonly type: 'single_choice'; readonly options: readonly ChoiceOption[] })
@@ -145,6 +167,11 @@ function parseContent(block: TemplateBlockResponse): BlockContent {
         options: parsedOptions(block),
         scoring: required(block.scoring, 'scoring'),
       };
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return { ...questionFields(block), type: block.type, structure: required(block.structure, 'structure') };
     case 'short_text':
       return { ...questionFields(block), type: 'short_text', acceptedAnswers: block.accepted_answers ?? [] };
     case 'short_number':
@@ -203,6 +230,11 @@ function contentInput(block: Block): TemplateBlockInput {
       return { ...questionInput(block), options: optionInputs(block.options) };
     case 'multiple_choice':
       return { ...questionInput(block), options: optionInputs(block.options), scoring: block.scoring };
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return { ...questionInput(block), structure: block.structure };
     case 'short_text':
       return { ...questionInput(block), accepted_answers: [...block.acceptedAnswers] };
     case 'short_number':
@@ -246,6 +278,11 @@ export function newBlock(type: NewBlockType, newId: () => string): Block {
         options: [newOption(newId), newOption(newId)],
         scoring: 'all_or_nothing',
       };
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return { ...newQuestion(newId), type, points: type === 'cloze' ? 1 : 2, structure: initialStructure(type) };
     case 'short_text':
       return { ...newQuestion(newId), type, acceptedAnswers: [] };
     case 'short_number':

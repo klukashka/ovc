@@ -2,6 +2,7 @@ import { type ReactElement, type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
+import { StructuredAnswer } from '../assignment/StructuredAnswer.tsx';
 import { MaterialEntry, Pictures, questionNumbers } from '../assignment/StudentBlocks.tsx';
 import type { StudentBlock } from '../assignment/studentView.ts';
 import { type PictureRecovery, pictureKey } from './search.ts';
@@ -70,6 +71,9 @@ function TaskBlock({
         }}
       />
       {extra(block, question)}
+      {(options || view.bank === 'own') && 'structure' in block ? (
+        <StructuredAnswer kind={block.type} view={block.structure} value={[]} disabled onChange={() => undefined} />
+      ) : null}
       {(options || view.bank === 'own') && (block.type === 'single_choice' || block.type === 'multiple_choice') ? (
         <ol className="flex list-decimal flex-col gap-1 ps-5">
           {block.options.map((option) => (

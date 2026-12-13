@@ -130,6 +130,8 @@ function SolutionAnswer({
       </div>
     );
   }
+  if (solution.structure !== undefined)
+    return <p className="break-words">{solution.structure.keys.map((v, i) => String(i + 1) + '. ' + v).join(' · ')}</p>;
   if (solution.accepted_answers !== undefined && solution.accepted_answers.length > 0) {
     return (
       <div className="flex flex-col gap-1">
@@ -171,6 +173,7 @@ export function SolutionPanel({
     (entry) =>
       entry.explanation !== undefined ||
       entry.value !== undefined ||
+      entry.structure !== undefined ||
       (entry.accepted_answers?.length ?? 0) > 0 ||
       (entry.options ?? []).some((option) => option.correct),
   );
