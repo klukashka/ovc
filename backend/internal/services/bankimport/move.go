@@ -11,6 +11,7 @@ import (
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/services/files"
 )
 
 const picturesPerRun = 20
@@ -93,7 +94,16 @@ func (s *Service) claim(ctx context.Context, now time.Time) (claimedPicture, cla
 		if failure != "" {
 			return s.failPicture(ctx, repos, picture.Task, picture.ID, instant)
 		}
-		filename := fmt.Sprintf("image-%d%s", picture.Position, pictureExtensions[picture.MediaType])
+		extension, image := pictureExtensions[picture.MediaType]
+		filename := fmt.Sprintf("image-%d%s", picture.Position, extension)
+		if !image {
+			resourceExtension, ok := files.OperatorResourceExtension(picture.MediaType)
+			if !ok {
+				failure = "invalid_media_type"
+				return s.failPicture(ctx, repos, picture.Task, picture.ID, instant)
+			}
+			filename = fmt.Sprintf("resource-%d%s", picture.Position, resourceExtension)
+		}
 		key, err := s.deps.Files.BeginOperatorPicture(ctx, repos, picture.ID, filename, picture.SizeBytes, instant)
 		if err != nil {
 			return err

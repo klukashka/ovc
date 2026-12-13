@@ -719,7 +719,7 @@ The service keeps at most 100 entries per tutor, counted under the profile lock.
 ### Bank import run and picture
 
 - `bank_import_runs`: `id`, the operator's system user name, `started_at`, `finished_at`, and the counts of imported, updated, unchanged and skipped tasks, the skips by reason. It holds no file path and no task text.
-- `bank_import_pictures`: `id`, `run_id`, `shared_task_id`, the picture's position, `bytes` (`bytea`, at most 5 MB), the detected `media_type`, `size_bytes`, `sha256`, `width`, `height`, and `state` (`staged`, `moved`, `failed`). The worker's `bank.picture_move` job moves each staged picture to storage under a random key as an attachment of the `bank_import` context, binds its `shared_task` reference, sets `moved` and empties `bytes` in the same transaction as the attachment's `bound` state. A partial index on `id` where `staged` serves it.
+- `bank_import_pictures`: `id`, `run_id`, `shared_task_id`, the position within each kind of file (1–30), `bytes` (`bytea`, at most 5 MB for images or 25 MiB for approved exam resources, equal in length to the declared size while staged), the detected `media_type`, `size_bytes`, `sha256`, `width`, `height`, and `state` (`staged`, `moved`, `failed`). The worker's `bank.picture_move` job moves each staged picture to storage under a random key as an attachment of the `bank_import` context, binds its `shared_task` reference, sets `moved` and empties `bytes` in the same transaction as the attachment's `bound` state. A partial index on `id` where `staged` serves it.
 
 As implemented in B4-a (pending owner review):
 
@@ -940,3 +940,7 @@ Slice 9 adds, each table's batches in the change that creates the table:
 - Every periodic job reads through the partial index on its due column named above and processes a bounded batch per run.
 
 A null attachment uploader is valid only for `answer` context in `bound` or `deleted` state, and from the task bank stage for every row of the `bank_import` context, whose files have no uploader (pending owner review). Migration `00042_attachment_uploader_retention.sql` enforces this with a check constraint; other orphan uploads cause deletion to fail transactionally. Its downgrade restores `NOT NULL` before removing the constraint and refuses while retained null uploaders exist.
+
+## Exam resource references
+
+Pending activation, owner decision of 2026-12-13, wording pending owner review. An operator resource is ordered within its prompt separately from images. Stage validated bytes under the bank storage budget. Only a complete, successfully stored set can be published. Retain each object while referenced by the original, an authorised copy or an issued snapshot. Preserve existing rows without resources. See [resource constraints](files.md#operator-exam-resources).

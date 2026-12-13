@@ -670,3 +670,9 @@ T-9, T-30 and T-50. The server validates the key pair, its fixed scale and the s
 ## Exam spelling comparison
 
 T-9, T-30, T-50 and T-51 (2026-12-14, pending owner review). Only template authors and the operator select the short-text comparison profile. The server checks the closed set and applies the issued snapshot to the student's text. The profile travels with the imported content digest. Copy warnings still compare the private keys independently of that choice. No extra key or comparison field is accepted in a student answer.
+
+## Exam resources in the operator bank
+
+T-9, T-13, T-20 and T-51 (owner decision of 2026-12-13, wording pending owner review). Under [ADR-0027](decisions/0027-operator-curated-task-bank.md#exam-resources-owner-decision-of-2026-12-13-wording-pending-owner-review), treat file names, bytes and references as untrusted. Before activation, enforce local regular files, bounded reads, extension and content checks, full text and office-container inspection and aggregate storage limits. Document downloads must resist inline execution. Type detection does not guarantee safe contents. Only the server creates copy and snapshot references. Recheck access when serving each file. Never expose a storage key, a source path or a private solution through the resource list. The operator reviews the actual media for embedded answers and identifying information.
+
+T-13, T-20, T-51 (resource staging, pending owner review). The database limits each staged payload by media type and checks its length. The worker derives names from the verified media type and position. It refuses unknown types without logging operator paths. An incompatible rollback fails while resource rows remain. Resource ingestion stays disabled until the reference and reader checks are complete.

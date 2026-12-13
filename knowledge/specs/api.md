@@ -403,3 +403,7 @@ For cloze blocks the optional boolean `structure.decimal_pair` defaults to false
 ## Short-text exam comparison
 
 Owner decision of 2026-12-14, wording pending owner review. Only `short_text` template and bank blocks accept optional `comparison_profile` (`es_exam_v1`, `fr_exam_v1`). Omission retains [ordinary comparison](homework.md#short-answer-normalisation). Import, copies and issue preserve the choice. The student submits the same text field as before.
+
+## Exam resources in the bank
+
+Pending activation, owner decision of 2026-12-13, wording pending owner review. An absent resource list denotes no resources. Prompt readers receive generated file names, media types, sizes and short-lived download links after authorisation. On every request, including audio playback, check the applicable listing, copy or snapshot reference and the reader's current access. Do not expose storage keys or operator paths. Reject a client attempt to bind an unrelated resource. Serve documents as attachments. See [resource constraints](files.md#operator-exam-resources).
