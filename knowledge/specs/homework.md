@@ -73,6 +73,14 @@ An assignment is a title of 1 to 200 code points and an ordered list of at most 
   - **Partial:** `floor(points × max(0, correct_selected − incorrect_selected) / correct_options)`, computed in integers.
 - **Unanswered questions** score 0.
 
+### Error scales for structured answers
+
+The domain scorer for matching, ordering, gap filling and tables uses one position per left-hand item, sequence position, gap or marked cell respectively. Table positions follow row order, then column order. This defines scoring independently of the rollout of these block types in the API and editors.
+
+For `n` positions (1 to 60), a tutor sets `n + 1` whole scores indexed by the number of mistakes. The first is the block maximum (0 to 100), the last is zero and the scores never increase. For example, `[2, 1, 1, 0, 0, 0]` awards one point for either one or two mistakes in five positions. These are assignment-specific criteria. The issued snapshot fixes the scale along with the answer key.
+
+The scorer receives aligned lists after the caller validates the format and resolves choices. It compares each position with [text normalisation version 1](#short-answer-normalisation). Each entry has at most 500 Unicode code points. Key entries must remain non-empty after normalisation. A missing position uses an empty string and counts as one mistake. Swapping two distinct sequence entries therefore costs two mistakes. An entirely absent answer earns zero. A non-empty list of the wrong length is invalid. Only zero mistakes means correct, even when the scale awards full points for a mistake or the maximum is zero. Existing question types keep their own scoring rules.
+
 ### Block schema
 
 From slice 8. One `TemplateBlock` struct carries `id`, `type` and the optional fields of every type; a field that does not belong to the block's type answers `422 validation_failed` with the field code `not_allowed`. The frontend parses blocks into a discriminated union at the boundary in `features/builder`.
