@@ -940,3 +940,7 @@ Slice 9 adds, each table's batches in the change that creates the table:
 - Every periodic job reads through the partial index on its due column named above and processes a bounded batch per run.
 
 A null attachment uploader is valid only for `answer` context in `bound` or `deleted` state, and from the task bank stage for every row of the `bank_import` context, whose files have no uploader (pending owner review). Migration `00042_attachment_uploader_retention.sql` enforces this with a check constraint; other orphan uploads cause deletion to fail transactionally. Its downgrade restores `NOT NULL` before removing the constraint and refuses while retained null uploaders exist.
+
+## Exam resource references
+
+Pending activation, owner decision of 2026-12-13, wording pending owner review. An operator resource is ordered within its prompt separately from images. Stage validated bytes under the bank storage budget. Only a complete, successfully stored set can be published. Retain each object while referenced by the original, an authorised copy or an issued snapshot. Preserve existing rows without resources. See [resource constraints](files.md#operator-exam-resources).

@@ -57,20 +57,23 @@ const (
 )
 
 const (
-	BankImportMaxLineBytes            = 10 << 20
-	BankImportPictureMaxBytes         = PromptImageMaxBytes
-	BankStructureFileMaxBytes         = 1 << 20
-	BankSourceKeyMaxRunes             = 200
-	BankSourceNameMaxRunes            = 200
-	BankNodeNameMaxRunes              = 200
-	BankStructureMaxLines             = BankTaskLineMax
-	BankStructureCountMax             = 10
-	BankStorageLockNamespace          = 0x4f564342
-	BankStorageLockKey                = 1
-	BankPictureMoveTimeout            = time.Minute
-	BankPictureClaimLease             = UploadDeadlineCeiling + UploadAgeAfterDeadline
-	BankImportKeyPrefix               = "bank/"
-	JobBankPictureMove        JobName = "bank.picture_move"
+	BankImportMaxLineBytes                 = 10 << 20
+	BankImportPictureMaxBytes              = PromptImageMaxBytes
+	BankImportResourceMaxBytes             = 25 << 20
+	BankImportTaskResourceMaxBytes         = 50 << 20
+	BankImportBlockResourceLimit           = 3
+	BankStructureFileMaxBytes              = 1 << 20
+	BankSourceKeyMaxRunes                  = 200
+	BankSourceNameMaxRunes                 = 200
+	BankNodeNameMaxRunes                   = 200
+	BankStructureMaxLines                  = BankTaskLineMax
+	BankStructureCountMax                  = 10
+	BankStorageLockNamespace               = 0x4f564342
+	BankStorageLockKey                     = 1
+	BankPictureMoveTimeout                 = time.Minute
+	BankPictureClaimLease                  = UploadDeadlineCeiling + UploadAgeAfterDeadline
+	BankImportKeyPrefix                    = "bank/"
+	JobBankPictureMove             JobName = "bank.picture_move"
 )
 
 var (

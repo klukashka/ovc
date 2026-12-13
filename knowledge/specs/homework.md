@@ -612,3 +612,7 @@ Visible only to the issuing tutor and computed on read from final scores, with a
   - for `short_text`, the 10 most frequent normalised answers with counts, ties ordered alphabetically.
 - **Per student**, on the student card: checked submissions with issue title, check date, final score and percentage, newest first, keyset paginated.
 - **Deleted students** are removed from analytics at purge.
+
+## Operator resources on exam prompts
+
+Approved on 2026-12-13, wording pending owner review. A shared block may carry an ordered list of [exam resources](files.md#operator-exam-resources) alongside pictures. These are visible prompt data. The operator keeps private keys and rubrics out of this list. Only a server copy may bind these references to an own-bank task or template. Issue freezes the resources. The ordinary and legal takedown rules apply to their respective copies and exports. The existing standalone material block remains unavailable in the bank. This extension is pending activation.

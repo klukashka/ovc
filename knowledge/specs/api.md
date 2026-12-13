@@ -391,3 +391,7 @@ Behavior: [files](files.md).
 | GET | `/health/ready` | public | Database and storage bucket each reachable within 1 s: `{"status":"ready","checks":{"database":"ok","storage":"ok"}}`, otherwise 503 `service_unavailable` without driver detail, and the `health.ready.failed` record names the failed check. Concurrent requests share one check, and its result is reused for 1 s, so the route holds at most one database connection |
 
 The end-to-end test control surface is not part of this API. It exists only in test deployments ([development](../../docs/development.md#end-to-end-test-harness)).
+
+## Exam resources in the bank
+
+Pending activation, owner decision of 2026-12-13, wording pending owner review. An absent resource list denotes no resources. Prompt readers receive generated file names, media types, sizes and short-lived download links after authorisation. On every request, including audio playback, check the applicable listing, copy or snapshot reference and the reader's current access. Do not expose storage keys or operator paths. Reject a client attempt to bind an unrelated resource. Serve documents as attachments. See [resource constraints](files.md#operator-exam-resources).
