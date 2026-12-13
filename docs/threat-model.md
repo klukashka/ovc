@@ -658,3 +658,7 @@ T-6, T-9 and T-13 (owner decision of 2026-12-12, pending owner review). The issu
 ## Exact answer extensions
 
 Owner decision of 2026-12-13, pending owner review. T-13. A tutor can narrow file categories in a template or bank task. For a student upload the locked issued snapshot supplies both the allowed categories and the optional exact extensions. An unknown, empty, repeated or inconsistent selection fails validation. The server checks the final case-insensitive suffix as well as the detected kind before accepting an answer. Filename aliases are distinct. Renaming a file can change its suffix, so this setting cannot distinguish encodings or validate office archive contents beyond the existing detection rules. Browser picker filters are advisory. Existing assignments without the field retain category checks. Tutor corrections and prompt images keep their own policies.
+
+## Shared bank filter metadata
+
+T-50 and T-51 (owner decision of 2026-12-13, wording pending owner review). The confirmed tutor's no-store taxonomy response carries only the distinct exam, part and line combinations of listed shared tasks under active nodes. No own-bank row, unpublished-only combination, task identifier, score or key contributes to these options. A cached choice conveys no right to fetch a task. Search, checking and downloading still enforce the current listing and viewer rules.

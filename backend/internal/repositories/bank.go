@@ -60,6 +60,13 @@ type BankTaskSave struct {
 	Now     time.Time
 }
 
+type SharedBankFilter = dbgen.ListSharedBankFiltersRow
+
+func (r Bank) SharedFilters(ctx context.Context) ([]SharedBankFilter, error) {
+	rows, err := r.queries.ListSharedBankFilters(ctx)
+	return one(rows, err, "the listed shared bank filters")
+}
+
 func (r Bank) Nodes(ctx context.Context) ([]BankNodeRow, error) {
 	rows, err := r.queries.ListBankNodes(ctx)
 	return one(rows, err, "bank nodes")

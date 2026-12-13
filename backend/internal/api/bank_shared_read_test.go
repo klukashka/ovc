@@ -670,3 +670,45 @@ VALUES ($1::uuid, '`+bankSubject+`'::uuid, 5, 1, 2, ARRAY['`+bankExamTopic+`'::u
 		}
 	}
 }
+
+func TestSharedBankFiltersOnlyListPublishedCombinations(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	h.seedBankTaxonomy(t)
+	_, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	place := bankExamLinePlace
+	h.listedSharedTask(t, 82, 1, place, sharedChoiceBlock(82))
+	h.listedSharedTask(t, 83, 2, place, sharedChoiceBlock(83))
+	place.Line = points(6)
+	h.createSharedTask(t, sharedTaskFixture{id: sharedTaskID(84), order: 3, state: domain.SharedTaskUnlisted, place: place, blocks: []templateBlockJSON{sharedChoiceBlock(84)}})
+	h.createBankTask(t, token, "Mine", nil, place, instructionBlock(blockID(85, 1), "Read"))
+
+	result := h.libraryCall(t, token, http.MethodGet, bankNodesRoute, "")
+
+	h.mustAnswer(t, result, http.StatusOK)
+	type filter struct {
+		Exam string `json:"exam_id"`
+		Part int32  `json:"part"`
+		Line int32  `json:"line"`
+	}
+	body := decodeLibrary[struct {
+		Nodes []struct {
+			ID      string   `json:"id"`
+			Filters []filter `json:"shared_filters"`
+		} `json:"nodes"`
+	}](t, result)
+	seen := false
+	for _, node := range body.Nodes {
+		if node.ID == bankSubject {
+			seen = true
+			if !slices.Equal(node.Filters, []filter{{Exam: bankExam, Part: 1, Line: 5}}) {
+				t.Fatalf("unexpected shared combinations: %+v", node.Filters)
+			}
+		} else if len(node.Filters) > 0 {
+			t.Fatal("filters on unrelated node")
+		}
+	}
+	if !seen {
+		t.Fatal("missing subject")
+	}
+}

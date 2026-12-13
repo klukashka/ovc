@@ -16,13 +16,20 @@ type Node struct {
 	Name string
 }
 
+type SharedFilter struct {
+	Exam domain.BankNodeID
+	Part *int32
+	Line *int32
+}
+
 type TreeNode struct {
-	ID      domain.BankNodeID
-	Kind    domain.BankNodeKind
-	Parent  *domain.BankNodeID
-	Exam    *domain.BankNodeID
-	Name    string
-	Retired bool
+	SharedFilters []SharedFilter
+	ID            domain.BankNodeID
+	Kind          domain.BankNodeKind
+	Parent        *domain.BankNodeID
+	Exam          *domain.BankNodeID
+	Name          string
+	Retired       bool
 }
 
 func (s *Service) Nodes(ctx context.Context, viewer domain.UserID) ([]TreeNode, error) {
@@ -36,9 +43,20 @@ func (s *Service) Nodes(ctx context.Context, viewer domain.UserID) ([]TreeNode, 
 		if err != nil {
 			return err
 		}
+		filters, err := repos.Bank.SharedFilters(ctx)
+		if err != nil {
+			return err
+		}
+		bySubject := make(map[domain.BankNodeID][]SharedFilter)
+		for _, f := range filters {
+			if f.ExamID == nil {
+				return errStoredNodeGone
+			}
+			bySubject[f.SubjectID] = append(bySubject[f.SubjectID], SharedFilter{Exam: *f.ExamID, Part: f.Part, Line: f.Line})
+		}
 		tree = make([]TreeNode, 0, len(rows))
 		for _, row := range rows {
-			tree = append(tree, TreeNode{
+			tree = append(tree, TreeNode{SharedFilters: bySubject[row.ID],
 				ID: row.ID, Kind: row.Kind, Parent: row.ParentID, Exam: row.ExamID, Name: nameIn(row, language), Retired: row.RetiredAt != nil,
 			})
 		}

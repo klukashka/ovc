@@ -1809,6 +1809,7 @@ export interface components {
             /** Format: uuid */
             parent_id: string | null;
             retired: boolean;
+            shared_filters?: components["schemas"]["BankSharedFilter"][];
         };
         BankNodeList: {
             nodes: components["schemas"]["BankNode"][];
@@ -1876,6 +1877,14 @@ export interface components {
         BankSharedCopy: {
             /** Format: uuid */
             folder_id: string | null;
+        };
+        BankSharedFilter: {
+            /** Format: uuid */
+            exam_id: string;
+            /** Format: int32 */
+            line: number | null;
+            /** Format: int32 */
+            part: number | null;
         };
         BankSharedSearchPage: {
             items: components["schemas"]["BankSharedTask"][];

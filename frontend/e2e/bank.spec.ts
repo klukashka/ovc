@@ -202,6 +202,11 @@ test.describe('общий банк', () => {
 
     await showButton(page).click();
 
+    await expect(page.getByLabel('Линия', { exact: true }).locator('option:not([value=""])')).toHaveText([
+      'Линия 1',
+      'Линия 3',
+      'Линия 7',
+    ]);
     await expect(page.getByText('Найдено 1 задание')).toBeVisible();
     await expect(taskSection(page, 1)).toContainText(bank.choice.prompt);
     await expect(taskSection(page, 1)).toContainText(`Линия ${String(bank.choice.line)}`);

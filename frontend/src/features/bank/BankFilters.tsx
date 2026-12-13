@@ -5,7 +5,7 @@ import { primaryButtonClass, quietButtonClass } from '../../components/ui/Form.t
 import { SearchIcon } from '../../components/ui/icons.tsx';
 import { SearchField } from '../../components/ui/SearchField.tsx';
 import { blockTypes, cutToCodePoints } from '../builder/blocks.ts';
-import type { BankNode, SearchFilters } from './api.ts';
+import type { BankKind, BankNode, SearchFilters } from './api.ts';
 import { type PlaceField, choose } from './nodes.ts';
 import { NodeSelect, usePlaceChoices } from './PlaceFields.tsx';
 
@@ -16,6 +16,7 @@ function isBlockType(value: string | null): value is (typeof blockTypes)[number]
 }
 
 export function BankFilters({
+  bank,
   nodes,
   draft,
   stale,
@@ -25,6 +26,7 @@ export function BankFilters({
   onChange,
   onShow,
 }: {
+  readonly bank: BankKind;
   readonly nodes: readonly BankNode[];
   readonly draft: SearchFilters;
   readonly stale: boolean;
@@ -36,7 +38,7 @@ export function BankFilters({
 }): ReactElement {
   const { t } = useTranslation();
   const prefix = useId();
-  const choices = usePlaceChoices(nodes, draft, 'any');
+  const choices = usePlaceChoices(nodes, draft, 'any', bank === 'shared');
   const problemId = `${prefix}-query-problem`;
 
   function place(field: PlaceField, value: string | null): void {

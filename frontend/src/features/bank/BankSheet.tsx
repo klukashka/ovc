@@ -352,6 +352,7 @@ function SheetContent({
             }}
           />
           <BankFilters
+            bank={choice.bank}
             nodes={nodes}
             draft={draft}
             stale={stale}

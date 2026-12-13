@@ -16,13 +16,20 @@ const (
 	BankOwn    BankKind = "own"
 )
 
+type BankSharedFilter struct {
+	ExamID string `json:"exam_id" format:"uuid"`
+	Part   *int32 `json:"part" nullable:"true"`
+	Line   *int32 `json:"line" nullable:"true"`
+}
+
 type BankNode struct {
-	ID       string              `json:"id" format:"uuid"`
-	Kind     domain.BankNodeKind `json:"kind" enum:"subject,exam,section,topic"`
-	ParentID *string             `json:"parent_id" format:"uuid" nullable:"true"`
-	ExamID   *string             `json:"exam_id" format:"uuid" nullable:"true"`
-	Name     string              `json:"name"`
-	Retired  bool                `json:"retired"`
+	SharedFilters []BankSharedFilter  `json:"shared_filters,omitempty" nullable:"false"`
+	ID            string              `json:"id" format:"uuid"`
+	Kind          domain.BankNodeKind `json:"kind" enum:"subject,exam,section,topic"`
+	ParentID      *string             `json:"parent_id" format:"uuid" nullable:"true"`
+	ExamID        *string             `json:"exam_id" format:"uuid" nullable:"true"`
+	Name          string              `json:"name"`
+	Retired       bool                `json:"retired"`
 }
 
 type BankNodeList struct {

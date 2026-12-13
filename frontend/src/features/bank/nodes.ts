@@ -47,6 +47,31 @@ export function topicChoices(nodes: readonly BankNode[], place: Place): readonly
   return place.sectionId === null ? [] : offered(nodes, 'topic', place.sectionId);
 }
 
+export function selectedNumbers(values: readonly (number | null)[], current: number | null): number[] {
+  return [...new Set([...values, current].filter((value): value is number => value !== null))].sort((a, b) => a - b);
+}
+
+export function sharedChoices(
+  nodes: readonly BankNode[],
+  place: Place,
+): { readonly exams: readonly BankNode[]; readonly parts: readonly number[]; readonly lines: readonly number[] } {
+  const filters =
+    nodes.find((node) => node.kind === 'subject' && node.id === place.subjectId && !node.retired)?.shared_filters ?? [];
+  const exams = new Set(filters.map((filter) => filter.exam_id));
+  const selected = filters.filter((filter) => filter.exam_id === place.examId);
+  return {
+    exams: examChoices(nodes, place).filter((exam) => exams.has(exam.id)),
+    parts: selectedNumbers(
+      selected.map((filter) => filter.part),
+      place.part,
+    ),
+    lines: selectedNumbers(
+      selected.filter((filter) => place.part === null || filter.part === place.part).map((filter) => filter.line),
+      place.line,
+    ),
+  };
+}
+
 export function partChoices(lines: readonly StructureLine[]): readonly number[] {
   return [...new Set(lines.map((line) => line.part))].sort((first, second) => first - second);
 }

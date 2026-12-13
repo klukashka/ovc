@@ -13,6 +13,8 @@ import {
   lineChoices,
   partChoices,
   sectionChoices,
+  selectedNumbers,
+  sharedChoices,
   subjectChoices,
   topicChoices,
 } from './nodes.ts';
@@ -101,31 +103,41 @@ function numberChoices(numbers: readonly number[], label: (number: number) => st
   return numbers.map((number) => ({ value: String(number), label: label(number) }));
 }
 
-export function useExamStructure(place: Place): readonly StructureLine[] {
+export function useExamStructure(place: Place, enabled = true): readonly StructureLine[] {
   const client = useApiClient();
   const examId = place.examId;
   const subjectId = place.subjectId;
   const structure = useQuery({
     queryKey: examStructureKey(examId ?? '', subjectId ?? ''),
     queryFn: ({ signal }) => fetchExamStructure(client, examId ?? '', subjectId ?? '', signal),
-    enabled: examId !== null && subjectId !== null,
+    enabled: enabled && examId !== null && subjectId !== null,
     retry: false,
   });
   return structure.data ?? [];
 }
 
-export function usePlaceChoices(nodes: readonly BankNode[], place: Place, scope: SectionScope): PlaceChoices {
+export function usePlaceChoices(
+  nodes: readonly BankNode[],
+  place: Place,
+  scope: SectionScope,
+  shared = false,
+): PlaceChoices {
   const { t } = useTranslation();
-  const structure = useExamStructure(place);
+  const structure = useExamStructure(place, !shared);
+  const listed = shared ? sharedChoices(nodes, place) : null;
   const parts = structure.length === 0 ? range(partRange) : partChoices(structure);
   const lines = structure.length === 0 ? range(lineRange) : lineChoices(structure, place.part);
   return {
     subjects: withCurrent(subjectChoices(nodes), nodes, place.subjectId),
-    exams: withCurrent(examChoices(nodes, place), nodes, place.examId),
+    exams: withCurrent(listed?.exams ?? examChoices(nodes, place), nodes, place.examId),
     sections: withCurrent(sectionChoices(nodes, place, scope), nodes, place.sectionId),
     topics: withCurrent(topicChoices(nodes, place), nodes, place.topicId),
-    parts: numberChoices(parts, (number) => t('bank.partNumber', { number })),
-    lines: numberChoices(lines, (number) => t('bank.lineNumber', { number })),
+    parts: numberChoices(listed?.parts ?? selectedNumbers(parts, scope === 'any' ? place.part : null), (number) =>
+      t('bank.partNumber', { number }),
+    ),
+    lines: numberChoices(listed?.lines ?? selectedNumbers(lines, scope === 'any' ? place.line : null), (number) =>
+      t('bank.lineNumber', { number }),
+    ),
   };
 }
 
