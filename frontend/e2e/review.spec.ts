@@ -311,13 +311,14 @@ test.describe('the review screen', () => {
     await skipVisibleSaveDelay(page);
 
     await expect(saveStatus(page)).toHaveText('Saved');
+    await expect(page.locator('[data-save-state="saved"]')).toHaveAttribute('title', 'Saved');
     const draft = draftOf(await storedReview(deployment, work.pavel, work.submissionId));
     const fileItem = draft?.items.find((item) => item.points !== null);
     expect(fileItem?.points).toBe(5);
     expect(fileItem?.comment).toBe('Check the word order.');
   });
 
-  test('Override moves focus to its points, Remove override back to Override, and the override saves with its reason', async ({
+  test('Override moves focus to its points, Restore automatic score back to Override, and the override saves with its reason', async ({
     page,
     deployment,
     control,
@@ -330,13 +331,21 @@ test.describe('the review screen', () => {
     await editInItsOwnSaveWindow(control, () =>
       question(page, 2).getByRole('spinbutton', { name: 'Override points' }).fill('1'),
     );
+    await question(page, 2).getByRole('textbox', { name: 'Comment' }).fill('Keep this note');
     await question(page, 2).getByRole('textbox', { name: 'Reason' }).fill('Capital letter missing');
     await savedAndTicked(page, control);
     const draft = draftOf(await storedReview(deployment, work.pavel, work.submissionId));
-    await question(page, 2).getByRole('button', { name: 'Remove override' }).click();
+    await question(page, 2).getByRole('button', { name: 'Restore automatic score' }).click();
+    await savedAndTicked(page, control);
+    const restored = draftOf(await storedReview(deployment, work.pavel, work.submissionId))?.items.find(
+      (item) => item.comment === 'Keep this note',
+    );
 
     expect(draft?.items.find((item) => item.overridePoints !== null)?.overrideReason).toBe('Capital letter missing');
     await expect(question(page, 2).getByRole('button', { name: 'Override' })).toBeFocused();
+    expect(restored?.overridePoints).toBeNull();
+    expect(restored?.overrideReason).toBeNull();
+    await expect(question(page, 2)).toContainText('2 automatic points');
   });
 
   test('a corrected file uploads and saves, and Remove on it moves focus to Attach corrected file', async ({

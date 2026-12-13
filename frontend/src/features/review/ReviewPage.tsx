@@ -21,6 +21,7 @@ import {
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
+import { SaveStateMark } from '../../components/ui/SaveState.tsx';
 import { ChevronRightIcon, RefreshIcon, UndoIcon } from '../../components/ui/icons.tsx';
 import {
   DelayedLoading,
@@ -207,9 +208,13 @@ function SaveStatusLine({
         : '';
   return (
     <span className="inline-flex flex-wrap items-center gap-3">
-      <span role="status" className="text-small text-text-muted">
+      <span role="status" className="sr-only">
         {text}
       </span>
+      <SaveStateMark
+        kind={sending ? 'saving' : status === 'saved' ? 'saved' : text === '' ? null : 'failed'}
+        text={text === '' ? null : text}
+      />
       {status === 'failed' ? (
         <button type="button" onClick={onRetry} className={actionClass}>
           <RefreshIcon />
@@ -363,11 +368,10 @@ function QuestionScoring({
                   onChange({ ...item, overriding: false, overridePoints: '', overrideReason: '' });
                   setFocusRequest((previous) => ({ value: 'override', count: (previous?.count ?? 0) + 1 }));
                 }}
-                aria-label={t('homework.review.removeOverride')}
                 className={actionClass}
               >
                 <UndoIcon />
-                {t('homework.review.removeOverrideShort')}
+                {t('homework.review.removeOverride')}
               </button>
             </>
           ) : (

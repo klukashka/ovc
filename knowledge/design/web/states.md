@@ -250,7 +250,7 @@ From slice 9. Each table names the text section it belongs to: the global langua
 | Queue filter refused | This filter is not available. / All work to check | Этот фильтр недоступен. / Все работы на проверку |
 | Empty queue | Nothing to check | Проверять нечего |
 | Review screen | Back to the queue / Next submission / Your answer / Correct answer / Normalised: {answer} | К очереди / Следующая работа / Ответ ученика / Правильный ответ / После нормализации: {answer} |
-| Scoring | Points / {count, plural, one {out of # point} other {out of # points}} / Override / Override points / Reason / Remove override / Comment / Attach corrected file / Remove | Баллы / {count, plural, one {из # балла} few {из # баллов} many {из # баллов} other {из # балла}} / Изменить оценку / Новые баллы / Причина / Отменить изменение / Комментарий / Прикрепить исправленный файл / Удалить |
+| Scoring | Points / {count, plural, one {out of # point} other {out of # points}} / Override / Override points / Reason / Restore automatic score / Comment / Attach corrected file / Remove | Баллы / {count, plural, one {из # балла} few {из # баллов} many {из # баллов} other {из # балла}} / Изменить оценку / Новые баллы / Причина / Вернуть автооценку / Комментарий / Прикрепить исправленный файл / Удалить |
 | Feedback | Overall feedback / Write / Preview / Total | Общий отзыв / Текст / Предпросмотр / Итого |
 | Draft status and actions | Saving… / Saved / Not saved / Retry / Save draft | Сохраняется… / Сохранено / Не сохранено / Повторить / Сохранить черновик |
 | Publishing | Mark checked / Return for revision | Отметить проверенной / Вернуть на доработку |
