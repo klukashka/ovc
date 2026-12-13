@@ -108,6 +108,7 @@ export const builderTexts: BuilderTexts = {
   optionLimit: 'Не больше 10 вариантов',
   scoring: 'Оценивание',
   all_or_nothing: 'Всё или ничего',
+  one_error: 'Одна ошибка — половина баллов с округлением вниз. Замена считается одной ошибкой',
   partial: 'Частичный балл',
   acceptedAnswers: 'Правильные ответы',
   newAnswer: 'Новый правильный ответ',

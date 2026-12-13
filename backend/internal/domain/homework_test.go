@@ -88,6 +88,29 @@ func TestScoringRules(t *testing.T) {
 		})
 	})
 
+	t.Run("multiple choice one error", func(t *testing.T) {
+		score := func(selected ...string) func() (domain.AutoScore, error) {
+			return func() (domain.AutoScore, error) {
+				return domain.ScoreMultipleChoice(2, domain.ScoringOneError, []string{"a", "b", "c"}, selected)
+			}
+		}
+
+		runScoreCases(t, []scoreCase{
+			{"exact", score("c", "a", "b"), full(2)},
+			{"one exchange", score("a", "b", "d"), domain.AutoScore{Points: 1}},
+			{"one missing", score("b", "c"), domain.AutoScore{Points: 1}},
+			{"one extra", score("a", "b", "c", "d"), domain.AutoScore{Points: 1}},
+			{"two missing", score("a", "d"), domain.AutoScore{}},
+			{"two extra", score("a", "b", "c", "d", "e"), domain.AutoScore{}},
+			{"empty with a single correct option", func() (domain.AutoScore, error) {
+				return domain.ScoreMultipleChoice(2, domain.ScoringOneError, []string{"a"}, nil)
+			}, domain.AutoScore{}},
+			{"odd maximum rounds down", func() (domain.AutoScore, error) {
+				return domain.ScoreMultipleChoice(5, domain.ScoringOneError, []string{"a", "b"}, []string{"b"})
+			}, domain.AutoScore{Points: 2}},
+		})
+	})
+
 	t.Run("multiple choice partial", func(t *testing.T) {
 		partial := func(selected ...string) func() (domain.AutoScore, error) {
 			return func() (domain.AutoScore, error) {

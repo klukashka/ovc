@@ -120,7 +120,7 @@ type IssueBlock struct {
 	Prompt            *string                    `json:"prompt,omitempty"`
 	Images            *[]TemplateFile            `json:"images,omitempty"`
 	Options           *[]TemplateOption          `json:"options,omitempty"`
-	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial"`
+	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial,one_error"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
 	AcceptedAnswers   *[]string                  `json:"accepted_answers,omitempty"`
 	Value             *string                    `json:"value,omitempty"`
