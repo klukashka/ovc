@@ -125,7 +125,7 @@ function SheetRow({
           </div>
         ) : (
           <div className="line-clamp-2 min-w-0 break-words">
-            <Markdown source={firstPrompt(view)} />
+            <Markdown promptTables source={firstPrompt(view)} />
           </div>
         )}
         <button

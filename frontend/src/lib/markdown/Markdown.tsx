@@ -42,6 +42,42 @@ function renderInline(nodes: readonly InlineNode[]): ReactNode[] {
 
 function renderBlock(block: BlockNode, index: number): ReactElement {
   switch (block.kind) {
+    case 'table':
+      return (
+        <div key={index} className="min-w-0 max-w-full overflow-x-auto rounded-md border border-border">
+          <table className="w-full border-collapse text-start text-small whitespace-normal break-normal tablet:text-body">
+            <thead className="bg-hover">
+              <tr>
+                {block.rows[0]?.map((cell, j) => (
+                  <th
+                    scope="col"
+                    key={j}
+                    dir="auto"
+                    className="border-e border-border px-2 py-2 text-start align-top font-semibold last:border-e-0 tablet:px-3"
+                  >
+                    {renderInline(cell)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.slice(1).map((row, i) => (
+                <tr key={i} className="border-t border-border">
+                  {row.map((cell, j) => (
+                    <td
+                      key={j}
+                      dir="auto"
+                      className="border-e border-border px-2 py-2 align-top last:border-e-0 tablet:px-3"
+                    >
+                      {renderInline(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
     case 'paragraph':
       return (
         <p key={index} dir="auto" className="[overflow-wrap:anywhere]">
@@ -77,7 +113,13 @@ function renderBlock(block: BlockNode, index: number): ReactElement {
   }
 }
 
-export function Markdown({ source }: { readonly source: string }): ReactElement {
-  const blocks = useMemo(() => parseMarkdown(source), [source]);
-  return <div className="flex max-w-running-text flex-col gap-3">{blocks.map(renderBlock)}</div>;
+export function Markdown({
+  source,
+  promptTables = false,
+}: {
+  readonly source: string;
+  readonly promptTables?: boolean;
+}): ReactElement {
+  const blocks = useMemo(() => parseMarkdown(source, promptTables), [source, promptTables]);
+  return <div className="flex min-w-0 max-w-running-text flex-col gap-3">{blocks.map(renderBlock)}</div>;
 }

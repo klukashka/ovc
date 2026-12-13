@@ -9,6 +9,7 @@ export type InlineNode =
 export type ListItem = readonly InlineNode[];
 
 export type BlockNode =
+  | { readonly kind: 'table'; readonly rows: readonly (readonly ListItem[])[] }
   | { readonly kind: 'paragraph'; readonly content: readonly InlineNode[] }
   | { readonly kind: 'code_block'; readonly text: string }
   | { readonly kind: 'unordered_list'; readonly items: readonly ListItem[] }
