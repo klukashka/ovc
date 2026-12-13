@@ -339,6 +339,8 @@ func TestTemplateStudentViewAllowlist(t *testing.T) {
 		{ID: blockID(14, 7), Type: "long_text", Prompt: text("Write"), MaxLength: points(500), Points: points(4)},
 		{ID: blockID(14, 8), Type: "file", Prompt: text("Upload"), AllowedKinds: textList("pdf"), AllowedExtensions: textList(".pdf"), MaxFiles: points(2), AllowTextAnswer: flag(true), Points: points(4)},
 	}
+	blocks = append(blocks, contractStructures()...)
+	sentinels = append(sentinels, "sentinel-cell", "sentinel-gap", "sentinel-explanation")
 	template := h.createTemplate(t, token, "Quiz", nil, blocks...)
 
 	answer := h.templateAnswer(t, token, template.ID, "/student-view")
@@ -371,7 +373,13 @@ func TestTemplateStudentViewAllowlist(t *testing.T) {
 	fileKeys := []string{"filename", "media_type", "size_bytes", "width", "height", "url", "expires_at"}
 	for index, raw := range studentBlocks {
 		blockType := blocks[index].Type
+		if domain.BlockType(blockType).Structured() {
+			allowed[blockType] = append(slices.Clone(question), "structure")
+		}
 		fields := objectKeys(t, raw, allowed[blockType])
+		if structure, ok := fields["structure"]; ok {
+			contractCheck{t: t}.checkStructure("preview", structure, blockType)
+		}
 		if materialEntry, found := fields["material"]; found {
 			objectKeys(t, materialEntry, append(slices.Clone(fileKeys), "title"))
 		}

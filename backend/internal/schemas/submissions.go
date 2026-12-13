@@ -47,6 +47,7 @@ type StudentAssignmentPage struct {
 }
 
 type StudentAnswerValue struct {
+	Parts         *[]string `json:"parts,omitempty" maxItems:"60"`
 	OptionIDs     *[]string `json:"option_ids,omitempty" maxItems:"10"`
 	Text          *string   `json:"text,omitempty" maxLength:"20000"`
 	AttachmentIDs *[]string `json:"attachment_ids,omitempty" maxItems:"5"`
@@ -71,6 +72,7 @@ type StudentAnswer struct {
 
 type StudentRevealedQuestion struct {
 	QuestionID       string    `json:"question_id" format:"uuid"`
+	Parts            *[]string `json:"parts,omitempty"`
 	CorrectOptionIDs *[]string `json:"correct_option_ids,omitempty"`
 	AcceptedAnswers  *[]string `json:"accepted_answers,omitempty"`
 	CorrectValue     *string   `json:"correct_value,omitempty"`

@@ -23,19 +23,19 @@ var forbiddenStudentGoNames = []string{
 	"Points", "MaxPoints", "AutoPoints", "FinalPoints", "ManualPoints", "OverridePoints", "OverrideReason", "Overrides", "Total", "Totals",
 	"Score", "Scores", "Percentage", "Correct", "AutoCorrect", "Correctness", "CorrectOptionIDs", "AcceptedAnswers", "CorrectValue",
 	"Tolerance", "Explanation", "Scoring", "ScoringMode", "HasManualQuestions", "Normalised", "NormaliserVersion",
-	"BankLinked", "SourceName",
+	"BankLinked", "SourceName", "Keys", "Scale",
 }
 
 var forbiddenStudentJSONKeys = []string{
 	"points", "max_points", "auto_points", "final_points", "manual_points", "override_points", "override_reason", "overrides", "total",
 	"totals", "score", "scores", "percentage", "correct", "auto_correct", "correctness", "correct_option_ids", "accepted_answers",
 	"correct_value", "tolerance", "explanation", "scoring", "scoring_mode", "has_manual_questions", "normalised", "normaliser_version",
-	"bank_linked", "source_name",
+	"bank_linked", "source_name", "keys", "scale",
 }
 
 var pinnedRevealedFields = map[string][]string{
 	revealedContainer: {"questions"},
-	revealedItem:      {"question_id", "correct_option_ids", "accepted_answers", "correct_value", "tolerance", "explanation"},
+	revealedItem:      {"question_id", "parts", "correct_option_ids", "accepted_answers", "correct_value", "tolerance", "explanation"},
 }
 
 var pinnedStudentEmbeddings = map[string]string{
@@ -67,6 +67,7 @@ func schemaStructs(t *testing.T) map[string][]schemaField {
 		t.Fatal(err)
 	}
 	structs := map[string][]schemaField{}
+	paths = append(paths, filepath.Join(backendRoot, "internal", "domain", "structured.go"))
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
@@ -223,6 +224,9 @@ func TestStudentSchemasHaveNoKeyOrPointFields(t *testing.T) {
 	if len(problems) > 0 {
 		t.Fatalf("student-facing schemas carry key or point data:\n%s", strings.Join(problems, "\n"))
 	}
+	if _, found := studentReach(structs)["StructuredView"]; !found {
+		t.Fatal("student structure is not covered")
+	}
 	if _, found := structs[studentSubmission]; !found {
 		t.Fatal("the student submission schema is missing")
 	}
@@ -245,13 +249,13 @@ func TestStudentSchemaCheckRejectsKeyFieldsAndStrayReferences(t *testing.T) {
 		"TutorWork":       {{name: "AutoCorrect", key: "auto_correct"}},
 		"StudentHolder":   {{name: "Detail", key: "detail", refers: []string{"Shared"}}},
 		"Shared":          {{name: "Files", key: "files", refers: []string{"map", "string", "Nested"}}},
-		"Nested":          {{name: "Points", key: "points"}},
+		"Nested":          {{name: "Points", key: "points"}, {name: "Keys", key: "keys"}, {name: "Scale", key: "scale"}},
 	}
 
 	problems := strings.Join(studentSchemaProblems(structs), "\n")
 
 	for _, expected := range []string{
-		"StudentLeak declares the forbidden field Points", "StudentOther.Revealed refers to the revealed struct StudentRevealed",
+		"Nested declares the forbidden field Keys", "Nested declares the forbidden field Scale", "StudentLeak declares the forbidden field Points", "StudentOther.Revealed refers to the revealed struct StudentRevealed",
 		"StudentRevealedQuestion declares question_id, points instead of its pinned fields", "TutorView. refers to the revealed struct StudentRevealedQuestion",
 		"StudentEmbeds embeds TutorWork", "StudentCard embeds TutorWork", ". -> TutorWork declares the forbidden field AutoCorrect (auto_correct)",
 		"StudentHolder.Detail -> Shared.Files -> Nested declares the forbidden field Points (points)",

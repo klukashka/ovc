@@ -3,6 +3,7 @@ import {
   type ChoiceOption,
   type QuestionBlock,
   type TemplateBlockInput,
+  initialStructure,
   blockInput,
   cutToCodePoints,
   fileKinds,
@@ -16,6 +17,10 @@ export const questionTypes = [
   'multiple_choice',
   'short_text',
   'short_number',
+  'matching',
+  'ordering',
+  'cloze',
+  'table',
   'long_text',
   'file',
 ] as const;
@@ -27,6 +32,10 @@ export const automaticTypes: readonly QuestionType[] = [
   'multiple_choice',
   'short_text',
   'short_number',
+  'matching',
+  'ordering',
+  'cloze',
+  'table',
 ];
 
 export const manualTypes: readonly QuestionType[] = ['long_text', 'file'];
@@ -65,6 +74,11 @@ export function newQuestion(type: QuestionType, newId: () => string): QuestionBl
       return { ...base, type, options: [option(newId), option(newId)] };
     case 'multiple_choice':
       return { ...base, type, options: [option(newId), option(newId)], scoring: 'all_or_nothing' };
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return { ...base, type, points: type === 'cloze' ? 1 : 2, structure: initialStructure(type) };
     case 'short_text':
       return { ...base, type, acceptedAnswers: [] };
     case 'short_number':
@@ -163,6 +177,7 @@ export type CompletenessCode =
   | 'no_accepted_answer'
   | 'accepted_answer_empty'
   | 'value_invalid'
+  | 'structure_invalid'
   | 'tolerance_invalid';
 
 export interface QuestionProblem {
@@ -211,6 +226,16 @@ function fieldProblems(question: QuestionBlock): readonly QuestionProblem[] {
     case 'single_choice':
     case 'multiple_choice':
       return choiceProblems(question);
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return question.structure.keys.some(blank) ||
+        question.structure.labels.some(
+          (v, i) => question.type !== 'cloze' && !question.structure.holes.includes(i) && blank(v),
+        )
+        ? [{ questionId: id, field: 'answers', code: 'structure_invalid' }]
+        : [];
     case 'short_text': {
       const answers = filledAnswers(question.acceptedAnswers);
       if (answers.length === 0) {
@@ -254,6 +279,7 @@ const fieldOfCode: Readonly<Record<CompletenessCode, QuestionField>> = {
   no_correct_option: 'options',
   no_accepted_answer: 'answers',
   accepted_answer_empty: 'answers',
+  structure_invalid: 'answers',
   value_invalid: 'value',
   tolerance_invalid: 'tolerance',
 };

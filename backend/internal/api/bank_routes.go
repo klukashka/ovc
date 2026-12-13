@@ -441,7 +441,7 @@ func (r *router) checkSharedBankTask(ctx context.Context, input *bankCheckInput)
 	if !valid {
 		return nil, NewError(ctx, domain.ErrorNotFound)
 	}
-	request := bank.CheckRequest{Block: input.Body.BlockID, OptionIDs: input.Body.OptionIDs, Text: input.Body.Text}
+	request := bank.CheckRequest{Block: input.Body.BlockID, Parts: input.Body.Parts, OptionIDs: input.Body.OptionIDs, Text: input.Body.Text}
 	result, err := r.bank.Check(ctx, principalFrom(ctx).UserID, id, request)
 	if err != nil {
 		return nil, r.bankError(ctx, "bank.shared_tasks.check.failed", err)
@@ -461,7 +461,7 @@ func (r *router) sharedBankSolution(ctx context.Context, input *libraryItemInput
 	body := schemas.BankSolution{Blocks: make([]schemas.BankSolutionBlock, 0, len(solution.Blocks))}
 	for _, block := range solution.Blocks {
 		entry := schemas.BankSolutionBlock{
-			BlockID: block.ID, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, Scoring: block.Scoring,
+			BlockID: block.ID, Structure: block.Structure, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, Scoring: block.Scoring,
 			Explanation: block.Explanation,
 		}
 		if block.Options != nil {

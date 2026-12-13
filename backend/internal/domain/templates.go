@@ -24,6 +24,10 @@ func (id TemplateSaveID) String() string {
 type BlockType string
 
 const (
+	BlockMatching       BlockType = "matching"
+	BlockOrdering       BlockType = "ordering"
+	BlockCloze          BlockType = "cloze"
+	BlockTable          BlockType = "table"
 	BlockInstruction    BlockType = "instruction"
 	BlockMaterial       BlockType = "material"
 	BlockSingleChoice   BlockType = "single_choice"
@@ -35,7 +39,7 @@ const (
 )
 
 var BlockTypes = []BlockType{
-	BlockInstruction, BlockMaterial, BlockSingleChoice, BlockMultipleChoice, BlockShortText, BlockShortNumber, BlockLongText, BlockFile,
+	BlockInstruction, BlockMaterial, BlockSingleChoice, BlockMultipleChoice, BlockMatching, BlockOrdering, BlockCloze, BlockTable, BlockShortText, BlockShortNumber, BlockLongText, BlockFile,
 }
 
 func (t BlockType) known() bool {
@@ -70,6 +74,7 @@ const (
 type ProblemCode string
 
 const (
+	ProblemStructure           ProblemCode = "structure_invalid"
 	ProblemNoBlocks            ProblemCode = "no_blocks"
 	ProblemTextMissing         ProblemCode = "text_missing"
 	ProblemPromptMissing       ProblemCode = "prompt_missing"
@@ -115,24 +120,25 @@ type TemplateOption struct {
 }
 
 type TemplateBlock struct {
-	ID                string            `json:"id"`
-	Type              BlockType         `json:"type"`
-	Text              *string           `json:"text,omitempty"`
-	MaterialID        *string           `json:"material_id,omitempty"`
-	Prompt            *string           `json:"prompt,omitempty"`
-	ImageIDs          *[]string         `json:"image_ids,omitempty"`
-	Options           *[]TemplateOption `json:"options,omitempty"`
-	Scoring           *ScoringMode      `json:"scoring,omitempty"`
-	AcceptedAnswers   *[]string         `json:"accepted_answers,omitempty"`
-	Value             *string           `json:"value,omitempty"`
-	Tolerance         *string           `json:"tolerance,omitempty"`
-	MaxLength         *int32            `json:"max_length,omitempty"`
-	AllowedKinds      *[]AnswerFileKind `json:"allowed_kinds,omitempty"`
-	AllowedExtensions *[]string         `json:"allowed_extensions,omitempty"`
-	MaxFiles          *int32            `json:"max_files,omitempty"`
-	AllowTextAnswer   *bool             `json:"allow_text_answer,omitempty"`
-	Points            *int32            `json:"points,omitempty"`
-	Explanation       *string           `json:"explanation,omitempty"`
+	Structure         *StructuredQuestion `json:"structure,omitempty"`
+	ID                string              `json:"id"`
+	Type              BlockType           `json:"type"`
+	Text              *string             `json:"text,omitempty"`
+	MaterialID        *string             `json:"material_id,omitempty"`
+	Prompt            *string             `json:"prompt,omitempty"`
+	ImageIDs          *[]string           `json:"image_ids,omitempty"`
+	Options           *[]TemplateOption   `json:"options,omitempty"`
+	Scoring           *ScoringMode        `json:"scoring,omitempty"`
+	AcceptedAnswers   *[]string           `json:"accepted_answers,omitempty"`
+	Value             *string             `json:"value,omitempty"`
+	Tolerance         *string             `json:"tolerance,omitempty"`
+	MaxLength         *int32              `json:"max_length,omitempty"`
+	AllowedKinds      *[]AnswerFileKind   `json:"allowed_kinds,omitempty"`
+	AllowedExtensions *[]string           `json:"allowed_extensions,omitempty"`
+	MaxFiles          *int32              `json:"max_files,omitempty"`
+	AllowTextAnswer   *bool               `json:"allow_text_answer,omitempty"`
+	Points            *int32              `json:"points,omitempty"`
+	Explanation       *string             `json:"explanation,omitempty"`
 }
 
 type FieldIssue struct {
@@ -175,9 +181,10 @@ type blockField struct {
 	types   []BlockType
 }
 
-var questionTypes = []BlockType{BlockSingleChoice, BlockMultipleChoice, BlockShortText, BlockShortNumber, BlockLongText, BlockFile}
+var questionTypes = []BlockType{BlockSingleChoice, BlockMultipleChoice, BlockMatching, BlockOrdering, BlockCloze, BlockTable, BlockShortText, BlockShortNumber, BlockLongText, BlockFile}
 
 var blockFields = []blockField{
+	{"structure", func(b TemplateBlock) bool { return b.Structure != nil }, []BlockType{BlockMatching, BlockOrdering, BlockCloze, BlockTable}},
 	{"text", func(b TemplateBlock) bool { return b.Text != nil }, []BlockType{BlockInstruction}},
 	{"material_id", func(b TemplateBlock) bool { return b.MaterialID != nil }, []BlockType{BlockMaterial}},
 	{"prompt", func(b TemplateBlock) bool { return b.Prompt != nil }, questionTypes},
@@ -197,6 +204,11 @@ var blockFields = []blockField{
 }
 
 var requiredFields = map[BlockType][]string{
+	BlockMatching: {"structure", "points"},
+	BlockOrdering: {"structure", "points"},
+	BlockCloze:    {"structure", "points"},
+	BlockTable:    {"structure", "points"},
+
 	BlockMaterial:       {"material_id"},
 	BlockSingleChoice:   {"points"},
 	BlockMultipleChoice: {"scoring", "points"},
@@ -267,6 +279,9 @@ func (c *templateChecker) block(position int, block TemplateBlock) {
 	c.optionList(path, &block)
 	c.answers(path, block.AcceptedAnswers)
 	c.settings(path, block)
+	if block.Type.Structured() && block.Structure != nil && block.Points != nil && !block.validStructure() {
+		c.refuse(path+".structure", FieldInvalid)
+	}
 	c.checked.Blocks = append(c.checked.Blocks, block)
 }
 
@@ -493,6 +508,8 @@ func blockProblems(block TemplateBlock) []ProblemCode {
 		return nil
 	case BlockSingleChoice, BlockMultipleChoice:
 		return append(promptProblems(block), choiceProblems(block)...)
+	case BlockMatching, BlockOrdering, BlockCloze, BlockTable:
+		return append(promptProblems(block), structuredProblems(block)...)
 	case BlockShortText:
 		return append(promptProblems(block), shortTextProblems(block)...)
 	case BlockShortNumber:

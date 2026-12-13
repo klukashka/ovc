@@ -29,6 +29,7 @@ type StudentOption struct {
 }
 
 type StudentBlock struct {
+	Structure         *domain.StructuredView
 	ID                string
 	Type              domain.BlockType
 	Text              *string
@@ -81,6 +82,9 @@ func studentBlockOf(block TemplateBlock) StudentBlock {
 				student.Options = append(student.Options, StudentOption{ID: option.ID, Text: option.Text})
 			}
 		}
+	case domain.BlockMatching, domain.BlockOrdering, domain.BlockCloze, domain.BlockTable:
+		studentQuestion(&student, block)
+		student.Structure = block.StructuredView()
 	case domain.BlockShortText, domain.BlockShortNumber:
 		studentQuestion(&student, block)
 	case domain.BlockLongText:

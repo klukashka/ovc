@@ -193,6 +193,8 @@ func (s *Service) scoreAutomatic(
 
 func emptyValue(question domain.BlockType) domain.AnswerValue {
 	switch question {
+	case domain.BlockMatching, domain.BlockOrdering, domain.BlockCloze, domain.BlockTable:
+		return domain.AnswerValue{Parts: &[]string{}}
 	case domain.BlockSingleChoice, domain.BlockMultipleChoice:
 		return domain.AnswerValue{OptionIDs: &[]string{}}
 	case domain.BlockFile:

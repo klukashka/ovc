@@ -19,7 +19,7 @@ export function RevealedPart({
   readonly revealed: RevealedAnswer;
 }): ReactElement | null {
   const { t } = useTranslation();
-  const accepted = block.type === 'short_text' && revealed.acceptedAnswers.length > 0;
+  const accepted = (block.type === 'short_text' || 'structure' in block) && revealed.acceptedAnswers.length > 0;
   const value = block.type === 'short_number' ? revealed.correctValue : null;
   if (!accepted && value === null && revealed.explanation === '') {
     return null;

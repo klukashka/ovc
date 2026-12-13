@@ -70,6 +70,10 @@ const automaticTypes: ReadonlySet<StudentTemplateBlock['type']> = new Set([
   'multiple_choice',
   'short_text',
   'short_number',
+  'matching',
+  'ordering',
+  'cloze',
+  'table',
 ]);
 const manualTypes: ReadonlySet<StudentTemplateBlock['type']> = new Set(['long_text', 'file']);
 const shortTextLimit = 500;
@@ -113,7 +117,12 @@ function sentValue(value: unknown): StudentAnswerValue | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
-  const parsed: { option_ids?: string[]; text?: string; attachment_ids?: string[] } = {};
+  const parsed: { parts?: string[]; option_ids?: string[]; text?: string; attachment_ids?: string[] } = {};
+  if ('parts' in value) {
+    const parts = stringList(value.parts);
+    if (parts === null) return null;
+    parsed.parts = parts;
+  }
   if ('option_ids' in value) {
     const options = stringList(value.option_ids);
     if (options === null) return null;
@@ -200,7 +209,9 @@ function isQuestion(block: StudentTemplateBlock): boolean {
 }
 
 function valueFits(block: StudentTemplateBlock, value: StudentAnswerValue): boolean {
-  const kinds = [value.option_ids, value.text, value.attachment_ids].filter((entry) => entry !== undefined).length;
+  const kinds = [value.parts, value.option_ids, value.text, value.attachment_ids].filter(
+    (entry) => entry !== undefined,
+  ).length;
   if (kinds !== 1) {
     return false;
   }
@@ -208,6 +219,11 @@ function valueFits(block: StudentTemplateBlock, value: StudentAnswerValue): bool
     case 'single_choice':
     case 'multiple_choice':
       return value.option_ids !== undefined;
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return value.parts !== undefined;
     case 'short_text':
     case 'short_number':
     case 'long_text':
@@ -241,6 +257,11 @@ function textProblem(block: StudentTemplateBlock, text: string, path: string): F
 function valueProblem(block: StudentTemplateBlock, value: StudentAnswerValue, path: string): FieldProblem | null {
   if (!valueFits(block, value)) {
     return { path, code: 'invalid' };
+  }
+  if (value.parts !== undefined) {
+    return value.parts.length <= 60 && value.parts.every((v) => Array.from(v).length <= 500)
+      ? null
+      : { path, code: 'invalid' };
   }
   if (value.option_ids !== undefined) {
     const options = (block.options ?? []).map((option) => option.id);

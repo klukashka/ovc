@@ -14,7 +14,10 @@ import type { Block } from './blocks.ts';
 
 const groups = [
   { name: 'materials', types: ['instruction', 'material'] },
-  { name: 'automatic', types: ['single_choice', 'multiple_choice', 'short_text', 'short_number'] },
+  {
+    name: 'automatic',
+    types: ['single_choice', 'multiple_choice', 'short_text', 'short_number', 'matching', 'ordering', 'cloze', 'table'],
+  },
   { name: 'tutor', types: ['long_text', 'file'] },
 ] as const;
 
@@ -36,6 +39,10 @@ const icons: Readonly<Record<Block['type'], (props: IconProps) => ReactElement>>
   multiple_choice: CheckIcon,
   short_text: TaskIcon,
   short_number: TaskIcon,
+  matching: TaskIcon,
+  ordering: TaskIcon,
+  cloze: TaskIcon,
+  table: TaskIcon,
   long_text: DocumentIcon,
   file: FileKindIcon,
 };

@@ -37,6 +37,7 @@ export interface AnswerFile {
 }
 
 export interface Answer {
+  readonly parts?: readonly string[];
   readonly optionIds: readonly string[];
   readonly text: string;
   readonly files: readonly AnswerFile[];
@@ -125,7 +126,7 @@ function parseRevealed(revealed: StudentRevealedResponse | undefined): ReadonlyM
       question.question_id,
       {
         correctOptionIds: question.correct_option_ids ?? [],
-        acceptedAnswers: question.accepted_answers ?? [],
+        acceptedAnswers: question.parts ?? question.accepted_answers ?? [],
         correctValue: question.correct_value ?? null,
         tolerance: question.tolerance ?? null,
         explanation: question.explanation ?? '',
@@ -154,6 +155,7 @@ export function parseSubmission(response: StudentSubmissionResponse): Submission
       response.answers.map((answer) => [
         answer.question_id,
         {
+          ...(answer.value.parts === undefined ? {} : { parts: answer.value.parts }),
           optionIds: answer.value.option_ids ?? [],
           text: answer.value.text ?? '',
           files: answer.files.map(answerFile),
@@ -179,6 +181,11 @@ export function answered(block: QuestionBlock, answer: Answer | undefined): bool
     case 'short_number':
     case 'long_text':
       return answer.text.trim() !== '';
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return answer.parts?.some((v) => v.trim() !== '') ?? false;
   }
 }
 
@@ -199,6 +206,14 @@ export function sameAnswer(block: QuestionBlock, left: Answer, right: Answer): b
     case 'short_number':
     case 'long_text':
       return left.text === right.text;
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return (
+        (left.parts?.length ?? 0) === (right.parts?.length ?? 0) &&
+        (left.parts ?? []).every((v, i) => v === right.parts?.[i])
+      );
   }
 }
 
@@ -216,6 +231,11 @@ function answerValue(block: QuestionBlock, answer: Answer): components['schemas'
     case 'short_number':
     case 'long_text':
       return { text: answer.text };
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
+      return { parts: [...(answer.parts ?? [])] };
   }
 }
 

@@ -107,7 +107,7 @@ func issueFileBody(file homework.IssueFile, at files.DownloadReference, path fil
 
 func issueBlockBody(block homework.IssueBlock, at files.DownloadReference, path filePaths) schemas.TutorExportIssueBlock {
 	base := schemas.IssueBlock{
-		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers,
+		ID: block.ID, Type: block.Type, Text: block.Text, Prompt: block.Prompt, Scoring: block.Scoring, Structure: block.Structure, AcceptedAnswers: block.AcceptedAnswers,
 		Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength, AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
 		AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 	}
@@ -231,7 +231,7 @@ func tutorSubmissionBody(work homework.TutorWork, path filePaths) schemas.TutorE
 		body.Answers = append(body.Answers, schemas.TutorExportAnswer{
 			TutorAnswer: schemas.TutorAnswer{
 				QuestionID: answer.Question,
-				Value:      schemas.StudentAnswerValue{OptionIDs: answer.Value.OptionIDs, Text: answer.Value.Text, AttachmentIDs: answer.Value.AttachmentIDs},
+				Value:      schemas.StudentAnswerValue{Parts: answer.Value.Parts, OptionIDs: answer.Value.OptionIDs, Text: answer.Value.Text, AttachmentIDs: answer.Value.AttachmentIDs},
 				Normalised: answer.Normalised, NormaliserVersion: answer.NormaliserVersion, AutoPoints: answer.AutoPoints, AutoCorrect: answer.AutoCorrect,
 				FrozenAt: utcOf(answer.FrozenAt), Files: []schemas.SubmissionFile{},
 			},
@@ -303,7 +303,7 @@ func tutorTemplateBlocks(blocks []library.TemplateBlock, at files.DownloadRefere
 	for _, block := range blocks {
 		view := schemas.TemplateBlock{
 			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
-			Scoring: block.Scoring, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
+			Scoring: block.Scoring, Structure: block.Structure, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
 			AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
 			AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
 			BankLinked: block.Linked, SourceName: block.SourceName,

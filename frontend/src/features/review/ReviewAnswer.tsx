@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { linkClass } from '../../components/ui/Form.tsx';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
+import { StructuredAnswer } from '../assignment/StructuredAnswer.tsx';
 import { formatStorage } from '../settings/storageAmount.ts';
 import type { ReviewAnswer, ReviewFile, ReviewQuestion } from './api.ts';
 
@@ -87,6 +88,10 @@ function FileList({
 
 function correctAnswer(question: ReviewQuestion): string | null {
   switch (question.type) {
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table':
     case 'short_text':
       return question.acceptedAnswers.join(', ');
     case 'short_number':
@@ -204,6 +209,28 @@ function AnswerValue({
       ) : (
         <FileList files={answer.files} onFailed={onFailed} />
       );
+    case 'matching':
+    case 'ordering':
+    case 'cloze':
+    case 'table': {
+      const q = question.structure;
+      if (q === undefined || !answer?.parts?.some((v) => v.trim() !== ''))
+        return <p className="text-text-muted">{t('homework.review.noAnswer')}</p>;
+      return (
+        <StructuredAnswer
+          kind={question.type}
+          view={{
+            labels: q.labels,
+            columns: q.columns,
+            holes: q.holes,
+            choices: question.type === 'matching' ? q.keys : [],
+          }}
+          value={answer.parts}
+          disabled
+          onChange={() => undefined}
+        />
+      );
+    }
     case 'short_text':
     case 'short_number':
     case 'long_text':
