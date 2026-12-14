@@ -468,6 +468,57 @@ func TestSharedTaskPicturesAreShownAndServedWhileListed(t *testing.T) {
 	}
 }
 
+func TestSharedPictureRequiresPublishedBlockForMintAndServe(t *testing.T) {
+	t.Parallel()
+	h := newUploadHarness(t)
+	h.seedBankTaxonomy(t)
+	_, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	task, previous, current := sharedTaskID(73), bankImportPictureID(73), bankImportPictureID(74)
+	h.listedSharedTask(t, 73, 1, bankPlainPlace, imageQuestion(blockID(75, 1), previous))
+	h.bindBankImportPicture(t, task, previous, "image-1.png")
+	inline := h.sharedPictureURL(t, token, task)
+	download := h.sharedPictureAttachmentURL(t, token, task, previous)
+	h.bindBankImportPicture(t, task, current, "image-2.png")
+	h.exec2(t, `UPDATE shared_tasks SET blocks=jsonb_set(blocks,'{0,image_ids}',jsonb_build_array($2::text)) WHERE id=$1::uuid`, task, current)
+	ref := "?ref=shared_task:" + task
+
+	mintInline, _ := h.addressOf(t, token, previous, ref+"&disposition=inline")
+	mintDownload, _ := h.addressOf(t, token, previous, ref+"&disposition=attachment")
+	staleInline := h.fetch(t, inline, nil)
+	staleDownload := h.fetch(t, download, nil)
+	fresh, address := h.addressOf(t, token, current, ref+"&disposition=attachment")
+
+	if mintInline.status != http.StatusNotFound || mintDownload.status != http.StatusNotFound || staleInline.status != http.StatusNotFound || staleDownload.status != http.StatusNotFound {
+		t.Fatal("a retained reference outside the published blocks still grants access")
+	}
+	if fresh.status != http.StatusOK || address.URL == "" {
+		t.Fatal("the replacement picture was not available")
+	}
+}
+
+func TestSharedPicturePendingReplacementIsNotVisible(t *testing.T) {
+	t.Parallel()
+	h := newUploadHarness(t)
+	h.seedBankTaxonomy(t)
+	_, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	task, current, pending := sharedTaskID(73), bankImportPictureID(73), bankImportPictureID(74)
+	h.listedSharedTask(t, 73, 1, bankPlainPlace, imageQuestion(blockID(75, 1), current))
+	h.bindBankImportPicture(t, task, current, "image-1.png")
+	inline := h.sharedPictureURL(t, token, task)
+	h.bindBankImportPicture(t, task, pending, "image-2.png")
+
+	mint, _ := h.addressOf(t, token, pending, "?ref=shared_task:"+task)
+	malformed, _ := h.addressOf(t, token, pending, "?ref=invalid")
+	visible := h.fetch(t, inline, nil)
+
+	if mint.status != http.StatusNotFound || malformed.status != http.StatusNotFound {
+		t.Fatal("pending picture received a download address")
+	}
+	if visible.status != http.StatusOK {
+		t.Fatal("the current picture disappeared before replacement")
+	}
+}
+
 func TestSharedTaskPicturesAreRefusedOnceUnlistedOrTakenDown(t *testing.T) {
 	t.Parallel()
 	h := newUploadHarness(t)

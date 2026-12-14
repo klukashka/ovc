@@ -688,3 +688,7 @@ T-50 and T-51 (owner decision of 2026-12-13, wording pending owner review). The 
 ## Operator resource bindings
 
 T-13, T-20 and T-51 (pending owner review). Before listing or replacing a listed task, verify the operator attachment reference and check each resource against the same task's completed import. Reject substitution between pictures and resources. A failed pending replacement preserves the current task. This check does not enable resource input or grant download access.
+
+## Published bank pictures
+
+T-13, T-27 and T-51 (pending owner review). A retained reference alone cannot authorise a shared picture. Check the attachment context, picture type and membership in the currently listed blocks on both `GET /attachments/{id}` and `GET /files/{id}`. Search and task reads generate embedded addresses directly from published image identifiers. Delivery rechecks these addresses too. This excludes objects of an unfinished replacement and revokes old shared addresses once the current blocks stop naming the picture. Copies and issued work keep their independent access checks.

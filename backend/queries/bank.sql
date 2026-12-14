@@ -246,6 +246,9 @@ JOIN attachments ON attachments.id = attachment_references.attachment_id AND att
 JOIN users
     ON users.id = sqlc.arg(viewer)::uuid AND users.role = 'tutor' AND users.state = 'active' AND users.email_verified_at IS NOT NULL
 WHERE attachment_references.attachment_id = @attachment_id AND attachment_references.ref_kind = 'shared_task'
+    AND attachments.context = 'bank_import'
+    AND attachments.media_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+    AND shared_tasks.blocks @> jsonb_build_array(jsonb_build_object('image_ids', jsonb_build_array(attachments.id::text)))
 ORDER BY shared_tasks.id;
 
 -- name: GetServableSharedTaskFile :one
@@ -256,7 +259,10 @@ JOIN attachment_references
     ON attachment_references.attachment_id = attachments.id AND attachment_references.ref_kind = 'shared_task'
         AND attachment_references.ref_id = sqlc.arg(shared_task_id)::uuid
 JOIN shared_tasks ON shared_tasks.id = attachment_references.ref_id AND shared_tasks.state = 'listed'
-WHERE attachments.id = @id AND attachments.state = 'bound';
+WHERE attachments.id = @id AND attachments.state = 'bound'
+    AND attachments.context = 'bank_import'
+    AND attachments.media_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+    AND shared_tasks.blocks @> jsonb_build_array(jsonb_build_object('image_ids', jsonb_build_array(attachments.id::text)));
 
 -- name: CreateSharedTask :exec
 INSERT INTO shared_tasks (
