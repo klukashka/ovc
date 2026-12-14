@@ -93,6 +93,13 @@ func (c *copiedBlocks) collectFiles(block domain.TemplateBlock) {
 			}
 		}
 	}
+	if block.ResourceIDs != nil {
+		for _, image := range *block.ResourceIDs {
+			if attachment, valid := domain.ParseUUID[domain.AttachmentID](image); valid && !slices.Contains(c.attachments, attachment) {
+				c.attachments = append(c.attachments, attachment)
+			}
+		}
+	}
 	if block.MaterialID != nil {
 		if material, valid := domain.ParseUUID[domain.MaterialID](*block.MaterialID); valid && !slices.Contains(c.materials, material) {
 			c.materials = append(c.materials, material)

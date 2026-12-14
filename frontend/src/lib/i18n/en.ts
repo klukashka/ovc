@@ -1,6 +1,13 @@
 import type { Resources } from './resources.ts';
 
 export const en: Resources = {
+  taskResource: {
+    download: 'Download {filename}',
+    listen: 'Load audio',
+    loading: 'Loading…',
+    failed: 'Could not load the file. Try again or reopen the task.',
+    unsupported: 'This browser cannot play the recording. Download the file to listen.',
+  },
   spelling: {
     comparison: 'Spelling check',
     regular: 'Standard',

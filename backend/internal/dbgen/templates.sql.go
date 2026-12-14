@@ -441,6 +441,32 @@ func (q *Queries) ListPromptPictures(ctx context.Context, ids []pgtype.UUID) ([]
 	return items, nil
 }
 
+const listPromptResources = `-- name: ListPromptResources :many
+SELECT id FROM attachments
+WHERE id = ANY ($1::uuid[]) AND context = 'bank_import' AND width IS NULL AND state = 'bound'
+ORDER BY id
+`
+
+func (q *Queries) ListPromptResources(ctx context.Context, ids []pgtype.UUID) ([]domain.AttachmentID, error) {
+	rows, err := q.db.Query(ctx, listPromptResources, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []domain.AttachmentID
+	for rows.Next() {
+		var id domain.AttachmentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRootTemplates = `-- name: ListRootTemplates :many
 SELECT id, folder_id, title, normalised_title, updated_at, question_count, max_points, ready, version FROM templates
 WHERE tutor_id = $1 AND folder_id IS NULL AND deleted_at IS NULL

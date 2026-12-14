@@ -67,6 +67,9 @@ func submissionFiles(work homework.StudentWork) []wantedFile {
 		for _, image := range block.Images {
 			wanted = append(wanted, wantedFile{attachment: image.Attachment, at: snapshot})
 		}
+		for _, image := range block.Resources {
+			wanted = append(wanted, wantedFile{attachment: image.Attachment, at: snapshot})
+		}
 	}
 	answers := reference(domain.ReferenceAnswer, work.ID)
 	for _, answer := range work.Answers {

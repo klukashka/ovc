@@ -897,8 +897,12 @@ JOIN attachment_references
 JOIN shared_tasks ON shared_tasks.id = attachment_references.ref_id AND shared_tasks.state = 'listed'
 WHERE attachments.id = $2 AND attachments.state = 'bound'
     AND attachments.context = 'bank_import'
-    AND attachments.media_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
-    AND shared_tasks.blocks @> jsonb_build_array(jsonb_build_object('image_ids', jsonb_build_array(attachments.id::text)))
+    AND (
+        (attachments.media_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+         AND shared_tasks.blocks @> jsonb_build_array(jsonb_build_object('image_ids', jsonb_build_array(attachments.id::text))))
+        OR (attachments.width IS NULL
+            AND shared_tasks.blocks @> jsonb_build_array(jsonb_build_object('resource_ids', jsonb_build_array(attachments.id::text))))
+    )
 `
 
 type GetServableSharedTaskFileParams struct {
@@ -2433,8 +2437,12 @@ JOIN users
     ON users.id = $1::uuid AND users.role = 'tutor' AND users.state = 'active' AND users.email_verified_at IS NOT NULL
 WHERE attachment_references.attachment_id = $2 AND attachment_references.ref_kind = 'shared_task'
     AND attachments.context = 'bank_import'
-    AND attachments.media_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
-    AND shared_tasks.blocks @> jsonb_build_array(jsonb_build_object('image_ids', jsonb_build_array(attachments.id::text)))
+    AND (
+        (attachments.media_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+         AND shared_tasks.blocks @> jsonb_build_array(jsonb_build_object('image_ids', jsonb_build_array(attachments.id::text))))
+        OR (attachments.width IS NULL
+            AND shared_tasks.blocks @> jsonb_build_array(jsonb_build_object('resource_ids', jsonb_build_array(attachments.id::text))))
+    )
 ORDER BY shared_tasks.id
 `
 

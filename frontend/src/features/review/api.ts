@@ -56,6 +56,7 @@ export interface ReviewQuestion {
   readonly acceptedAnswers: readonly string[];
   readonly value: string;
   readonly tolerance: string;
+  readonly resources?: readonly components['schemas']['TemplateFile'][];
   readonly images: readonly ReviewFile[];
 }
 
@@ -84,7 +85,15 @@ export interface Revision {
   readonly items: ReadonlyMap<string, RevisionItem>;
 }
 
+interface ResourceInstruction {
+  readonly type: 'instruction';
+  readonly id: string;
+  readonly text: string;
+  readonly resources: readonly components['schemas']['TemplateFile'][];
+}
+
 export interface ReviewSubmission {
+  readonly blocks: readonly (ResourceInstruction | ReviewQuestion)[];
   readonly id: string;
   readonly issueId: string;
   readonly title: string;
@@ -164,6 +173,7 @@ function parseQuestion(block: IssueBlock): ReviewQuestion | null {
     value: block.value ?? '',
     tolerance: block.tolerance ?? '',
     images: (block.images ?? []).map(parseFile),
+    ...(block.resources?.length ? { resources: block.resources } : {}),
   };
 }
 
@@ -183,10 +193,15 @@ function parseRevision(revision: TutorReviewRevision): Revision {
 
 export function parseReviewSubmission(data: TutorSubmission): ReviewSubmission {
   const questions: ReviewQuestion[] = [];
+  const blocks: (ResourceInstruction | ReviewQuestion)[] = [];
   for (const block of data.blocks) {
     const question = parseQuestion(block);
     if (question !== null) {
       questions.push(question);
+      blocks.push(question);
+    } else if (block.type === 'instruction' && block.resources?.length) {
+      if (block.text === undefined) throw malformed();
+      blocks.push({ type: 'instruction', id: block.id, text: block.text, resources: block.resources });
     }
   }
   const answers = new Map<string, ReviewAnswer>();
@@ -222,6 +237,7 @@ export function parseReviewSubmission(data: TutorSubmission): ReviewSubmission {
     percentage: data.percentage,
     studentName: data.student.display_name,
     questions,
+    blocks,
     answers,
     draft: draft === undefined ? null : parseRevision(draft),
     published: published === null ? null : parseRevision(published),

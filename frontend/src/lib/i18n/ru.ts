@@ -1,6 +1,13 @@
 import type { ErrorCode } from '../api/client.ts';
 
 export const ru = {
+  taskResource: {
+    download: 'Скачать {filename}',
+    listen: 'Загрузить аудио',
+    loading: 'Загрузка…',
+    failed: 'Не удалось загрузить файл. Попробуйте ещё раз или заново откройте задание.',
+    unsupported: 'Браузер не воспроизводит эту запись. Скачайте файл, чтобы прослушать его.',
+  },
   spelling: {
     comparison: 'Проверка написания',
     regular: 'Обычная',

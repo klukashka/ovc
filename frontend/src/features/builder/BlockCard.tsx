@@ -30,6 +30,7 @@ import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { liftedItemClass } from '../../components/ui/reorderDrag.ts';
 import { answerExtensions } from '../assignment/fileKinds.ts';
+import { TaskResources } from '../../lib/files/TaskResources.tsx';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
 import {
   withPoints,
@@ -43,7 +44,7 @@ import {
   isQuestion,
   limits,
 } from './blocks.ts';
-import type { ImageInfo, MaterialInfo, PictureUpload, ProblemCode } from './display.ts';
+import type { DisplayEntries, ImageInfo, MaterialInfo, PictureUpload, ProblemCode } from './display.ts';
 import { Group, IntegerField, TextArea, TextInput, Warnings, focusId } from './fields.tsx';
 
 import { StructuredEditor } from './StructuredEditor.tsx';
@@ -69,6 +70,7 @@ export interface BlockContext {
   readonly count: number;
   readonly problems: readonly ProblemCode[];
   readonly materials: ReadonlyMap<string, MaterialInfo>;
+  readonly resources: DisplayEntries['resources'];
   readonly images: ReadonlyMap<string, ImageInfo>;
   readonly uploads: readonly PictureUpload[];
   readonly canAddPictures: boolean;
@@ -378,6 +380,17 @@ function UploadRow({
   );
 }
 
+function BlockResources({
+  block,
+  context,
+}: {
+  readonly block: Block;
+  readonly context: BlockContext;
+}): ReactElement | null {
+  const resources = (block.resourceIds ?? []).flatMap((id) => context.resources.get(id) ?? []);
+  return resources.length > 0 ? <TaskResources resources={resources} /> : null;
+}
+
 function PicturesEditor({
   block,
   context,
@@ -667,6 +680,7 @@ function QuestionEditor({
         }}
       />
       <PicturesEditor block={block} context={context} actions={actions} />
+      <BlockResources block={block} context={context} />
       {isChoice(block) ? <OptionsEditor block={block} context={context} actions={actions} /> : null}
       {'structure' in block ? (
         <StructuredEditor
@@ -931,6 +945,7 @@ export function BlockCard({
           }}
         />
       ) : null}
+      {block.type === 'instruction' ? <BlockResources block={block} context={context} /> : null}
       {block.type === 'material' ? <MaterialEditor block={block} context={context} actions={actions} /> : null}
       {isQuestion(block) ? <QuestionEditor block={block} context={context} actions={actions} /> : null}
     </section>

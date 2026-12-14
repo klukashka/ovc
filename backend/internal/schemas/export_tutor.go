@@ -72,8 +72,9 @@ type TutorExportIssueMaterial struct {
 
 type TutorExportIssueBlock struct {
 	IssueBlock
-	Material *TutorExportIssueMaterial  `json:"material,omitempty"`
-	Images   *[]TutorExportTemplateFile `json:"images,omitempty"`
+	Material  *TutorExportIssueMaterial  `json:"material,omitempty"`
+	Images    *[]TutorExportTemplateFile `json:"images,omitempty"`
+	Resources *[]TutorExportTemplateFile `json:"resources,omitempty"`
 }
 
 type TutorExportIssue struct {
@@ -138,8 +139,9 @@ type TutorExportTemplateMaterial struct {
 
 type TutorExportTemplateBlock struct {
 	TemplateBlock
-	Material *TutorExportTemplateMaterial `json:"material,omitempty"`
-	Images   *[]TutorExportTemplateFile   `json:"images,omitempty"`
+	Material  *TutorExportTemplateMaterial `json:"material,omitempty"`
+	Images    *[]TutorExportTemplateFile   `json:"images,omitempty"`
+	Resources *[]TutorExportTemplateFile   `json:"resources,omitempty"`
 }
 
 type TutorExportTemplate struct {

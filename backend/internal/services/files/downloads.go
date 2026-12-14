@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -131,7 +132,23 @@ func (s *Service) referencedAddress(ctx context.Context, viewer domain.UserID, i
 	if !valid {
 		return DownloadAddress{}, ErrInvalidDisposition
 	}
-	return s.ReferenceAddress(id, reference, disposition, now)
+	address, err := s.ReferenceAddress(id, reference, disposition, now)
+	if err != nil {
+		return DownloadAddress{}, err
+	}
+	if visible[index].width == nil && resourceKind(reference.Kind) {
+		file, err := s.servableFile(ctx, repos, id, reference, now)
+		if errors.Is(err, repositories.ErrNotFound) {
+			return DownloadAddress{}, ErrNotFound
+		}
+		if err != nil {
+			return DownloadAddress{}, err
+		}
+		if file.Context == domain.ContextBankImport {
+			address.URL = ResourceURL(address.URL)
+		}
+	}
+	return address, nil
 }
 
 func (s *Service) MintAddress(id domain.AttachmentID, message domain.EntityID, disposition domain.Disposition, now time.Time) DownloadAddress {
@@ -167,7 +184,27 @@ type Download struct {
 	Body               ObjectBody
 }
 
+func ResourceURL(address string) string {
+	return strings.Replace(address, downloadRoute, "/api/v1/resources/", 1)
+}
+
+func resourceKind(kind domain.ReferenceKind) bool {
+	switch kind {
+	case domain.ReferenceTemplate, domain.ReferenceBankTask, domain.ReferenceSharedTask, domain.ReferenceIssueSnapshot:
+		return true
+	}
+	return false
+}
+
 func (s *Service) Download(ctx context.Context, id domain.AttachmentID, token string) (Download, error) {
+	return s.download(ctx, id, token, nil)
+}
+
+func (s *Service) ResourceDownload(ctx context.Context, id domain.AttachmentID, token string, viewer domain.UserID) (Download, error) {
+	return s.download(ctx, id, token, &viewer)
+}
+
+func (s *Service) download(ctx context.Context, id domain.AttachmentID, token string, viewer *domain.UserID) (Download, error) {
 	now, err := s.deps.Clock.Instant(ctx)
 	if err != nil {
 		return Download{}, err
@@ -188,7 +225,7 @@ func (s *Service) Download(ctx context.Context, id domain.AttachmentID, token st
 	opening, cancelCause := context.WithCancelCause(ctx)
 	cancel := func() { cancelCause(context.Canceled) }
 	deadline := time.AfterFunc(s.deps.Downloads.Open, func() { cancelCause(context.DeadlineExceeded) })
-	download, err := s.openDownload(opening, id, claims, cancel, now)
+	download, err := s.openDownload(opening, id, claims, cancel, now, viewer)
 	if err != nil {
 		deadline.Stop()
 		cause := context.Cause(opening)
@@ -270,10 +307,19 @@ func (b *timedDownloadBody) Close() error {
 }
 
 func (s *Service) openDownload(
-	ctx context.Context, id domain.AttachmentID, claims downloadClaims, cancel context.CancelFunc, now time.Time,
+	ctx context.Context, id domain.AttachmentID, claims downloadClaims, cancel context.CancelFunc, now time.Time, viewer *domain.UserID,
 ) (Download, error) {
 	kind := referenceKindAttribute(claims.Reference.Kind)
-	file, err := s.servableFile(ctx, s.deps.Store.Repositories(), id, claims.Reference, now)
+	var file repositories.ServableFile
+	var err error
+	if viewer != nil {
+		if !resourceKind(claims.Reference.Kind) || claims.Disposition != domain.DispositionAttachment {
+			return Download{}, s.refusedDownload(ctx, id, domain.RefusedToken, kind)
+		}
+		file, err = s.ExportableFile(ctx, s.deps.Store.Repositories(), *viewer, id, claims.Reference, now)
+	} else {
+		file, err = s.servableFile(ctx, s.deps.Store.Repositories(), id, claims.Reference, now)
+	}
 	if errors.Is(err, repositories.ErrNotFound) {
 		return Download{}, s.refusedDownload(ctx, id, domain.RefusedUnreferenced, kind)
 	}
@@ -281,6 +327,11 @@ func (s *Service) openDownload(
 		return Download{}, err
 	}
 	stored := slog.String("context", string(file.Context))
+	resource := file.Context == domain.ContextBankImport && file.Width == nil
+	_, supported := OperatorResourceExtension(file.MediaType)
+	if resource != (viewer != nil) || (resource && (!supported || file.SizeBytes <= 0 || file.SizeBytes > domain.BankImportResourceMaxBytes)) {
+		return Download{}, s.refusedDownload(ctx, id, domain.RefusedToken, kind, stored)
+	}
 	if claims.Disposition == domain.DispositionInline && file.Width == nil {
 		return Download{}, s.refusedDownload(ctx, id, domain.RefusedToken, kind, stored)
 	}

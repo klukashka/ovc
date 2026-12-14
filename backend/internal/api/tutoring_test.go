@@ -414,6 +414,7 @@ var denialCases = map[string]denialCase{
 		return h.deleteMessage(t, bearerToken, message)
 	}),
 	"GET /api/v1/attachments/{id}":                     anotherTutorsAttachment,
+	"GET /api/v1/resources/{id}":                       anotherExamResource,
 	"GET /api/v1/files/{id}":                           anotherAttachmentsAddress,
 	"PATCH /api/v1/lessons/{id}":                       anotherTutorsLessonWrite(http.MethodPatch, "", `{"scope":"this","version":1,"title":"Taken over"}`),
 	"POST /api/v1/lessons/{id}/cancel":                 anotherTutorsLessonWrite(http.MethodPost, "/cancel", `{"scope":"this","version":1}`),

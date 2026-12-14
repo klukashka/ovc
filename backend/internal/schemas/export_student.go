@@ -46,8 +46,9 @@ type StudentExportTemplateMaterial struct {
 
 type StudentExportTemplateBlock struct {
 	StudentTemplateBlock
-	Material *StudentExportTemplateMaterial `json:"material,omitempty"`
-	Images   *[]StudentExportTemplateFile   `json:"images,omitempty"`
+	Material  *StudentExportTemplateMaterial `json:"material,omitempty"`
+	Images    *[]StudentExportTemplateFile   `json:"images,omitempty"`
+	Resources *[]StudentExportTemplateFile   `json:"resources,omitempty"`
 }
 
 type StudentExportSubmission struct {

@@ -6,6 +6,7 @@ import (
 
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/files"
 	"ovc/backend/internal/services/library"
 )
 
@@ -200,7 +201,7 @@ func blocksOf(inputs []schemas.TemplateBlockInput) ([]domain.TemplateBlock, []do
 			linkFrom = append(linkFrom, domain.BankLinkFrom{Block: input.ID, From: *input.LinkFrom})
 		}
 		block := domain.TemplateBlock{
-			ID: input.ID, Type: input.Type, Text: input.Text, MaterialID: input.MaterialID, Prompt: input.Prompt, ImageIDs: input.ImageIDs,
+			ID: input.ID, Type: input.Type, Text: input.Text, MaterialID: input.MaterialID, Prompt: input.Prompt, ImageIDs: input.ImageIDs, ResourceIDs: input.ResourceIDs,
 			Scoring: input.Scoring, Structure: input.Structure, ComparisonProfile: input.ComparisonProfile, AcceptedAnswers: input.AcceptedAnswers, Value: input.Value, Tolerance: input.Tolerance,
 			MaxLength: input.MaxLength, AllowedKinds: input.AllowedKinds, MaxFiles: input.MaxFiles,
 			AllowedExtensions: input.AllowedExtensions, AllowTextAnswer: input.AllowTextAnswer, Points: input.Points, Explanation: input.Explanation,
@@ -238,7 +239,7 @@ func templateBody(template library.Template) schemas.Template {
 
 func templateBlockBody(block library.TemplateBlock) schemas.TemplateBlock {
 	body := schemas.TemplateBlock{
-		ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
+		ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs, ResourceIDs: block.ResourceIDs,
 		Scoring: block.Scoring, Structure: block.Structure, ComparisonProfile: block.ComparisonProfile, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
 		AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
 		AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
@@ -268,6 +269,16 @@ func templateBlockBody(block library.TemplateBlock) schemas.TemplateBlock {
 			})
 		}
 		body.Images = &images
+	}
+	if block.ResourceIDs != nil {
+		resources := make([]schemas.TemplateFile, 0, len(block.Resources))
+		for _, resource := range block.Resources {
+			resources = append(resources, schemas.TemplateFile{
+				AttachmentID: resource.Attachment.String(), Filename: resource.Filename, MediaType: resource.MediaType, SizeBytes: resource.SizeBytes,
+				Width: resource.Width, Height: resource.Height, URL: files.ResourceURL(resource.URL), ExpiresAt: resource.ExpiresAt.UTC(),
+			})
+		}
+		body.Resources = &resources
 	}
 	return body
 }
@@ -312,6 +323,16 @@ func studentBlockBody(block library.StudentBlock) schemas.StudentTemplateBlock {
 			})
 		}
 		student.Images = &images
+	}
+	if block.Resources != nil {
+		resources := make([]schemas.StudentTemplateFile, 0, len(block.Resources))
+		for _, resource := range block.Resources {
+			resources = append(resources, schemas.StudentTemplateFile{
+				Filename: resource.Filename, MediaType: resource.MediaType, SizeBytes: resource.SizeBytes, Width: resource.Width, Height: resource.Height,
+				URL: files.ResourceURL(resource.URL), ExpiresAt: resource.ExpiresAt.UTC(),
+			})
+		}
+		student.Resources = &resources
 	}
 	return student
 }

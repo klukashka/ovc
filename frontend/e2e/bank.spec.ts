@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
@@ -10,6 +11,7 @@ import {
   ownPictureName,
   renameOwnTask,
   seedSharedBank,
+  sharedDocumentText,
   unpublish,
 } from './bank.ts';
 import {
@@ -190,7 +192,60 @@ async function storedBankData(page: Page, bank: SharedBank): Promise<boolean> {
   );
 }
 
+async function downloadAndPlay(
+  page: Page,
+): Promise<{ filename: string; text: string; played: boolean; focused: boolean }> {
+  const downloadButton = page.getByRole('button', { name: 'Скачать resource-1.txt', exact: true });
+  const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
+  const text = await readFile(await download.path(), 'utf8');
+  const load = page.getByRole('button', { name: 'Загрузить аудио', exact: true });
+  await load.focus();
+  await load.press('Enter');
+  const audio = page.locator('audio[controls]');
+  const focused = await audio.evaluate((element) => document.activeElement === element);
+  await audio.evaluate(async (element) => {
+    if (!(element instanceof HTMLAudioElement)) throw new Error('missing native audio control');
+    await element.play();
+  });
+  await page.waitForFunction(() => {
+    const element = document.querySelector('audio[controls]');
+    return element instanceof HTMLAudioElement && (element.ended || element.error !== null);
+  });
+  const played = await audio.evaluate(
+    (element) =>
+      element instanceof HTMLAudioElement &&
+      element.currentSrc.startsWith('blob:') &&
+      element.ended &&
+      element.error === null &&
+      element.currentTime > 0,
+  );
+  return { filename: download.suggestedFilename(), text, played, focused };
+}
+
 test.describe('общий банк', () => {
+  test('a shared task and its own copy after unlisting download the same document and play the recording', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'resources');
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await showLine(page, bank, bank.choice.line);
+    const expected = { filename: 'resource-1.txt', text: sharedDocumentText, played: true, focused: true };
+
+    const shared = await downloadAndPlay(page);
+    await page.getByRole('button', { name: 'В мой банк: задание 1', exact: true }).click();
+    const openCopy = page.getByRole('link', { name: 'Открыть', exact: true });
+    await openCopy.waitFor();
+    unpublish(deployment, bank.choice);
+    await openCopy.click();
+    await page.waitForURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    const copy = await downloadAndPlay(page);
+
+    expect(shared).toEqual(expected);
+    expect(copy).toEqual(expected);
+  });
+
   test('a search by subject, exam and line shows only the matching task, announces the count and keeps focus on «Показать»', async ({
     page,
     deployment,
@@ -1092,7 +1147,7 @@ test.describe('адреса картинок', () => {
     diagnostics,
   }) => {
     const operator = await seedVerifiedUser(deployment, 'Оператор');
-    const bank = await seedSharedBank(deployment, operator, true);
+    const bank = await seedSharedBank(deployment, operator, 'picture');
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     const transition = new BankPictureTransition();
     await transition.observe(page, await testControl(deployment).now(), async () => {
@@ -1193,7 +1248,7 @@ test.describe('адреса картинок', () => {
     deployment,
     diagnostics,
   }) => {
-    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), true);
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await page.clock.install({ time: await testControl(deployment).now() });
     await openBank(page, tutor);

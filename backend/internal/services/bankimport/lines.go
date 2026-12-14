@@ -35,6 +35,7 @@ type importBlock struct {
 	Text              *string                    `json:"text,omitempty"`
 	MaterialID        *string                    `json:"material_id,omitempty"`
 	Prompt            *string                    `json:"prompt,omitempty"`
+	Resources         []string                   `json:"resources,omitempty"`
 	ImageIDs          *[]importPicture           `json:"image_ids,omitempty"`
 	Options           *[]domain.TemplateOption   `json:"options,omitempty"`
 	Scoring           *domain.ScoringMode        `json:"scoring,omitempty"`
@@ -146,14 +147,14 @@ func (s *Service) prepare(raw []byte, folder *pictureFolder) (preparedLine, erro
 		if !domain.BankImportBlockTypeAllowed(block.Type) {
 			return preparedLine{}, skipped(domain.BankSkipAnswerType)
 		}
-		if block.ImageIDs != nil && len(*block.ImageIDs) > domain.TemplateMaxImages {
+		if len(block.Resources) > domain.BankImportBlockResourceLimit || (block.ImageIDs != nil && len(*block.ImageIDs) > domain.TemplateMaxImages) {
 			return preparedLine{}, skipped(domain.BankSkipBlocks)
 		}
 	}
 	if issues := domain.CheckBankBlockCount(len(parsed.Blocks)); len(issues) > 0 {
 		return preparedLine{}, skipped(domain.BankSkipBlocks)
 	}
-	pictures, temporaries, err := s.readPictures(parsed.Blocks, folder)
+	pictures, temporaries, err := s.readPromptFiles(parsed.Blocks, folder)
 	if err != nil {
 		return preparedLine{}, err
 	}
@@ -201,7 +202,7 @@ func lineHasMarkup(parsed importLine) bool {
 	return slices.ContainsFunc(texts, domain.ContainsTagLikeMarkup)
 }
 
-func (s *Service) readPictures(blocks []importBlock, folder *pictureFolder) ([]linePicture, map[string]string, error) {
+func (s *Service) readPromptFiles(blocks []importBlock, folder *pictureFolder) ([]linePicture, map[string]string, error) {
 	var pictures []linePicture
 	temporaries := map[string]string{}
 	bySum := map[string]string{}
@@ -238,6 +239,32 @@ func (s *Service) readPictures(blocks []importBlock, folder *pictureFolder) ([]l
 			temporaries[reference.Picture] = temporary
 		}
 	}
+	resources, err := folder.readResources(blocks)
+	if err != nil {
+		return nil, nil, err
+	}
+	position = 0
+	for i, group := range resources {
+		for j, resource := range group {
+			name := blocks[i].Resources[j]
+			sum := hex.EncodeToString(resource.SHA256)
+			temporary, seen := bySum[sum]
+			if previous, known := temporaries[name]; known && previous != temporary {
+				return nil, nil, skipped(domain.BankSkipPictureName)
+			}
+			if !seen {
+				issued++
+				temporary = temporaryID(issued)
+				bySum[sum] = temporary
+				position++
+				inspected := files.OperatorPicture{
+					Bytes: resource.Bytes, MediaType: resource.MediaType, Extension: resource.Extension, SHA256: resource.SHA256,
+				}
+				pictures = append(pictures, linePicture{inspected: inspected, position: position, temporary: temporary})
+			}
+			temporaries[name] = temporary
+		}
+	}
 	return pictures, temporaries, nil
 }
 
@@ -264,6 +291,13 @@ func checkedBlocks(parsed []importBlock, temporaries map[string]string) ([]domai
 			}
 			converted.ImageIDs = &images
 		}
+		if len(block.Resources) > 0 {
+			resources := make([]string, 0, len(block.Resources))
+			for _, name := range block.Resources {
+				resources = append(resources, temporaries[name])
+			}
+			converted.ResourceIDs = &resources
+		}
 		blocks = append(blocks, converted)
 	}
 	checked, issues := domain.CheckTemplateBlocks(blocks)
@@ -281,16 +315,21 @@ func checkedBlocks(parsed []importBlock, temporaries map[string]string) ([]domai
 	return checked.Blocks, nil
 }
 
-func withImages(blocks []domain.TemplateBlock, images map[string]string) []domain.TemplateBlock {
+func withFileIDs(blocks []domain.TemplateBlock, ids map[string]string) []domain.TemplateBlock {
+	replace := func(input *[]string) *[]string {
+		if input == nil {
+			return nil
+		}
+		named := make([]string, 0, len(*input))
+		for _, temporary := range *input {
+			named = append(named, ids[temporary])
+		}
+		return &named
+	}
 	replaced := make([]domain.TemplateBlock, 0, len(blocks))
 	for _, block := range blocks {
-		if block.ImageIDs != nil {
-			named := make([]string, 0, len(*block.ImageIDs))
-			for _, temporary := range *block.ImageIDs {
-				named = append(named, images[temporary])
-			}
-			block.ImageIDs = &named
-		}
+		block.ImageIDs = replace(block.ImageIDs)
+		block.ResourceIDs = replace(block.ResourceIDs)
 		replaced = append(replaced, block)
 	}
 	return replaced
@@ -314,7 +353,7 @@ func digestOf(line preparedLine, place domain.BankPlace) ([]byte, error) {
 		nodes = append(nodes, node.String())
 	}
 	encoded, err := json.Marshal(digestDocument{
-		SourceName: line.sourceName, Place: nodes, Part: place.Part, Line: place.Line, Blocks: withImages(line.blocks, sums),
+		SourceName: line.sourceName, Place: nodes, Part: place.Part, Line: place.Line, Blocks: withFileIDs(line.blocks, sums),
 	})
 	if err != nil {
 		return nil, err

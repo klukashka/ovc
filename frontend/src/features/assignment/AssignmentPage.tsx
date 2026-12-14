@@ -84,6 +84,9 @@ interface FileRefusal {
 function earliestExpiry(submission: Submission): number | null {
   const instants: string[] = [];
   for (const block of submission.blocks) {
+    if (block.type !== 'material') {
+      for (const resource of block.resources ?? []) instants.push(resource.expires_at);
+    }
     if (block.type === 'material' && block.material !== null) {
       instants.push(block.material.expiresAt);
     }
