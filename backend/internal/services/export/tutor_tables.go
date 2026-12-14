@@ -221,6 +221,11 @@ func issueMaterialCells(b *tutorBuild, blocks []schemas.TutorExportIssueBlock) [
 				cells = append(cells, b.fileCell(image.Filename, image.Path))
 			}
 		}
+		if block.Resources != nil {
+			for _, image := range *block.Resources {
+				cells = append(cells, b.fileCell(image.Filename, image.Path))
+			}
+		}
 	}
 	return cells
 }

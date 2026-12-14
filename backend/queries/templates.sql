@@ -69,6 +69,11 @@ WHERE id = ANY (sqlc.arg(ids)::uuid[]) AND uploader_id = @uploader_id AND contex
 ORDER BY id
 FOR UPDATE;
 
+-- name: ListPromptResources :many
+SELECT id FROM attachments
+WHERE id = ANY (sqlc.arg(ids)::uuid[]) AND context = 'bank_import' AND width IS NULL AND state = 'bound'
+ORDER BY id;
+
 -- name: ListPromptPictures :many
 SELECT id FROM attachments
 WHERE id = ANY (sqlc.arg(ids)::uuid[]) AND context IN ('prompt_image', 'bank_import') AND width IS NOT NULL AND state IN ('pending', 'bound')

@@ -179,6 +179,13 @@ func blockBody(block library.StudentBlock, at files.DownloadReference, path file
 		}
 		body.Images = &images
 	}
+	if block.Resources != nil {
+		resources := make([]schemas.StudentExportTemplateFile, 0, len(block.Resources))
+		for _, image := range block.Resources {
+			resources = append(resources, templateFileBody(image, at, path))
+		}
+		body.Resources = &resources
+	}
 	return body
 }
 

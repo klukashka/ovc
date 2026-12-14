@@ -44,6 +44,7 @@ type TemplateBlock struct {
 	domain.TemplateBlock
 	Material   *TemplateMaterial
 	Images     []TemplateFile
+	Resources  []TemplateFile
 	Linked     bool
 	SourceName *string
 }
@@ -590,6 +591,25 @@ func (s *Service) PlanReferences(
 	if err != nil {
 		return ReferencePlan{}, err
 	}
+	if len(checked.Resources) > 0 {
+		for _, id := range checked.Resources {
+			if !slices.Contains(existing, id) {
+				return ReferencePlan{}, ErrNotFound
+			}
+		}
+		allowed, err := repos.Library.PromptResources(ctx, checked.Resources)
+		if err != nil {
+			return ReferencePlan{}, err
+		}
+		for _, id := range checked.Resources {
+			if !slices.Contains(allowed, id) {
+				return ReferencePlan{}, ErrNotFound
+			}
+			if !slices.Contains(wanted, id) {
+				wanted = append(wanted, id)
+			}
+		}
+	}
 	materialFiles, err := s.wantedMaterialFiles(ctx, repos, tutor, existing, checked)
 	if err != nil {
 		return ReferencePlan{}, err
@@ -766,6 +786,13 @@ func (s *Service) DescribeBlocks(
 				}
 			}
 		}
+		if block.ResourceIDs != nil {
+			for _, text := range *block.ResourceIDs {
+				if image, valid := domain.ParseUUID[domain.AttachmentID](text); valid {
+					imageIDs = append(imageIDs, image)
+				}
+			}
+		}
 	}
 	materials, err := repos.Library.TemplateMaterialFiles(ctx, tutor, materialIDs)
 	if err != nil {
@@ -793,6 +820,16 @@ func (s *Service) DescribeBlocks(
 					return nil, err
 				}
 				view.Images = append(view.Images, image)
+			}
+		}
+		if block.ResourceIDs != nil {
+			view.Resources = make([]TemplateFile, 0, len(*block.ResourceIDs))
+			for _, text := range *block.ResourceIDs {
+				image, err := describeImage(images, address, text, now)
+				if err != nil {
+					return nil, err
+				}
+				view.Resources = append(view.Resources, image)
 			}
 		}
 		described = append(described, view)

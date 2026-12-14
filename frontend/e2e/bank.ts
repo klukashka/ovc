@@ -171,7 +171,37 @@ function choiceTask(suffix: string, keyLabel: string, label: string, line: numbe
   };
 }
 
-function choiceLineOf(task: SeededTask, place: Record<string, unknown>, picture = false): Record<string, unknown> {
+type ChoiceFiles = 'picture' | 'resources' | 'none';
+
+export const sharedDocumentText = 'OVC: 2, 4, 8, 16.';
+
+function sampleWav(): Buffer {
+  const sampleRate = 8000;
+  const samples = sampleRate / 2;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF');
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let index = 0; index < samples; index++) {
+    wav.writeInt16LE(Math.round(1000 * Math.sin((2 * Math.PI * 440 * index) / sampleRate)), 44 + index * 2);
+  }
+  return wav;
+}
+
+function choiceLineOf(
+  task: SeededTask,
+  place: Record<string, unknown>,
+  files: ChoiceFiles = 'none',
+): Record<string, unknown> {
   return {
     ...place,
     source_key: task.key,
@@ -181,7 +211,8 @@ function choiceLineOf(task: SeededTask, place: Record<string, unknown>, picture 
         id: randomUUID(),
         type: 'single_choice',
         prompt: task.prompt,
-        ...(picture ? { image_ids: [{ picture: ownPictureName }] } : {}),
+        ...(files === 'picture' ? { image_ids: [{ picture: ownPictureName }] } : {}),
+        ...(files === 'resources' ? { resources: ['source.txt', 'sample.wav'] } : {}),
         points: 1,
         explanation: task.explanation,
         options: [
@@ -248,6 +279,7 @@ async function importSharedPictures(
   deployment: Deployment,
   file: string,
   expectedTasks: number,
+  expectedFiles: number,
   evidence: PictureFixtureEvidence[],
 ): Promise<void> {
   pictureFixtureCommand(deployment, 'before_import', ['bank', 'status'], evidence);
@@ -260,7 +292,7 @@ async function importSharedPictures(
   ) {
     throw pictureFixtureFailure('import', 'import_incomplete', evidence);
   }
-  if (imported.pictures_staged !== 1) {
+  if (imported.pictures_staged !== expectedFiles) {
     throw pictureFixtureFailure('import', 'picture_import_incomplete', evidence);
   }
   const control = testControl(deployment);
@@ -276,7 +308,7 @@ async function importSharedPictures(
 export async function seedSharedBank(
   deployment: Deployment,
   operator: TestAccount,
-  withChoicePicture = false,
+  files: ChoiceFiles = 'none',
 ): Promise<SharedBank> {
   const suffix = randomBytes(4).toString('hex');
   const subject = await addNode(deployment, operator, 'subject', `Биология ${suffix}`, null);
@@ -295,7 +327,7 @@ export async function seedSharedBank(
   const choice = choiceTask(suffix, 'main', 'основной', choiceLine);
   const vanishing = choiceTask(suffix, 'vanishing', 'исчезающий', vanishingLine);
   const lines = [
-    choiceLineOf(choice, place, withChoicePicture),
+    choiceLineOf(choice, place, files),
     choiceLineOf(vanishing, place),
     ...Array.from({ length: fillerCount }, (_, index) => fillerLineOf(index + 1, suffix, place)),
   ];
@@ -304,12 +336,16 @@ export async function seedSharedBank(
   try {
     const file = join(folder, 'tasks.jsonl');
     await writeFile(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`, { mode: 0o600 });
-    if (withChoicePicture) {
-      await mkdir(`${file}.pictures`, { mode: 0o700 });
-      await writeFile(join(`${file}.pictures`, ownPictureName), pictureBytes, { mode: 0o600 });
-    }
-    if (withChoicePicture) {
-      await importSharedPictures(deployment, file, lines.length, pictureEvidence);
+    if (files !== 'none') {
+      const directory = `${file}.pictures`;
+      await mkdir(directory, { mode: 0o700 });
+      if (files === 'picture') {
+        await writeFile(join(directory, ownPictureName), pictureBytes, { mode: 0o600 });
+      } else {
+        await writeFile(join(directory, 'source.txt'), sharedDocumentText, { mode: 0o600 });
+        await writeFile(join(directory, 'sample.wav'), sampleWav(), { mode: 0o600 });
+      }
+      await importSharedPictures(deployment, file, lines.length, files === 'picture' ? 1 : 2, pictureEvidence);
     } else {
       deployment.administer(['bank', 'import', file]);
     }
@@ -326,7 +362,7 @@ export async function seedSharedBank(
     await rm(folder, { recursive: true, force: true });
   }
   const publish = ['bank', 'publish', ...lines.map((line) => textOf(line, 'source_key'))];
-  if (withChoicePicture) {
+  if (files !== 'none') {
     const published = pictureFixtureCommand(deployment, 'publish', publish, pictureEvidence);
     if (published.published_count !== lines.length) {
       throw pictureFixtureFailure('publish', 'publication_incomplete', pictureEvidence);

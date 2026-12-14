@@ -161,6 +161,11 @@ func (r Library) LockBindablePromptImages(
 	return one(locked, err, "lock bindable prompt images")
 }
 
+func (r Library) PromptResources(ctx context.Context, ids []domain.AttachmentID) ([]domain.AttachmentID, error) {
+	resources, err := r.queries.ListPromptResources(ctx, uuids(ids))
+	return one(resources, err, "operator prompt resources")
+}
+
 func (r Library) PromptPictures(ctx context.Context, ids []domain.AttachmentID) ([]domain.AttachmentID, error) {
 	if len(ids) == 0 {
 		return nil, nil

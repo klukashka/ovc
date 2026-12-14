@@ -386,9 +386,37 @@ describe('My data states', () => {
     expect(
       screen.getByText(`Available until ${formatDateTime(ready.expires_at ?? '', 'ru', 'Europe/Moscow')}.`),
     ).toBeDefined();
-    expect(button('Download')).toBeDefined();
+    expect(button('Download').textContent).toBe('');
+    expect(button('Download').querySelector('svg')).not.toBeNull();
     expect(button('Export actions')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Delete export' })).toBeNull();
+  });
+
+  test('keyboard focus shows the download tooltip', async () => {
+    const server = fakeServer();
+    await shownExport(server, readyExport(server));
+    const download = button('Download');
+
+    await act(async () => {
+      download.focus();
+    });
+
+    expect(screen.getByText('Download')).toBeDefined();
+  });
+
+  test('Escape dismisses the download tooltip and leaves focus on the button', async () => {
+    const server = fakeServer();
+    await shownExport(server, readyExport(server));
+    const download = button('Download');
+    await act(async () => {
+      download.focus();
+    });
+    const tooltip = screen.getByText('Download');
+
+    fireEvent.keyDown(download, { key: 'Escape' });
+
+    expect(tooltip.isConnected).toBe(false);
+    expect(document.activeElement).toBe(download);
   });
 
   test.each<[ExportFailure, string]>([

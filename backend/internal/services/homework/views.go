@@ -66,8 +66,9 @@ type IssueMaterial struct {
 
 type IssueBlock struct {
 	domain.TemplateBlock
-	Material *IssueMaterial
-	Images   []IssueFile
+	Material  *IssueMaterial
+	Images    []IssueFile
+	Resources []IssueFile
 }
 
 type IssueSubmission struct {

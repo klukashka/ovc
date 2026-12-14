@@ -42,6 +42,7 @@ type StudentBlock struct {
 	AllowTextAnswer   *bool
 	Material          *StudentMaterial
 	Images            []StudentFile
+	Resources         []StudentFile
 }
 
 type StudentTemplate struct {
@@ -67,6 +68,9 @@ func StudentBlocks(blocks []TemplateBlock) []StudentBlock {
 
 func studentBlockOf(block TemplateBlock) StudentBlock {
 	student := StudentBlock{ID: block.ID, Type: block.Type}
+	for _, resource := range block.Resources {
+		student.Resources = append(student.Resources, studentFileOf(resource))
+	}
 	switch block.Type {
 	case domain.BlockInstruction:
 		student.Text = emptyWhenMissing(block.Text)

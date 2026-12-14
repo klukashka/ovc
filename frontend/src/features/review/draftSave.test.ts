@@ -30,6 +30,7 @@ function submissionAt(position: DraftPosition): ReviewSubmission {
     percentage: null,
     studentName: 'Anna',
     questions: [],
+    blocks: [],
     answers: new Map(),
     draft: { ...position, feedback: '', items: new Map() },
     published: null,

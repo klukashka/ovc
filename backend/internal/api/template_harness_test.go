@@ -25,6 +25,7 @@ type templateBlockJSON struct {
 	MaterialID        *string                    `json:"material_id,omitempty"`
 	Prompt            *string                    `json:"prompt,omitempty"`
 	ImageIDs          *[]string                  `json:"image_ids,omitempty"`
+	ResourceIDs       *[]string                  `json:"resource_ids,omitempty"`
 	Options           *[]templateOptionJSON      `json:"options,omitempty"`
 	Scoring           *string                    `json:"scoring,omitempty"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
@@ -54,6 +55,7 @@ type templateBlockBody struct {
 	templateBlockJSON
 	Material   *templateFileBody  `json:"material"`
 	Images     []templateFileBody `json:"images"`
+	Resources  []templateFileBody `json:"resources"`
 	BankLinked bool               `json:"bank_linked"`
 	SourceName *string            `json:"source_name"`
 }

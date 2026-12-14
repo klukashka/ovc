@@ -53,6 +53,15 @@ func (s *Service) snapshotOf(template library.IssuableTemplate) (snapshot, error
 				seen[image] = true
 			}
 		}
+		if block.ResourceIDs != nil {
+			for _, text := range *block.ResourceIDs {
+				image, valid := domain.ParseUUID[domain.AttachmentID](text)
+				if !valid {
+					return snapshot{}, errSnapshotImageInvalid
+				}
+				seen[image] = true
+			}
+		}
 		if block.MaterialID != nil {
 			material, valid := domain.ParseUUID[domain.MaterialID](*block.MaterialID)
 			copied, found := template.Materials[material]

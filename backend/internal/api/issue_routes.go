@@ -11,6 +11,7 @@ import (
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/files"
 	"ovc/backend/internal/services/homework"
 )
 
@@ -347,6 +348,16 @@ func issueBlockBody(block homework.IssueBlock) schemas.IssueBlock {
 			})
 		}
 		body.Images = &images
+	}
+	if block.ResourceIDs != nil {
+		resources := make([]schemas.TemplateFile, 0, len(block.Resources))
+		for _, resource := range block.Resources {
+			resources = append(resources, schemas.TemplateFile{
+				AttachmentID: resource.Attachment.String(), Filename: resource.Filename, MediaType: resource.MediaType, SizeBytes: resource.SizeBytes,
+				Width: resource.Width, Height: resource.Height, URL: files.ResourceURL(resource.URL), ExpiresAt: resource.ExpiresAt.UTC(),
+			})
+		}
+		body.Resources = &resources
 	}
 	return body
 }

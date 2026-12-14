@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { useScheduler } from '../../app/clock.ts';
 import { useVisibility } from '../../app/visibility.ts';
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
+import { backButtonClass } from '../../components/ui/BackButton.tsx';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import {
   ActionButton,
@@ -26,7 +27,8 @@ import {
   quietButtonClass,
   retryAfterSeconds,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { Tooltip } from '../../components/ui/Tooltip.tsx';
+import { DownloadIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed, focusHeadingIfLost } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
@@ -242,14 +244,17 @@ function ExportState({
             <p>{t('myData.expires', { time: formatDateTime(shown.expires_at, me.language, me.timezone) })}</p>
           )}
           <FormActions>
-            <ActionButton
-              busy={busyWith('download')}
-              unavailable={busy}
-              onClick={onDownload}
-              className={primaryButtonClass}
-            >
-              {t('myData.download')}
-            </ActionButton>
+            <Tooltip text={t('myData.download')}>
+              <ActionButton
+                busy={busyWith('download')}
+                unavailable={busy}
+                onClick={onDownload}
+                className={backButtonClass}
+                label={t('myData.download')}
+              >
+                <DownloadIcon size={20} />
+              </ActionButton>
+            </Tooltip>
             <ActionMenu
               label={t('myData.exportActions')}
               unavailable={busy}
