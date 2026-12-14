@@ -104,9 +104,15 @@ SET run_id = excluded.run_id, source_name = excluded.source_name, subject_id = e
 DELETE FROM bank_import_updates WHERE shared_task_id = @shared_task_id;
 
 -- name: ListSharedTaskBoundPictures :many
-SELECT attachments.id, attachments.sha256
+SELECT attachments.id, attachments.sha256, attachments.media_type, attachments.size_bytes,
+       EXISTS (
+           SELECT 1 FROM bank_import_pictures AS imported
+           WHERE imported.id = attachments.id AND imported.shared_task_id = attachment_references.ref_id
+             AND imported.state = 'moved' AND imported.media_type = attachments.media_type
+             AND imported.size_bytes = attachments.size_bytes AND imported.sha256 = attachments.sha256
+       ) AS moved_here
 FROM attachment_references
-JOIN attachments ON attachments.id = attachment_references.attachment_id AND attachments.state = 'bound'
+JOIN attachments ON attachments.id = attachment_references.attachment_id AND attachments.state = 'bound' AND attachments.context = 'bank_import'
 WHERE attachment_references.ref_kind = 'shared_task' AND attachment_references.ref_id = sqlc.arg(shared_task_id)::uuid
 ORDER BY attachments.id;
 
@@ -114,7 +120,7 @@ ORDER BY attachments.id;
 SELECT id, sha256 FROM bank_import_pictures WHERE shared_task_id = @shared_task_id AND state = 'staged' ORDER BY id;
 
 -- name: ListBankImportPictureStates :many
-SELECT id, state FROM bank_import_pictures WHERE id = ANY (sqlc.arg(ids)::uuid[]) ORDER BY id;
+SELECT id, state FROM bank_import_pictures WHERE shared_task_id = @shared_task_id AND id = ANY (sqlc.arg(ids)::uuid[]) ORDER BY id;
 
 -- name: CreateBankImportPicture :exec
 INSERT INTO bank_import_pictures (

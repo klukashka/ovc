@@ -305,11 +305,9 @@ func (r BankImport) DeleteUpdate(ctx context.Context, task domain.SharedTaskID) 
 	return applied(rows, err, "delete a pending bank import update")
 }
 
-func (r BankImport) BoundPictures(ctx context.Context, task domain.SharedTaskID) ([]BankPictureHash, error) {
+func (r BankImport) BoundPictures(ctx context.Context, task domain.SharedTaskID) ([]BankBoundPictureHash, error) {
 	rows, err := r.queries.ListSharedTaskBoundPictures(ctx, uuidOf(task))
-	return convertRows(rows, err, "a shared task's bound pictures", func(row dbgen.ListSharedTaskBoundPicturesRow) BankPictureHash {
-		return BankPictureHash{ID: row.ID, SHA256: row.Sha256}
-	})
+	return one(rows, err, "a shared task's bound pictures")
 }
 
 func (r BankImport) StagedPictures(ctx context.Context, task domain.SharedTaskID) ([]BankPictureHash, error) {
@@ -319,8 +317,8 @@ func (r BankImport) StagedPictures(ctx context.Context, task domain.SharedTaskID
 	})
 }
 
-func (r BankImport) PictureStates(ctx context.Context, ids []domain.AttachmentID) (map[domain.AttachmentID]domain.BankPictureState, error) {
-	rows, err := r.queries.ListBankImportPictureStates(ctx, uuidsOf(ids))
+func (r BankImport) PictureStates(ctx context.Context, task domain.SharedTaskID, ids []domain.AttachmentID) (map[domain.AttachmentID]domain.BankPictureState, error) {
+	rows, err := r.queries.ListBankImportPictureStates(ctx, dbgen.ListBankImportPictureStatesParams{SharedTaskID: uuidOf(task), Ids: uuidsOf(ids)})
 	if err != nil {
 		return nil, done(err, "the states of bank import pictures")
 	}

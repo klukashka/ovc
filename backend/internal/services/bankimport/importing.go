@@ -385,7 +385,7 @@ func lockExisting(ctx context.Context, repos repositories.Repositories, key stri
 		return existingTask{}, false, err
 	}
 	for _, picture := range bound {
-		existing.byChecksum[string(picture.SHA256)] = picture.ID
+		existing.byChecksum[string(picture.Sha256)] = picture.ID
 	}
 	staged, err := repos.BankImport.StagedPictures(ctx, row.ID)
 	if err != nil {
@@ -430,11 +430,11 @@ func sameContent(ctx context.Context, repos repositories.Repositories, existing 
 	if !bytes.Equal(current, digest) {
 		return false, nil
 	}
-	images, err := imagesOf(blocks)
+	images, err := attachmentIDsOf(blocks)
 	if err != nil || len(images) == 0 {
 		return err == nil, err
 	}
-	states, err := repos.BankImport.PictureStates(ctx, images)
+	states, err := repos.BankImport.PictureStates(ctx, existing.row.ID, images)
 	if err != nil {
 		return false, err
 	}
@@ -530,8 +530,15 @@ func (s *Service) update(
 		if err := repos.BankImport.SaveUpdate(ctx, repositories.BankImportUpdate{Task: task, Run: run, Content: content}, now); err != nil {
 			return recorded{}, err
 		}
-	} else if err := s.apply(ctx, repos, task, content, now); err != nil {
-		return recorded{}, err
+	} else {
+		if existing.row.State == domain.SharedTaskListed {
+			if err := requireMovedFiles(ctx, repos, task, content.Blocks); err != nil {
+				return recorded{}, err
+			}
+		}
+		if err := s.apply(ctx, repos, task, content, now); err != nil {
+			return recorded{}, err
+		}
 	}
 	if err := stage(ctx, repos, run, task, fresh, now); err != nil {
 		return recorded{}, err
@@ -546,7 +553,7 @@ func (s *Service) apply(ctx context.Context, repos repositories.Repositories, ta
 	if _, err := repos.BankImport.DeleteUpdate(ctx, task); err != nil {
 		return err
 	}
-	images, err := imagesOf(content.Blocks)
+	images, err := attachmentIDsOf(content.Blocks)
 	if err != nil {
 		return err
 	}

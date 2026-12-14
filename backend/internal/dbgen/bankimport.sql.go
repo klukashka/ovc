@@ -428,16 +428,21 @@ func (q *Queries) ListBankImportNodes(ctx context.Context) ([]ListBankImportNode
 }
 
 const listBankImportPictureStates = `-- name: ListBankImportPictureStates :many
-SELECT id, state FROM bank_import_pictures WHERE id = ANY ($1::uuid[]) ORDER BY id
+SELECT id, state FROM bank_import_pictures WHERE shared_task_id = $1 AND id = ANY ($2::uuid[]) ORDER BY id
 `
+
+type ListBankImportPictureStatesParams struct {
+	SharedTaskID pgtype.UUID
+	Ids          []pgtype.UUID
+}
 
 type ListBankImportPictureStatesRow struct {
 	ID    pgtype.UUID
 	State string
 }
 
-func (q *Queries) ListBankImportPictureStates(ctx context.Context, ids []pgtype.UUID) ([]ListBankImportPictureStatesRow, error) {
-	rows, err := q.db.Query(ctx, listBankImportPictureStates, ids)
+func (q *Queries) ListBankImportPictureStates(ctx context.Context, arg ListBankImportPictureStatesParams) ([]ListBankImportPictureStatesRow, error) {
+	rows, err := q.db.Query(ctx, listBankImportPictureStates, arg.SharedTaskID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -457,16 +462,25 @@ func (q *Queries) ListBankImportPictureStates(ctx context.Context, ids []pgtype.
 }
 
 const listSharedTaskBoundPictures = `-- name: ListSharedTaskBoundPictures :many
-SELECT attachments.id, attachments.sha256
+SELECT attachments.id, attachments.sha256, attachments.media_type, attachments.size_bytes,
+       EXISTS (
+           SELECT 1 FROM bank_import_pictures AS imported
+           WHERE imported.id = attachments.id AND imported.shared_task_id = attachment_references.ref_id
+             AND imported.state = 'moved' AND imported.media_type = attachments.media_type
+             AND imported.size_bytes = attachments.size_bytes AND imported.sha256 = attachments.sha256
+       ) AS moved_here
 FROM attachment_references
-JOIN attachments ON attachments.id = attachment_references.attachment_id AND attachments.state = 'bound'
+JOIN attachments ON attachments.id = attachment_references.attachment_id AND attachments.state = 'bound' AND attachments.context = 'bank_import'
 WHERE attachment_references.ref_kind = 'shared_task' AND attachment_references.ref_id = $1::uuid
 ORDER BY attachments.id
 `
 
 type ListSharedTaskBoundPicturesRow struct {
-	ID     domain.AttachmentID
-	Sha256 []byte
+	ID        domain.AttachmentID
+	Sha256    []byte
+	MediaType *string
+	SizeBytes *int64
+	MovedHere bool
 }
 
 func (q *Queries) ListSharedTaskBoundPictures(ctx context.Context, sharedTaskID pgtype.UUID) ([]ListSharedTaskBoundPicturesRow, error) {
@@ -478,7 +492,13 @@ func (q *Queries) ListSharedTaskBoundPictures(ctx context.Context, sharedTaskID 
 	var items []ListSharedTaskBoundPicturesRow
 	for rows.Next() {
 		var i ListSharedTaskBoundPicturesRow
-		if err := rows.Scan(&i.ID, &i.Sha256); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sha256,
+			&i.MediaType,
+			&i.SizeBytes,
+			&i.MovedHere,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

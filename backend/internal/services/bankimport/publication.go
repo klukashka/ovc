@@ -10,6 +10,7 @@ import (
 
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/services/files"
 )
 
 var errInvalidStoredPicture = errors.New("a shared task names an invalid picture")
@@ -65,7 +66,7 @@ func (s *Service) setListing(ctx context.Context, keys []string, from domain.Sha
 				return ErrWrongState
 			}
 			if to == domain.SharedTaskListed {
-				if err := requireMovedPictures(ctx, repos, task.ID, task.Blocks); err != nil {
+				if err := requireMovedFiles(ctx, repos, task.ID, task.Blocks); err != nil {
 					return err
 				}
 			}
@@ -85,51 +86,87 @@ func (s *Service) setListing(ctx context.Context, keys []string, from domain.Sha
 	return unique, nil
 }
 
-func requireMovedPictures(ctx context.Context, repos repositories.Repositories, task domain.SharedTaskID, stored []byte) error {
-	images, err := imagesOf(stored)
-	if err != nil {
+func requireMovedFiles(ctx context.Context, repos repositories.Repositories, task domain.SharedTaskID, stored []byte) error {
+	refs, err := promptFiles(stored)
+	if err != nil || len(refs) == 0 {
 		return err
-	}
-	if len(images) == 0 {
-		return nil
 	}
 	bound, err := repos.BankImport.BoundPictures(ctx, task)
 	if err != nil {
 		return err
 	}
-	moved := make(map[domain.AttachmentID]bool, len(bound))
-	for _, picture := range bound {
-		moved[picture.ID] = true
+	moved := make(map[domain.AttachmentID]repositories.BankBoundPictureHash, len(bound))
+	for _, file := range bound {
+		moved[file.ID] = file
 	}
-	for _, image := range images {
-		if !moved[image] {
+	return validatePromptFiles(refs, moved)
+}
+
+func validatePromptFiles(refs []promptFile, moved map[domain.AttachmentID]repositories.BankBoundPictureHash) error {
+	remaining := int64(domain.BankImportTaskResourceMaxBytes)
+	for _, ref := range refs {
+		file, ok := moved[ref.id]
+		if !ok || file.MediaType == nil {
 			return ErrPicturesStaged
 		}
+		if !ref.resource {
+			if _, image := pictureExtensions[*file.MediaType]; !image {
+				return ErrPicturesStaged
+			}
+			continue
+		}
+		if _, allowed := files.OperatorResourceExtension(*file.MediaType); !allowed || !file.MovedHere ||
+			file.SizeBytes == nil || *file.SizeBytes <= 0 || *file.SizeBytes > domain.BankImportResourceMaxBytes || *file.SizeBytes > remaining {
+			return ErrPicturesStaged
+		}
+		remaining -= *file.SizeBytes
 	}
 	return nil
 }
 
-func imagesOf(stored []byte) ([]domain.AttachmentID, error) {
-	var blocks []domain.TemplateBlock
+type promptFile struct {
+	id       domain.AttachmentID
+	resource bool
+}
+
+func promptFiles(stored []byte) ([]promptFile, error) {
+	var blocks []struct {
+		Images    []string `json:"image_ids"`
+		Resources []string `json:"resource_ids"`
+	}
 	if err := json.Unmarshal(stored, &blocks); err != nil {
-		return nil, fmt.Errorf("decode a shared task's blocks: %w", err)
+		return nil, fmt.Errorf("%w: decode a shared task's blocks: %w", errInvalidStoredPicture, err)
 	}
-	var images []domain.AttachmentID
+	var refs []promptFile
 	for _, block := range blocks {
-		if block.ImageIDs == nil {
-			continue
+		if len(block.Resources) > domain.BankImportBlockResourceLimit {
+			return nil, errInvalidStoredPicture
 		}
-		for _, text := range *block.ImageIDs {
-			image, valid := domain.ParseUUID[domain.AttachmentID](text)
-			if !valid {
-				return nil, errInvalidStoredPicture
-			}
-			if !slices.Contains(images, image) {
-				images = append(images, image)
+		for i, ids := range [][]string{block.Images, block.Resources} {
+			for _, text := range ids {
+				id, valid := domain.ParseUUID[domain.AttachmentID](text)
+				if !valid {
+					return nil, errInvalidStoredPicture
+				}
+				refs = append(refs, promptFile{id: id, resource: i == 1})
 			}
 		}
 	}
-	return images, nil
+	return refs, nil
+}
+
+func attachmentIDsOf(stored []byte) ([]domain.AttachmentID, error) {
+	refs, err := promptFiles(stored)
+	if err != nil {
+		return nil, err
+	}
+	var ids []domain.AttachmentID
+	for _, ref := range refs {
+		if !slices.Contains(ids, ref.id) {
+			ids = append(ids, ref.id)
+		}
+	}
+	return ids, nil
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {

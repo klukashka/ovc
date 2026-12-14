@@ -201,11 +201,14 @@ func (s *Service) applyPendingUpdate(ctx context.Context, repos repositories.Rep
 	if err != nil {
 		return err
 	}
-	images, err := imagesOf(pending.Content.Blocks)
+	images, err := attachmentIDsOf(pending.Content.Blocks)
+	if errors.Is(err, errInvalidStoredPicture) {
+		return s.dropUpdate(ctx, repos, task, now)
+	}
 	if err != nil {
 		return err
 	}
-	states, err := repos.BankImport.PictureStates(ctx, images)
+	states, err := repos.BankImport.PictureStates(ctx, task, images)
 	if err != nil {
 		return err
 	}
@@ -217,6 +220,12 @@ func (s *Service) applyPendingUpdate(ctx context.Context, repos repositories.Rep
 			return s.dropUpdate(ctx, repos, task, now)
 		case domain.BankPictureMoved:
 		}
+	}
+	if err := requireMovedFiles(ctx, repos, task, pending.Content.Blocks); err != nil {
+		if errors.Is(err, ErrPicturesStaged) || errors.Is(err, errInvalidStoredPicture) {
+			return s.dropUpdate(ctx, repos, task, now)
+		}
+		return err
 	}
 	return s.apply(ctx, repos, task, pending.Content, now)
 }
@@ -232,7 +241,10 @@ func (s *Service) failPicture(ctx context.Context, repos repositories.Repositori
 	if err != nil {
 		return err
 	}
-	images, err := imagesOf(pending.Content.Blocks)
+	images, err := attachmentIDsOf(pending.Content.Blocks)
+	if errors.Is(err, errInvalidStoredPicture) {
+		return s.dropUpdate(ctx, repos, task, now)
+	}
 	if err != nil || !slices.Contains(images, picture) {
 		return err
 	}
@@ -247,7 +259,7 @@ func (s *Service) dropUpdate(ctx context.Context, repos repositories.Repositorie
 	if err != nil {
 		return err
 	}
-	named, err := imagesOf(current)
+	named, err := attachmentIDsOf(current)
 	if err != nil {
 		return err
 	}

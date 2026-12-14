@@ -684,3 +684,7 @@ T-9 and T-50 (owner decision of 2026-12-13, wording pending owner review). The s
 ## Shared bank filter metadata
 
 T-50 and T-51 (owner decision of 2026-12-13, wording pending owner review). The confirmed tutor's no-store taxonomy response carries only the distinct exam, part and line combinations of listed shared tasks under active nodes. No own-bank row, unpublished-only combination, task identifier, score or key contributes to these options. A cached choice conveys no right to fetch a task. Search, checking and downloading still enforce the current listing and viewer rules.
+
+## Operator resource bindings
+
+T-13, T-20 and T-51 (pending owner review). Before listing or replacing a listed task, verify the operator attachment reference and check each resource against the same task's completed import. Reject substitution between pictures and resources. A failed pending replacement preserves the current task. This check does not enable resource input or grant download access.
