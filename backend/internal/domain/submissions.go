@@ -162,6 +162,9 @@ func ScoreAnswerV1(block IssueBlock, value AnswerValue) (StoredScore, error) {
 		if value.Parts != nil {
 			parts = *value.Parts
 		}
+		if block.Structure.PairCredit {
+			return scoreIntegerPair(block.Structure.Keys, parts)
+		}
 		if block.Structure.DecimalPair {
 			return scoreDecimalPair(block, parts)
 		}

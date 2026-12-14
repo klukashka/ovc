@@ -69,7 +69,8 @@ export function initialStructure(type: StructuredType): Structure {
 }
 export function withPoints(q: QuestionBlock, points: number): QuestionBlock {
   if (!('structure' in q)) return { ...q, points };
-  const { structure } = q;
+  const structure = { ...q.structure };
+  if (points !== 2) delete structure.pair_credit;
   return {
     ...q,
     points,

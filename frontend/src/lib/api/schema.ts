@@ -3192,6 +3192,7 @@ export interface components {
             holes: number[];
             keys: string[];
             labels: string[];
+            pair_credit?: boolean;
             require_complete?: boolean;
             scale: number[];
         };

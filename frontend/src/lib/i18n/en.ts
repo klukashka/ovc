@@ -8,6 +8,9 @@ export const en: Resources = {
     frenchExam: 'French exam',
   },
   structured: {
+    pairCredit: '1 point for reversing the numbers',
+    pairCreditHint:
+      'Enter two non-negative integers. Award 2 points for the correct order, 1 for reversed order or one correct position. Changing the number of fields or the maximum score turns this rule off.',
     measurement: 'Reading and uncertainty',
     reading: 'Reading',
     uncertainty: 'Absolute uncertainty',

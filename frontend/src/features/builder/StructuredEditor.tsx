@@ -103,6 +103,7 @@ export function StructuredEditor({
   function update(patch: Partial<Structure>): void {
     const next = { ...q, ...patch };
     const n = next.keys.length;
+    if (n !== count) delete next.pair_credit;
     if (n !== count)
       next.scale = Array.from({ length: n + 1 }, (_, i) =>
         i === n
@@ -159,7 +160,7 @@ export function StructuredEditor({
           holes.push(labels.length);
           keys.push(v);
           labels.push('');
-        } else labels.push(v);
+        } else labels.push(q.pair_credit === true && old >= 0 ? '' : v);
       }
     if (!holes.length) return;
     update({ labels, keys, holes, columns: cols });
@@ -403,8 +404,27 @@ export function StructuredEditor({
           )}
         </>
       )}
+      {kind === 'table' && count === 2 && max === 2 ? (
+        <>
+          <label className="flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-5 accent-accent"
+              checked={q.pair_credit === true}
+              onChange={(e) => {
+                const enabled = e.currentTarget.checked;
+                update(enabled ? { pair_credit: true, scale: [2, 1, 0] } : { pair_credit: false });
+              }}
+            />
+            {t('structured.pairCredit')}
+          </label>
+          {q.pair_credit === true ? (
+            <p className="text-small text-text-muted">{t('structured.pairCreditHint')}</p>
+          ) : null}
+        </>
+      ) : null}
       {error === undefined ? null : <p className="text-danger">{error}</p>}
-      {measurement ? (
+      {measurement || q.pair_credit === true ? (
         <p className="text-small text-text-muted">
           {t('structured.scale')} · {q.scale.join(' / ')}
         </p>

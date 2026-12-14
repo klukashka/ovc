@@ -206,3 +206,29 @@ test('measurement input preserves partial and malformed drafts and marks invalid
   expect(uncertainty.getAttribute('aria-invalid')).toBeNull();
   expect(screen.getByLabelText<HTMLInputElement>('Показание').value).toBe('-2,500');
 });
+
+function PairExercise(): ReactElement {
+  const [q, set] = useState({ ...initialStructure('table'), keys: ['239', '259670'], scale: [2, 0, 0] });
+  return <StructuredEditor kind="table" value={q} onChange={set} error={undefined} />;
+}
+
+test('pair credit fixes the grading scale and describes both partial results', async () => {
+  await show(<PairExercise />);
+  const checkbox = screen.getByLabelText<HTMLInputElement>('1 балл за переставленные числа');
+
+  fireEvent.click(checkbox);
+
+  expect(checkbox.checked).toBe(true);
+  expect(screen.getByText(/за перестановку или одно число/)).not.toBeNull();
+  expect(screen.getByText(/2 \/ 1 \/ 0/)).not.toBeNull();
+});
+
+test('leaving a pair answer cell clears the private key before displaying the label', async () => {
+  await show(<PairExercise />);
+  fireEvent.click(screen.getByLabelText('1 балл за переставленные числа'));
+
+  fireEvent.click(screen.getByLabelText('Пропуск 2, 2'));
+
+  expect(screen.getByLabelText<HTMLInputElement>('Ячейка 2, 2').value).toBe('');
+  expect(screen.queryByLabelText('1 балл за переставленные числа')).toBeNull();
+});

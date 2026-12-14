@@ -6,6 +6,7 @@ import (
 )
 
 type StructuredQuestion struct {
+	PairCredit      bool     `json:"pair_credit,omitempty"`
 	DecimalPair     bool     `json:"decimal_pair,omitempty"`
 	DigitMax        *int32   `json:"digit_max,omitempty" minimum:"1" maximum:"9"`
 	RequireComplete bool     `json:"require_complete,omitempty"`
@@ -51,6 +52,9 @@ func (b TemplateBlock) validStructure() bool {
 		return false
 	}
 	n := len(q.Keys)
+	if q.PairCredit && (b.Type != BlockTable || n != 2 || *b.Points != 2 || q.Scale[1] != 1) {
+		return false
+	}
 	if q.DecimalPair && (b.Type != BlockCloze || n != 2 || q.DigitMax != nil || q.Scale[1] != 0) {
 		return false
 	}
@@ -97,6 +101,9 @@ func structuredProblems(b TemplateBlock) []ProblemCode {
 		return []ProblemCode{ProblemStructure}
 	}
 	q := b.Structure
+	if q.PairCredit && (!integerKey(q.Keys[0]) || !integerKey(q.Keys[1])) {
+		return []ProblemCode{ProblemStructure}
+	}
 	if q.DecimalPair {
 		if _, ok := parseDecimalPair(q.Keys); !ok {
 			return []ProblemCode{ProblemStructure}
@@ -140,6 +147,19 @@ func (b TemplateBlock) ValidParts(parts []string) bool {
 			if !slices.Contains(b.Structure.Keys, x) || slices.Contains(parts[:i], x) {
 				return false
 			}
+		}
+	}
+	return true
+}
+
+func integerKey(value string) bool {
+	value = strings.TrimSpace(value)
+	if len(value) == 0 || len(value) > AnswerNumberMaxRunes {
+		return false
+	}
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return false
 		}
 	}
 	return true

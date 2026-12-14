@@ -1,6 +1,9 @@
 package domain
 
-import "unicode/utf8"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 const StructuredMaxParts = 60
 
@@ -51,4 +54,27 @@ func ScorePartsV1(points int32, scale []int32, expected, given []string) (AutoSc
 
 func validPartText(value string) bool {
 	return utf8.ValidString(value) && utf8.RuneCountInString(value) <= AnswerShortTextMaxRunes
+}
+
+func scoreIntegerPair(keys, parts []string) (StoredScore, error) {
+	if !integerKey(keys[0]) || !integerKey(keys[1]) {
+		return StoredScore{}, ErrAnswerKeyInvalid
+	}
+	if len(parts) == 0 {
+		return StoredScore{}, nil
+	}
+	if len(parts) != 2 || !validPartText(parts[0]) || !validPartText(parts[1]) {
+		return StoredScore{}, ErrAnswerShapeInvalid
+	}
+	equal := func(a, b string) bool {
+		return integerKey(a) && strings.TrimLeft(strings.TrimSpace(a), "0") == strings.TrimLeft(strings.TrimSpace(b), "0")
+	}
+	first, second := equal(parts[0], keys[0]), equal(parts[1], keys[1])
+	if first && second {
+		return StoredScore{Points: 2, Correct: true}, nil
+	}
+	if first || second || equal(parts[0], keys[1]) && equal(parts[1], keys[0]) {
+		return StoredScore{Points: 1}, nil
+	}
+	return StoredScore{}, nil
 }

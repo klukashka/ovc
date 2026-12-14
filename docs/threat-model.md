@@ -692,3 +692,7 @@ T-13, T-20 and T-51 (pending owner review). Before listing or replacing a listed
 ## Published bank pictures
 
 T-13, T-27 and T-51 (pending owner review). A retained reference alone cannot authorise a shared picture. Check the attachment context, picture type and membership in the currently listed blocks on both `GET /attachments/{id}` and `GET /files/{id}`. Search and task reads generate embedded addresses directly from published image identifiers. Delivery rechecks these addresses too. This excludes objects of an unfinished replacement and revokes old shared addresses once the current blocks stop naming the picture. Copies and issued work keep their independent access checks.
+
+## Exam table scoring
+
+Owner decision of 2026-12-14, wording pending owner review. T-9 and T-50. The server evaluates the saved pair rule and keys from the issued snapshot. The student submits only the existing positional parts. A partial result never sets the correct flag. The shared bank oracle still discloses only correctness. Removing an answer cell in this mode clears its key instead of restoring it into the visible label.

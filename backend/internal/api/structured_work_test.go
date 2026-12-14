@@ -140,3 +140,29 @@ func TestSingleExchangeInIssuedWork(t *testing.T) {
 		t.Fatal("one replacement must earn one of two points")
 	}
 }
+
+func TestIssuedTableKeepsPairCreditPrivate(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	table := structuredBlock(1, domain.BlockTable, []string{"First", "Second", "", ""}, []string{"2357901", "1894623"})
+	table.Structure.PairCredit = true
+	table.Structure.Columns = 2
+	table.Structure.Holes = []int32{2, 3}
+	p := h.workParties(t, table)
+	body := answersJSON(t, 1, saveID(1), partAnswer(1, "1894623", "2357901"))
+
+	initial := h.submissionAnswer(t, p.studentToken, p.submission)
+	saved := h.saved(t, p.studentToken, p.submission, body)
+	submitted := h.submitted(t, p.studentToken, p.submission, saved.Version)
+	review := h.tutorWork(t, p.tutorToken, p.submission)
+
+	h.mustAnswer(t, initial, http.StatusOK)
+	for _, secret := range []string{"2357901", "1894623", "pair_credit", `"scale"`} {
+		if strings.Contains(initial.body, secret) {
+			t.Error("private pair information reached the student")
+		}
+	}
+	if submitted.Revealed != nil || review.AutoPoints == nil || *review.AutoPoints != 1 || review.MaxPoints != 2 {
+		t.Fatal("issued pair did not give private partial credit")
+	}
+}

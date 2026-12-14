@@ -232,6 +232,8 @@ function fieldProblems(question: QuestionBlock): readonly QuestionProblem[] {
     case 'cloze':
     case 'table':
       return question.structure.keys.some(blank) ||
+        (question.structure.pair_credit === true &&
+          question.structure.keys.some((key) => !/^[0-9]{1,64}$/.test(key.trim()))) ||
         (question.structure.decimal_pair === true &&
           (question.structure.keys.length !== 2 || !question.structure.keys.every(validMeasurement))) ||
         (question.structure.digit_max !== undefined &&

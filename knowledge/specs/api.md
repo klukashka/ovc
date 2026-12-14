@@ -407,3 +407,7 @@ Owner decision of 2026-12-14, wording pending owner review. Only `short_text` te
 ## Exam resources in the bank
 
 Pending activation, owner decision of 2026-12-13, wording pending owner review. An absent resource list denotes no resources. Prompt readers receive generated file names, media types, sizes and short-lived download links after authorisation. On every request, including audio playback, check the applicable listing, copy or snapshot reference and the reader's current access. Do not expose storage keys or operator paths. Reject a client attempt to bind an unrelated resource. Serve documents as attachments. See [resource constraints](files.md#operator-exam-resources).
+
+## Exam table scoring
+
+Owner decision of 2026-12-14, wording pending owner review. Optional boolean `structure.pair_credit` selects [exam pair credit](homework.md#exam-pair-credit). Only the tutor and operator can set it. The server refuses incompatible structure, points or scale. Invalid keys prevent issuance. Copies and issued snapshots preserve the flag. The student projection excludes it along with keys and scale.

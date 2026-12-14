@@ -137,3 +137,56 @@ func TestDigitPositionConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestExamPairCredit(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		parts []string
+		want  int32
+	}{
+		{"both", []string{"239", "259670"}, 2}, {"swapped", []string{"259670", "239"}, 1},
+		{"first", []string{"239", "2"}, 1}, {"second", []string{"1", "259670"}, 1},
+		{"blank first", []string{"", "259670"}, 1}, {"blank second", []string{"239", ""}, 1},
+		{"duplicate", []string{"239", "239"}, 1}, {"wrong place", []string{"259670", ""}, 0},
+		{"wrong", []string{"0", "0"}, 0}, {"no answer", nil, 0}, {"padding", []string{" 0239 ", "259670"}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := tableFixture()
+			b.Structure.PairCredit = true
+			b.Structure.Keys = []string{"239", "259670"}
+
+			score, err := domain.ScoreAnswerV1(domain.IssueBlock{TemplateBlock: b}, domain.AnswerValue{Parts: &tc.parts})
+
+			if err != nil || score.Points != tc.want || score.Correct != (tc.want == 2) {
+				t.Fatalf("score %+v: %v", score, err)
+			}
+		})
+	}
+}
+
+func TestOrdinaryTablesKeepPositionalCredit(t *testing.T) {
+	t.Parallel()
+	b := tableFixture()
+	b.Structure.Keys = []string{"0", "2"}
+	parts := []string{"2", "0"}
+
+	score, err := domain.ScoreAnswerV1(domain.IssueBlock{TemplateBlock: b}, domain.AnswerValue{Parts: &parts})
+
+	if err != nil || score.Points != 0 || score.Correct {
+		t.Fatal("normal table gained swap credit")
+	}
+}
+
+func TestPairCreditRejectsIncompatibleScale(t *testing.T) {
+	t.Parallel()
+	b := tableFixture()
+	b.Structure.PairCredit = true
+	b.Structure.Scale[1] = 0
+
+	_, bad := domain.CheckTemplateBlocks([]domain.TemplateBlock{b})
+
+	if len(bad) == 0 {
+		t.Fatal("accepted incompatible scale")
+	}
+}
