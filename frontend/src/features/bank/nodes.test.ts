@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import type { BankNode, StructureLine } from './api.ts';
+import { type BankNode, type StructureLine, applyVisibleFilters, noFilters, visibleFilters } from './api.ts';
 import {
   type Place,
   choose,
@@ -190,4 +190,17 @@ test('shared choices follow only the selected subject, exam and part, without in
   expect(retained).toEqual([2, 9, 12]);
   expect(ownLines).toEqual([1, 2, 12]);
   expect(ownParts).toEqual([1, 2]);
+});
+
+test('own searches and resets retain the shared draft and applied collection independently', () => {
+  const applied = { ...noFilters, collection: 'fipi', first: 'ovc' } as const;
+  const draft = { ...noFilters, query: 'word', collection: 'ovc', first: 'fipi' } as const;
+
+  const shown = applyVisibleFilters('own', draft, applied);
+  const resetApplied = applyVisibleFilters('own', noFilters, shown);
+  const resetDraft = applyVisibleFilters('own', noFilters, draft);
+
+  expect(visibleFilters('own', shown)).toEqual({ ...noFilters, query: 'word' });
+  expect(visibleFilters('shared', resetApplied)).toEqual(applied);
+  expect(resetDraft).toEqual({ ...draft, query: '' });
 });

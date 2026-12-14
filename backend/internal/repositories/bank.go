@@ -228,19 +228,21 @@ type (
 )
 
 type BankSearchFilters struct {
-	Subject   *domain.BankNodeID
-	Exam      *domain.BankNodeID
-	Section   *domain.BankNodeID
-	Topic     *domain.BankNodeID
-	Part      *int32
-	Line      *int32
-	BlockType *domain.BlockType
-	Query     *string
+	Collection, First *string
+	Subject           *domain.BankNodeID
+	Exam              *domain.BankNodeID
+	Section           *domain.BankNodeID
+	Topic             *domain.BankNodeID
+	Part              *int32
+	Line              *int32
+	BlockType         *domain.BlockType
+	Query             *string
 }
 
 type SharedSearchAfter struct {
-	Order int64
-	ID    domain.SharedTaskID
+	Priority int32
+	Order    int64
+	ID       domain.SharedTaskID
 }
 
 type OwnSearchAfter struct {
@@ -313,11 +315,13 @@ func (r Bank) QueryNodes(ctx context.Context, query string) (int32, error) {
 
 func (r Bank) SearchShared(ctx context.Context, filters BankSearchFilters, after *SharedSearchAfter, limit int32) ([]SharedSearchRow, error) {
 	params := dbgen.SearchSharedTasksParams{
+		Collection: filters.Collection, FirstCollection: filters.First,
 		SubjectID: optionalUUID(filters.Subject), ExamID: optionalUUID(filters.Exam), SectionID: optionalUUID(filters.Section),
 		TopicID: optionalUUID(filters.Topic), Part: filters.Part, Line: filters.Line, BlockType: blockTypeText(filters.BlockType), Q: filters.Query,
 		RowLimit: limit,
 	}
 	if after != nil {
+		params.AfterPriority = &after.Priority
 		params.AfterOrder = &after.Order
 		params.AfterID = pgtype.UUID{Bytes: after.ID, Valid: true}
 	}
@@ -327,7 +331,8 @@ func (r Bank) SearchShared(ctx context.Context, filters BankSearchFilters, after
 
 func (r Bank) CountShared(ctx context.Context, filters BankSearchFilters) (int64, error) {
 	total, err := r.queries.CountSharedTasks(ctx, dbgen.CountSharedTasksParams{
-		SubjectID: optionalUUID(filters.Subject), ExamID: optionalUUID(filters.Exam), SectionID: optionalUUID(filters.Section),
+		Collection: filters.Collection,
+		SubjectID:  optionalUUID(filters.Subject), ExamID: optionalUUID(filters.Exam), SectionID: optionalUUID(filters.Section),
 		TopicID: optionalUUID(filters.Topic), Part: filters.Part, Line: filters.Line, BlockType: blockTypeText(filters.BlockType), Q: filters.Query,
 	})
 	return one(total, err, "count shared tasks")

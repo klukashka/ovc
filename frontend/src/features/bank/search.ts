@@ -3,7 +3,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useScheduler } from '../../app/clock.ts';
 import { useApiClient } from '../../lib/api/client.ts';
 import { studentFileAddress } from '../../lib/files/downloadAddress.ts';
-import { type BankKind, type BankRefusal, type SearchFilters, asBankRefusal, searchBank } from './api.ts';
+import {
+  type BankKind,
+  type BankRefusal,
+  type SearchFilters,
+  asBankRefusal,
+  searchBank,
+  visibleFilters,
+} from './api.ts';
 import { type TaskView, earliestExpiry, taskView } from './taskView.ts';
 
 export interface SearchResults {
@@ -117,7 +124,7 @@ export function useBankSearch(): BankSearch {
     (bank: BankKind, filters: SearchFilters): Promise<SearchOutcome> => {
       searches.current += 1;
       const searchId = searches.current;
-      return run('search', (signal) => pages(bank, filters, 1, searchId, signal));
+      return run('search', (signal) => pages(bank, visibleFilters(bank, filters), 1, searchId, signal));
     },
     [run, pages],
   );

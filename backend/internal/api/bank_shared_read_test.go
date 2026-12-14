@@ -767,3 +767,81 @@ func TestSharedBankFiltersOnlyListPublishedCombinations(t *testing.T) {
 		t.Fatal("missing subject")
 	}
 }
+
+func TestSharedBankCollectionPaging(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	h.seedBankTaxonomy(t)
+	_, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	var originals []string
+	for n := range domain.BankSearchPage + 2 {
+		id := sharedTaskID(byte(n + 1))
+		prefix := "fipi-bank-"
+		switch n {
+		case 0:
+			prefix = "old-"
+		case 1:
+			prefix = "ovc-model-"
+		case 2:
+			prefix = "fipi-demo-"
+		}
+		h.createSharedTask(t, sharedTaskFixture{id: id, order: int64(n + 1), state: domain.SharedTaskListed, sourceKey: prefix + id, source: "OVC and FIPI", place: bankPlainPlace, blocks: []templateBlockJSON{sharedChoiceBlock(byte(n + 1))}})
+		if n >= 2 {
+			originals = append(originals, id)
+		}
+	}
+	h.createSharedTask(t, sharedTaskFixture{
+		id: sharedTaskID(80), order: 80, state: domain.SharedTaskUnlisted,
+		sourceKey: "fipi-bank-hidden", place: bankPlainPlace, blocks: []templateBlockJSON{sharedChoiceBlock(80)},
+	})
+	search := func(body bankSearchJSON) response { return h.searchBank(t, token, bankSharedSearchRoute, body) }
+
+	firstAnswer := search(bankSearchJSON{First: text("fipi")})
+	first := decodeLibrary[bankSharedPageBody](t, firstAnswer)
+	lastAnswer := search(bankSearchJSON{First: text("fipi"), Cursor: first.NextCursor})
+	authorFirst := search(bankSearchJSON{First: text("ovc")})
+	collections := map[string]response{}
+	for _, key := range []string{"fipi", "ovc", "pending"} {
+		collections[key] = search(bankSearchJSON{Collection: text(key)})
+	}
+	invalidPriority := text("")
+	if first.NextCursor != nil {
+		payload, err := base64.RawURLEncoding.DecodeString(*first.NextCursor)
+		const priorityIndex = 1 + sha256.Size + 16
+		if err == nil && len(payload) > priorityIndex {
+			payload[priorityIndex] = '3'
+			invalidPriority = text(base64.RawURLEncoding.EncodeToString(payload))
+		}
+	}
+	refused := []response{
+		search(bankSearchJSON{First: text("ovc"), Cursor: first.NextCursor}),
+		search(bankSearchJSON{First: text("fipi"), Collection: text("ovc"), Cursor: first.NextCursor}),
+		search(bankSearchJSON{First: text("fipi"), Cursor: invalidPriority}),
+		search(bankSearchJSON{Collection: text("other")}),
+		search(bankSearchJSON{First: text("pending")}),
+	}
+
+	h.mustAnswer(t, firstAnswer, http.StatusOK)
+	h.mustAnswer(t, lastAnswer, http.StatusOK)
+	h.mustAnswer(t, authorFirst, http.StatusOK)
+	if first.NextCursor == nil || !slices.Equal(sharedIDsOf(first), originals) {
+		t.Fatal("wrong first collection")
+	}
+	last := decodeLibrary[bankSharedPageBody](t, lastAnswer)
+	if last.NextCursor != nil || !slices.Equal(sharedIDsOf(last), []string{sharedTaskID(2), sharedTaskID(1)}) {
+		t.Fatal("lost collection boundary")
+	}
+	if ids := sharedIDsOf(decodeLibrary[bankSharedPageBody](t, authorFirst)); len(ids) == 0 || ids[0] != sharedTaskID(2) {
+		t.Fatal("author priority")
+	}
+	for collection, want := range map[string][]string{"fipi": originals, "ovc": {sharedTaskID(2)}, "pending": {sharedTaskID(1)}} {
+		h.mustAnswer(t, collections[collection], http.StatusOK)
+		got := decodeLibrary[bankSharedPageBody](t, collections[collection])
+		if got.Total != int64(len(want)) || !slices.Equal(sharedIDsOf(got), want) {
+			t.Errorf("incorrect collection %s", collection)
+		}
+	}
+	for _, bad := range refused {
+		h.mustAnswer(t, bad, http.StatusUnprocessableEntity)
+	}
+}

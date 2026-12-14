@@ -30,7 +30,9 @@ import {
   isBankKind,
   newOwnTaskAddress,
   noFilters,
+  applyVisibleFilters,
   sameFilters,
+  visibleFilters,
 } from './api.ts';
 import { BankFilters } from './BankFilters.tsx';
 import { BankTaskSection, GoneTask } from './BankTaskSection.tsx';
@@ -61,7 +63,7 @@ function HeldEmptyState({
   );
 }
 
-type FilterKey = PlaceField | 'blockType' | 'query';
+type FilterKey = 'collection' | 'first' | PlaceField | 'blockType' | 'query';
 
 interface AppliedChip {
   readonly key: FilterKey;
@@ -75,6 +77,8 @@ function appliedChips(t: TFunction, nodes: readonly BankNode[], filters: SearchF
   };
   const query = filters.query.trim();
   return [
+    ...(filters.collection === null ? [] : [{ key: 'collection' as const, label: t(`bank.${filters.collection}`) }]),
+    ...(filters.first === null ? [] : [{ key: 'first' as const, label: t(`bank.first_${filters.first}`) }]),
     ...named('subjectId'),
     ...named('examId'),
     ...named('sectionId'),
@@ -93,6 +97,10 @@ interface PendingChipFocus {
 
 function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
   switch (key) {
+    case 'collection':
+      return { ...filters, collection: null };
+    case 'first':
+      return { ...filters, first: null };
     case 'blockType':
       return { ...filters, blockType: null };
     case 'query':
@@ -267,28 +275,29 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       return;
     }
     setQueryProblem(null);
-    setApplied({ ...draft });
+    setApplied(applyVisibleFilters(bank, draft, applied));
   }
 
   function reset(): void {
-    setDraft(noFilters);
+    setDraft(applyVisibleFilters(bank, noFilters, draft));
     setQueryProblem(null);
-    setApplied(noFilters);
+    setApplied(applyVisibleFilters(bank, noFilters, applied));
   }
 
   const shown = results?.bank === bank ? results : null;
   const previous = switching ? results : null;
   const listed = shown ?? previous;
-  const stale = shown === null || !sameFilters(draft, shown.filters);
+  const stale = shown === null || !sameFilters(visibleFilters(bank, draft), shown.filters);
   const emptyOwn =
     listed !== null && listed.bank === 'own' && listed.total === 0 && sameFilters(listed.filters, noFilters);
   const busy = loading === 'search' || loading === 'refresh';
 
   function remove(key: FilterKey): void {
     const listedFilters = listed?.filters ?? noFilters;
-    const next = withoutFilter(listedFilters, key);
-    if (sameFilters(draft, listedFilters)) {
-      setDraft(next);
+    const remaining = withoutFilter(listedFilters, key);
+    const next = applyVisibleFilters(bank, remaining, applied);
+    if (sameFilters(visibleFilters(bank, draft), listedFilters)) {
+      setDraft(applyVisibleFilters(bank, next, draft));
       setQueryProblem(null);
     }
     setApplied(next);

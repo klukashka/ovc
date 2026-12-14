@@ -1872,24 +1872,6 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        BankSearch: {
-            /** @enum {string|null} */
-            block_type?: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | "matching" | "ordering" | "cloze" | "table" | null;
-            cursor?: string | null;
-            /** Format: uuid */
-            exam_id?: string | null;
-            /** Format: int32 */
-            line?: number | null;
-            /** Format: int32 */
-            part?: number | null;
-            q?: string | null;
-            /** Format: uuid */
-            section_id?: string | null;
-            /** Format: uuid */
-            subject_id?: string | null;
-            /** Format: uuid */
-            topic_id?: string | null;
-        };
         BankSharedCopy: {
             /** Format: uuid */
             folder_id: string | null;
@@ -1901,6 +1883,28 @@ export interface components {
             line: number | null;
             /** Format: int32 */
             part: number | null;
+        };
+        BankSharedSearch: {
+            /** @enum {string|null} */
+            block_type?: "instruction" | "material" | "single_choice" | "multiple_choice" | "short_text" | "short_number" | "long_text" | "file" | "matching" | "ordering" | "cloze" | "table" | null;
+            /** @enum {string} */
+            collection?: "fipi" | "ovc" | "pending";
+            cursor?: string | null;
+            /** Format: uuid */
+            exam_id?: string | null;
+            /** @enum {string} */
+            first?: "fipi" | "ovc";
+            /** Format: int32 */
+            line?: number | null;
+            /** Format: int32 */
+            part?: number | null;
+            q?: string | null;
+            /** Format: uuid */
+            section_id?: string | null;
+            /** Format: uuid */
+            subject_id?: string | null;
+            /** Format: uuid */
+            topic_id?: string | null;
         };
         BankSharedSearchPage: {
             items: components["schemas"]["BankSharedTask"][];
@@ -6753,7 +6757,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BankSearch"];
+                "application/json": components["schemas"]["BankSharedSearch"];
             };
         };
         responses: {
@@ -18275,7 +18279,9 @@ export const bankCheckResultResultValues: ReadonlyArray<FlattenedDeepRequired<co
 export const bankNodeKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankNode"]["kind"]> = ["subject", "exam", "section", "topic"];
 export const bankOwnSearchBlock_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankOwnSearch"]["block_type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
 export const bankPickBankValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankPick"]["bank"]> = ["shared", "own"];
-export const bankSearchBlock_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSearch"]["block_type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
+export const bankSharedSearchBlock_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSharedSearch"]["block_type"]> = ["instruction", "material", "single_choice", "multiple_choice", "short_text", "short_number", "long_text", "file", "matching", "ordering", "cloze", "table"];
+export const bankSharedSearchCollectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSharedSearch"]["collection"]> = ["fipi", "ovc", "pending"];
+export const bankSharedSearchFirstValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSharedSearch"]["first"]> = ["fipi", "ovc"];
 export const bankSharedTaskBankValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSharedTask"]["bank"]> = ["shared"];
 export const bankSolutionBlockScoringValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankSolutionBlock"]["scoring"]> = ["all_or_nothing", "partial", "one_error"];
 export const bankTaskBankValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankTask"]["bank"]> = ["own"];
