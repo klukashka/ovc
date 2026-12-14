@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { linkClass } from '../../components/ui/Form.tsx';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
+import { TaskResources } from '../../lib/files/TaskResources.tsx';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { StructuredAnswer } from '../assignment/StructuredAnswer.tsx';
 import { formatStorage } from '../settings/storageAmount.ts';
@@ -269,6 +270,7 @@ export function QuestionAnswer({
       </h2>
       <Markdown promptTables source={question.prompt} />
       {question.images.length === 0 ? null : <FileList files={question.images} onFailed={onFailed} />}
+      {question.resources ? <TaskResources resources={question.resources} /> : null}
       <div className="flex flex-col gap-1">
         <span className="text-label text-text-muted">{t('homework.review.answer')}</span>
         <AnswerValue question={question} answer={answer} onFailed={onFailed} />

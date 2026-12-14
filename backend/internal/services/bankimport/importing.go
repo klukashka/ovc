@@ -353,7 +353,7 @@ func (s *Service) upsert(
 	if err != nil {
 		return recorded{}, err
 	}
-	blocks, err := json.Marshal(withImages(line.blocks, images))
+	blocks, err := json.Marshal(withFileIDs(line.blocks, images))
 	if err != nil {
 		return recorded{}, fmt.Errorf("encode a shared task's blocks: %w", err)
 	}

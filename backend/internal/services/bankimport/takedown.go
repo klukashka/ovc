@@ -369,7 +369,7 @@ func replaceLinked(title string, stored []byte, linked []domain.EntityID, langua
 func unusedReferences(
 	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, existing []domain.AttachmentID, checked domain.CheckedTemplate,
 ) ([]domain.AttachmentID, error) {
-	var kept []domain.AttachmentID
+	kept := slices.Clone(checked.Resources)
 	for _, block := range checked.Images {
 		kept = append(kept, block.Images...)
 	}

@@ -5,7 +5,7 @@ function policyWithFrames(frameSource: string): string {
     "style-src 'self'",
     "font-src 'self'",
     "img-src 'self'",
-    "media-src 'self'",
+    "media-src 'self' blob:",
     "connect-src 'self'",
     `frame-src ${frameSource}`,
     "object-src 'none'",

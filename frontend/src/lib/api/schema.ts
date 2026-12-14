@@ -1247,6 +1247,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resources-get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review-queue": {
         parameters: {
             query?: never;
@@ -2382,6 +2398,7 @@ export interface components {
             /** Format: int32 */
             points?: number;
             prompt?: string;
+            resources?: components["schemas"]["TemplateFile"][];
             /** @enum {string} */
             scoring?: "all_or_nothing" | "partial" | "one_error";
             structure?: components["schemas"]["StructuredQuestion"];
@@ -3480,6 +3497,7 @@ export interface components {
             max_length?: number;
             options?: components["schemas"]["StudentTemplateOption"][];
             prompt?: string;
+            resources?: components["schemas"]["StudentTemplateFile"][];
             structure?: components["schemas"]["StructuredView"];
             text?: string;
             /** @enum {string} */
@@ -3577,6 +3595,8 @@ export interface components {
             /** Format: int32 */
             points?: number;
             prompt?: string;
+            resource_ids?: string[];
+            resources?: components["schemas"]["TemplateFile"][];
             /** @enum {string} */
             scoring?: "all_or_nothing" | "partial" | "one_error";
             source_name?: string;
@@ -3610,6 +3630,7 @@ export interface components {
             /** Format: int32 */
             points?: number;
             prompt?: string;
+            resource_ids?: string[];
             /** @enum {string} */
             scoring?: "all_or_nothing" | "partial" | "one_error";
             structure?: components["schemas"]["StructuredQuestion"];
@@ -14180,6 +14201,108 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "resources-get": {
+        parameters: {
+            query?: {
+                t?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Disposition"?: string;
+                    "Content-Length"?: string;
+                    "Content-Security-Policy"?: string;
+                    "Content-Type"?: string;
+                    "Cross-Origin-Resource-Policy"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

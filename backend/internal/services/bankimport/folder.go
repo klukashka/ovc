@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/services/files"
 )
 
 const (
@@ -95,4 +96,31 @@ func (f *pictureFolder) read(name string) ([]byte, domain.BankImportSkip, bool) 
 		return nil, domain.BankSkipPictureLarge, false
 	}
 	return data, "", true
+}
+
+func (f *pictureFolder) readResources(blocks []importBlock) ([][]files.OperatorResource, error) {
+	names := make([][]string, len(blocks))
+	hasResources := false
+	for i, block := range blocks {
+		names[i] = block.Resources
+		for _, name := range block.Resources {
+			if !validPictureName(name) || strings.ContainsAny(name, "\\:") || strings.ContainsFunc(name, domain.ControlOrFormat) {
+				return nil, skipped(domain.BankSkipPictureName)
+			}
+			hasResources = true
+		}
+	}
+	if !hasResources {
+		return nil, nil
+	}
+	resources, err := InspectTaskResources(f.root, names)
+	switch {
+	case errors.Is(err, ErrResourceFile):
+		return nil, skipped(domain.BankSkipPictureMissing)
+	case errors.Is(err, files.ErrTooLarge):
+		return nil, skipped(domain.BankSkipPictureLarge)
+	case err != nil:
+		return nil, skipped(domain.BankSkipPictureType)
+	}
+	return resources, nil
 }

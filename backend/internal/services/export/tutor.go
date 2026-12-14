@@ -63,6 +63,9 @@ func issueBlockFiles(blocks []homework.IssueBlock, at files.DownloadReference) [
 		for _, image := range block.Images {
 			wanted = append(wanted, wantedFile{attachment: image.Attachment, at: at})
 		}
+		for _, image := range block.Resources {
+			wanted = append(wanted, wantedFile{attachment: image.Attachment, at: at})
+		}
 	}
 	return wanted
 }
@@ -106,6 +109,9 @@ func templateBlockFiles(blocks []library.TemplateBlock, at files.DownloadReferen
 			wanted = append(wanted, wantedFile{attachment: block.Material.File.Attachment, at: at})
 		}
 		for _, image := range block.Images {
+			wanted = append(wanted, wantedFile{attachment: image.Attachment, at: at})
+		}
+		for _, image := range block.Resources {
 			wanted = append(wanted, wantedFile{attachment: image.Attachment, at: at})
 		}
 	}

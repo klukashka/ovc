@@ -133,6 +133,13 @@ func issueBlockBody(block homework.IssueBlock, at files.DownloadReference, path 
 		}
 		body.Images = &images
 	}
+	if block.ResourceIDs != nil {
+		resources := make([]schemas.TutorExportTemplateFile, 0, len(block.Resources))
+		for _, image := range block.Resources {
+			resources = append(resources, issueFileBody(image, at, path))
+		}
+		body.Resources = &resources
+	}
 	return body
 }
 
@@ -302,7 +309,7 @@ func tutorTemplateBlocks(blocks []library.TemplateBlock, at files.DownloadRefere
 	exportedBlocks := make([]schemas.TutorExportTemplateBlock, 0, len(blocks))
 	for _, block := range blocks {
 		view := schemas.TemplateBlock{
-			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs,
+			ID: block.ID, Type: block.Type, Text: block.Text, MaterialID: block.MaterialID, Prompt: block.Prompt, ImageIDs: block.ImageIDs, ResourceIDs: block.ResourceIDs,
 			Scoring: block.Scoring, Structure: block.Structure, ComparisonProfile: block.ComparisonProfile, AcceptedAnswers: block.AcceptedAnswers, Value: block.Value, Tolerance: block.Tolerance, MaxLength: block.MaxLength,
 			AllowedKinds: block.AllowedKinds, MaxFiles: block.MaxFiles,
 			AllowedExtensions: block.AllowedExtensions, AllowTextAnswer: block.AllowTextAnswer, Points: block.Points, Explanation: block.Explanation,
@@ -330,6 +337,13 @@ func tutorTemplateBlocks(blocks []library.TemplateBlock, at files.DownloadRefere
 				images = append(images, tutorTemplateFileBody(image, at, path))
 			}
 			exported.Images = &images
+		}
+		if block.ResourceIDs != nil {
+			resources := make([]schemas.TutorExportTemplateFile, 0, len(block.Resources))
+			for _, image := range block.Resources {
+				resources = append(resources, tutorTemplateFileBody(image, at, path))
+			}
+			exported.Resources = &resources
 		}
 		exportedBlocks = append(exportedBlocks, exported)
 	}

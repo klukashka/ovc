@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import { actionClass, quietButtonClass, fieldClass, linkClass } from '../../components/ui/Form.tsx';
 import { studentFileAddress } from '../../lib/files/downloadAddress.ts';
+import { TaskResources } from '../../lib/files/TaskResources.tsx';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { cutToCodePoints } from '../../lib/cutToCodePoints.ts';
 import { formatStorage } from '../settings/storageAmount.ts';
@@ -482,7 +483,12 @@ function StudentBlockView({
   const { t } = useTranslation();
   const promptId = useId();
   if (block.type === 'instruction') {
-    return <Markdown promptTables source={block.text} />;
+    return (
+      <>
+        <Markdown promptTables source={block.text} />
+        {block.resources ? <TaskResources resources={block.resources} /> : null}
+      </>
+    );
   }
   if (block.type === 'material') {
     return block.material === null ? <></> : <MaterialEntry material={block.material} origin={origin} />;
@@ -498,6 +504,7 @@ function StudentBlockView({
         <Markdown promptTables source={block.prompt} />
       </div>
       <Pictures images={block.images} origin={origin} onAddressFailed={onAddressFailed} />
+      {block.resources ? <TaskResources resources={block.resources} /> : null}
       <AnswerField block={block} answering={answering} />
       {answering === null ? null : answering.below(block)}
     </fieldset>

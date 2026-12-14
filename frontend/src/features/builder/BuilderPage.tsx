@@ -911,6 +911,7 @@ function Editor({
                         problems: showProblems ? (summary.problems.get(block.id) ?? []) : [],
                         materials: display.materials,
                         images: display.images,
+                        resources: display.resources,
                         uploads: uploads.filter((entry) => entry.blockId === block.id),
                         canAddPictures: me.email_verified,
                         full: blocks.length >= limits.blocks,

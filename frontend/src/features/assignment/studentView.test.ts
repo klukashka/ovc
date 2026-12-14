@@ -31,6 +31,14 @@ function responseWithKeys(): StudentTemplateResponse {
     expires_at: '2026-11-10T10:10:00Z',
     ...keyFields,
   };
+  const resource = {
+    ...picture,
+    filename: 'data.txt',
+    media_type: 'text/plain',
+    width: null,
+    height: null,
+    url: '/api/v1/resources/7a3d0f8b-6c1e-4c55-9b21-5d2e8f4a6b70?t=signed',
+  };
   const response = {
     title: 'Past simple',
     ...keyFields,
@@ -40,12 +48,14 @@ function responseWithKeys(): StudentTemplateResponse {
         type: 'single_choice' as const,
         prompt: 'Pick one',
         images: [picture],
+        resources: [resource],
         options: [
           { id: 'o1', text: 'goed', ...keyFields },
           { id: 'o2', text: 'went', ...keyFields },
         ],
         ...keyFields,
       },
+      { id: 'b3', type: 'instruction' as const, text: 'Listen', resources: [resource], ...keyFields },
       { id: 'b2', type: 'material' as const, material: { ...picture, title: 'Verbs' }, ...keyFields },
     ],
   };
@@ -69,8 +79,12 @@ describe('the student view boundary', () => {
     const assignment = parseStudentView(response);
 
     const keys = new Set(keysOf(assignment));
+    expect(assignment.blocks.slice(0, 2)).toMatchObject([
+      { resources: [{ filename: 'data.txt' }] },
+      { resources: [{ filename: 'data.txt' }] },
+    ]);
     expect([...keys].filter((key) => key in keyFields)).toEqual([]);
     expect(JSON.stringify(assignment)).not.toContain('irregular');
-    expect(assignment.blocks.map((block) => block.type)).toEqual(['single_choice', 'material']);
+    expect(assignment.blocks.map((block) => block.type)).toEqual(['single_choice', 'instruction', 'material']);
   });
 });

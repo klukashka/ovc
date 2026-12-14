@@ -39,7 +39,23 @@ const tutorDetail: TutorSubmission = {
   ],
   auto_points: 2,
   blocks: [
-    { id: 'instruction-1', type: 'instruction', text: 'Read first' },
+    {
+      id: 'instruction-1',
+      type: 'instruction',
+      text: 'Read first',
+      resources: [
+        {
+          attachment_id: '9a3d0f8b-6c1e-4c55-9b21-5d2e8f4a6b70',
+          filename: 'data.txt',
+          media_type: 'text/plain',
+          size_bytes: 120,
+          height: null,
+          width: null,
+          url: '/api/v1/resources/9a3d0f8b-6c1e-4c55-9b21-5d2e8f4a6b70?t=signed',
+          expires_at: '2026-11-10T10:10:00Z',
+        },
+      ],
+    },
     { id: 'question-auto', type: 'short_text', prompt: 'Past of go', points: 2, accepted_answers: ['went'] },
     { id: 'question-file', type: 'file', prompt: 'Upload', points: 6, allowed_kinds: ['pdf'], max_files: 1 },
   ],
@@ -87,12 +103,14 @@ describe('the review screen boundary', () => {
     expect(parse).toThrow(ApiError);
   });
 
-  test('keeps only questions and starts a new draft after the latest publication', () => {
+  test('retains instruction resources but scores only questions in the draft after publication', () => {
     const submission = parseSubmissionDetail(tutorDetail);
 
     const position = draftPosition(submission);
     const body = draftBody(submission.questions, draftFrom(submission));
 
+    expect(submission.blocks.map((block) => block.id)).toEqual(['instruction-1', 'question-auto', 'question-file']);
+    expect(submission.blocks[0]?.resources?.[0]?.filename).toBe('data.txt');
     expect(submission.questions.map((question) => question.id)).toEqual(['question-auto', 'question-file']);
     expect(position).toEqual({ revision: 2, version: 0 });
     expect(body).toEqual({

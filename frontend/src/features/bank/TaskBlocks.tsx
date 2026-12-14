@@ -1,6 +1,7 @@
 import { type ReactElement, type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { TaskResources } from '../../lib/files/TaskResources.tsx';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { StructuredAnswer } from '../assignment/StructuredAnswer.tsx';
 import { MaterialEntry, Pictures, questionNumbers } from '../assignment/StudentBlocks.tsx';
@@ -48,7 +49,12 @@ function TaskBlock({
   const { t } = useTranslation();
   const labelId = useId();
   if (block.type === 'instruction') {
-    return <Markdown promptTables source={block.text} />;
+    return (
+      <>
+        <Markdown promptTables source={block.text} />
+        {block.resources ? <TaskResources resources={block.resources} /> : null}
+      </>
+    );
   }
   if (block.type === 'material') {
     return block.material === null ? null : <MaterialEntry material={block.material} origin={origin} />;
@@ -70,6 +76,7 @@ function TaskBlock({
           pictures.onLoaded(pictureKey(view.id, block.id, index), address);
         }}
       />
+      {block.resources ? <TaskResources resources={block.resources} /> : null}
       {extra(block, question)}
       {(options || view.bank === 'own') && 'structure' in block ? (
         <StructuredAnswer kind={block.type} view={block.structure} value={[]} disabled onChange={() => undefined} />
