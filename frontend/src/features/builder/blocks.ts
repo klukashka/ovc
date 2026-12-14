@@ -101,7 +101,7 @@ type BlockContent =
       readonly allowTextAnswer?: boolean;
     });
 
-export type Block = BlockContent & { readonly link?: BlockLink };
+export type Block = BlockContent & { readonly link?: BlockLink; readonly resourceIds?: readonly string[] };
 
 export type QuestionBlock = Exclude<Block, { readonly type: 'instruction' } | { readonly type: 'material' }>;
 
@@ -152,7 +152,10 @@ function questionFields(block: TemplateBlockResponse): QuestionFields {
 }
 
 export function parseBlock(block: TemplateBlockResponse): Block {
-  const content = parseContent(block);
+  const content = {
+    ...parseContent(block),
+    ...(block.resource_ids?.length ? { resourceIds: block.resource_ids } : {}),
+  };
   return block.bank_linked === true ? { ...content, link: { kind: 'linked' } } : content;
 }
 
@@ -225,7 +228,10 @@ function optionInputs(options: readonly ChoiceOption[]): components['schemas']['
 }
 
 export function blockInput(block: Block): TemplateBlockInput {
-  const input = contentInput(block);
+  const input = {
+    ...contentInput(block),
+    ...(block.resourceIds?.length ? { resource_ids: [...block.resourceIds] } : {}),
+  };
   return block.link?.kind === 'from' ? { ...input, link_from: block.link.blockId } : input;
 }
 

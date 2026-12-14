@@ -19,6 +19,7 @@ type TemplateBlockInput struct {
 	MaterialID        *string                    `json:"material_id,omitempty" format:"uuid"`
 	Prompt            *string                    `json:"prompt,omitempty"`
 	ImageIDs          *[]string                  `json:"image_ids,omitempty"`
+	ResourceIDs       *[]string                  `json:"resource_ids,omitempty"`
 	Options           *[]TemplateOption          `json:"options,omitempty"`
 	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial,one_error"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
@@ -69,7 +70,9 @@ type TemplateBlock struct {
 	Material          *TemplateMaterial          `json:"material,omitempty"`
 	Prompt            *string                    `json:"prompt,omitempty"`
 	ImageIDs          *[]string                  `json:"image_ids,omitempty"`
+	ResourceIDs       *[]string                  `json:"resource_ids,omitempty"`
 	Images            *[]TemplateFile            `json:"images,omitempty"`
+	Resources         *[]TemplateFile            `json:"resources,omitempty"`
 	Options           *[]TemplateOption          `json:"options,omitempty"`
 	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial,one_error"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`
@@ -170,6 +173,7 @@ type StudentTemplateBlock struct {
 	AllowTextAnswer   *bool                    `json:"allow_text_answer,omitempty"`
 	Material          *StudentTemplateMaterial `json:"material,omitempty"`
 	Images            *[]StudentTemplateFile   `json:"images,omitempty"`
+	Resources         *[]StudentTemplateFile   `json:"resources,omitempty"`
 }
 
 type StudentTemplate struct {

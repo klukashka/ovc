@@ -11,6 +11,7 @@ import {
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ActionMenu, menuButtonClass } from '../../components/ui/ActionMenu.tsx';
+import { backButtonClass } from '../../components/ui/BackButton.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import {
   ArrowDownIcon,
@@ -30,6 +31,7 @@ import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { liftedItemClass } from '../../components/ui/reorderDrag.ts';
 import { answerExtensions } from '../assignment/fileKinds.ts';
+import { TaskResources } from '../../lib/files/TaskResources.tsx';
 import { downloadAddress } from '../../lib/files/downloadAddress.ts';
 import {
   withPoints,
@@ -43,7 +45,7 @@ import {
   isQuestion,
   limits,
 } from './blocks.ts';
-import type { ImageInfo, MaterialInfo, PictureUpload, ProblemCode } from './display.ts';
+import type { DisplayEntries, ImageInfo, MaterialInfo, PictureUpload, ProblemCode } from './display.ts';
 import { Group, IntegerField, TextArea, TextInput, Warnings, focusId } from './fields.tsx';
 
 import { StructuredEditor } from './StructuredEditor.tsx';
@@ -69,6 +71,7 @@ export interface BlockContext {
   readonly count: number;
   readonly problems: readonly ProblemCode[];
   readonly materials: ReadonlyMap<string, MaterialInfo>;
+  readonly resources: DisplayEntries['resources'];
   readonly images: ReadonlyMap<string, ImageInfo>;
   readonly uploads: readonly PictureUpload[];
   readonly canAddPictures: boolean;
@@ -378,6 +381,17 @@ function UploadRow({
   );
 }
 
+function BlockResources({
+  block,
+  context,
+}: {
+  readonly block: Block;
+  readonly context: BlockContext;
+}): ReactElement | null {
+  const resources = (block.resourceIds ?? []).flatMap((id) => context.resources.get(id) ?? []);
+  return resources.length > 0 ? <TaskResources resources={resources} /> : null;
+}
+
 function PicturesEditor({
   block,
   context,
@@ -667,6 +681,7 @@ function QuestionEditor({
         }}
       />
       <PicturesEditor block={block} context={context} actions={actions} />
+      <BlockResources block={block} context={context} />
       {isChoice(block) ? <OptionsEditor block={block} context={context} actions={actions} /> : null}
       {'structure' in block ? (
         <StructuredEditor
@@ -787,20 +802,24 @@ function MaterialEditor({
             {material.filename}
           </p>
           {material.deleted ? <p className="text-small text-warning">{t('builder.materialDeleted')}</p> : null}
-          <a
-            href={address ?? undefined}
-            download={pending ? undefined : material.filename}
-            role={pending ? 'link' : undefined}
-            tabIndex={pending ? 0 : undefined}
-            aria-disabled={pending ? 'true' : undefined}
-            aria-describedby={pending ? pendingId : undefined}
-            rel="noopener noreferrer"
-            referrerPolicy="no-referrer"
-            className={`${actionClass} self-start aria-disabled:hover:bg-transparent`}
-          >
-            <DownloadIcon />
-            {t('builder.download')}
-          </a>
+          <div className="self-start">
+            <Tooltip text={t('builder.download')}>
+              <a
+                href={address ?? undefined}
+                download={pending ? undefined : material.filename}
+                role={pending ? 'link' : undefined}
+                tabIndex={pending ? 0 : undefined}
+                aria-disabled={pending ? 'true' : undefined}
+                aria-describedby={pending ? pendingId : undefined}
+                rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
+                aria-label={t('builder.download')}
+                className={`${backButtonClass} self-start aria-disabled:hover:bg-transparent`}
+              >
+                <DownloadIcon size={20} />
+              </a>
+            </Tooltip>
+          </div>
           {pending ? (
             <span id={pendingId} className="sr-only">
               {t('builder.downloadPending')}
@@ -931,6 +950,7 @@ export function BlockCard({
           }}
         />
       ) : null}
+      {block.type === 'instruction' ? <BlockResources block={block} context={context} /> : null}
       {block.type === 'material' ? <MaterialEditor block={block} context={context} actions={actions} /> : null}
       {isQuestion(block) ? <QuestionEditor block={block} context={context} actions={actions} /> : null}
     </section>

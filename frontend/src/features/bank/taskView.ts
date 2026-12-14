@@ -1,4 +1,4 @@
-import { parseStudentBlocks, type StudentBlock, type StudentFile } from '../assignment/studentView.ts';
+import { parseStudentBlocks, promptResources, type StudentBlock, type StudentFile } from '../assignment/studentView.ts';
 import { type TemplateBlockResponse, type TemplateFile, isChoice, parseBlock } from '../builder/blocks.ts';
 import type { BankKind, BankNodeName, BankTask, SolutionBlock } from './api.ts';
 
@@ -29,10 +29,11 @@ function studentFile(file: TemplateFile): StudentFile {
 export function ownStudentBlocks(blocks: readonly TemplateBlockResponse[]): readonly StudentBlock[] {
   return blocks.map((response): StudentBlock => {
     const block = parseBlock(response);
-    const images = (response.images ?? []).map(studentFile);
+    const resources = promptResources(response.resources);
+    const promptFiles = { images: (response.images ?? []).map(studentFile), ...resources };
     switch (block.type) {
       case 'instruction':
-        return { type: 'instruction', id: block.id, text: block.text };
+        return { type: 'instruction', id: block.id, text: block.text, ...resources };
       case 'material': {
         const material = response.material;
         return {
@@ -48,7 +49,7 @@ export function ownStudentBlocks(blocks: readonly TemplateBlockResponse[]): read
           type: block.type,
           id: block.id,
           prompt: block.prompt,
-          images,
+          ...promptFiles,
           options: block.options.map((option) => ({ id: option.id, text: option.text })),
         };
       case 'matching':
@@ -59,7 +60,7 @@ export function ownStudentBlocks(blocks: readonly TemplateBlockResponse[]): read
           type: block.type,
           id: block.id,
           prompt: block.prompt,
-          images,
+          ...promptFiles,
           structure: {
             labels: block.structure.labels,
             columns: block.structure.columns,
@@ -71,15 +72,15 @@ export function ownStudentBlocks(blocks: readonly TemplateBlockResponse[]): read
         };
       case 'short_text':
       case 'short_number':
-        return { type: block.type, id: block.id, prompt: block.prompt, images };
+        return { type: block.type, id: block.id, prompt: block.prompt, ...promptFiles };
       case 'long_text':
-        return { type: block.type, id: block.id, prompt: block.prompt, images, maxLength: block.maxLength };
+        return { type: block.type, id: block.id, prompt: block.prompt, ...promptFiles, maxLength: block.maxLength };
       case 'file':
         return {
           type: block.type,
           id: block.id,
           prompt: block.prompt,
-          images,
+          ...promptFiles,
           allowedKinds: block.allowedKinds,
           allowedExtensions: block.allowedExtensions,
           maxFiles: block.maxFiles,
@@ -148,13 +149,12 @@ export function earliestExpiry(views: readonly TaskView[]): number | null {
   const times = views
     .flatMap((view) =>
       view.blocks.flatMap((block) => {
-        if (block.type === 'instruction') {
-          return [];
-        }
         if (block.type === 'material') {
           return block.material === null ? [] : [block.material.expiresAt];
         }
-        return block.images.map((image) => image.expiresAt);
+        const expiries = (block.resources ?? []).map((resource) => resource.expires_at);
+        if (block.type !== 'instruction') expiries.push(...block.images.map((image) => image.expiresAt));
+        return expiries;
       }),
     )
     .map((time) => Date.parse(time))

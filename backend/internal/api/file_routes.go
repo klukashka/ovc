@@ -70,7 +70,12 @@ func (r *router) registerFileRoutes() {
 	}}
 	file.Middlewares = append(file.Middlewares, r.recordClientAddress)
 	file.Errors = []int{http.StatusNotFound, http.StatusInternalServerError, http.StatusServiceUnavailable}
+	resource := operation("resources-get", http.MethodGet, "/api/v1/resources/{id}")
+	resource.Responses = map[string]*huma.Response{"200": file.Responses["200"]}
+	resource.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusServiceUnavailable)
+	resource.Middlewares = append(resource.Middlewares, r.recordClientAddress)
 	register(r, file, AudiencePublic, r.file)
+	register(r, resource, AudienceUnverifiedOK, r.resource)
 }
 
 func (r *router) keepQuery(ctx huma.Context, next func(huma.Context)) {
@@ -104,6 +109,15 @@ func (r *router) attachmentAddress(ctx context.Context, input *attachmentInput) 
 }
 
 func (r *router) file(ctx context.Context, input *fileInput) (*fileOutput, error) {
+	return r.serveFile(ctx, input, nil)
+}
+
+func (r *router) resource(ctx context.Context, input *fileInput) (*fileOutput, error) {
+	viewer := principalFrom(ctx).UserID
+	return r.serveFile(ctx, input, &viewer)
+}
+
+func (r *router) serveFile(ctx context.Context, input *fileInput, viewer *domain.UserID) (*fileOutput, error) {
 	id, ok := domain.ParseUUID[domain.AttachmentID](input.ID)
 	if !ok {
 		return nil, NewError(ctx, domain.ErrorNotFound)
@@ -120,7 +134,13 @@ func (r *router) file(ctx context.Context, input *fileInput) (*fileOutput, error
 			leave()
 		}
 	}()
-	download, err := r.files.Download(ctx, id, input.Token)
+	var download files.Download
+	var err error
+	if viewer != nil {
+		download, err = r.files.ResourceDownload(ctx, id, input.Token, *viewer)
+	} else {
+		download, err = r.files.Download(ctx, id, input.Token)
+	}
 	switch {
 	case errors.Is(err, files.ErrNotFound):
 		return nil, NewError(ctx, domain.ErrorNotFound)

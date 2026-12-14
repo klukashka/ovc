@@ -119,6 +119,7 @@ type IssueBlock struct {
 	Material          *IssueMaterial             `json:"material,omitempty"`
 	Prompt            *string                    `json:"prompt,omitempty"`
 	Images            *[]TemplateFile            `json:"images,omitempty"`
+	Resources         *[]TemplateFile            `json:"resources,omitempty"`
 	Options           *[]TemplateOption          `json:"options,omitempty"`
 	Scoring           *domain.ScoringMode        `json:"scoring,omitempty" enum:"all_or_nothing,partial,one_error"`
 	Structure         *domain.StructuredQuestion `json:"structure,omitempty"`

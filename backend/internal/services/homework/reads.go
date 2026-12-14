@@ -274,6 +274,13 @@ func (s *Service) describeBlocks(
 				}
 			}
 		}
+		if block.ResourceIDs != nil {
+			for _, text := range *block.ResourceIDs {
+				if image, valid := domain.ParseUUID[domain.AttachmentID](text); valid {
+					wanted = append(wanted, image)
+				}
+			}
+		}
 		if block.Material != nil {
 			if attachment, valid := domain.ParseUUID[domain.AttachmentID](block.Material.AttachmentID); valid {
 				wanted = append(wanted, attachment)
@@ -306,6 +313,17 @@ func (s *Service) describeBlocks(
 					return nil, fmt.Errorf("issue %s: %w", issue, errStoredFileGone)
 				}
 				described.Images = append(described.Images, file)
+			}
+		}
+		if block.ResourceIDs != nil {
+			described.Resources = make([]IssueFile, 0, len(*block.ResourceIDs))
+			for _, text := range *block.ResourceIDs {
+				image, _ := domain.ParseUUID[domain.AttachmentID](text)
+				file, found := files[image]
+				if !found {
+					return nil, fmt.Errorf("issue %s: %w", issue, errStoredFileGone)
+				}
+				described.Resources = append(described.Resources, file)
 			}
 		}
 		if block.Material != nil {

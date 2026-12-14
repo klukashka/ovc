@@ -128,6 +128,7 @@ type TemplateBlock struct {
 	MaterialID        *string             `json:"material_id,omitempty"`
 	Prompt            *string             `json:"prompt,omitempty"`
 	ImageIDs          *[]string           `json:"image_ids,omitempty"`
+	ResourceIDs       *[]string           `json:"resource_ids,omitempty"`
 	Options           *[]TemplateOption   `json:"options,omitempty"`
 	Scoring           *ScoringMode        `json:"scoring,omitempty"`
 	ComparisonProfile *ComparisonProfile  `json:"comparison_profile,omitempty" enum:"es_exam_v1,fr_exam_v1"`
@@ -172,6 +173,7 @@ type TemplateSummary struct {
 type CheckedTemplate struct {
 	Blocks    []TemplateBlock
 	Images    []BlockImages
+	Resources []AttachmentID
 	Materials []BlockMaterialRef
 	Summary   TemplateSummary
 	Problems  []TemplateProblem
@@ -279,6 +281,7 @@ func (c *templateChecker) block(position int, block TemplateBlock) {
 	c.text(path+".tolerance", block.Tolerance, TemplateNumberMaxRunes)
 	c.material(path, position, &block)
 	c.images(path, position, &block)
+	c.resources(path, &block)
 	c.optionList(path, &block)
 	c.answers(path, block.AcceptedAnswers)
 	if block.ComparisonProfile != nil && !validComparison(*block.ComparisonProfile) {
@@ -327,6 +330,34 @@ func (c *templateChecker) material(path string, position int, block *TemplateBlo
 	canonical := material.String()
 	block.MaterialID = &canonical
 	c.checked.Materials = append(c.checked.Materials, BlockMaterialRef{Position: position, Material: material})
+}
+
+func (c *templateChecker) resources(path string, block *TemplateBlock) {
+	if block.ResourceIDs == nil {
+		return
+	}
+	path += ".resource_ids"
+	if !block.Type.Question() && block.Type != BlockInstruction {
+		c.refuse(path, FieldNotAllowed)
+		return
+	}
+	if len(*block.ResourceIDs) > BankImportBlockResourceLimit {
+		c.refuse(path, FieldTooMany)
+		return
+	}
+	var ids []AttachmentID
+	canonical := make([]string, 0, len(*block.ResourceIDs))
+	for i, text := range *block.ResourceIDs {
+		id, ok := ParseUUID[AttachmentID](text)
+		if !ok || containsAttachment(ids, id) {
+			c.refuse(fmt.Sprintf("%s[%d]", path, i), FieldInvalid)
+			continue
+		}
+		ids = append(ids, id)
+		canonical = append(canonical, id.String())
+	}
+	block.ResourceIDs = &canonical
+	c.checked.Resources = append(c.checked.Resources, ids...)
 }
 
 func (c *templateChecker) images(path string, position int, block *TemplateBlock) {

@@ -48,6 +48,7 @@ type bankPictureJSON struct {
 }
 
 type bankImportBlockJSON struct {
+	Resources         []string              `json:"resources,omitempty"`
 	AcceptedAnswers   *[]string             `json:"accepted_answers,omitempty"`
 	ComparisonProfile *string               `json:"comparison_profile,omitempty"`
 	AllowedKinds      *[]string             `json:"allowed_kinds,omitempty"`

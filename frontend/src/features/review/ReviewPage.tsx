@@ -37,6 +37,7 @@ import { BackButton } from '../../components/ui/BackButton.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { TaskResources } from '../../lib/files/TaskResources.tsx';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import { ConfirmEmailPrompt, homeworkTextLoaders } from '../homework/IssueAssignment.tsx';
@@ -116,7 +117,12 @@ function earliestExpiry(submission: ReviewSubmission): number | null {
     files.push(...question.images, ...storedFiles(submission, question.id));
     files.push(...(submission.answers.get(question.id)?.files ?? []));
   }
-  const times = files.map((file) => Date.parse(file.expiresAt)).filter((time) => Number.isFinite(time));
+  const times = files
+    .map((file) => Date.parse(file.expiresAt))
+    .concat(
+      submission.blocks.flatMap((block) => (block.resources ?? []).map((resource) => Date.parse(resource.expires_at))),
+    )
+    .filter((time) => Number.isFinite(time));
   return times.length === 0 ? null : Math.min(...times);
 }
 
@@ -926,38 +932,45 @@ function ReviewForm({
       ) : null}
       {submission.status === 'closed' ? <p>{t('homework.review.closed')}</p> : null}
       <ol className="flex flex-col">
-        {submission.questions.map((question) => (
-          <li key={question.id} className="border-t border-border py-6">
-            <section
-              aria-labelledby={fieldId(question.id, 'heading')}
-              className="grid gap-6 wide:grid-cols-2 wide:gap-10"
-            >
-              <QuestionAnswer
-                headingId={fieldId(question.id, 'heading')}
-                number={numbers.get(question.id) ?? 0}
-                question={question}
-                answer={submission.answers.get(question.id)}
-                onFailed={onFailed}
-              />
-              {editable ? (
-                <QuestionScoring
-                  submission={submission}
+        {submission.blocks.map((question) =>
+          question.type === 'instruction' ? (
+            <li key={question.id} className="flex min-w-0 flex-col gap-3 border-t border-border py-6">
+              <Markdown promptTables source={question.text} />
+              <TaskResources resources={question.resources} />
+            </li>
+          ) : (
+            <li key={question.id} className="border-t border-border py-6">
+              <section
+                aria-labelledby={fieldId(question.id, 'heading')}
+                className="grid gap-6 wide:grid-cols-2 wide:gap-10"
+              >
+                <QuestionAnswer
+                  headingId={fieldId(question.id, 'heading')}
+                  number={numbers.get(question.id) ?? 0}
                   question={question}
                   answer={submission.answers.get(question.id)}
-                  item={draft.items.get(question.id) ?? emptyItem}
-                  errors={errors}
-                  missing={missing.has(question.id)}
-                  fileAlert={fileAlerts.get(question.id) ?? null}
-                  onChange={(item) => {
-                    change(withItem(draftValue.current, question.id, item));
-                  }}
+                  onFailed={onFailed}
                 />
-              ) : (
-                <ReadOnlyScoring submission={submission} question={question} />
-              )}
-            </section>
-          </li>
-        ))}
+                {editable ? (
+                  <QuestionScoring
+                    submission={submission}
+                    question={question}
+                    answer={submission.answers.get(question.id)}
+                    item={draft.items.get(question.id) ?? emptyItem}
+                    errors={errors}
+                    missing={missing.has(question.id)}
+                    fileAlert={fileAlerts.get(question.id) ?? null}
+                    onChange={(item) => {
+                      change(withItem(draftValue.current, question.id, item));
+                    }}
+                  />
+                ) : (
+                  <ReadOnlyScoring submission={submission} question={question} />
+                )}
+              </section>
+            </li>
+          ),
+        )}
       </ol>
       {editable ? (
         <div className="flex flex-col gap-4 border-t border-border pt-6">

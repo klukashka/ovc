@@ -380,6 +380,9 @@ func (s *Service) answerViews(ctx context.Context, repos repositories.Repositori
 
 func studentBlockOf(block IssueBlock) library.StudentBlock {
 	student := library.StudentBlock{ID: block.ID, Type: block.Type}
+	for _, resource := range block.Resources {
+		student.Resources = append(student.Resources, studentFileOf(resource))
+	}
 	switch block.Type {
 	case domain.BlockInstruction:
 		student.Text = emptyWhenMissing(block.Text)

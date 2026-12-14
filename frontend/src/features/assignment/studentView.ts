@@ -28,14 +28,33 @@ export interface StudentOption {
   readonly text: string;
 }
 
-interface StudentQuestion {
+type Resource = Pick<StudentFileResponse, 'filename' | 'media_type' | 'size_bytes' | 'url' | 'expires_at'>;
+
+interface Resources {
+  readonly resources?: readonly Resource[];
+}
+
+export function promptResources(files: readonly StudentFileResponse[] | undefined): Resources {
+  if (!files?.length) return {};
+  return {
+    resources: files.map(({ filename, media_type, size_bytes, url, expires_at }) => ({
+      filename,
+      media_type,
+      size_bytes,
+      url,
+      expires_at,
+    })),
+  };
+}
+
+interface StudentQuestion extends Resources {
   readonly id: string;
   readonly prompt: string;
   readonly images: readonly StudentFile[];
 }
 
 export type StudentBlock =
-  | { readonly type: 'instruction'; readonly id: string; readonly text: string }
+  | (Resources & { readonly type: 'instruction'; readonly id: string; readonly text: string })
   | { readonly type: 'material'; readonly id: string; readonly material: StudentMaterial | null }
   | (StudentQuestion & {
       readonly type: 'single_choice' | 'multiple_choice';
@@ -91,7 +110,12 @@ function material(entry: StudentMaterialResponse | undefined): StudentMaterial |
 }
 
 function question(block: StudentBlockResponse): StudentQuestion {
-  return { id: block.id, prompt: present(block.prompt, 'prompt'), images: (block.images ?? []).map(file) };
+  return {
+    id: block.id,
+    prompt: present(block.prompt, 'prompt'),
+    images: (block.images ?? []).map(file),
+    ...promptResources(block.resources),
+  };
 }
 
 function isFileKind(value: string): value is StudentFileKind {
@@ -101,7 +125,7 @@ function isFileKind(value: string): value is StudentFileKind {
 function block(entry: StudentBlockResponse): StudentBlock {
   switch (entry.type) {
     case 'instruction':
-      return { type: entry.type, id: entry.id, text: present(entry.text, 'text') };
+      return { type: entry.type, id: entry.id, text: present(entry.text, 'text'), ...promptResources(entry.resources) };
     case 'material':
       return { type: entry.type, id: entry.id, material: material(entry.material) };
     case 'single_choice':

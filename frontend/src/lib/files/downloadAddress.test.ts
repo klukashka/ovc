@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { studentFileAddress } from './downloadAddress.ts';
+import { resourceRequest } from './resource.ts';
 
 const origin = 'https://ovc.example';
 const fileId = '0f8b6c1e-7a3d-4c55-9b21-5d2e8f4a6b70';
@@ -31,5 +32,26 @@ describe('student file addresses', () => {
     const address = studentFileAddress(url, origin);
 
     expect(address).toBeNull();
+  });
+});
+
+describe('signed task resources', () => {
+  const url = '/api/v1/resources/' + fileId + '?t=abc_12-x';
+  test('only the identifier and token are passed to the authenticated client', () => {
+    const request = resourceRequest(url);
+
+    expect(request).toEqual({ id: fileId, t: 'abc_12-x' });
+  });
+  test.each([
+    origin + url,
+    url + '&t=second',
+    url + '#x',
+    url + '&x=1',
+    url.replace('/resources/', '/files/'),
+    url.replace('abc_12-x', ''),
+  ])('refuses %s', (invalid) => {
+    const request = resourceRequest(invalid);
+
+    expect(request).toBeNull();
   });
 });

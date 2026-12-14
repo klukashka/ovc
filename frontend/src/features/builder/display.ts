@@ -28,6 +28,7 @@ export interface PictureUpload {
 }
 
 export interface DisplayEntries {
+  readonly resources: ReadonlyMap<string, components['schemas']['TemplateFile']>;
   readonly materials: ReadonlyMap<string, MaterialInfo>;
   readonly images: ReadonlyMap<string, ImageInfo>;
 }
@@ -35,6 +36,7 @@ export interface DisplayEntries {
 export function displayEntries(template: Pick<Template, 'blocks'>, previous: DisplayEntries): DisplayEntries {
   const materials = new Map(previous.materials);
   const images = new Map(previous.images);
+  const resources = new Map<string, components['schemas']['TemplateFile']>();
   for (const block of template.blocks) {
     if (block.material !== undefined) {
       const material = block.material;
@@ -47,6 +49,7 @@ export function displayEntries(template: Pick<Template, 'blocks'>, previous: Dis
         expiresAt: material.expires_at,
       });
     }
+    for (const resource of block.resources ?? []) resources.set(resource.attachment_id, resource);
     for (const image of block.images ?? []) {
       images.set(image.attachment_id, {
         filename: image.filename,
@@ -57,14 +60,15 @@ export function displayEntries(template: Pick<Template, 'blocks'>, previous: Dis
       });
     }
   }
-  return { materials, images };
+  return { materials, images, resources };
 }
 
-export const noDisplayEntries: DisplayEntries = { materials: new Map(), images: new Map() };
+export const noDisplayEntries: DisplayEntries = { materials: new Map(), images: new Map(), resources: new Map() };
 
 export function earliestExpiry(entries: DisplayEntries): number | null {
   const times = [...entries.materials.values(), ...entries.images.values()]
     .map((entry) => (entry.expiresAt === null ? Number.NaN : Date.parse(entry.expiresAt)))
+    .concat([...entries.resources.values()].map((resource) => Date.parse(resource.expires_at)))
     .filter((time) => Number.isFinite(time));
   return times.length === 0 ? null : Math.min(...times);
 }

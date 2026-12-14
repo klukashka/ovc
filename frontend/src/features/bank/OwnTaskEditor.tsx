@@ -685,6 +685,7 @@ function Editor({
                       problems: revealed ? (blockProblems.get(block.id) ?? []) : [],
                       materials: display.materials,
                       images: display.images,
+                      resources: display.resources,
                       uploads: uploads.filter((entry) => entry.blockId === block.id),
                       canAddPictures: true,
                       full,
