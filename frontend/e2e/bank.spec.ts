@@ -447,12 +447,18 @@ test.describe('общий банк', () => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openBank(page, tutor);
+    await choose(page, 'Коллекция', 'Не проверено');
+    await choose(page, 'Сортировка', 'Сначала ФИПИ');
     await showSubjectTypeAndWord(page, bank);
+    await removeChip(page, 'Не проверено').waitFor();
+    await removeChip(page, 'Сначала ФИПИ').waitFor();
 
     await resetFilters(page).click();
 
     await expect(page.getByRole('search').getByRole('searchbox')).toBeFocused();
     await expect(page.getByRole('search').getByRole('searchbox')).toHaveValue('');
+    await expect(page.getByLabel('Коллекция', { exact: true })).toHaveValue('');
+    await expect(page.getByLabel('Сортировка', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('Предмет', { exact: true })).toHaveValue('');
     await expect(page.getByRole('list', { name: 'Выбранные фильтры' })).toHaveCount(0);
     await expect(resetFilters(page)).toHaveCount(0);

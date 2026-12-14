@@ -201,33 +201,43 @@ func (q *Queries) CountOwnBankTasks(ctx context.Context, arg CountOwnBankTasksPa
 const countSharedTasks = `-- name: CountSharedTasks :one
 SELECT count(id) AS total
 FROM shared_tasks
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN source_key LIKE 'fipi-demo-%' OR source_key LIKE 'fipi-bank-%' THEN 'fipi'
+        WHEN source_key LIKE 'ovc-model-%' THEN 'ovc'
+        ELSE 'pending'
+    END AS origin_kind
+) AS provenance
 WHERE state = 'listed'
-    AND ($1::uuid IS NULL OR subject_id = $1::uuid)
-    AND ($2::uuid IS NULL OR exam_id = $2::uuid)
-    AND ($3::uuid IS NULL OR section_id = $3::uuid)
-    AND ($4::uuid IS NULL OR topic_id = $4::uuid)
-    AND ($5::integer IS NULL OR part = $5::integer)
-    AND ($6::integer IS NULL OR line = $6::integer)
-    AND ($7::text IS NULL OR blocks @> jsonb_build_array(jsonb_build_object('type', $7::text)))
+    AND ($1::text IS NULL OR origin_kind = $1::text)
+    AND ($2::uuid IS NULL OR subject_id = $2::uuid)
+    AND ($3::uuid IS NULL OR exam_id = $3::uuid)
+    AND ($4::uuid IS NULL OR section_id = $4::uuid)
+    AND ($5::uuid IS NULL OR topic_id = $5::uuid)
+    AND ($6::integer IS NULL OR part = $6::integer)
+    AND ($7::integer IS NULL OR line = $7::integer)
+    AND ($8::text IS NULL OR blocks @> jsonb_build_array(jsonb_build_object('type', $8::text)))
     AND (
-        $8::text IS NULL
-        OR search @@ (websearch_to_tsquery('russian'::regconfig, $8::text) || websearch_to_tsquery('simple'::regconfig, $8::text))
+        $9::text IS NULL
+        OR search @@ (websearch_to_tsquery('russian'::regconfig, $9::text) || websearch_to_tsquery('simple'::regconfig, $9::text))
     )
 `
 
 type CountSharedTasksParams struct {
-	SubjectID pgtype.UUID
-	ExamID    pgtype.UUID
-	SectionID pgtype.UUID
-	TopicID   pgtype.UUID
-	Part      *int32
-	Line      *int32
-	BlockType *string
-	Q         *string
+	Collection *string
+	SubjectID  pgtype.UUID
+	ExamID     pgtype.UUID
+	SectionID  pgtype.UUID
+	TopicID    pgtype.UUID
+	Part       *int32
+	Line       *int32
+	BlockType  *string
+	Q          *string
 }
 
 func (q *Queries) CountSharedTasks(ctx context.Context, arg CountSharedTasksParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countSharedTasks,
+		arg.Collection,
 		arg.SubjectID,
 		arg.ExamID,
 		arg.SectionID,
@@ -2239,54 +2249,75 @@ func (q *Queries) SearchOwnBankTasks(ctx context.Context, arg SearchOwnBankTasks
 }
 
 const searchSharedTasks = `-- name: SearchSharedTasks :many
-SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks, source_order
+SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks, source_order, collection_priority::integer AS collection_priority
 FROM shared_tasks
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN source_key LIKE 'fipi-demo-%' OR source_key LIKE 'fipi-bank-%' THEN 'fipi'
+        WHEN source_key LIKE 'ovc-model-%' THEN 'ovc'
+        ELSE 'pending'
+    END AS origin_kind
+) AS provenance
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN $1::text IS NULL OR origin_kind = $1::text THEN 0
+        WHEN origin_kind = 'pending' THEN 2
+        ELSE 1
+    END::integer AS collection_priority
+) AS ordering_group
 WHERE state = 'listed'
-    AND ($1::uuid IS NULL OR subject_id = $1::uuid)
-    AND ($2::uuid IS NULL OR exam_id = $2::uuid)
-    AND ($3::uuid IS NULL OR section_id = $3::uuid)
-    AND ($4::uuid IS NULL OR topic_id = $4::uuid)
-    AND ($5::integer IS NULL OR part = $5::integer)
-    AND ($6::integer IS NULL OR line = $6::integer)
-    AND ($7::text IS NULL OR blocks @> jsonb_build_array(jsonb_build_object('type', $7::text)))
+    AND ($2::text IS NULL OR origin_kind = $2::text)
+    AND ($3::uuid IS NULL OR subject_id = $3::uuid)
+    AND ($4::uuid IS NULL OR exam_id = $4::uuid)
+    AND ($5::uuid IS NULL OR section_id = $5::uuid)
+    AND ($6::uuid IS NULL OR topic_id = $6::uuid)
+    AND ($7::integer IS NULL OR part = $7::integer)
+    AND ($8::integer IS NULL OR line = $8::integer)
+    AND ($9::text IS NULL OR blocks @> jsonb_build_array(jsonb_build_object('type', $9::text)))
     AND (
-        $8::text IS NULL
-        OR search @@ (websearch_to_tsquery('russian'::regconfig, $8::text) || websearch_to_tsquery('simple'::regconfig, $8::text))
+        $10::text IS NULL
+        OR search @@ (websearch_to_tsquery('russian'::regconfig, $10::text) || websearch_to_tsquery('simple'::regconfig, $10::text))
     )
-    AND ($9::bigint IS NULL OR (source_order, id) > ($9::bigint, $10::uuid))
-ORDER BY source_order, id
-LIMIT $11
+    AND ($11::bigint IS NULL OR (collection_priority, source_order, id) > ($12::integer, $11::bigint, $13::uuid))
+ORDER BY collection_priority, source_order, id
+LIMIT $14
 `
 
 type SearchSharedTasksParams struct {
-	SubjectID  pgtype.UUID
-	ExamID     pgtype.UUID
-	SectionID  pgtype.UUID
-	TopicID    pgtype.UUID
-	Part       *int32
-	Line       *int32
-	BlockType  *string
-	Q          *string
-	AfterOrder *int64
-	AfterID    pgtype.UUID
-	RowLimit   int32
+	FirstCollection *string
+	Collection      *string
+	SubjectID       pgtype.UUID
+	ExamID          pgtype.UUID
+	SectionID       pgtype.UUID
+	TopicID         pgtype.UUID
+	Part            *int32
+	Line            *int32
+	BlockType       *string
+	Q               *string
+	AfterOrder      *int64
+	AfterPriority   *int32
+	AfterID         pgtype.UUID
+	RowLimit        int32
 }
 
 type SearchSharedTasksRow struct {
-	ID          domain.SharedTaskID
-	SourceName  string
-	SubjectID   domain.BankNodeID
-	SectionID   domain.BankNodeID
-	TopicID     domain.BankNodeID
-	ExamID      *domain.BankNodeID
-	Part        *int32
-	Line        *int32
-	Blocks      []byte
-	SourceOrder int64
+	ID                 domain.SharedTaskID
+	SourceName         string
+	SubjectID          domain.BankNodeID
+	SectionID          domain.BankNodeID
+	TopicID            domain.BankNodeID
+	ExamID             *domain.BankNodeID
+	Part               *int32
+	Line               *int32
+	Blocks             []byte
+	SourceOrder        int64
+	CollectionPriority int32
 }
 
 func (q *Queries) SearchSharedTasks(ctx context.Context, arg SearchSharedTasksParams) ([]SearchSharedTasksRow, error) {
 	rows, err := q.db.Query(ctx, searchSharedTasks,
+		arg.FirstCollection,
+		arg.Collection,
 		arg.SubjectID,
 		arg.ExamID,
 		arg.SectionID,
@@ -2296,6 +2327,7 @@ func (q *Queries) SearchSharedTasks(ctx context.Context, arg SearchSharedTasksPa
 		arg.BlockType,
 		arg.Q,
 		arg.AfterOrder,
+		arg.AfterPriority,
 		arg.AfterID,
 		arg.RowLimit,
 	)
@@ -2317,6 +2349,7 @@ func (q *Queries) SearchSharedTasks(ctx context.Context, arg SearchSharedTasksPa
 			&i.Line,
 			&i.Blocks,
 			&i.SourceOrder,
+			&i.CollectionPriority,
 		); err != nil {
 			return nil, err
 		}

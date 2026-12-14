@@ -114,6 +114,37 @@ export function BankFilters({
         )}
         {select('sectionId', t('bank.section'), choices.sections, t('bank.anySection'))}
         {select('topicId', t('bank.topic'), choices.topics, t('bank.anyTopic'))}
+        {bank === 'shared' ? (
+          <>
+            <div className="w-full tablet:w-48">
+              <NodeSelect
+                id={`${prefix}-collection`}
+                label={t('bank.collection')}
+                value={draft.collection}
+                choices={(['fipi', 'ovc', 'pending'] as const).map((value) => ({ value, label: t(`bank.${value}`) }))}
+                emptyLabel={t('bank.anyCollection')}
+                onChange={(value) => {
+                  onChange({
+                    ...draft,
+                    collection: value === 'fipi' || value === 'ovc' || value === 'pending' ? value : null,
+                  });
+                }}
+              />
+            </div>
+            <div className="w-full tablet:w-48">
+              <NodeSelect
+                id={`${prefix}-first`}
+                label={t('bank.sort')}
+                value={draft.first}
+                choices={(['fipi', 'ovc'] as const).map((value) => ({ value, label: t(`bank.first_${value}`) }))}
+                emptyLabel={t('bank.defaultOrder')}
+                onChange={(value) => {
+                  onChange({ ...draft, first: value === 'fipi' || value === 'ovc' ? value : null });
+                }}
+              />
+            </div>
+          </>
+        ) : null}
         <div className="w-full tablet:w-48">
           <NodeSelect
             id={`${prefix}-type`}

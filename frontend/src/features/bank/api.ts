@@ -80,6 +80,8 @@ export async function fetchExamStructure(
 }
 
 export interface SearchFilters {
+  readonly collection: 'fipi' | 'ovc' | 'pending' | null;
+  readonly first: 'fipi' | 'ovc' | null;
   readonly subjectId: string | null;
   readonly examId: string | null;
   readonly sectionId: string | null;
@@ -91,6 +93,8 @@ export interface SearchFilters {
 }
 
 export const noFilters: SearchFilters = {
+  collection: null,
+  first: null,
   subjectId: null,
   examId: null,
   sectionId: null,
@@ -101,8 +105,18 @@ export const noFilters: SearchFilters = {
   query: '',
 };
 
+export function visibleFilters(bank: BankKind, filters: SearchFilters): SearchFilters {
+  return bank === 'shared' ? filters : { ...filters, collection: null, first: null };
+}
+
+export function applyVisibleFilters(bank: BankKind, next: SearchFilters, previous: SearchFilters): SearchFilters {
+  return bank === 'shared' ? { ...next } : { ...next, collection: previous.collection, first: previous.first };
+}
+
 export function sameFilters(first: SearchFilters, second: SearchFilters): boolean {
   return (
+    first.collection === second.collection &&
+    first.first === second.first &&
     first.subjectId === second.subjectId &&
     first.examId === second.examId &&
     first.sectionId === second.sectionId &&
@@ -114,7 +128,7 @@ export function sameFilters(first: SearchFilters, second: SearchFilters): boolea
   );
 }
 
-type SearchBody = components['schemas']['BankSearch'];
+type SearchBody = components['schemas']['BankSharedSearch'];
 
 function searchBody(filters: SearchFilters, cursor: string | null): SearchBody {
   const query = filters.query.trim();
@@ -146,13 +160,18 @@ export async function searchBank(
   cursor: string | null,
   signal: AbortSignal,
 ): Promise<SearchPage> {
-  const body = searchBody(filters, cursor);
+  const common = searchBody(filters, cursor);
   if (bank === 'shared') {
+    const body = {
+      ...common,
+      ...(filters.collection === null ? {} : { collection: filters.collection }),
+      ...(filters.first === null ? {} : { first: filters.first }),
+    };
     const { data, error, response } = await client.POST('/api/v1/bank/shared/search', { body, signal });
     if (data === undefined) throw refusal(response, error);
     return { tasks: data.items, nextCursor: data.next_cursor, total: data.total };
   }
-  const { data, error, response } = await client.POST('/api/v1/bank/own/search', { body, signal });
+  const { data, error, response } = await client.POST('/api/v1/bank/own/search', { body: common, signal });
   if (data === undefined) throw refusal(response, error);
   return { tasks: data.items, nextCursor: data.next_cursor, total: data.total };
 }

@@ -132,6 +132,12 @@ type BankSearch struct {
 	Cursor    *string           `json:"cursor,omitempty" nullable:"true" maxLength:"2048"`
 }
 
+type BankSharedSearch struct {
+	BankSearch
+	Collection *string `json:"collection,omitempty" enum:"fipi,ovc,pending"`
+	First      *string `json:"first,omitempty" enum:"fipi,ovc"`
+}
+
 type BankOwnSearch struct {
 	BankSearch
 	FolderID *string `json:"folder_id,omitempty" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`

@@ -143,9 +143,24 @@ SELECT numnode(websearch_to_tsquery('russian'::regconfig, sqlc.arg(q)::text) || 
     AS nodes;
 
 -- name: SearchSharedTasks :many
-SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks, source_order
+SELECT id, source_name, subject_id, section_id, topic_id, exam_id, part, line, blocks, source_order, collection_priority::integer AS collection_priority
 FROM shared_tasks
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN source_key LIKE 'fipi-demo-%' OR source_key LIKE 'fipi-bank-%' THEN 'fipi'
+        WHEN source_key LIKE 'ovc-model-%' THEN 'ovc'
+        ELSE 'pending'
+    END AS origin_kind
+) AS provenance
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN sqlc.narg(first_collection)::text IS NULL OR origin_kind = sqlc.narg(first_collection)::text THEN 0
+        WHEN origin_kind = 'pending' THEN 2
+        ELSE 1
+    END::integer AS collection_priority
+) AS ordering_group
 WHERE state = 'listed'
+    AND (sqlc.narg(collection)::text IS NULL OR origin_kind = sqlc.narg(collection)::text)
     AND (sqlc.narg(subject_id)::uuid IS NULL OR subject_id = sqlc.narg(subject_id)::uuid)
     AND (sqlc.narg(exam_id)::uuid IS NULL OR exam_id = sqlc.narg(exam_id)::uuid)
     AND (sqlc.narg(section_id)::uuid IS NULL OR section_id = sqlc.narg(section_id)::uuid)
@@ -157,14 +172,22 @@ WHERE state = 'listed'
         sqlc.narg(q)::text IS NULL
         OR search @@ (websearch_to_tsquery('russian'::regconfig, sqlc.narg(q)::text) || websearch_to_tsquery('simple'::regconfig, sqlc.narg(q)::text))
     )
-    AND (sqlc.narg(after_order)::bigint IS NULL OR (source_order, id) > (sqlc.narg(after_order)::bigint, sqlc.narg(after_id)::uuid))
-ORDER BY source_order, id
+    AND (sqlc.narg(after_order)::bigint IS NULL OR (collection_priority, source_order, id) > (sqlc.narg(after_priority)::integer, sqlc.narg(after_order)::bigint, sqlc.narg(after_id)::uuid))
+ORDER BY collection_priority, source_order, id
 LIMIT sqlc.arg(row_limit);
 
 -- name: CountSharedTasks :one
 SELECT count(id) AS total
 FROM shared_tasks
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN source_key LIKE 'fipi-demo-%' OR source_key LIKE 'fipi-bank-%' THEN 'fipi'
+        WHEN source_key LIKE 'ovc-model-%' THEN 'ovc'
+        ELSE 'pending'
+    END AS origin_kind
+) AS provenance
 WHERE state = 'listed'
+    AND (sqlc.narg(collection)::text IS NULL OR origin_kind = sqlc.narg(collection)::text)
     AND (sqlc.narg(subject_id)::uuid IS NULL OR subject_id = sqlc.narg(subject_id)::uuid)
     AND (sqlc.narg(exam_id)::uuid IS NULL OR exam_id = sqlc.narg(exam_id)::uuid)
     AND (sqlc.narg(section_id)::uuid IS NULL OR section_id = sqlc.narg(section_id)::uuid)

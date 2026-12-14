@@ -327,16 +327,18 @@ type bankOwnPageBody struct {
 }
 
 type bankSearchJSON struct {
-	SubjectID *string `json:"subject_id,omitempty"`
-	ExamID    *string `json:"exam_id,omitempty"`
-	SectionID *string `json:"section_id,omitempty"`
-	TopicID   *string `json:"topic_id,omitempty"`
-	Part      *int32  `json:"part,omitempty"`
-	Line      *int32  `json:"line,omitempty"`
-	BlockType *string `json:"block_type,omitempty"`
-	Q         *string `json:"q,omitempty"`
-	Cursor    *string `json:"cursor,omitempty"`
-	FolderID  *string `json:"folder_id,omitempty"`
+	Collection *string `json:"collection,omitempty"`
+	First      *string `json:"first,omitempty"`
+	SubjectID  *string `json:"subject_id,omitempty"`
+	ExamID     *string `json:"exam_id,omitempty"`
+	SectionID  *string `json:"section_id,omitempty"`
+	TopicID    *string `json:"topic_id,omitempty"`
+	Part       *int32  `json:"part,omitempty"`
+	Line       *int32  `json:"line,omitempty"`
+	BlockType  *string `json:"block_type,omitempty"`
+	Q          *string `json:"q,omitempty"`
+	Cursor     *string `json:"cursor,omitempty"`
+	FolderID   *string `json:"folder_id,omitempty"`
 }
 
 type bankCheckJSON struct {
@@ -382,12 +384,13 @@ type bankExamStructureBody struct {
 }
 
 type sharedTaskFixture struct {
-	id     string
-	order  int64
-	state  domain.SharedTaskState
-	place  bankPlaceJSON
-	source string
-	blocks []templateBlockJSON
+	sourceKey string
+	id        string
+	order     int64
+	state     domain.SharedTaskState
+	place     bankPlaceJSON
+	source    string
+	blocks    []templateBlockJSON
 }
 
 func sharedTaskID(n byte) string {
@@ -434,13 +437,17 @@ func (h *authHarness) createSharedTask(t *testing.T, fixture sharedTaskFixture) 
 		exam := parsedBankID[domain.BankNodeID](t, *fixture.place.Exam)
 		place.Exam = &exam
 	}
+	sourceKey := fixture.sourceKey
+	if sourceKey == "" {
+		sourceKey = "fixture:" + fixture.id
+	}
 	source := fixture.source
 	if source == "" {
 		source = "Fixture source"
 	}
 	change := sharedStateChange(parsedBankID[domain.SharedTaskID](t, fixture.id), fixture.state, h.now(t))
 	if err := h.store.Repositories().Bank.CreateSharedTask(t.Context(), repositories.NewSharedTask{
-		ID: change.ID, SourceKey: "fixture:" + fixture.id, SourceName: source, Place: place, Blocks: blocks, SourceOrder: fixture.order,
+		ID: change.ID, SourceKey: sourceKey, SourceName: source, Place: place, Blocks: blocks, SourceOrder: fixture.order,
 		State: change.State, Takedown: change.Takedown, PublishedAt: change.PublishedAt, TakenDownAt: change.TakenDownAt, Now: change.Now,
 	}); err != nil {
 		t.Fatal(err)

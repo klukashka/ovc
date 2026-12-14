@@ -35,14 +35,15 @@ var (
 )
 
 type SearchFilters struct {
-	Subject   *domain.BankNodeID
-	Exam      *domain.BankNodeID
-	Section   *domain.BankNodeID
-	Topic     *domain.BankNodeID
-	Part      *int32
-	Line      *int32
-	BlockType *domain.BlockType
-	Folder    *domain.FolderID
+	Collection, First *string
+	Subject           *domain.BankNodeID
+	Exam              *domain.BankNodeID
+	Section           *domain.BankNodeID
+	Topic             *domain.BankNodeID
+	Part              *int32
+	Line              *int32
+	BlockType         *domain.BlockType
+	Folder            *domain.FolderID
 }
 
 type SearchRequest struct {
@@ -112,7 +113,7 @@ func prepareSearch(bank domain.BankKind, request SearchRequest) (preparedSearch,
 		bank: bank, folder: filters.Folder,
 		filters: repositories.BankSearchFilters{
 			Subject: filters.Subject, Exam: filters.Exam, Section: filters.Section, Topic: filters.Topic, Part: filters.Part, Line: filters.Line,
-			BlockType: filters.BlockType,
+			BlockType: filters.BlockType, Collection: filters.Collection, First: filters.First,
 		},
 	}
 	var issues []domain.FieldIssue
@@ -132,7 +133,7 @@ func prepareSearch(bank domain.BankKind, request SearchRequest) (preparedSearch,
 	}
 	prepared.digest = searchDigest(bank, prepared.filters, filters.Folder)
 	if request.Cursor != nil {
-		keyset, valid := decodeCursor(*request.Cursor, bank, prepared.digest)
+		keyset, valid := decodeCursor(*request.Cursor, bank, prepared.digest, filters.First != nil)
 		if !valid {
 			issues = append(issues, domain.FieldIssue{Path: fieldSearchCursor, Code: domain.FieldInvalid})
 		}
@@ -202,6 +203,12 @@ func searchDigest(bank domain.BankKind, filters repositories.BankSearchFilters, 
 	} else {
 		digest = appendField(digest, false, nil)
 	}
+	if filters.Collection != nil {
+		digest = appendField(digest, true, []byte("collection:"+*filters.Collection))
+	}
+	if filters.First != nil {
+		digest = appendField(digest, true, []byte("first:"+*filters.First))
+	}
 	return sha256.Sum256(digest)
 }
 
@@ -221,7 +228,7 @@ func encodeCursor(bank domain.BankKind, digest [sha256.Size]byte, id [cursorIDBy
 	return base64.RawURLEncoding.EncodeToString(payload)
 }
 
-func decodeCursor(cursor string, bank domain.BankKind, digest [sha256.Size]byte) ([]byte, bool) {
+func decodeCursor(cursor string, bank domain.BankKind, digest [sha256.Size]byte, ranked bool) ([]byte, bool) {
 	payload, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil || len(payload) <= cursorHeaderBytes+cursorIDBytes {
 		return nil, false
@@ -231,7 +238,14 @@ func decodeCursor(cursor string, bank domain.BankKind, digest [sha256.Size]byte)
 	}
 	keyset := payload[cursorHeaderBytes:]
 	if bank == domain.BankShared {
-		if _, err := strconv.ParseInt(string(keyset[cursorIDBytes:]), 10, 64); err != nil {
+		position := keyset[cursorIDBytes:]
+		if ranked {
+			if position[0] < '0' || position[0] > '2' {
+				return nil, false
+			}
+			position = position[1:]
+		}
+		if _, err := strconv.ParseInt(string(position), 10, 64); err != nil {
 			return nil, false
 		}
 		return keyset, true
@@ -247,11 +261,17 @@ func (p preparedSearch) sharedAfter() (*repositories.SharedSearchAfter, error) {
 	if p.keyset == nil {
 		return nil, nil
 	}
-	order, err := strconv.ParseInt(string(p.keyset[cursorIDBytes:]), 10, 64)
+	position := p.keyset[cursorIDBytes:]
+	var priority int32
+	if p.filters.First != nil {
+		priority = int32(position[0] - '0')
+		position = position[1:]
+	}
+	order, err := strconv.ParseInt(string(position), 10, 64)
 	if err != nil {
 		return nil, validationOf([]domain.FieldIssue{{Path: fieldSearchCursor, Code: domain.FieldInvalid}})
 	}
-	return &repositories.SharedSearchAfter{Order: order, ID: domain.SharedTaskID(p.keyset[:cursorIDBytes])}, nil
+	return &repositories.SharedSearchAfter{Priority: priority, Order: order, ID: domain.SharedTaskID(p.keyset[:cursorIDBytes])}, nil
 }
 
 func (p preparedSearch) ownAfter() *repositories.OwnSearchAfter {
@@ -283,7 +303,11 @@ func (s *Service) SearchShared(ctx context.Context, viewer domain.UserID, reques
 		if len(rows) > domain.BankSearchPage {
 			rows = rows[:domain.BankSearchPage]
 			last := rows[len(rows)-1]
-			next := encodeCursor(domain.BankShared, prepared.digest, last.ID, strconv.AppendInt(nil, last.SourceOrder, 10))
+			var position []byte
+			if prepared.filters.First != nil {
+				position = strconv.AppendInt(position, int64(last.CollectionPriority), 10)
+			}
+			next := encodeCursor(domain.BankShared, prepared.digest, last.ID, strconv.AppendInt(position, last.SourceOrder, 10))
 			page.NextCursor = &next
 		}
 		shared := make([]sharedRow, 0, len(rows))

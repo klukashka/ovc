@@ -48,7 +48,7 @@ type bankTaskOutput struct {
 
 type bankSharedSearchInput struct {
 	ContentType string `header:"Content-Type"`
-	Body        schemas.BankSearch
+	Body        schemas.BankSharedSearch
 }
 
 type bankOwnSearchInput struct {
@@ -387,7 +387,9 @@ func (r *router) searchSharedBank(ctx context.Context, input *bankSharedSearchIn
 	if err := requireJSON(ctx, input.ContentType); err != nil {
 		return nil, err
 	}
-	request, err := searchFiltersOf(input.Body)
+	request, err := searchFiltersOf(input.Body.BankSearch)
+	request.Filters.Collection = input.Body.Collection
+	request.Filters.First = input.Body.First
 	if err != nil {
 		return nil, r.internal(ctx, "bank.shared.search.failed", err)
 	}

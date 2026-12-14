@@ -27,7 +27,9 @@ import {
   bankNodesKey,
   fetchNodes,
   picksLimit,
+  applyVisibleFilters,
   sameFilters,
+  visibleFilters,
 } from './api.ts';
 import { BankFilters } from './BankFilters.tsx';
 import { bankRefusalText } from './refusals.ts';
@@ -270,7 +272,7 @@ function SheetContent({
       return;
     }
     setQueryProblem(null);
-    onChoice({ bank: choice.bank, filters: { ...draft } });
+    onChoice({ bank: choice.bank, filters: applyVisibleFilters(choice.bank, draft, choice.filters) });
   }
 
   function showAlert(next: { readonly kind: 'text'; readonly text: string } | { readonly kind: 'conflict' }): void {
@@ -329,7 +331,7 @@ function SheetContent({
   }
 
   const shown = results?.bank === choice.bank ? results : null;
-  const stale = shown === null || !sameFilters(draft, shown.filters);
+  const stale = shown === null || !sameFilters(visibleFilters(choice.bank, draft), shown.filters);
   const picked = new Set(picks.map(pickKey));
   const room = Math.max(0, limits.blocks - props.blockCount);
 
@@ -341,7 +343,7 @@ function SheetContent({
         </h2>
         <CloseButton label={t('bank.sheet.close')} onClick={props.onClose} />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col max-tablet:overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="flex shrink-0 flex-col gap-3 border-b border-border px-6 py-4 max-tablet:px-4">
           <SegmentedControl
             name={{ label: t('bank.switch') }}
@@ -368,7 +370,7 @@ function SheetContent({
             onShow={show}
           />
         </div>
-        <div className="px-6 py-3 max-tablet:px-4 tablet:min-h-0 tablet:flex-1 tablet:overflow-y-auto">
+        <div className="px-6 py-3 max-tablet:px-4 shrink-0 tablet:[@media(min-height:850px)]:min-h-0 tablet:[@media(min-height:850px)]:flex-1 tablet:[@media(min-height:850px)]:overflow-y-auto">
           {problem === null ? null : <FormAlert>{bankRefusalText(t, problem)}</FormAlert>}
           {refreshProblem === null && !imageFailed ? null : (
             <RefetchFailed
