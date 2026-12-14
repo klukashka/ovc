@@ -10,6 +10,8 @@ import {
   partChoices,
   placeNames,
   sectionChoices,
+  selectedNumbers,
+  sharedChoices,
   subjectChoices,
   topicChoices,
 } from './nodes.ts';
@@ -154,4 +156,38 @@ describe('the bank taxonomy cascade', () => {
 
     expect(names).toEqual(['name of retired-subject', 'name of retired-topic']);
   });
+});
+
+test('shared choices follow only the selected subject, exam and part, without invented lines', () => {
+  const nodes = [
+    ...tree.slice(1),
+    {
+      ...node('biology', 'subject', null),
+      shared_filters: [
+        { exam_id: 'oge', part: 1, line: 12 },
+        { exam_id: 'oge', part: 1, line: 2 },
+        { exam_id: 'oge', part: 2, line: 2 },
+        { exam_id: 'oge', part: 2, line: null },
+      ],
+    },
+  ];
+  const place = { ...emptyPlace, subjectId: 'biology', examId: 'oge' };
+
+  const choices = sharedChoices(nodes, place);
+  const partTwo = sharedChoices(nodes, { ...place, part: 2 }).lines;
+  const noSubjectLines = sharedChoices(nodes, { ...place, subjectId: 'history' }).lines;
+  const otherExam = sharedChoices(nodes, { ...place, examId: 'ege' }).lines;
+  const retained = sharedChoices(nodes, { ...place, line: 9 }).lines;
+  const ownLines = selectedNumbers([1, 2], 12);
+  const ownParts = selectedNumbers([1], 2);
+
+  expect(ids(choices.exams)).toEqual(['oge']);
+  expect(choices.parts).toEqual([1, 2]);
+  expect(choices.lines).toEqual([2, 12]);
+  expect(partTwo).toEqual([2]);
+  expect(noSubjectLines).toEqual([]);
+  expect(otherExam).toEqual([]);
+  expect(retained).toEqual([2, 9, 12]);
+  expect(ownLines).toEqual([1, 2, 12]);
+  expect(ownParts).toEqual([1, 2]);
 });

@@ -680,3 +680,7 @@ T-13, T-20, T-51 (resource staging, pending owner review). The database limits e
 ## One-error grading
 
 T-9 and T-50 (owner decision of 2026-12-13, wording pending owner review). The server's multiple-choice grader reads the mode from the question frozen at issue or from the operator task on Check. Student requests cannot set this mode. Student projections omit grading configuration and points, including after a single replacement. The authorised tutor sees the score.
+
+## Shared bank filter metadata
+
+T-50 and T-51 (owner decision of 2026-12-13, wording pending owner review). The confirmed tutor's no-store taxonomy response carries only the distinct exam, part and line combinations of listed shared tasks under active nodes. No own-bank row, unpublished-only combination, task identifier, score or key contributes to these options. A cached choice conveys no right to fetch a task. Search, checking and downloading still enforce the current listing and viewer rules.

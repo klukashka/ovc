@@ -195,13 +195,19 @@ test.describe('общий банк', () => {
     page,
     deployment,
   }) => {
-    const bank = await sharedBank(deployment);
+    const operator = await seedVerifiedUser(deployment, 'Оператор');
+    const bank = await seedSharedBank(deployment, operator);
+    unpublish(deployment, bank.vanishing);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openBank(page, tutor);
     await chooseLine(page, bank, bank.choice.line);
 
     await showButton(page).click();
 
+    await expect(page.getByLabel('Линия', { exact: true }).locator('option:not([value=""])')).toHaveText([
+      'Линия 1',
+      'Линия 3',
+    ]);
     await expect(page.getByText('Найдено 1 задание')).toBeVisible();
     await expect(taskSection(page, 1)).toContainText(bank.choice.prompt);
     await expect(taskSection(page, 1)).toContainText(`Линия ${String(bank.choice.line)}`);

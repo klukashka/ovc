@@ -306,6 +306,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         }}
       />
       <BankFilters
+        bank={bank}
         nodes={nodes}
         draft={draft}
         stale={stale}

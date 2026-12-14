@@ -1,6 +1,16 @@
 -- name: ListBankNodes :many
 SELECT id, kind, parent_id, exam_id, name_ru, name_en, position, retired_at FROM bank_nodes ORDER BY position, id;
 
+-- name: ListSharedBankFilters :many
+SELECT DISTINCT task.subject_id, task.exam_id, task.part, task.line
+FROM shared_tasks AS task
+JOIN bank_nodes AS subject ON subject.id = task.subject_id AND subject.retired_at IS NULL
+JOIN bank_nodes AS exam ON exam.id = task.exam_id AND exam.retired_at IS NULL
+JOIN bank_nodes AS section ON section.id = task.section_id AND section.retired_at IS NULL
+JOIN bank_nodes AS topic ON topic.id = task.topic_id AND topic.retired_at IS NULL
+WHERE task.state = 'listed'
+ORDER BY task.subject_id, task.exam_id, task.part, task.line;
+
 -- name: ListBankNodesByID :many
 SELECT id, kind, parent_id, exam_id, name_ru, name_en, position, retired_at FROM bank_nodes
 WHERE id = ANY (sqlc.arg(ids)::uuid[])

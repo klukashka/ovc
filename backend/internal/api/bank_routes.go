@@ -174,7 +174,11 @@ func (r *router) bankNodes(ctx context.Context, _ *struct{}) (*bankNodesOutput, 
 	}
 	body := schemas.BankNodeList{Nodes: make([]schemas.BankNode, 0, len(nodes))}
 	for _, node := range nodes {
-		body.Nodes = append(body.Nodes, schemas.BankNode{
+		filters := make([]schemas.BankSharedFilter, 0, len(node.SharedFilters))
+		for _, filter := range node.SharedFilters {
+			filters = append(filters, schemas.BankSharedFilter{ExamID: filter.Exam.String(), Part: filter.Part, Line: filter.Line})
+		}
+		body.Nodes = append(body.Nodes, schemas.BankNode{SharedFilters: filters,
 			ID: node.ID.String(), Kind: node.Kind, ParentID: optionalText(node.Parent), ExamID: optionalText(node.Exam), Name: node.Name,
 			Retired: node.Retired,
 		})
