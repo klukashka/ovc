@@ -13,7 +13,13 @@ export interface FieldProblem {
   readonly code: string;
 }
 
+export type PublishedLesson = Pick<
+  components['schemas']['StudentProgramHomeworkItem'],
+  'program_id' | 'lesson_id' | 'lesson_title'
+>;
+
 interface StoredSubmission {
+  readonly programLessons: readonly PublishedLesson[];
   readonly studentId: string;
   readonly tutorId: string;
   submission: StudentSubmission;
@@ -55,6 +61,7 @@ interface SaveBody {
   readonly answers: readonly SentAnswer[];
 }
 
+const programHomeworkPath = '/api/v1/my/program-homework';
 const submissionPathPrefix = '/api/v1/submissions/';
 const answerScopePrefix = 'submission:';
 const editableStatuses: ReadonlySet<StudentSubmission['status']> = new Set(['not_started', 'draft', 'returned']);
@@ -334,8 +341,14 @@ export class FakeSubmissionServer {
     return this.feedbackSeenLog;
   }
 
-  add(studentId: string, tutorId: string, submission: StudentSubmission): void {
+  add(
+    studentId: string,
+    tutorId: string,
+    submission: StudentSubmission,
+    programLessons: readonly PublishedLesson[] = [],
+  ): void {
     this.submissions.set(submission.id, {
+      programLessons,
       studentId,
       tutorId,
       submission,
@@ -428,11 +441,29 @@ export class FakeSubmissionServer {
   }
 
   handles(path: string): boolean {
-    return path.startsWith(submissionPathPrefix);
+    return path === programHomeworkPath || path.startsWith(submissionPathPrefix);
   }
 
   async handle(request: Request, caller: Me): Promise<Response> {
     const address = new URL(request.url);
+    if (address.pathname === programHomeworkPath) {
+      if (request.method !== 'GET') return fakeRefusal(405, 'method_not_allowed');
+      const program = address.searchParams.get('program');
+      const submission = address.searchParams.get('submission');
+      if (caller.role !== 'student' || (program === null) === (submission === null))
+        return fakeRefusal(404, 'not_found');
+      const items = [...this.submissions.values()]
+        .filter(
+          (work) =>
+            work.studentId === caller.id && !work.ended && (submission === null || work.submission.id === submission),
+        )
+        .flatMap((work) =>
+          work.programLessons
+            .filter((lesson) => program === null || lesson.program_id === program)
+            .map((lesson) => ({ ...lesson, submission_id: work.submission.id, title: work.submission.title })),
+        );
+      return answer(200, { items });
+    }
     const [id = '', action, ...rest] = address.pathname.slice(submissionPathPrefix.length).split('/');
     const stored = this.submissions.get(id);
     const reviewed = this.reviewed.get(id);

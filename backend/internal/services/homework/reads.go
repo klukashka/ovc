@@ -188,6 +188,10 @@ func (s *Service) Issue(ctx context.Context, tutor domain.UserID, id domain.Issu
 	var issue Issue
 	err = s.deps.Store.WithReadTx(ctx, func(repos repositories.Repositories) error {
 		issue, err = s.issueDetail(ctx, repos, tutor, id, now)
+		if err != nil {
+			return err
+		}
+		issue.ProgramLessons, err = repos.Programs.LessonsOfIssue(ctx, tutor, id)
 		return err
 	})
 	return issue, err

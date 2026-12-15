@@ -33,7 +33,8 @@ func (b *studentBuild) writeTables(ctx context.Context, archive *exportformat.Ar
 		return err
 	}
 	writers := map[core.ExportSheet]func(context.Context, *exportformat.Sheet) error{
-		core.ExportSheetTutors: b.writeTutors, core.ExportSheetLessons: b.writeLessons, core.ExportSheetHomework: b.writeHomework,
+		core.ExportSheetProgram: b.writeProgram,
+		core.ExportSheetTutors:  b.writeTutors, core.ExportSheetLessons: b.writeLessons, core.ExportSheetHomework: b.writeHomework,
 		core.ExportSheetAnswers: b.writeAnswers, core.ExportSheetFeedback: b.writeFeedback, core.ExportSheetMessages: b.writeMessages,
 		core.ExportSheetFiles: b.writeFilesSheet,
 	}

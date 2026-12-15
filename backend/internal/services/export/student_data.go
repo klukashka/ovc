@@ -100,7 +100,7 @@ func (b *studentBuild) writeDataParts(ctx context.Context, stream *jsonStream) e
 		}
 	}
 	for _, part := range []func(context.Context, *jsonStream) error{
-		b.dataTutors, b.dataLessons, b.dataHomework, b.dataSubmissions, b.dataMessages, b.dataFiles,
+		b.dataTutors, b.dataLessons, b.dataHomework, b.dataSubmissions, b.dataProgram, b.dataMessages, b.dataFiles,
 	} {
 		if err := part(ctx, stream); err != nil {
 			return err

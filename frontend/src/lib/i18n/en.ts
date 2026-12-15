@@ -124,6 +124,7 @@ export const en: Resources = {
     homework: 'Homework',
     messages: 'Messages',
     chats: 'Chats',
+    programs: 'My programs',
     tutors: 'My tutors',
     settings: 'Settings',
   },
@@ -196,6 +197,7 @@ export const en: Resources = {
     homework: 'Homework',
     assignment: 'Assignment',
     messages: 'Messages',
+    programs: 'My programs',
     tutors: 'My tutors',
     settingsProfile: 'Profile',
     settingsAccount: 'Account',
@@ -445,6 +447,7 @@ export const en: Resources = {
     tooMany: 'You have reached the limit of 100 open series or 3,000 future lessons.',
   },
   errors: {
+    invalid_range: 'The requested part of the file is unavailable.',
     bad_request: 'The request could not be processed. Reload the page and try again.',
     unauthenticated: 'Sign in to continue.',
     token_expired: 'Your session has expired. Sign in again.',

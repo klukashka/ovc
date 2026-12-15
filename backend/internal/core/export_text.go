@@ -10,6 +10,7 @@ type ExportSheetText struct {
 type ExportSheet string
 
 const (
+	ExportSheetProgram  ExportSheet = "program_lessons"
 	ExportSheetTutors   ExportSheet = "tutors"
 	ExportSheetLessons  ExportSheet = "lessons"
 	ExportSheetHomework ExportSheet = "homework"
@@ -50,7 +51,7 @@ type ExportText struct {
 
 func StudentExportSheets() []ExportSheet {
 	return []ExportSheet{
-		ExportSheetTutors, ExportSheetLessons, ExportSheetHomework, ExportSheetAnswers, ExportSheetFeedback, ExportSheetMessages, ExportSheetFiles,
+		ExportSheetTutors, ExportSheetProgram, ExportSheetLessons, ExportSheetHomework, ExportSheetAnswers, ExportSheetFeedback, ExportSheetMessages, ExportSheetFiles,
 	}
 }
 
@@ -61,6 +62,8 @@ func StudentExportColumns(sheet ExportSheet) []ExportColumn {
 			{Key: "tutor.name"}, {Key: "state"}, {Key: "tutor.subjects"}, {Key: "tutor.bio"}, {Key: "ended_at", Date: true}, {Key: "ended_by"},
 			{Key: "account_closed_until", Date: true},
 		}
+	case ExportSheetProgram:
+		return []ExportColumn{{Key: "program_id"}, {Key: "id"}, {Key: "position"}, {Key: "title"}, {Key: "body"}, {Key: "materials.path"}}
 	case ExportSheetLessons:
 		return []ExportColumn{
 			{Key: "title"}, {Key: "starts_at", Date: true}, {Key: "ends_at", Date: true}, {Key: "status"}, {Key: "took_place"}, {Key: "timezone"},
@@ -96,7 +99,7 @@ func StudentExportColumns(sheet ExportSheet) []ExportColumn {
 
 func TutorExportSheets() []ExportSheet {
 	return []ExportSheet{
-		ExportSheetStudents, ExportSheetGroups, ExportSheetGroupMembers, ExportSheetLessons, ExportSheetSeries, ExportSheetIssues,
+		ExportSheetStudents, ExportSheetGroups, ExportSheetGroupMembers, ExportSheetProgram, ExportSheetLessons, ExportSheetSeries, ExportSheetIssues,
 		ExportSheetSubmissions, ExportSheetAnswers, ExportSheetReviews, ExportSheetLibrary, ExportSheetBankTasks, ExportSheetBasket,
 		ExportSheetMessages, ExportSheetFiles,
 	}
@@ -114,6 +117,8 @@ func TutorExportColumns(sheet ExportSheet) []ExportColumn {
 		return []ExportColumn{{Key: "name"}, {Key: "colour"}, {Key: "archived_at", Date: true}, {Key: "members.display_name"}}
 	case ExportSheetGroupMembers:
 		return []ExportColumn{{Key: "name"}, {Key: "members.display_name"}, {Key: "members.name"}, {Key: "members.added_at", Date: true}}
+	case ExportSheetProgram:
+		return []ExportColumn{{Key: "program_id"}, {Key: "id"}, {Key: "position"}, {Key: "title"}, {Key: "body"}, {Key: "materials.path"}}
 	case ExportSheetLessons:
 		return []ExportColumn{
 			{Key: "title"}, {Key: "starts_at", Date: true}, {Key: "ends_at", Date: true}, {Key: "status"}, {Key: "took_place"}, {Key: "timezone"},
@@ -191,6 +196,7 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetFeedback: {Title: "Feedback", Headers: []string{
 				"Assignment", "Feedback", "Question", "Comment", "Corrected files",
 			}},
+			ExportSheetProgram: {Title: "Program lessons", Headers: []string{"Program", "Lesson ID", "Position", "Title", "Content", "Materials"}},
 			ExportSheetMessages: {Title: "Messages", Headers: []string{
 				"Chat", "Sent (%s)", "Sender", "Text", "Edited (%s)", "Reply to", "Files", "Reactions",
 			}},
@@ -234,6 +240,7 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetBasket: {Title: "Basket", Headers: []string{
 				"Position", "Bank", "Title", "Subject", "Section", "Topic", "Source",
 			}},
+			ExportSheetProgram: {Title: "Program lessons", Headers: []string{"Program", "Lesson ID", "Position", "Title", "Content", "Materials"}},
 			ExportSheetMessages: {Title: "Messages", Headers: []string{
 				"Chat", "Sent (%s)", "Sender", "Text", "Edited (%s)", "Reply to", "Files", "Reactions",
 			}},
@@ -271,6 +278,7 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetFeedback: {Title: "Отзывы", Headers: []string{
 				"Задание", "Отзыв", "Вопрос", "Комментарий", "Исправленные файлы",
 			}},
+			ExportSheetProgram: {Title: "Уроки программ", Headers: []string{"Программа", "Идентификатор урока", "Позиция", "Название", "Содержание", "Материалы"}},
 			ExportSheetMessages: {Title: "Сообщения", Headers: []string{
 				"Чат", "Отправлено (%s)", "Отправитель", "Текст", "Изменено (%s)", "Ответ на", "Файлы", "Реакции",
 			}},
@@ -314,6 +322,7 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetBasket: {Title: "Подборка", Headers: []string{
 				"Позиция", "Банк", "Название", "Предмет", "Раздел", "Тема", "Источник",
 			}},
+			ExportSheetProgram: {Title: "Уроки программ", Headers: []string{"Программа", "Идентификатор урока", "Позиция", "Название", "Содержание", "Материалы"}},
 			ExportSheetMessages: {Title: "Сообщения", Headers: []string{
 				"Чат", "Отправлено (%s)", "Отправитель", "Текст", "Изменено (%s)", "Ответ на", "Файлы", "Реакции",
 			}},

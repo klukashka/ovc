@@ -32,10 +32,12 @@ function chosen(item: LibraryItem): ChosenMaterial | null {
 
 function PickerContent({
   headingId,
+  mediaTypes,
   searchField,
   onChoose,
   onCancel,
 }: {
+  readonly mediaTypes?: readonly string[] | undefined;
   readonly headingId: string;
   readonly searchField: RefObject<HTMLInputElement | null>;
   readonly onChoose: (material: ChosenMaterial) => void;
@@ -92,7 +94,9 @@ function PickerContent({
   }
 
   const first = list.data?.pages[0];
-  const materials = (list.data?.pages ?? []).flatMap((page) => page.items).filter((item) => item.kind === 'material');
+  const materials = (list.data?.pages ?? [])
+    .flatMap((page) => page.items)
+    .filter((item) => item.kind === 'material' && (!mediaTypes || mediaTypes.includes(item.media_type ?? '')));
   const folders = search === null ? (first?.folders ?? []) : [];
   const path = search === null ? (first?.path ?? []) : [];
 
@@ -249,11 +253,13 @@ function PickerContent({
 }
 
 export function MaterialPicker({
+  mediaTypes,
   open,
   returnFocus,
   onChoose,
   onClose,
 }: {
+  readonly mediaTypes?: readonly string[] | undefined;
   readonly open: boolean;
   readonly returnFocus: RefObject<HTMLElement | null>;
   readonly onChoose: (material: ChosenMaterial) => void;
@@ -270,7 +276,13 @@ export function MaterialPicker({
       initialFocus={searchField}
       onClose={onClose}
     >
-      <PickerContent headingId={headingId} searchField={searchField} onChoose={onChoose} onCancel={onClose} />
+      <PickerContent
+        mediaTypes={mediaTypes}
+        headingId={headingId}
+        searchField={searchField}
+        onChoose={onChoose}
+        onCancel={onClose}
+      />
     </ModalDialog>
   );
 }
