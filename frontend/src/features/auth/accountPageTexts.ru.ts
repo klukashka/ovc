@@ -1,6 +1,21 @@
 import type { AccountPageTexts } from './accountPageTexts.ts';
 
 export const accountPageTexts: AccountPageTexts = {
+  external: {
+    confirmInBrowser: 'Откройте письмо в этом браузере, затем войдите через выбранный сервис.',
+    create: 'Создать аккаунт OVC',
+    existing: 'У меня уже есть аккаунт OVC',
+    failed: 'Не удалось войти через сервис. Попробуйте ещё раз.',
+    choice: 'Выберите аккаунт',
+    or: 'Или продолжить через',
+    ok: 'Одноклассники',
+    back: 'Назад',
+    yandex: 'Яндекс ID',
+    done: 'Способ входа подключён.',
+    confirm: 'Подключить этот способ входа к аккаунту {email}? Для подтверждения введите пароль OVC.',
+    linkFailed: 'Проверьте пароль. Если время подключения истекло, начните вход через ID заново.',
+    link: 'Подключить',
+  },
   signUp: {
     choiceLabel: 'Кто вы',
     teach: 'Я преподаю',
@@ -31,6 +46,7 @@ export const accountPageTexts: AccountPageTexts = {
     backToSignIn: 'Вернуться ко входу',
   },
   resetPassword: {
+    disconnectExternal: 'Отключить вход через внешние сервисы',
     submit: 'Сохранить пароль',
     done: 'Пароль изменён. Войдите с новым паролем.',
     choiceAfterSignIn: 'После входа выберите, какие прежние связи и запросы оставить.',

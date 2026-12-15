@@ -16,6 +16,7 @@ type Keys struct {
 	access   func() []byte
 	throttle func() []byte
 	refresh  func() []byte
+	pkce     func() []byte
 	download func() []byte
 }
 
@@ -43,7 +44,11 @@ func DeriveKeys(secret Secret) (Keys, error) {
 	if err != nil {
 		return Keys{}, err
 	}
-	return Keys{access: access, throttle: throttle, refresh: refresh, download: download}, nil
+	pkce, err := derive("external-sign-in-pkce")
+	if err != nil {
+		return Keys{}, err
+	}
+	return Keys{pkce: pkce, access: access, throttle: throttle, refresh: refresh, download: download}, nil
 }
 
 func (k Keys) ThrottleSubject(purpose string, value string) []byte {
@@ -51,6 +56,14 @@ func (k Keys) ThrottleSubject(purpose string, value string) []byte {
 	mac.Write([]byte(purpose))
 	mac.Write([]byte{0})
 	mac.Write([]byte(value))
+	return mac.Sum(nil)
+}
+
+func (k Keys) ExternalPKCE(state, browser string) []byte {
+	mac := hmac.New(sha256.New, k.pkce())
+	mac.Write([]byte(state))
+	mac.Write([]byte{0})
+	mac.Write([]byte(browser))
 	return mac.Sum(nil)
 }
 

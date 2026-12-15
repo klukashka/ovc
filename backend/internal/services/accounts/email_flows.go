@@ -85,14 +85,15 @@ func invalid(path string, code domain.FieldCode) error {
 }
 
 type Registration struct {
-	Role      domain.Role
-	Name      string
-	Email     string
-	Password  string
-	Language  domain.Language
-	Timezone  string
-	Consent   bool
-	TutorCode *string
+	identityTicket string
+	Role           domain.Role
+	Name           string
+	Email          string
+	Password       string
+	Language       domain.Language
+	Timezone       string
+	Consent        bool
+	TutorCode      *string
 }
 
 type Confirmation struct {
@@ -166,6 +167,14 @@ func (s *Service) createAccount(ctx context.Context, registration Registration, 
 	created := false
 	announce := Announce(Silent)
 	err = s.deps.Store.WithTx(ctx, func(repos repositories.Repositories) error {
+		var proof repositories.IdentityReceipt
+		if registration.identityTicket != "" {
+			received, err := consumeReceipt(ctx, repos, registration.identityTicket, now)
+			if err != nil {
+				return err
+			}
+			proof = received
+		}
 		inserted, err := repos.Users.CreateIfEmailFree(ctx, repositories.SignUp{
 			ID: user, Role: registration.Role, Email: email, PasswordHash: encoded, Name: name, Language: registration.Language,
 			Timezone: resolveZone(registration.Timezone), Theme: domain.ThemeSystem, ConsentVersion: string(domain.CurrentConsentVersion), CreatedAt: now,
@@ -174,6 +183,15 @@ func (s *Service) createAccount(ctx context.Context, registration Registration, 
 			return err
 		}
 		created = true
+		if registration.identityTicket != "" {
+			if err := repos.Users.RequireInitialPasswordSetup(ctx, user); err != nil {
+				return err
+			}
+			verification := sha256.Sum256([]byte(registration.identityTicket))
+			if err := attachIdentity(ctx, repos, user, proof, now, verification[:]); err != nil {
+				return err
+			}
+		}
 		announce, err = effects(ctx, repos, user)
 		if err != nil {
 			return err
@@ -330,6 +348,9 @@ func (s *Service) ConfirmEmail(ctx context.Context, caller *Principal, token str
 		if _, err := consumeFor(ctx, repos, stored, now, domain.AccountUnverified); err != nil {
 			return err
 		}
+		if err := repos.Users.DeleteIdentities(ctx, stored.UserID); err != nil {
+			return err
+		}
 		if err := replacePassword(ctx, repos, stored.UserID, encoded, now); err != nil {
 			return err
 		}
@@ -419,7 +440,7 @@ func LockActingAccount(ctx context.Context, repos repositories.Repositories, pri
 	return nil
 }
 
-func (s *Service) ResetPassword(ctx context.Context, token string, newPassword string) (*domain.LinkOutcome, error) {
+func (s *Service) ResetPassword(ctx context.Context, token string, newPassword string, disconnectExternal bool) (*domain.LinkOutcome, error) {
 	now, err := s.deps.Clock.Instant(ctx)
 	if err != nil {
 		return nil, err
@@ -447,6 +468,11 @@ func (s *Service) ResetPassword(ctx context.Context, token string, newPassword s
 		}
 		if _, err := repos.Sessions.RevokeAllOf(ctx, stored.UserID, now); err != nil {
 			return err
+		}
+		if disconnectExternal || before == domain.AccountUnverified {
+			if err := repos.Users.DeleteIdentities(ctx, stored.UserID); err != nil {
+				return err
+			}
 		}
 		if before != domain.AccountUnverified {
 			return nil
@@ -649,13 +675,17 @@ func queueEmail[Payload domain.EmailRequestPayload | domain.AccountPayload](ctx 
 }
 
 func (s *Service) reserveRequestAddress(ctx context.Context, address netip.Addr, now time.Time) error {
-	count, err := s.deps.Store.Repositories().RateLimits.Reserve(ctx, s.limitSlot(requestAddressLimit, domain.AddressBucket(address).String(), now))
+	return s.reserveAddress(ctx, address, now, requestAddressLimit)
+}
+
+func (s *Service) reserveAddress(ctx context.Context, address netip.Addr, now time.Time, limit rateLimit) error {
+	count, err := s.deps.Store.Repositories().RateLimits.Reserve(ctx, s.limitSlot(limit, domain.AddressBucket(address).String(), now))
 	if err != nil {
 		return err
 	}
-	if count > requestAddressLimit.limit {
+	if count > limit.limit {
 		s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "auth.request.throttled", slog.String("scope", "address"))
-		_, retryAfter := domain.FixedWindow(now, requestAddressLimit.window)
+		_, retryAfter := domain.FixedWindow(now, limit.window)
 		return &ThrottledError{RetryAfter: retryAfter}
 	}
 	return nil

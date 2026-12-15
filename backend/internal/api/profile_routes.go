@@ -307,7 +307,7 @@ func (r *router) avatarRefusal(ctx context.Context, err error) error {
 }
 
 func meBody(profile accounts.Profile) schemas.Me {
-	body := schemas.Me{
+	body := schemas.Me{ExternalConsentCurrent: profile.ExternalConsentCurrent, PasswordSetupRequired: profile.PasswordSetupRequired,
 		ID: profile.ID.String(), Role: profile.Role, State: profile.State, Email: profile.Email, EmailVerified: profile.EmailVerified,
 		Name: profile.Name, Language: profile.Language, Timezone: profile.Timezone, Theme: profile.Theme,
 		ReclaimPending: profile.ReclaimPending,

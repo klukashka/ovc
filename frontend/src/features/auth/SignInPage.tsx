@@ -1,6 +1,7 @@
 import { type ReactElement, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { ExternalSignIn } from './ExternalSignIn.tsx';
+import { Link, useSearchParams } from 'react-router';
 
 import { ActionButton, linkClass } from '../../components/ui/Form.tsx';
 import { Page } from '../../components/ui/Page.tsx';
@@ -81,6 +82,7 @@ export function SignInPage(): ReactElement {
       : state.kind === 'signedOut' && state.reason === 'sessionEnded'
         ? 'signIn.sessionEnded'
         : null;
+  const [searchParams] = useSearchParams();
   const emailId = useId();
   const passwordId = useId();
   const showId = useId();
@@ -124,64 +126,67 @@ export function SignInPage(): ReactElement {
           {t(endedNotice)}
         </p>
       )}
-      <form onSubmit={onSubmit} className="flex max-w-sm flex-col gap-4">
-        {refusal === null ? null : <RefusalMessage id={refusalId} refusal={refusal} />}
-        <div className="flex flex-col gap-1">
-          <label htmlFor={emailId} className="text-label">
-            {t('signIn.email')}
-          </label>
-          <input
-            id={emailId}
-            aria-describedby={refusal === null ? undefined : refusalId}
-            name="email"
-            type="email"
-            autoComplete="username"
-            required
-            className={fieldClass}
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor={passwordId} className="text-label">
-            {t('signIn.password')}
-          </label>
-          <input
-            id={passwordId}
-            name="password"
-            aria-describedby={refusal === null ? undefined : refusalId}
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            required
-            className={fieldClass}
-          />
-          <label htmlFor={showId} className="inline-flex min-h-11 items-center gap-2 text-small">
+      {searchParams.get('external') !== 'choose' && (
+        <form onSubmit={onSubmit} className="flex max-w-sm flex-col gap-4">
+          {refusal === null ? null : <RefusalMessage id={refusalId} refusal={refusal} />}
+          <div className="flex flex-col gap-1">
+            <label htmlFor={emailId} className="text-label">
+              {t('signIn.email')}
+            </label>
             <input
-              id={showId}
-              type="checkbox"
-              checked={showPassword}
-              onChange={(event) => {
-                setShowPassword(event.currentTarget.checked);
-              }}
-              className="size-4"
+              id={emailId}
+              aria-describedby={refusal === null ? undefined : refusalId}
+              name="email"
+              type="email"
+              autoComplete="username"
+              required
+              className={fieldClass}
             />
-            {t('signIn.showPassword')}
-          </label>
-        </div>
-        <ActionButton
-          type="submit"
-          busy={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-4 text-button text-on-accent hover:bg-accent-hover aria-disabled:opacity-60"
-        >
-          {t('signIn.submit')}
-        </ActionButton>
-        <p className="flex flex-wrap gap-x-4">
-          <Link to="/forgot-password" className={linkClass}>
-            {t('signIn.forgotPassword')}
-          </Link>
-          <Link to="/signup" className={linkClass}>
-            {t('signIn.signUp')}
-          </Link>
-        </p>
-      </form>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={passwordId} className="text-label">
+              {t('signIn.password')}
+            </label>
+            <input
+              id={passwordId}
+              name="password"
+              aria-describedby={refusal === null ? undefined : refusalId}
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              className={fieldClass}
+            />
+            <label htmlFor={showId} className="inline-flex min-h-11 items-center gap-2 text-small">
+              <input
+                id={showId}
+                type="checkbox"
+                checked={showPassword}
+                onChange={(event) => {
+                  setShowPassword(event.currentTarget.checked);
+                }}
+                className="size-4"
+              />
+              {t('signIn.showPassword')}
+            </label>
+          </div>
+          <ActionButton
+            type="submit"
+            busy={busy}
+            className="inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-4 text-button text-on-accent hover:bg-accent-hover aria-disabled:opacity-60"
+          >
+            {t('signIn.submit')}
+          </ActionButton>
+          <p className="flex flex-wrap gap-x-4">
+            <Link to="/forgot-password" className={linkClass}>
+              {t('signIn.forgotPassword')}
+            </Link>
+            <Link to="/signup" className={linkClass}>
+              {t('signIn.signUp')}
+            </Link>
+          </p>
+        </form>
+      )}
+      <ExternalSignIn />
     </Page>
   );
 }
