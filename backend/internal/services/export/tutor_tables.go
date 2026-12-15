@@ -30,6 +30,7 @@ func (b *tutorBuild) writeTables(ctx context.Context, archive *exportformat.Arch
 		return err
 	}
 	writers := map[core.ExportSheet]func(context.Context, *exportformat.Sheet) error{
+		core.ExportSheetProgram:  b.writeProgram,
 		core.ExportSheetStudents: b.writeStudents, core.ExportSheetGroups: b.writeGroups, core.ExportSheetGroupMembers: b.writeGroupMembers,
 		core.ExportSheetLessons: b.writeLessons, core.ExportSheetSeries: b.writeSeries, core.ExportSheetIssues: b.writeIssues,
 		core.ExportSheetSubmissions: b.writeSubmissions, core.ExportSheetAnswers: b.writeAnswers, core.ExportSheetReviews: b.writeReviews,

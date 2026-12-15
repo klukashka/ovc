@@ -105,6 +105,14 @@ func (r *router) createIssue(ctx context.Context, input *createIssueInput) (*iss
 		return nil, r.internal(ctx, "homework.issues.create.failed", err)
 	}
 	request := homework.NewIssue{Template: template, Audience: audience, Lesson: lesson, Deadline: utcInstant(body.DeadlineAt), Policy: body.AnswerPolicy}
+	if body.Program != nil {
+		program, ok := domain.ParseUUID[domain.ProgramID](body.Program.ProgramID)
+		lessonID, valid := domain.ParseUUID[domain.ProgramLessonID](body.Program.LessonID)
+		if !ok || !valid {
+			return nil, validationRefusal(ctx, "body.program", domain.FieldInvalid)
+		}
+		request.Program = &homework.ProgramIssueTarget{Program: program, Lesson: lessonID, Version: body.Program.Version}
+	}
 	if input.IdempotencyKey != "" {
 		request.CreateKey = &input.IdempotencyKey
 	}
@@ -304,6 +312,9 @@ func issueBody(issue homework.Issue) schemas.Issue {
 	body := schemas.Issue{
 		IssueItem: issueItemBody(issue.IssueItem), Blocks: make([]schemas.IssueBlock, 0, len(issue.Blocks)),
 		Submissions: make([]schemas.IssueSubmission, 0, len(issue.Submissions)),
+	}
+	for _, l := range issue.ProgramLessons {
+		body.ProgramLessons = append(body.ProgramLessons, schemas.IssueProgramLesson{ID: l.ID.String(), Title: l.Title})
 	}
 	for _, block := range issue.Blocks {
 		body.Blocks = append(body.Blocks, issueBlockBody(block))

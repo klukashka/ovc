@@ -46,6 +46,7 @@ In the MVP the recordings routes and the recording-ready callback, `GET /student
   | 410 | `gone` (provider callbacks only) |
   | 413 | `payload_too_large` |
   | 415 | `unsupported_media_type` |
+  | 416 | `invalid_range` |
   | 422 | `validation_failed`, `lesson_in_past`, `tutor_code_invalid`, `token_invalid` (an invalid, expired, used or superseded confirmation or reset token, or an account in a state the token does not apply to; an invalid, expired, forged or malformed unsubscribe token, or one of an account that no longer exists or is `deleted` or `blocked`; one identical answer for every cause) |
   | 429 | `rate_limited`, `tutor_unavailable`, with `Retry-After` |
   | 500 | `internal` |
@@ -412,3 +413,23 @@ Owner decisions of 2026-12-13 and 2026-12-14, wording pending owner review. An a
 Tutor blocks carry optional `resource_ids` on save and read. On read, `resources` contains the ordered file descriptions alongside `images`. Student views omit the identifier array and use the student file projection. The address renewal route returns the same protected path for resources.
 
 `GET /api/v1/resources/{id}?t=…` accepts a signed attachment token and requires bearer authentication, including for unverified users otherwise entitled to the reference. Missing authentication returns 401. An invalid or expired token, wrong kind, missing file or inaccessible reference returns 404. The route accepts only `shared_task`, `bank_task`, `template` and `issue_snapshot` references with attachment disposition, checks the reader again and uses the existing download limits and headers. The public file route refuses non-image operator resources. The player loads bytes on user request and offers download even if the browser cannot decode the format.
+
+## Program draft authoring
+
+A confirmed tutor can use `GET /api/v1/programs/{scope}/{id}/lessons` for their active student relationship (`scope=students`) or unarchived group (`scope=groups`). The ordered `lessons` array contains the draft ID, title, plain-text body and version. An empty program returns an empty array. Missing and foreign targets return the same 404. Student accounts cannot use this route. The list carries `Cache-Control: no-store`.
+
+`PUT /api/v1/programs/{scope}/{id}/lessons/{lesson_id}` accepts a title of up to 200 characters, a body of up to 10,000 characters, and the expected version. The first save uses a fresh UUID and version zero. A tutor profile lock precedes the session recheck and the scoped save. The first save lazily creates the target's program and appends the lesson; the bound is 100 lessons. A successful save returns 204. An exact retry at the next stored version also returns 204. An incompatible version or an insertion beyond capacity returns 409. A save does not publish the lesson or notify anyone.
+
+The tutor list includes the last published version (zero for a private draft). An explicit `POST /api/v1/programs/{scope}/{id}/lessons/{lesson_id}/publication` copies the requested current version within the tutor transaction. First publication grants access to current active recipients. Subsequent releases keep surviving grants. A stale version or an empty audience returns 409 and rolls back the release. A confirmed student reads original and group publications together through `GET /api/v1/my/program?relationship_id=…`. This no-store response includes only lessons readable by the signed-in student through that active relationship. A different relationship with no accessible publication returns an empty list.
+
+`GET /api/v1/my/programs` returns a no-store catalog for the confirmed student. Each entry identifies the program, relationship, tutor name and optional group label. The catalog and lesson reader use the same published audience and active membership checks.
+
+A tutor lists choices or attached issues with `GET /api/v1/programs/{scope}/{id}/lessons/{lesson_id}/homework` (optional `after` and `attached_only`). A versioned PUT at the same address changes the draft link. Both adding and publishing require the same tutor, target, and set of relationship and student pairs as the issue's submissions. A mismatch returns 409. A removed or withdrawn assignment stays detachable in the draft. Student lesson links and assignment backlinks come from the same published links, current reader grants and own submission in `GET /api/v1/my/program-homework`, filtered by exactly one of program or submission. Withdrawn issues disappear from those links. The tutor issue detail includes links to its reachable program lessons.
+
+Creating an issue from a program lesson can include the optional `program` object (program ID, lesson ID, expected draft version). The server issues submissions and attaches the issue to the private draft atomically. A stale draft or unequal recipient set rolls the transaction back before notifications. The ordinary issue idempotency key applies. Attaching an existing issue sends no notification. Republish the lesson to release draft changes to its links.
+
+A tutor lists current active group members still missing a grant with `GET /api/v1/program-group-readers?group=…&lesson=…`. POST grants the selected relationship access to the expected published revision. The transaction checks both published and draft homework against the expanded audience. A conflict rolls back the grant. Group membership removal cascades the grant and rejoining requires a new explicit grant.
+
+### Program lesson materials
+
+`GET /api/v1/program-materials/{program}/{lesson}` lists accessible material identifiers, titles, file names, media types and sizes. The tutor reads the draft and the student reads the current publication through its audience grant. For each material, GET on the list URL followed by its identifier reads the original in explicit, inclusive byte ranges of up to 1 MiB (206). An invalid range returns 416. Adding `?page=N` requests the numbered preview page. A queued job returns 202 and a one-second retry interval. A ready page returns 200 with its PNG bytes and the total page count. Failed or unavailable conversion leaves the original readable. Every request requires current authorization.

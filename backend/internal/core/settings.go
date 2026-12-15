@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -63,34 +64,36 @@ const (
 )
 
 const (
-	varHTTPAddr        = "OVC_HTTP_ADDR"
-	varDatabaseURL     = "OVC_DATABASE_URL"
-	varDBPoolSize      = "OVC_DB_POOL_SIZE"
-	varLogLevel        = "OVC_LOG_LEVEL"
-	varLogFormat       = "OVC_LOG_FORMAT"
-	varAPIDocsEnabled  = "OVC_API_DOCS_ENABLED"
-	varTestControl     = "OVC_TEST_CONTROL"
-	varClock           = "OVC_CLOCK"
-	varMeetingProvider = "OVC_MEETING_PROVIDER"
-	varMailBackend     = "OVC_MAIL_BACKEND"
-	varPublicURL       = "OVC_PUBLIC_URL"
-	varFakeRoomOrigin  = "OVC_FAKE_ROOM_ORIGIN"
-	varSMTPHost        = "OVC_SMTP_HOST"
-	varSMTPPort        = "OVC_SMTP_PORT"
-	varSMTPTLS         = "OVC_SMTP_TLS"
-	varSMTPUsername    = "OVC_SMTP_USERNAME"
-	varSMTPPassword    = "OVC_SMTP_PASSWORD"
-	varMailFrom        = "OVC_MAIL_FROM"
-	varJWTSecret       = "OVC_JWT_SECRET"
-	varAccessTTL       = "OVC_ACCESS_TOKEN_TTL_SECONDS"
-	varRefreshTTL      = "OVC_REFRESH_TOKEN_TTL_SECONDS"
-	varTrustedProxies  = "OVC_TRUSTED_PROXY_CIDRS"
-	varTestDatabaseURL = "OVC_TEST_DATABASE_ADMIN_URL"
-	varFileQuota       = "OVC_DEFAULT_FILE_QUOTA_BYTES"
-	varRecordingQuota  = "OVC_DEFAULT_RECORDING_QUOTA_BYTES"
-	varFieldKey        = "OVC_FIELD_ENCRYPTION_KEY"
-	varUnsubscribeKey  = "OVC_UNSUBSCRIBE_SIGNING_SECRET"
-	varBankStorage     = "OVC_BANK_STORAGE_BYTES"
+	varPreviewDirectory = "OVC_PROGRAM_PREVIEW_DIR"
+	varRendererSocket   = "OVC_PROGRAM_RENDERER_SOCKET"
+	varHTTPAddr         = "OVC_HTTP_ADDR"
+	varDatabaseURL      = "OVC_DATABASE_URL"
+	varDBPoolSize       = "OVC_DB_POOL_SIZE"
+	varLogLevel         = "OVC_LOG_LEVEL"
+	varLogFormat        = "OVC_LOG_FORMAT"
+	varAPIDocsEnabled   = "OVC_API_DOCS_ENABLED"
+	varTestControl      = "OVC_TEST_CONTROL"
+	varClock            = "OVC_CLOCK"
+	varMeetingProvider  = "OVC_MEETING_PROVIDER"
+	varMailBackend      = "OVC_MAIL_BACKEND"
+	varPublicURL        = "OVC_PUBLIC_URL"
+	varFakeRoomOrigin   = "OVC_FAKE_ROOM_ORIGIN"
+	varSMTPHost         = "OVC_SMTP_HOST"
+	varSMTPPort         = "OVC_SMTP_PORT"
+	varSMTPTLS          = "OVC_SMTP_TLS"
+	varSMTPUsername     = "OVC_SMTP_USERNAME"
+	varSMTPPassword     = "OVC_SMTP_PASSWORD"
+	varMailFrom         = "OVC_MAIL_FROM"
+	varJWTSecret        = "OVC_JWT_SECRET"
+	varAccessTTL        = "OVC_ACCESS_TOKEN_TTL_SECONDS"
+	varRefreshTTL       = "OVC_REFRESH_TOKEN_TTL_SECONDS"
+	varTrustedProxies   = "OVC_TRUSTED_PROXY_CIDRS"
+	varTestDatabaseURL  = "OVC_TEST_DATABASE_ADMIN_URL"
+	varFileQuota        = "OVC_DEFAULT_FILE_QUOTA_BYTES"
+	varRecordingQuota   = "OVC_DEFAULT_RECORDING_QUOTA_BYTES"
+	varFieldKey         = "OVC_FIELD_ENCRYPTION_KEY"
+	varUnsubscribeKey   = "OVC_UNSUBSCRIBE_SIGNING_SECRET"
+	varBankStorage      = "OVC_BANK_STORAGE_BYTES"
 
 	minimumTrustedIPv4Bits = 8
 	minimumTrustedIPv6Bits = 32
@@ -102,40 +105,42 @@ func VariableNames() []string {
 		varTestControl, varClock, varMeetingProvider, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
-		varOperatorName, varOperatorEmail, varBankStorage,
+		varOperatorName, varOperatorEmail, varBankStorage, varPreviewDirectory, varRendererSocket,
 	}, storageVariableNames()...)
 }
 
 type Lookup func(name string) (string, bool)
 
 type Settings struct {
-	Process         Process
-	HTTPAddr        string
-	DatabaseURL     Secret
-	DBPoolSize      int32
-	LogLevel        slog.Level
-	LogFormat       LogFormat
-	APIDocsEnabled  bool
-	TestControl     bool
-	Clock           ClockMode
-	MeetingProvider MeetingProvider
-	MailBackend     MailBackend
-	PublicURL       string
-	FakeRoomOrigin  string
-	SMTP            SMTPSettings
-	MailFrom        string
-	JWTSecret       Secret
-	AccessTokenTTL  time.Duration
-	RefreshTokenTTL time.Duration
-	TrustedProxies  []netip.Prefix
-	TutorQuotas     TutorQuotas
-	Storage         StorageSettings
-	Presentation    string
-	ExportEndpoint  string
-	FieldKey        Secret
-	UnsubscribeKey  Secret
-	Operator        Operator
-	BankStorage     int64
+	ProgramPreviewDir     string
+	ProgramRendererSocket string
+	Process               Process
+	HTTPAddr              string
+	DatabaseURL           Secret
+	DBPoolSize            int32
+	LogLevel              slog.Level
+	LogFormat             LogFormat
+	APIDocsEnabled        bool
+	TestControl           bool
+	Clock                 ClockMode
+	MeetingProvider       MeetingProvider
+	MailBackend           MailBackend
+	PublicURL             string
+	FakeRoomOrigin        string
+	SMTP                  SMTPSettings
+	MailFrom              string
+	JWTSecret             Secret
+	AccessTokenTTL        time.Duration
+	RefreshTokenTTL       time.Duration
+	TrustedProxies        []netip.Prefix
+	TutorQuotas           TutorQuotas
+	Storage               StorageSettings
+	Presentation          string
+	ExportEndpoint        string
+	FieldKey              Secret
+	UnsubscribeKey        Secret
+	Operator              Operator
+	BankStorage           int64
 }
 
 type TutorQuotas struct {
@@ -188,6 +193,19 @@ func TestStorageFromEnvironment(bucket string) (StorageSettings, error) {
 func Load(lookup Lookup, process Process) (Settings, error) {
 	var problems []error
 	settings := Settings{Process: process}
+
+	if process == ProcessAPI || process == ProcessWorker {
+		settings.ProgramPreviewDir, _ = lookup(varPreviewDirectory)
+		if settings.ProgramPreviewDir != "" && !filepath.IsAbs(settings.ProgramPreviewDir) {
+			problems = append(problems, &SettingsError{Variable: "OVC_PROGRAM_PREVIEW_DIR", Problem: "must be an absolute path"})
+		}
+	}
+	if process == ProcessWorker && settings.ProgramPreviewDir != "" {
+		settings.ProgramRendererSocket, _ = lookup(varRendererSocket)
+		if !filepath.IsAbs(settings.ProgramRendererSocket) {
+			problems = append(problems, &SettingsError{Variable: "OVC_PROGRAM_RENDERER_SOCKET", Problem: "must be an absolute local Unix socket path"})
+		}
+	}
 
 	settings.HTTPAddr = stringOr(lookup, varHTTPAddr, "127.0.0.1:8000")
 	if _, _, err := net.SplitHostPort(settings.HTTPAddr); err != nil {

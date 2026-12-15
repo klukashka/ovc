@@ -24,6 +24,97 @@ sql:
             go_type:
               type: string
               pointer: true
+          - column: readable_program_lessons.program_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramID
+          - column: readable_program_lessons.lesson_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramLessonID
+          - column: readable_program_lessons.student_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: readable_program_lessons.relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+          - column: program_homework.program_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramID
+          - column: program_homework.lesson_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramLessonID
+          - column: program_homework.issue_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: IssueID
+          - column: programs.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramID
+          - column: programs.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: programs.relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+              pointer: true
+          - column: programs.group_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: GroupID
+              pointer: true
+          - column: program_lessons.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramLessonID
+          - column: program_lessons.program_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramID
+          - column: program_lessons.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: program_publications.lesson_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramLessonID
+          - column: program_publications.program_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramID
+          - column: program_readers.program_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramID
+          - column: program_readers.lesson_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ProgramLessonID
+          - column: program_readers.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: program_readers.relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+          - column: program_readers.student_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: program_readers.group_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: GroupID
+              pointer: true
           - column: users.id
             go_type:
               import: ovc/backend/internal/domain

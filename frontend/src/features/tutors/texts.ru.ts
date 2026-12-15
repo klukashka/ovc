@@ -1,6 +1,28 @@
 import type { MyTutorsTexts } from './texts.ts';
 
 export const myTutorsTexts: MyTutorsTexts = {
+  lessonMaterials: {
+    materials: 'Материалы',
+    attachMaterial: 'Добавить из библиотеки',
+    loadingMaterial: 'Открываем материал…',
+    materialError: 'Не удалось открыть предпросмотр. Можно скачать оригинал.',
+    prevPage: 'Предыдущая страница',
+    nextPage: 'Следующая страница',
+    downloadMaterial: 'Скачать {name}',
+    downloadError: 'Не удалось скачать файл.',
+    materialEditError: 'Не удалось изменить материалы. Проверьте версию урока и формат файла.',
+    detach: 'Убрать из урока',
+  },
+  openProgram: 'Открыть программу',
+  messageTutor: 'Написать репетитору · {name}',
+  noProfileDetails: 'Репетитор пока не указал предметы и описание.',
+  program: 'Программа',
+  programEmpty: 'Опубликованных уроков пока нет',
+  individualProgram: 'Индивидуальная программа',
+  homework: 'Домашнее задание',
+  noHomework: 'Заданий пока нет.',
+  programBack: 'К репетиторам',
+  lessons: 'Уроки',
   emptyNext: 'Чтобы начать заниматься, введите код репетитора в разделе «Добавить репетитора».',
   stopTitle: 'Прекратить занятия с этим репетитором?',
   stopConsequence:
