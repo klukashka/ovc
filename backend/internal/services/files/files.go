@@ -113,15 +113,17 @@ type ObjectBody interface {
 }
 
 type Dependencies struct {
-	Downloads DownloadTiming
-	Uploads   UploadTiming
-	Lifetime  context.Context
-	Store     *repositories.Store
-	Objects   storage.Store
-	Clock     clock.Source
-	Random    core.RandomSource
-	Keys      core.Keys
-	Logger    *slog.Logger
+	ProgramPreviewDir     string
+	ProgramRendererSocket string
+	Downloads             DownloadTiming
+	Uploads               UploadTiming
+	Lifetime              context.Context
+	Store                 *repositories.Store
+	Objects               storage.Store
+	Clock                 clock.Source
+	Random                core.RandomSource
+	Keys                  core.Keys
+	Logger                *slog.Logger
 }
 
 type Service struct {
@@ -130,6 +132,7 @@ type Service struct {
 	decodes        *decodeBudget
 	avatarReads    chan struct{}
 	downloads      chan struct{}
+	programPages   chan struct{}
 	hourly         *hourlyUploads
 	libraryHourly  *hourlyUploads
 	homeworkHourly *hourlyUploads
@@ -147,7 +150,7 @@ func New(dependencies Dependencies) *Service {
 	}
 	return &Service{
 		deps: dependencies, gate: newGate(), decodes: newDecodeBudget(decodeBudgetBytes),
-		avatarReads: make(chan struct{}, avatarReadSlots), downloads: make(chan struct{}, downloadSlots),
+		avatarReads: make(chan struct{}, avatarReadSlots), downloads: make(chan struct{}, downloadSlots), programPages: make(chan struct{}, 2),
 		hourly: newHourlyUploads(domain.ChatUploadsPerHour), libraryHourly: newHourlyUploads(domain.LibraryUploadsPerHour),
 		homeworkHourly: newHourlyUploads(domain.HomeworkUploadsPerHour), tokens: downloadTokens{keys: dependencies.Keys},
 		references: []referenceAuthorization{

@@ -1,4 +1,6 @@
 export const groupsTexts = {
+  overview: 'Overview',
+  sections: 'Group sections',
   actions: 'Group actions',
   editDetails: 'Name and colour…',
   columns: {

@@ -346,7 +346,7 @@ describe('the signed-in frame of a student', () => {
     const labels = within(navigation)
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(labels).toEqual(['Home', 'Schedule', 'Homework', 'Messages', 'My tutors', 'Settings']);
+    expect(labels).toEqual(['Home', 'Schedule', 'Homework', 'My programs', 'Messages', 'My tutors', 'Settings']);
     expect(within(navigation).queryByRole('button', { name: 'Notifications' })).toBeNull();
     expect(screen.getByRole('button', { name: 'A student of languages, Account menu' })).toBeDefined();
   });

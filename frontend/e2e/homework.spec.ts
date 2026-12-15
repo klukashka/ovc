@@ -690,6 +690,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     const groupId = await createGroup(deployment, pavel, 'Evening algebra', [annaCard]);
     await signInThroughTheApi(page, pavel);
     await page.goto(`/groups/${groupId}`);
+    await page.getByRole('navigation', { name: 'Group sections' }).getByRole('link', { name: 'Assignments' }).click();
     await page.getByRole('button', { name: 'Issue to this group', exact: true }).click();
     await chooseTemplate(page, 'Fractions');
 
@@ -1560,6 +1561,24 @@ test.describe('the issued work and the issue page', () => {
 });
 
 test.describe('homework on the student card and the group page', () => {
+  for (const scope of ['students', 'groups'] as const) {
+    test(`a tutor saves and reopens a private lesson draft from the ${scope} card`, async ({ page, deployment }) => {
+      const { pavel, annaCard } = await pavelWithAnna(deployment);
+      const id = scope === 'groups' ? await createGroup(deployment, pavel, 'Evening algebra', [annaCard]) : annaCard;
+      await signInThroughTheApi(page, pavel);
+      await page.goto(`/${scope}/${id}`);
+      await page.getByRole('link', { name: 'Program', exact: true }).click();
+      await page.getByRole('button', { name: 'Add lesson', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Lesson title', exact: true }).fill('At the station');
+      await page.getByRole('textbox', { name: 'Lesson text', exact: true }).fill('Find the platform.');
+      await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'At the station', exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByText('Find the platform.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Draft · only visible to you', { exact: true })).toBeVisible();
+    });
+  }
+
   test('the group page lists its issued work and the Add students dialog notes that it does not reach new members', async ({
     page,
     deployment,
@@ -1572,14 +1591,15 @@ test.describe('homework on the student card and the group page', () => {
     await issueThroughTheApi(deployment, pavel, template.id, { group_id: groupId });
     await signInThroughTheApi(page, pavel);
     await page.goto(`/groups/${groupId}`);
+    const sections = page.getByRole('navigation', { name: 'Group sections' });
+    await sections.getByRole('link', { name: 'Assignments' }).click();
+    await expect(page).toHaveURL(`/groups/${groupId}?tab=homework`);
     const assignments = page.getByRole('list', { name: 'Assignments', exact: true }).getByRole('listitem');
-    await assignments.first().waitFor();
-
-    await page.getByRole('button', { name: 'Add students', exact: true }).click();
-
     await expect(assignments).toHaveCount(1);
     await expect(assignments).toContainText('Fractions');
     await expect(assignments).toContainText('0/1 submitted');
+    await sections.getByRole('link', { name: 'Overview' }).click();
+    await page.getByRole('button', { name: 'Add students', exact: true }).click();
     await expect(
       page
         .getByRole('dialog', { name: 'Add students' })
@@ -1646,7 +1666,7 @@ test.describe('homework on the student card and the group page', () => {
     await signInThroughTheApi(page, pavel);
     const traffic = trafficAfterReady(page, ['/api/v1/issues']);
     await traffic.initialize();
-    await page.goto(`/groups/${groupId}`);
+    await page.goto(`/groups/${groupId}?tab=homework`);
     const rows = page.getByRole('list', { name: 'Assignments', exact: true }).getByRole('listitem');
     await expect(rows).toHaveCount(2);
     await expectRefetchedAfterTheSocketIsReady(traffic);
@@ -1698,7 +1718,7 @@ test.describe('homework on the student card and the group page', () => {
     const template = await createReadyTemplate(deployment, pavel, 'Fractions');
     await issueManyThroughTheApi(deployment, pavel, template.id, { group_id: groupId }, 21);
     await signInThroughTheApi(page, pavel);
-    await page.goto(`/groups/${groupId}`);
+    await page.goto(`/groups/${groupId}?tab=homework`);
     const rows = page.getByRole('list', { name: 'Assignments', exact: true }).getByRole('listitem');
     await rows.nth(19).waitFor();
 

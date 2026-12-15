@@ -50,7 +50,7 @@ func (b *tutorBuild) writeDataParts(ctx context.Context, stream *jsonStream) err
 	}
 	for _, part := range []func(context.Context, *jsonStream) error{
 		b.dataStudents, b.dataGroups, b.dataLessons, b.dataSeries, b.dataIssues, b.dataSubmissions, b.dataFolders, b.dataLibraryItems,
-		b.dataTemplates, b.dataBankTasks, b.dataBasket, b.dataMessages, b.dataFiles,
+		b.dataTemplates, b.dataBankTasks, b.dataBasket, b.dataProgram, b.dataMessages, b.dataFiles,
 	} {
 		if err := part(ctx, stream); err != nil {
 			return err

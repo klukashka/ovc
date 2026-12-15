@@ -177,3 +177,9 @@ The constructor-injected recovery scanner owns `meeting.recovery.scanned` (DEBUG
 ## Homework lifecycle cleanup
 
 Lifecycle marking and closure records are emitted only after their transaction commits. Student deletion and final student purge use closure causes `student_deleted` and `student_purged`; tutor deletion uses `tutor_deleted`. The scheduler alone reports `homework.cleanup` through `job.run`, with committed `issues_erased`, `submissions_released` and `references_removed`. The last counts actual reference rows, even when several reference rows share an attachment. Partial committed progress remains in a failed job record with a safe error kind; rolled-back work contributes no counts. Physical deletion is reported by the storage owner, never inferred from queueing.
+
+### Program drafts
+
+Successful draft saves log `program.draft.saved` at INFO with the tutor and program lesson identifiers. The title and body are excluded. A request failure uses the route template and the common normalized error, with no lesson content.
+
+The document preview worker records `program.preview.failed` at WARN with the normalized error kind (or `write` when returning a page fails). The conversion job disables container logging. File names, source bytes, page bytes and converter diagnostics are excluded.

@@ -19,6 +19,7 @@ import (
 var errNoContentReaders = errors.New("the export builder has no readers of the owning services")
 
 type TutorReader interface {
+	ProgramExportPageIn(context.Context, repositories.Repositories, domain.UserID, domain.Role, repositories.ProgramExportCursor, int32) ([]repositories.ProgramExportLesson, error)
 	StudentTutorsIn(ctx context.Context, repos repositories.Repositories, student domain.UserID) ([]tutoring.MyTutor, []domain.UserID, error)
 }
 
@@ -105,7 +106,7 @@ func (c Content) completeForStudents() bool {
 }
 
 func (c Content) completeForTutors() bool {
-	return c.Cards != nil && c.TutorLessons != nil && c.Issues != nil && c.Library != nil && c.Bank != nil && c.Chat != nil && c.Files != nil
+	return c.Tutors != nil && c.Cards != nil && c.TutorLessons != nil && c.Issues != nil && c.Library != nil && c.Bank != nil && c.Chat != nil && c.Files != nil
 }
 
 func (c Content) complete() bool {

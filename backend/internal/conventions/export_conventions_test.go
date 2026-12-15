@@ -216,7 +216,8 @@ func TestExportSchemasEmbedNoCustomMarshaler(t *testing.T) {
 }
 
 var studentSheetRoots = map[core.ExportSheet]string{
-	core.ExportSheetTutors: "MyTutor", core.ExportSheetLessons: "StudentExportLesson", core.ExportSheetHomework: "StudentAssignmentItem",
+	core.ExportSheetProgram: "StudentExportProgramLesson",
+	core.ExportSheetTutors:  "MyTutor", core.ExportSheetLessons: "StudentExportLesson", core.ExportSheetHomework: "StudentAssignmentItem",
 	core.ExportSheetAnswers: "StudentExportSubmission", core.ExportSheetFeedback: "StudentExportSubmission",
 	core.ExportSheetMessages: "StudentExportChannelHistory", core.ExportSheetFiles: "StudentExportFileEntry",
 }
@@ -325,6 +326,7 @@ func TestStudentSheetColumnsProjectStudentFields(t *testing.T) {
 }
 
 var tutorSheetRoots = map[core.ExportSheet]string{
+	core.ExportSheetProgram:  "TutorExportProgramLesson",
 	core.ExportSheetStudents: "TutorExportCard", core.ExportSheetGroups: "TutorExportGroup", core.ExportSheetGroupMembers: "TutorExportGroup",
 	core.ExportSheetLessons: "TutorExportLesson", core.ExportSheetSeries: "LessonSeries", core.ExportSheetIssues: "TutorExportIssue",
 	core.ExportSheetSubmissions: "TutorExportSubmission", core.ExportSheetAnswers: "TutorExportSubmission", core.ExportSheetReviews: "TutorExportSubmission",

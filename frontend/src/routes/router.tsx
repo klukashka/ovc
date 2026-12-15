@@ -59,6 +59,7 @@ const issueAssignmentPage = lazyPage(
 const newTaskPage = lazyPage(async () => (await import('../features/homework/NewTaskPage.tsx')).NewTaskPage);
 const lessonPage = lazyPage(async () => (await import('../features/schedule/LessonPage.tsx')).LessonPage);
 const homePage = lazyPage(async () => (await import('../features/home/HomePage.tsx')).HomePage);
+const programsPage = lazyPage(async () => (await import('../features/program/MyProgramsPage.tsx')).MyProgramsPage);
 const myTutorsPage = lazyPage(async () => (await import('../features/tutors/MyTutorsPage.tsx')).MyTutorsPage);
 const profileSettingsPage = lazyPage(
   async () => (await import('../features/settings/ProfileSettingsPage.tsx')).ProfileSettingsPage,
@@ -114,6 +115,8 @@ export const studentPages: RouteObject[] = [
   page('/home', 'page.home', homePage),
   page('/homework', 'page.homework', homeworkPage),
   page('/homework/:submissionId', 'page.assignment', assignmentPage),
+  page('/programs', 'page.programs', programsPage),
+  page('/programs/:programId', 'page.programs', programsPage),
   page('/tutors', 'page.tutors', myTutorsPage),
 ];
 

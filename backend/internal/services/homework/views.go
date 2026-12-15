@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/repositories"
 )
 
 type Audience struct {
@@ -87,6 +88,7 @@ type IssueSubmission struct {
 }
 
 type Issue struct {
+	ProgramLessons []repositories.ProgramLessonLink
 	IssueItem
 	Blocks      []IssueBlock
 	Submissions []IssueSubmission
@@ -97,7 +99,13 @@ type IssueAudienceRequest struct {
 	Group        *domain.GroupID
 }
 
+type ProgramIssueTarget struct {
+	Program domain.ProgramID
+	Lesson  domain.ProgramLessonID
+	Version int64
+}
 type NewIssue struct {
+	Program   *ProgramIssueTarget
 	Template  domain.TemplateID
 	Audience  IssueAudienceRequest
 	Lesson    *domain.LessonID
