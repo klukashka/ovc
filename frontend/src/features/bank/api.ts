@@ -361,10 +361,19 @@ export async function buildVariant(client: ApiClient, request: BuildRequest, key
 export async function copySharedTask(client: ApiClient, taskId: string): Promise<OwnTask> {
   const { data, error, response } = await client.POST('/api/v1/bank/shared/tasks/{id}/copy', {
     params: { path: { id: taskId } },
-    body: { folder_id: null },
+    body: { folder_id: null, bookmark: true },
   });
   if (data === undefined) throw refusal(response, error);
   return data;
+}
+
+export type Bookmark = components['schemas']['BankBookmark'];
+
+export async function removeBookmark(client: ApiClient, id: string, bookmark: Bookmark): Promise<void> {
+  const { response, error } = await client.DELETE('/api/v1/bank/shared/tasks/{id}/bookmark/{copy_id}/{version}', {
+    params: { path: { id, copy_id: bookmark.id, version: bookmark.version } },
+  });
+  if (!response.ok) throw refusal(response, error);
 }
 
 export interface BlockToBank {

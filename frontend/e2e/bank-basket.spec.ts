@@ -55,6 +55,10 @@ async function choose(scope: Page | Locator, label: string, option: string): Pro
 async function showChoiceTask(page: Page, tutor: TestAccount, bank: SharedBank): Promise<void> {
   await signInThroughTheApi(page, tutor);
   await page.goto('/bank');
+  await filterChoiceTask(page, bank);
+}
+
+async function filterChoiceTask(page: Page, bank: SharedBank): Promise<void> {
   await page.getByRole('heading', { level: 1, name: 'Банк заданий' }).waitFor();
   await choose(page, 'Предмет', bank.subject.name);
   await choose(page, 'Экзамен', bank.exam.name);
@@ -193,6 +197,54 @@ test.describe('сбор заданий', () => {
       'href',
       /^\/bank\/tasks\/[0-9a-f-]{36}$/,
     );
+    await expect(button).toBeFocused();
+  });
+
+  test('a saved bookmark can be removed after reloading the bank', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await showChoiceTask(page, tutor, bank);
+    const button = page.getByRole('button', { name: 'В мой банк: задание 1', exact: true });
+    await button.click();
+    await page.getByRole('link', { name: 'Открыть', exact: true }).waitFor();
+    await page.reload();
+    await filterChoiceTask(page, bank);
+    await page.getByRole('button', { name: 'В мой банк: задание 1', exact: true, pressed: true }).waitFor();
+
+    await button.press('Enter');
+
+    await expect(page.getByText('Копия удалена из вашего банка.')).toBeVisible();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).toBeFocused();
+  });
+
+  test('declining removal preserves an edited bookmark', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await showChoiceTask(page, tutor, bank);
+    const bankUrl = page.url();
+    const button = page.getByRole('button', { name: 'В мой банк: задание 1', exact: true });
+    await button.click();
+    await page.getByRole('link', { name: 'Открыть', exact: true }).click();
+    await page.getByLabel('Название', { exact: true }).fill('Мой вариант');
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().includes('/bank/own/tasks/') && r.ok(),
+    );
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await saved;
+    await page.goto(bankUrl);
+    await filterChoiceTask(page, bank);
+    await button.waitFor();
+    let declined = false;
+    page.once('dialog', async (dialog) => {
+      declined = dialog.type() === 'confirm';
+      await dialog.dismiss();
+    });
+
+    await button.click();
+
+    expect(declined).toBe(true);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(button).toBeFocused();
   });
 

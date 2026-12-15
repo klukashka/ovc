@@ -1,13 +1,13 @@
-import { type ReactElement, useId, useState } from 'react';
+import { type ReactElement, type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { quietButtonClass } from '../../components/ui/Form.tsx';
-import { ChevronDownIcon } from '../../components/ui/icons.tsx';
+import { ChevronDownIcon, Outline } from '../../components/ui/icons.tsx';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { questionNumbers } from '../assignment/StudentBlocks.tsx';
 import type { StudentBlock } from '../assignment/studentView.ts';
 import { type BankRefusal, type SolutionBlock, asBankRefusal } from './api.ts';
 import { bankRefusalText, isGone } from './refusals.ts';
+import { solutionNotes } from './solutionNotes.ts';
 
 export interface TaskSolution {
   readonly open: boolean;
@@ -82,16 +82,19 @@ export function SolutionButton({
       aria-controls={solution.panelId}
       aria-busy={solution.busy}
       aria-disabled={solution.busy}
-      aria-label={t('bank.solutionLabel', { task })}
+      aria-label={t(solution.open ? 'bank.hideSolutionLabel' : 'bank.solutionLabel', { task })}
       aria-describedby={solution.problem === null ? undefined : solution.problemId}
       onClick={() => {
         if (!solution.busy) {
           solution.toggle();
         }
       }}
-      className={`${quietButtonClass} gap-2`}
+      className="bank-tab inline-flex min-h-11 items-center justify-center gap-2 text-button text-accent-text aria-disabled:opacity-60"
     >
-      {t('bank.solution')}
+      <Outline size={20}>
+        <path d="M8 4Q5 2 1.5 3.5v9Q5 11 8 13q3-2 6.5-.5v-9Q11 2 8 4v9" />
+      </Outline>
+      {solution.open ? t('bank.hideSolution') : t('bank.solution')}
       <span aria-hidden="true" className={`text-icon ${solution.open ? 'rotate-180' : ''}`}>
         <ChevronDownIcon />
       </span>
@@ -107,54 +110,82 @@ function optionTexts(block: StudentBlock | undefined, solution: SolutionBlock): 
   return block.options.filter((option) => correct.has(option.id)).map((option) => option.text);
 }
 
-function SolutionAnswer({
+function SolutionRow({ label, children }: { readonly label: string; readonly children: ReactNode }): ReactElement {
+  return (
+    <div className="grid min-w-0 grid-cols-[min(32%,6.75rem)_minmax(0,1fr)] items-baseline gap-x-3 border-t border-border py-2.5 @min-[32rem]:gap-x-4">
+      <dt className="text-small font-semibold text-text-muted [overflow-wrap:anywhere]">{label}</dt>
+      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  );
+}
+
+function SolutionDetails({
   block,
-  solution,
+  entry,
 }: {
   readonly block: StudentBlock | undefined;
-  readonly solution: SolutionBlock;
-}): ReactElement | null {
-  const { t } = useTranslation();
-  const options = optionTexts(block, solution);
-  if (options.length > 0) {
-    return (
-      <div className="flex flex-col gap-1">
-        <p className="text-small text-text-muted">{t('bank.correctOptions')}</p>
-        <ul className="flex flex-col gap-1">
-          {options.map((text, index) => (
-            <li key={index} dir="auto" className="break-words">
-              {text}
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-  if (solution.structure !== undefined)
-    return <p className="break-words">{solution.structure.keys.map((v, i) => String(i + 1) + '. ' + v).join(' · ')}</p>;
-  if (solution.accepted_answers !== undefined && solution.accepted_answers.length > 0) {
-    return (
-      <div className="flex flex-col gap-1">
-        <p className="text-small text-text-muted">{t('bank.acceptedAnswers')}</p>
-        <p dir="auto" className="break-words">
-          {solution.accepted_answers.join(', ')}
-        </p>
-      </div>
-    );
-  }
-  if (solution.value !== undefined) {
-    return (
-      <div className="flex flex-col gap-1">
-        <p className="text-small text-text-muted">{t('bank.correctOptions')}</p>
-        <p className="tabular">
-          {solution.tolerance === undefined
-            ? solution.value
-            : t('bank.numberAnswer', { value: solution.value, tolerance: solution.tolerance })}
-        </p>
-      </div>
-    );
-  }
-  return null;
+  readonly entry: SolutionBlock;
+}): ReactElement {
+  const { t, i18n } = useTranslation();
+  const notes = solutionNotes(entry);
+  const reference = [
+    notes.keyPage
+      ? t('bank.keyPage', { page: notes.keyPage })
+      : notes.key === 'ФИПИ'
+        ? t('bank.fipiKey')
+        : notes.key === 'OVC'
+          ? t('bank.ovcKey')
+          : undefined,
+    notes.byOVC && t('bank.ovcExplanation'),
+    notes.criteriaPage && t('bank.criteriaPage', { page: notes.criteriaPage }),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const decimal = (value: string): string => (i18n.language.startsWith('ru') ? value.replace('.', ',') : value);
+  const options = optionTexts(block, entry);
+  const answers = entry.accepted_answers ?? [];
+  return (
+    <dl className="min-w-0 text-body-phone font-normal">
+      {options.length > 0 ? (
+        <SolutionRow label={t('bank.answer')}>
+          <ul className="flex flex-col gap-1">
+            {options.map((text, index) => (
+              <li key={index} dir="auto">
+                {text}
+              </li>
+            ))}
+          </ul>
+        </SolutionRow>
+      ) : entry.structure !== undefined ? (
+        <SolutionRow label={t('bank.answer')}>
+          {entry.structure.keys.map((v, i) => String(i + 1) + '. ' + v).join(' · ')}
+        </SolutionRow>
+      ) : answers.length > 0 ? (
+        <SolutionRow label={t('bank.answer')}>
+          <p dir="auto">{answers.join(', ')}</p>
+        </SolutionRow>
+      ) : entry.value !== undefined ? (
+        <SolutionRow label={t('bank.answer')}>
+          <p className="tabular">
+            {entry.tolerance === undefined || /^0+(?:[.,]0+)?$/u.test(entry.tolerance)
+              ? decimal(entry.value)
+              : t('bank.numberAnswer', { value: decimal(entry.value), tolerance: decimal(entry.tolerance) })}
+          </p>
+        </SolutionRow>
+      ) : null}
+      {notes.explanation ? (
+        <SolutionRow label={t('bank.explanation')}>
+          <Markdown source={notes.explanation} />
+        </SolutionRow>
+      ) : null}
+      {notes.scoring ? <SolutionRow label={t('bank.solutionScoring')}>{notes.scoring}</SolutionRow> : null}
+      {reference ? (
+        <SolutionRow label={t('bank.solutionSource')}>
+          <p className="text-text-muted">{reference}</p>
+        </SolutionRow>
+      ) : null}
+    </dl>
+  );
 }
 
 export function SolutionPanel({
@@ -189,7 +220,7 @@ export function SolutionPanel({
         role="region"
         aria-label={t('bank.solutionFor', { task })}
         hidden={!solution.open}
-        className="flex flex-col gap-4 border-s-2 border-border ps-4"
+        className="bank-panel @container flex min-w-0 flex-col gap-4"
       >
         {solution.open && shown.length === 0 ? <p className="text-text-muted">{t('bank.noSolution')}</p> : null}
         {solution.open
@@ -200,13 +231,7 @@ export function SolutionPanel({
                   <p className="text-label text-text-muted">
                     {t('bank.question', { number: numbers.get(entry.block_id) ?? 0 })}
                   </p>
-                  <SolutionAnswer block={block} solution={entry} />
-                  {entry.explanation === undefined ? null : (
-                    <div className="flex flex-col gap-1">
-                      <p className="text-small text-text-muted">{t('bank.explanation')}</p>
-                      <Markdown source={entry.explanation} />
-                    </div>
-                  )}
+                  <SolutionDetails block={block} entry={entry} />
                 </div>
               );
             })

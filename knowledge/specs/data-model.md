@@ -669,6 +669,7 @@ Indexes: `(state, subject_id, exam_id, section_id, topic_id, source_order, id)` 
 |---|---|
 | `id` | |
 | `tutor_id` | references the tutor profile, `ON DELETE RESTRICT`; unique `(id, tutor_id)` |
+| `bookmark_source` | Optional shared task ID, cleared on source deletion. At most one live bookmark per tutor and source. Existing copies, duplicates and saved blocks have no bookmark. |
 | `folder_id` | as for materials |
 | `title`, `normalised_title` | as for templates |
 | `subject_id`, `section_id`, `topic_id`, `exam_id`, `part`, `line` | as for shared tasks |

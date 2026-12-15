@@ -52,7 +52,13 @@ type SearchRequest struct {
 	Cursor  *string
 }
 
+type Bookmark struct {
+	ID      domain.BankTaskID
+	Version int64
+}
+
 type SharedTask struct {
+	Bookmark   *Bookmark
 	ID         domain.SharedTaskID
 	SourceName string
 	Subject    Node

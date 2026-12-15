@@ -1,7 +1,8 @@
-import { type ReactElement, useId, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { ActionButton, fieldClass, primaryButtonClass } from '../../components/ui/Form.tsx';
+import { CheckIcon, CrossIcon } from '../../components/ui/icons.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import { StructuredAnswer } from '../assignment/StructuredAnswer.tsx';
 import type { StudentBlock } from '../assignment/studentView.ts';
@@ -38,10 +39,9 @@ function ResultWord({ result }: { readonly result: CheckResult | null }): ReactE
     <span
       className={`inline-flex items-center gap-2 text-strong ${result === 'correct' ? 'text-success' : 'text-danger'}`}
     >
-      <span
-        aria-hidden="true"
-        className={`size-2.5 shrink-0 rounded-full ${result === 'correct' ? 'bg-success' : 'bg-danger'}`}
-      />
+      <span aria-hidden="true" className="rounded-full border border-current">
+        {result === 'correct' ? <CheckIcon /> : <CrossIcon />}
+      </span>
       {t(result === 'correct' ? 'bank.correct' : 'bank.incorrect')}
     </span>
   );
@@ -60,7 +60,7 @@ function ChoiceAnswer({
 }): ReactElement {
   const single = block.type === 'single_choice';
   return (
-    <div className="flex flex-col gap-1">
+    <div className="bank-field flex flex-col gap-1">
       {block.options.map((option) => (
         <label key={option.id} className="flex min-h-11 items-center gap-3">
           <input
@@ -90,12 +90,14 @@ function ChoiceAnswer({
 }
 
 export function TaskCheck({
+  actions,
   taskId,
   block,
   question,
   task,
   onGone,
 }: {
+  readonly actions: ReactNode;
   readonly taskId: string;
   readonly block: CheckedBlock;
   readonly question: number;
@@ -159,7 +161,7 @@ export function TaskCheck({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="bank-check">
       {'structure' in block ? (
         <StructuredAnswer
           view={block.structure}
@@ -182,7 +184,7 @@ export function TaskCheck({
           }}
         />
       ) : (
-        <div className="flex flex-col gap-1">
+        <div className="bank-field flex flex-col gap-1">
           <label htmlFor={fieldId}>{t('bank.answer')}</label>
           <input
             id={fieldId}
@@ -194,11 +196,11 @@ export function TaskCheck({
               setText(cutToCodePoints(event.target.value, answerLimit));
               changed();
             }}
-            className={`${fieldClass} tablet:max-w-80`}
+            className={fieldClass}
           />
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="bank-verify flex flex-wrap items-center gap-3">
         <ActionButton
           busy={busy}
           label={t('bank.checkLabel', { question, task })}
@@ -206,14 +208,16 @@ export function TaskCheck({
           onClick={() => {
             void check();
           }}
-          className={quietButtonClass}
+          className={`${primaryButtonClass} gap-2`}
         >
+          <CheckIcon size={20} />
           {t('bank.check')}
         </ActionButton>
         <span role="status" className="inline-flex min-h-11 items-center">
           <ResultWord result={result} />
         </span>
       </div>
+      {actions}
       {problem === null ? null : (
         <p id={problemId} role="alert" className="text-small text-danger">
           {problem}
