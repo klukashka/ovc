@@ -927,6 +927,25 @@ test.describe('переключение банка', () => {
     return page.evaluate(() => window.scrollY);
   }
 
+  test('opening the bank keeps the search button quiet while results load', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await held.hold(page, sharedSearch);
+    await openBank(page, tutor);
+
+    await expect(showButton(page)).toBeVisible();
+    await expect(showButton(page)).not.toHaveClass(/bg-accent/);
+  });
+
+  test('editing the query accents the search button while results load', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await held.hold(page, sharedSearch);
+    await openBank(page, tutor);
+
+    await page.getByRole('search').getByRole('searchbox').fill('Клетка');
+
+    await expect(showButton(page)).toHaveClass(/bg-accent/);
+  });
+
   test('switching the bank keeps the previous list on the page, busy and inert, until the other bank answers', async ({
     page,
     deployment,
@@ -937,8 +956,29 @@ test.describe('переключение банка', () => {
     await bankButton(page, 'Мой банк').click();
 
     await expect(waitingList(page)).toContainText('Задание 20');
+    await expect(waitingList(page)).toHaveCSS('opacity', '1');
+    await expect(page.getByText('Загружаем', { exact: true })).toBeVisible();
+    await expect(showButton(page)).not.toHaveClass(/bg-accent/);
     await expect(bankButton(page, 'Мой банк')).toBeFocused();
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  });
+
+  test('a new bank switch starts a fresh delay after an earlier slow switch', async ({ page, deployment }) => {
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await sharedListScrolled(page, deployment);
+    await held.hold(page, ownSearch);
+    await bankButton(page, 'Мой банк').click();
+    await page.getByText('Загружаем', { exact: true }).waitFor();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await bankButton(page, 'Общий банк').click();
+
+    await bankButton(page, 'Мой банк').click();
+
+    await expect(waitingList(page)).toBeVisible();
+    await page.clock.runFor(299);
+    await expect(page.getByText('Загружаем', { exact: true })).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(page.getByText('Загружаем', { exact: true })).toBeVisible();
   });
 
   test('once the other bank answers, its list replaces the previous one and is no longer inert', async ({
@@ -968,6 +1008,9 @@ test.describe('переключение банка', () => {
     await bankButton(page, 'Общий банк').click();
 
     await expect(waitingList(page)).toContainText('Ваш банк пуст');
+    await expect(waitingList(page)).toHaveCSS('opacity', '1');
+    await expect(page.getByText('Загружаем', { exact: true })).toBeVisible();
+    await expect(showButton(page)).not.toHaveClass(/bg-accent/);
     await expect(bankButton(page, 'Общий банк')).toBeFocused();
   });
 });
