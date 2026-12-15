@@ -51,7 +51,7 @@ FROM bank_tasks
 WHERE id = @id AND tutor_id = @tutor_id AND deleted_at IS NULL;
 
 -- name: LockBankTaskState :one
-SELECT id, folder_id, subject_id, section_id, topic_id, exam_id, part, line, version, last_save_id, deleted_at FROM bank_tasks
+SELECT id, folder_id, subject_id, section_id, topic_id, exam_id, part, line, version, last_save_id, deleted_at, bookmark_source FROM bank_tasks
 WHERE id = @id AND tutor_id = @tutor_id
 FOR UPDATE;
 
@@ -527,3 +527,11 @@ LEFT JOIN shared_tasks AS shared ON shared.id = entry.shared_task_id AND shared.
 LEFT JOIN bank_tasks AS own ON own.id = entry.bank_task_id AND own.tutor_id = entry.tutor_id AND own.deleted_at IS NULL
 WHERE entry.tutor_id = @tutor_id AND (shared.id IS NOT NULL OR own.id IS NOT NULL)
 ORDER BY entry.position;
+
+-- name: ListBankBookmarks :many
+SELECT id, version, bookmark_source FROM bank_tasks
+WHERE tutor_id = @tutor_id AND bookmark_source = ANY (sqlc.arg(ids)::uuid[]) AND deleted_at IS NULL;
+
+-- name: MarkBankBookmark :execrows
+UPDATE bank_tasks SET bookmark_source = sqlc.narg(bookmark_source)::uuid
+WHERE tutor_id = @tutor_id AND id = @id AND deleted_at IS NULL AND bookmark_source IS NULL;

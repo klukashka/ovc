@@ -103,7 +103,13 @@ type BankTaskDuplicate struct {
 	FolderID *string `json:"folder_id" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
 }
 
+type BankBookmark struct {
+	ID      string `json:"id" format:"uuid"`
+	Version int64  `json:"version"`
+}
+
 type BankSharedTask struct {
+	Bookmark   *BankBookmark          `json:"bookmark,omitempty"`
 	Bank       BankKind               `json:"bank" enum:"shared"`
 	ID         string                 `json:"id" format:"uuid"`
 	SourceName string                 `json:"source_name"`
@@ -210,6 +216,7 @@ type BankPicks struct {
 }
 
 type BankSharedCopy struct {
+	Bookmark bool    `json:"bookmark,omitempty"`
 	FolderID *string `json:"folder_id" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
 }
 

@@ -1004,6 +1004,11 @@ sql:
             go_type:
               import: ovc/backend/internal/domain
               type: UserID
+          - column: bank_tasks.bookmark_source
+            go_type:
+              import: ovc/backend/internal/domain
+              type: SharedTaskID
+              pointer: true
           - column: bank_basket_entries.shared_task_id
             go_type:
               import: ovc/backend/internal/domain

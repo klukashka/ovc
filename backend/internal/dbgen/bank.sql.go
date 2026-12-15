@@ -979,6 +979,42 @@ func (q *Queries) ListBankBasketEntries(ctx context.Context, tutorID domain.User
 	return items, nil
 }
 
+const listBankBookmarks = `-- name: ListBankBookmarks :many
+SELECT id, version, bookmark_source FROM bank_tasks
+WHERE tutor_id = $1 AND bookmark_source = ANY ($2::uuid[]) AND deleted_at IS NULL
+`
+
+type ListBankBookmarksParams struct {
+	TutorID domain.UserID
+	Ids     []pgtype.UUID
+}
+
+type ListBankBookmarksRow struct {
+	ID             domain.BankTaskID
+	Version        int64
+	BookmarkSource *domain.SharedTaskID
+}
+
+func (q *Queries) ListBankBookmarks(ctx context.Context, arg ListBankBookmarksParams) ([]ListBankBookmarksRow, error) {
+	rows, err := q.db.Query(ctx, listBankBookmarks, arg.TutorID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBankBookmarksRow
+	for rows.Next() {
+		var i ListBankBookmarksRow
+		if err := rows.Scan(&i.ID, &i.Version, &i.BookmarkSource); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBankCopyKeysOfBlocks = `-- name: ListBankCopyKeysOfBlocks :many
 SELECT block_id, key FROM bank_copy_keys
 WHERE item_kind = $1 AND item_id = $2 AND block_id = ANY ($3::uuid[])
@@ -1771,7 +1807,7 @@ func (q *Queries) ListTutorBankTaskReferencesBatch(ctx context.Context, arg List
 }
 
 const lockBankTaskState = `-- name: LockBankTaskState :one
-SELECT id, folder_id, subject_id, section_id, topic_id, exam_id, part, line, version, last_save_id, deleted_at FROM bank_tasks
+SELECT id, folder_id, subject_id, section_id, topic_id, exam_id, part, line, version, last_save_id, deleted_at, bookmark_source FROM bank_tasks
 WHERE id = $1 AND tutor_id = $2
 FOR UPDATE
 `
@@ -1782,17 +1818,18 @@ type LockBankTaskStateParams struct {
 }
 
 type LockBankTaskStateRow struct {
-	ID         domain.BankTaskID
-	FolderID   *domain.FolderID
-	SubjectID  domain.BankNodeID
-	SectionID  domain.BankNodeID
-	TopicID    domain.BankNodeID
-	ExamID     *domain.BankNodeID
-	Part       *int32
-	Line       *int32
-	Version    int64
-	LastSaveID *domain.TemplateSaveID
-	DeletedAt  *time.Time
+	ID             domain.BankTaskID
+	FolderID       *domain.FolderID
+	SubjectID      domain.BankNodeID
+	SectionID      domain.BankNodeID
+	TopicID        domain.BankNodeID
+	ExamID         *domain.BankNodeID
+	Part           *int32
+	Line           *int32
+	Version        int64
+	LastSaveID     *domain.TemplateSaveID
+	DeletedAt      *time.Time
+	BookmarkSource *domain.SharedTaskID
 }
 
 func (q *Queries) LockBankTaskState(ctx context.Context, arg LockBankTaskStateParams) (LockBankTaskStateRow, error) {
@@ -1810,6 +1847,7 @@ func (q *Queries) LockBankTaskState(ctx context.Context, arg LockBankTaskStatePa
 		&i.Version,
 		&i.LastSaveID,
 		&i.DeletedAt,
+		&i.BookmarkSource,
 	)
 	return i, err
 }
@@ -1894,6 +1932,25 @@ func (q *Queries) LockSharedTasksForCopy(ctx context.Context, ids []pgtype.UUID)
 		return nil, err
 	}
 	return items, nil
+}
+
+const markBankBookmark = `-- name: MarkBankBookmark :execrows
+UPDATE bank_tasks SET bookmark_source = $1::uuid
+WHERE tutor_id = $2 AND id = $3 AND deleted_at IS NULL AND bookmark_source IS NULL
+`
+
+type MarkBankBookmarkParams struct {
+	BookmarkSource pgtype.UUID
+	TutorID        domain.UserID
+	ID             domain.BankTaskID
+}
+
+func (q *Queries) MarkBankBookmark(ctx context.Context, arg MarkBankBookmarkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markBankBookmark, arg.BookmarkSource, arg.TutorID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const markBankLinksRemoved = `-- name: MarkBankLinksRemoved :execrows

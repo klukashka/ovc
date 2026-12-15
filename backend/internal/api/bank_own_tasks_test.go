@@ -199,6 +199,7 @@ func TestBankRoutesRefuseStudentsAndUnconfirmedTutors(t *testing.T) {
 		{http.MethodPost, bankSharedTasksRoute + "/" + shared + "/check", check}, {http.MethodGet, bankSharedTasksRoute + "/" + shared + "/solution", ""},
 		{http.MethodGet, bankExamStructuresRoute + "?exam_id=" + bankExam + "&subject_id=" + bankSubject, ""},
 		{http.MethodPost, bankSharedTasksRoute + "/" + shared + "/copy", `{"folder_id":null}`},
+		{http.MethodDelete, bankSharedTasksRoute + "/" + shared + "/bookmark/" + randomCardID + "/1", ""},
 		{http.MethodPost, bankTemplatesRoute + "/" + randomCardID + "/bank-picks", picksJSON(t, 1, sharedPick(shared))},
 		{http.MethodPost, bankTemplatesRoute + "/" + randomCardID + "/blocks/" + blockID(44, 1) + "/save-to-bank", blockToBankJSONOf(t, "Task", nil, bankPlainPlace)},
 		{http.MethodGet, bankTemplatesRoute + "/" + randomCardID + "/bank-warning", ""},

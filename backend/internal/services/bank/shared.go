@@ -75,6 +75,20 @@ func (s *Service) sharedTasksOf(
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]domain.SharedTaskID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.id)
+	}
+	bookmarks, err := repos.Bank.Bookmarks(ctx, viewer, ids)
+	if err != nil {
+		return nil, err
+	}
+	bySource := make(map[domain.SharedTaskID]*Bookmark, len(bookmarks))
+	for _, item := range bookmarks {
+		if item.BookmarkSource != nil {
+			bySource[*item.BookmarkSource] = &Bookmark{ID: item.ID, Version: item.Version}
+		}
+	}
 	tasks := make([]SharedTask, 0, len(rows))
 	for _, row := range rows {
 		stored, err := storedBlocks(row.blocks)
@@ -90,7 +104,7 @@ func (s *Service) sharedTasksOf(
 			return nil, err
 		}
 		tasks = append(tasks, SharedTask{
-			ID: row.id, SourceName: row.sourceName, Subject: names.subject, Section: names.section, Topic: names.topic, Exam: names.exam,
+			Bookmark: bySource[row.id], ID: row.id, SourceName: row.sourceName, Subject: names.subject, Section: names.section, Topic: names.topic, Exam: names.exam,
 			Part: row.place.Part, Line: row.place.Line, Blocks: library.StudentBlocks(blocks),
 		})
 	}

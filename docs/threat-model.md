@@ -703,6 +703,10 @@ T-9, T-13, T-20, T-27, T-37 and T-51 (owner decision of 2026-12-14, wording pend
 
 T-50 and T-51 (owner decision of 2026-12-14, wording pending owner review). Only confirmed tutors can search the shared bank. Results, ordering and totals reveal the operator-assigned collection for listed tasks only. Search never returns the internal source key or answer keys. A reserved key prefix classifies an item for display. It does not establish authorship or permission to publish. Unclassified records stay pending and [ADR-0027](decisions/0027-operator-curated-task-bank.md) limits FIPI originals to the isolated local demo.
 
+### Bank bookmarks (2026-12-15, pending owner review)
+
+T-50. A shared listing exposes only the current tutor’s bookmark ID and version. No answer key is added to the listing. Bookmark writes lock the confirmed tutor and recheck the session. A unique live source per tutor prevents concurrent duplicates. Removal locks the owned copy and matches its source and version before releasing references. The UI confirms removal of edited or moved copies. A stale tab cannot delete a replacement or a newer version. Legacy copies are never inferred from source links.
+
 ## Program lesson materials
 
 Wording pending owner review. For individual and group programs, every student material request joins the published lesson and its readers to the current active relationship and, for a group, current membership. The same check applies to byte ranges and preview pages, including cache hits. The API repeats the authorization after receiving a page from the worker. Replacing a publication removes materials absent from its replacement. A private draft does not grant access. A recipient can retain bytes already downloaded (T-5, T-27).

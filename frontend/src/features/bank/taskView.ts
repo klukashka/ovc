@@ -1,11 +1,12 @@
 import { parseStudentBlocks, promptResources, type StudentBlock, type StudentFile } from '../assignment/studentView.ts';
 import { type TemplateBlockResponse, type TemplateFile, isChoice, parseBlock } from '../builder/blocks.ts';
-import type { BankKind, BankNodeName, BankTask, SolutionBlock } from './api.ts';
+import type { Bookmark, BankKind, BankNodeName, BankTask, SolutionBlock } from './api.ts';
 
 export interface TaskView {
   readonly bank: BankKind;
   readonly id: string;
   readonly title: string | null;
+  readonly bookmark?: Bookmark | undefined;
   readonly sourceName: string | null;
   readonly topic: BankNodeName;
   readonly part: number | null;
@@ -131,6 +132,7 @@ export function taskView(task: BankTask): TaskView {
       bank: 'shared',
       title: null,
       sourceName: task.source_name,
+      bookmark: task.bookmark,
       blocks: parseStudentBlocks(task.blocks),
       solution: null,
     };

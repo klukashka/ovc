@@ -296,7 +296,7 @@ func (r *router) deleteBankTask(ctx context.Context, input *libraryItemInput) (*
 	if !valid {
 		return nil, NewError(ctx, domain.ErrorNotFound)
 	}
-	if err := r.bank.DeleteTask(ctx, tutorActorFrom(ctx), id); err != nil {
+	if err := r.bank.DeleteTask(ctx, tutorActorFrom(ctx), id, nil); err != nil {
 		return nil, r.libraryError(ctx, "bank.own_tasks.delete.failed", err)
 	}
 	return &libraryDeletedOutput{CacheControl: noStore}, nil
@@ -511,6 +511,9 @@ func sharedBankTaskBody(task bank.SharedTask) schemas.BankSharedTask {
 	if task.Exam != nil {
 		exam := bankNodeName(*task.Exam)
 		body.Exam = &exam
+	}
+	if task.Bookmark != nil {
+		body.Bookmark = &schemas.BankBookmark{ID: task.Bookmark.ID.String(), Version: task.Bookmark.Version}
 	}
 	for _, block := range task.Blocks {
 		body.Blocks = append(body.Blocks, studentBlockBody(block))
