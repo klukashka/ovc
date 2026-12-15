@@ -1,6 +1,6 @@
 ---
-version: 2026-11-26.1
-date: 2026-11-26
+version: 2026-12-15.1
+date: 2026-12-15
 status: draft
 ---
 
@@ -55,7 +55,8 @@ status: draft
 
 **7. Cookies and local storage.**
 
-- The service uses one strictly necessary sign-in cookie.
+- OVC uses a session cookie. If you choose Yandex ID or VK ID, additional temporary cookies bind sign-in to the browser and return you to the page you chose. They last up to five minutes. The registration confirmation cookie lasts up to one day.
+- The chosen provider receives the browser request and confirms an account identifier. OVC stores the provider name and identifier for future sign-ins. You verify your email separately with OVC. You can disconnect linked providers when setting a password through an OVC email.
 - Language, theme and sidebar state are kept in the browser's local storage.
 - The conferencing client may use its own session cookies on its subdomain. [verify: which cookies]
 - The service uses no analytics or trackers.

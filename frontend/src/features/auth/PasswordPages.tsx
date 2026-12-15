@@ -130,10 +130,14 @@ function ResetPasswordForm(): ReactElement {
   const session = useSession();
   const [reset, setReset] = useState<Reset>({ kind: 'editing', error: null });
 
-  async function submit(value: string, newPassword: string): Promise<void> {
+  async function submit(value: string, form: FormData): Promise<void> {
     setReset({ kind: 'sending' });
     const { data, error, response } = await client.POST('/api/v1/auth/password/reset', {
-      body: { token: value, new_password: newPassword },
+      body: {
+        token: value,
+        new_password: stringField(form, 'new_password'),
+        ...(form.has('disconnect_external') && { disconnect_external: true }),
+      },
     });
     if (data !== undefined) {
       if (session.snapshot().kind === 'signedIn') {
@@ -192,7 +196,7 @@ function ResetPasswordForm(): ReactElement {
       <form
         onSubmit={(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
           event.preventDefault();
-          submit(token, stringField(new FormData(event.currentTarget), 'new_password')).catch((thrown: unknown) => {
+          submit(token, new FormData(event.currentTarget)).catch((thrown: unknown) => {
             setReset({ kind: 'editing', error: asApiError(thrown) });
           });
         }}
@@ -209,6 +213,10 @@ function ResetPasswordForm(): ReactElement {
           hint={t('signUp.passwordHint')}
           error={passwordError}
         />
+        <label className="flex min-h-11 items-center gap-2 text-small">
+          <input type="checkbox" name="disconnect_external" />
+          {t('accountPages.resetPassword.disconnectExternal')}
+        </label>
         <SubmitButton busy={reset.kind === 'sending'}>{t('accountPages.resetPassword.submit')}</SubmitButton>
       </form>
     </Page>

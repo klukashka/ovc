@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { type ReactElement, type ReactNode, type SyntheticEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import {
   FormAlert,
@@ -36,15 +36,17 @@ export function SignUpChoicePage(): ReactElement {
 }
 
 function SignUpChoice(): ReactElement {
+  const [params] = useSearchParams();
+  const suffix = params.get('external') === '1' ? '?external=1' : '';
   const { t } = useTranslation();
   return (
     <Page width="reading">
       <nav aria-label={t('accountPages.signUp.choiceLabel')} className="flex flex-col gap-4 tablet:flex-row">
-        <Link to="/signup/tutor" className={choiceClass}>
+        <Link to={'/signup/tutor' + suffix} className={choiceClass}>
           <span className="text-heading">{t('accountPages.signUp.teach')}</span>
           <span className="text-small text-text-muted">{t('accountPages.signUp.teachHint')}</span>
         </Link>
-        <Link to="/signup/student" className={choiceClass}>
+        <Link to={'/signup/student' + suffix} className={choiceClass}>
           <span className="text-heading">{t('accountPages.signUp.study')}</span>
           <span className="text-small text-text-muted">{t('accountPages.signUp.studyHint')}</span>
         </Link>
@@ -200,6 +202,8 @@ function SignUpPage({ accountRole }: { readonly accountRole: SignUpRole }): Reac
 function SignUpForm({ accountRole }: { readonly accountRole: SignUpRole }): ReactElement {
   const { t, i18n } = useTranslation();
   const client = useApiClient();
+  const [params] = useSearchParams();
+  const external = params.get('external') === '1';
   const [state, setState] = useState<SignUpState>({ kind: 'editing', error: null, retryAfter: null });
 
   async function submit(form: HTMLFormElement): Promise<void> {
@@ -207,18 +211,18 @@ function SignUpForm({ accountRole }: { readonly accountRole: SignUpRole }): Reac
     const email = stringField(data, 'email');
     const language = stringField(data, 'language');
     setState({ kind: 'sending' });
-    const { error, response } = await client.POST('/api/v1/auth/register', {
-      body: {
-        role: accountRole,
-        name: stringField(data, 'name'),
-        email,
-        password: stringField(data, 'password'),
-        language: isLanguage(language) ? language : 'ru',
-        timezone: browserTimezone(),
-        consent: data.get('consent') === 'on',
-        ...(accountRole === 'student' ? { tutor_code: stringField(data, 'tutor_code').trim() } : {}),
-      },
-    });
+    const body = {
+      role: accountRole,
+      name: stringField(data, 'name'),
+      email,
+      language: isLanguage(language) ? language : ('ru' as const),
+      timezone: browserTimezone(),
+      consent: data.get('consent') === 'on',
+      ...(accountRole === 'student' ? { tutor_code: stringField(data, 'tutor_code').trim() } : {}),
+    };
+    const { error, response } = external
+      ? await client.POST('/api/v1/auth/external/register', { body })
+      : await client.POST('/api/v1/auth/register', { body: { ...body, password: stringField(data, 'password') } });
     if (response.ok) {
       setState({ kind: 'sent', email });
       return;
@@ -239,7 +243,7 @@ function SignUpForm({ accountRole }: { readonly accountRole: SignUpRole }): Reac
   if (state.kind === 'sent') {
     return (
       <Page width="reading" title="page.checkEmail" focusTitle>
-        <CheckEmail email={state.email} audience={{ kind: 'email', email: state.email }} />
+        <CheckEmail external={external} email={state.email} audience={{ kind: 'email', email: state.email }} />
       </Page>
     );
   }
@@ -275,16 +279,18 @@ function SignUpForm({ accountRole }: { readonly accountRole: SignUpRole }): Reac
           autoComplete="email"
           error={fieldError('email')}
         />
-        <TextField
-          label={t('signUp.password')}
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          minLength={10}
-          maxLength={128}
-          hint={t('signUp.passwordHint')}
-          error={fieldError('password')}
-        />
+        {!external && (
+          <TextField
+            label={t('signUp.password')}
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            minLength={10}
+            maxLength={128}
+            hint={t('signUp.passwordHint')}
+            error={fieldError('password')}
+          />
+        )}
         <LanguageChoice interfaceLanguage={isLanguage(i18n.language) ? i18n.language : 'ru'} />
         <ConsentField error={fieldError('consent')} />
         <SubmitButton busy={state.kind === 'sending'}>{t('accountPages.signUp.submit')}</SubmitButton>

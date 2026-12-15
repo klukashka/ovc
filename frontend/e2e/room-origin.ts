@@ -17,7 +17,8 @@ export async function startRoomOrigin(
     { cert: readFileSync(tls.certificate), key: readFileSync(tls.privateKey) },
     (incoming, outgoing) => {
       const path = incoming.url ?? '';
-      if (path !== roomPath && !path.startsWith(`${roomPath}/`)) {
+      const syntheticSignIn = incoming.method === 'GET' && /^\/__test__\/identity\/(?:yandex|vk)\?/.test(path);
+      if (!syntheticSignIn && path !== roomPath && !path.startsWith(`${roomPath}/`)) {
         outgoing.writeHead(404).end();
         return;
       }
