@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
-import { actionClass } from '../../components/ui/Actions.tsx';
+import { quietButtonClass } from '../../components/ui/Form.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import {
   DataTable,
@@ -15,7 +15,7 @@ import {
   secondaryCellClass,
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
-import { ChatIcon, MoreIcon } from '../../components/ui/icons.tsx';
+import { ChatIcon, ChevronDownIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { LoadFailed } from '../../components/ui/LoadState.tsx';
 import { paletteDotClass } from '../../components/ui/palette.ts';
@@ -147,45 +147,46 @@ export function TutorList({
 
 function TutorCell({
   tutor,
-  withBio,
-  endedOnNarrow,
+  endedOnNarrow = false,
 }: {
   readonly tutor: MyTutor;
-  readonly withBio: boolean;
-  readonly endedOnNarrow: boolean;
+  readonly endedOnNarrow?: boolean;
 }): ReactElement {
+  const { t } = useTranslation();
   const profile = tutor.tutor;
-  const subjects = profile.subjects.join(', ');
   const ended = useEndedText(tutor);
   return (
     <th scope="row" className={primaryCellClass}>
-      <span className="flex min-w-0 flex-col items-start gap-2">
-        <span className="flex min-w-0 items-center gap-3 self-stretch">
-          <Avatar name={profile.name} avatarId={profile.avatar_id} />
-          <span className="flex min-w-0 flex-col gap-1">
-            <span className="inline-flex min-w-0 items-center gap-2 text-strong">
-              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[tutor.colour]}`} />
-              <span dir="auto" className="min-w-0">
-                {profile.name}
-              </span>
-            </span>
-            {subjects === '' ? null : (
-              <span dir="auto" className={`text-small text-text-muted ${narrowOnlyClass}`}>
-                {subjects}
-              </span>
-            )}
-            {endedOnNarrow && ended !== null ? (
-              <span className={`text-small text-text-muted ${narrowOnlyClass}`}>{ended}</span>
-            ) : null}
-            {withBio && profile.bio !== '' ? (
-              <span dir="auto" title={profile.bio} className="line-clamp-2 text-small font-normal whitespace-pre-line">
-                {profile.bio}
-              </span>
-            ) : null}
+      <details className="group rounded-lg border border-border bg-surface">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-2 text-start hover:bg-hover [&::-webkit-details-marker]:hidden">
+          <Avatar name={profile.name} avatarId={profile.avatar_id} colour={tutor.colour} />
+          <span dir="auto" className="min-w-0 flex-1 text-strong">
+            {profile.name}
           </span>
-        </span>
-        <MessagesLink tutor={tutor} className={narrowOnlyClass} />
-      </span>
+          <span className="shrink-0 text-icon group-open:rotate-180">
+            <ChevronDownIcon />
+          </span>
+        </summary>
+        <div className="grid gap-2 border-t border-border px-3 py-3 text-small">
+          {profile.subjects.length > 0 && (
+            <p>
+              <strong>{t('tutors.columns.subjects')}</strong>
+              <br />
+              <bdi>{profile.subjects.join(', ')}</bdi>
+            </p>
+          )}
+          {profile.bio && (
+            <p dir="auto" className="whitespace-pre-line">
+              {profile.bio}
+            </p>
+          )}
+          {!profile.bio && !profile.subjects.length && (
+            <p className="text-text-muted">{t('myTutors.noProfileDetails')}</p>
+          )}
+        </div>
+      </details>
+      {endedOnNarrow && ended && <p className={narrowOnlyClass}>{ended}</p>}
+      {endedOnNarrow && <MessagesLink tutor={tutor} className={narrowOnlyClass + ' mt-1'} />}
     </th>
   );
 }
@@ -204,21 +205,12 @@ function MessagesLink({
   return (
     <Link
       to={`/messages/${encodeURIComponent(tutor.channel_id)}`}
-      className={`${actionClass} whitespace-nowrap ${className}`}
+      aria-label={t('myTutors.messageTutor', { name: tutor.tutor.name })}
+      title={t('myTutors.messageTutor', { name: tutor.tutor.name })}
+      className={`inline-flex size-11 items-center justify-center rounded-md border border-border-strong text-icon hover:bg-hover ${className}`}
     >
       <ChatIcon />
-      {t('section.messages')}
     </Link>
-  );
-}
-
-function SubjectsCell({ tutor }: { readonly tutor: MyTutor }): ReactElement {
-  return (
-    <td className={secondaryCellClass}>
-      <span dir="auto" className="text-small text-text-muted">
-        {tutor.tutor.subjects.join(', ')}
-      </span>
-    </td>
   );
 }
 
@@ -239,41 +231,53 @@ export function CurrentTutorTable({
     'button',
   );
   const columns: readonly TableColumn[] = [
-    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'w-2/3 tablet:w-auto' },
-    { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-3/12' },
-    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'w-1/3 tablet:w-52' },
+    { key: 'tutor', label: t('tutors.columns.tutor'), width: 'tablet:w-auto' },
+    { key: 'actions', label: t('tutors.columns.actions'), visuallyHidden: true, width: 'tablet:w-80' },
   ];
   return (
-    <DataTable label={label} columns={columns} bodyRef={bodyRef}>
-      {tutors.map((tutor) => (
-        <tr key={tutor.relationship_id} data-row={tutor.relationship_id} className={tableRowClass}>
-          <TutorCell tutor={tutor} withBio endedOnNarrow={false} />
-          <SubjectsCell tutor={tutor} />
-          <td className={endCellClass}>
-            <span className="flex flex-wrap items-center justify-end gap-x-2">
-              <MessagesLink tutor={tutor} className="max-tablet:hidden" />
-              {tutor.state === 'ended' ? null : (
-                <ActionMenu
-                  label={t('tutors.more', { name: tutor.tutor.name })}
-                  unavailable={false}
-                  items={[
-                    {
-                      label: t('tutors.stopStudying'),
-                      danger: true,
-                      onChoose: (): void => {
-                        onStopStudying(tutor);
+    <div className="max-tablet:[&_table]:block max-tablet:[&_thead]:sr-only max-tablet:[&_tbody]:block">
+      <DataTable label={label} columns={columns} bodyRef={bodyRef}>
+        {tutors.map((tutor) => (
+          <tr
+            key={tutor.relationship_id}
+            data-row={tutor.relationship_id}
+            className={tableRowClass + ' max-tablet:flex max-tablet:flex-col'}
+          >
+            <TutorCell tutor={tutor} />
+            <td className={endCellClass}>
+              <span className="flex items-center justify-end gap-2 max-tablet:justify-start">
+                {tutor.state === 'active' && (
+                  <Link
+                    className={quietButtonClass + ' whitespace-nowrap'}
+                    to={`?program=${encodeURIComponent(tutor.relationship_id)}`}
+                  >
+                    {t('myTutors.openProgram')}
+                  </Link>
+                )}
+                <MessagesLink tutor={tutor} className="shrink-0" />
+                {tutor.state === 'ended' ? null : (
+                  <ActionMenu
+                    label={t('tutors.more', { name: tutor.tutor.name })}
+                    unavailable={false}
+                    items={[
+                      {
+                        label: t('tutors.stopStudying'),
+                        danger: true,
+                        onChoose: (): void => {
+                          onStopStudying(tutor);
+                        },
                       },
-                    },
-                  ]}
-                >
-                  <MoreIcon />
-                </ActionMenu>
-              )}
-            </span>
-          </td>
-        </tr>
-      ))}
-    </DataTable>
+                    ]}
+                  >
+                    <MoreIcon />
+                  </ActionMenu>
+                )}
+              </span>
+            </td>
+          </tr>
+        ))}
+      </DataTable>
+    </div>
   );
 }
 
@@ -293,7 +297,6 @@ export function PastTutorTable({
   );
   const columns: readonly TableColumn[] = [
     { key: 'tutor', label: t('tutors.columns.tutor'), width: 'tablet:w-4/12' },
-    { key: 'subjects', label: t('tutors.columns.subjects'), secondary: true, width: 'w-2/12' },
     { key: 'ended', label: t('tutors.columns.ended'), secondary: true, width: 'w-2/12' },
     { key: 'actions', label: t('tutors.columns.actions'), secondary: true, visuallyHidden: true, width: 'w-40' },
   ];
@@ -301,8 +304,7 @@ export function PastTutorTable({
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>
       {tutors.map((tutor) => (
         <tr key={tutor.relationship_id} data-row={tutor.relationship_id} className={tableRowClass}>
-          <TutorCell tutor={tutor} withBio={false} endedOnNarrow />
-          <SubjectsCell tutor={tutor} />
+          <TutorCell tutor={tutor} endedOnNarrow />
           <td className={secondaryCellClass}>
             <EndedLine tutor={tutor} />
           </td>

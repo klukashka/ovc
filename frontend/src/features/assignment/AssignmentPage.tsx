@@ -32,6 +32,7 @@ import {
   TextsLoadingPage,
   focusIsLost,
 } from '../../components/ui/LoadState.tsx';
+import { StudentHomeworkLinks } from '../program/StudentHomeworkLinks.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { BackButton } from '../../components/ui/BackButton.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
@@ -812,6 +813,7 @@ function AssignmentForm({
 }
 
 function AssignmentContent({ submissionId }: { readonly submissionId: string }): ReactElement {
+  const account = useSignedInAccount();
   const { t } = useTranslation();
   const client = useApiClient();
   const [notice, setNotice] = useState<{ readonly kind: NoticeKind; readonly count: number } | null>(null);
@@ -885,6 +887,7 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
           }}
         />
       ) : null}
+      {account.email_verified && submission && !gone && <StudentHomeworkLinks submission={submissionId} />}
       {body()}
     </Page>
   );

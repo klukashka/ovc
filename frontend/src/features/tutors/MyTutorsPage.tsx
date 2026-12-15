@@ -2,6 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactElement, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useSearchParams } from 'react-router';
+import { StudentProgram } from '../program/StudentProgram.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
@@ -52,6 +54,8 @@ function PastTutors({ tutors }: { readonly tutors: readonly MyTutor[] }): ReactE
 export function MyTutorsPage(): ReactElement {
   const { t } = useTranslation();
   const texts = useFeatureTexts('myTutors', myTutorsTextLoaders);
+  const [params] = useSearchParams();
+  const program = params.get('program');
   const addHeading = useId();
   const query = useMyTutors();
   const queryClient = useQueryClient();
@@ -100,6 +104,17 @@ export function MyTutorsPage(): ReactElement {
     );
   }
 
+  if (
+    program &&
+    texts.ready &&
+    query.data?.some((tutor) => tutor.relationship_id === program && tutor.state === 'active')
+  ) {
+    return (
+      <Page>
+        <StudentProgram key={program} relationship={program} />
+      </Page>
+    );
+  }
   return (
     <Page>
       {outcome === null ? null : <FocusedNotice key={outcome.count} message={t(stopNotice[outcome.kind])} />}

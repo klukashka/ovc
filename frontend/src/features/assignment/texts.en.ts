@@ -20,6 +20,7 @@ export const assignmentTexts = {
   kinds: { images: 'pictures', pdf: 'PDF', office: 'office documents', audio: 'audio' },
   material: 'Material',
   download: 'Download',
+  programLesson: 'Back to lesson “{title}”',
   list: {
     label: 'Assignments',
     back: 'Back to homework',

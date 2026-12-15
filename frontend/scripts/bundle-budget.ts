@@ -366,6 +366,7 @@ export const studentPages: readonly string[] = [
   'src/features/assignment/HomeworkPage.tsx',
   'src/features/home/HomePage.tsx',
   'src/features/tutors/MyTutorsPage.tsx',
+  'src/features/program/MyProgramsPage.tsx',
 ];
 
 export const tutorOnlyFolders: readonly string[] = ['src/features/review/', 'src/features/homework/'];

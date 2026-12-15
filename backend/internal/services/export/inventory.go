@@ -76,6 +76,10 @@ func (i *inventory) admitAs(
 	if err != nil {
 		return err
 	}
+	return i.include(attachment, at, folder, file)
+}
+
+func (i *inventory) include(attachment domain.AttachmentID, at files.DownloadReference, folder exportformat.FileKind, file repositories.ServableFile) error {
 	entry := i.files[attachment]
 	if entry == nil {
 		kind, err := fileKindOf(file.Context)
