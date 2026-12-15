@@ -1,14 +1,5 @@
 import type { TFunction } from 'i18next';
-import {
-  type FocusEvent as ReactFocusEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactElement,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useScheduler } from '../../app/clock.ts';
 import { signInAddress } from '../../routes/access.ts';
@@ -21,69 +12,15 @@ import { reachable } from '../../routes/access.ts';
 import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
 import { ActionButton } from '../ui/Form.tsx';
 import { EmblemSlot } from './EmblemSlot.tsx';
-import { lastInputWasKeyboard } from './inputModality.ts';
 
 interface SidebarProps {
   readonly me: Me;
   readonly counts: SectionCounts;
   readonly unread: number | null;
-  readonly toggle: ((tipProps: RailTipProps) => ReactNode) | null;
+  readonly toggle: (() => ReactNode) | null;
   readonly rail?: boolean;
   readonly fixed?: boolean;
   readonly onNavigate: () => void;
-}
-
-interface RailTip {
-  readonly label: string;
-  readonly top: number;
-  readonly scrollTop: number;
-}
-
-interface RailTips {
-  readonly show: (label: string, control: HTMLElement) => void;
-  readonly point: (label: string, control: HTMLElement, moved: boolean) => void;
-  readonly hide: (event: ReactPointerEvent<HTMLElement> | ReactFocusEvent<HTMLElement>) => void;
-  readonly clear: () => void;
-  readonly scrolled: (scroller: HTMLElement) => void;
-}
-
-export interface RailTipProps {
-  readonly onPointerEnter?: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly onPointerMove?: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly onPointerLeave?: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly onFocus?: (event: ReactFocusEvent<HTMLElement>) => void;
-  readonly onBlur?: (event: ReactFocusEvent<HTMLElement>) => void;
-}
-
-const tipId = 'frame-rail-tip';
-
-function expanded(control: HTMLElement): boolean {
-  return control.getAttribute('aria-expanded') === 'true';
-}
-
-function railTipHandlers(tips: RailTips | null, label: string): RailTipProps {
-  if (tips === null) {
-    return {};
-  }
-  return {
-    onPointerEnter: (event: ReactPointerEvent<HTMLElement>): void => {
-      if (event.pointerType !== 'touch' && !expanded(event.currentTarget)) {
-        tips.point(label, event.currentTarget, false);
-      }
-    },
-    onPointerMove: (event: ReactPointerEvent<HTMLElement>): void => {
-      if (event.pointerType !== 'touch' && !expanded(event.currentTarget)) {
-        tips.point(label, event.currentTarget, true);
-      }
-    },
-    onPointerLeave: tips.hide,
-    onFocus: (event: ReactFocusEvent<HTMLElement>): void => {
-      if (lastInputWasKeyboard() && !expanded(event.currentTarget)) {
-        tips.show(label, event.currentTarget);
-      }
-    },
-    onBlur: tips.hide,
-  };
 }
 
 function railEdge(control: HTMLElement): number {
@@ -122,24 +59,23 @@ function SidebarItem({
   count,
   current,
   onNavigate,
-  tips,
+  rail,
 }: {
   readonly section: Section;
   readonly count: number;
   readonly current: boolean;
   readonly onNavigate: () => void;
-  readonly tips: RailTips | null;
+  readonly rail: boolean;
 }): ReactElement {
   const { t } = useTranslation();
   const { Icon } = section;
-  const rail = tips !== null;
   const label = t(`section.${section.key}`);
   return (
     <li>
       <Link
         to={section.to}
         onClick={onNavigate}
-        {...railTipHandlers(tips, label)}
+        data-hint={rail ? label : undefined}
         aria-current={current ? 'page' : undefined}
         aria-label={
           count <= 0
@@ -170,11 +106,11 @@ function SidebarItem({
 
 function AccountMenu({
   me,
-  tips,
+  rail,
   fixed,
 }: {
   readonly me: Me;
-  readonly tips: RailTips | null;
+  readonly rail: boolean;
   readonly fixed: boolean;
 }): ReactElement {
   const { t } = useTranslation();
@@ -192,7 +128,6 @@ function AccountMenu({
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const initial = Array.from(me.name.trim()).at(0) ?? '';
-  const rail = tips !== null;
   const [menuTop, setMenuTop] = useState(0);
   const [menuLeft, setMenuLeft] = useState(0);
 
@@ -275,12 +210,11 @@ function AccountMenu({
         aria-controls={menuId}
         aria-label={`${me.name}, ${t('frame.accountMenu')}`}
         data-frame-control="account"
-        {...railTipHandlers(tips, me.name)}
+        data-hint={rail && !open ? me.name : undefined}
         onClick={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
           setMenuTop(box.bottom);
           setMenuLeft(rail ? railEdge(event.currentTarget) + 8 : box.left);
-          tips?.clear();
           setOpen((value) => !value);
         }}
         className={
@@ -331,68 +265,6 @@ function AccountMenu({
   );
 }
 
-function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly tip: RailTip | null } {
-  const [tip, setTip] = useState<RailTip | null>(null);
-  const pointerMovedAt = useRef<number | null>(null);
-  if (!rail && tip !== null) {
-    setTip(null);
-  }
-  useEffect(() => {
-    if (tip === null) {
-      return undefined;
-    }
-    function dismiss(event: KeyboardEvent): void {
-      if (event.key === 'Escape') {
-        setTip(null);
-      }
-    }
-    function hideOnResize(): void {
-      setTip(null);
-    }
-    document.addEventListener('keydown', dismiss, true);
-    window.addEventListener('resize', hideOnResize);
-    return (): void => {
-      document.removeEventListener('keydown', dismiss, true);
-      window.removeEventListener('resize', hideOnResize);
-    };
-  }, [tip]);
-  if (!rail) {
-    return { tips: null, tip: null };
-  }
-  return {
-    tip,
-    tips: {
-      show: (label, control): void => {
-        const box = control.getBoundingClientRect();
-        const scroller = control.closest<HTMLElement>('[data-frame-scroll]');
-        setTip({ label, top: box.top + box.height / 2, scrollTop: scroller?.scrollTop ?? 0 });
-      },
-      point: (label, control, moved): void => {
-        const scrollTop = control.closest<HTMLElement>('[data-frame-scroll]')?.scrollTop ?? 0;
-        const scrolledSinceMove = pointerMovedAt.current !== null && pointerMovedAt.current !== scrollTop;
-        if (moved) pointerMovedAt.current = scrollTop;
-        if (moved !== scrolledSinceMove) return;
-        const box = control.getBoundingClientRect();
-        setTip({ label, top: box.top + box.height / 2, scrollTop });
-      },
-      hide: (event): void => {
-        if (event.relatedTarget instanceof Element && event.relatedTarget.closest(`#${tipId}`) !== null) {
-          return;
-        }
-        setTip(null);
-      },
-      clear: (): void => {
-        setTip(null);
-      },
-      scrolled: (scroller): void => {
-        if (tip !== null && scroller.scrollTop !== tip.scrollTop) {
-          setTip(null);
-        }
-      },
-    },
-  };
-}
-
 export function Sidebar({
   me,
   counts,
@@ -405,20 +277,13 @@ export function Sidebar({
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const linked = provisionallyLinked(useProvisionalLink(me));
-  const { tips, tip } = useRailTips(rail);
   return (
-    <div
-      data-frame-scroll=""
-      onScroll={(event) => {
-        tips?.scrolled(event.currentTarget);
-      }}
-      className="flex h-full flex-col overflow-y-auto bg-sidebar px-2.5 py-3"
-    >
+    <div data-frame-scroll="" className="flex h-full flex-col overflow-y-auto bg-sidebar px-2.5 py-3">
       <div data-sidebar-top="" className="flex h-11 shrink-0 items-center gap-2">
-        {toggle === null ? null : toggle(railTipHandlers(tips, t('frame.expandSidebar')))}
+        {toggle === null ? null : toggle()}
         {rail ? null : <EmblemSlot unread={unread} className="font-serif text-heading" />}
       </div>
-      <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} tips={tips} fixed={fixed} />
+      <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} rail={rail} fixed={fixed} />
       <nav aria-label={t('frame.navigation')} className="mt-4">
         <ul className="flex flex-col gap-0.5">
           {roleSections[me.role]
@@ -430,7 +295,7 @@ export function Sidebar({
                 count={counts[section.key] ?? 0}
                 current={isCurrent(section, pathname)}
                 onNavigate={onNavigate}
-                tips={tips}
+                rail={rail}
               />
             ))}
         </ul>
@@ -444,23 +309,11 @@ export function Sidebar({
                 count={counts[section.key] ?? 0}
                 current={isCurrent(section, pathname)}
                 onNavigate={onNavigate}
-                tips={tips}
+                rail={rail}
               />
             ))}
         </ul>
       </nav>
-      {tip === null ? null : (
-        <span
-          id={tipId}
-          aria-hidden="true"
-          data-rail-tip=""
-          style={{ top: tip.top }}
-          onPointerLeave={tips?.clear}
-          className="fixed left-(--container-rail) z-30 ml-2 -translate-y-1/2 rounded-sm bg-text px-2 py-1 text-small whitespace-nowrap text-bg before:absolute before:inset-y-0 before:right-full before:w-5"
-        >
-          {tip.label}
-        </span>
-      )}
     </div>
   );
 }

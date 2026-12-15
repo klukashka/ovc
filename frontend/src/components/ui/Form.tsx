@@ -164,6 +164,7 @@ export function ActionButton({
   busy,
   unavailable = false,
   unavailableReason,
+  hint = false,
   type = 'button',
   form,
   label,
@@ -178,6 +179,7 @@ export function ActionButton({
   readonly id?: string;
   readonly busy: boolean;
   readonly unavailable?: boolean;
+  readonly hint?: boolean;
   readonly unavailableReason?: string | undefined;
   readonly type?: 'button' | 'submit';
   readonly form?: string;
@@ -201,7 +203,8 @@ export function ActionButton({
         form={form}
         aria-disabled={refused}
         aria-busy={busy}
-        title={unavailableReason ?? title}
+        data-hint={hint ? (unavailableReason ?? title ?? label) : undefined}
+        title={hint ? undefined : (unavailableReason ?? title)}
         aria-describedby={unavailableReason === undefined ? describedBy : reasonId}
         aria-label={label}
         data-first-in-row={firstInRow ? '' : undefined}

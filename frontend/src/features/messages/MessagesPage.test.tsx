@@ -779,7 +779,8 @@ describe('Messages', () => {
     expect((field as HTMLTextAreaElement).value).toBe('Unsent draft');
     for (const button of [screen.getByRole('button', { name: 'Send' }), edit, remove, attach]) {
       expect(button.getAttribute('aria-disabled')).toBe('true');
-      expect(button.getAttribute('title')).toBe('No connection');
+      expect(button.getAttribute(button === edit || button === remove ? 'title' : 'data-hint')).toBe('No connection');
+      expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toBe('No connection');
     }
     expect(within(screen.getByRole('list', { name: 'Attachments' })).queryAllByRole('listitem')).toHaveLength(0);
     expect(server.chat.history(channel.id).length).toBe(1);
