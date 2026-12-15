@@ -160,6 +160,7 @@ export function ActionMenu({
         tabIndex={0}
         aria-expanded={open}
         aria-controls={menuId}
+        data-hint={trigger === 'primary' ? undefined : label}
         aria-label={trigger === 'primary' ? undefined : label}
         aria-disabled={unavailable}
         aria-busy={busy}

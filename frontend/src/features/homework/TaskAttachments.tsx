@@ -105,6 +105,7 @@ function AttachmentTile({
         <button
           id={removeButtonId(attachment.key)}
           type="button"
+          data-hint=""
           aria-label={t('homework.newTask.removeFile', { name })}
           onClick={onRemove}
           className="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full border border-border-strong bg-bg text-text hover:bg-surface"

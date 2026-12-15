@@ -294,6 +294,7 @@ export function StructuredEditor({
                         type="button"
                         key={delta}
                         disabled={lost || (delta < 0 ? dim <= 2 : dim >= (row ? 10 : 6))}
+                        data-hint=""
                         aria-label={label + ' ' + t(delta < 0 ? 'structured.remove' : 'structured.add')}
                         onClick={() => {
                           table(q.columns + (row ? 0 : delta), rows + (row ? delta : 0));
@@ -320,6 +321,7 @@ export function StructuredEditor({
                 {kind === 'ordering' ? (
                   <button
                     type="button"
+                    data-hint=""
                     aria-label={t('structured.step') + ' ' + String(i + 1)}
                     onClick={(e) => {
                       e.currentTarget.parentElement?.querySelector('input')?.focus();
@@ -359,6 +361,7 @@ export function StructuredEditor({
                         type="button"
                         key={n}
                         className={quietButtonClass}
+                        data-hint=""
                         aria-label={t(n < 0 ? 'structured.up' : 'structured.down') + ' ' + String(i + 1)}
                         aria-disabled={i + n < 0 || i + n >= count}
                         onClick={() => {
@@ -372,6 +375,7 @@ export function StructuredEditor({
                 {measurement ? null : (
                   <button
                     type="button"
+                    data-hint=""
                     aria-label={t('structured.remove') + ' ' + String(i + 1)}
                     disabled={count <= minCount || (kind === 'cloze' && mergedLabel(i).length > 500)}
                     className={quietButtonClass}

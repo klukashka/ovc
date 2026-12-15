@@ -42,7 +42,7 @@ export function ThemeSwitch({ placement = 'alone' }: { readonly placement?: Swit
             type="button"
             aria-pressed={pressed}
             aria-label={name}
-            title={name}
+            data-hint={name}
             onClick={() => {
               choose(theme);
             }}
