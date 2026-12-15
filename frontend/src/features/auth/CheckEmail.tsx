@@ -62,9 +62,11 @@ function useCooldown(initialSeconds: number): readonly [number, (seconds: number
 export function CheckEmail({
   email,
   audience,
+  external = false,
 }: {
   readonly email: string;
   readonly audience: ResendAudience;
+  readonly external?: boolean;
 }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
@@ -90,7 +92,9 @@ export function CheckEmail({
   return (
     <div className="flex flex-col gap-4">
       <p>{t('checkEmail.body', { email })}</p>
-      {audience.kind === 'email' ? (
+      {external ? (
+        <p>{t('accountPages.external.confirmInBrowser')}</p>
+      ) : audience.kind === 'email' ? (
         <p className="text-text-muted">
           {t('checkEmail.signInMeanwhile')}{' '}
           <Link to={signInAddress} className={`${linkClass} underline`}>

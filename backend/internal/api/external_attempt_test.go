@@ -1,0 +1,112 @@
+package api_test
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"ovc/backend/internal/domain"
+	"ovc/backend/internal/repositories"
+	"testing"
+
+	"ovc/backend/internal/services/accounts"
+)
+
+func TestExternalSignInAttemptIsBrowserAndProviderBoundAndSingleUse(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	ctx := t.Context()
+	attempt, err := h.accounts.BeginExternalLogin(ctx, "yandex", netip.MustParseAddr("192.0.2.30"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range []struct{ provider, browser string }{{"vk", attempt.Browser}, {"yandex", attempt.State}} {
+		if _, err := h.accounts.ConsumeExternalLogin(ctx, wrong.provider, attempt.State, wrong.browser); !errors.Is(err, accounts.ErrInvalidCredentials) {
+			t.Fatal("accepted mismatched attempt", err)
+		}
+	}
+	v, err := h.accounts.ConsumeExternalLogin(ctx, "yandex", attempt.State, attempt.Browser)
+	if err != nil || v != attempt.Verifier || v == attempt.State || v == attempt.Browser {
+		t.Fatal("invalid PKCE verifier", err)
+	}
+	if _, err := h.accounts.ConsumeExternalLogin(ctx, "yandex", attempt.State, attempt.Browser); !errors.Is(err, accounts.ErrInvalidCredentials) {
+		t.Fatal("accepted used attempt", err)
+	}
+}
+
+func TestPasswordResetDisconnectsExternalIdentitiesOnlyOnRequest(t *testing.T) {
+	for _, disconnect := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disconnect=%t", disconnect), func(t *testing.T) {
+			t.Parallel()
+			h := newFlowHarness(t)
+			user := h.seedUser(t, 1, newcomerEmail, newcomerPassword, currentHash)
+			repos := h.store.Repositories()
+			for _, provider := range []string{"yandex", "vk"} {
+				ok, err := repos.Users.LinkIdentity(t.Context(), repositories.IdentityLink{Provider: provider, Subject: "test-subject", UserID: user, CreatedAt: authStart})
+				if err != nil || !ok {
+					t.Fatal("seed external identity", err)
+				}
+			}
+			h.forgot(t, newcomerEmail)
+			h.tick(t)
+			token := latestToken(t, h.mailTo(t, newcomerEmail), resetSubject)
+			body := fmt.Sprintf(`{"token":%q,"new_password":"replacement test password","disconnect_external":%t}`, token, disconnect)
+			reset := h.postJSON(t, "/api/v1/auth/password/reset", body, nil)
+			if reset.status != http.StatusOK {
+				t.Fatalf("reset status %d", reset.status)
+			}
+			for _, provider := range []string{"yandex", "vk"} {
+				result, err := h.accounts.CompleteExternalLogin(t.Context(), provider, "test-subject")
+				if err != nil || (result.Session == nil) != disconnect || (result.Ticket != "") != disconnect {
+					t.Fatal("incorrect external sign-in outcome", provider, err)
+				}
+			}
+		})
+	}
+}
+
+func TestUnconfirmedExternalRegistrationKeepsTheSameSignInChoiceForNewAndTakenEmail(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		t.Run(fmt.Sprintf("taken=%t", taken), func(t *testing.T) {
+			t.Parallel()
+			h := newFlowHarness(t)
+			if taken {
+				h.seedUser(t, 1, newcomerEmail, newcomerPassword, currentHash)
+			}
+			ctx := t.Context()
+			login := func() accounts.ExternalResult {
+				t.Helper()
+				result, err := h.accounts.CompleteExternalLogin(ctx, "vk", "registration-test-subject")
+				if err != nil || result.Session != nil || result.Ticket == "" {
+					t.Fatal("expected the account choice", err)
+				}
+				return result
+			}
+			ticket := login().Ticket
+			form := accounts.Registration{Role: domain.RoleTutor, Name: "Test tutor", Email: newcomerEmail, Language: domain.LanguageEnglish, Timezone: "Europe/Moscow", Consent: true}
+			address := netip.MustParseAddr(homeAddress)
+
+			if err := h.accounts.RegisterExternal(ctx, form, ticket, address); err != nil {
+				t.Fatal(err)
+			}
+
+			login()
+			if err := h.accounts.RegisterExternal(ctx, form, ticket, address); !errors.Is(err, accounts.ErrTokenInvalid) {
+				t.Fatal("used receipt", err)
+			}
+			if taken {
+				return
+			}
+			h.tick(t)
+			token := latestToken(t, h.mailTo(t, newcomerEmail), confirmSubject)
+			if _, confirmed, err := h.accounts.ConfirmExternalEmail(ctx, token, ""); err != nil || confirmed {
+				t.Fatal("registration cookie required", err)
+			}
+			replacement := "replacement owner password"
+			if _, err := h.accounts.ConfirmEmail(ctx, nil, token, &replacement); err != nil {
+				t.Fatal("mailbox reclaim", err)
+			}
+			login()
+		})
+	}
+}

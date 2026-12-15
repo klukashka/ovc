@@ -120,6 +120,11 @@ export const studentPages: RouteObject[] = [
 ];
 
 export const sharedPages: RouteObject[] = [
+  page(
+    '/settings/account/external',
+    'page.settingsAccount',
+    lazyPage(async () => (await import('../features/auth/ExternalLinkPage.tsx')).ExternalLinkPage),
+  ),
   page('/schedule', 'page.schedule', schedulePage),
   page('/lessons/:lessonId', 'page.lesson', lessonPage),
   page('/messages', 'page.messages', messagesPage),

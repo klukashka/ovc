@@ -1,4 +1,19 @@
 export const accountPageTexts = {
+  external: {
+    confirmInBrowser: 'Open the email in this browser, then sign in with the service you chose.',
+    create: 'Create an OVC account',
+    existing: 'I already have an OVC account',
+    failed: 'External sign-in failed. Please try again.',
+    choice: 'Choose an account',
+    or: 'Or continue with',
+    ok: 'Odnoklassniki',
+    back: 'Back',
+    yandex: 'Yandex ID',
+    done: 'Sign-in method connected.',
+    confirm: 'Connect this sign-in method to {email}? Enter your OVC password to confirm.',
+    linkFailed: 'Check your password. If the request expired, start external sign-in again.',
+    link: 'Connect',
+  },
   signUp: {
     choiceLabel: 'Who you are',
     teach: 'I teach',
@@ -29,6 +44,7 @@ export const accountPageTexts = {
     backToSignIn: 'Back to sign-in',
   },
   resetPassword: {
+    disconnectExternal: 'Disconnect external sign-in services',
     submit: 'Save password',
     done: 'Your password has been changed. Sign in with the new password.',
     choiceAfterSignIn: 'After you sign in, choose which earlier links and requests to keep.',

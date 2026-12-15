@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 
 import { useScheduler } from '../../app/clock.ts';
@@ -113,6 +114,16 @@ export function RequestExportForm({
     }
   }
 
+  if (me.password_setup_required)
+    return (
+      <section>
+        <h2 id={headingId}>{t('myData.dialogTitle')}</h2>
+        <p id={bodyId}>{t('settings.passwordSetupHint')}</p>
+        <Link to="/forgot-password" className={quietButtonClass}>
+          {t('settings.setPassword')}
+        </Link>
+      </section>
+    );
   return (
     <form
       aria-labelledby={headingId}

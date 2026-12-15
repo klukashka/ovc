@@ -316,6 +316,28 @@ type ExportLimit struct {
 	AllowedFrom time.Time
 }
 
+type ExternalIdentity struct {
+	Provider         string
+	Subject          string
+	UserID           domain.UserID
+	CreatedAt        time.Time
+	VerificationHash []byte
+}
+
+type ExternalIdentityReceipt struct {
+	TicketHash []byte
+	Provider   string
+	Subject    string
+	ExpiresAt  time.Time
+}
+
+type ExternalLoginAttempt struct {
+	StateHash   []byte
+	BrowserHash []byte
+	Provider    string
+	ExpiresAt   time.Time
+}
+
 type FakeMeetingLink struct {
 	Digest        []byte
 	RoomID        pgtype.UUID
@@ -913,24 +935,25 @@ type UploadIntentCapacity struct {
 }
 
 type User struct {
-	ID               domain.UserID
-	Role             domain.Role
-	State            domain.AccountState
-	StateBeforeBlock *domain.AccountState
-	Email            string
-	EmailVerifiedAt  *time.Time
-	PasswordHash     string
-	Name             string
-	Language         domain.Language
-	Timezone         string
-	Theme            domain.Theme
-	ConsentVersion   string
-	ConsentAt        time.Time
-	UnverifiedSince  time.Time
-	DeletedAt        *time.Time
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	ReclaimUntil     *time.Time
+	ID                    domain.UserID
+	Role                  domain.Role
+	State                 domain.AccountState
+	StateBeforeBlock      *domain.AccountState
+	Email                 string
+	EmailVerifiedAt       *time.Time
+	PasswordHash          string
+	Name                  string
+	Language              domain.Language
+	Timezone              string
+	Theme                 domain.Theme
+	ConsentVersion        string
+	ConsentAt             time.Time
+	UnverifiedSince       time.Time
+	DeletedAt             *time.Time
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	ReclaimUntil          *time.Time
+	PasswordSetupRequired bool
 }
 
 type UserPresence struct {

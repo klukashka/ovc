@@ -31,6 +31,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["external-options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/external/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["external-link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/external/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["external-register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/external/{provider}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["external-callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/external/{provider}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["external-start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -2433,6 +2513,32 @@ export interface components {
         ExportRequest: {
             password: string;
         };
+        ExternalLinkBody: {
+            password: string;
+        };
+        ExternalLocationBody: {
+            url: string;
+        };
+        ExternalOptionsBody: {
+            vk: boolean;
+            yandex: boolean;
+        };
+        ExternalSignUpBody: {
+            consent: boolean;
+            email: string;
+            /** @enum {string} */
+            language: "ru" | "en";
+            name: string;
+            /** @enum {string} */
+            role: "tutor" | "student";
+            timezone: string;
+            tutor_code?: string;
+        };
+        ExternalStartBody: {
+            /** @enum {string} */
+            choice?: "mail_ru" | "ok_ru";
+            next?: string;
+        };
         FieldError: {
             code: string;
             path: string;
@@ -3002,6 +3108,7 @@ export interface components {
             /** @enum {string} */
             language: "ru" | "en";
             name: string;
+            password_setup_required?: boolean;
             reclaim_pending: boolean;
             /** @enum {string} */
             role: "tutor" | "student";
@@ -3399,6 +3506,7 @@ export interface components {
             email?: string;
         };
         ResetPasswordRequest: {
+            disconnect_external?: boolean;
             new_password: string;
             token: string;
         };
@@ -4415,6 +4523,186 @@ export interface operations {
             };
         };
     };
+    "external-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalOptionsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "external-link": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Content-Type"?: string;
+            };
+            path?: never;
+            cookie?: {
+                "__Host-ovc_id_ticket"?: string;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalLinkBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "external-register": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Content-Type"?: string;
+            };
+            path?: never;
+            cookie?: {
+                "__Host-ovc_id_ticket"?: string;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalSignUpBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "external-callback": {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                device_id?: string;
+            };
+            header?: never;
+            path: {
+                provider: "yandex" | "vk";
+            };
+            cookie?: {
+                "__Host-ovc_id_browser"?: string;
+                "__Host-ovc_id_next"?: string;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description See Other */
+            303: {
+                headers: {
+                    "Cache-Control"?: string;
+                    Location?: string;
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "external-start": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Content-Type"?: string;
+            };
+            path: {
+                provider: "yandex" | "vk";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalStartBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalLocationBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "auth-login": {
         parameters: {
             query?: never;
@@ -5028,7 +5316,9 @@ export interface operations {
                 "Content-Type"?: string;
             };
             path?: never;
-            cookie?: never;
+            cookie?: {
+                "__Host-ovc_id_verify"?: string;
+            };
         };
         requestBody: {
             content: {
@@ -20022,6 +20312,8 @@ type ReadonlyArray<T> = [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const pathsApiV1AssignmentsGetParametersQueryStatusValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/assignments"]["get"]["parameters"]["query"]["status"]> = ["todo", "submitted", "checked", "closed"];
+export const pathsApiV1AuthExternalProviderCallbackGetParametersPathProviderValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/auth/external/{provider}/callback"]["get"]["parameters"]["path"]["provider"]> = ["yandex", "vk"];
+export const pathsApiV1AuthExternalProviderStartPostParametersPathProviderValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/auth/external/{provider}/start"]["post"]["parameters"]["path"]["provider"]> = ["yandex", "vk"];
 export const pathsApiV1ChannelsGetParametersQueryFilterValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/channels"]["get"]["parameters"]["query"]["filter"]> = ["all", "direct", "group"];
 export const pathsApiV1IssuesGetParametersQueryStatusValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/issues"]["get"]["parameters"]["query"]["status"]> = ["active", "withdrawn"];
 export const pathsApiV1ProgramsScopeIdLessonsGetParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons"]["get"]["parameters"]["path"]["scope"]> = ["students", "groups"];
@@ -20063,6 +20355,9 @@ export const emailPreferenceGroupValues: ReadonlyArray<FlattenedDeepRequired<com
 export const errorBodyCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorBody"]["code"]> = ["invalid_range", "bad_request", "unauthenticated", "token_expired", "invalid_signature", "invalid_credentials", "email_not_verified", "account_blocked", "forbidden", "not_found", "method_not_allowed", "conflict", "lesson_overlap", "lesson_not_live", "outside_join_window", "not_editable", "answer_frozen", "already_linked", "student_exists", "relationship_not_active", "audience_not_active", "role_mismatch", "invitation_invalid", "invitation_email_mismatch", "relationship_not_provisional", "email_erased", "return_not_allowed", "issue_has_submissions", "channel_read_only", "edit_window_passed", "export_in_progress", "gone", "payload_too_large", "unsupported_media_type", "validation_failed", "lesson_in_past", "tutor_code_invalid", "token_invalid", "rate_limited", "tutor_unavailable", "internal", "provider_unavailable", "service_unavailable", "quota_exceeded"];
 export const exportFailureValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Export"]["failure"]> = ["error", "too_long", "too_large", "withdrawn"];
 export const exportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Export"]["state"]> = ["queued", "building", "ready", "failed", "expired"];
+export const externalSignUpBodyLanguageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalSignUpBody"]["language"]> = ["ru", "en"];
+export const externalSignUpBodyRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalSignUpBody"]["role"]> = ["tutor", "student"];
+export const externalStartBodyChoiceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalStartBody"]["choice"]> = ["mail_ru", "ok_ru"];
 export const groupColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Group"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const groupDetailColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GroupDetail"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const groupPatchColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GroupPatch"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
