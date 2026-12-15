@@ -27,16 +27,17 @@ func TestEveryErrorStatusMapsToACodeWithThatFamily(t *testing.T) {
 
 func TestKnownStatusesKeepTheirCodes(t *testing.T) {
 	expected := map[int]domain.ErrorCode{
-		http.StatusBadRequest:            domain.ErrorBadRequest,
-		http.StatusNotFound:              domain.ErrorNotFound,
-		http.StatusMethodNotAllowed:      domain.ErrorMethodNotAllowed,
-		http.StatusUnprocessableEntity:   domain.ErrorValidationFailed,
-		http.StatusRequestEntityTooLarge: domain.ErrorPayloadTooLarge,
-		http.StatusUnsupportedMediaType:  domain.ErrorUnsupportedMediaType,
-		http.StatusServiceUnavailable:    domain.ErrorServiceUnavailable,
-		http.StatusInternalServerError:   domain.ErrorInternal,
-		http.StatusNotAcceptable:         domain.ErrorBadRequest,
-		http.StatusBadGateway:            domain.ErrorInternal,
+		http.StatusBadRequest:                   domain.ErrorBadRequest,
+		http.StatusRequestedRangeNotSatisfiable: domain.ErrorInvalidRange,
+		http.StatusNotFound:                     domain.ErrorNotFound,
+		http.StatusMethodNotAllowed:             domain.ErrorMethodNotAllowed,
+		http.StatusUnprocessableEntity:          domain.ErrorValidationFailed,
+		http.StatusRequestEntityTooLarge:        domain.ErrorPayloadTooLarge,
+		http.StatusUnsupportedMediaType:         domain.ErrorUnsupportedMediaType,
+		http.StatusServiceUnavailable:           domain.ErrorServiceUnavailable,
+		http.StatusInternalServerError:          domain.ErrorInternal,
+		http.StatusNotAcceptable:                domain.ErrorBadRequest,
+		http.StatusBadGateway:                   domain.ErrorInternal,
 	}
 
 	for status, code := range expected {

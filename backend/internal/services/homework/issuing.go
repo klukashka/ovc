@@ -158,6 +158,25 @@ func (s *Service) issue(ctx context.Context, repos repositories.Repositories, tu
 	if err := repos.Homework.InsertSubmissions(ctx, id, tutor, request.Deadline, audience.recipients, now); err != nil {
 		return IssueItem{}, err
 	}
+	if link := request.Program; link != nil {
+		p, err := repos.Programs.Find(ctx, tutor, repositories.ProgramTarget{Relationship: audience.relationship, Group: audience.group})
+		if errors.Is(err, repositories.ErrNotFound) {
+			return IssueItem{}, ErrNotFound
+		}
+		if err != nil {
+			return IssueItem{}, err
+		}
+		if p.ID != link.Program {
+			return IssueItem{}, ErrNotFound
+		}
+		ok, err := repos.Programs.SetHomework(ctx, p, link.Lesson, id, link.Version, true)
+		if err != nil {
+			return IssueItem{}, err
+		}
+		if !ok {
+			return IssueItem{}, ErrConflict
+		}
+	}
 	if err := s.announceCreated(ctx, repos, tutor, id, request.Lesson, audience.recipients, now); err != nil {
 		return IssueItem{}, err
 	}

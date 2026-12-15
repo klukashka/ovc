@@ -216,6 +216,7 @@ func (r *router) registerTutoring() {
 
 	r.registerJoinRequests()
 	r.registerGroups()
+	r.registerPrograms()
 }
 
 const signedInAcceptanceSchema = "SignedInAcceptance"
