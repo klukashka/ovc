@@ -172,14 +172,14 @@ test('Back from the issue form opened from a group returns to the group', async 
   const groupId = await createGroup(deployment, tutor, 'Evening group', [member.cardId]);
   await createReadyTemplate(deployment, tutor, 'Fractions');
   await signInThroughTheApi(page, tutor);
-  await page.goto(`/groups/${groupId}`);
+  await page.goto(`/groups/${groupId}?tab=homework`);
   await page.getByRole('button', { name: 'Issue to this group', exact: true }).click();
   const back = header(page).getByRole('link', { name: 'Back to the group', exact: true });
   await expect(back).toBeVisible();
 
   await back.click();
 
-  await expect(page).toHaveURL(new RegExp(`/groups/${groupId}$`));
+  await expect(page).toHaveURL(`/groups/${groupId}?tab=homework`);
   await expect(page.getByRole('button', { name: 'Issue to this group', exact: true })).toBeFocused();
 });
 

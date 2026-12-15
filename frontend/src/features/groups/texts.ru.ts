@@ -1,6 +1,8 @@
 import type { GroupsTexts } from './texts.ts';
 
 export const groupsTexts: GroupsTexts = {
+  overview: 'Обзор',
+  sections: 'Разделы группы',
   actions: 'Действия с группой',
   editDetails: 'Название и цвет…',
   columns: {

@@ -136,7 +136,18 @@ export function frontendConfiguration(mode: string, environment: Readonly<Record
       rolldownOptions: {
         output: {
           chunkFileNames: chunkFileName,
-          codeSplitting: { groups: [...firstLoadGroups(), { name: 'vendor', test: /[\\/]node_modules[\\/]/ }] },
+          codeSplitting: {
+            groups: [
+              ...firstLoadGroups(),
+              {
+                name: 'paged-queries',
+                test: /[\\/]@tanstack[\\/](?:react-query|query-core)[\\/]build[\\/]modern[\\/](?:useInfiniteQuery|infiniteQueryObserver)\.js$/,
+                priority: 2,
+                includeDependenciesRecursively: false,
+              },
+              { name: 'vendor', test: /[\\/]node_modules[\\/]/ },
+            ],
+          },
         },
       },
     },

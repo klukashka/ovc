@@ -53,13 +53,17 @@ function RequestRow({
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const message =
-    state === 'pending' ? t('outcome.request_sent') : state === 'not_accepted' ? t('tutors.notAccepted') : null;
+    state === 'pending'
+      ? t('outcome.request_sent')
+      : state === 'not_accepted'
+        ? t('myTutors.listLabels.notAccepted')
+        : null;
   return (
     <li data-row={request.id} tabIndex={-1} className="flex flex-col gap-1 border-t border-border py-3 outline-none">
-      <StatusWord tone={tones[state]}>{t(`tutors.requestState.${state}`)}</StatusWord>
+      <StatusWord tone={tones[state]}>{t(`myTutors.listLabels.requestState.${state}`)}</StatusWord>
       {message === null ? null : <p>{message}</p>}
       <p className="tabular text-small text-text-muted">
-        {t('tutors.sentOn', { date: formatDate(request.created_at, me.language, me.timezone) })}
+        {t('myTutors.listLabels.sentOn', { date: formatDate(request.created_at, me.language, me.timezone) })}
       </p>
     </li>
   );
@@ -130,7 +134,7 @@ export function SentRequests(): ReactElement | null {
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
-        {t('tutors.requests')}
+        {t('myTutors.listLabels.requests')}
       </h2>
       {body()}
     </section>

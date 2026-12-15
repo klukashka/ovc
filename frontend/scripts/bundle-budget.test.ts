@@ -57,6 +57,7 @@ function manifestWith(
     _vendor: { file: 'assets/vendor.js' },
     [todayPage]: { file: 'assets/TodayPage.js', isDynamicEntry: true, imports: ['_vendor'] },
     _shared: { file: 'assets/shared.js', imports: ['_vendor'] },
+    _paged: { file: 'assets/paged-queries.js', name: 'paged-queries', imports: ['_vendor'] },
     ...firstLoadEntries(homeImports),
     ...extra,
   };
@@ -70,6 +71,14 @@ function sizes(table: Readonly<Record<string, number>>): (file: string) => numbe
 const withinBudget = { 'assets/index.js': 30, 'assets/index.css': 10, 'assets/vendor.js': 140, 'assets/shared.js': 5 };
 
 describe('bundle check', () => {
+  test('refuses a paged-query chunk in the entry even when it fits the size budget', () => {
+    const manifest = manifestWith(['_vendor', ...firstLoadChunks, '_paged']);
+
+    const report = checkBundle(manifest, pageModules, sizes(withinBudget));
+
+    expect(report.failures).toEqual(['paged queries must load with the screens that use them']);
+  });
+
   test('counts the entry, its static imports and the page chunk with its imports in a first load', () => {
     const manifest = manifestWith(['_vendor', ...firstLoadChunks]);
 

@@ -29,6 +29,7 @@ type Repositories struct {
 	JoinRequests    JoinRequests
 	Blocked         BlockedRequesters
 	Groups          Groups
+	Programs        Programs
 	Preferences     EmailPreferences
 	Signals         Signals
 	Notifications   Notifications
@@ -112,6 +113,7 @@ func (s *Store) WithReadTx(ctx context.Context, work func(Repositories) error) e
 
 func newRepositories(queries *dbgen.Queries, invalidations *exportInvalidations) Repositories {
 	return Repositories{
+		Programs:        Programs{queries: queries},
 		Users:           Users{queries: queries},
 		TutorProfiles:   TutorProfiles{queries: queries},
 		Sessions:        Sessions{queries: queries},

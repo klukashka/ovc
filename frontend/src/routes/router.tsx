@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 import { type RouteObject, type RouterNavigateOptions, type To, createBrowserRouter } from 'react-router';
 
 import { RouteFocus } from '../components/frame/RouteFocus.tsx';
-import { PlaceholderPage } from '../components/ui/Page.tsx';
 import { AddressTokenHolder } from '../features/auth/AddressToken.tsx';
 import { InvitationTokenHolder } from '../features/auth/InvitationToken.tsx';
 import type { RouteHandle } from '../app/handles.ts';
@@ -12,7 +11,7 @@ import { lazyPage } from './LazyPage.tsx';
 import { NotFoundPage } from './NotFoundPage.tsx';
 import { loadSignInPage } from './signInPageModule.ts';
 
-function page(path: string, title: RouteHandle['title'], element: ReactElement = <PlaceholderPage />): RouteObject {
+function page(path: string, title: RouteHandle['title'], element: ReactElement): RouteObject {
   const handle: RouteHandle = { title };
   return { path, element, handle };
 }
@@ -59,6 +58,7 @@ const issueAssignmentPage = lazyPage(
 const newTaskPage = lazyPage(async () => (await import('../features/homework/NewTaskPage.tsx')).NewTaskPage);
 const lessonPage = lazyPage(async () => (await import('../features/schedule/LessonPage.tsx')).LessonPage);
 const homePage = lazyPage(async () => (await import('../features/home/HomePage.tsx')).HomePage);
+const programsPage = lazyPage(async () => (await import('../features/program/MyProgramsPage.tsx')).MyProgramsPage);
 const myTutorsPage = lazyPage(async () => (await import('../features/tutors/MyTutorsPage.tsx')).MyTutorsPage);
 const profileSettingsPage = lazyPage(
   async () => (await import('../features/settings/ProfileSettingsPage.tsx')).ProfileSettingsPage,
@@ -114,6 +114,8 @@ export const studentPages: RouteObject[] = [
   page('/home', 'page.home', homePage),
   page('/homework', 'page.homework', homeworkPage),
   page('/homework/:submissionId', 'page.assignment', assignmentPage),
+  page('/programs', 'page.programs', programsPage),
+  page('/programs/:programId', 'page.programs', programsPage),
   page('/tutors', 'page.tutors', myTutorsPage),
 ];
 

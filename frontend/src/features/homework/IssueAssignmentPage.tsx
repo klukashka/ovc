@@ -78,6 +78,7 @@ export interface PresetLesson {
 }
 
 export interface IssuePreset {
+  readonly program?: { readonly program_id: string; readonly lesson_id: string; readonly version: number };
   readonly template?: ChosenTemplate;
   readonly audience?: Audience;
   readonly lesson?: PresetLesson;
@@ -395,6 +396,7 @@ function IssueForm({
     const chosen = template;
     const body: NewIssue = {
       template_id: chosen.id,
+      ...(preset.program ? { program: preset.program } : {}),
       audience: audience.kind === 'group' ? { group_id: audience.id } : { relationship_id: audience.id },
       lesson_id: lessonId === '' ? null : lessonId,
       deadline_at: deadlineAt,
@@ -463,24 +465,28 @@ function IssueForm({
             complete={audience !== null}
             doneText={doneText}
           >
-            <AudiencePicker
-              chosen={audience}
-              preselected={preset.audience ?? null}
-              groupsWithMembers
-              searchField={audienceSearch}
-              changeButton={audienceChange}
-              error={undefined}
-              onChoose={(chosen) => {
-                setAudience(chosen);
-                setLessonId(chosen.id === preset.audience?.id ? (preset.lesson?.id ?? '') : '');
-                problems.edited('lesson', undefined);
-              }}
-              onClear={() => {
-                setAudience(null);
-                setLessonId('');
-                problems.edited('lesson', undefined);
-              }}
-            />
+            {preset.program && preset.audience ? (
+              <p dir="auto">{preset.audience.name}</p>
+            ) : (
+              <AudiencePicker
+                chosen={audience}
+                preselected={preset.audience ?? null}
+                groupsWithMembers
+                searchField={audienceSearch}
+                changeButton={audienceChange}
+                error={undefined}
+                onChoose={(chosen) => {
+                  setAudience(chosen);
+                  setLessonId(chosen.id === preset.audience?.id ? (preset.lesson?.id ?? '') : '');
+                  problems.edited('lesson', undefined);
+                }}
+                onClear={() => {
+                  setAudience(null);
+                  setLessonId('');
+                  problems.edited('lesson', undefined);
+                }}
+              />
+            )}
           </FormStep>
           <FormStep number={3} title={t('homework.issueForm.steps.when')} complete={whenComplete} doneText={doneText}>
             {audience === null ? null : (
@@ -643,7 +649,23 @@ export function issuePresetOf(value: unknown): IssuePreset {
   }
   const audience = 'audience' in value ? audienceOf(value.audience) : undefined;
   const lesson = 'lesson' in value ? presetLessonOf(value.lesson) : undefined;
+  const program = 'program' in value ? value.program : null;
+  const target =
+    audience &&
+    program &&
+    typeof program === 'object' &&
+    'program_id' in program &&
+    typeof program.program_id === 'string' &&
+    'lesson_id' in program &&
+    typeof program.lesson_id === 'string' &&
+    'version' in program &&
+    typeof program.version === 'number' &&
+    Number.isSafeInteger(program.version) &&
+    program.version > 0
+      ? { program_id: program.program_id, lesson_id: program.lesson_id, version: program.version }
+      : undefined;
   return {
+    ...(target ? { program: target } : {}),
     ...(audience === undefined ? {} : { audience }),
     ...(audience === undefined || lesson === undefined ? {} : { lesson }),
   };

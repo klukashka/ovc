@@ -135,7 +135,12 @@ test.describe('pilot 4, Maria in Russian and Boris in English', () => {
     await signInThroughTheApi(page, maria);
     await page.goto(`/groups/${groupId}`);
 
+    const groupIssues = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/v1/issues' && url.searchParams.get('group') === groupId && response.ok();
+    });
     await page.getByRole('button', { name: 'Добавить учеников' }).click();
+    await groupIssues;
     await page.getByRole('dialog', { name: 'Добавить учеников' }).getByRole('checkbox', { name: 'Boris' }).check();
     const added = page.waitForResponse(
       (response) =>

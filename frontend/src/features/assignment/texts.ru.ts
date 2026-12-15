@@ -22,6 +22,7 @@ export const assignmentTexts: AssignmentTexts = {
   kinds: { images: 'изображения', pdf: 'PDF', office: 'офисные документы', audio: 'аудио' },
   material: 'Материал',
   download: 'Скачать',
+  programLesson: 'К уроку «{title}»',
   list: {
     label: 'Задания',
     back: 'К заданиям',

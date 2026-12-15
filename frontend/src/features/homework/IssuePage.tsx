@@ -880,7 +880,21 @@ function IssueContent({
     return (
       <PageColumns
         asideLabel={t('homework.issuePage.about')}
-        main={<Submissions issue={issue} />}
+        main={
+          <>
+            {(issue.audience.group_id ?? issue.audience.relationship_id) &&
+              issue.program_lessons?.map((lesson) => (
+                <Link
+                  key={lesson.id}
+                  className="text-accent-text hover:underline"
+                  to={`${issue.audience.group_id ? '/groups/' + issue.audience.group_id : '/students/' + (issue.audience.relationship_id ?? '')}?tab=program&lesson=${lesson.id}`}
+                >
+                  {t('homework.program.lessonLink', { title: lesson.title })}
+                </Link>
+              ))}
+            <Submissions issue={issue} />
+          </>
+        }
         aside={<AboutIssue issue={issue} />}
       />
     );

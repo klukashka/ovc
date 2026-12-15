@@ -11,7 +11,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 
 import { type ActionState, done, refusedBy, showsStaleData, useAction } from '../../components/ui/action.ts';
 import { ActionNotice } from '../../components/ui/ActionNotice.tsx';
@@ -41,6 +41,7 @@ import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { Refusal, refusalText } from '../../components/ui/Refusal.tsx';
 import { hasUnknownOutcome, settledRequest } from '../../components/ui/settled.ts';
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
+import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { BackButton } from '../../components/ui/BackButton.tsx';
 import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -48,6 +49,7 @@ import type { components } from '../../lib/api/schema.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import { LessonList } from '../schedule/LessonList.tsx';
 import { NewLessonButton, ScheduleLessonAction, useFocusHeadingWhenFilled } from '../schedule/ScheduleLessonAction.tsx';
+import { TutorProgram } from '../program/TutorProgram.tsx';
 import { GroupIssues, GroupMemberNote } from '../homework/GroupIssues.tsx';
 import { IssuedNotice, homeworkTextLoaders, useIssuedResult } from '../homework/IssueAssignment.tsx';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -1030,29 +1032,53 @@ function GroupView({
   readonly handlers: GroupHandlers;
 }): ReactElement {
   const { t } = useTranslation();
+  const [search] = useSearchParams();
+  const address = `/groups/${encodeURIComponent(group.id)}`;
+  const requested = search.get('tab');
+  const tab =
+    requested === 'program' && group.archived_at === null
+      ? 'program'
+      : requested === 'homework'
+        ? 'homework'
+        : 'overview';
+  const programTab = { key: 'program', to: `${address}?tab=program`, label: t('homework.program.tab') } as const;
   return (
     <>
       <p className="flex items-center gap-2 text-text-muted">
         <GroupDot colour={group.colour} />
         {group.archived_at === null ? null : <StatusWord tone="muted">{t('groups.archived')}</StatusWord>}
       </p>
-      <PageColumns
-        asideLabel={t('lessons.next')}
-        busy={homeworkPending}
-        main={
-          <Members
-            group={group}
-            memberNote={homework ? <GroupMemberNote groupId={group.id} /> : null}
-            handlers={handlers}
-          />
-        }
-        aside={
-          <>
-            <GroupLessons group={group} />
-            {homework ? <GroupIssues groupId={group.id} /> : null}
-          </>
-        }
-      />
+      {homework ? (
+        <RouteTabs
+          label={t('groups.sections')}
+          current={tab}
+          tabs={[
+            { key: 'overview', to: address, label: t('groups.overview') },
+            { key: 'homework', to: `${address}?tab=homework`, label: t('homework.sections.assignments') },
+            ...(group.archived_at === null ? [programTab] : []),
+          ]}
+        />
+      ) : null}
+      {homework && tab === 'program' ? (
+        <TutorProgram key={group.id} scope="groups" id={group.id} name={group.name} />
+      ) : homework && tab === 'homework' ? (
+        <GroupIssues groupId={group.id} />
+      ) : tab !== 'overview' && homeworkPending ? (
+        <DelayedLoading />
+      ) : (
+        <PageColumns
+          asideLabel={t('lessons.next')}
+          busy={homeworkPending}
+          main={
+            <Members
+              group={group}
+              memberNote={homework ? <GroupMemberNote groupId={group.id} /> : null}
+              handlers={handlers}
+            />
+          }
+          aside={<GroupLessons group={group} />}
+        />
+      )}
     </>
   );
 }
