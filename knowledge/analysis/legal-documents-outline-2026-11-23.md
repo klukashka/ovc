@@ -125,3 +125,14 @@ Added 2026-12-04 by change B1 of the [task bank stage plan](../plans/task-bank.m
 - The user agreement's task bank section in a public offer of a free service ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
 - The notice channel named in the user agreement and the privacy policy ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
 - The takedown target times: one working day for an authority's notice, three working days otherwise ([ADR-0027](../../docs/decisions/0027-operator-curated-task-bank.md#consequences)).
+
+## Finance questions for the lawyer
+
+The [finance plan](../plans/fin.md) keeps OVC as the sole operator under [ADR-0024](../../docs/decisions/0024-legal-documents-and-student-data.md). The following questions remain open for review before first deployment. Wording pending owner review.
+
+- [verify] Basis for lessons and financial records of people never invited to OVC ([ADR-0028](../../docs/decisions/0028-lessons-without-an-account.md#consequences)).
+- [verify] Notice under article 18 part 3 of 152-FZ where the card has no email address ([ADR-0028](../../docs/decisions/0028-lessons-without-an-account.md#consequences)).
+- [verify] Personal and banking details visible on receipt images ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).
+- [verify] Whether low-balance reminders fall under 230-FZ ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).
+- [verify] How to distinguish payment history from a fiscal receipt ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).
+- [verify] Whether tutors need longer retention for tax records ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).

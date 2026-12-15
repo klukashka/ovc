@@ -63,7 +63,8 @@ Element-by-element descriptions are in [the page design](../knowledge/design/web
 - **A sidebar like a document tool.** Both tutors and students navigate with a collapsible left sidebar: their name on top, sections with simple icons and counts.
 - **Computer first, phone later.** Every screen, including the student's, is designed for a computer first; phone layouts are adapted in a later step, and until then every page still works on a phone in one column.
 - **Two languages.** Russian and English throughout, chosen per user; dates, times and plurals follow the chosen language.
+- **Finances** (finance stage, pending owner review). Tutors track charges, payments and balances without moving money through OVC.
 
 ## Not in the first release
 
-Payments and lesson balances ([proposal 0001](proposals/0001-payment-ledger.md)), timed tests and multiple attempts, students booking slots themselves, accounts that are both tutor and student, an administration web interface, a subscribed calendar feed, a bot in a messenger and apps in the app stores. Web push from an installable web app is in the first release, off until the legal assessment and the decision record on minors before the pilot allow it ([ADR-0015](decisions/0015-web-push.md), pending owner review).
+Timed tests and multiple attempts, students booking slots themselves, accounts that are both tutor and student, an administration web interface, a subscribed calendar feed, a bot in a messenger and apps in the app stores. Web push from an installable web app is in the first release, off until the legal assessment and the decision record on minors before the pilot allow it ([ADR-0015](decisions/0015-web-push.md), pending owner review).

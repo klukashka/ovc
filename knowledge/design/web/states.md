@@ -679,3 +679,10 @@ Redesign R1b, pending owner review. Both separators expose their label, vertical
 | Hint | Drag to change the width · click for options · double-click for the default | Потяните, чтобы изменить ширину · щелчок — меню · двойной щелчок — по умолчанию |
 
 At a limit the corresponding step is `aria-disabled`; other buttons keep their focus after a step. Escape hides the hint. A refused preference write keeps the choice until reload, with no visible notice and one `preference_write_refused` error per error name per store instance.
+
+## Unconfirmed student on Home
+
+From the finance stage (F2a), retain the banner, resend action and the no-link message. Under “After you confirm your email”, a provisional link shows the following copy without additional relationship requests.
+
+- EN: Your tutor’s lessons, homework and messages appear here after you confirm your email. Until then you can see your tutor under My tutors and change your settings.
+- RU: Уроки, задания и сообщения репетитора появятся здесь после подтверждения email. А пока вы можете посмотреть репетитора в разделе «Мои репетиторы» и изменить настройки.

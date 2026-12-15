@@ -93,6 +93,8 @@ Each part is one branch and one commit, with a fresh standard reviewer and a fre
 
 ### D2. The student's read (F6a)
 
+Before F6a, measure the unpaginated response with many marks created across different UTC days for the same payment date. The limit of 55 receipt addresses does not bound the number of returned marks. Keep the agreed response until a separate decision changes pagination.
+
 - **Route.** `GET /me/finance/tutors/{tutor_id}?from=&to=&cursor=`, with the audience `student` (an unverified account gets `403 email_not_verified`) and `no-store`.
   - It resolves the caller's relationship with that tutor and answers `404` unless the relationship is `active` (`fin.md` criterion 8). The tutor identifier is resolved only through the caller's own relationships.
   - `from` and `to` are dates in the student's timezone, at most 366 days apart. Without them, the last 30 days apply; the 30, 60 and 90-day choices are F7's.
@@ -220,7 +222,7 @@ The scope lock admits:
 - the student, while the relationship is `active` and the student is its student;
 - the tutor, for any relationship of theirs that is not discarded.
 
-**Capacity and quota.** Intents get the capacity class `receipt` (ADR-0029, adopting ADR-0019), with a limit of 256 open intents in `ReserveUploadIntentCapacity`. Admission charges the tutor's quota as the answer context does. A per-student allowance of 25 MB per relationship counts bound and pending receipt bytes of that student and relationship, checked at admission and again at completion (`fin.md` D12).
+**Capacity and quota.** Intents get the capacity class `receipt` (ADR-0030, adopting ADR-0019), with a limit of 256 open intents in `ReserveUploadIntentCapacity`. Admission charges the tutor's quota as the answer context does. A per-student allowance of 25 MB per relationship counts bound and pending receipt bytes of that student and relationship, checked at admission and again at completion (`fin.md` D12).
 
 **Binding.**
 
@@ -285,7 +287,7 @@ Mark, read and receipt events log their kind and identifiers only (`fin.md` crit
 ## Tier, security trigger and threats
 
 - **Tier:** standard for F6a and F6b.
-- **Security trigger:** met for both. They cover student scope (T-6), uploads and downloads (T-13, T-20, T-35), signed addresses (T-41), frames (T-21, T-29), abuse limits (T-20), retention and purge (T-34), and money records (T-50, T-51).
+- **Security trigger:** met for both. They cover student scope (T-6), uploads and downloads (T-13, T-20, T-35), signed addresses (T-41), frames (T-21, T-29), abuse limits (T-20), retention and purge (T-34), and money records (T-52, T-53).
 - **Reviews:** this plan gets a security-profile planning reviewer before the owner's approval. Each part gets a fresh standard reviewer and a fresh security-profile reviewer.
 - **Threat model.** Each part updates `docs/threat-model.md` with its evidence, pending owner review:
 
@@ -295,7 +297,7 @@ Mark, read and receipt events log their kind and identifiers only (`fin.md` crit
 | F6a | T-21 and T-29 (frames) | 5a, 13, 15e |
 | F6a | T-20 (mark limits) | 9, 10, 15f |
 | F6a | T-34 (cleanup, purge) | 11, 15, 15a |
-| F6a | T-50 (single payment per mark, idempotency) | 7, 8, 12, 15c |
+| F6a | T-52 (single payment per mark, idempotency) | 7, 8, 12, 15c |
 | F6a | T-18 | 16 |
 | F6b | T-13 and T-35 (receipt context, filter, allowance) | 17 to 19, 25f to 25h |
 | F6b | T-41 (mint rules) | 20 to 23, 25e |
@@ -312,7 +314,7 @@ Integration tests run the real API server, the real worker through `Tick(now)`, 
 `fin.md` criterion 8 mentions export and email. Those parts are proved by F11 (no tutor-only entry, receipt or note in the student's export) and by F9 (no student email on a payment or a confirmation), and are not claimed here.
 
 1. (F6a) An `active` student reads their shared balance and entries. The answer holds no entry of a tutor-only ledger, including a reversal written today of a charge on a tutor-only ledger, and only the transfer legs of a carry-over.
-2. A student whose relationship is `provisional`, `reclaim_pending` or ended gets `404` on their own relationship's read. An unverified account gets `403`.
+2. A verified student whose relationship is `reclaim_pending` or ended gets `404` on their own relationship's read. An unverified student, including one with a `provisional` link, gets `403 email_not_verified` first.
 3. Another student of the same tutor, and another tutor, get `404` on the student's ledger and marks.
 4. A student addressing a tutor-only ledger or entry of their own relationship gets `404`. No student read route takes a ledger or entry identifier.
 4a. A student calling F4's routes to record a payment, write a reversal, or confirm their own mark gets the refusal the owner chooses under Q3.
@@ -337,7 +339,7 @@ Integration tests run the real API server, the real worker through `Tick(now)`, 
 15c. A replay of a mark create after the mark was deleted answers `404`.
 16. A test proves that no log record of the student routes, marks or the cleanup job carries an amount, a note, a reason or an `Idempotency-Key` (`fin.md` criterion 14, F6's half).
 
-17. (F6b) A receipt outside JPEG, PNG and WebP, or above 5 MB, is refused. A JPEG with GPS EXIF is stored without it.
+17. (F6b) A receipt outside JPEG, PNG and WebP, or above 5 MB, is refused. A JPEG with GPS EXIF is stored without it. A receipt under 5 MB whose dimensions exceed 50 megapixels must not publish. Verify quota release and preservation of any unresolved intent until settlement.
 18. A receipt that would take the student over 25 MB for the relationship is refused at admission, and at completion when two uploads race.
 19. A mark binding another student's upload, or an upload of another context or scope, answers `404`.
 20. The student mints a `payment_mark` address for their own pending mark, but not after its rejection, nor after the relationship ends. An address minted before the rejection answers `404` when served after it.
@@ -386,7 +388,7 @@ F6a, then F6b. Each is gated before the next is cut. F6a may start once F4c has 
 
 ## Risks
 
-- **A student reading tutor-only money** is the main risk (T-51). The read resolves only the shared ledger, the schema has no field for anything else, and criteria 1, 4 and 5 test it.
+- **A student reading tutor-only money** is the main risk (T-53). The read resolves only the shared ledger, the schema has no field for anything else, and criteria 1, 4 and 5 test it.
 - **Receipts may show a payer's card digits or bank** (`fin.md` section 6 legal record). The metadata filter drops EXIF, receipts never enter an export, and the 30-day deletion and the purge remove them.
 - **Spam marks:** 5 pending, 10 a day, and the 25 MB allowance.
 - **Test budget:** about 26 integration tests across two parts, sharing one seeded fixture per file.

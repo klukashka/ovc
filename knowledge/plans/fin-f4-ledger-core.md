@@ -2,9 +2,9 @@
 
 Status: approved by the owner on 2026-12-01 with the answers under Owner decisions. Each part is implemented as its own change when the finance stage reaches it.
 
-Written against `main` at `5c32b828` ("Add the redesign rows R12 to R17 from the owner's review of the local demo"). F4 depends on F2, which depends on F2a and F1a. F1a writes `knowledge/specs/finance.md`, ADR-0028, T-50 and T-51, the lock order and the finance routes in `api.md`. F4 implements those texts; where this plan and the merged specification differ, the specification wins and this plan is revised. Every line reference is rechecked on the `main` the branch is cut from. Statements this change adds to `docs/` stay pending owner review.
+Written against `main` at `5c32b828` ("Add the redesign rows R12 to R17 from the owner's review of the local demo"). F4 depends on F2, which depends on F2a and F1a. F1a writes `knowledge/specs/finance.md`, ADR-0028, T-52 and T-53, the lock order and the finance routes in `api.md`. F4 implements those texts; where this plan and the merged specification differ, the specification wins and this plan is revised. Every line reference is rechecked on the `main` the branch is cut from. Statements this change adds to `docs/` stay pending owner review.
 
-- **Plan row:** F4 of the [finance stage plan](fin.md#7-changes-in-order) (`knowledge/plans/fin.md:426`): "D4 to D10 and D18 for the tutor: ledgers, prices, entries, the charge job, attendance marks, fines, payments, corrections, reversals, the carry-over, the hand-over and withdrawal of ledgers, the lock order, idempotency, balances, routes and frames". Trigger met (money records, T-50, T-51).
+- **Plan row:** F4 of the [finance stage plan](fin.md#7-changes-in-order) (`knowledge/plans/fin.md:426`): "D4 to D10 and D18 for the tutor: ledgers, prices, entries, the charge job, attendance marks, fines, payments, corrections, reversals, the carry-over, the hand-over and withdrawal of ledgers, the lock order, idempotency, balances, routes and frames". Trigger met (money records, T-52, T-53).
 - **Acceptance:** `fin.md` criterion 7 (`fin.md:472-497`) and F4's half of criterion 14 (`fin.md:528`).
 - **F2's hand-over:** F4 extends the one hand-over operation that F2 creates (`fin-f2-cards-without-account-lessons.md` D3, D5).
 
@@ -168,7 +168,7 @@ The tables and columns:
   - A composite foreign key `(reversed_entry_id, ledger_id)` → `ledger_entries(id, ledger_id)` keeps a reversal on its entry's ledger.
   - The service refuses reversing a transfer or a reversal, and undoing an undo. The pair's `transfer_out` names the carry-over it undoes, and an undo of a pair that itself undoes one answers `409`.
 - **`lesson_attendance`:**
-  - columns `lesson_id`, `relationship_id`, `tutor_id`, `mark` (`present`, `absent_free`, `absent_charged`, `not_held`), `reason NULL`, `handled_at NULL`, `handled_price bigint NULL` and `handled_free bool`;
+  - columns `lesson_id`, `relationship_id`, `tutor_id`, `mark` (`present`, `absent_free`, `absent_charged`, `not_held`), `reason NULL`, `handled_at NULL`, `handled_price bigint NULL` `handled_free bool` and immutable `tutor_only_at_freeze bool NOT NULL`, true exactly for an empty individual roster at freeze, false on all group rows including late additions;
   - primary key `(lesson_id, relationship_id)`;
   - composite foreign keys to the lesson and the relationship, with no cascade. The tutor purge deletes these rows explicitly (D12).
 
@@ -258,7 +258,7 @@ A table-driven integration test covers the nine paths: the eight discards and th
 
 The ledger choice for a participant's `charge` or `fine` follows `fin.md` D6, with one source of truth, the ledger's own attachment:
 
-1. **Shared ledger.** It is the participant relationship's `shared` ledger if that was open at the lesson's scheduled start (for a fine, at the lesson's cancellation).
+1. **Shared ledger.** It is the participant relationship's `shared` ledger for a charge if open at scheduled start and `tutor_only_at_freeze` is false, or for a fine if open at cancellation.
 2. **Existing tutor-only ledger.** Otherwise, it is the `tutor_only` ledger whose origin is the participant's relationship, if one exists. For a one-to-one lesson, that is the lesson's relationship; for a group lesson, the attendance row's relationship. The entry goes to that ledger wherever it is attached now, so a ledger handed over or kept by a withdrawn card is still found.
 3. **New tutor-only ledger.** Otherwise, the service creates that ledger. Its origin is the participant's relationship, and its attachment is the last relationship of the `successor_id` chain. A chain that ends on a discarded relationship without a successor attaches the new ledger to that discarded relationship, which the tutor reads under its label (`withdrawn_student`, or `former_student` after a purge). No charge is skipped.
 
@@ -352,7 +352,8 @@ These are F1a's `api.md` finance rows, rechecked at the branch cut:
 The rules on every route:
 
 - **Scope.** Every identifier is resolved within the calling tutor's scope, and anything outside it answers `404`. A student gets `404` on every F4 route; F6 adds the student's routes.
-- **Payments and carry-overs** (D3, T-51). A payment or carry-over that names a `tutor_only` ledger answers `404` unless that ledger is attached to the addressed relationship. A carry-over answers `409` with F1a's codes in four cases:
+- For payments and corrections bind the [displayed destination](../specs/api.md#tutor-operations) under lock. Resolve card and ledger scope before replay. Reject an in-scope stale selection on new writes with `409 ledger_changed`.
+- **Payments and carry-overs** (D3, T-53). A payment or carry-over that names a `tutor_only` ledger answers `404` unless that ledger is attached to the addressed relationship. A carry-over answers `409` with F1a's codes in four cases:
   - the relationship has no `shared` ledger (`provisional` or `invited`);
   - the card shows no account (a deleted account);
   - the source is not a `tutor_only` ledger of this relationship;
@@ -401,21 +402,21 @@ The rules on every route:
 
 | Part | Threats | Criteria |
 |---|---|---|
-| F4a | T-51 (hand-over, successors, the ledger's attachment) | 3 to 5 |
-| F4a | T-50 (append-only, same-tutor keys) | 6, 7 |
+| F4a | T-53 (hand-over, successors, the ledger's attachment) | 3 to 5 |
+| F4a | T-52 (append-only, same-tutor keys) | 6, 7 |
 | F4a | T-34 (withdrawal residual, purge) | 8, 9 |
 | F4a | T-5 and T-6 (scope of the settings, price and read routes) | 10 |
 | F4a | T-18 | 11 |
-| F4b | T-50 (single charge, re-charge by reversal, idempotency of marks, lock order) | 12 to 24 |
-| F4b | T-51 (the ledger choice) | 17, 18 |
+| F4b | T-52 (single charge, re-charge by reversal, idempotency of marks, lock order) | 12 to 24 |
+| F4b | T-53 (the ledger choice) | 17, 18 |
 | F4b | T-18 | 25 |
-| F4c | T-50 (single reversal and undo, expected amounts, idempotency) | 26 to 33 |
-| F4c | T-51 (carry-over and named-ledger refusals) | 34 |
+| F4c | T-52 (single reversal and undo, expected amounts, idempotency) | 26 to 33 |
+| F4c | T-53 (carry-over and named-ledger refusals) | 34 |
 | F4c | T-5, T-6 (scope) | 35 |
 | F4c | T-21 and T-29 (frame recipients, no amounts) | 36 |
 | F4c | T-18 | 37 |
 
-T-50 and T-51 read "implemented" once F4c merges. Every part also updates `observability.md` with its events:
+After F4c, record the implemented ledger controls under T-52 and T-53. Keep future controls marked as planned. Every part also updates `observability.md` with its events:
 
 - F4a: `finance.settings_changed`;
 - F4b: `finance.charge_deferred`, `finance.mark_changed` and the job counts;
@@ -440,18 +441,19 @@ The integration tests run the real API server, the real worker through `Tick(now
    - a carry-over pair.
 
    It leaves no ledger, entry, attendance, settings or request row of that tutor. A second pass moves past the successor step.
-10. The settings, price and read routes answer `404` to another tutor and to a student. A blocked tutor or a revoked session gets `401`. The contract test of D10 finds no price field in the student lesson schemas.
+10. The settings, price and read routes answer `404` to another tutor and to a student. At entry a blocked account gets `403 account_blocked`. A missing or revoked session gets `401`, including at the locked recheck. The contract test of D10 finds no price field in the student lesson schemas.
 11. A test proves that no log record of these routes carries a price, threshold or name.
 12. The architecture test passes with the new layer row.
 
 13. (F4b) A `Tick` past a lesson's end finds exactly one `charge` per participant. A second `Tick` finds no more, and a cancelled lesson has none.
 14. `absent_free` set before the job, followed by two `Tick`s, writes no charge.
 15. A lesson handled with no price writes no charge, even after a price is set and the mark changed.
-16. Changing a mark twice leaves one unreversed charge. The same mark request with the same `Idempotency-Key` replays, and with a different body answers `409`. A replay after the tutor is blocked or the session revoked answers `401`.
+16. Changing a mark twice leaves one unreversed charge. The same mark request with the same `Idempotency-Key` replays, and with a different body answers `409`. A replay answers `403 account_blocked` on a blocked account at authentication and `401` on a revoked session.
 17. A lesson that started before the shared ledger opened and ended after it is charged to the tutor-only ledger.
 18. After a removal hand-over, and after a merge, a mark change on a past lesson of the discarded relationship lands on the ledger now attached to the successor. A withdrawn card's lesson ending after the withdrawal is charged to its ledger, labelled `withdrawn_student` (D7).
 19. A group member who joins a live lesson after the freeze is charged. A group lesson whose participant is purged after the freeze is still charged to that participant's ledger.
 20. Each of the four initial freeze points writes the attendance rows and sets `attendance_written`, including for an `invited` card's lesson with an empty roster.
+    - Freeze an individual lesson at 09:50 without a student, activate at 09:55 and start at 10:00. Check private charging, reversal and replacement even after purge. A group row stays false when purge empties its roster. F7 and F11 also verify no private lesson, charge or title in student history or exports. F9 verifies no student alert.
     - A live join after the freeze adds the joiner's row.
     - A live join on a lesson without the flag adds a roster row, no attendance row, and leaves the flag unset.
 21. The mark route on a lesson without attendance rows answers `409 not_editable`.
@@ -470,11 +472,12 @@ The integration tests run the real API server, the real worker through `Tick(now
 28. A fine on a past lesson of a merged card that had no ledger creates one attached to the kept relationship.
 29. A second reversal of an entry answers `409`, and so does any reversal of a transfer or of a reversal.
 30. Concurrent payment requests with one `Idempotency-Key` write one entry, the second waiting on the profile lock. The same key with a different amount, or on a different ledger, answers `409`.
+    - Repeat for corrections. Race both forms against activation, new private ledger creation, recipient change and loss of shared access. Require `409 ledger_changed` within scope and `404` after detachment or on another tutor's card. Check no entry, shared note, frame or rate slot on refusal. An authorized exact replay after private creation succeeds once. Reject private note sharing with `422`.
 31. A carry-over whose expected amount is stale answers `409`. A carry-over of a debt moves it to the shared ledger.
 32. A carry-over undo is accepted once, and a second undo answers `409`. An undo with a stale expected amount answers `409`, and an undo of an undo answers `409`.
 33. One test proves each ledger's balance over every kind, and that a carry-over and its undoing leave the relationship's total unchanged.
 34. A carry-over is refused for a `provisional` relationship, for a card with no account, and for a source ledger attached to another card of the same tutor. A payment naming that ledger answers `404`.
-35. Every route answers `404` to another tutor and to a student, and `401` to a blocked tutor or a revoked session, also on a replayed key.
+35. Every route answers `404` to another tutor and to a student, and `403 account_blocked` for a blocked account at authentication or `401` for a revoked session, also on a replayed key.
 36. Every entry write, hand-over and mark change sends one `ledger` frame to the tutor and none to a student, observed through the real listener. No payload carries an amount.
 37. A test proves that no log record of the money routes carries an amount, a note, a name or an `Idempotency-Key` value.
 38. The race test of a carry-over against a payment on one of its ledgers passes. Each part's CI `change` run passes on its branch's one commit.

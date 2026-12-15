@@ -19,11 +19,11 @@ Specified in [accounts](../../knowledge/specs/accounts.md#registration-and-email
 
 ## FR-2 Tutors and students
 
-- **FR-2.1** A tutor creates a student card with a name and an optional email, and gets a single-use invitation link that expires after 14 days. The tutor sends it by email from OVC or copies it.
+- **FR-2.1** A tutor creates a student card with a name and an optional email, and gets a single-use invitation link that expires after 14 days. The tutor sends it by email from OVC or copies it. A card awaiting acceptance can have individual lessons without a student login. (finance stage, pending owner review)
 - **FR-2.2** A person who opens an invitation link while already holding a student account signs in on the invitation page and accepts with one action. When the card has an email, only the account with that email can accept it, and repeated attempts with another email revoke the link. An account whose email is not confirmed cannot accept a second tutor's invitation until it confirms (amended 2026-10-22 by [ADR-0014](../decisions/0014-students-join-through-their-tutor.md), pending owner review).
 - **FR-2.3** A tutor has a tutor code they can share and regenerate. A student who enters it, at sign-up or later, creates a join request; the tutor accepts, declines, or declines and blocks further requests, and unanswered requests expire 14 days after they were sent. A request from a student whose email is not confirmed is held, invisible to the tutor, until the email is confirmed (amended 2026-10-22 by [ADR-0014](../decisions/0014-students-join-through-their-tutor.md), pending owner review).
 - **FR-2.4** One student account can have relationships with several tutors. Each tutor sees only their own relationship: their lessons, assignments, chat and notes with that student.
-- **FR-2.5** The student card shows the student's contact details, groups, lesson history, assignments and scores, and private notes that only the tutor sees.
+- **FR-2.5** The student card shows the student's contact details, groups, lesson history, assignments and scores, and private notes that only the tutor sees. The tutor sees the balance on the card. (finance stage, pending owner review)
 - **FR-2.6** A student sees the profile (name, avatar, bio, subjects) of each of their tutors, and every lesson, assignment, chat and notification is labelled with its tutor's name and colour, except notifications about join requests that never formed a relationship, such as a declined request, which carry no tutor label or colour (amended 2026-10-25 with the slice 4 notifications, pending owner review).
 - **FR-2.7** A tutor ends a relationship. Future lessons with that student are cancelled, the student leaves the tutor's groups, the chat becomes read-only, recordings (after the MVP) stay viewable until they expire, and submitted work and results stay visible to both; the student receives an email. A new invitation or an accepted join request restores the relationship. While the student's email is not confirmed, ending removes the student instead: the link is discarded silently and the tutor gets a new student card with a fresh link (amended 2026-10-22 by [ADR-0014](../decisions/0014-students-join-through-their-tutor.md), pending owner review).
 - **FR-2.8** A student ends a relationship with a tutor from their list of tutors, after confirming in a dialog. The effects are those of FR-2.7, and the tutor receives an email. A new invitation accepted by the same student, or a join request accepted by the tutor, restores it. A provisional link ended this way is removed silently, and the tutor gets a new student card (added 2026-10-22 by [ADR-0014](../decisions/0014-students-join-through-their-tutor.md), pending owner review).
@@ -41,7 +41,7 @@ Specified in [groups](../../knowledge/specs/accounts.md#groups).
 
 ## FR-4 Schedule and lessons
 
-- **FR-4.1** A tutor schedules a one-off lesson for one student or one group with a title, start, duration and optional description and materials.
+- **FR-4.1** A tutor schedules a one-off lesson for one student or one group with a title, start, duration and optional description and materials. The tutor can override the lesson price, mark the lesson free and keep a private note. (finance stage, pending owner review)
 - **FR-4.2** A tutor schedules a weekly series on one or more weekdays with an end date or a number of lessons. Lessons keep their local wall-clock time across daylight-saving changes in the timezone the tutor had when creating the series.
 - **FR-4.3** A tutor edits or cancels a single lesson, or this and all following lessons of a series. The time and audience of past lessons are never changed; materials and assignments can still be linked to them.
 - **FR-4.4** The tutor is warned when a new or moved lesson overlaps another of their lessons.
@@ -137,6 +137,7 @@ Specified in [chat](../../knowledge/specs/realtime-and-video.md#chat).
 
 - **FR-13.1** Users see open actions on their Today or Home page and in section counts, the lessons they attend marked when cancelled or moved, and a list of recent updates from the last 14 days (amended 2026-11-27 by the owner's notifications decision, pending owner review).
 - **FR-13.2** Users receive email for:
+  - low balance, a reported payment and the tutor’s morning summary (finance stage, pending owner review)
   - lesson reminders 24 hours and 1 hour before;
   - a lesson moved or cancelled;
   - a new assignment;
@@ -147,15 +148,15 @@ Specified in [chat](../../knowledge/specs/realtime-and-video.md#chat).
   - a relationship ended (to the other party: the student when the tutor ends it, the tutor when the student ends it) or a tutor's account deleted (to students) (amended 2026-10-22 by [ADR-0014](../decisions/0014-students-join-through-their-tutor.md), pending owner review);
   - recording storage full (to the tutor) (after the MVP, by the owner's decision of 2026-10-22);
   - an export of their data requested (to the account's own confirmed address) (amended 2026-11-23 by change U1b of the [interface rework plan](../../knowledge/plans/ui-rework.md) with [proposal 0007](../proposals/0007-tutor-crm-scope.md), pending owner review).
-- **FR-13.3** Users turn off each optional email group in settings or with one click from the email. Invitation, confirmation, password-reset, duplicate sign-up notice, relationship-ended, tutor-deleted, export-requested and (after the MVP) storage-full emails cannot be turned off.
+- **FR-13.3** Users turn off each optional email group in settings or with one click from the email. Invitation, confirmation, password-reset, duplicate sign-up notice, relationship-ended, tutor-deleted, export-requested and (after the MVP) storage-full emails cannot be turned off. Finance and morning summary preferences cover their optional reminders. (finance stage, pending owner review)
 - **FR-13.4** Emails use the recipient's language and timezone and reflect the lesson as it is when the email is sent.
 
 Specified in [notifications](../../knowledge/specs/notifications.md).
 
 ## FR-14 Files
 
-- **FR-14.1** Files are accepted within per-context size limits and type allowlists: chat, answers, corrected files, library and avatars.
-- **FR-14.2** Each tutor has a storage quota covering their library, the files in their chats, and the work of their students. The tutor sees their usage, and uploads beyond the quota are refused. The pictures of the shared task bank count against no tutor's quota, also in copies and in issued work (task bank stage, pending owner review).
+- **FR-14.1** Files are accepted within per-context size limits and type allowlists: chat, answers, corrected files, library and avatars. A payment receipt accepts JPEG, PNG or WebP up to 5 MB after image metadata checks, with recorded dimensions and a preview of at most 50 megapixels. (finance stage, pending owner review)
+- **FR-14.2** Each tutor has a storage quota covering their library, the files in their chats, and the work of their students. The tutor sees their usage, and uploads beyond the quota are refused. The pictures of the shared task bank count against no tutor's quota, also in copies and in issued work (task bank stage, pending owner review). Pending and rejected receipts share a 25 MB allowance per student relationship within the tutor quota. (finance stage, pending owner review)
 - **FR-14.3** A file is downloadable only by users who can see the item it belongs to.
 
 Specified in [files](../../knowledge/specs/files.md).
@@ -187,6 +188,16 @@ Specified in [localisation](../../knowledge/design/web/states.md#localisation).
 Added 2026-11-23 by change U1b of the [interface rework plan](../../knowledge/plans/ui-rework.md) with [proposal 0007](../proposals/0007-tutor-crm-scope.md), pending owner review; implemented by changes E1a to E1d and E2, pending owner review.
 
 - **FR-18.1** A tutor or a student whose email is confirmed requests an export of their data in settings, confirming it with their current password; an email that cannot be turned off tells them an export was requested. The export is built in the background, the user receives an in-app notification when it is ready or has failed, and downloads it as one ZIP archive through a short-lived authorized download. Each user holds at most one export; at most one export is started per 24 hours, not counting a failed, cancelled or withdrawn one; a built export is kept 3 days and then deleted. It is deleted earlier when data it holds becomes unreadable in OVC, for example after another person's deletion or purge, an ended relationship, a removal from a group or an erasure. The user can cancel or delete it at any time.
-- **FR-18.2** The archive holds what the user can read in OVC, under the same rules as the pages: tables as XLSX workbooks, the user's lessons as one iCalendar file, the files the user can download, and a JSON copy with a format version. A tutor's export holds only their own students, groups, lessons, issued work with scores and reviews, library, own bank of tasks, own and copied, and their basket as a list of tasks, never a shared task beyond their copies (task bank stage, pending owner review), private notes and chats; a student's export holds their tutors, lessons, homework with published feedback, never answer keys before the visibility policy allows them and never points or scores, and their chats, never a tutor's private notes or a card's email. No cell becomes a formula and no file name inside the archive can leave its folder.
+- **FR-18.2** The archive holds what the user can read in OVC, under the same rules as the pages: tables as XLSX workbooks, the user's lessons as one iCalendar file, the files the user can download, and a JSON copy with a format version. A tutor's export holds only their own students, groups, lessons, issued work with scores and reviews, library, own bank of tasks, own and copied, and their basket as a list of tasks, never a shared task beyond their copies (task bank stage, pending owner review), private notes and chats; a student's export holds their tutors, lessons, homework with published feedback, never answer keys before the visibility policy allows them and never points or scores, and their chats, never a tutor's private notes or a card's email. No cell becomes a formula and no file name inside the archive can leave its folder. Each role receives its authorised finance sheets. The tutor export alone includes the tutor’s own ledgers and entries still attached to discarded cards under former labels, without exporting the discarded cards themselves. Receipt files stay outside the export. (finance stage, pending owner review)
 
 Specified in [exports](../../knowledge/specs/files.md#exports) and [the export routes](../../knowledge/specs/api.md#export).
+
+## FR-19 Finances (finance stage, pending owner review)
+
+- **FR-19.1** The tutor sets individual and group prices, can override the price per lesson and automatically charges participants for held lessons.
+- **FR-19.2** The tutor records payments, cancellation fines and corrections and may reverse each entry once.
+- **FR-19.3** The tutor sees individual and total balances and records attendance, including on cards without an account, with a new shared ledger starting at zero and a separate tutor action required to transfer a balance.
+- **FR-19.4** An active student sees their shared balance and entries with each tutor and can report a payment with a receipt image for the tutor to confirm or reject.
+- **FR-19.5** The tutor records other income and expenses and sees a monthly report.
+
+OVC [records these events](../../knowledge/specs/finance.md) without moving money.

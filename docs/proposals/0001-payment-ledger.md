@@ -1,6 +1,6 @@
 # Proposal 0001: Lesson and payment ledger
 
-- Status: deferred
+- Status: superseded by proposal 0007 part 4 and ADR-0029 (finance stage, pending owner review)
 - Reviewed: pending owner review
 - Author: project owner
 - Date: 2026-10-20

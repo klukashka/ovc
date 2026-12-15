@@ -252,7 +252,7 @@ The rollbacks of the slice 8 library migrations refuse to drop rows, so a rollba
 | `version` | incremented on every change of any field an edit changes; edits are conditional on it ([edits](schedule.md#rules-for-all-edits)) |
 | `reminded_24h_revision`, `reminded_1h_revision` | the schedule revision the reminders were last written for |
 | `overridden_fields` | set of start time, date, duration, title, description and materials; `materials` is recorded from slice 8 when `POST /lessons/{id}/materials` changes a series occurrence ([lesson materials](schedule.md#lesson-materials)) |
-| `cancelled_at`, `cancel_cause` | `cancel_cause` is `tutor`, `relationship_ended`, `provisional_removed`, `group_archived` or `tutor_deleted`; both are set exactly when the status is `cancelled`, checked |
+| `cancelled_at`, `cancel_cause` | `cancel_cause` is `tutor`, `relationship_ended`, `provisional_removed`, `group_archived` or `tutor_deleted`, and from the finance stage (F2) `card_withdrawn` for withdrawal. From F2 only tutor deletion retains `provisional_removed` for provisional discards. Both columns are set exactly when the status is `cancelled`, checked |
 | `create_key` | the `Idempotency-Key` of the creating request of a one-off lesson, nullable; unique `(tutor_id, create_key)` where not null |
 | `live_at`, `ended_at` | "took place" means `live_at` is set |
 
@@ -415,12 +415,14 @@ Slice 6 adds these tables; behavior is in [chat](realtime-and-video.md#chat). Mi
 | `last_read_seq` | the member's read marker; a new or re-added group member's row starts at the channel's `last_seq` |
 | `last_read_at` | |
 | `digested_through_seq` | the highest sequence a digest has counted for this member; starts at the channel's `last_seq` |
-| `suspended_since` | set while the student's link is `reclaim_pending`; a suspended row grants nothing |
+| `suspended_since` | set while the student's link is `reclaim_pending` and from the finance stage (F2a) also `provisional`. A suspended row grants nothing |
 | `shared_read_seq` | the read marker the other member of a direct channel may see, never above `last_read_seq` (a check constraint): while the channel is writable and both member rows are active (not suspended), a read-marker request or a send sets it to `GREATEST(shared_read_seq, reported)`, where `reported` is the position the member reports clamped to the channel's `last_seq`, so it stays frozen while the channel is read-only or the student's row is suspended, and moves again only when the member reports a position beyond it after a restore; a write that lowers `last_read_seq` (keeping a reclaimed link) lowers it to at most that value; a new direct row starts at `last_read_seq`; group rows stay at 0 and unused; the migration started every existing row at 0 and copied no `last_read_seq`, so ticks appear after each member's next read, and a position reached before the migration shows only once the member reports it again (the owner's decision of 2026-11-25) (specified 2026-11-23 by change U1b of the [interface rework plan](../plans/ui-rework.md), pending owner review; built on 2026-11-25 by M3, pending owner review) |
 
 Primary key `(channel_id, user_id)`, and an index on `user_id`. Membership rows mirror the relationship or group and are updated in the same transaction.
 
 The one active-member predicate ([channels](realtime-and-video.md#channels)) is the view `active_channel_members`: the member rows that are not suspended, joined to their channels that are neither discarded nor pending erasure, with the channel's columns beside each row. Every access query reads members through the view; only the mirror's own statements, the purges' deletions and the lock of an account's channels in the student purge read `channel_members` directly, and `TestEveryPathReadsMembersThroughTheActivePredicate` holds the list. A partial index on `attachments (scope_kind, scope_id)` for `pending` rows lets a discard or a group member's removal find the channel's pending chat uploads.
+
+From the finance stage (F2a), suspend the student's direct membership at linking and in the migration for existing provisional links. Membership sync repairs missed suspensions. Before its first tick the worker also sweeps provisional links in batches. Lock channels in identifier order first, then re-read relationship state in a separate statement under the lock. A failed sweep stops startup. Reclaim preserves suspension and sets `provisional_through_seq` even on a suspended row. Confirmation locks the relationship then the channel `FOR UPDATE`, lifts suspension, preserves `last_read_seq` and `shared_read_seq` and sets `digested_through_seq` to the channel's current `last_seq`. Existing frozen roster rows stay hidden until activation. New provisional and invited one-to-one freezes have empty student rosters.
 
 ### Message
 
@@ -733,6 +735,36 @@ As implemented in B4-a (pending owner review):
 
 As implemented in B4-b (pending owner review): migration `00057_bank_import_run_file.sql` adds `bank_import_runs.file_digest` (nullable, 32 bytes), the SHA-256 of the run's import file, which `--run` must match; a run begun before it holds none and cannot be resumed. It also adds the index `bank_source_links_task_tutor_idx` on `(shared_task_id, tutor_id)`, through which a legal takedown reads one tutor's links to the task, so a batch does not read every link of a widely copied task; the basket entries are read through `bank_basket_entries_shared_task_idx`. It adds no table.
 
+## Finance
+
+From the finance stage, [finance](finance.md) defines the transitions, lock order and limits. Apply the following additions with the indicated rows. Monetary values use integer kopecks in `bigint`. All relationships, lessons and ledgers referenced within a tutor use composite foreign keys including `tutor_id`. Keep the corresponding unique target keys, including `ledgers(id, tutor_id)`. No foreign key to or from `ledger_entries` cascades.
+
+### Settings and ledgers (F4)
+
+- `relationships.successor_id` optionally references the same tutor's replacement or kept relationship. Only a discarded row can have one. Set it at hand-over and move each attached tutor-only ledger without changing its origin. There is no successor on withdrawal. Follow the chain for a first delayed charge on a discarded origin.
+- `relationship_finance` has primary key `relationship_id`, `tutor_id`, optional `default_price`, optional nonnegative `low_balance_threshold` and nullable instants `tutor_crossed_at` and `student_crossed_at`. Insert one per relationship on migration and creation.
+- `groups.default_price` and `lessons.price_override` are nullable. Prices range from 1 to 100000000. The non-null booleans `lessons.free` and `lessons.attendance_written` default to false. A check excludes an override on a free lesson.
+- `ledgers` holds `id`, `tutor_id`, `kind`, `origin_relationship_id`, `attached_relationship_id` and `opened_at`. Unique `(origin_relationship_id, kind)`. Kind `shared` requires equal origin and attachment. Open at activation and for existing active and ended links at migration. Reuse on reactivation. Kind `tutor_only` opens on demand. An attachment can have several such ledgers.
+- `lesson_attendance` has primary key `(lesson_id, relationship_id)` with non-cascading lesson and relationship references, `tutor_id`, `mark` (`present`, `absent_free`, `absent_charged` or `not_held`), optional `reason`, nullable `handled_at` and `handled_price`, `handled_free` and immutable non-null boolean `tutor_only_at_freeze`. Set this last field exactly for a one-to-one lesson frozen with an empty student roster. Set it to false for every group row, including late joins. Initial freeze writes attendance and sets `lessons.attendance_written` atomically, including a one-to-one participant without an account or one row per eligible group participant. A late join adds a missing row only when `lessons.attendance_written` is true. Leave earlier freezes uncharged. Handling stores the price outcome even without a charge.
+
+### Entries and retries (F4)
+
+`ledger_entries` holds `id`, `ledger_id`, `tutor_id`, `kind`, positive `amount`, nullable `direction`, `lesson_id`, `participant_relationship_id`, `reversed_entry_id`, `transfer_id`, `undoes_transfer_id`, `reason`, `note` (up to 500 characters), `note_visible`, nullable `author_id` referencing `users` with `ON DELETE SET NULL`, and `created_at`. Preserve the calendar date of each payment independently of its write time. Enforce these invariants.
+
+- `charge` and `fine` require a lesson and participant relationship. `payment` adds credit. Only `correction` has direction `up` or `down`.
+- Only `reversal` has a unique `reversed_entry_id`. The pair `(reversed_entry_id, ledger_id)` references the unique `(id, ledger_id)` of the same table.
+- Only `transfer_out` and `transfer_in` have a `transfer_id`. Unique `(transfer_id, kind)` gives one leg each. Only the outgoing leg may set `undoes_transfer_id`, unique for the original pair. Commit both legs together. The maximum amount is 10000000000 for transfers and 100000000 otherwise.
+- Refuse updates except clearing the author. Refuse truncate. Refuse deletion unless tutor purge has set `SET LOCAL ovc.finance_purge = 'tutor'`. Delete whole ledgers' entries together.
+
+`finance_requests` stores `caller_id` referencing `users` with `ON DELETE CASCADE`, `route`, `key`, `request_sha256`, `result_ids` and `created_at`. Enforce unique `(caller_id, route, key)` and 1–200 visible ASCII characters for the key. The hash covers the route, path identifiers and canonical body. Commit with the write and remove rows older than 30 days daily.
+
+### Payment marks, records, reminders and notes
+
+- F6a adds `payment_marks` with `id`, `tutor_id`, `relationship_id`, `student_id` referencing `users` with `ON DELETE CASCADE`, `paid_on date`, `amount` from 100 to 10000000, `note` and `reject_reason` of at most 500 characters each, `state`, `decided_at`, `created_at` and unique nullable `payment_entry_id`. The payment references the same tutor's entry without cascade. A pending mark has neither decision time nor entry. A confirmed mark requires the entry. A rejected mark has decision time and no entry. Lock the row for decisions and deletion.
+- F8a adds `finance_records` with `id`, `tutor_id` referencing the tutor account with `RESTRICT`, `kind` (`income` or `expense`), `amount` from 1 to 100000000, `occurred_on date`, trimmed `category` of 1–500 characters, optional `note` of at most 500 characters, integer `version` starting at 1 and incremented on each edit, `created_at` and `updated_at`. Index `(tutor_id, occurred_on, id)`.
+- F9 extends notification kinds with `low_balance` and `payment_marked` and preference groups with `low_balance` (7), `payment_marks` (8) and `morning_summary` (9). The first two default on, the last off. `morning_summaries` has primary key `tutor_id`, `last_local_date` and `last_marked_at`. See [reminders](finance.md#reminders) for the daily guard.
+- F10 adds `lessons.private_note text NOT NULL DEFAULT ''` with a length check of at most 2,000 characters. A series never stores or propagates it.
+
 ## Files
 
 ### Attachment
@@ -741,8 +773,8 @@ As implemented in B4-b (pending owner review): migration `00057_bank_import_run_
 |---|---|
 | `id` | |
 | `uploader_id` | nullable, references `users(id)` with `ON DELETE SET NULL`; new uploads require an uploader and binding without one is refused. Final purge retains bound answer files without uploader identity until homework cleanup releases their references and charges (owner decision, 2026-11-13). Slice 8: a partial index on `uploader_id` where the state is `pending` and the context is `library` or `prompt_image` serves the hourly `uploads.expire` sweep of uploads whose tutor is blocked or deleted ([upload flow](files.md#upload-flow)); from slice 9 the per-user bound of 20 open uploads and 60 starts per hour counts the `answer` and `corrected` contexts together |
-| `context` | `avatar`, `prompt_image`, `library`, `chat`, `answer`, `corrected`, and from the task bank stage `bank_import`, written only by the worker's `bank.picture_move` with no uploader and no quota tutor (pending owner review) |
-| `scope_kind`, `scope_id`, `scope_question_id` | the upload scope: `channel` or `submission`; both kind and identifier or neither; a question only within a submission; neither for the `avatar`, `library` and `prompt_image` contexts, whose scope is the uploader's own account or library; from slice 9 the `answer` and `corrected` contexts always carry `submission` with the submission and question (`submission:<submission id>:<question id>`), stored at creation and checked again at completion and at binding; the partial index on `(scope_kind, scope_id)` of `pending` rows also finds a submission's pending uploads for its erasure and the purges |
+| `context` | `avatar`, `prompt_image`, `library`, `chat`, `answer`, `corrected`, from the finance stage (F6b) `receipt`, and from the task bank stage `bank_import`, written only by the worker's `bank.picture_move` with no uploader and no quota tutor (pending owner review) |
+| `scope_kind`, `scope_id`, `scope_question_id` | the upload scope: `channel`, `submission` or from the finance stage (F6b) `relationship`. From F8a a receipt for a finance record has null scope. Both kind and identifier or neither; a question only within a submission; neither for the `avatar`, `library` and `prompt_image` contexts, whose scope is the uploader's own account or library; from slice 9 the `answer` and `corrected` contexts always carry `submission` with the submission and question (`submission:<submission id>:<question id>`), stored at creation and checked again at completion and at binding; the partial index on `(scope_kind, scope_id)` of `pending` rows also finds a submission's pending uploads for its erasure and the purges |
 | `quota_tutor_id` | slice 6: a partial index `(uploader_id, quota_tutor_id, created_at)` where `context = 'chat'` serves retained-upload backfill and the uploading-row check of [daily accounting cleanup](files.md#durable-daily-upload-accounting); from slice 9 `answer` and `corrected` uploads are charged to the issue's tutor, and a partial index `(uploader_id, quota_tutor_id, created_at)` where `context = 'answer'` and the state is `uploading` or `pending` serves the per-student and tutor bound of 100 MB `uploading` or `pending` and the uploading-row check of the daily answer-bytes cleanup, and a partial index on `id` of `pending` `answer` and `corrected` rows serves the hourly expiry of homework uploads that are no longer bindable |
 | `storage_key` | random, never returned |
 | `filename` | |
@@ -776,14 +808,18 @@ From [ADR-0025](../../docs/decisions/0025-export-upload-cleanup-adoption.md) (pe
 
 Operator receipts have an immutable `(attachment_id, attempt_id UUID)` identity, fixed outbox identity and cycle state. They survive outbox retention until safe intent removal; no total receipt count limit is imposed. Only explicit privileged commands create them. UUID lookup and active-cycle lookup are indexed; paginated inspection returns at most 100 history rows, with no full-history scan under the intent lock. The 4,096-intent capacity does not bound all receipt bytes. See [cleanup rules](files.md#durable-chat-upload-cleanup) for generation and removal evidence.
 
+From the finance stage (F6b), [receipt pictures](files.md#receipt-pictures) add attachment context `receipt` and scope kind `relationship` with its identifier and no question. From F8a the tutor's own finance record upload has no scope kind or identifier. Both use the tutor's quota and a separate `receipt` intent capacity row limited to 256, under [ADR-0030](../../docs/decisions/0030-receipt-upload-cleanup-adoption.md). These uploaded pictures are distinct from the operator receipts of the cleanup protocol.
+
 ### Attachment reference and quota charge
 
 - **Attachment reference:**
-  - columns: `attachment_id`, `ref_kind` (`message`, `answer`, `review_item`, `material`, `template`, `issue_snapshot`, `lesson`, `series`, `avatar`; `series` from slice 8, for the files of a series' materials; `bank_task` and `shared_task` from the task bank stage, pending owner review), `ref_id`, `question_id` (for answers and review items);
+  - columns: `attachment_id`, `ref_kind` (`message`, `answer`, `review_item`, `material`, `template`, `issue_snapshot`, `lesson`, `series`, `avatar`; `series` from slice 8, for the files of a series' materials; `bank_task` and `shared_task` from the task bank stage, pending owner review, and from the finance stage `payment_mark` and `ledger_entry` in F6b and `finance_record` in F8a), `ref_id`, `question_id` (for answers and review items);
   - a unique constraint on all four with `NULLS NOT DISTINCT`, because `question_id` is null for most kinds, an index on `(ref_kind, ref_id)`, and a unique partial index on `ref_id` where `ref_kind = 'avatar'`, so a user has at most one avatar; replacing an avatar deletes the old reference before inserting the new one in the same transaction.
 - **Item identifiers** (slice 9): an `issue_snapshot` reference's `ref_id` is the issue, an `answer` reference's the submission with `question_id` the question, and a `review_item` reference's the review revision with `question_id` the question; the reference's `created_at` decides which answer files an ending leaves unsubmitted ([homework cleanup](#homework-cleanup)).
 - **Quota charge:** `tutor_id`, `attachment_id`, `size_bytes`; primary key on the pair. It is created with the first reference that charges the tutor and deleted with the last one. Every `material`, `template`, `lesson` and `series` reference charges the material's, template's, lesson's or series' tutor; from slice 9 every `issue_snapshot`, `answer` and `review_item` reference charges the issue's tutor; from the task bank stage every `bank_task` reference charges its tutor, and no reference to an attachment of the `bank_import` context charges anyone (pending owner review).
 - **Same-tutor rule:** a `material`, `template`, `lesson` or `series` reference names a file of that item's own tutor: an attachment the tutor uploaded in the `library` or `prompt_image` context, or the file of one of the tutor's own materials; from slice 9 an `issue_snapshot` reference names a file the issued template references, an `answer` reference a file uploaded in the `answer` context scoped to that submission and question, and a `review_item` reference a file uploaded in the `corrected` context scoped to that submission and question, or one the latest published revision already references; from the task bank stage a `bank_task`, `template` or `issue_snapshot` reference may also name an attachment of the `bank_import` context, but only through a server-side copy from an item that references it ([task bank](homework.md#copies), pending owner review); the services check it before inserting, because the reference is polymorphic and has no composite key, and denial tests prove it.
+
+From the finance stage (F6b and F8a), the receipt reference names the mark, payment entry or record in `ref_id`, with `question_id` null. Require a single receipt per item, including a unique partial index on `attachment_references(ref_id) WHERE ref_kind = 'ledger_entry'`. Confirmation adds the payment reference without duplicating the quota charge. Remove the charge only after the last reference disappears.
 
 ### Export
 
@@ -864,6 +900,12 @@ Created by the normal migrations in every database, but written only by the test
 - **Mail sink:** recipient, subject, bodies, links and sent time; from slice 5 also the headers as sent, so tests read the unsubscribe headers and tokens.
 
 ## Purge
+
+From the finance stage apply [retention and purge](finance.md#retention-and-purge) before deleting the rows on which each finance object depends.
+
+- Withdrawal erases one-to-one notes and relabels retained balances `withdrawn_student`. Merge and replacement clear notes left on discarded rows. Moved lessons retain notes.
+- Student purge first releases every reference to student-uploaded receipts including confirmed payments, deletes marks and their notes and erases one-to-one lesson notes before dropping the student link. Relabel retained balances `former_student` and null authors. Keep attendance, amounts and tutor-uploaded payment receipts.
+- Tutor purge clears successor links and releases receipt references, deletes marks and records, then entries, attendance, ledgers and settings before deleting lessons and relationships. Use the transaction-local guard only here. Both account purges remove the caller's request rows.
 
 The student purge's relationship row below follows [ADR-0024](../../docs/decisions/0024-legal-documents-and-student-data.md), as specified by change L0 of the [interface rework plan](../plans/ui-rework.md) on 2026-11-23 (pending owner review).
 

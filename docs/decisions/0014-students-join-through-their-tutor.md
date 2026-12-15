@@ -3,6 +3,7 @@
 - Status: accepted, 2026-10-22
 - Reviewed: decided by the project owner on 2026-10-22 by accepting [proposal 0002](../proposals/0002-student-onboarding.md), with the owner's choices on reclaiming an unconfirmed account and on students ending a relationship, and the same day on the name of a card created by accepting a join request; wording pending owner review, line by line
 - Deciders: project owner
+- Amended by: [ADR-0028](0028-lessons-without-an-account.md), from F2a a provisional relationship grants no lesson, chat, material or homework access, preserving existing history rules for ended relationships (pending owner review)
 - Supersedes: the first bullet of item 4 of [ADR-0009](0009-owner-approved-exceptions-and-visibility.md) (an invitation sent by email no longer confirms the invitee's email)
 - Supersedes in part: [ADR-0005](0005-tutor-centric-domain.md), in its relationship states (adding `provisional` and `reclaim_pending`, removal of a provisional link, and ending by the student) and in its rule that a student reaches a tutor's resources only through an active relationship (a provisional link also reaches the one-to-one relationship)
 - Related: FR-1.1, FR-1.2, FR-1.3, FR-1.7, FR-2.1 to FR-2.3, FR-2.7, FR-2.8, [accounts specification](../../knowledge/specs/accounts.md), [API specification](../../knowledge/specs/api.md), [data model](../../knowledge/specs/data-model.md), [threat model](../threat-model.md) T-3, T-7, T-23, T-31, T-34, T-44

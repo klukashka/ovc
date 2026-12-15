@@ -187,12 +187,12 @@ Each dialog is a `ModalDialog` and follows `pages.md:680-685`.
 - **New keys.** After a definitive answer the key is replaced: a `422`, a `409` about a stale amount, a `404`, or a success.
 - **A reused key.** `409 idempotency_key_reused` cannot happen in normal use. If it comes, the dialog closes, the tab refetches, and the status «Запись могла сохраниться — проверьте список.» is announced, with focus on it.
 
-**Linked account** (`fin.md:137`, T-51). Every dialog that writes to a `shared` ledger shows the linked account's display name and email under its heading, as text: the payment dialog when its target is the shared ledger, and the carry-over dialog always.
+**Linked account** (`fin.md:137`, T-53). Every dialog that writes to a `shared` ledger shows the linked account's display name and email under its heading, as text: payment and correction dialogs on shared targets, and the carry-over dialog always. For payments and corrections display even a single destination and label private entries as tutor-only. Send the displayed [destination](../specs/api.md#tutor-operations) unchanged. Never retarget an open form on refetch. On `409 ledger_changed` refresh and require a new explicit choice and submission with a fresh key.
 
 **Notes.**
 
 - A payment's or fine's note is sent with `note_visible=false` and labelled «Видно только вам».
-- Only a correction offers «Показать заметку ученику».
+- Only a shared correction offers «Показать заметку ученику».
 - The fine dialog says, for a one-to-one lesson, «Ученик увидит причину штрафа.» (`fin.md:186`).
 
 - **«Записать оплату».** Fields:
@@ -214,7 +214,8 @@ Each dialog is a `ModalDialog` and follows `pages.md:680-685`.
   - the direction: «Уменьшить баланс» or «Увеличить баланс»;
   - the amount;
   - the note, required;
-  - «Показать заметку ученику», a checkbox off by default.
+  - the same ledger choice as for a payment;
+  - «Показать заметку ученику» for shared targets only, off by default and reset on every target change.
 - **«Показать баланс ученику»** (the carry-over, `fin.md` D3).
   - It shows the linked account's display name and email.
   - It shows the source tutor-only ledger, chosen when there are several, with its balance.
@@ -250,7 +251,7 @@ Each dialog is a `ModalDialog` and follows `pages.md:680-685`.
 
 ### D6. The Finances page (F5b)
 
-- **Route.** F5b adds `GET /finance/balances?q=&debt=&cursor=` with `no-store`, tutor-only and scoped to the caller's own relationships. An unconfirmed tutor gets `403 email_not_verified`, as other tutor list routes do at the branch cut. Its rows come in two kinds, in one keyset order:
+- **Route.** F5b adds `POST /finance/balances/search` with `no-store`, tutor-only and scoped to the caller's own relationships. An unconfirmed tutor gets `403 email_not_verified`, as other tutor list routes do at the branch cut. Send the search text, debt filter and cursor in the unlogged JSON body only. Verify that neither names nor cursor values appear in URLs or logs. Its rows come in two kinds, in one keyset order:
   1. **Students.** Every relationship that is not discarded, ordered by display name then identifier. Each row has:
      - `kind: student`, the relationship's identifier, display name and state;
      - the total over the ledgers attached to it;
@@ -262,7 +263,7 @@ Each dialog is a `ModalDialog` and follows `pages.md:680-685`.
   The paging and filters:
   - The opaque cursor encodes the kind and the position, so Show more moves from the students into the former students.
   - The keyset is `(lower(display_name), id)` for students. A rename or a discard between pages may skip or repeat a row, as the Students list's keyset already may. The next refetch corrects it.
-  - A former-kind cursor sent with `q` answers `422 validation_failed` at `query.cursor`.
+  - A former-kind cursor sent with `q` answers `422 validation_failed` at `body.cursor`.
   - Totals are computed per page in one grouped query over the caller's attached ledgers, with `debt=1` as a `HAVING` on the sum. That is bounded by the tutor's own number of relationships.
   - `debt=1` keeps negative totals of both kinds.
   - `q` filters students by name and drops former students.
@@ -302,7 +303,7 @@ An open dialog whose subject disappears after a refetch follows the same changed
 | Open the payment, correction, price, threshold or group-price dialog | the first field |
 | Open the fine dialog from the tab | the lesson choice |
 | Open the fine dialog from a lesson page | the amount |
-| Open the carry-over dialog | the source-ledger choice when there are several ledgers, otherwise Cancel, because it exposes a balance to the linked account (T-51) |
+| Open the carry-over dialog | the source-ledger choice when there are several ledgers, otherwise Cancel, because it exposes a balance to the linked account (T-53) |
 | Open «Отменить запись» or «Отменить перенос» | Cancel |
 | Open the attendance dialog | the first participant's checked radio |
 | Save the payment («Записать оплату») | that button, with «Оплата записана.» announced |
@@ -335,15 +336,15 @@ D2's balance wording answers the study's balance-wording question for the tutor.
 
 - **Tier:** standard for F5a and F5b.
 - **Security trigger: met** for both.
-  - F5a renders the tutor's notes, names and amounts (T-14) and sends money writes with idempotency keys (T-50).
-  - F5a may also add the three tutor-only reads of D1a (T-5, T-6), and shows the linked account in shared-ledger dialogs (T-51).
+  - F5a renders the tutor's notes, names and amounts (T-14) and sends money writes with idempotency keys (T-52).
+  - F5a may also add the three tutor-only reads of D1a (T-5, T-6), and shows the linked account in shared-ledger dialogs (T-53).
   - **Rendering rule (T-14):** every name, email, note, ledger label and lesson title is rendered as a React text node. There is no `dangerouslySetInnerHTML`, and no i18next `Trans` with markup around a user value. Link `href` values are built from identifiers only.
   - F5b adds a backend route that lists the tutor's relationships with totals (T-5, T-6) and renders names (T-14).
 - **Review:** each part gets a fresh standard reviewer and a fresh security-profile reviewer, and this plan gets a security-profile planning reviewer before the owner's approval.
 - **Threats.** Each part updates `docs/threat-model.md`:
   - T-14 (notes and names as text; no markup rendering);
   - T-5 and T-6 (F5b's route scope);
-  - T-50 (keys per dialog open).
+  - T-52 (keys per dialog open).
 - **Change checks:**
   - F5a: `frontend-checks`, `e2e` and `docs-checks`, plus `backend-checks` when it adds a D1a read;
   - F5b: `backend-checks`, `frontend-checks`, `e2e` and `docs-checks`.
@@ -365,7 +366,7 @@ Each Playwright test below has one Act; earlier steps are its Arrange. Focus tes
 6. The lost-answer state (a network error or a `5xx` answer, the locked form and «Повторить») is proved as the owner answers Q6. The server half, a resend under the same key replaying once, is proved by F4's integration tests.
 7. Confirming «Отменить запись…» on a payment marks it «отменено», and its menu then offers no undo.
 7a. Opening a `charge` entry's menu shows «Изменить посещаемость…» and no undo.
-8. The payment dialog with the shared ledger as its target shows the linked account's display name and email.
+8. Payment and correction dialogs show the linked name and email for shared destinations. Switch to private and verify note disclosure resets. Simulate activation during editing and verify a stale save requires a fresh choice without automatic resubmission.
 9. The carry-over dialog shows the linked account's display name and email.
 10. A carry-over confirmed after another payment to its source ledger answers «Баланс изменился…», and shows the new balance.
 11. A carry-over confirmed with the current balance writes the transfer pair, and the ledgers show the new balances.
@@ -386,7 +387,7 @@ Each Playwright test below has one Act; earlier steps are its Arrange. Focus tes
 25. A component test proves that a display name, an email, a note, a ledger label and a lesson title, each containing `<b>x</b>`, render as that literal text, and that no link `href` contains them (T-14).
 26. Every row of D7's focus table that is not marked "(Q6)" has its own passing `toBeFocused` test. The rows marked "(Q6)" are proved as the owner answers Q6.
 
-27. (F5b) Integration tests of `GET /finance/balances`:
+27. (F5b) Integration tests of `POST /finance/balances/search`:
     - it lists only the caller's relationships;
     - it answers `404` to a student, `401` without a session and `403` to an unconfirmed tutor;
     - `debt=1` keeps negative totals only, and `summary` sums the students';

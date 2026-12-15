@@ -2,6 +2,14 @@
 
 Status: revision 13 (2026-12-09); revision 11 approved by the owner on 2026-12-01, revision 12's rewording of the predecessor stage pending owner review, and revision 13's rows from the task bank stage's slice review pending owner review. Written against `main` at `903593e3` and rebased without change of substance onto `b9930aa9` ("Keep BigBlueButton live captions off so no participant's speech reaches a cloud speech recognition service"). It plans the finance stage (`FIN`) that D63 of the [slice 10 plan](slice-10.md) names, from part 4 of [proposal 0007](../../docs/proposals/0007-tutor-crm-scope.md), which absorbed [proposal 0001](../../docs/proposals/0001-payment-ledger.md). The owner answered section 4 and approved revision 11 on 2026-12-01; the wording of its decisions stays pending owner review where it lands in `docs/`. On 2026-12-01 the owner decided to insert the task bank stage (`BANK`, the [task bank plan](task-bank.md)) between the interface rework stage (`UI`) and this one, and `AGENTS.md` now orders the sub-slices that way. This stage's predecessor is therefore the task bank stage: the stage's implementation starts only after `BANK` closes with its slice review, row BX of the task bank plan, and section 2's list takes BX's closing record and the follow-ups of its review (pending owner review).
 
+## Preparation decision, 2026-12-14
+
+The owner accepted part 4 of proposal 0007 within this plan and authorised drafting F1a and analysing CI in parallel with the remaining BANK checks. This overrides the preparation order only. Merging FIN still needs a separate owner decision and the BANK closing evidence. No repeat of the failed local BANK run is authorised. FC remains a prerequisite of feature changes. ADR-0027 and threats T-50 and T-51 now belong to BANK. The finance records therefore use ADR-0028 to ADR-0030 and T-52 and T-53.
+
+On 2026-12-14 the owner approved the F4 routes and transfer conflicts in [the API contract](../specs/api.md), binding payments and corrections to the selected ledger and recipient, private charges for lessons frozen without a student, body-only balance searches, receipt preview checks and the existing authentication responses. These clarifications govern the corresponding implementation rows. Receipt signing still requires a separate decision before F6b.
+
+On 2026-12-15 the owner lifted the merge hold for F1a alone, subject to fresh standard and security reviews, showing the combined signed-address rule to the owner and passing CI. The [BX closing record](../reviews/bank-slice-review-2026-12-09.md) is on main. This decision does not authorise another local BANK run or feature work.
+
 ## 1. Problem, outcome and scope
 
 **Problem.** OVC records no money at all.
@@ -52,8 +60,8 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
 ## 2. Verification tier and security trigger
 
 - **This plan meets the security trigger.** It plans:
-  - a new class of records about people: money owed and paid, with names (T-18, T-34, a new T-50);
-  - lessons and money records for people without an account, and what reaches the account that accepts the card's invitation (T-7, T-23, T-44, a new T-51);
+  - a new class of records about people: money owed and paid, with names (T-18, T-34, a new T-52);
+  - lessons and money records for people without an account, and what reaches the account that accepts the card's invitation (T-7, T-23, T-44, a new T-53);
   - authorization of every route and WebSocket frame that carries lessons, attendance or ledger data (T-5, T-6, T-21, T-29);
   - a new upload context and three download reference kinds for receipts (T-13, T-20, T-35, and the signed-address list of `AGENTS.md` and ADR-0009, which is agent configuration, T-41);
   - new email kinds and a per-timezone daily job (T-17, T-20, T-31);
@@ -105,10 +113,10 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
     - F2a's task plan says whether hiding the sections needs a reference study; it restores the shape before slice 5.
     - **Lessons and roster.** While the relationship is `provisional`, its lessons have no current audience account: joining is refused, and a roster freezing then is empty for that relationship. The lessons themselves, their ledger and their attendance rows (D8) are unchanged.
     - **At activation.** The content opens when the relationship becomes `active`, with one exception. A student who confirms during a live lesson cannot join it, because its roster froze empty when it went live. More generally, lessons that left `scheduled` (went live, ended or were cancelled) while it was `provisional` froze an empty roster. They stay tutor-only, with their materials, and homework linked to them shows the student no lesson. That matches D6's routing of their charges to the tutor-only ledger.
-    - **Scope of the change.** This replaces today's rule that a `provisional` student sees their one-to-one lessons, materials, chat and homework, for every provisional link. ADR-0027 amends ADR-0014. F1a amends `schedule.md`, `accounts.md`, `realtime-and-video.md`, `homework.md`, `api.md`, `notifications.md`, `files.md`, `data-model.md` and the design files of the unconfirmed navigation (`navigation.md`, `pages.md`, `states.md`). It also removes `schedule.md`'s note on the email copy's `provisional` branch and `api.md`'s statements that an unconfirmed student gets a provisional link's lessons and work, and that Home's `tutor` filter accepts `provisional`.
+    - **Scope of the change.** This replaces today's rule that a `provisional` student sees their one-to-one lessons, materials, chat and homework, for every provisional link. ADR-0028 amends ADR-0014. F1a amends `schedule.md`, `accounts.md`, `realtime-and-video.md`, `homework.md`, `api.md`, `notifications.md`, `files.md`, `data-model.md` and the design files of the unconfirmed navigation (`navigation.md`, `pages.md`, `states.md`). It also removes `schedule.md`'s note on the email copy's `provisional` branch and `api.md`'s statements that an unconfirmed student gets a provisional link's lessons and work, and that Home's `tutor` filter accepts `provisional`.
     - An `invited` card's lessons have no audience account and freeze an empty roster.
   - The tutor's calendar shows them in a neutral tutor-side colour. The CHECK `relationships_invited_unlinked` keeps its null colour, and linking picks the student-facing colour as today.
-  - ADR-0027 records this, amending ADR-0014. ADR-0005's group rule is unchanged under Q4 A.
+  - ADR-0028 records this, amending ADR-0014. ADR-0005's group rule is unchanged under Q4 A.
 - **D2. What happens to an `invited` card's lessons.**
   - **Plain acceptance:** the card's own row becomes `provisional` or `active`, so its lessons stay on it, and the student reaches them once the relationship is `active` (D1's provisional gate).
   - **Merge** (the accepting account already has a card with this tutor): the `invited` card's future lessons and series move to the kept card in the merge transaction. Its past lessons stay on the discarded row, and the tutor reaches them through the ledger's lesson references (D4). A series that moves is split at the merge's time, as "this and following" splits one, so its past occurrences stay on the discarded row. The split is exempt from the per-tutor series cap, and it follows the charge lock order, with the tutor's profile first, because it removes series material references.
@@ -119,19 +127,19 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
   - **Discard of a provisional link other than by the tutor's deletion** (the tutor's removal, "Stop studying", the 7-day cleanup of an unconfirmed account, the immediate purge of a deleted unconfirmed account, the student's deletion, a dropped or expired reclaim). Today these cancel the link's future one-to-one lessons (`provisional_removed`) and end its series.
     - Under Q12 A, every such discard hands the link's future one-to-one lessons and series to the tutor's new `invited` card instead, whether they were scheduled before or after acceptance. So an account that accepts an unbound link and never confirms cannot cancel the tutor's schedule. Moved series split at the discard's time. The same split rules apply.
     - The horizon extension also extends series of `invited` cards, so series created on or moved to a card without an account do not stop at 12 weeks.
-  - **These change rules the owner decided.** ADR-0027 also amends ADR-0024 item 8 and `accounts.md`, which today move nothing from a merged card to the kept card.
+  - **These change rules the owner decided.** ADR-0028 also amends ADR-0024 item 8 and `accounts.md`, which today move nothing from a merged card to the kept card.
 - **D3. What the accepting account sees of the past.**
   - A student sees only the shared ledger of D6, and only while their relationship is `active`. Every entry from before the shared ledger opened stays on tutor-only ledgers, which no student answer, frame, email or export reaches.
   - The balance from before reaches the student only if the tutor carries it over. The carry-over is an explicit action on the card ("Show the balance to this student"). It names the linked account's display name and email, and is refused while the card shows no account (a deleted account).
     - The carry-over is refused while the relationship has no shared ledger (`provisional`).
     - The tutor picks one tutor-only ledger of the relationship as its source, and sees that ledger's balance.
     - The request carries that balance as the expected amount, and answers `409` if it no longer matches.
-    - It writes a `transfer` pair whose direction follows the balance's sign: a credit moves to the shared ledger, and a debt moves the other way round. The amount is positive. Transfers are bounded at 100,000,000.00 ₽, above D5's per-entry bound, so a large balance can be carried over in one pair; a balance above it is carried over in several pairs.
+    - It writes a `transfer` pair whose direction follows the balance's sign: a credit moves to the shared ledger, and a debt moves the other way round. The amount is positive. Transfers are bounded at 100,000,000.00 ₽, above D5's per-entry bound, so a large balance can be carried over in one pair; a balance above it is refused in full by F4 as specified in [F5](fin-f5-ledger-tutor-ui.md). No partial carry-over is available.
     - It carries no lesson titles or history.
   - The tutor may carry over again when later entries change the tutor-only balance.
   - **Undoing a carry-over** writes the opposite pair for the same amount, once per carry-over, referencing it and enforced by a unique reference. It is refused with `409` if the shared ledger's entries since then make the student's balance differ from what the tutor saw, using the same expected-amount rule.
   - Until the tutor acts, the student's balance starts at zero. This protects a forwarded link, an unbound link and a mistyped email (T-7, T-23, T-44): becoming `active` needs only the account's own email confirmation, never the tutor.
-  - **Residual,** as T-44 already records, with T-51:
+  - **Residual,** as T-44 already records, with T-53:
     - whoever holds an unbound or forwarded link and confirms their own email sees the card's lessons still `scheduled`, and every entry the tutor writes to the shared ledger from then on;
     - after a merge through such a link, the card's future lessons move onto the acceptor's existing relationship and are charged to the acceptor's shared ledger at the card's price.
 
@@ -167,11 +175,11 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
     - `transfer_out` and `transfer_in`: a pair between two ledgers of the same tutor, written together, used only by a carry-over or its undoing;
     - `reversal`: cancels exactly one earlier `charge`, `fine`, `payment` or `correction` of the same ledger.
   - **Which ledger an entry goes to.**
-    - A `charge` goes to a ledger of the participant's relationship (D8): the `shared` ledger if it was open when the lesson was scheduled to start, otherwise the `tutor_only` ledger whose origin is the lesson's relationship, reached through the successor chain.
+    - A `charge` goes to a ledger of the participant's relationship (D8): the `shared` ledger if it was open when the lesson was scheduled to start and the immutable attendance flag `tutor_only_at_freeze` is false (true only for an individual lesson frozen with no student), otherwise the `tutor_only` ledger whose origin is the lesson's relationship, reached through the successor chain.
     - A `fine` goes to the `shared` ledger only if the lesson was cancelled after the shared ledger opened, otherwise to that tutor-only ledger. A lesson cancelled while the card was `invited` and fined later never reaches the student.
     - A lesson that started before the shared ledger opened is therefore charged to the tutor-only ledger even if it ends later.
     - A reversal goes to its entry's ledger.
-    - A payment the tutor records goes to the `shared` ledger when one exists, unless the tutor chooses one of the relationship's tutor-only ledgers by name. Without a shared ledger, it goes to the tutor-only ledger whose origin is the relationship unless the tutor names another. A confirmed mark goes to the `shared` ledger.
+    - The payment and correction dialogs default to the `shared` ledger when one exists, unless the tutor chooses one of the relationship's tutor-only ledgers by name. Without a shared ledger, it goes to the tutor-only ledger whose origin is the relationship unless the tutor names another. Bind the displayed destination and recipient on submission under [the finance contract](../specs/finance.md#payments-corrections-and-reversals). A confirmed mark goes to the `shared` ledger.
   - **Hand-over without editing entries.** A hand-over moves a `tutor_only` ledger's attachment to another relationship and never touches an entry:
     - **Merge:** every ledger attached to the `invited` card attaches to the kept relationship as a further tutor-only ledger.
     - **Removal of a provisional link:** every ledger attached to the link attaches to the new `invited` card. A provisional link has no `shared` ledger.
@@ -211,7 +219,7 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
   - **The charge job** runs in the worker's minute loop after the lesson status job.
     - It locks each participant's `lesson_attendance` row, which holds the handled marker. It writes the marker even when nothing is charged (`absent_free`, `not_held`, "free" or no price), so a later run never charges it. A mark change and the job therefore never interleave. It stores the lesson's price at handling (an amount, none or "free") on that row.
     - Mark changes after the marker use the request's `Idempotency-Key`.
-- **D9. Integrity under concurrency and retries** (T-50).
+- **D9. Integrity under concurrency and retries** (T-52).
   - **Lock order:**
     - `lesson_attendance` rows (ordered by lesson, then relationship) come right after lessons.
     - Finance settings, ledgers (ordered by identifier) and then payment marks come directly after review revisions and before attachments and upload intents.
@@ -259,7 +267,7 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
     - 10 marks per student per day;
     - receipts count against a per-student allowance of 25 MB per relationship, inside the tutor's quota, as the homework contexts' per-student cap does.
 - **D13. Receipt pictures** use a new upload context, `receipt`.
-  - JPEG, PNG or WebP, at most 5 MB, with the picture metadata filter. Upload intents get a capacity class adopted from ADR-0019 by ADR-0029.
+  - JPEG, PNG or WebP, at most 5 MB, with the picture metadata filter. Upload intents get a capacity class adopted from ADR-0019 by ADR-0030.
   - Three reference kinds: `payment_mark` (the student's receipt on a mark), `ledger_entry` (a receipt on a payment: the mark's receipt carried over at confirmation, or the tutor's own receipt, such as one from the tax service's app, attached optionally under Q6b A) and `finance_record` (income or expense). OVC only stores and shows these files; it issues no fiscal document.
   - Downloads are authorized against the referencing item. The OVC-signed download addresses of `AGENTS.md` and ADR-0009 gain these kinds, bound to the attachment, the item and the disposition, at most 10 minutes. Who may mint one:
     - **the tutor**, for any of the three kinds within their own ledgers and records;
@@ -350,7 +358,7 @@ Each has a recommended option.
 ## 5. Conflicts and silences
 
 - `docs/product.md` lists payments and balances as outside the first release; F1a amends it, pending owner review.
-- `accounts.md` refuses lessons on an `invited` card, and ADR-0024 item 8 with `accounts.md` moves nothing from a merged card to the kept card. ADR-0027 amends ADR-0014 and ADR-0024, and F1a amends `accounts.md` (D1, D2).
+- `accounts.md` refuses lessons on an `invited` card, and ADR-0024 item 8 with `accounts.md` moves nothing from a merged card to the kept card. ADR-0028 amends ADR-0014 and ADR-0024, and F1a amends `accounts.md` (D1, D2).
 - Today a provisional link's discard cancels its future lessons; under Q12 A, F1a amends `schedule.md` and `accounts.md`.
 - Today a `provisional` student sees their one-to-one lessons, materials, the direct chat and homework, and the frontend opens those pages to an unconfirmed student (T-44's residual). D1's gate hides all of it until `active` for every provisional link. F2a changes the existing tests that assert the old behaviour, and any pilot scenario step that relies on it, as part of its task plan.
 - No analysis exists of whether a tutor's ledger that moves no money has tax or fiscal consequences for the tutor; the tax research covers OVC's own revenue. F1a records the question `[verify]`, and the stage builds nothing that issues or stores fiscal documents.
@@ -371,9 +379,9 @@ Every new or changed statement in `docs/` is marked pending owner review.
   - `docs/product.md`;
   - the statuses of proposals 0001 and 0007.
 - **Decision records (F1a):**
-  - ADR-0027: cards without an account, their lessons and the hand-over (D1 to D4), amending ADR-0014 and ADR-0024;
-  - ADR-0028: the ledger (D5 to D10, D12);
-  - ADR-0029: the adoption of ADR-0019 for receipt upload intents (D13).
+  - ADR-0028: cards without an account, their lessons and the hand-over (D1 to D4), amending ADR-0014 and ADR-0024;
+  - ADR-0029: the ledger (D5 to D10, D12);
+  - ADR-0030: the adoption of ADR-0019 for receipt upload intents (D13).
 - **Specifications (F1a):**
   - a new `knowledge/specs/finance.md`;
   - `schedule.md`: the audience rules and the gate, the private note, the charge job, the discard rule;
@@ -390,8 +398,8 @@ Every new or changed statement in `docs/` is marked pending owner review.
 - **Agent configuration (F1a):** the "Credentials in URLs" bullet of `AGENTS.md` and ADR-0009 gain D13's reference kinds and mint rules (T-41). This needs the owner's approval in F1a.
 - **Threat model (F1a):**
   - The assets list gains financial records.
-  - **New T-50,** "A money record is forged, altered, duplicated or exposed beyond its ledger". Controls: tutor-only writes except marks, append-only entries, single reversals, idempotency keys, the lock order and in-scope resolution of D9, the student's `active`-only visibility, no amounts in logs, URLs or frames. Residual: a tutor can enter any amount, which OVC cannot verify.
-  - **New T-51,** "A card's lessons or money history reaches the wrong account". Controls: D1's provisional gate, D3's carry-over, D2's hand-over of future lessons. Residual: T-44's post-acceptance lessons.
+  - **New T-52,** "A money record is forged, altered, duplicated or exposed beyond its ledger". Controls: tutor-only writes except marks, append-only entries, single reversals, idempotency keys, the lock order and in-scope resolution of D9, the student's `active`-only visibility, no amounts in logs, URLs or frames. Residual: a tutor can enter any amount, which OVC cannot verify.
+  - **New T-53,** "A card's lessons or money history reaches the wrong account". Controls: D1's provisional gate, D3's carry-over, D2's hand-over of future lessons. Residual: T-44's post-acceptance lessons.
   - **Amended:**
     - T-5, T-6, T-21 and T-29: the scope of entries, marks, attendance and frames;
     - T-7 and T-23: no history at acceptance, and the provisional period grants nothing until confirmed;
@@ -419,14 +427,14 @@ Every new or changed statement in `docs/` is marked pending owner review.
 | Change | Branch | Content | Trigger | Depends on |
 |---|---|---|---|---|
 | F0 | `docs/fin-plan` | This plan, with the owner's answers to section 4 | met: plans every boundary of section 2 | none |
-| F1a | `docs/fin-contracts` | Section 6: FR-19 and the other requirement amendments, ADR-0027 to ADR-0029, the specifications, T-50, T-51 and the amendments, the legal record, the `AGENTS.md` and ADR-0009 amendment, `docs/product.md`, the proposals' statuses | met: agent configuration, authorization, personal data, uploads | F0; the previous stage closed (the task bank stage, `BANK`, with BX; pending owner review); the owner accepts proposal 0007's part 4 |
+| F1a | `docs/fin-contracts` | Section 6: FR-19 and the other requirement amendments, ADR-0028 to ADR-0030, the specifications, T-52, T-53 and the amendments, the legal record, the `AGENTS.md` and ADR-0009 amendment, `docs/product.md`, the proposals' statuses | met: agent configuration, authorization, personal data, uploads | F0; the previous stage closed (the task bank stage, `BANK`, with BX; pending owner review); the owner accepts proposal 0007's part 4 |
 | F1b | `docs/fin-reference-study` | `knowledge/research/ui-reference-finance-<date>.md`: at least three comparable products' finance page, payment and mark dialogs, student balance, report and lesson notes | not met | F0 |
 | FC | `chore/ci-consolidation` | The consolidation of the slowest CI jobs that the task bank stage's slice review put to the owner, because the median of the last three passing full gates (749 s) was above 90 % of ADR-0026's limit of 780 s, without dropping coverage. It merges before every `feat/` row of this stage: F2a, F10 and FB1 to FB3 depend on it directly and the other feature rows through them. Its readiness report records the CI execution time of the last three passing full gates before it; FX's record adds the first three after it (the owner's answer of 2026-12-09, [the review record](../reviews/bank-slice-review-2026-12-09.md#owner-questions), pending owner review) | met: verification policy and the CI harness; the owner pushes it | the previous stage closed (`BANK`, with BX) |
 | FT | `chore/ci-workflow-tooling` | The tooling change of the slice 10 known-limitations rows on actionlint and on the CI switch's re-review: re-check whether an actionlint release now builds with the `go.yaml.in/yaml/v4` version the other tools require and, if one does, add it back through `go get -tool` as the lane B check of `.github/workflows/gate.yml`; fix the four findings of the CI switch's re-review (the presence-only install check, pnpm pinned from one tree and run in another, the suffix-matching `-g` selection and the self-test that acts six times) (the owner's answer of 2026-12-09, pending owner review) | met: dependencies and the CI harness; the owner pushes it | the previous stage closed (`BANK`, with BX) |
-| F2a | `feat/unverified-content-gate` | D1's provisional gate for every existing provisional link: the route check, each lesson-rule copy, suspended chat membership, the homework and notification predicates, the removal frame, the frontend's unconfirmed navigation, a test per surface, a rendered-screen review, and T-44 rewritten | met: authorization and relationship scope, frames and chat membership (T-6, T-21, T-23, T-29, T-44, T-51) | F1a, FC |
-| F2 | `feat/cards-without-account-lessons` | D1 (lessons on `invited` cards) and D2 for lessons: the scheduling rule, the calendar colour, merge and discard hand-over of future lessons, join requests | met: authorization, acceptance (T-7, T-44, T-51) | F2a |
+| F2a | `feat/unverified-content-gate` | D1's provisional gate for every existing provisional link: the route check, each lesson-rule copy, suspended chat membership, the homework and notification predicates, the removal frame, the frontend's unconfirmed navigation, a test per surface, a rendered-screen review, and T-44 rewritten | met: authorization and relationship scope, frames and chat membership (T-6, T-21, T-23, T-29, T-44, T-53) | F1a, FC |
+| F2 | `feat/cards-without-account-lessons` | D1 (lessons on `invited` cards) and D2 for lessons: the scheduling rule, the calendar colour, merge and discard hand-over of future lessons, join requests | met: authorization, acceptance (T-7, T-44, T-53) | F2a |
 | F3 | `feat/cards-without-account-ui` | Scheduling and the card's lessons for a card without an account | not met unless its task plan finds otherwise | F2, F1b |
-| F4 | `feat/ledger-core` | D4 to D10 and D18 for the tutor: ledgers, prices, entries, the charge job, attendance marks, fines, payments, corrections, reversals, the carry-over, the hand-over and withdrawal of ledgers, the lock order, idempotency, balances, routes and frames | met: money records (T-50, T-51) | F2 |
+| F4 | `feat/ledger-core` | D4 to D10 and D18 for the tutor: ledgers, prices, entries, the charge job, attendance marks, fines, payments, corrections, reversals, the carry-over, the hand-over and withdrawal of ledgers, the lock order, idempotency, balances, routes and frames | met: money records (T-52, T-53) | F2 |
 | F5 | `feat/ledger-tutor-ui` | The card's finance section, the payment, fine, correction, carry-over and attendance dialogs, the tutor's Finances page with balances | met: rendering of names, notes and amounts (T-14) | F4, F1b |
 | F6 | `feat/ledger-student-view` | D12 and D13 in the backend: the student's entries, marks, the receipt context, the three reference kinds, mint rules and limits, the 30-day deletion of rejected marks, the student purge effects | met: uploads, student scope (T-6, T-13, T-20, T-35) | F4 |
 | F7 | `feat/ledger-student-ui` | The student's balance and mark dialog; the tutor's confirm and reject | met: uploads in a new flow, mark notes rendered to the tutor (T-14) | F6, F5 |
@@ -447,8 +455,8 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
 1. Section 7 holds 21 rows: `grep -c '^| F' knowledge/plans/fin.md` prints 21. Every row's task plan names this plan.
 2. **F1a:**
    - `docs/requirements/functional.md` holds `FR-19`;
-   - `docs/decisions/` holds ADR-0027, ADR-0028 and ADR-0029, each pending owner review;
-   - `docs/threat-model.md` holds `T-50` and `T-51`;
+   - `docs/decisions/` holds ADR-0028, ADR-0029 and ADR-0030, each pending owner review;
+   - `docs/threat-model.md` holds `T-52` and `T-53`;
    - the "Credentials in URLs" bullet of `AGENTS.md` names `payment_mark`, `ledger_entry` and `finance_record`.
 3. **F1b:** the study file exists with at least three products, each with a source and a check date.
 4. **F2a:** for an `unverified` account with a `provisional` relationship, one integration test per surface proves that it receives none of the relationship's content, and a second proves that it receives it once the relationship is `active`. The surfaces:
@@ -502,10 +510,10 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
    - any reversal of a transfer answers `409`;
    - a relationship reactivated through a merge, a join request or a new invitation keeps its shared ledger.
 8. **F6:**
-   - another student of the same tutor, a student whose relationship is `provisional`, `reclaim_pending` or ended, and another tutor each get `404` on a ledger, entry, mark or receipt they do not own;
+   - another verified student of the same tutor, a verified student whose relationship is `reclaim_pending` or ended, and another verified tutor each get `404` on a ledger, entry, mark or receipt they do not own;
    - a student gets `403` on recording a payment, writing a reversal or confirming their own mark;
    - a student of an `active` relationship sees only their shared ledger: no entry of a tutor-only ledger in any answer, frame or export, including a reversal written today of a charge on a tutor-only ledger, and only the transfer of a carry-over;
-   - a student of a `provisional`, `reclaim_pending` or ended relationship gets `404` on their own relationship's ledger;
+   - an unverified student with a `provisional` link gets `403 email_not_verified` before scope checks on their own ledger route. A verified student with a `reclaim_pending` or ended link gets `404`;
    - a student addressing a tutor-only ledger or entry of their own relationship gets `404`;
    - no student answer, calendar item or frame carries a lesson's price override or another participant's attendance;
    - a rejected mark shows `rejected` with its reason, and a pending mark can be deleted by its student;
@@ -541,7 +549,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
 
 ## 9. Risks
 
-- **The acceptance hand-over is the largest risk.** Money history on a card that any holder of the link may accept is mitigated by D3's carry-over, D2's lesson hand-over and T-51's tests, with T-44's residual stated.
+- **The acceptance hand-over is the largest risk.** Money history on a card that any holder of the link may accept is mitigated by D3's carry-over, D2's lesson hand-over and T-53's tests, with T-44's residual stated.
 - **Ledger correctness is trusted by tutors.** Append-only entries, single reversals, idempotency keys, the lock order and read-time reports keep it auditable. Unit tests cover the arithmetic; integration tests cover the job and the concurrency.
 - **Charging by the clock** debits a lesson the tutor forgot to cancel. The not-held mark and reversals undo it visibly, and Q1 lets the owner choose otherwise.
 - **Abuse:** marks, receipts and finance emails are limited by D12 and D15.
@@ -570,7 +578,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
   - Lessons that left `scheduled` while the link was `provisional` stay tutor-only, and the plan says so.
 - **Revision 9, 2026-12-01:** the owner's simplification of 2026-12-01 (Q19).
   - One provisional gate in scope resolution replaces `planned_at` and the per-lesson narrowing: a `provisional` account reaches nothing of the card until the relationship is `active`.
-  - D1, D2, T-51, section 5 and the criteria follow it.
+  - D1, D2, T-53, section 5 and the criteria follow it.
 - **Revision 8, 2026-12-01:** resolves the review of revision 7 (Q17):
   - `planned_at` on series and lessons, so a `provisional` account is excluded from the current audience of earlier plans, including later occurrences, everywhere the audience is used;
   - group-lesson fines shown with their amount but no reason;

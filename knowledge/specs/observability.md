@@ -183,3 +183,7 @@ Lifecycle marking and closure records are emitted only after their transaction c
 Successful draft saves log `program.draft.saved` at INFO with the tutor and program lesson identifiers. The title and body are excluded. A request failure uses the route template and the common normalized error, with no lesson content.
 
 The document preview worker records `program.preview.failed` at WARN with the normalized error kind (or `write` when returning a page fails). The conversion job disables container logging. File names, source bytes, page bytes and converter diagnostics are excluded.
+
+## Financial events
+
+From the finance stage (F4, F6, F9), log committed entry and mark writes at INFO with kind and identifiers only. Record counts, duration and error kind through `job.run` for charging and daily summaries, including deferred work and missed windows. Do not put amounts, balances, names, categories, notes, reasons, dates requested, receipt contents, filenames, URLs or idempotency keys in diagnostics. See [finance observability](finance.md#observability).

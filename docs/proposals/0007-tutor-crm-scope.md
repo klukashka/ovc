@@ -1,6 +1,6 @@
 # Proposal 0007: A tutor CRM in OVC, data export, a familiar messenger and simpler homework
 
-- Status: proposed; the owner approved the plan of its first stage and this proposal's scope on 2026-11-23 (wording pending owner review); on 2026-12-01, after the owner's decisions to respect Weekify's `robots.txt` and to treat facts from its rendered home page as script-derived, its statements about Weekify were reworded to what allowed sources or the owner's own description support, with no decision changed (pending owner review)
+- Status: part 4 accepted on 2026-12-14 within the [finance plan](../../knowledge/plans/fin.md), wording pending owner review. Remaining scope as previously proposed; the owner approved the plan of its first stage and this proposal's scope on 2026-11-23 (wording pending owner review); on 2026-12-01, after the owner's decisions to respect Weekify's `robots.txt` and to treat facts from its rendered home page as script-derived, its statements about Weekify were reworded to what allowed sources or the owner's own description support, with no decision changed (pending owner review)
 - Reviewed: scope decisions taken by the project owner by multiple-choice questions on 2026-11-23, listed under Decision; wording pending owner review
 - Author: agent, from the owner's comments of 2026-11-23
 - Date: 2026-11-23

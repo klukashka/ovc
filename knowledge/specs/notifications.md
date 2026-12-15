@@ -39,7 +39,7 @@ Behavior for FR-13 and the worker that delivers it. Decisions: [ADR-0006](../../
   - when a relationship ends, the cancelled lessons are listed in the `relationship.ended` email, and no separate `lesson.cancelled` emails go out;
   - when a group is archived, in the `group.archived` email, likewise; the email and its in-app row go only to the members on the roster of at least one lesson the archiving cancelled, and every lesson it cancels freezes the same members, so an archiving that cancels nothing, such as a repeated archiving after an unarchiving, notifies nobody. The email says the group's future lessons are cancelled and lists them under the same heading as the relationship emails ("These lessons were cancelled:") (pending owner review);
   - when a tutor deletes their account, in the `tutor.deleted` email, and no other email goes out for that deletion;
-  - a provisional link's discarded lessons are cancelled silently, with no email and no in-app row ([lessons and series](schedule.md#lessons-and-series)).
+  - from the finance stage (F2), handing future lessons to a replacement card on discard, silently cancelling on card withdrawal and removing provisional lessons on tutor deletion produce no cancellation email and no in-app row ([lessons and series](schedule.md#lessons-and-series)).
 - **Finding the listed lessons at dispatch:** payloads stay identifiers only, and the worker finds each aggregated email's lessons from the cancellation cause, the subject and the instant ([schedule](schedule.md#lessons-and-series)):
   - `relationship.ended` lists the lessons with `cancel_cause = 'relationship_ended'` of that relationship whose `cancelled_at` equals its `ended_at`, read through the relationship's `(relationship_id, starts_at)` index from that instant on, because every lesson it cancelled started after it;
   - `group.archived` lists the lessons with `cancel_cause = 'group_archived'` of that group whose `cancelled_at` equals its `archived_at` and whose roster includes the recipient;
@@ -78,7 +78,7 @@ Behavior for FR-13 and the worker that delivers it. Decisions: [ADR-0006](../../
 
 - **Window and bound:** creation strictly after the current server-clock instant minus 14 days, newest first by `(created_at, id)`, at most ten rows. A row exactly 14 days old is excluded. The list is empty rather than `null` when no rows qualify; it has no cursor or separate total.
 - **Scope:** only rows whose recipient is the caller. The student's `?tutor=` filter does not narrow this list; export updates have no tutor. Labels, label kinds, deletion flags, colours and links are resolved at read time under the caller's current scope as [labels and links](#labels-and-links) defines, so an inaccessible subject has no link and no out-of-scope label.
-- **Homework lifecycle:** the existing student homework-row predicate applies before the limit: the referenced submission must belong to the recipient, its issue must not be marked for erasure, and its relationship must be `active`, `provisional` or `ended`. The filter does not require an active issue: `issue.withdrawn` remains with neither title nor link; a `reclaim_pending` or discarded link hides it.
+- **Homework lifecycle:** the existing student homework-row predicate applies before the limit: the referenced submission must belong to the recipient, its issue must not be marked for erasure, and its relationship must be `active` or `ended` (from the finance stage, F2a). The filter does not require an active issue: `issue.withdrawn` remains with neither title nor link; a `reclaim_pending` or discarded link hides it.
 - **Fields:** `id`, `event`, `created_at`, `label`, `label_deleted`, `label_kind`, `colour` and `link`. Each role's schema enumerates only its own informational events. Rows have no read state, and reading Home changes nothing.
 - **The only list:** since the change that removes the notification list routes and in-app action rows (pending owner review), Recent updates is the only place the rows are read: `GET /notifications` and `POST /notifications/read` are gone and answer `404 not_found` like any unknown route, rows of the action and lesson events are no longer written, and the 14-day retention equals this window.
 
@@ -105,7 +105,7 @@ Slice 5 widened the notification `event` check with `group.archived` and the fou
 | `group.archived` | each member at archiving, when the archiving cancelled at least one lesson | the group | the student recipient | the tutor archives the group and the archiving cancels lessons (pending owner review) |
 
 - `relationship_id` names the recipient's relationship with the tutor, so students see the tutor colour.
-- The cancellations of an ending or an archiving are part of the `relationship.ended` and `group.archived` rows; a tutor deletion and a provisional link's discarded lessons insert none.
+- The cancellations of an ending or an archiving are part of the `relationship.ended` and `group.archived` rows; from the finance stage (F2), a tutor deletion, a discard hand-over and a card withdrawal insert none.
 
 ### In-app producers in slice 9
 
@@ -364,3 +364,15 @@ The kind `meeting_ended_hint` runs in the `provider_call` lane through the gener
 ### Registered meeting recovery job
 
 Production startup registers `meeting.recovery` once per minute with the existing bounded scanner and four `provider_call` slots per process. Each pass still selects at most 100 candidates, advances the persistent CAS cursor, and removes at most 100 eligible seven-day receipts inside one 20-second budget. Effects keep their 30-second deadline and finite eight-attempt cycle. API test-control Tick uses this same composition; the separate shared-test-clock worker does not run independently. Registration creates no new Create dispatch, callback, public route or automatic replenishment of exhausted cycles. The scanner and effect diagnostics remain the existing fixed events and safe fields.
+
+## Finance notifications
+
+From the finance stage (F2a), no relationship update or lesson email reaches an unverified student. From F9, [finance reminders](finance.md#reminders) add three optional groups. Keep existing one-byte unsubscribe codes unchanged.
+
+| Code | Group | Production and dispatch |
+|---|---|---|
+| 7 | `low_balance` | Tutor Recent updates and email for a downward crossing of the total, including cards without accounts. Student email only for a crossing on their own shared ledger while active, gated by the student delivery flag at enqueue and dispatch. |
+| 8 | `payment_marks` | Tutor Recent updates and email on `payment_marked`. At dispatch require a pending mark on a retained card with its name. No email when a payment is recorded or confirmed. |
+| 9 | `morning_summary` | Opted-in active confirmed tutor only. A job every five minutes checks the local 08:00 to 11:00 window, storing one marker per tutor and local day even for a skipped empty summary. Include counts and lesson times only. |
+
+Recheck preferences and audience at dispatch. No email goes to an invited card. Drop obsolete crossings and discarded links. Low-balance email goes at most once per relationship, recipient and day. Each of the first two kinds has a separate ten-per-recipient UTC-day cap. The daily summary is outside those caps. Suppressing email does not remove informational rows.

@@ -2,6 +2,8 @@
 
 Status: amended 2026-10-20 with ADR-0004 to ADR-0012, and 2026-10-22 with ADR-0013 and with ADR-0014 and its notes on ADR-0005 and ADR-0009, and 2026-10-26 with ADR-0015 and its notes on ADR-0006 and ADR-0008 and with ADR-0016, and with ADR-0017, pending owner review; amended 2026-10-27 with ADR-0018 (pending owner review); amended 2026-11-10 with ADR-0022 and its note on ADR-0019 (pending owner review); amended 2026-11-11 with ADR-0023 and its notes on ADR-0019 and ADR-0022 (pending owner review); amended 2026-11-23 with ADR-0024 and its note on ADR-0008 (pending owner review); amended 2026-11-23 with ADR-0025 and its notes on ADR-0019, ADR-0022 and ADR-0023 (pending owner review); amended 2026-11-27 with ADR-0026 and its note on ADR-0018 (pending owner review); amended 2026-11-27 with the change that makes CI the merge gate, in the notes on ADR-0018 and ADR-0026 (pending owner review); amended 2026-12-04 with ADR-0027 and its notes on ADR-0005 and ADR-0024 (pending owner review); pending line-by-line owner review.
 
+Finance stage records ADR-0028 to ADR-0030 and amendments to ADR-0014 and ADR-0024 are pending owner review.
+
 One record per significant decision, in the MADR shape: context, decision, alternatives considered, consequences, where it is applied. Records are numbered in writing order and never renumbered; a record that changes an earlier one says so in its header (`Supersedes` / `Superseded by`), and the earlier record is kept with its status updated ([ADR-0001](0001-record-architecture-decisions.md)).
 
 | Record | Decision | Status |
@@ -33,6 +35,9 @@ One record per significant decision, in the MADR shape: context, decision, alter
 | [ADR-0025](0025-export-upload-cleanup-adoption.md) | Export archives adopt ADR-0019's durable cleanup journal, keyed by a build identifier, with a fourth capacity class, `export`, of 256 unresolved intents (pending owner review) | accepted, 2026-11-23 |
 | [ADR-0026](0026-github-hosting-and-ci.md) | A public GitHub repository as `origin` without a license file, and a shadow CI on GitHub-hosted runners dispatched from `main` that runs `main`'s check list beside the local gate and decides no merge; exact push and dispatch forms for the coordinator, no stored secrets and no caches (pending owner review) | accepted, 2026-11-27; amended the same day by the change that makes CI the merge gate (pending owner review) |
 | [ADR-0027](0027-operator-curated-task-bank.md) | An operator-curated shared task bank that every confirmed tutor reads, with keys readable by every reader, and an own bank per tutor; source links, a basket and variants, `ovc-admin` import with staged pictures, ordinary and legal takedown with tombstones, no attribution of persons (pending owner review) | accepted, 2026-12-05 |
+| [ADR-0028](0028-lessons-without-an-account.md) | Lessons without an account, provisional access and transfer of future lessons and ledgers (pending owner review) | accepted, 2026-12-15 |
+| [ADR-0029](0029-finance-ledger.md) | Append-only ledgers, charges, reversals and student payment marks (pending owner review) | accepted, 2026-12-15 |
+| [ADR-0030](0030-receipt-upload-cleanup-adoption.md) | Receipt uploads adopt the durable journal with a separate limit of 256 unresolved intents (pending owner review) | accepted, 2026-12-15 |
 
 ## Writing a new record
 
