@@ -1,4 +1,5 @@
 import { type ReactElement, type ReactNode, type RefObject, type SyntheticEvent, useId, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
@@ -505,6 +506,7 @@ function DeleteAccountDialog({
 type AccountDialog = 'password' | 'signOutEverywhere' | 'delete' | null;
 
 export function AccountSettingsPage(): ReactElement {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const passwordButton = useRef<HTMLButtonElement>(null);
@@ -548,6 +550,10 @@ export function AccountSettingsPage(): ReactElement {
               label: t('settings.deleteAccount'),
               danger: true,
               onChoose: (): void => {
+                if (me.password_setup_required) {
+                  void navigate('/forgot-password');
+                  return;
+                }
                 setDialog('delete');
               },
             },
@@ -564,19 +570,26 @@ export function AccountSettingsPage(): ReactElement {
             {t('settings.security')}
           </h2>
           {passwordNotice === 0 ? null : <FocusedNotice key={passwordNotice} message={t('settings.passwordChanged')} />}
+          {me.password_setup_required && <p>{t('settings.passwordSetupHint')}</p>}
           <SettingsRows>
             <SettingsRow label={t('settings.password')}>
-              <button
-                ref={passwordButton}
-                type="button"
-                onClick={() => {
-                  setPasswordNotice(0);
-                  setDialog('password');
-                }}
-                className={quietButtonClass}
-              >
-                {t('settings.changePassword')}
-              </button>
+              {me.password_setup_required ? (
+                <Link className={quietButtonClass} to="/forgot-password">
+                  {t('settings.setPassword')}
+                </Link>
+              ) : (
+                <button
+                  ref={passwordButton}
+                  type="button"
+                  onClick={() => {
+                    setPasswordNotice(0);
+                    setDialog('password');
+                  }}
+                  className={quietButtonClass}
+                >
+                  {t('settings.changePassword')}
+                </button>
+              )}
             </SettingsRow>
           </SettingsRows>
         </section>

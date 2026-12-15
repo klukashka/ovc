@@ -1,6 +1,8 @@
 import type { SettingsTexts } from './settingsTexts.ts';
 
 export const settingsTexts: SettingsTexts = {
+  setPassword: 'Задать пароль через почту',
+  passwordSetupHint: 'Для экспорта и удаления аккаунта задайте пароль по ссылке из письма OVC.',
   sections: 'Разделы настроек',
   profile: 'Профиль',
   account: 'Аккаунт',

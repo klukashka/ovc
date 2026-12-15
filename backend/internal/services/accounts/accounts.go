@@ -65,18 +65,20 @@ type PasswordHasher interface {
 }
 
 type Profile struct {
-	ID             domain.UserID
-	Role           domain.Role
-	State          domain.AccountState
-	Email          string
-	EmailVerified  bool
-	Name           string
-	Language       domain.Language
-	Timezone       string
-	Theme          domain.Theme
-	AvatarID       *domain.AttachmentID
-	ReclaimPending bool
-	Tutor          *TutorText
+	ExternalConsentCurrent bool
+	PasswordSetupRequired  bool
+	ID                     domain.UserID
+	Role                   domain.Role
+	State                  domain.AccountState
+	Email                  string
+	EmailVerified          bool
+	Name                   string
+	Language               domain.Language
+	Timezone               string
+	Theme                  domain.Theme
+	AvatarID               *domain.AttachmentID
+	ReclaimPending         bool
+	Tutor                  *TutorText
 }
 
 type TutorText struct {
@@ -299,7 +301,7 @@ func (s *Service) Me(ctx context.Context, principal Principal) (Profile, error) 
 	if err != nil {
 		return Profile{}, err
 	}
-	profile := Profile{
+	profile := Profile{ExternalConsentCurrent: user.ExternalConsentVersion == string(domain.CurrentConsentVersion), PasswordSetupRequired: user.PasswordSetupRequired,
 		ID: user.ID, Role: user.Role, State: user.State, Email: user.Email, EmailVerified: user.EmailVerifiedAt != nil,
 		Name: user.Name, Language: user.Language, Timezone: user.Timezone, Theme: user.Theme,
 	}

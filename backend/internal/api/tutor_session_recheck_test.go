@@ -382,7 +382,7 @@ func TestTutorSessionGuardsRejectUnusableIdentitiesAndKeepFreshReplays(t *testin
 				h.forgot(t, tutorEmail)
 				h.tick(t)
 				token := latestToken(t, h.mailTo(t, tutorEmail), resetSubject)
-				if _, err := h.accounts.ResetPassword(ctx, token, "replacement tutor password"); err != nil {
+				if _, err := h.accounts.ResetPassword(ctx, token, "replacement tutor password", false); err != nil {
 					t.Fatal(err)
 				}
 			}

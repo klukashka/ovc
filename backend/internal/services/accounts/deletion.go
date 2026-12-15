@@ -210,6 +210,9 @@ func (p *Purger) PurgeDeleted(ctx context.Context, now time.Time) (int64, error)
 }
 
 func (p *Purger) CleanupUnverified(ctx context.Context, now time.Time) (int64, error) {
+	if err := p.store.Repositories().Users.PurgeIdentityAttempts(ctx, now); err != nil {
+		return 0, err
+	}
 	return p.purgeDue(ctx, now, func(ctx context.Context, repos repositories.Repositories, skip int32) ([]domain.UserID, error) {
 		return repos.Users.UnverifiedSince(ctx, now.Add(-unverifiedLifetime), skip, purgeBatch)
 	})

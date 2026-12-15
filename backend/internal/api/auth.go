@@ -80,9 +80,10 @@ type OperationAudience struct {
 type principalKey struct{}
 
 type Auth struct {
-	Accounts       *accounts.Service
-	PublicOrigin   string
-	TrustedProxies []netip.Prefix
+	IdentityProviders map[string]ExternalProvider
+	Accounts          *accounts.Service
+	PublicOrigin      string
+	TrustedProxies    []netip.Prefix
 }
 
 type router struct {
@@ -255,6 +256,7 @@ func (r *router) registerAuth() {
 	register(r, logoutAll, AudienceUnverifiedOK, r.logoutAll)
 	register(r, operation("users-me", http.MethodGet, "/api/v1/users/me"), AudienceUnverifiedOK, r.me)
 	r.registerAccountFlows()
+	r.registerExternalLogin()
 	r.registerProfileRoutes()
 	r.registerReclaimRoutes()
 	r.registerPreferenceRoutes()
