@@ -55,7 +55,7 @@ function HeldEmptyState({
   readonly children: ReactElement;
 }): ReactElement {
   return held ? (
-    <div aria-busy={busy} inert className="w-full opacity-60">
+    <div aria-busy={busy} inert className="w-full">
       {children}
     </div>
   ) : (
@@ -287,7 +287,8 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const shown = results?.bank === bank ? results : null;
   const previous = switching ? results : null;
   const listed = shown ?? previous;
-  const stale = shown === null || !sameFilters(visibleFilters(bank, draft), shown.filters);
+  const comparedFilters = shown?.filters ?? visibleFilters(bank, applied);
+  const stale = !sameFilters(visibleFilters(bank, draft), comparedFilters);
   const emptyOwn =
     listed !== null && listed.bank === 'own' && listed.total === 0 && sameFilters(listed.filters, noFilters);
   const busy = loading === 'search' || loading === 'refresh';
@@ -305,15 +306,18 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
 
   return (
     <>
-      <SegmentedControl
-        name={{ label: t('bank.switch') }}
-        segments={banks.map((value) => ({ value, label: t(`bank.${value}`) }))}
-        chosen={bank}
-        onChoose={(value) => {
-          setSettledBank(null);
-          setSearchParams(value === 'own' ? { bank: 'own' } : {});
-        }}
-      />
+      <div className="flex items-center gap-2">
+        <SegmentedControl
+          name={{ label: t('bank.switch') }}
+          segments={banks.map((value) => ({ value, label: t(`bank.${value}`) }))}
+          chosen={bank}
+          onChoose={(value) => {
+            setSettledBank(null);
+            setSearchParams(value === 'own' ? { bank: 'own' } : {});
+          }}
+        />
+        {switching && <DelayedLoading inline />}
+      </div>
       <BankFilters
         bank={bank}
         nodes={nodes}
@@ -377,7 +381,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
           </EmptyState>
         </HeldEmptyState>
       ) : (
-        <div aria-busy={busy} inert={previous !== null} className={previous === null ? 'w-full' : 'w-full opacity-60'}>
+        <div aria-busy={busy} inert={previous !== null} className="w-full">
           <TaskList
             key={listed.searchId}
             results={listed}
