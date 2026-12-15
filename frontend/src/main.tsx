@@ -18,6 +18,7 @@ import { httpAuthTransport } from './lib/api/transport.ts';
 import { createI18n } from './lib/i18n/i18n.ts';
 import { isLanguage } from './lib/i18n/resources.ts';
 import { browserPreferenceStoreOrMemory } from './lib/preferences/store.ts';
+import { lastInputWasKeyboard } from './components/frame/inputModality.ts';
 import { createRouter } from './routes/router.tsx';
 
 const rootElement = document.getElementById('root');
@@ -78,6 +79,75 @@ session.subscribe(() => {
 });
 followSystemTheme(document.documentElement, window.matchMedia(darkSchemeQuery));
 void session.start();
+
+let firstHint: { target: Element; started: number; focus: boolean } | undefined;
+let loadingHints = false;
+let waitForMovement = false;
+const pendingHints = new AbortController();
+const hintOptions = { capture: true, signal: pendingHints.signal };
+function forgetHint(): void {
+  firstHint = undefined;
+}
+function requestHints(event: PointerEvent | FocusEvent): void {
+  const focus = event.type === 'focusin';
+  if (
+    focus
+      ? !lastInputWasKeyboard()
+      : waitForMovement || !(event instanceof PointerEvent && event.pointerType === 'mouse' && event.buttons === 0)
+  )
+    return;
+  const target = event.target instanceof Element ? event.target.closest('[data-hint]') : null;
+  if (!target) return;
+  if (target !== firstHint?.target || focus) firstHint = { target, started: browserScheduler.wallClock(), focus };
+  if (loadingHints) return;
+  loadingHints = true;
+  void import('./components/ui/Tooltip.tsx')
+    .then(({ subscribe }) => {
+      subscribe(browserScheduler, firstHint);
+    })
+    .catch(() => {
+      console.error('action_hints_load_failed');
+    })
+    .finally(() => {
+      pendingHints.abort();
+      forgetHint();
+    });
+}
+document.addEventListener(
+  'scroll',
+  () => {
+    if (loadingHints && !firstHint?.focus) {
+      forgetHint();
+      waitForMovement = true;
+    }
+  },
+  hintOptions,
+);
+document.addEventListener(
+  'pointermove',
+  (event) => {
+    if (waitForMovement) {
+      waitForMovement = false;
+      requestHints(event);
+    }
+  },
+  hintOptions,
+);
+window.addEventListener('blur', forgetHint, { signal: pendingHints.signal });
+window.addEventListener('resize', forgetHint, hintOptions);
+document.addEventListener('pointerover', requestHints, hintOptions);
+document.addEventListener('focusin', requestHints, hintOptions);
+document.addEventListener(
+  'pointerout',
+  (event) => {
+    if (!firstHint?.focus && !(event.relatedTarget instanceof Node && firstHint?.target.contains(event.relatedTarget)))
+      forgetHint();
+  },
+  hintOptions,
+);
+document.addEventListener('pointerdown', forgetHint, hintOptions);
+document.addEventListener('keydown', forgetHint, hintOptions);
+document.addEventListener('click', forgetHint, hintOptions);
 
 createRoot(rootElement).render(
   <StrictMode>

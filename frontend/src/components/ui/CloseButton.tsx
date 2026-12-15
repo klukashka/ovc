@@ -19,6 +19,7 @@ export function CloseButton({
 }): ReactElement {
   return (
     <ActionButton
+      hint
       ref={ref ?? null}
       busy={false}
       unavailable={unavailable}

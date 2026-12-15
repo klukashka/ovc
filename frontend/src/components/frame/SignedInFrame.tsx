@@ -36,7 +36,7 @@ import { SidebarIcon } from '../ui/icons.tsx';
 import { FrameDialog } from './FrameDialog.tsx';
 import { OfflineBanner } from './OfflineBanner.tsx';
 import { BottomBar, MoreSheet, PhoneTopBar } from './PhoneFrame.tsx';
-import { Sidebar, type RailTipProps } from './Sidebar.tsx';
+import { Sidebar } from './Sidebar.tsx';
 import { PanelSeparator } from './PanelSeparator.tsx';
 import { type PanelWidth, parsedWidth, serializedWidth, sidebarBounds } from './panelWidths.ts';
 import { StudentConfirmation } from './StudentConfirmation.tsx';
@@ -70,6 +70,7 @@ function ShowSidebarButton({
     <button
       ref={buttonRef}
       type="button"
+      data-hint=""
       aria-label={news ? t('frame.showSidebarWithNews') : t('frame.showSidebar')}
       aria-expanded={expanded}
       data-frame-only=""
@@ -317,11 +318,11 @@ export function SignedInFrame({
     setSheetOpen(false);
   }, []);
 
-  const sidebarToggle = (tipProps: RailTipProps): ReactNode => (
+  const sidebarToggle = (): ReactNode => (
     <button
-      {...tipProps}
       ref={toggleButton}
       type="button"
+      data-hint=""
       aria-label={rail ? t('frame.expandSidebar') : t('frame.collapseSidebar')}
       aria-expanded={automaticRail ? railOverlayOpen : !rail}
       data-frame-control="sidebarToggle"
@@ -341,6 +342,7 @@ export function SignedInFrame({
   const overlayToggle = (): ReactNode => (
     <button
       type="button"
+      data-hint=""
       aria-label={t('frame.collapseSidebar')}
       data-frame-control="sidebarToggle"
       onClick={closeRailOverlay}

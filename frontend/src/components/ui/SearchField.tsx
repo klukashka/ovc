@@ -63,6 +63,7 @@ export function SearchField({
       {value === '' ? null : (
         <button
           type="button"
+          data-hint=""
           aria-label={clearLabel}
           onClick={() => {
             onValueChange('');
