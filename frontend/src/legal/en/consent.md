@@ -1,6 +1,6 @@
 ---
-version: 2026-11-26.1
-date: 2026-11-26
+version: 2026-12-15.1
+date: 2026-12-15
 status: draft
 ---
 
@@ -23,6 +23,8 @@ status: draft
 **4. Data.**
 
 - Name, email, password as a hash, language, timezone, profile photo, lesson details, messages and files, answers to assignments, technical sign-in data and IP addresses.
+
+- When you sign in through Yandex ID or VK ID, OVC processes the provider name and the account identifier it supplies. On first linking an existing account, OVC records the consent version and the date of acceptance.
 
 **5. Actions and methods.**
 

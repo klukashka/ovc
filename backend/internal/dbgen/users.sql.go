@@ -307,7 +307,7 @@ func (q *Queries) GetTutorStanding(ctx context.Context, id domain.UserID) (GetTu
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, role, state, state_before_block, email, email_verified_at, password_hash, name, language, timezone, theme, consent_version, consent_at, unverified_since, deleted_at, created_at, updated_at, reclaim_until FROM users WHERE email = $1
+SELECT id, role, state, state_before_block, email, email_verified_at, password_hash, name, language, timezone, theme, consent_version, consent_at, unverified_since, deleted_at, created_at, updated_at, reclaim_until, password_setup_required, external_consent_version, external_consent_at FROM users WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -332,12 +332,15 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ReclaimUntil,
+		&i.PasswordSetupRequired,
+		&i.ExternalConsentVersion,
+		&i.ExternalConsentAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, role, state, state_before_block, email, email_verified_at, password_hash, name, language, timezone, theme, consent_version, consent_at, unverified_since, deleted_at, created_at, updated_at, reclaim_until FROM users WHERE id = $1
+SELECT id, role, state, state_before_block, email, email_verified_at, password_hash, name, language, timezone, theme, consent_version, consent_at, unverified_since, deleted_at, created_at, updated_at, reclaim_until, password_setup_required, external_consent_version, external_consent_at FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id domain.UserID) (User, error) {
@@ -362,6 +365,9 @@ func (q *Queries) GetUserByID(ctx context.Context, id domain.UserID) (User, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ReclaimUntil,
+		&i.PasswordSetupRequired,
+		&i.ExternalConsentVersion,
+		&i.ExternalConsentAt,
 	)
 	return i, err
 }
@@ -597,18 +603,19 @@ func (q *Queries) LockTutorProfiles(ctx context.Context, userIds []pgtype.UUID) 
 }
 
 const lockUserCredentials = `-- name: LockUserCredentials :one
-SELECT password_hash, state FROM users WHERE id = $1 FOR NO KEY UPDATE
+SELECT password_hash, state, external_consent_version FROM users WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type LockUserCredentialsRow struct {
-	PasswordHash string
-	State        domain.AccountState
+	PasswordHash           string
+	State                  domain.AccountState
+	ExternalConsentVersion string
 }
 
 func (q *Queries) LockUserCredentials(ctx context.Context, id domain.UserID) (LockUserCredentialsRow, error) {
 	row := q.db.QueryRow(ctx, lockUserCredentials, id)
 	var i LockUserCredentialsRow
-	err := row.Scan(&i.PasswordHash, &i.State)
+	err := row.Scan(&i.PasswordHash, &i.State, &i.ExternalConsentVersion)
 	return i, err
 }
 
@@ -716,6 +723,7 @@ func (q *Queries) ReplaceTutorCodeIfFree(ctx context.Context, arg ReplaceTutorCo
 const replaceUserPassword = `-- name: ReplaceUserPassword :execrows
 UPDATE users
 SET password_hash = $1,
+    password_setup_required = false,
     state = CASE WHEN state = 'unverified' THEN 'active' ELSE state END,
     email_verified_at = COALESCE(email_verified_at, $2::timestamptz),
     updated_at = $2::timestamptz
