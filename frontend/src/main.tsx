@@ -81,11 +81,14 @@ followSystemTheme(document.documentElement, window.matchMedia(darkSchemeQuery));
 void session.start();
 
 let firstHint: { target: Element; started: number; focus: boolean } | undefined;
+let cancelLoad: (() => void) | undefined;
 let loadingHints = false;
 let waitForMovement = false;
 const pendingHints = new AbortController();
 const hintOptions = { capture: true, signal: pendingHints.signal };
 function forgetHint(): void {
+  cancelLoad?.();
+  cancelLoad = undefined;
   firstHint = undefined;
 }
 function requestHints(event: PointerEvent | FocusEvent): void {
@@ -97,9 +100,18 @@ function requestHints(event: PointerEvent | FocusEvent): void {
   )
     return;
   const target = event.target instanceof Element ? event.target.closest('[data-hint]') : null;
-  if (!target) return;
-  if (target !== firstHint?.target || focus) firstHint = { target, started: browserScheduler.wallClock(), focus };
+  if (!target || (!focus && target === firstHint?.target)) return;
+  forgetHint();
+  firstHint = { target, started: browserScheduler.wallClock(), focus };
   if (loadingHints) return;
+  if (focus) loadHints();
+  else cancelLoad = browserScheduler.schedule(150, loadHints);
+}
+function loadHints(): void {
+  if (!firstHint?.target.isConnected) {
+    forgetHint();
+    return;
+  }
   loadingHints = true;
   void import('./components/ui/Tooltip.tsx')
     .then(({ subscribe }) => {
@@ -116,7 +128,7 @@ function requestHints(event: PointerEvent | FocusEvent): void {
 document.addEventListener(
   'scroll',
   () => {
-    if (loadingHints && !firstHint?.focus) {
+    if (firstHint && !firstHint.focus) {
       forgetHint();
       waitForMovement = true;
     }
