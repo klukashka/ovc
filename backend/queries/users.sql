@@ -76,6 +76,7 @@ WHERE id = @id AND state = 'unverified';
 -- name: ReplaceUserPassword :execrows
 UPDATE users
 SET password_hash = @password_hash,
+    password_setup_required = false,
     state = CASE WHEN state = 'unverified' THEN 'active' ELSE state END,
     email_verified_at = COALESCE(email_verified_at, sqlc.arg(now)::timestamptz),
     updated_at = sqlc.arg(now)::timestamptz

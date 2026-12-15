@@ -31,7 +31,11 @@ async function signOutThroughTheMenu(page: Page): Promise<void> {
 function authResponses(page: Page): Response[] {
   const seen: Response[] = [];
   page.on('response', (response) => {
-    if (new URL(response.url()).pathname.startsWith('/api/v1/auth/')) {
+    const path = new URL(response.url()).pathname;
+    if (
+      path.startsWith('/api/v1/auth/') &&
+      !(response.request().method() === 'GET' && path === '/api/v1/auth/external')
+    ) {
       seen.push(response);
     }
   });
