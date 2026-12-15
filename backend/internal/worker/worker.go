@@ -48,12 +48,13 @@ type Job struct {
 }
 
 type Worker struct {
-	logger *slog.Logger
-	clock  clock.Source
-	outbox *outbox.Service
-	lanes  []Lane
-	jobs   []Job
-	timing Timing
+	preview func(context.Context) error
+	logger  *slog.Logger
+	clock   clock.Source
+	outbox  *outbox.Service
+	lanes   []Lane
+	jobs    []Job
+	timing  Timing
 
 	claimLanes []ClaimLane
 }
@@ -100,6 +101,11 @@ func (w *Worker) Tick(ctx context.Context, now time.Time) error {
 	})
 }
 
+func (w *Worker) WithProgramPreview(run func(context.Context) error) *Worker {
+	w.preview = run
+	return w
+}
+
 func (w *Worker) Run(ctx context.Context) error {
 	stop, abort := context.WithCancel(ctx)
 	defer abort()
@@ -107,6 +113,9 @@ func (w *Worker) Run(ctx context.Context) error {
 	schedulers := []<-chan error{core.Run(stop, w.logger, "worker-scheduler", abortOnFailure(abort, func() error {
 		return w.scheduleEverySecond(stop, func(ctx context.Context, now time.Time) error { return w.schedule(ctx, now, shared) })
 	}))}
+	if w.preview != nil {
+		schedulers = append(schedulers, core.Run(stop, w.logger, "program-preview", abortOnFailure(abort, func() error { return w.preview(stop) })))
+	}
 	for _, lane := range w.claimLanes {
 		schedulers = append(schedulers, core.Run(stop, w.logger, "worker-claim-lane", abortOnFailure(abort, func() error {
 			return w.runClaimLane(stop, lane)

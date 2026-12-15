@@ -5,6 +5,7 @@ import "net/http"
 type ErrorCode string
 
 const (
+	ErrorInvalidRange               ErrorCode = "invalid_range"
 	ErrorBadRequest                 ErrorCode = "bad_request"
 	ErrorUnauthenticated            ErrorCode = "unauthenticated"
 	ErrorTokenExpired               ErrorCode = "token_expired"
@@ -57,6 +58,7 @@ type errorDefinition struct {
 }
 
 var errorCatalogue = []errorDefinition{
+	{ErrorInvalidRange, http.StatusRequestedRangeNotSatisfiable, "The requested byte range is invalid."},
 	{ErrorBadRequest, http.StatusBadRequest, "The request is malformed."},
 	{ErrorUnauthenticated, http.StatusUnauthorized, "Authentication is required."},
 	{ErrorTokenExpired, http.StatusUnauthorized, "The access token has expired."},
@@ -140,6 +142,8 @@ func ErrorCodeForStatus(status int) ErrorCode {
 		return ErrorBadRequest
 	case http.StatusNotFound:
 		return ErrorNotFound
+	case http.StatusRequestedRangeNotSatisfiable:
+		return ErrorInvalidRange
 	case http.StatusMethodNotAllowed:
 		return ErrorMethodNotAllowed
 	case http.StatusUnprocessableEntity:

@@ -523,7 +523,11 @@ func (s *Service) tutorActive(ctx context.Context, repos repositories.Repositori
 
 func (s *Service) PurgeBatch(ctx context.Context, repos repositories.Repositories, user domain.UserID, role domain.Role, now time.Time) (int64, error) {
 	if role == domain.RoleStudent {
-		deleted, err := (homework.Purge{Random: s.deps.Random, Logger: s.deps.Logger}).StudentBatch(ctx, repos, user, s.purgeBatchRows(), now)
+		deleted, err := repos.Programs.PurgeStudentReaders(ctx, user, s.purgeBatchRows())
+		if deleted > 0 || err != nil {
+			return deleted, err
+		}
+		deleted, err = (homework.Purge{Random: s.deps.Random, Logger: s.deps.Logger}).StudentBatch(ctx, repos, user, s.purgeBatchRows(), now)
 		if err != nil || deleted > 0 {
 			return deleted, err
 		}
@@ -535,6 +539,9 @@ func (s *Service) PurgeBatch(ctx context.Context, repos repositories.Repositorie
 func (s *Service) PurgeTutorBatch(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, now time.Time) (int64, error) {
 	if err := repos.TutorProfiles.Lock(ctx, tutor); err != nil {
 		return 0, err
+	}
+	if n, err := repos.Programs.PurgeTutorBatch(ctx, tutor, s.purgeBatchRows()); n > 0 || err != nil {
+		return n, err
 	}
 	steps := []func(context.Context, domain.UserID, int32) (int64, error){
 		repos.Lessons.DeleteRosterBatchOfTutor,

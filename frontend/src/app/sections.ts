@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import {
   type IconProps,
   CalendarIcon,
+  FolderIcon,
   ChatIcon,
   GroupIcon,
   HomeIcon,
@@ -16,7 +17,7 @@ import {
 export type Role = 'tutor' | 'student';
 
 export type SectionKey =
-  'today' | 'home' | 'schedule' | 'students' | 'groups' | 'homework' | 'messages' | 'tutors' | 'settings';
+  'today' | 'home' | 'schedule' | 'students' | 'groups' | 'homework' | 'messages' | 'programs' | 'tutors' | 'settings';
 
 export interface Section {
   readonly key: SectionKey;
@@ -40,6 +41,7 @@ export const roleSections: Readonly<Record<Role, readonly Section[]>> = {
     { key: 'home', to: '/home', matches: ['/home'], Icon: HomeIcon },
     { key: 'schedule', to: '/schedule', matches: ['/schedule', '/lessons'], Icon: CalendarIcon },
     { key: 'homework', to: '/homework', matches: ['/homework'], Icon: TaskIcon },
+    { key: 'programs', to: '/programs', matches: ['/programs'], Icon: FolderIcon },
     { key: 'messages', to: '/messages', matches: ['/messages'], Icon: ChatIcon },
     { key: 'tutors', to: '/tutors', matches: ['/tutors'], Icon: TutorIcon },
   ],
@@ -68,5 +70,5 @@ export const barSections: Readonly<Record<Role, readonly Section[]>> = {
 
 export const sheetSections: Readonly<Record<Role, readonly Section[]>> = {
   tutor: sectionsOf('tutor', ['students', 'groups']),
-  student: sectionsOf('student', ['tutors']),
+  student: sectionsOf('student', ['programs', 'tutors']),
 };

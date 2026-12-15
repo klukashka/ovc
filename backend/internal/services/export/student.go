@@ -139,6 +139,9 @@ func (b *studentBuild) takeInventory(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := b.inventoryProgram(ctx); err != nil {
+		return err
+	}
 	b.sink.total = b.inventory.items + boundedCount(len(b.inventory.files)) + 1
 	return nil
 }

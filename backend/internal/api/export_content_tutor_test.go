@@ -36,7 +36,7 @@ const (
 )
 
 var tutorDataKeys = []string{
-	"account", "bank_basket", "bank_tasks", "exported_at", "files", "format_version", "groups", "issues", "lessons", "library_folders", "library_items", "messages", "role",
+	"account", "bank_basket", "bank_tasks", "exported_at", "files", "format_version", "groups", "issues", "lessons", "library_folders", "library_items", "messages", "program_lessons", "role",
 	"series", "students", "submissions", "templates",
 }
 

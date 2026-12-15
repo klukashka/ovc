@@ -128,11 +128,11 @@ function addressesAfterRemoval(addresses: readonly string[], token: string): str
   return removed < 0 ? [...addresses] : addresses.slice(removed);
 }
 
-async function dotColours(rows: Locator): Promise<string[]> {
+async function avatarColours(rows: Locator): Promise<string[]> {
   return rows.evaluateAll((items) =>
     items.map((item) => {
-      const dot = item.querySelector('[aria-hidden="true"].rounded-full.size-2');
-      return dot === null ? '' : getComputedStyle(dot).backgroundColor;
+      const avatar = item.querySelector('summary [aria-hidden="true"].rounded-full');
+      return avatar === null ? '' : getComputedStyle(avatar).backgroundColor;
     }),
   );
 }
@@ -278,7 +278,7 @@ test.describe('Anna in Russian on a phone', () => {
     await expect(page).toHaveURL('/tutors');
     await expect(page.getByRole('heading', { level: 1, name: 'Мои репетиторы' })).toBeFocused();
     await expectTutors(myTutorRows(page), ['Мария', 'Pavel']);
-    const colours = await dotColours(myTutorRows(page));
+    const colours = await avatarColours(myTutorRows(page));
     expect(colours.every((colour) => colour !== '' && colour !== 'rgba(0, 0, 0, 0)')).toBe(true);
     expect(new Set(colours).size).toBe(2);
     expect(await invitationIsUsable(deployment, link)).toBe(false);

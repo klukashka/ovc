@@ -39,7 +39,13 @@ type IssueAudienceInput struct {
 	GroupID        *string `json:"group_id,omitempty" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
 }
 
+type ProgramIssueTarget struct {
+	ProgramID string `json:"program_id" format:"uuid"`
+	LessonID  string `json:"lesson_id" format:"uuid"`
+	Version   int64  `json:"version" minimum:"1"`
+}
 type NewIssue struct {
+	Program      *ProgramIssueTarget `json:"program,omitempty"`
 	TemplateID   string              `json:"template_id" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
 	Audience     IssueAudienceInput  `json:"audience"`
 	LessonID     *string             `json:"lesson_id" format:"uuid" nullable:"true" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
@@ -155,7 +161,12 @@ type IssueSubmission struct {
 	HasDraft            bool                    `json:"has_draft"`
 }
 
+type IssueProgramLesson struct {
+	ID    string `json:"id" format:"uuid"`
+	Title string `json:"title"`
+}
 type Issue struct {
+	ProgramLessons []IssueProgramLesson `json:"program_lessons,omitempty"`
 	IssueItem
 	Blocks      []IssueBlock      `json:"blocks" nullable:"false"`
 	Submissions []IssueSubmission `json:"submissions" nullable:"false"`
