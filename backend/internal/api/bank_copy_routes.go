@@ -41,6 +41,11 @@ func (r *router) registerBankCopies() {
 	sharedCopy.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests)
 	register(r, sharedCopy, AudienceTutor, r.copySharedBankTask)
 
+	remove := operation("bank-bookmark-remove", http.MethodDelete, bankSharedTasksPath+"/{id}/bookmark/{copy_id}/{version}")
+	remove.DefaultStatus = http.StatusNoContent
+	remove.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
+	register(r, remove, AudienceTutor, r.removeBankBookmark)
+
 	picks := operation("bank-templates-picks", http.MethodPost, bankTemplatesPath+"/{id}/bank-picks")
 	picks.Errors = errorsOf(
 		http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests, http.StatusInsufficientStorage,
@@ -71,7 +76,7 @@ func (r *router) copySharedBankTask(ctx context.Context, input *bankSharedCopyIn
 	if err != nil {
 		return nil, r.internal(ctx, "bank.shared_tasks.copy.failed", err)
 	}
-	task, err := r.bank.CopySharedTask(ctx, tutorActorFrom(ctx), id, bank.SharedCopy{Folder: folder})
+	task, err := r.bank.CopySharedTask(ctx, tutorActorFrom(ctx), id, bank.SharedCopy{Folder: folder, Bookmark: input.Body.Bookmark})
 	if err != nil {
 		return nil, r.libraryError(ctx, "bank.shared_tasks.copy.failed", err)
 	}
@@ -138,4 +143,23 @@ func (r *router) bankWarning(ctx context.Context, input *libraryItemInput) (*ban
 		return nil, r.libraryError(ctx, "bank.templates.warning.failed", err)
 	}
 	return &bankWarningOutput{CacheControl: noStore, Body: schemas.BankWarning{BlockIDs: blocks}}, nil
+}
+
+type bookmarkRemovalInput struct {
+	ID      string `path:"id"`
+	CopyID  string `path:"copy_id"`
+	Version int64  `path:"version" minimum:"1"`
+}
+
+func (r *router) removeBankBookmark(ctx context.Context, input *bookmarkRemovalInput) (*libraryDeletedOutput, error) {
+	source, valid := domain.ParseUUID[domain.SharedTaskID](input.ID)
+	id, ok := domain.ParseUUID[domain.BankTaskID](input.CopyID)
+	if !valid || !ok {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
+	guard := bank.BookmarkRemoval{Source: source, Version: input.Version}
+	if err := r.bank.DeleteTask(ctx, tutorActorFrom(ctx), id, &guard); err != nil {
+		return nil, r.libraryError(ctx, "bank.own_tasks.delete.failed", err)
+	}
+	return &libraryDeletedOutput{CacheControl: noStore}, nil
 }

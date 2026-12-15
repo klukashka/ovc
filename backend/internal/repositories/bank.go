@@ -425,3 +425,13 @@ func (r Bank) AddSharedTaskReference(ctx context.Context, task domain.SharedTask
 		AttachmentID: attachment, SharedTaskID: pgtype.UUID{Bytes: task, Valid: true}, Now: now,
 	}), "add a shared task reference")
 }
+
+func (r Bank) Bookmarks(ctx context.Context, tutor domain.UserID, ids []domain.SharedTaskID) ([]dbgen.ListBankBookmarksRow, error) {
+	rows, err := r.queries.ListBankBookmarks(ctx, dbgen.ListBankBookmarksParams{TutorID: tutor, Ids: uuids(ids)})
+	return one(rows, err, "list the tutor's bookmarks")
+}
+
+func (r Bank) MarkBookmark(ctx context.Context, tutor domain.UserID, id domain.BankTaskID, source domain.SharedTaskID) (bool, error) {
+	rows, err := r.queries.MarkBankBookmark(ctx, dbgen.MarkBankBookmarkParams{TutorID: tutor, ID: id, BookmarkSource: optionalUUID(&source)})
+	return applied(rows, err, "mark the tutor's bookmark")
+}

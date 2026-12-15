@@ -46,28 +46,16 @@ export function BankTaskSection({
     onGone,
   );
   const line = view.line === null ? null : t('bank.lineNumber', { number: view.line });
-  return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4 border-t border-border py-6">
-      <div className="flex flex-col gap-1">
-        <h2 id={headingId} tabIndex={-1} data-task-anchor="" className="font-serif text-heading outline-none">
-          {t('bank.task', { number })}
-        </h2>
-        <p dir="auto" className="text-small break-words text-text-muted">
-          {taskMetadata(view, line)}
-        </p>
-      </div>
-      <TaskBlocks
-        view={view}
-        pictures={pictures}
-        extra={(block, question) =>
-          view.bank === 'shared' && isCheckedBlock(block) ? (
-            <TaskCheck taskId={view.id} block={block} question={question} task={number} onGone={onGone} />
-          ) : null
-        }
-      />
-      <div className="flex flex-wrap items-start gap-2">
+  const last = view.blocks.at(-1);
+  const inline =
+    view.bank === 'shared' &&
+    last !== undefined &&
+    isCheckedBlock(last) &&
+    view.blocks.filter(isCheckedBlock).length === 1;
+  const actions = (
+    <div className={view.bank === 'shared' ? 'bank-footer' : 'bank-footer bank-personal'}>
+      <div className="bank-actions">
         <SolutionButton solution={solution} task={number} />
-        <span className="grow" />
         <CollectActions
           view={view}
           number={number}
@@ -86,6 +74,35 @@ export function BankTaskSection({
         />
       </div>
       <SolutionPanel solution={solution} blocks={view.blocks} task={number} />
+    </div>
+  );
+  return (
+    <section aria-labelledby={headingId} className="bank-card flex min-w-0 flex-col gap-4 border-t border-border py-6">
+      <div className="flex flex-col gap-1">
+        <h2 id={headingId} tabIndex={-1} data-task-anchor="" className="font-serif text-heading outline-none">
+          {t('bank.task', { number })}
+        </h2>
+        <p dir="auto" className="text-small break-words text-text-muted">
+          {taskMetadata(view, line)}
+        </p>
+      </div>
+      <TaskBlocks
+        view={view}
+        pictures={pictures}
+        extra={(block, question) =>
+          view.bank === 'shared' && isCheckedBlock(block) ? (
+            <TaskCheck
+              taskId={view.id}
+              block={block}
+              question={question}
+              task={number}
+              onGone={onGone}
+              actions={inline ? actions : null}
+            />
+          ) : null
+        }
+      />
+      {inline ? null : actions}
     </section>
   );
 }

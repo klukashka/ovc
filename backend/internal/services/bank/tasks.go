@@ -395,7 +395,12 @@ func (s *Service) DuplicateTask(ctx context.Context, actor domain.TutorActor, id
 	return duplicate, err
 }
 
-func (s *Service) DeleteTask(ctx context.Context, actor domain.TutorActor, id domain.BankTaskID) error {
+type BookmarkRemoval struct {
+	Source  domain.SharedTaskID
+	Version int64
+}
+
+func (s *Service) DeleteTask(ctx context.Context, actor domain.TutorActor, id domain.BankTaskID, bookmark *BookmarkRemoval) error {
 	tutor := actor.UserID
 	return s.write(ctx, actor, func(repos repositories.Repositories, now time.Time) error {
 		state, err := repos.Bank.LockTask(ctx, tutor, id)
@@ -407,6 +412,21 @@ func (s *Service) DeleteTask(ctx context.Context, actor domain.TutorActor, id do
 		}
 		if state.DeletedAt != nil {
 			return nil
+		}
+		if bookmark != nil {
+			if state.BookmarkSource == nil || *state.BookmarkSource != bookmark.Source {
+				return library.ErrNotFound
+			}
+			states, err := repos.Bank.LockSharedTaskStates(ctx, []domain.SharedTaskID{bookmark.Source})
+			if err != nil {
+				return err
+			}
+			if len(states) != 1 || states[0].State != domain.SharedTaskListed {
+				return library.ErrNotFound
+			}
+			if state.Version != bookmark.Version {
+				return library.ErrConflict
+			}
 		}
 		if _, err := repos.Bank.SoftDeleteTask(ctx, tutor, id, now); err != nil {
 			return err
