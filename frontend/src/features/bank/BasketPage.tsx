@@ -94,7 +94,7 @@ function Entry({
       <div className="flex flex-wrap items-center gap-2">
         <span
           aria-hidden="true"
-          title={t('bank.basket.drag')}
+          data-hint={t('bank.basket.drag')}
           data-drag-handle=""
           onPointerDown={onStartDrag}
           className="inline-flex min-h-11 min-w-11 cursor-grab touch-none items-center justify-center text-icon select-none"
@@ -106,6 +106,7 @@ function Entry({
         </h2>
         <div className="flex flex-wrap gap-1">
           <ActionButton
+            hint
             id={entryButtonId(entry.id, 'up')}
             busy={busy}
             unavailable={position === 1}
@@ -119,6 +120,7 @@ function Entry({
             <ArrowUpIcon />
           </ActionButton>
           <ActionButton
+            hint
             id={entryButtonId(entry.id, 'down')}
             busy={busy}
             unavailable={position === count}

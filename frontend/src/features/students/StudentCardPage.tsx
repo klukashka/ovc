@@ -16,7 +16,6 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 
 import { type ActionState, done, refusedBy, showsStaleData, useAction } from '../../components/ui/action.ts';
 import { ActionMenu, type MenuItem } from '../../components/ui/ActionMenu.tsx';
-import { actionClass } from '../../components/ui/Actions.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
@@ -41,7 +40,7 @@ import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { Refusal } from '../../components/ui/Refusal.tsx';
 import { useStoredValue, valueAccess } from '../../components/ui/serverValue.ts';
-import { BackButton } from '../../components/ui/BackButton.tsx';
+import { BackButton, backButtonClass } from '../../components/ui/BackButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
@@ -1387,9 +1386,13 @@ export function StudentCardPage(): ReactElement {
         shown === null ? null : (
           <>
             {shown.channel_id == null || phone ? null : (
-              <Link to={`/messages/${encodeURIComponent(shown.channel_id)}`} className={actionClass}>
-                <ChatIcon />
-                {t('section.messages')}
+              <Link
+                to={`/messages/${encodeURIComponent(shown.channel_id)}`}
+                className={backButtonClass}
+                aria-label={t('section.messages')}
+                data-hint=""
+              >
+                <ChatIcon size={20} />
               </Link>
             )}
             {me.state === 'active' && schedulable(shown) ? (

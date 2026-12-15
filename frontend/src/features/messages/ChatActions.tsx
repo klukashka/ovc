@@ -64,6 +64,7 @@ export function ChatActions({
         ref={button}
         type="button"
         tabIndex={0}
+        data-hint=""
         aria-label={texts.chatActions}
         aria-expanded={open}
         aria-controls={id}

@@ -1,7 +1,6 @@
 import { type ReactElement, type RefObject, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { SearchIcon } from '../../components/ui/icons.tsx';
 import { SearchField } from '../../components/ui/SearchField.tsx';
 import { blockTypes, cutToCodePoints } from '../builder/blocks.ts';
@@ -98,9 +97,14 @@ export function BankFilters({
             </p>
           )}
         </div>
-        <button ref={showButton} type="submit" className={`${stale ? primaryButtonClass : quietButtonClass} gap-2`}>
-          <SearchIcon />
-          {t('bank.show')}
+        <button
+          ref={showButton}
+          type="submit"
+          aria-label={t('bank.show')}
+          data-hint=""
+          className={`inline-flex size-11 shrink-0 items-center justify-center rounded-md ${stale ? 'bg-accent text-on-accent hover:bg-accent-hover' : 'border border-border-strong text-text hover:bg-hover active:bg-border'}`}
+        >
+          <SearchIcon size={20} />
         </button>
       </form>
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2">

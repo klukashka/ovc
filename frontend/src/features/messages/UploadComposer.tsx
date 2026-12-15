@@ -135,6 +135,7 @@ function UploadChip({
         ref={removeButton}
         type="button"
         data-remove=""
+        data-hint=""
         aria-label={named(texts.removeNamedFile, item.name)}
         aria-disabled={busy}
         className="absolute top-0 right-0 flex size-11 items-center justify-center"
@@ -233,6 +234,7 @@ export function UploadComposer({
                 }}
               />
               <ActionButton
+                hint
                 type="button"
                 className={composerGlyphButtonClass}
                 busy={busy}
