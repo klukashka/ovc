@@ -249,6 +249,18 @@ test.describe('общий банк', () => {
     expect(copy).toEqual(expected);
   });
 
+  test('the icon-only search submit shows its accessible name on hover', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    const submit = showButton(page);
+
+    await submit.hover();
+
+    await expect(submit).toHaveText('');
+    await expect(submit.locator('svg[data-outline-icon]')).toHaveCount(1);
+    await expect(page.locator('[data-tooltip]')).toHaveText('Показать');
+  });
+
   test('a search by subject, exam and line shows only the matching task, announces the count and keeps focus on «Показать»', async ({
     page,
     deployment,

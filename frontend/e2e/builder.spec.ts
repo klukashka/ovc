@@ -856,7 +856,7 @@ test.describe('wide builder', () => {
     await expectRefetchedAfterTheSocketIsReady(traffic);
     const nav = page.getByRole('navigation', { name: 'Block navigation', exact: true });
     const rows = nav.getByRole('listitem');
-    const from = await boxOf(rows.first().getByTitle('Drag to reorder', { exact: true }));
+    const from = await boxOf(rows.first().locator('[data-hint="Drag to reorder"]'));
     const to = await boxOf(rows.last());
     const x = from.x + from.width / 2;
     await page.mouse.move(x, from.y + from.height / 2);
@@ -1455,7 +1455,7 @@ test.describe('builder order and focus', () => {
     expect(await textareaValues(page, 'Text')).toEqual(['Second', 'First']);
   });
 
-  test('Move up and Move down are arrow icon buttons named and titled by their text', async ({ page, deployment }) => {
+  test('Move up and Move down are arrow icon buttons named and hinted by their text', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
 
@@ -1463,8 +1463,8 @@ test.describe('builder order and focus', () => {
 
     const moveUp = block(page, '1. Instruction').getByRole('button', { name: 'Move up', exact: true });
     const moveDown = block(page, '1. Instruction').getByRole('button', { name: 'Move down', exact: true });
-    await expect(moveUp).toHaveAttribute('title', 'Move up');
-    await expect(moveDown).toHaveAttribute('title', 'Move down');
+    await expect(moveUp).toHaveAttribute('data-hint', 'Move up');
+    await expect(moveDown).toHaveAttribute('data-hint', 'Move down');
     await expect(moveUp).toHaveText('');
     await expect(moveDown).toHaveText('');
     await expect(moveUp.locator('svg[data-outline-icon]')).toHaveCount(1);

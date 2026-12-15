@@ -160,6 +160,7 @@ function Toolbar({
       <div className="inline-flex gap-1">
         <button
           type="button"
+          data-hint=""
           aria-label={t(week ? 'schedulePage.previousWeek' : 'schedulePage.previousMonth')}
           onClick={() => {
             onDate(shifted(range.view, range.anchor, -1));
@@ -171,6 +172,7 @@ function Toolbar({
         </button>
         <button
           type="button"
+          data-hint=""
           aria-label={t(week ? 'schedulePage.nextWeek' : 'schedulePage.nextMonth')}
           onClick={() => {
             onDate(shifted(range.view, range.anchor, 1));

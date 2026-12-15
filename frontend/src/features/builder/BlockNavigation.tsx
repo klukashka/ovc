@@ -65,7 +65,7 @@ export function BlockNavigation({
               {blocks.length > 1 ? (
                 <span
                   aria-hidden="true"
-                  title={t('builder.drag')}
+                  data-hint={t('builder.drag')}
                   className="inline-flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-icon select-none hover:bg-hover active:cursor-grabbing"
                   onPointerDown={(event) => {
                     startDrag(event, index);

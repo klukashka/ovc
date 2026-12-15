@@ -12,6 +12,7 @@ import { ConnectionContext, ConnectionState } from './app/connectionState.ts';
 import { PreferencesContext } from './app/context.ts';
 import { DocumentLifecycle } from './app/documentLifecycle.ts';
 import { FollowingQueryClient, accountCacheOwnership } from './app/queryClient.ts';
+import { ActionHints } from './components/ui/Tooltip.tsx';
 import { ApiClientContext, createApiClient } from './lib/api/client.ts';
 import { type Me, Session, SessionContext, browserLocks, browserScheduler } from './lib/api/session.ts';
 import { httpAuthTransport } from './lib/api/transport.ts';
@@ -81,6 +82,7 @@ void session.start();
 
 createRoot(rootElement).render(
   <StrictMode>
+    <ActionHints />
     <ConnectionContext value={connection}>
       <PreferencesContext value={preferences}>
         <SessionContext value={session}>

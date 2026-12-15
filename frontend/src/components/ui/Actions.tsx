@@ -69,6 +69,7 @@ export function FilterChip({
       </bdi>
       <button
         type="button"
+        data-hint=""
         aria-label={removeLabel}
         data-chip-remove=""
         onClick={onRemove}

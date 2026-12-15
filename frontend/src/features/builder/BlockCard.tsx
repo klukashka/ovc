@@ -447,7 +447,7 @@ function PicturesEditor({
                   className="h-32 w-full rounded-md border border-border bg-surface object-scale-down"
                 />
               )}
-              <span className="absolute end-0 top-0 flex [&_[data-tooltip]]:end-0 [&_[data-tooltip]]:start-auto [&_[data-tooltip]]:max-w-48">
+              <span className="absolute end-0 top-0 flex">
                 <Tooltip text={t('builder.removePicture', { filename })}>
                   <button
                     type="button"
@@ -472,7 +472,7 @@ function PicturesEditor({
               id={addId}
               aria-disabled={full}
               aria-label={t('builder.addPicture')}
-              title={t('builder.addPicture')}
+              data-hint={t('builder.addPicture')}
               className="picture-add aria-disabled:opacity-60 flex size-32 items-center justify-center rounded-md border border-dashed border-border-strong text-icon hover:border-accent hover:bg-accent-soft hover:text-accent-text"
               onClick={() => {
                 if (!full) fileInput.current?.click();
@@ -870,7 +870,7 @@ export function BlockCard({
       <div className="flex flex-wrap items-center gap-2">
         <span
           aria-hidden="true"
-          title={t('builder.drag')}
+          data-hint={t('builder.drag')}
           data-drag-handle=""
           onPointerDown={actions.startDrag}
           className="inline-flex min-h-11 min-w-11 cursor-grab touch-none items-center justify-center text-icon select-none"
@@ -882,6 +882,7 @@ export function BlockCard({
         </h2>
         <div className="flex flex-wrap gap-1">
           <ActionButton
+            hint
             busy={false}
             unavailable={first}
             onClick={() => {
@@ -895,6 +896,7 @@ export function BlockCard({
             <ArrowUpIcon />
           </ActionButton>
           <ActionButton
+            hint
             busy={false}
             unavailable={last}
             onClick={() => {
