@@ -115,6 +115,10 @@ sql:
               import: ovc/backend/internal/domain
               type: GroupID
               pointer: true
+          - column: external_identities.user_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
           - column: users.id
             go_type:
               import: ovc/backend/internal/domain

@@ -212,11 +212,13 @@ test.describe('account edge cases', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
 
     await expect(otherPage.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
+    await expect(otherPage.getByRole('button', { name: 'VK ID' })).toBeVisible();
     await otherDiagnostics.finishHttpPhase();
     await pageSettled(otherPage);
     await otherPage.reload();
 
     await expect(otherPage.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
+    await expect(otherPage.getByRole('button', { name: 'VK ID' })).toBeVisible();
     await diagnostics.closeContext(elsewhere);
   });
 

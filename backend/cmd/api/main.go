@@ -10,6 +10,7 @@ import (
 
 	"ovc/backend/cmd/internal/startup"
 	"ovc/backend/internal/adapters/clock"
+	"ovc/backend/internal/adapters/identity"
 	"ovc/backend/internal/adapters/mail"
 	"ovc/backend/internal/adapters/storage"
 	"ovc/backend/internal/api"
@@ -151,6 +152,17 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	if err != nil {
 		return err
 	}
+	providers := map[string]api.ExternalProvider{}
+	for provider, id := range map[identity.Provider]string{identity.Yandex: settings.YandexIDClient, identity.VK: settings.VKIDClient} {
+		if settings.TestControl || id == "" {
+			continue
+		}
+		client, err := identity.New(provider, id, settings.PublicURL+"/api/v1/auth/external/"+string(provider)+"/callback")
+		if err != nil {
+			return err
+		}
+		providers[string(provider)] = client
+	}
 	exportService, err := startup.NewExports(logging.Logger, settings, database, source, random, objects, fileService, accountService)
 	if err != nil {
 		return err
@@ -217,7 +229,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		Meetings:    lifecycle,
 		Realtime:    live.Gateway,
 		DocsEnabled: settings.APIDocsEnabled,
-		Auth:        api.Auth{Accounts: accountService, PublicOrigin: settings.PublicURL, TrustedProxies: settings.TrustedProxies},
+		Auth:        api.Auth{IdentityProviders: providers, Accounts: accountService, PublicOrigin: settings.PublicURL, TrustedProxies: settings.TrustedProxies},
 	}
 	if settings.TestControl {
 		sink := mail.NewSink(database.Pool, random)
@@ -229,10 +241,28 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		if err != nil {
 			return err
 		}
-		options.Mount = testcontrol.New(testcontrol.Dependencies{
+		fakeIdentities := map[string]*testcontrol.FakeIdentity{}
+		for _, name := range []string{"yandex", "vk"} {
+			fake, err := testcontrol.LocalFakeIdentity(name, settings.PublicURL, settings.HTTPAddr, settings.FakeRoomOrigin, random)
+			if err != nil {
+				return err
+			}
+			if fake == nil {
+				continue
+			}
+			providers[name] = fake
+			fakeIdentities[name] = fake
+		}
+		routes := testcontrol.New(testcontrol.Dependencies{
 			Logger: logging.Logger, Clock: shared, Worker: background, Sink: sink, Realtime: live.Gateway,
 			Seeder: seeder, Room: provider, Embed: embed, FramingOrigin: settings.PublicURL,
-		}).Mount
+		})
+		options.Mount = func(mux *http.ServeMux) {
+			routes.Mount(mux)
+			for name, fake := range fakeIdentities {
+				mux.Handle("GET /__test__/identity/"+name, fake)
+			}
+		}
 	}
 	handler, err := api.NewHandler(options)
 	if err != nil {

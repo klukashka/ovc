@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"time"
 
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
@@ -21,8 +22,9 @@ type registerInput struct {
 }
 
 type verifyEmailInput struct {
-	ContentType string `header:"Content-Type"`
-	Body        schemas.VerifyEmailRequest
+	Verification string `cookie:"__Host-ovc_id_verify"`
+	ContentType  string `header:"Content-Type"`
+	Body         schemas.VerifyEmailRequest
 }
 
 type verifyEmailOutput struct {
@@ -126,6 +128,15 @@ func (r *router) verifyEmail(ctx context.Context, input *verifyEmailInput) (*ver
 	if principal, found := optionalPrincipal(ctx); found {
 		caller = &principal
 	}
+	if caller == nil && input.Body.NewPassword == nil && input.Verification != "" {
+		confirmed, ok, err := r.auth.Accounts.ConfirmExternalEmail(ctx, input.Body.Token, input.Verification)
+		if err != nil {
+			return nil, r.flowError(ctx, "auth.verify_email.failed", err)
+		}
+		if ok {
+			return &verifyEmailOutput{CacheControl: noStore, SetCookie: externalCookie("__Host-ovc_id_verify", "", -time.Second, http.SameSiteStrictMode), Body: schemas.EmailConfirmed{Outcome: confirmed.Outcome}}, nil
+		}
+	}
 	confirmation, err := r.auth.Accounts.ConfirmEmail(ctx, caller, input.Body.Token, input.Body.NewPassword)
 	if err != nil {
 		return nil, r.flowError(ctx, "auth.verify_email.failed", err)
@@ -171,7 +182,7 @@ func (r *router) reset(ctx context.Context, input *resetInput) (*resetOutput, er
 	if err := requireJSON(ctx, input.ContentType); err != nil {
 		return nil, err
 	}
-	outcome, err := r.auth.Accounts.ResetPassword(ctx, input.Body.Token, input.Body.NewPassword)
+	outcome, err := r.auth.Accounts.ResetPassword(ctx, input.Body.Token, input.Body.NewPassword, input.Body.DisconnectExternal)
 	if err != nil {
 		return nil, r.flowError(ctx, "auth.password.reset_failed", err)
 	}

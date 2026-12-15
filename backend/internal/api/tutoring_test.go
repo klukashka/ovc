@@ -360,6 +360,8 @@ func TestTutorCallingStudentRoutesGetsNotFound(t *testing.T) {
 type denialCase func(t *testing.T, h *authHarness) (outOfScope response, random response)
 
 var denialCases = map[string]denialCase{
+	"POST /api/v1/auth/external/{provider}/start":                        externalStartDenied,
+	"GET /api/v1/auth/external/{provider}/callback":                      externalCallbackDenied,
 	"GET " + materialListRoute:                                           foreignProgramMaterial(http.MethodGet, false),
 	"GET " + materialListRoute + "/{material}":                           foreignProgramMaterial(http.MethodGet, true),
 	"PUT " + materialSetRoute:                                            foreignProgramMaterial(http.MethodPut, false),
@@ -488,6 +490,7 @@ var bodyIdentifierDenialCases = map[string]denialCase{
 }
 
 var denialStatuses = map[string]int{
+	"GET /api/v1/auth/external/{provider}/callback":    http.StatusSeeOther,
 	"GET " + materialListRoute:                         http.StatusOK,
 	"POST /api/v1/invitations/{token}/accept":          http.StatusConflict,
 	"GET /api/v1/integrations/bbb/{routing_key}/ended": http.StatusOK,
@@ -615,7 +618,7 @@ func TestEveryScopedRouteHasADenialCase(t *testing.T) {
 
 			outOfScope, random := denial(t, h)
 
-			if expected == http.StatusOK || expected == http.StatusNoContent {
+			if expected == http.StatusOK || expected == http.StatusNoContent || expected == http.StatusSeeOther {
 				if outOfScope.status != expected || random.status != expected || outOfScope.body != random.body {
 					t.Fatalf("out of scope %d %s, random %d %s", outOfScope.status, outOfScope.body, random.status, random.body)
 				}

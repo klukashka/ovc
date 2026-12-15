@@ -64,6 +64,8 @@ const (
 )
 
 const (
+	varYandexIDClient   = "OVC_YANDEX_ID_CLIENT_ID"
+	varVKIDClient       = "OVC_VK_ID_CLIENT_ID"
 	varPreviewDirectory = "OVC_PROGRAM_PREVIEW_DIR"
 	varRendererSocket   = "OVC_PROGRAM_RENDERER_SOCKET"
 	varHTTPAddr         = "OVC_HTTP_ADDR"
@@ -105,13 +107,15 @@ func VariableNames() []string {
 		varTestControl, varClock, varMeetingProvider, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
-		varOperatorName, varOperatorEmail, varBankStorage, varPreviewDirectory, varRendererSocket,
+		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varBankStorage, varPreviewDirectory, varRendererSocket,
 	}, storageVariableNames()...)
 }
 
 type Lookup func(name string) (string, bool)
 
 type Settings struct {
+	YandexIDClient        string
+	VKIDClient            string
 	ProgramPreviewDir     string
 	ProgramRendererSocket string
 	Process               Process
@@ -299,6 +303,16 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 			problems = append(problems, err)
 		}
 		settings.PublicURL = publicURL
+		if process == ProcessAPI {
+			settings.YandexIDClient = stringOr(lookup, varYandexIDClient, "")
+			if settings.YandexIDClient == "off" {
+				settings.YandexIDClient = ""
+			}
+			settings.VKIDClient = stringOr(lookup, varVKIDClient, "")
+			if settings.VKIDClient == "off" {
+				settings.VKIDClient = ""
+			}
+		}
 	}
 
 	if process == ProcessWorker {

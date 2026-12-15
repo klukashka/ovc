@@ -123,10 +123,10 @@ function EmailConfirmation(): ReactElement {
       setConfirmation(confirmationOf(apiErrorFrom(response.status, error), newPassword !== null));
       return;
     }
-    if (data.access_token === undefined) {
-      await session.reloadAccount();
-    } else {
+    if (data.access_token !== undefined) {
       await session.adopt(data);
+    } else if (session.snapshot().kind === 'signedIn') {
+      await session.reloadAccount();
     }
     setConfirmation({ kind: 'confirmed', outcome: data.outcome });
   }

@@ -1,4 +1,6 @@
 export const settingsTexts = {
+  setPassword: 'Set a password by email',
+  passwordSetupHint: 'To export your data or delete your account, set a password using the link from OVC.',
   sections: 'Settings sections',
   profile: 'Profile',
   account: 'Account',
