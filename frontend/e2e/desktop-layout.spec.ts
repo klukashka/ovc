@@ -691,11 +691,11 @@ function intersects(first: Rect, second: Rect): boolean {
 async function messagesLinkFacts(page: Page, table: string, label: string): Promise<LayoutFacts> {
   const row = tableRows(page, table).first();
   const cell = row.getByRole('cell').last();
-  const link = await rectOf(cell.getByRole('link', { name: 'Messages' }));
-  const subjects = await rectOf(row.getByRole('cell').first());
+  const link = await rectOf(cell.getByRole('link', { name: /^Message tutor/ }));
+  const profile = await rectOf(row.getByRole('rowheader'));
   return {
     [`My tutors: ${label}, the Messages link lies inside its cell`]: liesInside(link, await rectOf(cell)),
-    [`My tutors: ${label}, the Messages link stays clear of Subjects`]: !intersects(link, subjects),
+    [`My tutors: ${label}, the Messages link stays clear of the profile`]: !intersects(link, profile),
   };
 }
 
@@ -989,19 +989,20 @@ test.describe('the 360 px sweeps', () => {
           ready: firstTableRow,
           measure: async (shown: Page): Promise<LayoutFacts> => ({
             'My tutors: Message is a 44 px target': await isTarget(
-              firstTableRow(shown).getByRole('link', { name: 'Messages' }),
+              firstTableRow(shown).getByRole('link', { name: /^Message tutor/ }),
             ),
             'My tutors: the row menu is a 44 px target': await isTarget(
               firstTableRow(shown).getByRole('button', { name: /^More actions for/ }),
             ),
-            'My tutors: Message sits under a current tutor’s name': await firstTableRow(shown)
-              .getByRole('rowheader')
-              .getByRole('link', { name: 'Messages' })
+            'My tutors: Message sits with the current tutor actions': await firstTableRow(shown)
+              .getByRole('cell')
+              .last()
+              .getByRole('link', { name: /^Message tutor/ })
               .isVisible(),
             'My tutors: Message sits under a past tutor’s name': await tableRows(shown, 'Past tutors')
               .first()
               .getByRole('rowheader')
-              .getByRole('link', { name: 'Messages' })
+              .getByRole('link', { name: /^Message tutor/ })
               .isVisible(),
             'My tutors: Send request is at the full width of its field': await atFullWidth(
               shown.getByRole('button', { name: 'Send request' }),
@@ -1778,7 +1779,7 @@ test.describe('desktop layout', () => {
     const row = tableRows(page, 'Tutors').first();
     await expect(row.getByRole('rowheader')).toContainText('Tutor');
     const actions = row.getByRole('cell').last();
-    await expect(actions.getByRole('link', { name: 'Messages' })).toBeVisible();
+    await expect(actions.getByRole('link', { name: /^Message tutor/ })).toBeVisible();
     await expect(actions.getByRole('button', { name: /Tutor/ })).toBeVisible();
   });
 

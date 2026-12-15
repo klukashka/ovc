@@ -49,7 +49,7 @@ func NewFiles(lifetime context.Context, logger *slog.Logger, settings core.Setti
 		return nil, err
 	}
 	return files.New(files.Dependencies{
-		Store: repositories.NewStore(database.Pool), Objects: objects, Clock: source, Random: random, Keys: keys, Logger: logger, Lifetime: lifetime,
+		ProgramPreviewDir: settings.ProgramPreviewDir, Store: repositories.NewStore(database.Pool), Objects: objects, Clock: source, Random: random, Keys: keys, Logger: logger, Lifetime: lifetime,
 	}), nil
 }
 
@@ -245,7 +245,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 	if err != nil {
 		return nil, err
 	}
-	fileService := files.New(files.Dependencies{Store: store, Objects: objects, Clock: source, Random: random, Logger: logger})
+	fileService := files.New(files.Dependencies{ProgramPreviewDir: settings.ProgramPreviewDir, ProgramRendererSocket: settings.ProgramRendererSocket, Store: store, Objects: objects, Clock: source, Random: random, Logger: logger})
 	exportEffects := export.NewEffects(export.Dependencies{Store: store, Wall: clock.System{}.Now, Random: random, Logger: logger, Cleanup: fileService})
 	tutoringService := tutoring.New(tutoring.Dependencies{Store: store, Clock: source, Random: random, Cipher: cipher, Logger: logger, Exports: exportEffects})
 	purger := accounts.NewPurger(store, fileService, tutoringService, exportEffects, logger)
@@ -353,7 +353,11 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		{Name: domain.JobBankPictureMove, Every: time.Minute, Run: bankImports.MovePictures},
 	}
 	exportLane := worker.ClaimLane{Name: "export", Slots: domain.ExportLaneSlots, Poll: domain.ExportLanePoll, Claim: exportBuilder.ClaimBuild}
-	return worker.New(logger, source, queue, lanes, jobs, worker.DefaultTiming(), exportLane), nil
+	result := worker.New(logger, source, queue, lanes, jobs, worker.DefaultTiming(), exportLane)
+	if settings.ProgramPreviewDir != "" {
+		result.WithProgramPreview(fileService.RunPreviewWorker)
+	}
+	return result, nil
 }
 
 type Realtime struct {

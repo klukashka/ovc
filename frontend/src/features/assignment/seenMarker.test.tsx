@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { SchedulerContext } from '../../app/clock.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
-import { pastSimpleQuestions, pastSimpleSubmission } from '../../lib/api/fakeSubmissions.ts';
+import { type PublishedLesson, pastSimpleQuestions, pastSimpleSubmission } from '../../lib/api/fakeSubmissions.ts';
 import { FakeAuthServer, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
@@ -89,10 +89,14 @@ interface ShownResults {
   readonly queryClient: QueryClient;
 }
 
-async function showResultsOn(server: FakeAuthServer, submission: StudentSubmission): Promise<ShownResults> {
+async function showResultsOn(
+  server: FakeAuthServer,
+  submission: StudentSubmission,
+  programLessons: readonly PublishedLesson[] = [],
+): Promise<ShownResults> {
   server.addAccount(tutor);
   server.addAccount({ ...student, role: 'student' });
-  server.addSubmission(student.email, tutor.email, submission);
+  server.addSubmission(student.email, tutor.email, submission, programLessons);
   const session = new Session({
     origin,
     transport: server.transport(),
@@ -143,6 +147,19 @@ async function refetchSubmission(shown: ShownResults): Promise<void> {
     await shown.queryClient.refetchQueries({ queryKey: submissionKey(submissionId) });
   });
 }
+
+test('a student can return from an assignment to its published lesson', async () => {
+  const lesson = {
+    program_id: '6d5c4b3a-2f1e-4d0c-9b8a-7f6e5d4c3b2a',
+    lesson_id: '7e6d5c4b-3a2f-4e1d-8c9b-0a7f6e5d4c3b',
+    lesson_title: 'Station dialogue',
+  };
+
+  await showResultsOn(new FakeAuthServer(), checked(4), [lesson]);
+
+  const link = await screen.findByRole('link', { name: 'Back to lesson “Station dialogue”' });
+  expect(link.getAttribute('href')).toBe(`/programs/${lesson.program_id}?lesson=${lesson.lesson_id}`);
+});
 
 describe('the seen marker on the assignment page', () => {
   test('a page showing a published review sends one feedback-seen with the shown version', async () => {

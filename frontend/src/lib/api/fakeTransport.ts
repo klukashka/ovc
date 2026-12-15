@@ -1,7 +1,13 @@
 import { FakeChatServer } from './fakeChat.ts';
 import { type FakeGroupSeed, FakeGroupServer, type GroupCandidate } from './fakeGroups.ts';
 import { type FakeLibrarySeed, FakeLibraryServer, type SeededFakeLibrary } from './fakeLibrary.ts';
-import { type FeedbackSeenRequest, FakeSubmissionServer, type FieldProblem, fakeRefusal } from './fakeSubmissions.ts';
+import {
+  type PublishedLesson,
+  type FeedbackSeenRequest,
+  FakeSubmissionServer,
+  type FieldProblem,
+  fakeRefusal,
+} from './fakeSubmissions.ts';
 
 import type { components } from './schema.ts';
 import type { LockManagerLike, Me, Scheduler } from './session.ts';
@@ -1221,8 +1227,9 @@ export class FakeAuthServer {
     studentEmail: string,
     tutorEmail: string,
     submission: components['schemas']['StudentSubmission'],
+    programLessons: readonly PublishedLesson[] = [],
   ): void {
-    this.submissions.add(this.account(studentEmail).me.id, this.account(tutorEmail).me.id, submission);
+    this.submissions.add(this.account(studentEmail).me.id, this.account(tutorEmail).me.id, submission, programLessons);
   }
 
   addReviewedSubmission(tutorEmail: string, submission: components['schemas']['TutorSubmission']): void {

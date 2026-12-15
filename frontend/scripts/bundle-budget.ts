@@ -232,6 +232,10 @@ export function checkBundle(
     failures.push(`${entryKey} is not an entry of the build`);
   }
   const initial = staticFiles(manifest, [entryKey]);
+  const pagedQueries = [...manifest.values()].find((chunk) => chunk.name === 'paged-queries');
+  if (!pagedQueries || initial.has(pagedQueries.file)) {
+    failures.push('paged queries must load with the screens that use them');
+  }
   const staticSize = total(new Set([...initial].filter((file) => file.endsWith('.js'))), sizeOf);
   const language = largestLanguageLoad(manifest, initial, sizeOf);
   failures.push(...language.failures);
@@ -366,6 +370,7 @@ export const studentPages: readonly string[] = [
   'src/features/assignment/HomeworkPage.tsx',
   'src/features/home/HomePage.tsx',
   'src/features/tutors/MyTutorsPage.tsx',
+  'src/features/program/MyProgramsPage.tsx',
 ];
 
 export const tutorOnlyFolders: readonly string[] = ['src/features/review/', 'src/features/homework/'];

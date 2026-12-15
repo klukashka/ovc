@@ -289,6 +289,11 @@ const featureTextFolders = [
   'src/features/students/InvitationLink.tsx',
   'src/features/groups/**',
   'src/features/tutors/MyTutorsPage.tsx',
+  'src/features/tutors/TutorList.tsx',
+  'src/features/program/MyProgramsPage.tsx',
+  'src/features/program/ProgramMaterials.tsx',
+  'src/features/program/StudentHomeworkLinks.tsx',
+  'src/features/program/StudentProgram.tsx',
   'src/features/tutors/StopStudying.tsx',
   'src/features/schedule/LessonPage.tsx',
   'src/features/schedule/LessonRoom.tsx',
@@ -623,6 +628,10 @@ export default defineConfig(
         ...forbiddenReflectSyntax,
       ],
     },
+  },
+  {
+    files: ['src/features/program/ProgramVideo.tsx'],
+    rules: { 'jsx-a11y/media-has-caption': 'off' },
   },
   {
     files: ['e2e/synthetic-media.ts'],

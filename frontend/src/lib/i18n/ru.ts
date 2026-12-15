@@ -129,6 +129,7 @@ export const ru = {
     homework: 'Задания',
     messages: 'Сообщения',
     chats: 'Чаты',
+    programs: 'Мои программы',
     tutors: 'Мои репетиторы',
     settings: 'Настройки',
   },
@@ -202,6 +203,7 @@ export const ru = {
     homework: 'Задания',
     assignment: 'Задание',
     messages: 'Сообщения',
+    programs: 'Мои программы',
     tutors: 'Мои репетиторы',
     settingsProfile: 'Профиль',
     settingsAccount: 'Аккаунт',
@@ -455,6 +457,7 @@ export const ru = {
     tooMany: 'Достигнут предел: 100 действующих серий или 3 000 будущих уроков.',
   },
   errors: {
+    invalid_range: 'Запрошенная часть файла недоступна.',
     bad_request: 'Запрос не удалось обработать. Обновите страницу и попробуйте ещё раз.',
     unauthenticated: 'Войдите, чтобы продолжить.',
     token_expired: 'Сессия истекла. Войдите снова.',

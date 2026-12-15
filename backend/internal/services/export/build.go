@@ -21,6 +21,8 @@ import (
 var errFileSizeChanged = errors.New("a stored file's length differs from its recorded size")
 
 type contentBuild struct {
+	reader     pageReader
+	role       domain.Role
 	service    *Service
 	claim      Claim
 	sink       *partSink
@@ -36,7 +38,7 @@ type contentBuild struct {
 
 func newContentBuild(s *Service, reader pageReader, claim Claim, prepared preparedContent) contentBuild {
 	return contentBuild{
-		service: s, claim: claim, sink: reader.sink, text: prepared.text, location: prepared.location, account: prepared.account,
+		reader: reader, role: prepared.role, service: s, claim: claim, sink: reader.sink, text: prepared.text, location: prepared.location, account: prepared.account,
 		inventory: newInventory(), counts: map[core.ExportSheet]int{},
 	}
 }

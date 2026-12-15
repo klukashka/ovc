@@ -89,7 +89,7 @@ test.describe('empty states with a next step', () => {
     const opened: string[] = [];
 
     for (const [address, action] of [
-      [`/groups/${groupId}`, 'Issue to this group'],
+      [`/groups/${groupId}?tab=homework`, 'Issue to this group'],
       [`/students/${anna.cardId}?tab=homework`, 'Issue to this student'],
       [`/lessons/${lesson?.id ?? ''}`, 'Issue for this lesson'],
     ] as const) {
@@ -113,6 +113,10 @@ test.describe('empty states with a next step', () => {
     await page.goto(`/groups/${groupId}`);
 
     await expect(page.getByRole('heading', { level: 3, name: 'No students in this group yet' })).toBeVisible();
+    await page
+      .getByRole('navigation', { name: 'Group sections' })
+      .getByRole('link', { name: 'Assignments', exact: true })
+      .click();
     await expect(page.getByText('No assignments for this group.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Issue to this group', exact: true })).toHaveCount(0);
   });

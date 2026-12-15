@@ -54,6 +54,7 @@ import { phoneLayoutQuery, useMediaQuery } from '../../app/context.ts';
 import { useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { issueAssignmentAddress } from '../homework/api.ts';
 import { CardTiles } from './CardTiles.tsx';
+import { TutorProgram } from '../program/TutorProgram.tsx';
 import { CardHomeworkTab, CardOpenAssignments } from '../homework/CardHomework.tsx';
 import {
   type IssuePreset,
@@ -959,10 +960,10 @@ export function StudentCardView({
   );
 }
 
-type CardTab = 'overview' | 'lessons' | 'homework';
+type CardTab = 'overview' | 'lessons' | 'homework' | 'program';
 
 function cardTabOf(value: string | null): CardTab {
-  return value === 'lessons' || value === 'homework' ? value : 'overview';
+  return value === 'lessons' || value === 'homework' || value === 'program' ? value : 'overview';
 }
 
 function cardTabAddress(cardId: string, tab: CardTab): string {
@@ -971,22 +972,27 @@ function cardTabAddress(cardId: string, tab: CardTab): string {
 }
 
 function cardTabLabel(t: TFunction, tab: CardTab): string {
+  if (tab === 'program') return t('homework.program.tab');
   return tab === 'homework' ? t('homework.sections.homework') : t(`studentCard.${tab}`);
 }
 
 function CardTabs({
   cardId,
+  program,
   tab,
   homework,
   homeworkPending,
 }: {
+  readonly program: boolean;
   readonly cardId: string;
   readonly tab: CardTab;
   readonly homework: boolean;
   readonly homeworkPending: boolean;
 }): ReactElement {
   const { t } = useTranslation();
-  const keys: readonly CardTab[] = homework ? ['overview', 'lessons', 'homework'] : ['overview', 'lessons'];
+  const keys: CardTab[] = ['overview', 'lessons'];
+  if (homework) keys.push('homework');
+  if (program) keys.push('program');
   return (
     <RouteTabs
       label={t('studentCard.sections')}
@@ -1133,13 +1139,32 @@ function CardWithLessons({
   readonly reloads: number;
   readonly handlers: CardHandlers;
 }): ReactElement {
+  const program = card.state === 'active' && homework;
+  const current = tab === 'program' && !program && !homeworkPending ? 'overview' : tab;
+  const navigation = (
+    <CardTabs cardId={card.id} tab={current} program={program} homework={homework} homeworkPending={homeworkPending} />
+  );
+  if (current === 'program') {
+    return (
+      <>
+        <CardSummary card={card} />
+        <CardTiles card={card} />
+        {navigation}
+        {program ? (
+          <TutorProgram key={card.id} scope="students" id={card.id} name={card.display_name} />
+        ) : (
+          <DelayedLoading />
+        )}
+      </>
+    );
+  }
   return (
     <>
       <CardSummary card={card} />
       <CardTiles card={card} />
       <CardColumns card={card} reloads={reloads} handlers={handlers}>
-        <CardTabs cardId={card.id} tab={tab} homework={homework} homeworkPending={homeworkPending} />
-        <CardTabContent card={card} tab={tab} homework={homework} />
+        {navigation}
+        <CardTabContent card={card} tab={current} homework={homework} />
       </CardColumns>
     </>
   );

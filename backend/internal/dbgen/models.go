@@ -651,6 +651,59 @@ type Outbox struct {
 	CreatedAt      time.Time
 }
 
+type Program struct {
+	ID             domain.ProgramID
+	TutorID        domain.UserID
+	RelationshipID *domain.RelationshipID
+	GroupID        *domain.GroupID
+	Version        int64
+}
+
+type ProgramHomework struct {
+	ProgramID domain.ProgramID
+	LessonID  domain.ProgramLessonID
+	IssueID   domain.IssueID
+	Published bool
+}
+
+type ProgramLesson struct {
+	ID        domain.ProgramLessonID
+	ProgramID domain.ProgramID
+	TutorID   domain.UserID
+	Position  int32
+	Title     string
+	Body      string
+	Version   int64
+}
+
+type ProgramMaterial struct {
+	ProgramID    pgtype.UUID
+	LessonID     pgtype.UUID
+	MaterialID   pgtype.UUID
+	AttachmentID pgtype.UUID
+	Title        string
+	Position     int64
+	Published    bool
+}
+
+type ProgramPublication struct {
+	ProgramID     domain.ProgramID
+	LessonID      domain.ProgramLessonID
+	SourceVersion int64
+	Title         string
+	Body          string
+	PublishedAt   time.Time
+}
+
+type ProgramReader struct {
+	ProgramID      domain.ProgramID
+	LessonID       domain.ProgramLessonID
+	TutorID        domain.UserID
+	RelationshipID domain.RelationshipID
+	StudentID      domain.UserID
+	GroupID        *domain.GroupID
+}
+
 type QuotaCharge struct {
 	TutorID      domain.UserID
 	AttachmentID domain.AttachmentID
@@ -663,6 +716,18 @@ type RateLimitCounter struct {
 	Subject     []byte
 	WindowStart time.Time
 	Count       int32
+}
+
+type ReadableProgramLesson struct {
+	StudentID      domain.UserID
+	RelationshipID domain.RelationshipID
+	TutorName      string
+	Position       int32
+	LessonID       domain.ProgramLessonID
+	Title          string
+	Body           string
+	ProgramID      domain.ProgramID
+	GroupName      string
 }
 
 type Relationship struct {
