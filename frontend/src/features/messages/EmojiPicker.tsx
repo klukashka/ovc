@@ -64,6 +64,7 @@ export function EmojiPicker({
       <button
         ref={button}
         type="button"
+        data-hint=""
         aria-label={texts.emoji}
         aria-expanded={shown}
         aria-controls={id}
@@ -93,6 +94,7 @@ export function EmojiPicker({
             <button
               key={emoji.name}
               type="button"
+              data-hint=""
               aria-label={texts[emoji.name]}
               aria-disabled={busy}
               tabIndex={index === active ? 0 : -1}

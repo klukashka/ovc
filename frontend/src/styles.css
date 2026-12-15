@@ -142,18 +142,6 @@
 .picture-add:active {
   background: var(--color-hover);
 }
-.block-insert-line [data-tooltip] {
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
-}
-.block-insert-line [aria-expanded='true'] + [data-tooltip] {
-  top: auto;
-  bottom: 100%;
-  margin-block: 0 0.25rem;
-}
-.block-insert-line [aria-expanded='true'] + [data-tooltip]::before {
-  top: 100%;
-}
 .block-insert-line {
   display: flex;
   align-items: center;

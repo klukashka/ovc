@@ -136,6 +136,7 @@ export function MessageMenu({
       <button
         ref={button}
         type="button"
+        data-hint=""
         aria-label={texts.menu}
         aria-expanded={open}
         aria-controls={id}
@@ -189,6 +190,7 @@ export function MessageMenu({
                   <button
                     key={value}
                     type="button"
+                    data-hint=""
                     aria-label={reactionName(texts, value)}
                     aria-pressed={reaction.current === value}
                     aria-disabled={guard.unavailable}

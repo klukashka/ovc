@@ -132,6 +132,7 @@ function Stepper({
   return (
     <div className="flex items-center gap-1">
       <ActionButton
+        hint
         busy={false}
         unavailable={value <= 0}
         label={t('bank.variant.decrease', { row: label })}
@@ -158,6 +159,7 @@ function Stepper({
         className={stepperFieldClass}
       />
       <ActionButton
+        hint
         busy={false}
         unavailable={value >= rowMax}
         label={t('bank.variant.increase', { row: label })}

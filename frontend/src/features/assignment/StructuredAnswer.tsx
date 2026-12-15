@@ -213,6 +213,7 @@ function AnswerFields({
                       className={quietButtonClass}
                       ref={i === 0 && n === 1 ? firstStep : undefined}
                       aria-disabled={i + n < 0 || i + n >= order.length}
+                      data-hint=""
                       aria-label={t(n < 0 ? 'structured.up' : 'structured.down') + ' ' + String(i + 1)}
                       onClick={() => {
                         if (i + n >= 0 && i + n < order.length) shift(i, i + n);

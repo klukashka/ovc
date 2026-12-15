@@ -70,6 +70,7 @@ function ShowSidebarButton({
     <button
       ref={buttonRef}
       type="button"
+      data-hint=""
       aria-label={news ? t('frame.showSidebarWithNews') : t('frame.showSidebar')}
       aria-expanded={expanded}
       data-frame-only=""
@@ -322,6 +323,7 @@ export function SignedInFrame({
       {...tipProps}
       ref={toggleButton}
       type="button"
+      data-hint={rail ? undefined : ''}
       aria-label={rail ? t('frame.expandSidebar') : t('frame.collapseSidebar')}
       aria-expanded={automaticRail ? railOverlayOpen : !rail}
       data-frame-control="sidebarToggle"
@@ -341,6 +343,7 @@ export function SignedInFrame({
   const overlayToggle = (): ReactNode => (
     <button
       type="button"
+      data-hint=""
       aria-label={t('frame.collapseSidebar')}
       data-frame-control="sidebarToggle"
       onClick={closeRailOverlay}

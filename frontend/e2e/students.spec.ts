@@ -1771,6 +1771,30 @@ test.describe('the redesigned student card', () => {
     await expect(page.getByRole('button', { name: 'Card actions' })).toBeFocused();
   });
 
+  test('student card › the icon-only Messages link opens this student’s chat from the keyboard', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const { cardId } = await seedActiveStudent(deployment, tutor, 'Chat Student', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/students/${cardId}`);
+    const chat = page.getByRole('main').getByRole('link', { name: 'Messages', exact: true });
+    await chat.focus();
+    const hint = await page.locator('[data-tooltip]').innerText();
+    const label = await chat.textContent();
+    const icons = await chat.locator('svg[data-outline-icon]').count();
+
+    await chat.press('Enter');
+
+    expect(hint).toBe('Messages');
+    expect(label).toBe('');
+    expect(icons).toBe(1);
+    await expect(page).toHaveURL(/\/messages\/[0-9a-f-]+$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'Chat Student', exact: true })).toBeVisible();
+  });
+
   test('student card › at 360 px Messages from Card actions opens the chat', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
     const { cardId } = await seedActiveStudent(deployment, tutor, 'Chat Student', 'en');

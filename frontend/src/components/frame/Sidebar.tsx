@@ -19,6 +19,7 @@ import { type Section, type SectionCounts, isCurrent, roleSections, trailingSect
 import { type Me, useSignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
 import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
+import { hintDelay } from '../ui/Tooltip.tsx';
 import { ActionButton } from '../ui/Form.tsx';
 import { EmblemSlot } from './EmblemSlot.tsx';
 import { lastInputWasKeyboard } from './inputModality.ts';
@@ -337,25 +338,32 @@ function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly 
   if (!rail && tip !== null) {
     setTip(null);
   }
+  const scheduler = useScheduler();
+  const pending = useRef<(() => void) | undefined>(undefined);
+  function cancel(): void {
+    pending.current?.();
+    pending.current = undefined;
+  }
   useEffect(() => {
-    if (tip === null) {
-      return undefined;
-    }
-    function dismiss(event: KeyboardEvent): void {
-      if (event.key === 'Escape') {
-        setTip(null);
-      }
-    }
-    function hideOnResize(): void {
+    if (!rail) return undefined;
+    function clear(): void {
+      cancel();
       setTip(null);
     }
-    document.addEventListener('keydown', dismiss, true);
-    window.addEventListener('resize', hideOnResize);
+    function dismiss(event: KeyboardEvent): void {
+      if (event.key === 'Escape') clear();
+    }
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    document.addEventListener('keydown', dismiss, options);
+    document.addEventListener('pointerdown', clear, options);
+    document.addEventListener('click', clear, options);
+    window.addEventListener('resize', clear, options);
     return (): void => {
-      document.removeEventListener('keydown', dismiss, true);
-      window.removeEventListener('resize', hideOnResize);
+      cancel();
+      controller.abort();
     };
-  }, [tip]);
+  }, [rail]);
   if (!rail) {
     return { tips: null, tip: null };
   }
@@ -363,6 +371,7 @@ function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly 
     tip,
     tips: {
       show: (label, control): void => {
+        cancel();
         const box = control.getBoundingClientRect();
         const scroller = control.closest<HTMLElement>('[data-frame-scroll]');
         setTip({ label, top: box.top + box.height / 2, scrollTop: scroller?.scrollTop ?? 0 });
@@ -372,19 +381,26 @@ function useRailTips(rail: boolean): { readonly tips: RailTips | null; readonly 
         const scrolledSinceMove = pointerMovedAt.current !== null && pointerMovedAt.current !== scrollTop;
         if (moved) pointerMovedAt.current = scrollTop;
         if (moved !== scrolledSinceMove) return;
-        const box = control.getBoundingClientRect();
-        setTip({ label, top: box.top + box.height / 2, scrollTop });
+        cancel();
+        pending.current = scheduler.schedule(hintDelay, () => {
+          if (!control.isConnected || expanded(control)) return;
+          const box = control.getBoundingClientRect();
+          setTip({ label, top: box.top + box.height / 2, scrollTop });
+        });
       },
       hide: (event): void => {
+        cancel();
         if (event.relatedTarget instanceof Element && event.relatedTarget.closest(`#${tipId}`) !== null) {
           return;
         }
         setTip(null);
       },
       clear: (): void => {
+        cancel();
         setTip(null);
       },
       scrolled: (scroller): void => {
+        cancel();
         if (tip !== null && scroller.scrollTop !== tip.scrollTop) {
           setTip(null);
         }

@@ -203,6 +203,7 @@ function ComposerSubmit({
   }, [composer]);
   return (
     <ActionButton
+      hint={!editing}
       ref={button}
       type="submit"
       busy={busy}
@@ -1242,6 +1243,7 @@ export function Conversation({
         <button
           ref={searchButton}
           type="button"
+          data-hint=""
           aria-label={texts.searchOpen}
           aria-expanded={searchOpen}
           className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-hover"
@@ -1389,6 +1391,7 @@ export function Conversation({
           <button
             ref={jumpButton}
             type="button"
+            data-hint=""
             aria-label={unseen > 0 ? texts.jumpToLatestNew.replace('{count}', String(unseen)) : texts.jumpToLatest}
             className="absolute right-4 bottom-3 inline-flex size-11 items-center justify-center rounded-full border border-border bg-surface text-icon shadow-raised hover:text-text"
             onClick={jumpToLatest}
@@ -1485,6 +1488,7 @@ export function Conversation({
             </div>
             <button
               type="button"
+              data-hint=""
               aria-label={texts.cancelReply}
               className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-icon hover:bg-hover desktop:pointer-fine:size-8"
               onClick={() => {

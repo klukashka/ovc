@@ -254,7 +254,7 @@ test.describe('подборка', () => {
     await expect(page.getByRole('button', { name: 'Выше: задание 1', exact: true })).toBeFocused();
   });
 
-  test('Move up and Move down are arrow icon buttons titled by their names', async ({ page, deployment }) => {
+  test('Move up and Move down are arrow icon buttons hinted by their names', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await collected(deployment, tutor, 2);
 
@@ -262,8 +262,8 @@ test.describe('подборка', () => {
 
     const moveUp = page.getByRole('button', { name: 'Выше: задание 2', exact: true });
     const moveDown = page.getByRole('button', { name: 'Ниже: задание 1', exact: true });
-    await expect(moveUp).toHaveAttribute('title', 'Выше: задание 2');
-    await expect(moveDown).toHaveAttribute('title', 'Ниже: задание 1');
+    await expect(moveUp).toHaveAttribute('data-hint', 'Выше: задание 2');
+    await expect(moveDown).toHaveAttribute('data-hint', 'Ниже: задание 1');
     await expect(moveUp).toHaveText('');
     await expect(moveDown).toHaveText('');
     await expect(moveUp.locator('svg[data-outline-icon]')).toHaveCount(1);
