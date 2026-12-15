@@ -1,0 +1,19 @@
+# FC browser distribution
+
+Candidate on `1f9bd430`. Standard tier with a separate security review for verification policy (T-41). No rendered application change. The owner publishes the branch under the [finance plan](../plans/fin.md). No change to workflow commands, worker limits, retry policy, deadlines, test content, device presets or tag exclusions.
+
+## Before FC
+
+The three latest passing full gates at preparation measured [1,205 s](https://github.com/klukashka/ovc/actions/runs/49615389803), [764 s](https://github.com/klukashka/ovc/actions/runs/49622867122) and [743 s](https://github.com/klukashka/ovc/actions/runs/49626059575). The median exceeds the 702 s review threshold. The first run included 486 s of internal queueing. On the last run the slowest browser job took 705 s including 613 s in its run step. Backend tests also took up to 700 s including setup, so balancing browsers alone cannot guarantee a faster gate.
+
+The last run's twelve list logs contain 4,587 passes across 52 spec files. Group whole files in descending registration count, putting each in the smallest group and swapping files to narrow the spread. The resulting groups have 380 to 387 registrations each before Playwright's shard boundaries. Future files use a stable path hash. More project switches may cost extra setup.
+
+## Acceptance
+
+Check the project matrix in Vitest and compare all twelve CI logs with the baseline as multisets of engine, relative file and full title. Remove only the group number for this comparison. Failure matching retains the complete project name. Compare the slowest browser job and aggregate job setup costs before accepting the change. A missing result or a regression requires investigation before merge. The full gate and finish remain mandatory. FX records the first three passing full gates after integration.
+
+## Readiness review
+
+The standard and security reviewers found a coverage gap for mixed-case spec suffixes. The security reviewer also found missing dollar-sign escaping in full-path patterns. Both fixes touch the verification boundary T-41. Chromium accepts a case-insensitive spec suffix with a lowercase TypeScript extension. Firefox and WebKit keep the original case-sensitive suffix rule. The path test exercises dollar signs in both the root and the relative path. The review also clarified the F10 student JSON contract and marked documentation wording pending owner review. Local documentation checks are an editing aid only.
+
+The scoped standard and security re-review found no remaining major issue. Its minor finding was addressed by distinguishing student detail and JSON export (null) from lists, calendar items, frames and the student workbook (field omitted).
