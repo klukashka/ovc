@@ -2,19 +2,21 @@ import { type ReactElement, type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { ActionButton, linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { CheckIcon, Outline } from '../../components/ui/icons.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
-import { type BankRefusal, asBankRefusal, basketLimit, copySharedTask, ownTaskAddress } from './api.ts';
+import {
+  type BankRefusal,
+  type Bookmark,
+  removeBookmark,
+  asBankRefusal,
+  basketLimit,
+  copySharedTask,
+  ownTaskAddress,
+} from './api.ts';
 import { entryOf, useBasket, useBasketActions } from './basket.ts';
 import { bankRefusalText, isGone } from './refusals.ts';
 import type { TaskView } from './taskView.ts';
-
-const pressedClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-accent bg-accent-soft px-4 text-button text-accent-text hover:bg-hover aria-disabled:opacity-60';
-
-interface Copied {
-  readonly id: string;
-}
 
 export function CollectActions({
   view,
@@ -33,7 +35,8 @@ export function CollectActions({
   const actions = useBasketActions();
   const limitId = useId();
   const [busy, setBusy] = useState<'copy' | 'basket' | null>(null);
-  const [copied, setCopied] = useState<Copied | null>(null);
+  const [copied, setCopied] = useState<Bookmark | null>(view.bookmark ?? null);
+  const [notice, setNotice] = useState<'added' | 'removed' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const entry = entryOf(basket.data, view.bank, view.id);
   const pressed = entry !== undefined;
@@ -49,15 +52,31 @@ export function CollectActions({
     setProblem(bankRefusalText(t, refusal));
   }
 
-  async function copy(): Promise<void> {
+  async function toggleBookmark(): Promise<void> {
+    if (busy !== null) return;
+    if (copied !== null && copied.version > 1 && !window.confirm(t('bank.collect.confirmRemoval', { task: number })))
+      return;
     setProblem(null);
-    setCopied(null);
+    setNotice(null);
     setBusy('copy');
     try {
-      const task = await copySharedTask(client, view.id);
-      setCopied({ id: task.id });
+      if (copied === null) {
+        const task = await copySharedTask(client, view.id);
+        setCopied({ id: task.id, version: task.version });
+        setNotice('added');
+      } else {
+        await removeBookmark(client, view.id, copied);
+        setCopied(null);
+        setNotice('removed');
+        if (entryOf(basket.data, 'own', copied.id) !== undefined) await actions.reload();
+      }
     } catch (thrown: unknown) {
-      refused(thrown);
+      const status = asBankRefusal(thrown).error.status;
+      if (copied !== null && (status === 409 || status === 404)) {
+        setProblem(t('bank.collect.stale'));
+      } else {
+        refused(thrown);
+      }
     } finally {
       setBusy(null);
     }
@@ -80,20 +99,26 @@ export function CollectActions({
   }
 
   return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {leading}
+    <>
+      {leading}
+      <div className={view.bank === 'shared' ? 'bank-capsule' : 'flex'}>
         {view.bank === 'shared' ? (
-          <ActionButton
-            busy={busy === 'copy'}
-            label={t('bank.collect.toOwnLabel', { task: number })}
+          <button
+            type="button"
+            aria-busy={busy === 'copy'}
+            aria-disabled={busy !== null}
+            aria-pressed={copied !== null}
+            aria-label={t('bank.collect.toOwnLabel', { task: number })}
             onClick={() => {
-              void copy();
+              void toggleBookmark();
             }}
-            className={quietButtonClass}
+            data-hint={t(copied ? 'bank.collect.removeOwn' : 'bank.collect.toOwn')}
           >
-            {t('bank.collect.toOwn')}
-          </ActionButton>
+            <Outline size={20}>
+              <path d="M4 2h8v12l-4-2.8L4 14Z" fill={copied ? 'currentColor' : 'none'} />
+            </Outline>
+            <span className="sr-only">{t('bank.collect.toOwn')}</span>
+          </button>
         ) : null}
         <button
           type="button"
@@ -107,9 +132,22 @@ export function CollectActions({
               void toggle();
             }
           }}
-          className={pressed ? pressedClass : quietButtonClass}
+          data-hint={pressed ? t('bank.collect.removeFromBasket') : t('bank.collect.toBasket')}
+          className={
+            view.bank === 'own' ? `${quietButtonClass} aria-pressed:bg-accent-soft aria-pressed:text-accent-text` : ''
+          }
         >
-          {pressed ? t('bank.collect.inBasket') : t('bank.collect.toBasket')}
+          {view.bank === 'shared' &&
+            (pressed ? (
+              <CheckIcon size={20} />
+            ) : (
+              <Outline size={20}>
+                <path d="M2 3h9M2 7h7M2 11h4M12 9v5m-2.5-2.5h5" />
+              </Outline>
+            ))}
+          <span className={view.bank === 'shared' ? 'sr-only' : undefined}>
+            {pressed ? t('bank.collect.inBasket') : t('bank.collect.toBasket')}
+          </span>
         </button>
         {full ? (
           <span id={limitId} className="sr-only">
@@ -118,7 +156,8 @@ export function CollectActions({
         ) : null}
       </div>
       <p role="status" className="text-small empty:hidden">
-        {copied === null ? null : (
+        {notice === 'removed' ? t('bank.collect.removed') : null}
+        {copied === null || notice !== 'added' ? null : (
           <>
             {t('bank.collect.copied', { task: number })}{' '}
             <Link to={ownTaskAddress(copied.id)} className={linkClass}>
@@ -132,6 +171,6 @@ export function CollectActions({
           {problem}
         </p>
       )}
-    </div>
+    </>
   );
 }

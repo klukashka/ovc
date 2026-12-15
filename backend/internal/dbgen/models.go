@@ -193,6 +193,7 @@ type BankTask struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Search          *pgtype.TSVector
+	BookmarkSource  *domain.SharedTaskID
 }
 
 type BankTombstone struct {

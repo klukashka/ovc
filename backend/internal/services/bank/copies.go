@@ -29,7 +29,8 @@ type TemplatePicks struct {
 }
 
 type SharedCopy struct {
-	Folder *domain.FolderID
+	Bookmark bool
+	Folder   *domain.FolderID
 }
 
 type BlockToBank struct {
@@ -463,6 +464,16 @@ func (s *Service) CopySharedTask(ctx context.Context, actor domain.TutorActor, i
 		if err != nil {
 			return err
 		}
+		if request.Bookmark {
+			existing, err := repos.Bank.Bookmarks(ctx, tutor, []domain.SharedTaskID{id})
+			if err != nil {
+				return err
+			}
+			if len(existing) > 0 {
+				created, err = s.taskOf(ctx, repos, tutor, existing[0].ID, now)
+				return err
+			}
+		}
 		source := shared.content[id]
 		blocks, err := storedBlocks(source.Blocks)
 		if err != nil {
@@ -481,6 +492,15 @@ func (s *Service) CopySharedTask(ctx context.Context, actor domain.TutorActor, i
 		taskID, err := s.createCopiedTask(ctx, repos, tutor, title, request.Folder, place, copied, now)
 		if err != nil {
 			return err
+		}
+		if request.Bookmark {
+			marked, err := repos.Bank.MarkBookmark(ctx, tutor, taskID, id)
+			if err != nil {
+				return err
+			}
+			if !marked {
+				return library.ErrConflict
+			}
 		}
 		created, err = s.taskOf(ctx, repos, tutor, taskID, now)
 		if err != nil {
