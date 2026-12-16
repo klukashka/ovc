@@ -8,7 +8,7 @@ import { TaskResources } from '../../lib/files/TaskResources.tsx';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { cutToCodePoints } from '../../lib/cutToCodePoints.ts';
 import { formatStorage } from '../settings/storageAmount.ts';
-import { type Answer, type QuestionBlock, emptyAnswer, isQuestion } from './api.ts';
+import { type Answer, type QuestionBlock, emptyAnswer, isQuestion, sameAnswer } from './api.ts';
 import { StructuredAnswer } from './StructuredAnswer.tsx';
 import { acceptList } from './fileKinds.ts';
 import type { StudentAssignment, StudentBlock, StudentFile, StudentMaterial } from './studentView.ts';
@@ -31,13 +31,15 @@ function pictureBox(image: StudentFile): CSSProperties | undefined {
   };
 }
 
+export type RequestRestore = (answer: Answer, trigger: HTMLButtonElement, apply: () => void) => void;
+
 export interface Answering {
   readonly uploading?: ReadonlySet<string>;
   readonly answers: ReadonlyMap<string, Answer>;
   readonly editable: ReadonlySet<string>;
   readonly onChange: (block: QuestionBlock, answer: Answer) => void;
   readonly fileControl: (block: Extract<QuestionBlock, { readonly type: 'file' }>, answer: Answer) => ReactNode;
-  readonly below: (block: QuestionBlock) => ReactNode;
+  readonly below: (block: QuestionBlock, restore?: RequestRestore) => ReactNode;
   readonly invalid: ReadonlySet<string>;
   readonly correctOptions: (block: QuestionBlock) => ReadonlySet<string>;
 }
@@ -180,15 +182,35 @@ function ChoiceField({
   );
 }
 
+function AnswerDetails({
+  below,
+  restore,
+}: {
+  readonly below: (restore: RequestRestore) => ReactNode;
+  readonly restore: RequestRestore;
+}): ReactElement {
+  return <>{below(restore)}</>;
+}
+
+interface PendingReplacement {
+  readonly answer: Answer;
+  readonly mode: 'text' | 'file';
+  readonly apply: (() => void) | undefined;
+}
+
 function OptionalWrittenAnswer({
+  block,
   children,
+  below,
   answer,
   editable,
   uploading,
   invalid,
   onChange,
 }: {
+  readonly block: Extract<QuestionBlock, { readonly type: 'file' }>;
   readonly children: ReactNode;
+  readonly below: (restore: RequestRestore) => ReactNode;
   readonly answer: Answer | null;
   readonly editable: boolean;
   readonly uploading: boolean;
@@ -199,26 +221,45 @@ function OptionalWrittenAnswer({
   const name = useId();
   const title = useId();
   const [emptyMode, setEmptyMode] = useState<'text' | 'file'>('file');
-  const [pending, setPending] = useState<'text' | 'file' | null>(null);
+  const [pending, setPending] = useState<PendingReplacement | null>(null);
   const [previewText, setPreviewText] = useState('');
   const fileInput = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const text = answer?.text ?? previewText;
   const hasFiles = (answer?.files.length ?? 0) > 0;
   const mode = text !== '' ? 'text' : hasFiles ? 'file' : emptyMode;
 
+  if (pending !== null && (!editable || !sameAnswer(block, pending.answer, answer ?? emptyAnswer))) {
+    setPending(null);
+  }
+
   function cancelReplacement(): void {
     setPending(null);
   }
 
-  function switchTo(next: 'text' | 'file'): void {
+  function switchTo(next: 'text' | 'file', apply?: () => void): void {
     setEmptyMode(next);
     setPreviewText('');
-    if (answer !== null && (text !== '' || hasFiles)) {
+    if (apply !== undefined) {
+      apply();
+    } else if (answer !== null && (text !== '' || hasFiles)) {
       onChange(emptyAnswer);
     }
     setPending(null);
+  }
+
+  function requestSwitch(next: 'text' | 'file', source: HTMLElement, apply?: () => void): void {
+    if (!editable || (uploading && next !== mode)) {
+      return;
+    }
+    const previewFiles = fileInput.current?.querySelector('input')?.files?.length ?? 0;
+    if (next !== mode && (text !== '' || hasFiles || previewFiles > 0)) {
+      trigger.current = source;
+      setPending({ answer: answer ?? emptyAnswer, mode: next, apply });
+      return;
+    }
+    switchTo(next, apply);
   }
 
   return (
@@ -234,13 +275,7 @@ function OptionalWrittenAnswer({
                 checked={mode === value}
                 disabled={uploading}
                 onChange={(event) => {
-                  trigger.current = event.currentTarget;
-                  const previewFiles = fileInput.current?.querySelector('input')?.files?.length ?? 0;
-                  if (text !== '' || hasFiles || previewFiles > 0) {
-                    setPending(value);
-                  } else {
-                    switchTo(value);
-                  }
+                  requestSwitch(value, event.currentTarget);
                 }}
               />
               {t(value === 'text' ? 'assignment.mode.text' : 'assignment.mode.file')}
@@ -275,6 +310,12 @@ function OptionalWrittenAnswer({
       ) : (
         <div ref={fileInput}>{children}</div>
       )}
+      <AnswerDetails
+        below={below}
+        restore={(mine, source, apply) => {
+          requestSwitch(mine.text === '' ? 'file' : 'text', source, apply);
+        }}
+      />
       {pending !== null && editable ? (
         <ModalDialog
           open
@@ -295,8 +336,9 @@ function OptionalWrittenAnswer({
             <button
               type="button"
               className={actionClass}
+              disabled={uploading}
               onClick={() => {
-                switchTo(pending);
+                switchTo(pending.mode, pending.apply);
               }}
             >
               {t('assignment.mode.confirm')}
@@ -427,7 +469,9 @@ function AnswerField({
       }
       return (
         <OptionalWrittenAnswer
+          block={block}
           answer={answer}
+          below={(restore) => answering?.below(block, restore)}
           editable={editable}
           invalid={invalid}
           uploading={answering?.uploading?.has(block.id) ?? false}
@@ -506,7 +550,7 @@ function StudentBlockView({
       <Pictures images={block.images} origin={origin} onAddressFailed={onAddressFailed} />
       {block.resources ? <TaskResources resources={block.resources} /> : null}
       <AnswerField block={block} answering={answering} />
-      {answering === null ? null : answering.below(block)}
+      {block.type === 'file' && block.allowTextAnswer ? null : answering?.below(block)}
     </fieldset>
   );
 }
