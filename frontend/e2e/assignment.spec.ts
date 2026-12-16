@@ -29,7 +29,13 @@ import {
   signUpAndConfirmTutor,
 } from './fixtures.ts';
 import { addDays, localDate } from './schedule.ts';
-import { type AnswerPolicy, issueManyThroughTheApi, issueThroughTheApi, withdrawThroughTheApi } from './homework.ts';
+import {
+  type AnswerPolicy,
+  changeDeadlineThroughTheApi,
+  issueManyThroughTheApi,
+  issueThroughTheApi,
+  withdrawThroughTheApi,
+} from './homework.ts';
 import { expectSettledAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import {
   type ReviewItemSeed,
@@ -43,7 +49,7 @@ import {
   uploadCorrectedFile,
 } from './results.ts';
 import { answerTextAndSubmit, storedReview, studentSubmissionText } from './review.ts';
-import { type PageClockOption, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import { type PageClockOption, installPageClock, skipSaveDelay, skipVisibleSaveDelay } from './save-delay.ts';
 import {
   accountPreferences,
   createCard,
@@ -326,12 +332,16 @@ function expectNoPoints(texts: readonly string[], values: readonly number[]): vo
   }
 }
 
-async function openOptionalQuestion(page: Page, deployment: Deployment): Promise<IssuedWork> {
+async function openOptionalQuestion(
+  page: Page,
+  deployment: Deployment,
+  option: PageClockOption = {},
+): Promise<IssuedWork> {
   const actors = await pavelWithAnna(deployment);
   const template = await createPastSimpleTemplate(deployment, actors.pavel, { allowTextAnswer: true });
   const issueId = await issueThroughTheApi(deployment, actors.pavel, template, { relationship_id: actors.annaCard });
   const submissionId = await onlySubmission(deployment, actors.anna);
-  await openAssignment(page, actors.anna, submissionId);
+  await openAssignment(page, actors.anna, submissionId, option);
   return { ...actors, submissionId, issueId };
 }
 
@@ -346,7 +356,188 @@ async function writeOptionalAnswer(page: Page): Promise<void> {
   await saved;
 }
 
+async function optionalConflict(
+  page: Page,
+  deployment: Deployment,
+  diagnostics: Diagnostics,
+  control: TestControl,
+  kept: 'file' | 'text',
+): Promise<IssuedWork> {
+  const work = await openOptionalQuestion(page, deployment, { pageClock: true });
+  const remote = await questionNumbered(deployment, work, kept === 'file' ? 3 : 2);
+  const release = await holdAnswerSaves(page);
+  const saving = page.waitForRequest((request) => request.method() === 'PUT');
+  diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/submissions/${work.submissionId}/answers`, status: 409 });
+  if (kept === 'file') {
+    await attach(page, 3, pdfFile);
+  } else {
+    await question(page, 3).getByRole('radio', { name: 'Write an answer' }).check();
+    await question(page, 3).getByRole('textbox').fill('My solution');
+  }
+  await skipVisibleSaveDelay(page);
+  await saving;
+  await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, remote, 'Other answer');
+  await release();
+  await conflictBanner(page).getByRole('button', { name: 'Load the latest', exact: true }).click();
+  await restoreButton(page).waitFor();
+  await control.advance(1);
+  return work;
+}
+
+function restoreButton(page: Page): Locator {
+  return question(page, 3).getByRole('button', { name: 'Use this answer', exact: true });
+}
+
+function observeSaves(page: Page): () => number {
+  let saves = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/answers')) {
+      saves += 1;
+    }
+  });
+  return () => saves;
+}
+
 test.describe('answering an assignment', () => {
+  test('cancelling a kept file preserves both answers without saving', async ({
+    page,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const { anna, submissionId } = await optionalConflict(page, deployment, diagnostics, control, 'file');
+    const saves = observeSaves(page);
+    await restoreButton(page).click();
+
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+    await skipSaveDelay(page);
+
+    await expect(restoreButton(page)).toBeFocused();
+    await expect(question(page, 3).getByRole('textbox')).toHaveValue('Other answer');
+    await expect(question(page, 3).getByText(/Your unsaved answer:.*Essay\.pdf/)).toBeVisible();
+    expect((await storedAnswers(deployment, anna, submissionId)).texts).toEqual(['Other answer']);
+    expect(saves()).toBe(0);
+  });
+
+  test('confirming a kept file replaces the written answer in one save', async ({
+    page,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const { anna, submissionId } = await optionalConflict(page, deployment, diagnostics, control, 'file');
+    const saves = observeSaves(page);
+    await restoreButton(page).click();
+
+    await page.getByRole('dialog').getByRole('button', { name: 'Replace', exact: true }).click();
+
+    await expect(saveStatus(page)).toHaveText('Saved');
+    await expect(removeButton(page, pdfFile.name)).toBeVisible();
+    await expect(restoreButton(page)).toHaveCount(0);
+    const stored = await storedAnswers(deployment, anna, submissionId);
+    expect(stored.files).toEqual([pdfFile.name]);
+    expect(stored.texts).toEqual([]);
+    expect(saves()).toBe(1);
+  });
+
+  test('confirming kept text replaces only the file answer in one save', async ({
+    page,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const { anna, submissionId } = await optionalConflict(page, deployment, diagnostics, control, 'text');
+    await question(page, 3).getByRole('radio', { name: 'Attach a file' }).check();
+    await attach(page, 3, pdfFile);
+    await removeButton(page, pdfFile.name).waitFor();
+    await saveStatus(page).filter({ hasText: /^Saved$/ }).waitFor();
+    await control.advance(1);
+    const saves = observeSaves(page);
+    await restoreButton(page).click();
+
+    await page.getByRole('dialog').getByRole('button', { name: 'Replace', exact: true }).click();
+
+    await expect(question(page, 3).getByRole('textbox')).toHaveValue('My solution');
+    await expect(saveStatus(page)).toHaveText('Saved');
+    const stored = await storedAnswers(deployment, anna, submissionId);
+    expect(stored.files).toEqual([]);
+    expect([...stored.texts].sort()).toEqual(['My solution', 'Other answer']);
+    expect(saves()).toBe(1);
+  });
+
+  test('a kept answer cannot interrupt an upload on its question', async ({
+    page,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    await optionalConflict(page, deployment, diagnostics, control, 'text');
+    await question(page, 3).getByRole('radio', { name: 'Attach a file' }).check();
+    let resume: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const pattern = '**/api/v1/uploads?**';
+    await page.route(pattern, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    const sending = page.waitForRequest(pattern);
+    let blocked: boolean;
+
+    try {
+      await attach(page, 3, pdfFile);
+      await sending;
+      await question(page, 3).locator('[data-use-answer][aria-disabled="true"]').waitFor();
+      blocked = await restoreButton(page).isDisabled();
+    } finally {
+      resume();
+    }
+
+    expect(blocked).toBe(true);
+    await expect(removeButton(page, pdfFile.name)).toBeVisible();
+    await expect(restoreButton(page)).toBeEnabled();
+    await expect(question(page, 3).getByText('Your unsaved answer: My solution')).toBeVisible();
+  });
+
+  test('a refetched answer invalidates a pending replacement decision', async ({
+    page,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const work = await optionalConflict(page, deployment, diagnostics, control, 'file');
+    const id = await questionNumbered(deployment, work, 3);
+    const deadline = new Date((await control.now()) + 86_400_000).toISOString();
+    const saves = observeSaves(page);
+    await restoreButton(page).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Replace', exact: true }).waitFor();
+    await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, id, 'Updated elsewhere');
+
+    await changeDeadlineThroughTheApi(deployment, work.pavel, work.issueId, deadline);
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(question(page, 3).getByRole('textbox')).toHaveValue('Updated elsewhere');
+    await expect(restoreButton(page)).toBeFocused();
+    expect(saves()).toBe(0);
+  });
+
+  test('a focused restore button hands focus to the heading when another device submits', async ({
+    page,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const { anna, submissionId } = await optionalConflict(page, deployment, diagnostics, control, 'file');
+    await restoreButton(page).focus();
+
+    await submitThroughTheApi(deployment, anna, submissionId);
+
+    await expect(restoreButton(page)).toBeDisabled();
+    await expect(page.getByRole('heading', { level: 1, name: pastSimple.title })).toBeFocused();
+    await expect(question(page, 3).getByText(/Your unsaved answer:.*Essay\.pdf/)).toBeVisible();
+  });
+
   test('a written alternative survives reload', async ({ page, deployment }) => {
     const { anna, submissionId } = await openOptionalQuestion(page, deployment);
     await writeOptionalAnswer(page);

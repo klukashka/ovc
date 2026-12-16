@@ -1,14 +1,24 @@
-import { type CSSProperties, type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
+import { UndoIcon } from '../../components/ui/icons.tsx';
 import { actionClass, quietButtonClass, fieldClass, linkClass } from '../../components/ui/Form.tsx';
 import { studentFileAddress } from '../../lib/files/downloadAddress.ts';
 import { TaskResources } from '../../lib/files/TaskResources.tsx';
 import { Markdown } from '../../lib/markdown/Markdown.tsx';
 import { cutToCodePoints } from '../../lib/cutToCodePoints.ts';
 import { formatStorage } from '../settings/storageAmount.ts';
-import { type Answer, type QuestionBlock, emptyAnswer, isQuestion } from './api.ts';
+import { type Answer, type QuestionBlock, emptyAnswer, isQuestion, sameAnswer } from './api.ts';
 import { StructuredAnswer } from './StructuredAnswer.tsx';
 import { acceptList } from './fileKinds.ts';
 import type { StudentAssignment, StudentBlock, StudentFile, StudentMaterial } from './studentView.ts';
@@ -180,7 +190,121 @@ function ChoiceField({
   );
 }
 
+type AnswerMode = 'text' | 'file';
+
+function needsReplacement(answer: Answer, next: AnswerMode): boolean {
+  return next === 'text' ? answer.files.length > 0 : answer.text !== '';
+}
+
+function ReplacementDialog({
+  mode,
+  trigger,
+  onCancel,
+  onConfirm,
+}: {
+  readonly mode: AnswerMode;
+  readonly trigger: RefObject<HTMLElement | null>;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const title = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+  return (
+    <ModalDialog open busy={false} labelledBy={title} returnFocus={trigger} initialFocus={cancel} onClose={onCancel}>
+      <h2 id={title} className="text-heading">
+        {t('assignment.mode.replace')}
+      </h2>
+      <p>{t(mode === 'file' ? 'assignment.mode.loseFiles' : 'assignment.mode.loseText')}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" ref={cancel} className={quietButtonClass} onClick={onCancel}>
+          {t('assignment.submit.cancel')}
+        </button>
+        <button type="button" className={actionClass} onClick={onConfirm}>
+          {t('assignment.mode.confirm')}
+        </button>
+      </div>
+    </ModalDialog>
+  );
+}
+
+export function availableRestore(): HTMLButtonElement | null {
+  return document.querySelector<HTMLButtonElement>('[data-use-answer]:not([aria-disabled="true"]):enabled');
+}
+
+export function RestoreAnswer({
+  block,
+  current,
+  mine,
+  editable,
+  uploading,
+  onApply,
+}: {
+  readonly block: QuestionBlock;
+  readonly current: Answer;
+  readonly mine: Answer;
+  readonly editable: boolean;
+  readonly uploading: boolean;
+  readonly onApply: (answer: Answer) => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [pending, setPending] = useState<{ current: Answer; mine: Answer } | null>(null);
+  const blocked = !editable || uploading;
+  const valid =
+    pending !== null &&
+    !blocked &&
+    sameAnswer(block, current, pending.current) &&
+    sameAnswer(block, mine, pending.mine);
+  if (pending !== null && !valid) setPending(null);
+  useEffect(() => {
+    if (blocked && document.activeElement === trigger.current) {
+      (availableRestore() ?? document.querySelector<HTMLElement>('main h1'))?.focus();
+    }
+  }, [blocked]);
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        data-use-answer=""
+        aria-disabled={blocked}
+        tabIndex={blocked ? -1 : 0}
+        onClick={() => {
+          if (blocked) return;
+          const next = mine.text === '' ? 'file' : 'text';
+          if (block.type === 'file' && block.allowTextAnswer && needsReplacement(current, next)) {
+            setPending({ current, mine });
+            return;
+          }
+          onApply(mine);
+        }}
+        aria-label={t('assignment.conflict.use')}
+        className={actionClass}
+      >
+        <UndoIcon />
+        {t('assignment.conflict.useShort')}
+      </button>
+      {valid ? (
+        <ReplacementDialog
+          mode={current.text ? 'text' : 'file'}
+          trigger={trigger}
+          onCancel={() => {
+            setPending(null);
+          }}
+          onConfirm={() => {
+            setPending(null);
+            onApply(mine);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function OptionalWrittenAnswer({
+  block,
   children,
   answer,
   editable,
@@ -188,6 +312,7 @@ function OptionalWrittenAnswer({
   invalid,
   onChange,
 }: {
+  readonly block: Extract<QuestionBlock, { readonly type: 'file' }>;
   readonly children: ReactNode;
   readonly answer: Answer | null;
   readonly editable: boolean;
@@ -197,22 +322,26 @@ function OptionalWrittenAnswer({
 }): ReactElement {
   const { t } = useTranslation();
   const name = useId();
-  const title = useId();
-  const [emptyMode, setEmptyMode] = useState<'text' | 'file'>('file');
-  const [pending, setPending] = useState<'text' | 'file' | null>(null);
+  const [emptyMode, setEmptyMode] = useState<AnswerMode>('file');
+  const [pending, setPending] = useState<{ next: AnswerMode; answer: Answer | null } | null>(null);
   const [previewText, setPreviewText] = useState('');
   const fileInput = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLInputElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
   const text = answer?.text ?? previewText;
   const hasFiles = (answer?.files.length ?? 0) > 0;
   const mode = text !== '' ? 'text' : hasFiles ? 'file' : emptyMode;
+  const valid =
+    pending !== null &&
+    editable &&
+    !uploading &&
+    sameAnswer(block, pending.answer ?? emptyAnswer, answer ?? emptyAnswer);
+  if (pending !== null && !valid) setPending(null);
 
   function cancelReplacement(): void {
     setPending(null);
   }
 
-  function switchTo(next: 'text' | 'file'): void {
+  function switchTo(next: AnswerMode): void {
     setEmptyMode(next);
     setPreviewText('');
     if (answer !== null && (text !== '' || hasFiles)) {
@@ -236,8 +365,8 @@ function OptionalWrittenAnswer({
                 onChange={(event) => {
                   trigger.current = event.currentTarget;
                   const previewFiles = fileInput.current?.querySelector('input')?.files?.length ?? 0;
-                  if (text !== '' || hasFiles || previewFiles > 0) {
-                    setPending(value);
+                  if (answer === null ? text !== '' || previewFiles > 0 : needsReplacement(answer, value)) {
+                    setPending({ next: value, answer });
                   } else {
                     switchTo(value);
                   }
@@ -275,34 +404,15 @@ function OptionalWrittenAnswer({
       ) : (
         <div ref={fileInput}>{children}</div>
       )}
-      {pending !== null && editable ? (
-        <ModalDialog
-          open
-          busy={false}
-          labelledBy={title}
-          returnFocus={trigger}
-          initialFocus={cancel}
-          onClose={cancelReplacement}
-        >
-          <h2 id={title} className="text-heading">
-            {t('assignment.mode.replace')}
-          </h2>
-          <p>{t(mode === 'file' ? 'assignment.mode.loseFiles' : 'assignment.mode.loseText')}</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" ref={cancel} className={quietButtonClass} onClick={cancelReplacement}>
-              {t('assignment.submit.cancel')}
-            </button>
-            <button
-              type="button"
-              className={actionClass}
-              onClick={() => {
-                switchTo(pending);
-              }}
-            >
-              {t('assignment.mode.confirm')}
-            </button>
-          </div>
-        </ModalDialog>
+      {valid ? (
+        <ReplacementDialog
+          mode={mode}
+          trigger={trigger}
+          onCancel={cancelReplacement}
+          onConfirm={() => {
+            switchTo(pending.next);
+          }}
+        />
       ) : null}
     </div>
   );
@@ -427,6 +537,7 @@ function AnswerField({
       }
       return (
         <OptionalWrittenAnswer
+          block={block}
           answer={answer}
           editable={editable}
           invalid={invalid}

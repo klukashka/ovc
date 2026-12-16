@@ -3,7 +3,8 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createI18n } from '../../lib/i18n/i18n.ts';
-import { StudentBlocks } from './StudentBlocks.tsx';
+import { type Answer, emptyAnswer } from './api.ts';
+import { RestoreAnswer, StudentBlocks } from './StudentBlocks.tsx';
 import type { StudentBlock } from './studentView.ts';
 import { assignmentTexts } from './texts.ru.ts';
 
@@ -56,6 +57,49 @@ const fileQuestion = {
   allowedKinds: ['pdf'],
   maxFiles: 1,
 } as const;
+
+async function showRestore(editable: boolean, uploading: boolean): Promise<Answer[]> {
+  const i18n = await createI18n('ru');
+  i18n.addResourceBundle('ru', 'translation', { assignment: assignmentTexts }, true, true);
+  const changes: Answer[] = [];
+  render(
+    <I18nextProvider i18n={i18n}>
+      <RestoreAnswer
+        block={{ ...fileQuestion, allowTextAnswer: true }}
+        current={{ ...emptyAnswer, text: 'Сохранённый' }}
+        mine={{ ...emptyAnswer, text: 'Мой' }}
+        editable={editable}
+        uploading={uploading}
+        onApply={(answer) => {
+          changes.push(answer);
+        }}
+      />
+    </I18nextProvider>,
+  );
+  return changes;
+}
+
+test('a kept answer of the same format applies once without clearing the field', async () => {
+  const changes = await showRestore(true, false);
+
+  fireEvent.click(screen.getByRole('button', { name: assignmentTexts.conflict.use }));
+
+  expect(changes).toEqual([{ ...emptyAnswer, text: 'Мой' }]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test.each([
+  { editable: false, uploading: false },
+  { editable: true, uploading: true },
+])('restore is guarded with editable=$editable and uploading=$uploading', async ({ editable, uploading }) => {
+  const changes = await showRestore(editable, uploading);
+  const button = screen.getByRole('button', { name: assignmentTexts.conflict.use });
+
+  fireEvent.click(button);
+
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(changes).toEqual([]);
+});
 
 test('an existing file-only question keeps its original upload control', async () => {
   await renderQuestion(fileQuestion);
