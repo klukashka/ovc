@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"ovc/backend/internal/adapters/clock"
+	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/services/outbox"
@@ -78,6 +80,75 @@ func TestAClaimFailureDoesNotLetShutdownSkipARunningBuild(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), `"msg":"worker.claim_lane.failed"`) {
 		t.Fatal("the failed claim was not logged")
+	}
+}
+
+func TestClaimPanicCancelsAndWaitsForRunningBuild(t *testing.T) {
+	for _, mode := range []string{"Run", "Tick"} {
+		t.Run(mode, func(t *testing.T) {
+			logger := slog.New(slog.DiscardHandler)
+			store := repositories.NewStore(testdb.New(t).Pool)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			cancelled := make(chan struct{})
+			release := make(chan struct{})
+			finished := make(chan struct{})
+			var slots []int
+			claim := func(_ context.Context, _ time.Time, slot int) (func(context.Context) error, error) {
+				slots = append(slots, slot)
+				switch len(slots) {
+				case 1:
+					return func(build context.Context) error {
+						<-build.Done()
+						close(cancelled)
+						select {
+						case <-release:
+						case <-ctx.Done():
+						}
+						close(finished)
+						return build.Err()
+					}, nil
+				case 2:
+					return func(context.Context) error { return nil }, nil
+				default:
+					panic("claim failed")
+				}
+			}
+			lane := worker.ClaimLane{Name: "export", Slots: 2, Poll: time.Second, Claim: claim}
+			idle := []worker.Lane{{Name: domain.LaneEmail, Concurrency: 1, Perform: neverPerformed}}
+			background := worker.New(logger, clock.System{}, outbox.New(store, &countingRandom{}, logger), idle, nil, worker.DefaultTiming(), lane)
+
+			stopped := core.Run(ctx, logger, "worker-under-test", func() error {
+				if mode == "Tick" {
+					return background.Tick(ctx, start)
+				}
+				return background.Run(ctx)
+			})
+			awaitBuildStarted(t, cancelled)
+			select {
+			case err := <-stopped:
+				t.Fatalf("returned before build cleanup: %v", err)
+			case <-time.After(500 * time.Millisecond):
+			}
+			close(release)
+
+			select {
+			case err := <-stopped:
+				if !errors.Is(err, core.ErrPanicked) {
+					t.Fatalf("expected claim panic, got %v", err)
+				}
+			case <-ctx.Done():
+				t.Fatal("worker did not return after build cleanup")
+			}
+			select {
+			case <-finished:
+			default:
+				t.Fatal("worker left a build running")
+			}
+			if !slices.Equal(slots, []int{0, 1, 1}) {
+				t.Fatalf("expected reuse of only the completed slot, got %v", slots)
+			}
+		})
 	}
 }
 
