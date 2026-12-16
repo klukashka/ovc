@@ -2,8 +2,11 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,6 +105,83 @@ func (h *authHarness) searchableTutor(t *testing.T) string {
 	h.listedSharedTask(t, 90, 1, bankPlainPlace, instructionBlock(blockID(90, 1), "Held words"))
 	h.createBankTask(t, token, "Held", nil, bankPlainPlace, instructionBlock(blockID(90, 2), "Held words"))
 	return token
+}
+
+func TestBankSearchLoadsNodeNamesOncePerFullPage(t *testing.T) {
+	for _, tc := range []struct {
+		route, subject, section, topic, spare, exam string
+	}{
+		{bankSharedSearchRoute, "Maths", "Algebra", "Equations", "Inequalities", "Final exam"},
+		{bankOwnSearchRoute, "Математика", "Алгебра", "Уравнения", "Неравенства", "Итоговый экзамен"},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
+			h := newFlowHarness(t)
+			h.seedBankTaxonomy(t)
+			tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+			shared := tc.route == bankSharedSearchRoute
+			if !shared {
+				h.exec(t, "UPDATE users SET language = 'ru' WHERE id = $1::uuid", tutor.String())
+			}
+			var ids [domain.BankSearchPage]string
+			for i := range ids {
+				place := bankExamLinePlace
+				if i%2 == 1 {
+					place = bankPlaceJSON{Subject: bankSubject, Section: bankSection, Topic: bankSpareTopic}
+				}
+				n := byte(i + 1)
+				if shared {
+					ids[i] = h.listedSharedTask(t, n, int64(n), place, sharedChoiceBlock(n))
+				} else {
+					ids[i] = h.createBankTask(t, token, fmt.Sprintf("Task %02d", n), nil, place, sharedChoiceBlock(n)).ID
+				}
+			}
+			window := testdb.WatchStatements(t, h.database)
+
+			answer := h.searchBank(t, token, tc.route, bankSearchJSON{})
+			statements := window.Executed(t)
+
+			h.mustAnswer(t, answer, http.StatusOK)
+			var calls int64
+			for _, statement := range statements {
+				if strings.Contains(statement.Query, "FROM bank_nodes") && strings.Contains(statement.Query, "name_en") {
+					calls += statement.Calls
+				}
+			}
+			if calls != 1 {
+				t.Fatalf("got %d node name queries for one page, want 1", calls)
+			}
+			items := sharedSearchTasks(t, answer)
+			if len(items) != len(ids) {
+				t.Fatalf("got %d tasks, want %d", len(items), len(ids))
+			}
+			for i, raw := range items {
+				var item bankTaskBody
+				if err := json.Unmarshal(raw, &item); err != nil {
+					t.Fatal(err)
+				}
+				if item.ID != ids[i] || item.Subject.Name != tc.subject || item.Section.Name != tc.section {
+					t.Fatalf("wrong task or localized subject and section at position %d", i)
+				}
+				if i%2 == 0 {
+					if item.Topic.Name != tc.topic || item.Exam == nil || item.Exam.Name != tc.exam {
+						t.Fatalf("wrong topic or exam at position %d", i)
+					}
+				} else if item.Topic.Name != tc.spare || item.Exam != nil {
+					t.Fatalf("wrong topic or unexpected exam at position %d", i)
+				}
+				keys := sharedBlockKeys(t, raw)
+				if shared {
+					for _, key := range forbiddenSharedKeys {
+						if slices.Contains(keys, key) {
+							t.Fatalf("shared task %d exposed %q", i, key)
+						}
+					}
+				} else if !slices.Contains(keys, "correct") || !slices.Contains(keys, "points") {
+					t.Fatalf("own task %d lost its answer key or points", i)
+				}
+			}
+		})
+	}
 }
 
 func TestABankSearchThatOutlivesItsStatementTimeoutAnswersBusy(t *testing.T) {

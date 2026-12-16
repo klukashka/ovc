@@ -76,8 +76,14 @@ func (s *Service) sharedTasksOf(
 		return nil, err
 	}
 	ids := make([]domain.SharedTaskID, 0, len(rows))
+	places := make([]domain.BankPlace, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.id)
+		places = append(places, row.place)
+	}
+	named, err := loadNodeNames(ctx, repos, places, language)
+	if err != nil {
+		return nil, err
 	}
 	bookmarks, err := repos.Bank.Bookmarks(ctx, viewer, ids)
 	if err != nil {
@@ -99,7 +105,7 @@ func (s *Service) sharedTasksOf(
 		if err != nil {
 			return nil, err
 		}
-		names, err := s.namesOf(ctx, repos, row.place, language)
+		names, err := named.forPlace(row.place)
 		if err != nil {
 			return nil, err
 		}
@@ -119,15 +125,21 @@ func (s *Service) ownTasksOf(
 		return nil, err
 	}
 	ids := make([]domain.EntityID, 0, len(rows))
+	places := make([]domain.BankPlace, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, domain.EntityID(row.ID))
+		places = append(places, domain.BankPlace{Subject: row.SubjectID, Section: row.SectionID, Topic: row.TopicID, Exam: row.ExamID, Part: row.Part, Line: row.Line})
+	}
+	named, err := loadNodeNames(ctx, repos, places, language)
+	if err != nil {
+		return nil, err
 	}
 	sources, err := repos.Bank.LinkSourcesOfItems(ctx, domain.BankLinkBankTask, ids)
 	if err != nil {
 		return nil, err
 	}
 	tasks := make([]Task, 0, len(rows))
-	for _, row := range rows {
+	for i, row := range rows {
 		stored, err := storedBlocks(row.Blocks)
 		if err != nil {
 			return nil, err
@@ -137,8 +149,7 @@ func (s *Service) ownTasksOf(
 			return nil, err
 		}
 		blocks = library.AnnotateLinks(blocks, sources[domain.EntityID(row.ID)])
-		place := domain.BankPlace{Subject: row.SubjectID, Section: row.SectionID, Topic: row.TopicID, Exam: row.ExamID, Part: row.Part, Line: row.Line}
-		names, err := s.namesOf(ctx, repos, place, language)
+		names, err := named.forPlace(places[i])
 		if err != nil {
 			return nil, err
 		}
