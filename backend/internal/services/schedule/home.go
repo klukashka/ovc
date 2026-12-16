@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/domain/schedule"
 	"ovc/backend/internal/repositories"
 )
 
@@ -20,10 +21,10 @@ type StudentLessons struct {
 }
 
 type localDay struct {
-	local time.Time
-	start time.Time
-	end   time.Time
-	now   time.Time
+	start        time.Time
+	end          time.Time
+	lookaheadEnd time.Time
+	now          time.Time
 }
 
 func (s *Service) localDayOf(ctx context.Context, repos repositories.Repositories, viewer domain.UserID) (localDay, error) {
@@ -39,13 +40,14 @@ func (s *Service) localDayOf(ctx context.Context, repos repositories.Repositorie
 	if err != nil {
 		return localDay{}, err
 	}
-	local := now.In(zone)
-	start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, zone)
-	return localDay{local: start, start: start.UTC(), end: start.AddDate(0, 0, 1).UTC(), now: now.UTC()}, nil
-}
-
-func lookaheadEnd(day localDay) time.Time {
-	return day.local.AddDate(0, 0, homeLookaheadDays).UTC()
+	date := domain.DateOf(now.In(zone))
+	midnight := domain.LocalTime{}
+	return localDay{
+		start:        schedule.StartInstant(date, midnight, zone),
+		end:          schedule.StartInstant(date.AddDays(1), midnight, zone),
+		lookaheadEnd: schedule.StartInstant(date.AddDays(homeLookaheadDays), midnight, zone),
+		now:          now.UTC(),
+	}, nil
 }
 
 func (s *Service) TutorDay(ctx context.Context, tutor domain.UserID) ([]CalendarItem, error) {
@@ -72,7 +74,7 @@ func (s *Service) TutorHasLessonAhead(ctx context.Context, tutor domain.UserID) 
 		if err != nil {
 			return err
 		}
-		found, err = repos.Lessons.TutorHasLessonStarting(ctx, tutor, day.start, lookaheadEnd(day))
+		found, err = repos.Lessons.TutorHasLessonStarting(ctx, tutor, day.start, day.lookaheadEnd)
 		return err
 	})
 	return found, err
@@ -89,7 +91,7 @@ func (s *Service) StudentLessons(ctx context.Context, student domain.UserID, tut
 		if overrun := day.now.Add(-domain.LessonEndGrace); overrun.Before(from) {
 			from = overrun
 		}
-		calendar, err := s.studentCalendar(ctx, repos, student, CalendarQuery{From: from, To: lookaheadEnd(day), Tutor: tutor})
+		calendar, err := s.studentCalendar(ctx, repos, student, CalendarQuery{From: from, To: day.lookaheadEnd, Tutor: tutor})
 		if err != nil {
 			return err
 		}
