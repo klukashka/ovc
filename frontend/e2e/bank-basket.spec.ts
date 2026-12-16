@@ -8,6 +8,7 @@ import {
   copyToOwnBank,
   createOwnTask,
   seedSharedBank,
+  sharedTaskOnLine,
   sharedTaskIds,
   unpublish,
 } from './bank.ts';
@@ -215,6 +216,57 @@ test.describe('сбор заданий', () => {
 
     await expect(page.getByText('Копия удалена из вашего банка.')).toBeVisible();
     await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).toBeFocused();
+  });
+
+  test('a stale removal rereads the bookmark and waits for another decision', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const source = await sharedTaskOnLine(deployment, tutor, bank, bank.choice.line);
+    await showChoiceTask(page, tutor, bank);
+    const button = page.getByRole('button', { name: 'В мой банк: задание 1', exact: true });
+    await button.click();
+    const open = page.getByRole('link', { name: 'Открыть', exact: true });
+    const href = await open.getAttribute('href');
+    if (href === null) throw new Error('Missing bookmark link');
+    const copy = href.split('/').at(-1);
+    if (!copy) throw new Error('Missing copy ID');
+    const tab = await page.context().newPage();
+    await diagnostics.watch(tab);
+    await tab.goto(href);
+    await tab.getByLabel('Название', { exact: true }).fill('Изменено в другой вкладке');
+    const saved = tab.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().endsWith(`/bank/own/tasks/${copy}`) && r.ok(),
+    );
+    await tab.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await saved;
+    await page.bringToFront();
+    const path = `/api/v1/bank/shared/tasks/${source}`;
+    const stale = `${path}/bookmark/${copy}/1`;
+    diagnostics.expectFailure({ method: 'DELETE', path: stale, status: 409 });
+    const deletes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'DELETE') deletes.push(new URL(request.url()).pathname);
+    });
+    const reread = page.waitForResponse((response) => new URL(response.url()).pathname === path && response.ok());
+    await button.press('Enter');
+    await reread;
+    await button.and(page.locator('[aria-busy="false"]')).waitFor();
+    let declined = false;
+    page.once('dialog', async (dialog) => {
+      declined = dialog.type() === 'confirm';
+      await dialog.dismiss();
+    });
+
+    await button.press('Enter');
+
+    expect(declined).toBe(true);
+    expect(deletes).toEqual([stale]);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(button).toBeFocused();
   });
 

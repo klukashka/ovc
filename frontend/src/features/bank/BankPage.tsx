@@ -40,7 +40,13 @@ import { useBasket } from './basket.ts';
 import { ConfirmBankPrompt } from './ConfirmBankPrompt.tsx';
 import { type PlaceField, choose, nodeName } from './nodes.ts';
 import { bankRefusalText } from './refusals.ts';
-import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
+import {
+  type BookmarkActions,
+  type PictureRecovery,
+  type SearchResults,
+  useAddressRefresh,
+  useBankSearch,
+} from './search.ts';
 import { bankTextLoaders } from './texts.ts';
 
 const banks: readonly BankKind[] = ['shared', 'own'];
@@ -178,11 +184,13 @@ function AppliedFilters({
 
 function TaskList({
   results,
+  bookmarks,
   loadingMore,
   onMore,
   pictures,
 }: {
   readonly results: SearchResults;
+  readonly bookmarks: BookmarkActions;
   readonly loadingMore: boolean;
   readonly onMore: () => void;
   readonly pictures: PictureRecovery;
@@ -204,6 +212,7 @@ function TaskList({
             ) : (
               <BankTaskSection
                 view={view}
+                bookmarks={bookmarks}
                 number={index + 1}
                 onGone={() => {
                   pictures.onRemoved(view.id);
@@ -232,7 +241,7 @@ function TaskList({
 function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes: readonly BankNode[] }): ReactElement {
   const { t } = useTranslation();
   const [, setSearchParams] = useSearchParams();
-  const { results, loading, search, more, refresh } = useBankSearch();
+  const { results, loading, search, more, refresh, bookmarks } = useBankSearch();
   const [draft, setDraft] = useState<SearchFilters>(noFilters);
   const [applied, setApplied] = useState<SearchFilters>(noFilters);
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
@@ -381,6 +390,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
           <TaskList
             key={listed.searchId}
             results={listed}
+            bookmarks={bookmarks}
             loadingMore={loading === 'more'}
             onMore={() => {
               void more().then((outcome) => {

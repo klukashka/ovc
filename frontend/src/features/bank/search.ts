@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useScheduler } from '../../app/clock.ts';
-import { useApiClient } from '../../lib/api/client.ts';
+import { retryAfterSeconds } from '../../components/ui/Form.tsx';
+import { apiErrorFrom, useApiClient } from '../../lib/api/client.ts';
 import { studentFileAddress } from '../../lib/files/downloadAddress.ts';
 import {
   type BankKind,
-  type BankRefusal,
+  BankRefusal,
+  type Bookmark,
   type SearchFilters,
+  type SearchPage,
   asBankRefusal,
   searchBank,
   visibleFilters,
@@ -31,7 +34,14 @@ export type SearchOutcome =
   | { readonly kind: 'superseded' }
   | { readonly kind: 'refused'; readonly refusal: BankRefusal };
 
+export interface BookmarkActions {
+  readonly added: (view: TaskView, bookmark: Bookmark) => Promise<void>;
+  readonly removed: (id: string, removedId: string) => void;
+  readonly reload: (id: string) => Promise<void>;
+}
+
 export interface BankSearch {
+  readonly bookmarks: BookmarkActions;
   readonly results: SearchResults | null;
   readonly loading: SearchLoad | null;
   readonly search: (bank: BankKind, filters: SearchFilters) => Promise<SearchOutcome>;
@@ -39,7 +49,23 @@ export interface BankSearch {
   readonly refresh: () => Promise<SearchOutcome>;
 }
 
+type ReadPage = (bank: BankKind, filters: SearchFilters, cursor: string | null) => Promise<SearchPage>;
+
+interface BookmarkChange {
+  readonly order: number;
+  readonly fromRead?: boolean;
+  readonly apply: (current: Bookmark | undefined) => Bookmark | undefined;
+}
+
+interface BookmarkRead {
+  readonly controller: AbortController;
+  readonly removed: Set<string>;
+  generation: number;
+  settled: Promise<void>;
+}
+
 interface PendingLoad {
+  readonly bookmarks: Map<string, BookmarkChange[]>;
   readonly load: SearchLoad;
   readonly settled: Promise<SearchOutcome>;
 }
@@ -49,6 +75,32 @@ const superseded: SearchOutcome = { kind: 'superseded' };
 const expiryMarginMilliseconds = 30_000;
 const minimumRefreshMilliseconds = 30_000;
 
+function withBookmarks(
+  results: SearchResults,
+  changes: ReadonlyMap<string, readonly BookmarkChange[]>,
+  pageOrders?: ReadonlyMap<string, number>,
+): SearchResults {
+  if (results.bank !== 'shared' || changes.size === 0) return results;
+  return {
+    ...results,
+    tasks: results.tasks.map((task) => {
+      const updates = changes.get(task.id);
+      if (updates === undefined) return task;
+      const pageOrder = pageOrders?.get(task.id) ?? 0;
+      let bookmark = task.bookmark;
+      for (const update of updates) {
+        const candidate = update.apply(bookmark);
+        if (candidate !== undefined && candidate.id === bookmark?.id) {
+          if (candidate.version > bookmark.version) bookmark = candidate;
+        } else if (update.order > pageOrder) {
+          bookmark = candidate;
+        }
+      }
+      return { ...task, bookmark };
+    }),
+  };
+}
+
 export function useBankSearch(): BankSearch {
   const client = useApiClient();
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -57,26 +109,130 @@ export function useBankSearch(): BankSearch {
   const pending = useRef<PendingLoad | null>(null);
   const shown = useRef<SearchResults | null>(null);
   const searches = useRef(0);
+  const order = useRef(0);
+  const reads = useRef(new Map<string, BookmarkRead>());
 
-  useEffect(
-    () => (): void => {
+  useEffect(() => {
+    const activeReads = reads.current;
+    return (): void => {
       running.current?.abort();
+      for (const read of activeReads.values()) read.controller.abort();
+    };
+  }, []);
+
+  const apply = useCallback((id: string, change: BookmarkChange): void => {
+    const load = pending.current;
+    if (load !== null) {
+      const updates = load.bookmarks.get(id) ?? [];
+      updates.push(change);
+      load.bookmarks.set(id, updates);
+    }
+    const current = shown.current;
+    if (current?.bank !== 'shared') return;
+    const next = withBookmarks(current, new Map([[id, [change]]]));
+    shown.current = next;
+    setResults(next);
+  }, []);
+
+  const removed = useCallback(
+    (id: string, removedId: string): void => {
+      reads.current.get(id)?.removed.add(removedId);
+      order.current += 1;
+      apply(id, { order: order.current, apply: (current) => (current?.id === removedId ? undefined : current) });
     },
-    [],
+    [apply],
+  );
+
+  const reload = useCallback(
+    (id: string): Promise<void> => {
+      const active = reads.current.get(id);
+      if (active !== undefined) {
+        active.generation += 1;
+        return active.settled;
+      }
+      const controller = new AbortController();
+      const read: BookmarkRead = { controller, removed: new Set(), generation: 0, settled: Promise.resolve() };
+      reads.current.set(id, read);
+      read.settled = (async (): Promise<void> => {
+        try {
+          let generation: number;
+          do {
+            generation = read.generation;
+            order.current += 1;
+            const started = order.current;
+            const { data, error, response } = await client.GET('/api/v1/bank/shared/tasks/{id}', {
+              params: { path: { id } },
+              signal: controller.signal,
+            });
+            controller.signal.throwIfAborted();
+            if (data === undefined) {
+              throw new BankRefusal(apiErrorFrom(response.status, error), retryAfterSeconds(response));
+            }
+            if (generation !== read.generation) continue;
+            const bookmark = data.bookmark;
+            if (bookmark !== undefined && read.removed.has(bookmark.id)) return;
+            apply(id, { order: started, fromRead: true, apply: () => bookmark });
+          } while (generation !== read.generation);
+        } finally {
+          reads.current.delete(id);
+        }
+      })();
+      return read.settled;
+    },
+    [client, apply],
+  );
+
+  const added = useCallback(
+    async (view: TaskView, bookmark: Bookmark): Promise<void> => {
+      const load = pending.current;
+      if (
+        shown.current?.tasks.find((task) => task.id === view.id) !== view ||
+        (load !== null && load.load !== 'more') ||
+        reads.current.has(view.id)
+      ) {
+        await reload(view.id);
+        return;
+      }
+      order.current += 1;
+      apply(view.id, { order: order.current, apply: () => bookmark });
+    },
+    [apply, reload],
   );
 
   const run = useCallback(
-    (load: SearchLoad, work: (signal: AbortSignal) => Promise<SearchResults>): Promise<SearchOutcome> => {
+    (load: SearchLoad, work: (readPage: ReadPage) => Promise<SearchResults>): Promise<SearchOutcome> => {
       running.current?.abort();
       const controller = new AbortController();
       running.current = controller;
+      const bookmarks = new Map<string, BookmarkChange[]>();
+      const pageOrders = new Map<string, number>();
+      const readPage: ReadPage = async (bank, filters, cursor) => {
+        order.current += 1;
+        const pageOrder = order.current;
+        const page = await searchBank(client, bank, filters, cursor, controller.signal);
+        if (bank === 'shared') {
+          for (const task of page.tasks) pageOrders.set(task.id, pageOrder);
+        }
+        return page;
+      };
       setLoading(load);
       const settled = (async (): Promise<SearchOutcome> => {
         try {
-          const next = await work(controller.signal);
-          if (controller.signal.aborted) {
-            return superseded;
+          const result = await work(readPage);
+          if (controller.signal.aborted) return superseded;
+          for (const task of result.tasks) {
+            if (!pageOrders.has(task.id)) continue;
+            const last = bookmarks.get(task.id)?.at(-1);
+            if (last?.fromRead === true && last.apply(task.bookmark)?.id !== task.bookmark?.id) {
+              await reload(task.id);
+              controller.signal.throwIfAborted();
+            }
           }
+          for (const id of pageOrders.keys()) {
+            const read = reads.current.get(id);
+            if (read !== undefined) read.generation += 1;
+          }
+          const next = withBookmarks(result, bookmarks, pageOrders);
           shown.current = next;
           setResults(next);
           return { kind: 'shown' };
@@ -90,10 +246,10 @@ export function useBankSearch(): BankSearch {
           }
         }
       })();
-      pending.current = { load, settled };
+      pending.current = { load, settled, bookmarks };
       return settled;
     },
-    [],
+    [client, reload],
   );
 
   const pages = useCallback(
@@ -102,14 +258,14 @@ export function useBankSearch(): BankSearch {
       filters: SearchFilters,
       count: number,
       searchId: number,
-      signal: AbortSignal,
+      readPage: ReadPage,
     ): Promise<SearchResults> => {
       let tasks: readonly TaskView[] = [];
       let cursor: string | null = null;
       let total = 0;
       let loaded = 0;
       do {
-        const page = await searchBank(client, bank, filters, cursor, signal);
+        const page = await readPage(bank, filters, cursor);
         tasks = [...tasks, ...page.tasks.map(taskView)];
         cursor = page.nextCursor;
         total = page.total;
@@ -117,14 +273,14 @@ export function useBankSearch(): BankSearch {
       } while (loaded < count && cursor !== null);
       return { bank, filters, tasks, nextCursor: cursor, total, pages: loaded, searchId, pictureRevision: 0 };
     },
-    [client],
+    [],
   );
 
   const search = useCallback(
     (bank: BankKind, filters: SearchFilters): Promise<SearchOutcome> => {
       searches.current += 1;
       const searchId = searches.current;
-      return run('search', (signal) => pages(bank, visibleFilters(bank, filters), 1, searchId, signal));
+      return run('search', (readPage) => pages(bank, visibleFilters(bank, filters), 1, searchId, readPage));
     },
     [run, pages],
   );
@@ -135,8 +291,8 @@ export function useBankSearch(): BankSearch {
     if (current === null || cursor === null) {
       return superseded;
     }
-    return run('more', async (signal) => {
-      const page = await searchBank(client, current.bank, current.filters, cursor, signal);
+    return run('more', async (readPage) => {
+      const page = await readPage(current.bank, current.filters, cursor);
       return {
         ...current,
         tasks: [...current.tasks, ...page.tasks.map(taskView)],
@@ -145,7 +301,7 @@ export function useBankSearch(): BankSearch {
         pages: current.pages + 1,
       };
     });
-  }, [run, client]);
+  }, [run]);
 
   const refresh = useCallback(async (): Promise<SearchOutcome> => {
     for (let waiting = pending.current; waiting !== null; waiting = pending.current) {
@@ -164,13 +320,13 @@ export function useBankSearch(): BankSearch {
     if (current === null) {
       return superseded;
     }
-    return run('refresh', async (signal) => ({
-      ...(await pages(current.bank, current.filters, current.pages, current.searchId, signal)),
+    return run('refresh', async (readPage) => ({
+      ...(await pages(current.bank, current.filters, current.pages, current.searchId, readPage)),
       pictureRevision: current.pictureRevision + 1,
     }));
   }, [run, pages]);
 
-  return { results, loading, search, more, refresh };
+  return { results, loading, search, more, refresh, bookmarks: { added, removed, reload } };
 }
 
 export interface PictureRecovery {

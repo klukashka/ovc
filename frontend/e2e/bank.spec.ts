@@ -12,6 +12,7 @@ import {
   renameOwnTask,
   seedSharedBank,
   sharedDocumentText,
+  sharedTaskIds,
   unpublish,
 } from './bank.ts';
 import {
@@ -29,6 +30,7 @@ import {
 import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
 import { HeldRequests } from './held-requests.ts';
+import { accessToken, callApi } from './tutoring.ts';
 import {
   boxOf,
   liftByHandle,
@@ -224,7 +226,406 @@ async function downloadAndPlay(
   return { filename: download.suggestedFilename(), text, played, focused };
 }
 
+function bookmarkButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'В мой банк: задание 1', exact: true });
+}
+
+async function addBookmark(page: Page): Promise<string> {
+  await bookmarkButton(page).click();
+  const href = await page.getByRole('link', { name: 'Открыть', exact: true }).getAttribute('href');
+  const id = href?.split('/').at(-1);
+  if (!id) throw new Error('Missing copy ID');
+  return id;
+}
+
+async function refreshSharedPicture(page: Page, deployment: Deployment): Promise<void> {
+  const image = taskSection(page, 1).getByRole('img', { name: 'image-1.png', exact: true });
+  await expect.poll(() => image.evaluate((img) => img instanceof HTMLImageElement && img.complete)).toBe(true);
+  const old = await image.getAttribute('src');
+  await testControl(deployment).advance(addressLifetimeMilliseconds / 1000);
+  const searched = page.waitForResponse(sharedSearch);
+  await page.clock.fastForward(addressLifetimeMilliseconds);
+  await searched;
+  await expect.poll(() => image.getAttribute('src')).not.toBe(old);
+}
+
 test.describe('общий банк', () => {
+  test('a pending next page cannot undo a new bookmark on the first page', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    await choose(page, 'Предмет', bank.subject.name);
+    await showButton(page).click();
+    await page.getByText(`Найдено ${String(bank.fillerCount + 2)} задания`).waitFor();
+    const release = await held.hold(page, sharedSearch);
+    const started = page.waitForRequest(sharedSearch);
+    await page.getByRole('button', { name: 'Показать ещё' }).click();
+    await started;
+    const id = await addBookmark(page);
+
+    await release();
+
+    await expect(page.getByRole('heading', { name: 'Задание 21', exact: true })).toBeVisible();
+    await expect(bookmarkButton(page)).toHaveAttribute('aria-pressed', 'true');
+    const open = page.getByRole('link', { name: 'Открыть', exact: true });
+    await expect(open).toHaveAttribute('href', `/bank/tasks/${id}`);
+  });
+
+  for (const accept of [false, true]) {
+    test(`refreshed bookmark removal with confirmation = ${String(accept)}`, async ({ page, deployment }) => {
+      const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      await page.clock.install({ time: await testControl(deployment).now() });
+      await openBank(page, tutor);
+      const source = await showLineOfOneTask(page, bank, bank.choice.line);
+      const id = await addBookmark(page);
+      await renameOwnTask(deployment, tutor, { id, version: 1 }, 'Моя копия', ownPlace(bank), 1);
+      await refreshSharedPicture(page, deployment);
+      const deletes: string[] = [];
+      page.on('request', (request) => {
+        if (request.method() === 'DELETE') deletes.push(new URL(request.url()).pathname);
+      });
+      let confirmed = false;
+      page.once('dialog', async (dialog) => {
+        confirmed = dialog.type() === 'confirm';
+        if (accept) await dialog.accept();
+        else await dialog.dismiss();
+      });
+
+      await bookmarkButton(page).press('Enter');
+
+      expect(confirmed).toBe(true);
+      await expect(bookmarkButton(page)).toHaveAttribute('aria-pressed', String(!accept));
+      expect(deletes).toEqual(accept ? [`/api/v1/bank/shared/tasks/${source}/bookmark/${id}/2`] : []);
+      await expect(bookmarkButton(page)).toBeFocused();
+    });
+  }
+
+  test('refresh clears the bookmark and keeps answer, solution and focus', async ({ page, deployment }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const id = await addBookmark(page);
+    const choice = taskSection(page, 1).getByLabel(bank.choice.right);
+    await choice.check();
+    await solutionButton(page).click();
+    await page.getByText(bank.choice.explanation, { exact: true }).waitFor();
+    const token = await accessToken(deployment, tutor);
+    const removed = await callApi(deployment, token, 'DELETE', `/bank/shared/tasks/${source}/bookmark/${id}/1`);
+    if (removed.status !== 204) throw new Error('Could not remove the bookmark');
+
+    await refreshSharedPicture(page, deployment);
+
+    await expect(bookmarkButton(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('link', { name: 'Открыть', exact: true })).toHaveCount(0);
+    await expect(choice).toBeChecked();
+    await expect(solutionButton(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(solutionButton(page)).toBeFocused();
+  });
+
+  test('when refresh removes the focused copy link the bookmark receives focus', async ({ page, deployment }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const id = await addBookmark(page);
+    const token = await accessToken(deployment, tutor);
+    const removed = await callApi(deployment, token, 'DELETE', `/bank/shared/tasks/${source}/bookmark/${id}/1`);
+    if (removed.status !== 204) throw new Error('Could not remove the bookmark');
+    const open = page.getByRole('link', { name: 'Открыть', exact: true });
+    await open.focus();
+    await open.and(page.locator(':focus')).waitFor();
+
+    await refreshSharedPicture(page, deployment);
+
+    await expect(open).toHaveCount(0);
+    await expect(bookmarkButton(page)).toBeFocused();
+  });
+
+  test('a copy crossing a new search reconciles the replacement before removal', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const path = `/bank/shared/tasks/${source}`;
+    const release = await held.hold(page, `**/api/v1${path}/copy`);
+    const started = page.waitForRequest(`**/api/v1${path}/copy`);
+    await bookmarkButton(page).click();
+    await started;
+    const token = await accessToken(deployment, tutor);
+    const body = { folder_id: null, bookmark: true };
+    await showButton(page).click();
+    await bookmarkButton(page).and(page.locator('[aria-busy="false"]')).waitFor();
+    const releaseRead = await held.hold(page, `**/api/v1${path}`);
+    const reading = page.waitForRequest(`**/api/v1${path}`);
+    const copied = page.waitForResponse(`**/api/v1${path}/copy`);
+    await release();
+    await reading;
+    const first: unknown = await (await copied).json();
+    if (typeof first !== 'object' || first === null || !('id' in first) || typeof first.id !== 'string') {
+      throw new Error('Missing original copy');
+    }
+    const removed = await callApi(deployment, token, 'DELETE', `${path}/bookmark/${first.id}/1`);
+    if (removed.status !== 204) throw new Error('Could not remove the bookmark');
+    const { body: next } = await callApi(deployment, token, 'POST', `${path}/copy`, body);
+    if (typeof next !== 'object' || next === null || !('id' in next) || typeof next.id !== 'string') {
+      throw new Error('Missing replacement copy');
+    }
+    await renameOwnTask(deployment, tutor, { id: next.id, version: 1 }, 'Новая копия', ownPlace(bank), 1);
+    await releaseRead();
+    await bookmarkButton(page).and(page.locator('[aria-pressed="true"]')).waitFor();
+    page.once('dialog', async (dialog) => {
+      await dialog.accept();
+    });
+    const deleted = page.waitForRequest((request) => request.method() === 'DELETE');
+
+    await bookmarkButton(page).click();
+
+    expect(next.id).not.toBe(first.id);
+    expect(new URL((await deleted).url()).pathname).toBe(`/api/v1${path}/bookmark/${next.id}/2`);
+    await expect(bookmarkButton(page)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('a late removal of the original copy does not cancel the conflict read for its replacement', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const original = await addBookmark(page);
+    const path = `/bank/shared/tasks/${source}`;
+    const removal = `${path}/bookmark/${original}/1`;
+    const releaseDelete = await held.hold(page, `**/api/v1${removal}`);
+    const deleting = page.waitForRequest(`**/api/v1${removal}`);
+    const button = bookmarkButton(page);
+    await button.click();
+    const originalRequest = await deleting;
+    const token = await accessToken(deployment, tutor);
+    const removed = await callApi(deployment, token, 'DELETE', removal);
+    if (removed.status !== 204) throw new Error('Could not remove the original');
+    const { body } = await callApi(deployment, token, 'POST', `${path}/copy`, { folder_id: null, bookmark: true });
+    if (typeof body !== 'object' || body === null || !('id' in body) || typeof body.id !== 'string') {
+      throw new Error('Missing replacement ID');
+    }
+    await showButton(page).click();
+    await button.and(page.locator('[aria-busy="false"][aria-pressed="true"]')).waitFor();
+    await renameOwnTask(deployment, tutor, { id: body.id, version: 1 }, 'Новая копия', ownPlace(bank), 1);
+    const target = `/api/v1${path}/bookmark/${body.id}`;
+    diagnostics.expectFailure({ method: 'DELETE', path: `${target}/1`, status: 409 });
+    const releaseRead = await held.hold(page, `**/api/v1${path}`);
+    const reading = page.waitForRequest(`**/api/v1${path}`);
+    await button.click();
+    await reading;
+    const finished = page.waitForEvent('requestfinished', { predicate: (request) => request === originalRequest });
+    await releaseDelete();
+    const completed = await finished;
+    await releaseRead();
+    await button.and(page.locator('[aria-busy="false"]')).waitFor();
+    let confirmed = false;
+    page.once('dialog', async (dialog) => {
+      confirmed = dialog.type() === 'confirm';
+      await dialog.accept();
+    });
+    const deleted = page.waitForRequest((request) => request.method() === 'DELETE');
+
+    await button.click();
+
+    expect(completed.failure()).toBeNull();
+    expect((await completed.response())?.status()).toBe(204);
+    expect(new URL((await deleted).url()).pathname).toBe(`${target}/2`);
+    expect(confirmed).toBe(true);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('two stale removals across a new search wait for the fresh bookmark before another decision', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const id = await addBookmark(page);
+    const path = `/api/v1/bank/shared/tasks/${source}`;
+    const removal = `${path}/bookmark/${id}`;
+    const button = bookmarkButton(page);
+    await renameOwnTask(deployment, tutor, { id, version: 1 }, 'Версия 2', ownPlace(bank), 1);
+    diagnostics.expectFailure({ method: 'DELETE', path: `${removal}/1`, status: 409 });
+    const releaseFirst = await held.hold(page, `**${path}`);
+    const first = page.waitForRequest(`**${path}`);
+    await button.click();
+    await first;
+    await diagnostics.finishHttpPhase();
+    await showButton(page).click();
+    await button.and(page.locator('[aria-busy="false"][aria-pressed="true"]')).waitFor();
+    await renameOwnTask(deployment, tutor, { id, version: 2 }, 'Версия 3', ownPlace(bank), 1);
+    diagnostics.expectFailure({ method: 'DELETE', path: `${removal}/2`, status: 409 });
+    const releaseSecond = await held.hold(page, `${deployment.origin}${path}`);
+    const second = page.waitForRequest(`**${path}`);
+    const refused = page.waitForResponse(`**${removal}/2`);
+    page.once('dialog', async (dialog) => {
+      await dialog.accept();
+    });
+    await button.click();
+    await refused;
+    await releaseFirst();
+    await second;
+    const busy = await button.getAttribute('aria-busy');
+    await releaseSecond();
+    await button.and(page.locator('[aria-busy="false"]')).waitFor();
+    const deleted = page.waitForRequest((request) => request.method() === 'DELETE');
+    page.once('dialog', async (dialog) => {
+      await dialog.accept();
+    });
+
+    await button.click();
+
+    expect(busy).toBe('true');
+    expect(new URL((await deleted).url()).pathname).toBe(`${removal}/3`);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  for (const replace of [false, true]) {
+    test(`a delayed refresh resolves a conflicting copy when replacement = ${String(replace)}`, async ({
+      page,
+      deployment,
+      diagnostics,
+    }) => {
+      const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      await page.clock.install({ time: await testControl(deployment).now() });
+      await openBank(page, tutor);
+      const source = await showLineOfOneTask(page, bank, bank.choice.line);
+      const id = await addBookmark(page);
+      const path = `/bank/shared/tasks/${source}`;
+      const button = bookmarkButton(page);
+      await renameOwnTask(deployment, tutor, { id, version: 1 }, 'Версия 2', ownPlace(bank), 1);
+      const release = await held.hold(page, sharedSearch);
+      const started = page.waitForRequest(sharedSearch);
+      await testControl(deployment).advance(addressLifetimeMilliseconds / 1000);
+      await page.clock.fastForward(addressLifetimeMilliseconds);
+      await started;
+      diagnostics.expectFailure({ method: 'DELETE', path: `/api/v1${path}/bookmark/${id}/1`, status: 409 });
+      const read = page.waitForResponse(`**/api/v1${path}`);
+      await button.click();
+      await read;
+      await button.and(page.locator('[aria-busy="false"]')).waitFor();
+      const token = await accessToken(deployment, tutor);
+      const removed = await callApi(deployment, token, 'DELETE', `${path}/bookmark/${id}/2`);
+      if (removed.status !== 204) throw new Error('Could not remove the original');
+      let replacement: string | null = null;
+      if (replace) {
+        const { body } = await callApi(deployment, token, 'POST', `${path}/copy`, { folder_id: null, bookmark: true });
+        if (typeof body !== 'object' || body === null || !('id' in body) || typeof body.id !== 'string') {
+          throw new Error('Missing replacement ID');
+        }
+        replacement = body.id;
+      }
+      const image = taskSection(page, 1).getByRole('img', { name: 'image-1.png', exact: true });
+      const old = await image.getAttribute('src');
+      const deletes: string[] = [];
+      page.on('request', (request) => {
+        if (request.method() === 'DELETE') deletes.push(new URL(request.url()).pathname);
+      });
+
+      await release();
+      await page.waitForFunction((previous) => {
+        const picture = document.querySelector('img[alt="image-1.png"]');
+        return picture !== null && picture.getAttribute('src') !== previous;
+      }, old);
+      if (replacement !== null) await button.click();
+
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      expect(deletes).toEqual(replacement === null ? [] : [`/api/v1${path}/bookmark/${replacement}/1`]);
+    });
+  }
+
+  for (const number of [1, 21]) {
+    test(`refresh keeps the newest bookmark version for task ${String(number)}`, async ({
+      page,
+      deployment,
+      diagnostics,
+    }) => {
+      const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      const source = (await sharedTaskIds(deployment, tutor, bank.subject))[number - 1];
+      if (!source) throw new Error('Missing shared task');
+      await page.clock.install({ time: await testControl(deployment).now() });
+      await openBank(page, tutor);
+      await choose(page, 'Предмет', bank.subject.name);
+      await showButton(page).click();
+      await removeChip(page, bank.subject.name).waitFor();
+      await page.getByText(`Найдено ${String(bank.fillerCount + 2)} задания`).waitFor();
+      await page.getByRole('button', { name: 'Показать ещё' }).click();
+      await page.getByRole('heading', { name: 'Задание 21', exact: true }).waitFor();
+      const name = `В мой банк: задание ${String(number)}`;
+      const button = page.getByRole('button', { name, exact: true });
+      await button.click();
+      const href = await page.getByRole('link', { name: 'Открыть', exact: true }).getAttribute('href');
+      const id = href?.split('/').at(-1);
+      if (!id) throw new Error('Missing copy ID');
+      await renameOwnTask(deployment, tutor, { id, version: 1 }, 'Версия 2', ownPlace(bank), 1);
+      const release = await held.hold(page, sharedSearch);
+      const started = page.waitForRequest(sharedSearch);
+      await testControl(deployment).advance(addressLifetimeMilliseconds / 1000);
+      await page.clock.fastForward(addressLifetimeMilliseconds);
+      await started;
+      const path = `/api/v1/bank/shared/tasks/${source}`;
+      const removal = `${path}/bookmark/${id}`;
+      diagnostics.expectFailure({ method: 'DELETE', path: `${removal}/1`, status: 409 });
+      const read = page.waitForResponse(`**${path}`);
+      await button.click();
+      await read;
+      await button.and(page.locator('[aria-busy="false"]')).waitFor();
+      await renameOwnTask(deployment, tutor, { id, version: 2 }, 'Версия 3', ownPlace(bank), 1);
+      const picture = page.getByRole('img', { name: 'image-1.png', exact: true });
+      const old = await picture.getAttribute('src');
+      await release();
+      await expect.poll(() => picture.getAttribute('src')).not.toBe(old);
+      page.once('dialog', async (dialog) => {
+        await dialog.accept();
+      });
+      const deleted = page.waitForRequest((request) => request.method() === 'DELETE');
+
+      await button.click();
+
+      expect(new URL((await deleted).url()).pathname).toBe(`${removal}/3`);
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+    });
+  }
+
+  test('removal after refresh targets the replacement copy', async ({ page, deployment }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const original = await addBookmark(page);
+    const token = await accessToken(deployment, tutor);
+    const path = `/bank/shared/tasks/${source}`;
+    const removed = await callApi(deployment, token, 'DELETE', `${path}/bookmark/${original}/1`);
+    if (removed.status !== 204) throw new Error('Could not remove the bookmark');
+    const { body } = await callApi(deployment, token, 'POST', `${path}/copy`, { folder_id: null, bookmark: true });
+    if (typeof body !== 'object' || body === null || !('id' in body) || typeof body.id !== 'string') {
+      throw new Error('Missing replacement ID');
+    }
+    await refreshSharedPicture(page, deployment);
+    const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE');
+
+    await bookmarkButton(page).click();
+
+    expect(body.id).not.toBe(original);
+    expect(new URL((await deleted).url()).pathname).toBe(`/api/v1${path}/bookmark/${body.id}/1`);
+    await expect(bookmarkButton(page)).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test('a shared task and its own copy after unlisting download the same document and play the recording', async ({
     browserName,
     page,
