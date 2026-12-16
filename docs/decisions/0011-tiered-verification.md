@@ -11,6 +11,8 @@ Every nontrivial change used to need a fresh independent reviewer for each affec
 
 ## Decision
 
+The [owner approval rule](0009-owner-approved-exceptions-and-visibility.md#owner-approval-for-main) supersedes earlier automatic merge language throughout this record. The same verification tiers and review profiles apply to Codex and Claude. Independent reviewers may work concurrently on the same frozen diff. (2026-12-17, wording pending owner review.)
+
 Verification has four tiers (the light tier added 2026-12-03, decided by the owner on 2026-12-03, pending owner review). The coordinating agent picks the tier and decides whether the change meets the security trigger, states both in the plan, rechecks them against the final diff, and picks the higher tier and assumes the trigger is met when in doubt.
 
 - **Trivial** (a typo, a broken link, an obvious one-line bug): the checks from the development guide, no independent review. A change that meets the security trigger is never trivial.
