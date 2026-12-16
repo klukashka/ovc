@@ -35,7 +35,7 @@ import {
 import { StudentHomeworkLinks } from '../program/StudentHomeworkLinks.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { BackButton } from '../../components/ui/BackButton.tsx';
-import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
+import { type ApiError, type FieldCode, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
@@ -317,7 +317,7 @@ function AssignmentForm({
   const key = submissionKey(submission.id);
   const [local, setLocal] = useState<ReadonlyMap<string, Answer>>(new Map());
   const [kept, setKept] = useState<ReadonlyMap<string, Answer>>(new Map());
-  const [invalid, setInvalid] = useState<ReadonlyMap<string, ApiError>>(new Map());
+  const [invalid, setInvalid] = useState<ReadonlyMap<string, FieldCode>>(new Map());
   const [fileRefusals, setFileRefusals] = useState<ReadonlyMap<string, FileRefusal>>(new Map());
   const [pageRefusal, setPageRefusal] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(false);
@@ -412,6 +412,12 @@ function AssignmentForm({
           void queryClient.cancelQueries({ queryKey: key });
           queryClient.setQueryData(key, saved);
           setPageRefusal(null);
+          setInvalid((previous) => {
+            if (previous.size === 0) return previous;
+            const next = new Map(previous);
+            for (const { block } of sent) next.delete(block.id);
+            return next;
+          });
           setLocal((previous) => {
             let next = previous;
             for (const entry of sent) {
@@ -489,12 +495,21 @@ function AssignmentForm({
         void queryClient.invalidateQueries({ queryKey: key });
         return;
       case 'invalid': {
-        const problems = new Map<string, ApiError>();
-        for (const question of refusal.questions) {
-          problems.set(question, refusal.error);
+        const problems = new Map<string, FieldCode>();
+        let currentBatch = true;
+        for (const [index, { block, answer }] of sent.entries()) {
+          if (!sameAnswer(block, displayedValue.current.get(block.id) ?? emptyAnswer, answer)) {
+            currentBatch = false;
+            continue;
+          }
+          if (refusal.questions.includes(block.id)) {
+            const prefix = `answers[${String(index)}]`;
+            const problem = refusal.error.fields.find(({ field }) => field.startsWith(prefix));
+            problems.set(block.id, problem?.code ?? 'invalid');
+          }
         }
         setInvalid(problems);
-        setPageRefusal(problems.size === 0 ? refusal.error : null);
+        setPageRefusal(refusal.questions.length === 0 && currentBatch ? refusal.error : null);
         const first = questions.find((block) => problems.has(block.id));
         if (first !== undefined) {
           requestFocus({ kind: 'field', question: first.id });
@@ -656,9 +671,7 @@ function AssignmentForm({
         {fileRefusal === undefined ? null : (
           <FormAlert key={fileRefusal.count}>{t(`assignment.files.${fileRefusal.reason}`)}</FormAlert>
         )}
-        {problem === undefined ? null : (
-          <p className="text-small text-danger">{t(`fieldErrors.${problem.fields[0]?.code ?? 'invalid'}`)}</p>
-        )}
+        {problem === undefined ? null : <p className="text-small text-danger">{t(`fieldErrors.${problem}`)}</p>}
         {mine === undefined ? null : (
           <div className="flex flex-col items-start gap-1 rounded-md bg-hover p-3">
             <p dir="auto" className="break-words">
