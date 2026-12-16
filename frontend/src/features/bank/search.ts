@@ -1,16 +1,23 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useScheduler } from '../../app/clock.ts';
-import { useApiClient } from '../../lib/api/client.ts';
+import { type ApiClient, apiErrorFrom, useApiClient } from '../../lib/api/client.ts';
 import { studentFileAddress } from '../../lib/files/downloadAddress.ts';
 import {
   type BankKind,
   type BankRefusal,
+  type Basket,
+  type Bookmark,
   type SearchFilters,
   asBankRefusal,
+  basketKey,
+  copySharedTask,
+  removeBookmark,
   searchBank,
   visibleFilters,
 } from './api.ts';
+import { entryOf } from './basket.ts';
 import { type TaskView, earliestExpiry, taskView } from './taskView.ts';
 
 export interface SearchResults {
@@ -49,7 +56,222 @@ const superseded: SearchOutcome = { kind: 'superseded' };
 const expiryMarginMilliseconds = 30_000;
 const minimumRefreshMilliseconds = 30_000;
 
-export function useBankSearch(): BankSearch {
+interface BookmarkPage {
+  readonly start: number;
+  readonly views: readonly TaskView[];
+}
+
+interface BookmarkReads {
+  readonly start: () => number;
+  readonly accept: (pages: readonly BookmarkPage[], tasks: readonly TaskView[]) => void;
+}
+
+interface BookmarkState {
+  readonly copy: Bookmark | null;
+  readonly revision: number;
+  readonly busy: boolean;
+  readonly notice: 'added' | 'removed' | 'conflict' | null;
+  readonly failure: BankRefusal | null;
+  readonly retry: boolean;
+  readonly gone: boolean;
+}
+
+export interface BankBookmarks {
+  readonly reads: BookmarkReads;
+  readonly states: ReadonlyMap<string, BookmarkState>;
+  readonly toggle: (source: string, observed: Bookmark | null, confirm: () => boolean) => Promise<void>;
+  readonly retry: (source: string) => Promise<void>;
+}
+
+function sameCopy(a: Bookmark | null, b: Bookmark | null): boolean {
+  return a?.id === b?.id && a?.version === b?.version;
+}
+
+function latestCopy(copy: Bookmark | null, previous: Bookmark | null): Bookmark | null {
+  return copy !== null && previous?.id === copy.id && previous.version > copy.version ? previous : copy;
+}
+
+function observedCopy(copy: Bookmark | null, revision: number): BookmarkState {
+  return { copy, revision, busy: false, notice: null, failure: null, retry: false, gone: false };
+}
+
+interface BookmarkOperation {
+  readonly controller: AbortController;
+  readonly versions: Map<string, number>;
+  pages: number;
+  failure: BankRefusal | null;
+  added: string | null;
+  removed: boolean;
+  conflict: boolean;
+}
+
+function remember(operation: BookmarkOperation, copy: Bookmark | null): void {
+  if (copy !== null) operation.versions.set(copy.id, Math.max(copy.version, operation.versions.get(copy.id) ?? 0));
+}
+
+function bookmarkController(
+  client: ApiClient,
+  publish: (states: ReadonlyMap<string, BookmarkState>) => void,
+  refreshBasket: (id: string) => void,
+): Omit<BankBookmarks, 'states'> & { readonly mount: () => () => void } {
+  const states = new Map<string, BookmarkState>();
+  const operations = new Map<string, BookmarkOperation>();
+  let revision = 0;
+  let active = false;
+
+  function begin(source: string, state: BookmarkState): BookmarkOperation {
+    const operation: BookmarkOperation = {
+      controller: new AbortController(),
+      versions: new Map(),
+      pages: 0,
+      failure: null,
+      added: null,
+      removed: false,
+      conflict: false,
+    };
+    remember(operation, state.copy);
+    operations.set(source, operation);
+    states.set(source, { ...state, busy: true, notice: null, failure: null, retry: false });
+    publish(new Map(states));
+    return operation;
+  }
+
+  function finish(source: string, operation: BookmarkOperation, next: BookmarkState): void {
+    if (operations.get(source) !== operation) return;
+    operations.delete(source);
+    const previous = states.get(source)?.copy;
+    states.set(source, { ...next, revision: ++revision });
+    publish(new Map(states));
+    if (previous && (operation.removed || previous.id !== next.copy?.id)) refreshBasket(previous.id);
+  }
+
+  async function reconcile(source: string, operation: BookmarkOperation): Promise<void> {
+    const signal = operation.controller.signal;
+    while (operations.get(source) === operation) {
+      const pages = operation.pages;
+      try {
+        const { data, response, error } = await client.GET('/api/v1/bank/shared/tasks/{id}', {
+          params: { path: { id: source } },
+          signal,
+        });
+        if (data === undefined) throw apiErrorFrom(response.status, error);
+        const found = data.bookmark ?? null;
+        remember(operation, found);
+        if (pages !== operation.pages) continue;
+        const copy =
+          found === null ? null : { id: found.id, version: operation.versions.get(found.id) ?? found.version };
+        const next = { ...observedCopy(copy, revision), failure: operation.failure };
+        if (operation.conflict) finish(source, operation, { ...next, notice: 'conflict' });
+        else if (operation.removed && copy === null) finish(source, operation, { ...next, notice: 'removed' });
+        else if (copy?.id === operation.added) finish(source, operation, { ...next, notice: 'added' });
+        else finish(source, operation, next);
+        return;
+      } catch (thrown: unknown) {
+        if (signal.aborted) return;
+        if (pages !== operation.pages) continue;
+        const failure = asBankRefusal(thrown);
+        const gone = failure.error.status === 404;
+        const next = observedCopy(states.get(source)?.copy ?? null, revision);
+        finish(source, operation, { ...next, failure, gone, retry: !gone });
+        return;
+      }
+    }
+  }
+
+  async function toggle(source: string, observed: Bookmark | null, confirm: () => boolean): Promise<void> {
+    const state = states.get(source);
+    if (!active || !state || state.busy || state.retry || state.gone || !sameCopy(state.copy, observed)) return;
+    if (observed !== null && observed.version > 1 && !confirm()) return;
+    if (states.get(source) !== state) return;
+    const operation = begin(source, state);
+    try {
+      if (observed === null) {
+        const task = await copySharedTask(client, source);
+        operation.added = task.id;
+        remember(operation, task);
+      } else {
+        await removeBookmark(client, source, observed);
+        operation.removed = true;
+      }
+    } catch (thrown: unknown) {
+      const failure = asBankRefusal(thrown);
+      const status = failure.error.status;
+      if (observed !== null && (status === 404 || status === 409)) {
+        operation.conflict = true;
+      } else if (status !== 0 && status < 500 && operation.pages === 0) {
+        finish(source, operation, { ...state, failure, notice: null, gone: status === 404 });
+        return;
+      } else {
+        operation.failure = failure;
+      }
+    }
+    await reconcile(source, operation);
+  }
+
+  async function retry(source: string): Promise<void> {
+    const state = states.get(source);
+    if (active && state?.retry) await reconcile(source, begin(source, state));
+  }
+
+  function accept(pages: readonly BookmarkPage[], tasks: readonly TaskView[]): void {
+    if (!active) return;
+    const visible = new Set(tasks.filter((task) => task.bank === 'shared').map((task) => task.id));
+    for (const id of states.keys()) {
+      if (!visible.has(id) && !operations.has(id)) states.delete(id);
+    }
+    for (const { start, views } of pages) {
+      for (const { id, bookmark } of views) {
+        const current = states.get(id);
+        const operation = operations.get(id);
+        if (operation) {
+          remember(operation, bookmark ?? null);
+          operation.pages += 1;
+        } else if (current && current.revision > start) {
+          const pending = begin(id, current);
+          remember(pending, bookmark ?? null);
+          void reconcile(id, pending);
+        } else {
+          const copy = latestCopy(bookmark ?? null, current?.copy ?? null);
+          const next = observedCopy(copy, revision);
+          states.set(id, current && sameCopy(copy, current.copy) ? { ...next, notice: current.notice } : next);
+          if (current?.copy && current.copy.id !== copy?.id) refreshBasket(current.copy.id);
+        }
+      }
+    }
+    publish(new Map(states));
+  }
+
+  function mount(): () => void {
+    active = true;
+    return () => {
+      active = false;
+      for (const operation of operations.values()) operation.controller.abort();
+      operations.clear();
+      states.clear();
+    };
+  }
+
+  return { reads: { start: (): number => revision, accept }, toggle, retry, mount };
+}
+
+export function useBankBookmarks(): BankBookmarks {
+  const client = useApiClient();
+  const queries = useQueryClient();
+  const [states, publish] = useState<ReadonlyMap<string, BookmarkState>>(new Map());
+  const controller = useMemo(
+    () =>
+      bookmarkController(client, publish, (id) => {
+        if (entryOf(queries.getQueryData<Basket>(basketKey), 'own', id) !== undefined) {
+          void queries.refetchQueries({ queryKey: basketKey, exact: true });
+        }
+      }),
+    [client, queries],
+  );
+  useLayoutEffect(() => controller.mount(), [controller]);
+  return { states, reads: controller.reads, toggle: controller.toggle, retry: controller.retry };
+}
+
+export function useBankSearch(reads?: BookmarkReads): BankSearch {
   const client = useApiClient();
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loading, setLoading] = useState<SearchLoad | null>(null);
@@ -103,21 +325,28 @@ export function useBankSearch(): BankSearch {
       count: number,
       searchId: number,
       signal: AbortSignal,
+      append?: SearchResults,
     ): Promise<SearchResults> => {
-      let tasks: readonly TaskView[] = [];
-      let cursor: string | null = null;
+      const tasks = [...(append?.tasks ?? [])];
+      const observations: BookmarkPage[] = [];
+      let cursor: string | null = append?.nextCursor ?? null;
       let total = 0;
-      let loaded = 0;
+      let loaded = append?.pages ?? 0;
       do {
+        const start = reads?.start() ?? 0;
         const page = await searchBank(client, bank, filters, cursor, signal);
-        tasks = [...tasks, ...page.tasks.map(taskView)];
+        const views = page.tasks.map(taskView);
+        tasks.push(...views);
+        if (bank === 'shared') observations.push({ start, views });
         cursor = page.nextCursor;
         total = page.total;
         loaded += 1;
       } while (loaded < count && cursor !== null);
-      return { bank, filters, tasks, nextCursor: cursor, total, pages: loaded, searchId, pictureRevision: 0 };
+      if (!signal.aborted) reads?.accept(observations, tasks);
+      const pictureRevision = append?.pictureRevision ?? 0;
+      return { bank, filters, tasks, nextCursor: cursor, total, pages: loaded, searchId, pictureRevision };
     },
-    [client],
+    [client, reads],
   );
 
   const search = useCallback(
@@ -135,17 +364,10 @@ export function useBankSearch(): BankSearch {
     if (current === null || cursor === null) {
       return superseded;
     }
-    return run('more', async (signal) => {
-      const page = await searchBank(client, current.bank, current.filters, cursor, signal);
-      return {
-        ...current,
-        tasks: [...current.tasks, ...page.tasks.map(taskView)],
-        nextCursor: page.nextCursor,
-        total: page.total,
-        pages: current.pages + 1,
-      };
-    });
-  }, [run, client]);
+    return run('more', (signal) =>
+      pages(current.bank, current.filters, current.pages + 1, current.searchId, signal, current),
+    );
+  }, [run, pages]);
 
   const refresh = useCallback(async (): Promise<SearchOutcome> => {
     for (let waiting = pending.current; waiting !== null; waiting = pending.current) {

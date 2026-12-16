@@ -200,20 +200,114 @@ test.describe('сбор заданий', () => {
     await expect(button).toBeFocused();
   });
 
+  test('a delayed copy stays locked across a new search and resolves once', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await showChoiceTask(page, tutor, bank);
+    const button = page.getByRole('button', { name: 'В мой банк: задание 1', exact: true });
+    const first = await button.elementHandle();
+    const copies: Request[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/copy')) copies.push(request);
+    });
+    const release = await held.hold(page, '**/api/v1/bank/shared/tasks/*/copy');
+    const pending = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/copy'));
+
+    await button.click();
+    await pending;
+    await page.getByRole('search').getByRole('button', { name: 'Показать' }).click();
+    await first.waitForElementState('hidden');
+    await button.press('Enter');
+
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await release();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('link', { name: 'Открыть', exact: true })).toBeVisible();
+    await expect(button).toBeFocused();
+    expect(copies).toHaveLength(1);
+  });
+
+  test('unlisting during bookmark verification makes the task unavailable', async ({ page, deployment, diagnostics }) => {
+    const bank = await freshBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await showChoiceTask(page, tutor, bank);
+    const route = '**/api/v1/bank/shared/tasks/*';
+    const release = await held.hold(page, route);
+    const read = page.waitForRequest(route);
+
+    await page.getByRole('button', { name: 'В мой банк: задание 1', exact: true }).click();
+    const path = new URL((await read).url()).pathname;
+    diagnostics.expectFailure({ method: 'GET', path, status: 404 });
+    unpublish(deployment, bank.choice);
+    await release();
+
+    await expect(page.getByText('Это задание больше недоступно.')).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Открыть', exact: true })).toHaveCount(0);
+  });
+
+  test('leaving aborts bookmark verification and a different tutor reads their own state', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const first = await seedVerifiedUser(deployment, 'Павел');
+    const second = await seedVerifiedUser(deployment, 'Анна');
+    await showChoiceTask(page, first, bank);
+    const button = page.getByRole('button', { name: 'В мой банк: задание 1', exact: true });
+    const route = '**/api/v1/bank/shared/tasks/*';
+    let resume = (): void => undefined;
+    const pending = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await page.route(route, async (request) => {
+      await pending;
+      await request.continue();
+    });
+    const reading = page.waitForRequest(route);
+    diagnostics.expectAbortedRequest(/^\/api\/v1\/bank\/shared\/tasks\/[0-9a-f-]+$/);
+
+    try {
+      await button.click();
+      const request = await reading;
+      const aborted = page.waitForEvent('requestfailed', { predicate: (failed) => failed === request });
+      await page.getByRole('link', { name: 'Подборка, 0 заданий', exact: true }).click();
+      await page.getByRole('heading', { level: 1, name: 'Подборка' }).waitFor();
+      resume();
+      await aborted;
+    } finally {
+      resume();
+      await page.unroute(route);
+    }
+    await showChoiceTask(page, second, bank);
+
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('link', { name: 'Открыть', exact: true })).toHaveCount(0);
+    await showChoiceTask(page, first, bank);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('a saved bookmark can be removed after reloading the bank', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await showChoiceTask(page, tutor, bank);
     const button = page.getByRole('button', { name: 'В мой банк: задание 1', exact: true });
     await button.click();
-    await page.getByRole('link', { name: 'Открыть', exact: true }).waitFor();
+    const open = page.getByRole('link', { name: 'Открыть', exact: true });
+    await open.waitFor();
+    const copy = (await open.getAttribute('href'))?.split('/').at(-1);
+    if (!copy) throw new Error('Expected the bookmarked copy link');
+    await collectTask(deployment, tutor, 'own', copy);
     await page.reload();
     await filterChoiceTask(page, bank);
+    await page.getByRole('link', { name: 'Подборка, 1 задание', exact: true }).waitFor();
     await page.getByRole('button', { name: 'В мой банк: задание 1', exact: true, pressed: true }).waitFor();
 
     await button.press('Enter');
 
     await expect(page.getByText('Копия удалена из вашего банка.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Подборка, 0 заданий', exact: true })).toBeVisible();
     await expect(button).toHaveAttribute('aria-pressed', 'false');
     await expect(button).toBeFocused();
   });

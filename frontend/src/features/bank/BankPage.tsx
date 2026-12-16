@@ -40,7 +40,14 @@ import { useBasket } from './basket.ts';
 import { ConfirmBankPrompt } from './ConfirmBankPrompt.tsx';
 import { type PlaceField, choose, nodeName } from './nodes.ts';
 import { bankRefusalText } from './refusals.ts';
-import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
+import {
+  type BankBookmarks,
+  type PictureRecovery,
+  type SearchResults,
+  useAddressRefresh,
+  useBankBookmarks,
+  useBankSearch,
+} from './search.ts';
 import { bankTextLoaders } from './texts.ts';
 
 const banks: readonly BankKind[] = ['shared', 'own'];
@@ -178,11 +185,13 @@ function AppliedFilters({
 
 function TaskList({
   results,
+  bookmarks,
   loadingMore,
   onMore,
   pictures,
 }: {
   readonly results: SearchResults;
+  readonly bookmarks: BankBookmarks;
   readonly loadingMore: boolean;
   readonly onMore: () => void;
   readonly pictures: PictureRecovery;
@@ -204,6 +213,7 @@ function TaskList({
             ) : (
               <BankTaskSection
                 view={view}
+                bookmarks={bookmarks}
                 number={index + 1}
                 onGone={() => {
                   pictures.onRemoved(view.id);
@@ -232,7 +242,8 @@ function TaskList({
 function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes: readonly BankNode[] }): ReactElement {
   const { t } = useTranslation();
   const [, setSearchParams] = useSearchParams();
-  const { results, loading, search, more, refresh } = useBankSearch();
+  const bookmarks = useBankBookmarks();
+  const { results, loading, search, more, refresh } = useBankSearch(bookmarks.reads);
   const [draft, setDraft] = useState<SearchFilters>(noFilters);
   const [applied, setApplied] = useState<SearchFilters>(noFilters);
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
@@ -380,6 +391,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         <div aria-busy={busy} inert={previous !== null} className={previous === null ? 'w-full' : 'w-full opacity-60'}>
           <TaskList
             key={listed.searchId}
+            bookmarks={bookmarks}
             results={listed}
             loadingMore={loading === 'more'}
             onMore={() => {
@@ -473,7 +485,7 @@ export function BankPage(): ReactElement {
       {ready ? (
         <>
           <HomeworkTabs current="bank" />
-          {me.email_verified ? <BankContent bank={bank} /> : <ConfirmBankPrompt />}
+          {me.email_verified ? <BankContent key={me.id} bank={bank} /> : <ConfirmBankPrompt />}
         </>
       ) : failed ? (
         <LoadFailed
