@@ -7,7 +7,7 @@ import { useFocusOnMount } from '../../components/ui/LiveNotice.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import { type SolutionBlock, fetchSolution, ownTaskAddress } from './api.ts';
 import { CollectActions } from './CollectActions.tsx';
-import type { PictureRecovery } from './search.ts';
+import type { BookmarkActions, PictureRecovery } from './search.ts';
 import { TaskBlocks, taskMetadata } from './TaskBlocks.tsx';
 import { TaskCheck, isCheckedBlock } from './TaskCheck.tsx';
 import { SolutionButton, SolutionPanel, useTaskSolution } from './TaskSolution.tsx';
@@ -26,11 +26,13 @@ export function GoneTask(): ReactElement {
 
 export function BankTaskSection({
   view,
+  bookmarks,
   number,
   onGone,
   pictures,
 }: {
   readonly view: TaskView;
+  readonly bookmarks: BookmarkActions;
   readonly number: number;
   readonly onGone: () => void;
   readonly pictures: PictureRecovery;
@@ -58,6 +60,7 @@ export function BankTaskSection({
         <SolutionButton solution={solution} task={number} />
         <CollectActions
           view={view}
+          bookmarks={bookmarks}
           number={number}
           onGone={onGone}
           leading={
