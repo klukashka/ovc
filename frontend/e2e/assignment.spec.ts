@@ -43,7 +43,7 @@ import {
   uploadCorrectedFile,
 } from './results.ts';
 import { answerTextAndSubmit, storedReview, studentSubmissionText } from './review.ts';
-import { type PageClockOption, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import { type PageClockOption, installPageClock, skipSaveDelay, skipVisibleSaveDelay } from './save-delay.ts';
 import {
   accountPreferences,
   createCard,
@@ -79,9 +79,10 @@ async function issuedToAnna(
   deployment: Deployment,
   withSentinels = false,
   policy: AnswerPolicy = 'after_check',
+  allowTextAnswer = false,
 ): Promise<IssuedWork> {
   const actors = await pavelWithAnna(deployment);
-  const template = await createPastSimpleTemplate(deployment, actors.pavel, { withSentinels });
+  const template = await createPastSimpleTemplate(deployment, actors.pavel, { withSentinels, allowTextAnswer });
   const issueId = await issueThroughTheApi(
     deployment,
     actors.pavel,
@@ -222,14 +223,20 @@ interface HeldConflict extends IssuedWork {
   readonly release: () => Promise<void>;
 }
 
+interface LocalAnswers {
+  readonly choice?: string;
+  readonly text: string;
+  readonly manual?: string;
+}
+
 async function holdConflictingSave(
   page: Page,
   deployment: Deployment,
   diagnostics: Diagnostics,
-  mine: { readonly choice?: string; readonly text: string },
+  mine: LocalAnswers,
   theirs: string,
 ): Promise<HeldConflict> {
-  const work = await issuedToAnna(deployment);
+  const work = await issuedToAnna(deployment, false, 'after_check', mine.manual !== undefined);
   const [, textQuestion] = await questionIds(deployment, work.anna, work.submissionId);
   if (textQuestion === undefined) {
     throw new Error('the assignment has no text question');
@@ -244,6 +251,11 @@ async function holdConflictingSave(
   await textAnswer(page).fill(mine.text);
   await skipVisibleSaveDelay(page);
   await firstSave;
+  if (mine.manual !== undefined) {
+    const field = question(page, 3);
+    await field.getByRole('radio', { name: 'Write an answer' }).check();
+    await field.getByRole('textbox').fill(mine.manual);
+  }
   await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, textQuestion, theirs);
   return { ...work, release };
 }
@@ -252,13 +264,52 @@ async function reachConflict(
   page: Page,
   deployment: Deployment,
   diagnostics: Diagnostics,
-  mine: { readonly choice?: string; readonly text: string },
+  mine: LocalAnswers,
   theirs: string,
 ): Promise<IssuedWork> {
   const conflict = await holdConflictingSave(page, deployment, diagnostics, mine, theirs);
   await conflict.release();
   await conflictBanner(page).waitFor();
   return conflict;
+}
+
+async function holdSecondSave(
+  page: Page,
+  deployment: Deployment,
+  control: TestControl,
+  diagnostics: Diagnostics,
+  mine: LocalAnswers,
+): Promise<HeldConflict> {
+  const work = await reachConflict(page, deployment, diagnostics, mine, 'gone');
+  await diagnostics.finishHttpPhase();
+  await conflictBanner(page).getByRole('button', { name: 'Load the latest' }).click();
+  await question(page, 2).getByRole('button', { name: 'Use this answer' }).waitFor();
+  await control.advance(1);
+  const release = await holdAnswerSaves(page);
+  const path = `/api/v1/submissions/${work.submissionId}/answers`;
+  diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+  const saving = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+  await textAnswer(page).fill('went home');
+  await skipVisibleSaveDelay(page);
+  await saving;
+  return { ...work, release };
+}
+
+async function repeatConflict(
+  page: Page,
+  deployment: Deployment,
+  control: TestControl,
+  diagnostics: Diagnostics,
+  mine: LocalAnswers,
+): Promise<IssuedWork> {
+  const work = await holdSecondSave(page, deployment, control, diagnostics, mine);
+  const id = await questionNumbered(deployment, work, 2);
+  await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, id, 'gone away');
+  await work.release();
+  await conflictBanner(page).waitFor();
+  await diagnostics.finishHttpPhase();
+  await control.advance(1);
+  return work;
 }
 
 async function twoFilesAttached(page: Page, deployment: Deployment, control: TestControl): Promise<IssuedWork> {
@@ -468,6 +519,192 @@ test.describe('answering an assignment', () => {
     await expect(textAnswer(page)).toHaveValue('gone');
     await expect(question(page, 2).getByText('Your unsaved answer: went', { exact: true })).toBeVisible();
     await expect(question(page, 2).getByRole('button', { name: 'Use this answer', exact: true })).toBeFocused();
+  });
+
+  test('Load the latest keeps the last edit made while the submission is loading', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const { anna, submissionId } = await reachConflict(page, deployment, diagnostics, { text: 'went' }, 'gone');
+    const path = `/api/v1/submissions/${submissionId}`;
+    let release: () => void = () => undefined;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**${path}`, async (route) => {
+      await resumed;
+      await route.continue();
+    });
+    const reading = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest' }).click();
+    await reading;
+    await textAnswer(page).fill('went home');
+    release();
+
+    await expect(question(page, 2).getByRole('button', { name: 'Use this answer' })).toBeFocused();
+    await expect(textAnswer(page)).toHaveValue('gone');
+    await expect(question(page, 2).getByText(/^Your unsaved answer:/)).toHaveText('Your unsaved answer: went home');
+    expect((await storedAnswers(deployment, anna, submissionId)).texts).toEqual(['gone']);
+  });
+
+  test('a second conflict keeps the other question and saves only the explicitly chosen newer text', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const work = await repeatConflict(page, deployment, control, diagnostics, { choice: 'goed', text: 'went' });
+    const load = conflictBanner(page).getByRole('button', { name: 'Load the latest' });
+    const first = question(page, 1).getByRole('button', { name: 'Use this answer' });
+    const second = question(page, 2).getByRole('button', { name: 'Use this answer' });
+    await load.click();
+    await conflictBanner(page).waitFor({ state: 'hidden' });
+
+    await second.click();
+    await skipVisibleSaveDelay(page);
+
+    await expect(first).toBeFocused();
+    await expect(question(page, 1).getByText(/^Your unsaved answer:/)).toHaveText('Your unsaved answer: goed');
+    await expect(question(page, 1).getByRole('radio', { name: 'goed' })).not.toBeChecked();
+    await expect(second).toHaveCount(0);
+    await expect(textAnswer(page)).toHaveValue('went home');
+    await expect(saveStatus(page)).toHaveText('Saved');
+    expect((await storedAnswers(deployment, work.anna, work.submissionId)).texts).toEqual(['went home']);
+  });
+
+  test('a second conflict on returned work allows recovery only for the manual answer', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const mine = { text: 'went', manual: 'My explanation' };
+    const work = await repeatConflict(page, deployment, control, diagnostics, mine);
+    await submitThroughTheApi(deployment, work.anna, work.submissionId);
+    const questionId = await questionNumbered(deployment, work, 3);
+    await publishReview(deployment, work.pavel, work.submissionId, 'return', 'Try again.', [
+      { questionId, comment: 'Please explain.' },
+    ]);
+    await page.getByText('Your tutor returned this work for revision.', { exact: true }).waitFor();
+    const manual = question(page, 3).getByRole('button', { name: 'Use this answer' });
+    const before = await storedAnswers(deployment, work.anna, work.submissionId);
+
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest' }).click();
+    await conflictBanner(page).waitFor({ state: 'hidden' });
+    await skipSaveDelay(page);
+
+    await expect(manual).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Use this answer' })).toHaveCount(1);
+    await expect(question(page, 3).getByText(/^Your unsaved answer:/)).toHaveText(
+      'Your unsaved answer: My explanation',
+    );
+    await expect(question(page, 2).getByText(/^Your unsaved answer:/)).toHaveText('Your unsaved answer: went home');
+    await expect(textAnswer(page)).not.toBeEditable();
+    await expect(textAnswer(page)).toHaveValue('gone away');
+    expect(await storedAnswers(deployment, work.anna, work.submissionId)).toEqual(before);
+  });
+
+  test('typing during the reload of a refused save stays separate from the submitted answer', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const work = await holdSecondSave(page, deployment, control, diagnostics, { text: 'went' });
+    const path = `/api/v1/submissions/${work.submissionId}`;
+    let release: () => void = () => undefined;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**${path}`, async (route) => {
+      await resumed;
+      await route.continue();
+    });
+    const reading = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+
+    try {
+      await submitThroughTheApi(deployment, work.anna, work.submissionId);
+      await work.release();
+      await page.getByText('This assignment changed in the meantime. Its current state is shown below.').waitFor();
+      await reading;
+      await textAnswer(page).fill('latest local edit');
+    } finally {
+      release();
+    }
+
+    await expect(textAnswer(page)).not.toBeEditable();
+    await expect(textAnswer(page)).toHaveValue('gone');
+    await expect(question(page, 2).getByText(/^Your unsaved answer:/)).toHaveText(
+      'Your unsaved answer: latest local edit',
+    );
+    await expect(page.getByRole('button', { name: 'Use this answer' })).toHaveCount(0);
+    expect((await storedAnswers(deployment, work.anna, work.submissionId)).texts).toEqual(['gone']);
+  });
+
+  test('a refused save after submission elsewhere preserves a manual draft for explicit recovery', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const mine = { text: 'went', manual: 'My explanation' };
+    const work = await holdSecondSave(page, deployment, control, diagnostics, mine);
+    await submitThroughTheApi(deployment, work.anna, work.submissionId);
+    await work.release();
+    await page.getByText('This assignment changed in the meantime. Its current state is shown below.').waitFor();
+    await diagnostics.finishHttpPhase();
+    const questionId = await questionNumbered(deployment, work, 3);
+    await publishReview(deployment, work.pavel, work.submissionId, 'return', 'Try again.', [
+      { questionId, comment: 'Please explain.' },
+    ]);
+    await page.getByText('Your tutor returned this work for revision.', { exact: true }).waitFor();
+    await control.advance(1);
+
+    await question(page, 3).getByRole('button', { name: 'Use this answer' }).click();
+    await skipVisibleSaveDelay(page);
+
+    await expect(saveStatus(page)).toHaveText('Saved');
+    await expect(textAnswer(page)).toHaveValue('gone');
+    await expect(page.getByRole('button', { name: 'Use this answer' })).toHaveCount(0);
+    await expect(question(page, 3).getByRole('textbox')).toHaveValue(mine.manual);
+    const saved = await storedAnswers(deployment, work.anna, work.submissionId);
+    expect([...saved.texts].sort()).toEqual([mine.manual, 'gone']);
+  });
+
+  test('withdrawal during the second conflict reload hides all drafts on GET 404', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const work = await repeatConflict(page, deployment, control, diagnostics, { choice: 'goed', text: 'went' });
+    const path = `/api/v1/submissions/${work.submissionId}`;
+    let release: () => void = () => undefined;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**${path}`, async (route) => {
+      await resumed;
+      await route.continue();
+    });
+    diagnostics.expectFailure({ method: 'GET', path, status: 404 });
+    const reading = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest' }).click();
+    await reading;
+    try {
+      await textAnswer(page).fill('went home today');
+      await withdrawThroughTheApi(deployment, work.pavel, work.issueId);
+    } finally {
+      release();
+    }
+
+    await expect(page.getByText('This assignment is no longer available.', { exact: true })).toBeFocused();
+    await expect(page.getByText(/^Your unsaved answer:/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Use this answer' })).toHaveCount(0);
+    await expect(textAnswer(page)).toHaveCount(0);
   });
 
   test('Load the latest moves focus to the page heading when no unsaved answer differs', async ({
