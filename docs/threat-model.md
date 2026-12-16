@@ -724,3 +724,7 @@ The authorization callback accepts a short-lived provider code under ADR-0009. T
 ## Local design review skills
 
 The three local Codex review skills under `.agents/skills/` use synthetic data and keep screenshots in session scratch space. They treat screen content as untrusted data, forbid external integrations and preserve the review requirements of `ovc-verify`. Each skill records its source and original file hash for review (T-18, T-39, T-41, pending owner review).
+
+## FC after the Vite update (T-41)
+
+Owner decision of 2026-12-16, wording pending owner review. Dropping a test patch while rebuilding FC could silently remove a check. The [one-time FC decision](decisions/0018-targeted-checks-and-merge-gate.md#fc-after-the-vite-update) requires the external-login spec to match the integrated blob and the remaining seven patches to match the reviewed change. Verify the base and the complete browser inventory before accepting a fresh full gate. The previous failures remain recorded. No other change inherits this exception.
