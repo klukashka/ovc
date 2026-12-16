@@ -559,10 +559,15 @@ test.describe('the lesson room through a new tab', () => {
     await signOutThroughTheMenu(page);
     await page.getByRole('heading', { level: 1, name: 'Вход' }).waitFor();
     await pageSettled(page);
+    const externalLogin = page.getByRole('button', { name: 'VK ID', exact: true });
+    await externalLogin.waitFor();
 
     await page.goto(`/lessons/${seed.lessonId}`);
 
     await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
+    await expect(page.locator('body')).not.toContainText(lessonTitle);
+    await expect(page.locator('body')).not.toContainText(studentName);
+    await expect(externalLogin).toBeVisible();
     await expect(page.locator('body')).not.toContainText(lessonTitle);
     await expect(page.locator('body')).not.toContainText(studentName);
   });

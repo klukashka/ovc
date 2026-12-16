@@ -1033,6 +1033,9 @@ test.describe('in English with the dark theme', () => {
       .toEqual([`GET 404 /api/v1/students/${card.id}`, `GET 404 /api/v1/students/${card.id}/lessons?cursor`].sort());
     await socketSlots.expectPageSocketsRefused();
     await diagnostics.finishHttpPhase();
+    await diagnostics.closeContext(page.context());
+    expect(page.isClosed()).toBe(true);
+    expect(refusedReads.length).toBe(2);
   });
 
   test('student card › the only next lesson cancelled elsewhere while focused moves focus to the page heading', async ({
