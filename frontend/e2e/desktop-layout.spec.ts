@@ -597,6 +597,42 @@ interface SweptPage {
   readonly table?: string;
 }
 
+function observeEmblem(page: Page, origin: string): void {
+  const ids = new WeakMap<Request, number>();
+  let count = 0;
+  function mark(event: 'start' | 'finish' | 'failed' | 'http-error' | 'navigation' | 'frame' | 'error', id = 0): void {
+    if (count >= 96) return;
+    count += 1;
+    console.log('emblem-observation', count, event, id);
+  }
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) mark('navigation');
+    const url = new URL(request.url());
+    if (url.origin === origin && url.pathname.startsWith('/assets/Emblem-') && url.pathname.endsWith('.js')) {
+      ids.set(request, count + 1);
+      mark('start', count + 1);
+    }
+  });
+  page.on('response', (response) => {
+    const id = ids.get(response.request());
+    if (id !== undefined && response.status() >= 400) mark('http-error', id);
+  });
+  page.on('requestfinished', (request) => {
+    const id = ids.get(request);
+    if (id !== undefined) mark('finish', id);
+  });
+  page.on('requestfailed', (request) => {
+    const id = ids.get(request);
+    if (id !== undefined) mark('failed', id);
+  });
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) mark('frame');
+  });
+  page.on('console', (message) => {
+    if (message.text().includes('emblem_load_failed')) mark('error');
+  });
+}
+
 async function pagesScrollingSideways(
   page: Page,
   pages: readonly SweptPage[],
@@ -1544,6 +1580,7 @@ test.describe('the 360 px sweeps of Messages', () => {
     const words = chatWords.en;
     await signInThroughTheApi(page, scene.tutor);
     const measured: Record<string, boolean> = {};
+    observeEmblem(page, deployment.origin);
 
     const sideways = await pagesScrollingSideways(
       page,
