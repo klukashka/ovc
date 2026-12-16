@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useScheduler } from '../../app/clock.ts';
-import { useApiClient } from '../../lib/api/client.ts';
+import { retryAfterSeconds } from '../../components/ui/Form.tsx';
+import { apiErrorFrom, useApiClient } from '../../lib/api/client.ts';
 import { studentFileAddress } from '../../lib/files/downloadAddress.ts';
 import {
   type BankKind,
-  type BankRefusal,
+  BankRefusal,
+  type Bookmark,
   type SearchFilters,
   asBankRefusal,
   searchBank,
@@ -31,7 +33,13 @@ export type SearchOutcome =
   | { readonly kind: 'superseded' }
   | { readonly kind: 'refused'; readonly refusal: BankRefusal };
 
+export interface BookmarkActions {
+  readonly update: (id: string, bookmark: Bookmark | undefined, removedId?: string) => void;
+  readonly reload: (id: string) => Promise<void>;
+}
+
 export interface BankSearch {
+  readonly bookmarks: BookmarkActions;
   readonly results: SearchResults | null;
   readonly loading: SearchLoad | null;
   readonly search: (bank: BankKind, filters: SearchFilters) => Promise<SearchOutcome>;
@@ -39,7 +47,11 @@ export interface BankSearch {
   readonly refresh: () => Promise<SearchOutcome>;
 }
 
+type BookmarkChange = (current: Bookmark | undefined) => Bookmark | undefined;
+
 interface PendingLoad {
+  readonly bookmarks: Map<string, BookmarkChange>;
+  readonly earlierReads: ReadonlyMap<string, AbortController>;
   readonly load: SearchLoad;
   readonly settled: Promise<SearchOutcome>;
 }
@@ -49,6 +61,17 @@ const superseded: SearchOutcome = { kind: 'superseded' };
 const expiryMarginMilliseconds = 30_000;
 const minimumRefreshMilliseconds = 30_000;
 
+function withBookmarks(results: SearchResults, changes: ReadonlyMap<string, BookmarkChange>): SearchResults {
+  if (results.bank !== 'shared' || changes.size === 0) return results;
+  return {
+    ...results,
+    tasks: results.tasks.map((task) => {
+      const change = changes.get(task.id);
+      return change === undefined ? task : { ...task, bookmark: change(task.bookmark) };
+    }),
+  };
+}
+
 export function useBankSearch(): BankSearch {
   const client = useApiClient();
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -57,12 +80,65 @@ export function useBankSearch(): BankSearch {
   const pending = useRef<PendingLoad | null>(null);
   const shown = useRef<SearchResults | null>(null);
   const searches = useRef(0);
+  const reads = useRef(new Map<string, AbortController>());
 
-  useEffect(
-    () => (): void => {
+  useEffect(() => {
+    const activeReads = reads.current;
+    return (): void => {
       running.current?.abort();
+      for (const read of activeReads.values()) read.abort();
+    };
+  }, []);
+
+  const apply = useCallback((id: string, change: BookmarkChange, read?: AbortController): void => {
+    const load = pending.current;
+    if (load !== null && (read === undefined || load.load === 'more' || load.earlierReads.get(id) !== read)) {
+      const previous = load.bookmarks.get(id);
+      load.bookmarks.set(id, previous === undefined ? change : (current) => change(previous(current)));
+    }
+    const current = shown.current;
+    if (current === null || current.bank !== 'shared') return;
+    const next = withBookmarks(current, new Map([[id, change]]));
+    shown.current = next;
+    setResults(next);
+  }, []);
+
+  const update = useCallback(
+    (id: string, bookmark: Bookmark | undefined, removedId?: string): void => {
+      reads.current.get(id)?.abort();
+      apply(id, (current) => {
+        if (removedId !== undefined && current?.id !== removedId) return current;
+        if (current !== undefined && bookmark?.id === current.id && current.version > bookmark.version) {
+          return current;
+        }
+        return bookmark;
+      });
     },
-    [],
+    [apply],
+  );
+
+  const reload = useCallback(
+    async (id: string): Promise<void> => {
+      reads.current.get(id)?.abort();
+      const controller = new AbortController();
+      reads.current.set(id, controller);
+      try {
+        const { data, error, response } = await client.GET('/api/v1/bank/shared/tasks/{id}', {
+          params: { path: { id } },
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (data === undefined) {
+          throw new BankRefusal(apiErrorFrom(response.status, error), retryAfterSeconds(response));
+        }
+        apply(id, () => data.bookmark, controller);
+      } catch (thrown: unknown) {
+        if (!controller.signal.aborted) throw thrown;
+      } finally {
+        if (reads.current.get(id) === controller) reads.current.delete(id);
+      }
+    },
+    [client, apply],
   );
 
   const run = useCallback(
@@ -70,12 +146,17 @@ export function useBankSearch(): BankSearch {
       running.current?.abort();
       const controller = new AbortController();
       running.current = controller;
+      const bookmarks = new Map<string, BookmarkChange>();
+      const earlierReads = new Map(reads.current);
       setLoading(load);
       const settled = (async (): Promise<SearchOutcome> => {
         try {
-          const next = await work(controller.signal);
+          const next = withBookmarks(await work(controller.signal), bookmarks);
           if (controller.signal.aborted) {
             return superseded;
+          }
+          if (load !== 'more' && next.bank === 'shared') {
+            for (const task of next.tasks) earlierReads.get(task.id)?.abort();
           }
           shown.current = next;
           setResults(next);
@@ -90,7 +171,7 @@ export function useBankSearch(): BankSearch {
           }
         }
       })();
-      pending.current = { load, settled };
+      pending.current = { load, settled, bookmarks, earlierReads };
       return settled;
     },
     [],
@@ -170,7 +251,7 @@ export function useBankSearch(): BankSearch {
     }));
   }, [run, pages]);
 
-  return { results, loading, search, more, refresh };
+  return { results, loading, search, more, refresh, bookmarks: { update, reload } };
 }
 
 export interface PictureRecovery {
