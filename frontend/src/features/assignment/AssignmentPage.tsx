@@ -294,6 +294,23 @@ function SubmitDialog({
   );
 }
 
+function keepLatestSubmission<T>(previous: T | undefined, incoming: T): T {
+  if (
+    typeof previous === 'object' &&
+    previous !== null &&
+    'version' in previous &&
+    typeof previous.version === 'number' &&
+    typeof incoming === 'object' &&
+    incoming !== null &&
+    'version' in incoming &&
+    typeof incoming.version === 'number' &&
+    previous.version > incoming.version
+  ) {
+    return previous;
+  }
+  return incoming;
+}
+
 function AssignmentForm({
   submission,
   notice,
@@ -390,11 +407,30 @@ function AssignmentForm({
     const fresh = await queryClient.query({
       queryKey: key,
       queryFn: ({ signal }) => fetchSubmission(client, submission.id, signal),
+      structuralSharing: keepLatestSubmission,
       staleTime: 0,
       retry: false,
     });
     return fresh;
   }, [queryClient, key, client, submission.id]);
+
+  async function acceptLateSave(saved: Submission): Promise<void> {
+    if (session.currentEpoch() !== sessionEpoch) return;
+    const state = queryClient.getQueryState<Submission>(key);
+    if (state?.status === 'error' && asApiError(state.error).status === 404) return;
+    if (state?.data !== undefined && state.data.version >= saved.version) return;
+
+    const filters = { queryKey: key, exact: true };
+    const interrupted = state?.fetchStatus === 'fetching';
+    if (interrupted) {
+      await queryClient.cancelQueries(filters);
+      if (session.currentEpoch() !== sessionEpoch) return;
+    }
+    queryClient.setQueryData<Submission>(key, (cached) =>
+      cached === undefined || cached.version < saved.version ? saved : undefined,
+    );
+    if (interrupted) await queryClient.invalidateQueries(filters);
+  }
 
   const [autosave] = useState(
     () =>
@@ -424,12 +460,7 @@ function AssignmentForm({
           });
         },
         onSavedAfterLeaving: (saved): void => {
-          if (session.currentEpoch() !== sessionEpoch) {
-            return;
-          }
-          queryClient.setQueryData<Submission>(key, (cached) =>
-            cached === undefined || cached.version < saved.version ? saved : cached,
-          );
+          void acceptLateSave(saved);
         },
         onRefused: (refusal: Refusal, sent): void => {
           refusalHandler.current(refusal, sent);
@@ -597,17 +628,19 @@ function AssignmentForm({
     setSubmitBusy(true);
     setSubmitFailure(null);
     const outcome = await submitWork(client, submission.id, autosave.currentVersion);
+    if (session.currentEpoch() !== sessionEpoch) return;
     setSubmitBusy(false);
     switch (outcome.kind) {
-      case 'submitted':
-        queryClient.setQueryData(key, outcome.submission);
+      case 'submitted': {
+        const latest = queryClient.setQueryData<Submission>(key, outcome.submission);
         setLocal(new Map());
         setKept(new Map());
-        autosave.reloaded(outcome.submission.version);
+        autosave.reloaded(latest?.version ?? outcome.submission.version);
         setSubmitOpen(false);
         onNotice('submitted');
         void queryClient.invalidateQueries({ queryKey: assignmentsKey });
         return;
+      }
       case 'conflict':
         setSubmitOpen(false);
         autosave.conflicted();
@@ -820,6 +853,7 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
   const query = useQuery({
     queryKey: submissionKey(submissionId),
     queryFn: ({ signal }) => fetchSubmission(client, submissionId, signal),
+    structuralSharing: keepLatestSubmission,
     retry: false,
   });
   const queryError = query.isError ? asApiError(query.error) : null;
