@@ -3,7 +3,7 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createI18n } from '../../lib/i18n/i18n.ts';
-import type { AnswerFile, QuestionBlock } from './api.ts';
+import type { AnswerFile, QuestionBlock, RevealedAnswer } from './api.ts';
 import { QuestionReview, RevealedPart } from './ReviewParts.tsx';
 import { assignmentTexts } from './texts.en.ts';
 
@@ -69,6 +69,62 @@ describe('a corrected file of the published review', () => {
 
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText('Corrections.pdf')).not.toBeNull();
+  });
+});
+
+describe('revealed answer boundaries', () => {
+  function answer(acceptedAnswers: readonly string[]): RevealedAnswer {
+    return { correctOptionIds: [], acceptedAnswers, correctValue: null, tolerance: null, explanation: '' };
+  }
+
+  const cloze: QuestionBlock = {
+    type: 'cloze',
+    id: 'question-2',
+    prompt: 'Complete the gaps',
+    images: [],
+    structure: { labels: ['', ' and ', ''], choices: [], holes: [], columns: 0 },
+  };
+  const table: QuestionBlock = {
+    ...cloze,
+    type: 'table',
+    structure: { labels: ['A', '', '', 'B'], choices: [], holes: [1, 2], columns: 2 },
+  };
+  const measurement: QuestionBlock = {
+    ...cloze,
+    structure: { ...cloze.structure, labels: ['', ' ± ', ''], decimal_pair: true },
+  };
+
+  test.each([
+    { name: 'comma in the first gap', block: cloze, parts: ['Москва, Россия', 'Рим'] },
+    { name: 'comma in the second gap', block: cloze, parts: ['Москва', 'Россия, Рим'] },
+    { name: 'table holes in row order', block: table, parts: ['North, East', 'South'] },
+    { name: 'reading and uncertainty', block: measurement, parts: ['-2,50', '0,05'] },
+  ])('numbers each part separately for $name', async ({ block, parts }) => {
+    const revealed = answer(parts);
+
+    await renderWithTexts(<RevealedPart block={block} revealed={revealed} />);
+
+    expect(screen.getByRole('list', { name: 'Accepted answers:' }).tagName).toBe('OL');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(parts);
+  });
+
+  test('short text alternatives stay comma-separated without position numbers', async () => {
+    const block: QuestionBlock = { type: 'short_text', id: 'question-3', prompt: 'Colour?', images: [] };
+    const revealed = answer(['grey', 'gray']);
+
+    await renderWithTexts(<RevealedPart block={block} revealed={revealed} />);
+
+    expect(screen.getByText('Accepted answers: grey, gray')).not.toBeNull();
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
+  test('no key is inferred from a structured question without revealed parts', async () => {
+    const revealed = answer([]);
+
+    await renderWithTexts(<RevealedPart block={cloze} revealed={revealed} />);
+
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByText(/Accepted answers/)).toBeNull();
   });
 });
 
