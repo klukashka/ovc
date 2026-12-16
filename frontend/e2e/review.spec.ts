@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, pageLoaded, registerTutor, signInThroughTheApi } from './accounts.ts';
 import {
@@ -23,6 +23,66 @@ import { expectSettledAfterTheSocketIsReady, todayQueryPaths, trafficAfterReady 
 import { answerTextAndSubmit, draftOf, returnFromAnotherTab, saveDraftFromAnotherTab, storedReview } from './review.ts';
 import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
 import { archiveGroup, createGroup, endRelationship, inSeedBatches, seedActiveStudent } from './tutoring.ts';
+
+function observeQueue(
+  page: Page,
+  origin: string,
+  issue: string,
+): (phase: 'back' | 'label' | 'clear' | 'focus' | 'done') => void {
+  const ids = new WeakMap<Request, number>();
+  let count = 0;
+  function mark(
+    event:
+      | 'back'
+      | 'label'
+      | 'clear'
+      | 'focus'
+      | 'done'
+      | 'filtered'
+      | 'unfiltered'
+      | 'other'
+      | 'response'
+      | 'finished'
+      | 'failed'
+      | 'frame'
+      | 'close',
+    id = 0,
+  ): void {
+    if (count >= 64) return;
+    count += 1;
+    console.log('queue-observation', count, event, id);
+  }
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== origin || url.pathname !== '/api/v1/review-queue' || request.method() !== 'GET') return;
+    const query = url.searchParams;
+    const list = query.get('limit') === '20' && !query.has('cursor') && !query.has('group') && !query.has('student');
+    ids.set(request, count + 1);
+    mark(
+      list && query.get('issue') === issue ? 'filtered' : list && !query.has('issue') ? 'unfiltered' : 'other',
+      count + 1,
+    );
+  });
+  page.on('response', (response) => {
+    const id = ids.get(response.request());
+    if (id !== undefined) mark('response', id);
+  });
+  page.on('requestfinished', (request) => {
+    const id = ids.get(request);
+    if (id !== undefined) mark('finished', id);
+  });
+  page.on('requestfailed', (request) => {
+    const id = ids.get(request);
+    if (id !== undefined) mark('failed', id);
+  });
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) mark('frame');
+  });
+  page.once('close', () => {
+    mark('close');
+  });
+  return mark;
+}
 
 interface ReviewWork {
   readonly pavel: TestAccount;
@@ -152,6 +212,7 @@ test.describe('the review queue', () => {
     deployment,
   }) => {
     const work = await submittedByAnna(deployment);
+    const mark = observeQueue(page, deployment.origin, work.issueId);
     await signInThroughTheApi(page, work.pavel);
     await page.goto(`/homework/issued/${work.issueId}`);
     await page.getByRole('link', { name: 'Anna' }).waitFor();
@@ -159,14 +220,19 @@ test.describe('the review queue', () => {
     await page.getByRole('link', { name: 'Anna' }).click();
     await page.getByRole('heading', { level: 1, name: pastSimple.title }).waitFor();
     await pageLoaded(page);
+    mark('back');
     await page.getByRole('link', { name: 'Back to the queue' }).click();
     await expect(page.getByText(`Assignment: ${pastSimple.title}`)).toBeVisible();
+    mark('label');
 
+    mark('clear');
     await page.getByRole('button', { name: 'Clear filter' }).click();
 
     await expect(page.getByRole('combobox', { name: 'Group' })).toBeFocused();
+    mark('focus');
     await expect(page).toHaveURL('/homework/review');
     await expect(page.getByRole('button', { name: 'Clear filter', exact: true })).toHaveCount(0);
+    mark('done');
   });
 
   test('the Group choice marks an archived group (archived)', async ({ page, deployment }) => {
