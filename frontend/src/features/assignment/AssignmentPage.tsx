@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactElement,
   type ReactNode,
@@ -35,16 +35,18 @@ import {
 import { StudentHomeworkLinks } from '../program/StudentHomeworkLinks.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { BackButton } from '../../components/ui/BackButton.tsx';
-import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
-import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
+import { type ApiClient, type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
+import { type Session, useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import {
   type Answer,
   type QuestionBlock,
   type SaveOutcome,
+  type SaveRequest,
   type SentAnswer,
   type Submission,
+  type SubmitOutcome,
   answered,
   assignmentsKey,
   emptyAnswer,
@@ -294,6 +296,41 @@ function SubmitDialog({
   );
 }
 
+function keepLatestSubmission<T>(previous: T | undefined, incoming: T): T {
+  if (
+    typeof previous === 'object' &&
+    previous !== null &&
+    'version' in previous &&
+    typeof previous.version === 'number' &&
+    typeof incoming === 'object' &&
+    incoming !== null &&
+    'version' in incoming &&
+    typeof incoming.version === 'number' &&
+    previous.version > incoming.version
+  ) {
+    return previous;
+  }
+  return incoming;
+}
+
+export async function submitForSession(
+  client: ApiClient,
+  cache: QueryClient,
+  session: Session,
+  epoch: number,
+  id: string,
+  version: number,
+): Promise<SubmitOutcome | null> {
+  if (session.currentEpoch() !== epoch) return null;
+  const outcome = await submitWork(client, id, version);
+  if (session.currentEpoch() !== epoch) return null;
+  if (outcome.kind === 'submitted') {
+    cache.setQueryData<Submission>(submissionKey(id), outcome.submission);
+    void cache.invalidateQueries({ queryKey: assignmentsKey });
+  }
+  return outcome;
+}
+
 function AssignmentForm({
   submission,
   notice,
@@ -390,11 +427,40 @@ function AssignmentForm({
     const fresh = await queryClient.query({
       queryKey: key,
       queryFn: ({ signal }) => fetchSubmission(client, submission.id, signal),
+      structuralSharing: keepLatestSubmission,
       staleTime: 0,
       retry: false,
     });
     return fresh;
   }, [queryClient, key, client, submission.id]);
+
+  async function acceptLateSave(saved: Submission): Promise<void> {
+    if (session.currentEpoch() !== sessionEpoch) return;
+    const state = queryClient.getQueryState<Submission>(key);
+    if (state?.status === 'error' && asApiError(state.error).status === 404) return;
+    if (state?.data !== undefined && state.data.version >= saved.version) return;
+
+    const filters = { queryKey: key, exact: true };
+    const interrupted = state?.fetchStatus === 'fetching';
+    if (interrupted) {
+      await queryClient.cancelQueries(filters);
+      if (session.currentEpoch() !== sessionEpoch) return;
+    }
+    queryClient.setQueryData<Submission>(key, (cached) =>
+      cached === undefined || cached.version < saved.version ? saved : undefined,
+    );
+    if (interrupted) await queryClient.invalidateQueries(filters);
+  }
+
+  async function sendForSession(request: SaveRequest): Promise<SaveOutcome> {
+    if (session.currentEpoch() !== sessionEpoch) {
+      autosave.drop();
+      throw new DOMException('The assignment session ended', 'AbortError');
+    }
+    const outcome = await saveAnswers(client, submission.id, request);
+    if (session.currentEpoch() !== sessionEpoch) autosave.drop();
+    return outcome;
+  }
 
   const [autosave] = useState(
     () =>
@@ -407,7 +473,7 @@ function AssignmentForm({
             .filter(isQuestion)
             .filter((block) => ids.includes(block.id))
             .map((block) => ({ block, answer: displayedValue.current.get(block.id) ?? emptyAnswer })),
-        send: (request): Promise<SaveOutcome> => saveAnswers(client, submission.id, request),
+        send: sendForSession,
         onSaved: (saved, sent): void => {
           void queryClient.cancelQueries({ queryKey: key });
           queryClient.setQueryData(key, saved);
@@ -424,12 +490,7 @@ function AssignmentForm({
           });
         },
         onSavedAfterLeaving: (saved): void => {
-          if (session.currentEpoch() !== sessionEpoch) {
-            return;
-          }
-          queryClient.setQueryData<Submission>(key, (cached) =>
-            cached === undefined || cached.version < saved.version ? saved : cached,
-          );
+          void acceptLateSave(saved);
         },
         onRefused: (refusal: Refusal, sent): void => {
           refusalHandler.current(refusal, sent);
@@ -596,18 +657,26 @@ function AssignmentForm({
   async function confirmSubmit(): Promise<void> {
     setSubmitBusy(true);
     setSubmitFailure(null);
-    const outcome = await submitWork(client, submission.id, autosave.currentVersion);
+    const outcome = await submitForSession(
+      client,
+      queryClient,
+      session,
+      sessionEpoch,
+      submission.id,
+      autosave.currentVersion,
+    );
+    if (outcome === null || session.currentEpoch() !== sessionEpoch) return;
     setSubmitBusy(false);
     switch (outcome.kind) {
-      case 'submitted':
-        queryClient.setQueryData(key, outcome.submission);
+      case 'submitted': {
+        const latest = queryClient.getQueryData<Submission>(key);
         setLocal(new Map());
         setKept(new Map());
-        autosave.reloaded(outcome.submission.version);
+        autosave.reloaded(latest?.version ?? outcome.submission.version);
         setSubmitOpen(false);
         onNotice('submitted');
-        void queryClient.invalidateQueries({ queryKey: assignmentsKey });
         return;
+      }
       case 'conflict':
         setSubmitOpen(false);
         autosave.conflicted();
@@ -820,6 +889,7 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
   const query = useQuery({
     queryKey: submissionKey(submissionId),
     queryFn: ({ signal }) => fetchSubmission(client, submissionId, signal),
+    structuralSharing: keepLatestSubmission,
     retry: false,
   });
   const queryError = query.isError ? asApiError(query.error) : null;
