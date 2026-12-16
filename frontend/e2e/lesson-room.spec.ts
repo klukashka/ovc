@@ -1,4 +1,4 @@
-import type { BrowserContext, Page, Route, TestInfo } from '@playwright/test';
+import type { BrowserContext, Page, Request, Route, TestInfo } from '@playwright/test';
 
 import { type TestAccount, pageSettled, seedAccount, signInThroughTheApi } from './accounts.ts';
 import type { ObservedBrowser } from './browser-diagnostics.ts';
@@ -256,6 +256,64 @@ async function heldJoinTab(
   await diagnostics.watch(blank);
   await write.held;
   return { blank, release: write.release };
+}
+
+function observeLoginModules(page: Page, origin: string): (stage: 'settled' | 'goto' | 'visible') => void {
+  const ids = new WeakMap<Request, number>();
+  let entries = 0;
+  let scripts = 0;
+  function record(
+    event:
+      | 'settled'
+      | 'goto'
+      | 'visible'
+      | 'frame'
+      | 'login'
+      | 'language-error'
+      | 'start'
+      | 'finish'
+      | 'failed'
+      | 'http-error',
+    id = 0,
+    kind: 'account-ru' | 'account-en' | 'script' = 'script',
+  ): void {
+    if (entries >= 128) return;
+    entries += 1;
+    console.log('login-module', entries, event, id, kind);
+  }
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== origin || !url.pathname.startsWith('/assets/') || !url.pathname.endsWith('.js')) return;
+    scripts += 1;
+    ids.set(request, scripts);
+    const kind = url.pathname.startsWith('/assets/accountPageTexts.ru-')
+      ? 'account-ru'
+      : url.pathname.startsWith('/assets/accountPageTexts.en-')
+        ? 'account-en'
+        : 'script';
+    record('start', scripts, kind);
+  });
+  page.on('response', (response) => {
+    const id = ids.get(response.request());
+    if (id !== undefined && response.status() >= 400) record('http-error', id);
+  });
+  page.on('requestfinished', (request) => {
+    const id = ids.get(request);
+    if (id !== undefined) record('finish', id);
+  });
+  page.on('requestfailed', (request) => {
+    const id = ids.get(request);
+    if (id !== undefined) record('failed', id);
+  });
+  page.on('framenavigated', (frame) => {
+    if (frame !== page.mainFrame()) return;
+    const url = new URL(frame.url());
+    record(url.origin === origin && url.pathname === '/login' ? 'login' : 'frame');
+  });
+  page.on('console', (message) => {
+    if (message.text().startsWith('language_load_failed')) record('language-error');
+  });
+  return record;
 }
 
 async function signOutThroughTheMenu(page: Page): Promise<void> {
@@ -556,13 +614,17 @@ test.describe('the lesson room through a new tab', () => {
   }) => {
     const seed = await seedLesson(deployment, control);
     await openLesson(page, seed.student, seed.lessonId, control);
+    const mark = observeLoginModules(page, deployment.origin);
     await signOutThroughTheMenu(page);
     await page.getByRole('heading', { level: 1, name: 'Вход' }).waitFor();
     await pageSettled(page);
+    mark('settled');
 
+    mark('goto');
     await page.goto(`/lessons/${seed.lessonId}`);
 
     await expect(page.getByRole('heading', { level: 1, name: 'Вход' })).toBeVisible();
+    mark('visible');
     await expect(page.locator('body')).not.toContainText(lessonTitle);
     await expect(page.locator('body')).not.toContainText(studentName);
   });
