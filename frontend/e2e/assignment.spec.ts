@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { BrowserContext, Locator, Page, Response } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, signInThroughTheApi } from './accounts.ts';
@@ -46,6 +47,8 @@ import { answerTextAndSubmit, storedReview, studentSubmissionText } from './revi
 import { type PageClockOption, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
 import {
   accountPreferences,
+  accessToken,
+  callApi,
   createCard,
   createGroup,
   deleteAccount,
@@ -89,6 +92,30 @@ async function issuedToAnna(
     { relationship_id: actors.annaCard },
     { policy },
   );
+  return { ...actors, issueId, submissionId: await onlySubmission(deployment, actors.anna) };
+}
+
+async function twoFileQuestions(deployment: Deployment): Promise<IssuedWork> {
+  const actors = await pavelWithAnna(deployment);
+  const token = await accessToken(deployment, actors.pavel);
+  const created = await callApi(deployment, token, 'POST', '/library/templates', {
+    title: pastSimple.title,
+    folder_id: null,
+    blocks: ['Essay', 'Notes'].map((prompt) => ({
+      id: randomUUID(),
+      type: 'file',
+      prompt,
+      points: 1,
+      allowed_kinds: ['pdf'],
+      max_files: 1,
+    })),
+  });
+  const body = created.body;
+  if (created.status !== 201 || typeof body !== 'object' || body === null || !('id' in body)) {
+    throw new Error('Could not create the two-question template');
+  }
+  if (typeof body.id !== 'string') throw new Error('Missing template identifier');
+  const issueId = await issueThroughTheApi(deployment, actors.pavel, body.id, { relationship_id: actors.annaCard });
   return { ...actors, issueId, submissionId: await onlySubmission(deployment, actors.anna) };
 }
 
@@ -573,6 +600,66 @@ test.describe('answering an assignment', () => {
 
     await expect(removeButton(page, pdfFile.name)).toBeFocused();
     await expect.poll(async () => (await storedAnswers(deployment, anna, submissionId)).files).toEqual([pdfFile.name]);
+  });
+
+  test('a batch with one released attachment keeps the other file and focuses only the refusal', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const { anna, submissionId } = await twoFileQuestions(deployment);
+    const [first] = await questionIds(deployment, anna, submissionId);
+    if (!first) throw new Error('Missing first file question');
+    const submissionPath = `/api/v1/submissions/${submissionId}`;
+    const path = `${submissionPath}/answers`;
+    diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+    diagnostics.expectFailure({ method: 'PUT', path, status: 404 });
+    diagnostics.expectFailure({ method: 'PUT', path, status: 404 });
+    await openAssignment(page, anna, submissionId, { pageClock: true });
+    const release = await holdAnswerSaves(page);
+    const saving = page.waitForRequest((request) => request.method() === 'PUT');
+    const uploaded = page.waitForResponse(
+      (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/uploads',
+    );
+    await attach(page, 1, pdfFile);
+    const attachment = await uploadedId(await uploaded);
+    await skipVisibleSaveDelay(page);
+    await saving;
+    await bindAndDropFromAnotherDevice(deployment, anna, submissionId, first, attachment);
+    await control.advance(1);
+    await release();
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest', exact: true }).click();
+    const use = question(page, 1).getByRole('button', { name: 'Use this answer', exact: true });
+    await use.waitFor();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000);
+    await use.click();
+    await attach(page, 2, secondPdf);
+    const remove = question(page, 2).getByRole('button', { name: `Remove ${secondPdf.name}`, exact: true });
+    await remove.waitFor();
+    const statuses: number[] = [];
+    page.on('response', (response) => {
+      if (new URL(response.url()).pathname === path && response.request().method() === 'PUT') {
+        statuses.push(response.status());
+      }
+    });
+    const refreshed = page.waitForResponse(
+      (response) => response.request().method() === 'GET' && new URL(response.url()).pathname === submissionPath,
+    );
+
+    await page.clock.resume();
+    await refreshed;
+    await control.advance(1);
+
+    const alert = question(page, 1).getByRole('alert');
+    await expect(alert).toHaveText('This file is no longer available. Attach it again.');
+    await expect(alert).toBeFocused();
+    await expect(saveStatus(page)).toHaveText('Saved');
+    await expect(question(page, 1).getByRole('button', { name: `Remove ${pdfFile.name}` })).toHaveCount(0);
+    await expect(question(page, 2).getByRole('alert')).toHaveCount(0);
+    await expect(remove).toBeVisible();
+    expect(statuses).toEqual([404, 404, 200]);
+    expect((await storedAnswers(deployment, anna, submissionId)).files).toEqual([secondPdf.name]);
   });
 
   test('putting back a file another device removed is refused, returning the question to its saved files under a focused alert', async ({

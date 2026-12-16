@@ -19,6 +19,13 @@ interface PendingSave {
 const firstQuestion: QuestionBlock = { type: 'short_text', id: 'question-1', prompt: 'Go', images: [] };
 const secondQuestion: QuestionBlock = { type: 'short_text', id: 'question-2', prompt: 'See', images: [] };
 const blocks: readonly QuestionBlock[] = [firstQuestion, secondQuestion];
+const fileQuestions: readonly QuestionBlock[] = blocks.map((block) => ({
+  ...block,
+  type: 'file',
+  allowedKinds: ['pdf'],
+  maxFiles: 1,
+  allowTextAnswer: true,
+}));
 
 class AnswerServer {
   readonly received: PendingSave[] = [];
@@ -28,6 +35,8 @@ class AnswerServer {
   constructor(version: number) {
     this.version = version;
   }
+
+  readonly reloadVersion = (): Promise<number> => Promise.resolve(this.version);
 
   readonly send = (request: SaveRequest): Promise<SaveOutcome> =>
     new Promise((resolve) => {
@@ -90,27 +99,41 @@ interface Setup {
   readonly saved: (readonly SentAnswer[])[];
   readonly savedAfterLeaving: number[];
   readonly refused: Refusal[];
+  readonly refusedIds: string[][];
 }
 
-function setUp(version = 1): Setup {
+function setUp(version = 1, questions = blocks, reloadVersion?: () => Promise<number>): Setup {
   const scheduler = manualScheduler();
   const server = new AnswerServer(version);
   const values = new Map<string, string>();
   const saved: (readonly SentAnswer[])[] = [];
   const savedAfterLeaving: number[] = [];
   const refused: Refusal[] = [];
+  const refusedIds: string[][] = [];
   let counter = 0;
   const autosave = new AnswerAutosave({
     scheduler,
     version,
+    reloadVersion: reloadVersion ?? server.reloadVersion,
     newSaveId: (): string => {
       counter += 1;
       return `save-${String(counter)}`;
     },
-    collect: (questions): readonly SentAnswer[] =>
-      blocks
-        .filter((block) => questions.includes(block.id))
-        .map((block) => ({ block, answer: { optionIds: [], text: values.get(block.id) ?? '', files: [] } })),
+    collect: (ids): readonly SentAnswer[] =>
+      questions
+        .filter((block) => ids.includes(block.id))
+        .map((block) => {
+          const text = values.get(block.id) ?? '';
+          const file = {
+            attachmentId: block.id,
+            filename: 'answer.pdf',
+            mediaType: 'application/pdf',
+            sizeBytes: 10,
+            url: '/answer.pdf',
+            expiresAt: '2026-12-17T00:00:00Z',
+          };
+          return { block, answer: { optionIds: [], text, files: block.type === 'file' && !text ? [file] : [] } };
+        }),
     send: server.send,
     onSaved: (_submission, sent): void => {
       saved.push(sent);
@@ -118,11 +141,12 @@ function setUp(version = 1): Setup {
     onSavedAfterLeaving: (submission): void => {
       savedAfterLeaving.push(submission.version);
     },
-    onRefused: (refusal): void => {
+    onRefused: (refusal, sent): void => {
       refused.push(refusal);
+      refusedIds.push(sent.map((entry) => entry.block.id));
     },
   });
-  return { scheduler, server, autosave, values, saved, savedAfterLeaving, refused };
+  return { scheduler, server, autosave, values, saved, savedAfterLeaving, refused, refusedIds };
 }
 
 function type(setup: Setup, question: QuestionBlock, text: string): void {
@@ -134,7 +158,105 @@ function sentTexts(save: PendingSave): readonly string[] {
   return save.request.answers.map((sent) => sent.answer.text);
 }
 
+async function refusedBatch(setup: Setup): Promise<void> {
+  setup.autosave.changed(firstQuestion.id);
+  setup.autosave.changed(secondQuestion.id);
+  setup.scheduler.pass(autosaveDelayMilliseconds);
+  await setup.server.pending(0).answer({ kind: 'gone' });
+}
+
 describe('answer autosave', () => {
+  test('a batch refusal isolates files, advances the version and stops after the individual refusal', async () => {
+    const setup = setUp(1, fileQuestions);
+    await refusedBatch(setup);
+    setup.scheduler.pass(autosaveDelayMilliseconds);
+    const first = setup.server.pending(1);
+    await first.answer(setup.server.apply(first.request));
+    setup.scheduler.pass(autosaveDelayMilliseconds);
+
+    await setup.server.pending(2).answer({ kind: 'gone' });
+    setup.autosave.forget([secondQuestion.id]);
+    setup.scheduler.pass(steadyRetryMilliseconds);
+
+    expect(setup.server.received.map(({ request }) => request.answers.map(({ block }) => block.id))).toEqual([
+      [firstQuestion.id, secondQuestion.id],
+      [firstQuestion.id],
+      [secondQuestion.id],
+    ]);
+    expect(setup.server.received.map(({ request }) => request.version)).toEqual([1, 1, 2]);
+    expect(setup.server.received.map(({ request }) => request.saveId)).toEqual(['save-1', 'save-2', 'save-3']);
+    expect(setup.refusedIds).toEqual([[secondQuestion.id]]);
+    expect(setup.autosave.unsaved).toBe(false);
+  });
+
+  test('newer writing during the confirming GET replaces the refused file without a stale alert', async () => {
+    let finish: (version: number) => void = () => undefined;
+    const loaded = new Promise<number>((resolve) => {
+      finish = resolve;
+    });
+    const setup = setUp(1, fileQuestions, () => loaded);
+    setup.autosave.changed(firstQuestion.id);
+    setup.scheduler.pass(autosaveDelayMilliseconds);
+    await setup.server.pending(0).answer({ kind: 'gone' });
+
+    type(setup, firstQuestion, 'new answer');
+    setup.scheduler.pass(steadyRetryMilliseconds);
+    const before = setup.server.received.length;
+    finish(1);
+    await loaded;
+    setup.scheduler.pass(autosaveDelayMilliseconds);
+
+    expect(before).toBe(1);
+    expect(setup.refusedIds).toEqual([]);
+    expect(sentTexts(setup.server.pending(1))).toEqual(['new answer']);
+  });
+
+  test('a missing submission stops recovery without retrying or rejecting individual files', async () => {
+    const setup = setUp(1, fileQuestions, () => Promise.reject(apiErrorFrom(404, undefined)));
+
+    await refusedBatch(setup);
+    setup.scheduler.pass(steadyRetryMilliseconds);
+
+    expect(setup.autosave.snapshot().kind).toBe('stopped');
+    expect(setup.autosave.unsaved).toBe(false);
+    expect(setup.refusedIds).toEqual([]);
+    expect(setup.server.received).toHaveLength(1);
+  });
+
+  test('a failed GET retries only the read before pacing individual saves', async () => {
+    let reads = 0;
+    const setup = setUp(1, fileQuestions, () => {
+      reads += 1;
+      return reads === 1 ? Promise.reject(networkError) : Promise.resolve(1);
+    });
+    await refusedBatch(setup);
+    const status = setup.autosave.snapshot().kind;
+
+    setup.scheduler.pass(1000);
+    await Promise.resolve();
+    setup.scheduler.pass(autosaveDelayMilliseconds - 1);
+    const before = setup.server.received.length;
+    setup.scheduler.pass(1);
+
+    expect(status).toBe('failed');
+    expect(reads).toBe(2);
+    expect(before).toBe(1);
+    expect(setup.server.pending(1).request.answers.map(({ block }) => block.id)).toEqual([firstQuestion.id]);
+    expect(setup.refusedIds).toEqual([]);
+  });
+
+  test('a newer submission on refetch requires explicit conflict resolution', async () => {
+    const setup = setUp(1, fileQuestions, () => Promise.resolve(2));
+
+    await refusedBatch(setup);
+    setup.scheduler.pass(steadyRetryMilliseconds);
+
+    expect(setup.autosave.snapshot().kind).toBe('conflict');
+    expect(setup.autosave.unsaved).toBe(true);
+    expect(setup.refusedIds).toEqual([]);
+    expect(setup.server.received).toHaveLength(1);
+  });
+
   test('the delay before a save is exactly 1000 milliseconds', () => {
     const setup = setUp();
 

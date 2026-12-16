@@ -25,6 +25,7 @@ export interface AnswerAutosaveOptions {
   readonly newSaveId: () => string;
   readonly collect: (questions: readonly string[]) => readonly SentAnswer[];
   readonly send: (request: SaveRequest) => Promise<SaveOutcome>;
+  readonly reloadVersion: () => Promise<number>;
   readonly onSaved: (submission: Submission, sent: readonly SentAnswer[]) => void;
   readonly onSavedAfterLeaving: (submission: Submission) => void;
   readonly onRefused: (refusal: Refusal, sent: readonly SentAnswer[]) => void;
@@ -39,6 +40,8 @@ export class AnswerAutosave {
   private readonly options: AnswerAutosaveOptions;
   private version: number;
   private readonly dirty = new Set<string>();
+  private readonly isolated = new Set<string>();
+  private checking = false;
   private retained: Attempt | null = null;
   private sending = false;
   private stopped = false;
@@ -88,6 +91,7 @@ export class AnswerAutosave {
   forget(questions: readonly string[]): void {
     for (const question of questions) {
       this.dirty.delete(question);
+      this.isolated.delete(question);
     }
     if (this.stopped || this.sending || this.leaving || this.status.kind === 'failed') {
       return;
@@ -119,7 +123,7 @@ export class AnswerAutosave {
   }
 
   flush(): Promise<boolean> {
-    if (this.stopped) {
+    if (this.stopped || this.checking) {
       return Promise.resolve(false);
     }
     if (!this.unsaved) {
@@ -128,7 +132,7 @@ export class AnswerAutosave {
     const settled = new Promise<boolean>((resolve) => {
       this.waiters.push(resolve);
     });
-    this.flushNow();
+    if (this.isolated.size === 0 || this.status.kind !== 'pending') this.flushNow();
     return settled;
   }
 
@@ -136,7 +140,7 @@ export class AnswerAutosave {
     if (this.stopped || this.leaving) {
       return;
     }
-    if (!this.sending) {
+    if (!this.sending && !this.checking) {
       this.flushNow();
     }
     this.stopTimer();
@@ -156,6 +160,8 @@ export class AnswerAutosave {
   drop(): void {
     this.stop();
     this.dirty.clear();
+    this.isolated.clear();
+    this.checking = false;
     this.retained = null;
   }
 
@@ -163,6 +169,8 @@ export class AnswerAutosave {
     this.stopTimer();
     this.version = version;
     this.dirty.clear();
+    this.isolated.clear();
+    this.checking = false;
     this.retained = null;
     this.failures = 0;
     this.stopped = false;
@@ -216,6 +224,12 @@ export class AnswerAutosave {
     if (this.dirty.size === 0) {
       return null;
     }
+    for (const id of this.isolated) {
+      this.isolated.delete(id);
+      if (this.dirty.delete(id)) {
+        return { answers: this.options.collect([id]), saveId: this.options.newSaveId() };
+      }
+    }
     const questions = [...this.dirty];
     this.dirty.clear();
     return { answers: this.options.collect(questions), saveId: this.options.newSaveId() };
@@ -225,12 +239,57 @@ export class AnswerAutosave {
     this.sending = true;
     this.retained = attempt;
     this.setStatus({ kind: 'saving' });
+    if (this.checking) {
+      this.verifyRefusal(attempt);
+      return;
+    }
     void this.options.send({ version: this.version, saveId: attempt.saveId, answers: attempt.answers }).then(
       (outcome) => {
         this.settle(outcome, attempt);
       },
       (error: unknown) => {
         this.settle({ kind: 'retry', retryAfterSeconds: null, error: asApiError(error) }, attempt);
+      },
+    );
+  }
+
+  private verifyRefusal(attempt: Attempt): void {
+    this.checking = true;
+    this.sending = true;
+    this.stopTimer();
+    void this.options.reloadVersion().then(
+      (version) => {
+        this.checking = false;
+        if (this.stopped || this.leaving || version !== this.version) {
+          this.settle({ kind: 'conflict' }, attempt);
+          return;
+        }
+        const files = attempt.answers.filter(({ block, answer }) => block.type === 'file' && answer.files.length > 0);
+        const [only] = files;
+        const replaced = only !== undefined && this.dirty.has(only.block.id);
+        this.sending = false;
+        this.retained = null;
+        this.failures = 0;
+        for (const { block } of attempt.answers) this.dirty.add(block.id);
+        if (files.length > 1) {
+          for (const { block } of files) this.isolated.add(block.id);
+        } else if (!replaced) {
+          this.setStatus({ kind: 'idle' });
+          this.options.onRefused({ kind: 'gone' }, only === undefined ? attempt.answers : [only]);
+          return;
+        }
+        this.setStatus({ kind: 'pending' });
+        this.arm(autosaveDelayMilliseconds);
+      },
+      (thrown: unknown) => {
+        const error = asApiError(thrown);
+        if (this.leaving || this.stopped) this.checking = false;
+        if (error.status === 404) {
+          this.sending = false;
+          this.drop();
+          return;
+        }
+        this.settle({ kind: 'retry', retryAfterSeconds: null, error }, attempt);
       },
     );
   }
@@ -260,6 +319,11 @@ export class AnswerAutosave {
       this.arm(outcome.retryAfterSeconds === null ? backoff : outcome.retryAfterSeconds * 1000);
       return;
     }
+    if (outcome.kind === 'gone') {
+      this.resolveWaiters(false);
+      this.verifyRefusal(attempt);
+      return;
+    }
     this.retained = null;
     this.failures = 0;
     switch (outcome.kind) {
@@ -271,7 +335,7 @@ export class AnswerAutosave {
           this.resolveWaiters(true);
           return;
         }
-        if (this.waiters.length > 0) {
+        if (this.waiters.length > 0 && this.isolated.size === 0) {
           this.flushNow();
           return;
         }
@@ -288,8 +352,7 @@ export class AnswerAutosave {
         this.resolveWaiters(false);
         return;
       case 'invalid':
-      case 'storageFull':
-      case 'gone': {
+      case 'storageFull': {
         const typedMeanwhile = this.dirty.size > 0;
         for (const sent of attempt.answers) {
           this.dirty.add(sent.block.id);
