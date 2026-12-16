@@ -86,6 +86,59 @@ func (q *Queries) PublishProgramMaterials(ctx context.Context, arg PublishProgra
 	return err
 }
 
+const readProgramMaterial = `-- name: ReadProgramMaterial :one
+SELECT m.id,pm.title,a.filename,a.id AS attachment_id,a.media_type::text AS media_type,
+       a.size_bytes::bigint AS size_bytes,a.storage_key
+FROM program_materials pm JOIN programs p ON p.id=pm.program_id
+JOIN materials m ON m.id=pm.material_id AND m.tutor_id=p.tutor_id AND m.deleted_at IS NULL
+JOIN attachments a ON a.id=pm.attachment_id AND a.state='bound' AND a.id=m.attachment_id
+LEFT JOIN relationships r ON r.id=p.relationship_id
+LEFT JOIN groups g ON g.id=p.group_id
+WHERE pm.program_id = $1 AND pm.lesson_id = $2
+AND pm.material_id = $3 AND
+((NOT pm.published AND p.tutor_id = $4 AND (r.state='active' OR (g.id IS NOT NULL AND g.archived_at IS NULL)))
+OR (pm.published AND EXISTS (SELECT 1 FROM readable_program_lessons v WHERE v.program_id=p.id
+      AND v.lesson_id=pm.lesson_id AND v.student_id = $4)))
+LIMIT 1
+`
+
+type ReadProgramMaterialParams struct {
+	ProgramID  pgtype.UUID
+	LessonID   pgtype.UUID
+	MaterialID pgtype.UUID
+	Viewer     domain.UserID
+}
+
+type ReadProgramMaterialRow struct {
+	ID           domain.MaterialID
+	Title        string
+	Filename     string
+	AttachmentID domain.AttachmentID
+	MediaType    string
+	SizeBytes    int64
+	StorageKey   string
+}
+
+func (q *Queries) ReadProgramMaterial(ctx context.Context, arg ReadProgramMaterialParams) (ReadProgramMaterialRow, error) {
+	row := q.db.QueryRow(ctx, readProgramMaterial,
+		arg.ProgramID,
+		arg.LessonID,
+		arg.MaterialID,
+		arg.Viewer,
+	)
+	var i ReadProgramMaterialRow
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Filename,
+		&i.AttachmentID,
+		&i.MediaType,
+		&i.SizeBytes,
+		&i.StorageKey,
+	)
+	return i, err
+}
+
 const readProgramMaterials = `-- name: ReadProgramMaterials :many
 SELECT m.id,pm.title,a.filename,a.id AS attachment_id,a.media_type::text AS media_type,
        a.size_bytes::bigint AS size_bytes,a.storage_key
