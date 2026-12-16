@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,32 @@ func TestPresenceRemainsOnlineWhileAnotherInstanceHasASocket(t *testing.T) {
 	}
 	if released.OnlineUntil.After(authStart) {
 		t.Fatalf("last instance retained online presence: %+v", released)
+	}
+}
+
+func TestRevokedPresenceBeforeReadyKeepsAnotherInstancesReaderOnline(t *testing.T) {
+	t.Parallel()
+	p := holdPresenceBeforeReady(t)
+	other := p.h.anotherInstance(t)
+	token := accessToken(t, p.h.login(t, studentEmail, accountPassword))
+	connected := other.connect(t, token)
+	p.h.awaitAnnounced(t, 2, p.parties.student, true)
+	log := p.h.recordFrames(t)
+
+	logout, early := p.revokeAtSettle(t, 2)
+
+	p.h.mustAnswer(t, logout, http.StatusNoContent)
+	p.client.expectClose(t, domain.CloseUnauthenticated)
+	p.h.awaitRegistry(t, p.parties.student, 0)
+	p.h.awaitAnnounced(t, 3, p.parties.student, true)
+	connected.requireAlive(t)
+	stored, ok := p.h.presenceOf(t, p.parties.student)
+	if early != 0 || !ok || !stored.OnlineUntil.After(authStart) {
+		t.Fatalf("premature settle timers %d, stored presence %+v, found %t", early, stored, ok)
+	}
+	frames := framesTo(presenceFrames(log.settle(t, p.h.authHarness)), p.parties.tutor)
+	if !slices.Equal(frames, []sentFrame{presenceFrame(true, p.parties.student)}) {
+		t.Fatalf("expected one online frame after local release, got %v", frames)
 	}
 }
 
