@@ -2,6 +2,10 @@
 
 The section-by-section reference behind the [human-facing documentation](../docs/README.md). Start with the [technical introduction](../docs/technical-introduction.md) for orientation and the [product overview](../docs/product.md) for intent, then load the entry sections below for the task at hand. Decision records govern when a specification disagrees with them. Research and review records supply evidence, not decisions. A specification describes required behavior; it is not evidence that the behavior is implemented.
 
+## Project model preference
+
+On 2026-12-17 the owner chose GPT-6.3 Astra as the default Codex model for OVC development. The owner prefers medium reasoning effort by default and high effort for complex tasks, such as diagnosing intermittent failures or designing access controls.
+
 ## Current contracts by task
 
 Load the entry sections, follow their links, and read the governing decision before implementing. There is no need to preload unrelated files.
