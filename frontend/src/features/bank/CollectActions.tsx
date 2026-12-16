@@ -1,13 +1,13 @@
-import { type ReactElement, type ReactNode, useId, useState } from 'react';
+import { type ReactElement, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { focusIsLost } from '../../components/ui/LoadState.tsx';
 import { CheckIcon, Outline } from '../../components/ui/icons.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import {
   type BankRefusal,
-  type Bookmark,
   removeBookmark,
   asBankRefusal,
   basketLimit,
@@ -16,15 +16,18 @@ import {
 } from './api.ts';
 import { entryOf, useBasket, useBasketActions } from './basket.ts';
 import { bankRefusalText, isGone } from './refusals.ts';
+import type { BookmarkActions } from './search.ts';
 import type { TaskView } from './taskView.ts';
 
 export function CollectActions({
   view,
+  bookmarks,
   number,
   leading,
   onGone,
 }: {
   readonly view: TaskView;
+  readonly bookmarks: BookmarkActions;
   readonly number: number;
   readonly leading?: ReactNode;
   readonly onGone: () => void;
@@ -34,9 +37,18 @@ export function CollectActions({
   const basket = useBasket();
   const actions = useBasketActions();
   const limitId = useId();
+  const bookmarkButton = useRef<HTMLButtonElement>(null);
+  const focusedLink = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    const link = focusedLink.current;
+    if (link === null || link.isConnected) return;
+    focusedLink.current = null;
+    if (focusIsLost()) bookmarkButton.current?.focus();
+  });
   const [busy, setBusy] = useState<'copy' | 'basket' | null>(null);
-  const [copied, setCopied] = useState<Bookmark | null>(view.bookmark ?? null);
-  const [notice, setNotice] = useState<'added' | 'removed' | null>(null);
+  const copied = view.bookmark ?? null;
+  const [needsRead, setNeedsRead] = useState(false);
+  const [notice, setNotice] = useState<{ readonly added: string } | 'removed' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const entry = entryOf(basket.data, view.bank, view.id);
   const pressed = entry !== undefined;
@@ -52,27 +64,43 @@ export function CollectActions({
     setProblem(bankRefusalText(t, refusal));
   }
 
+  async function rereadBookmark(): Promise<void> {
+    try {
+      await bookmarks.reload(view.id);
+      setNeedsRead(false);
+      setProblem(t('bank.sheet.conflict'));
+    } catch (thrown: unknown) {
+      setNeedsRead(true);
+      refused(thrown);
+    }
+  }
+
   async function toggleBookmark(): Promise<void> {
     if (busy !== null) return;
-    if (copied !== null && copied.version > 1 && !window.confirm(t('bank.collect.confirmRemoval', { task: number })))
-      return;
+    if (!needsRead && copied !== null && copied.version > 1) {
+      if (!window.confirm(t('bank.collect.confirmRemoval', { task: number }))) return;
+    }
     setProblem(null);
     setNotice(null);
     setBusy('copy');
     try {
-      if (copied === null) {
+      if (needsRead) {
+        await rereadBookmark();
+      } else if (copied === null) {
         const task = await copySharedTask(client, view.id);
-        setCopied({ id: task.id, version: task.version });
-        setNotice('added');
+        await bookmarks.added(view, { id: task.id, version: task.version });
+        setNotice({ added: task.id });
       } else {
         await removeBookmark(client, view.id, copied);
-        setCopied(null);
+        bookmarks.removed(view.id, copied.id);
         setNotice('removed');
         if (entryOf(basket.data, 'own', copied.id) !== undefined) await actions.reload();
       }
     } catch (thrown: unknown) {
       const status = asBankRefusal(thrown).error.status;
-      if (copied !== null && (status === 409 || status === 404)) {
+      if (copied !== null && status === 409) {
+        await rereadBookmark();
+      } else if (copied !== null && status === 404) {
         setProblem(t('bank.collect.stale'));
       } else {
         refused(thrown);
@@ -104,6 +132,7 @@ export function CollectActions({
       <div className={view.bank === 'shared' ? 'bank-capsule' : 'flex'}>
         {view.bank === 'shared' ? (
           <button
+            ref={bookmarkButton}
             type="button"
             aria-busy={busy === 'copy'}
             aria-disabled={busy !== null}
@@ -156,11 +185,20 @@ export function CollectActions({
         ) : null}
       </div>
       <p role="status" className="text-small empty:hidden">
-        {notice === 'removed' ? t('bank.collect.removed') : null}
-        {copied === null || notice !== 'added' ? null : (
+        {notice === 'removed' && copied === null ? t('bank.collect.removed') : null}
+        {copied === null || notice === null || notice === 'removed' || notice.added !== copied.id ? null : (
           <>
             {t('bank.collect.copied', { task: number })}{' '}
-            <Link to={ownTaskAddress(copied.id)} className={linkClass}>
+            <Link
+              to={ownTaskAddress(copied.id)}
+              className={linkClass}
+              onFocus={(event) => {
+                focusedLink.current = event.currentTarget;
+              }}
+              onBlur={(event) => {
+                if (event.relatedTarget !== null) focusedLink.current = null;
+              }}
+            >
               {t('bank.collect.open')}
             </Link>
           </>
