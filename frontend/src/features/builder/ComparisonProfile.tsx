@@ -17,7 +17,7 @@ export function ComparisonProfile({
   const { t } = useTranslation();
   return (
     <label className="flex min-w-0 flex-col gap-1">
-      <span className="text-label">{t('spelling.comparison')}</span>
+      <span className="text-label">{t('builder.spelling.comparison')}</span>
       <span className="relative min-w-0">
         <select
           className={selectClass}
@@ -28,9 +28,9 @@ export function ComparisonProfile({
             onChange({ ...block, comparisonProfile: v === 'es_exam_v1' || v === 'fr_exam_v1' ? v : undefined });
           }}
         >
-          <option value="">{t('spelling.regular')}</option>
-          <option value="es_exam_v1">{t('spelling.spanishExam')}</option>
-          <option value="fr_exam_v1">{t('spelling.frenchExam')}</option>
+          <option value="">{t('builder.spelling.regular')}</option>
+          <option value="es_exam_v1">{t('builder.spelling.spanishExam')}</option>
+          <option value="fr_exam_v1">{t('builder.spelling.frenchExam')}</option>
         </select>
         <SelectChevron />
       </span>

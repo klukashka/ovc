@@ -37,10 +37,10 @@ export function StructuredEditor({
     }
   }
   function fragment(i: number): ReactElement {
-    if (measurement) return text('labels', i, t('structured.text') + ' ' + String(i + 1));
+    if (measurement) return text('labels', i, t('builder.structured.text') + ' ' + String(i + 1));
     return (
       <div className="flex flex-wrap items-center gap-1">
-        <div className="min-w-32 flex-1">{text('labels', i, t('structured.text') + ' ' + String(i + 1))}</div>
+        <div className="min-w-32 flex-1">{text('labels', i, t('builder.structured.text') + ' ' + String(i + 1))}</div>
         <button
           type="button"
           className={quietButtonClass}
@@ -65,7 +65,7 @@ export function StructuredEditor({
             f.focus();
           }}
         >
-          {t('structured.gap')}
+          {t('builder.structured.gap')}
         </button>
       </div>
     );
@@ -172,7 +172,7 @@ export function StructuredEditor({
       {kind === 'cloze' ? (
         <div className="flex flex-col gap-2">
           <label className="flex flex-wrap items-center gap-2">
-            {t('structured.digits')}
+            {t('builder.structured.digits')}
             <span className="relative min-w-0">
               <select
                 className={selectClass}
@@ -182,9 +182,9 @@ export function StructuredEditor({
                   changeMode(event.currentTarget.value);
                 }}
               >
-                <option value={0}>{t('structured.free')}</option>
+                <option value={0}>{t('builder.structured.free')}</option>
                 <option value="measurement" disabled={count > 2}>
-                  {t('structured.measurement')}
+                  {t('builder.structured.measurement')}
                 </option>
                 {Array.from({ length: 9 }, (_, i) => (
                   <option key={i} value={i + 1}>
@@ -200,14 +200,14 @@ export function StructuredEditor({
               {measurement ? (
                 <>
                   <p>{t('structured.measurementHint')}</p>
-                  <p>{t('structured.clearMeasurement')}</p>
+                  <p>{t('builder.structured.clearMeasurement')}</p>
                 </>
               ) : null}
-              {q.digit_max !== undefined ? <p>{t('structured.clearDigits')}</p> : null}
+              {q.digit_max !== undefined ? <p>{t('builder.structured.clearDigits')}</p> : null}
               {count > 2 ? (
-                <p>{t('structured.limitMeasurement')}</p>
+                <p>{t('builder.structured.limitMeasurement')}</p>
               ) : partial ? (
-                <p>{t('structured.resetScale')}</p>
+                <p>{t('builder.structured.resetScale')}</p>
               ) : null}
             </div>
           ) : null}
@@ -226,11 +226,11 @@ export function StructuredEditor({
                     update({ require_complete: event.currentTarget.checked });
                   }}
                 />
-                {t('structured.complete')}
+                {t('builder.structured.complete')}
               </label>
               {q.keys.some((key) => key !== '' && (!/^[1-9]$/.test(key) || Number(key) > (q.digit_max ?? 9))) ? (
                 <p className="text-danger" role="alert">
-                  {t('structured.invalidDigit')}
+                  {t('builder.structured.invalidDigit')}
                 </p>
               ) : null}
             </>
@@ -239,7 +239,7 @@ export function StructuredEditor({
       ) : null}
       {kind === 'table' ? (
         <>
-          <p className="text-small text-text-muted">{t('structured.mark')}</p>
+          <p className="text-small text-text-muted">{t('builder.structured.mark')}</p>
           <div className="overflow-x-auto">
             <table className="w-full">
               <tbody>
@@ -255,12 +255,16 @@ export function StructuredEditor({
                           key={j}
                         >
                           <div className="flex min-w-32 items-center">
-                            {text(h < 0 ? 'labels' : 'keys', h < 0 ? pos : h, t('structured.cell') + ' ' + coordinate)}
+                            {text(
+                              h < 0 ? 'labels' : 'keys',
+                              h < 0 ? pos : h,
+                              t('builder.structured.cell') + ' ' + coordinate,
+                            )}
                             <label className="inline-flex size-11 shrink-0 items-center justify-center">
                               <input
                                 type="checkbox"
                                 className="size-5 accent-accent"
-                                aria-label={t('structured.blank') + ' ' + coordinate}
+                                aria-label={t('builder.structured.blank') + ' ' + coordinate}
                                 checked={h >= 0}
                                 disabled={h >= 0 && count === 1}
                                 onChange={() => {
@@ -279,7 +283,7 @@ export function StructuredEditor({
           </div>
           <div className="flex flex-wrap gap-3">
             {[true, false].map((row) => {
-              const label = t(row ? 'structured.rows' : 'structured.cols');
+              const label = t(row ? 'builder.structured.rows' : 'builder.structured.cols');
               return (
                 <div key={label} className="flex items-center gap-2">
                   {label}
@@ -295,7 +299,7 @@ export function StructuredEditor({
                         key={delta}
                         disabled={lost || (delta < 0 ? dim <= 2 : dim >= (row ? 10 : 6))}
                         data-hint=""
-                        aria-label={label + ' ' + t(delta < 0 ? 'structured.remove' : 'structured.add')}
+                        aria-label={label + ' ' + t(delta < 0 ? 'builder.structured.remove' : 'builder.structured.add')}
                         onClick={() => {
                           table(q.columns + (row ? 0 : delta), rows + (row ? delta : 0));
                         }}
@@ -312,7 +316,7 @@ export function StructuredEditor({
       ) : (
         <>
           {kind === 'cloze' && !measurement ? (
-            <p className="text-small text-text-muted">{t('structured.gapHint')}</p>
+            <p className="text-small text-text-muted">{t('builder.structured.gapHint')}</p>
           ) : null}
           {q.keys.map((_, i) => (
             <div className="flex flex-col gap-1" key={i}>
@@ -322,7 +326,7 @@ export function StructuredEditor({
                   <button
                     type="button"
                     data-hint=""
-                    aria-label={t('structured.step') + ' ' + String(i + 1)}
+                    aria-label={t('builder.structured.step') + ' ' + String(i + 1)}
                     onClick={(e) => {
                       e.currentTarget.parentElement?.querySelector('input')?.focus();
                     }}
@@ -347,13 +351,13 @@ export function StructuredEditor({
                     ⠿ {i + 1}
                   </button>
                 ) : null}
-                {kind === 'matching' ? text('labels', i, t('structured.item') + ' ' + String(i + 1)) : null}
+                {kind === 'matching' ? text('labels', i, t('builder.structured.item') + ' ' + String(i + 1)) : null}
                 {text(
                   'keys',
                   i,
                   measurement
                     ? t(i === 0 ? 'structured.reading' : 'structured.uncertainty')
-                    : t(kind === 'ordering' ? 'structured.step' : 'structured.answer') + ' ' + String(i + 1),
+                    : t(kind === 'ordering' ? 'builder.structured.step' : 'structured.answer') + ' ' + String(i + 1),
                 )}
                 {kind === 'ordering'
                   ? [-1, 1].map((n) => (
@@ -376,7 +380,7 @@ export function StructuredEditor({
                   <button
                     type="button"
                     data-hint=""
-                    aria-label={t('structured.remove') + ' ' + String(i + 1)}
+                    aria-label={t('builder.structured.remove') + ' ' + String(i + 1)}
                     disabled={count <= minCount || (kind === 'cloze' && mergedLabel(i).length > 500)}
                     className={quietButtonClass}
                     onClick={() => {
@@ -401,7 +405,11 @@ export function StructuredEditor({
             >
               ＋{' '}
               {t(
-                kind === 'matching' ? 'structured.pair' : kind === 'ordering' ? 'structured.step' : 'structured.blank',
+                kind === 'matching'
+                  ? 'builder.structured.pair'
+                  : kind === 'ordering'
+                    ? 'builder.structured.step'
+                    : 'builder.structured.blank',
               )}
             </button>
           )}
@@ -410,17 +418,17 @@ export function StructuredEditor({
       {error === undefined ? null : <p className="text-danger">{error}</p>}
       {measurement ? (
         <p className="text-small text-text-muted">
-          {t('structured.scale')} · {q.scale.join(' / ')}
+          {t('builder.structured.scale')} · {q.scale.join(' / ')}
         </p>
       ) : (
         <details>
           <summary className="min-h-11 cursor-pointer text-strong">
-            {t('structured.scale')} · {q.scale.join(' / ')}
+            {t('builder.structured.scale')} · {q.scale.join(' / ')}
           </summary>
           <div className="flex flex-wrap gap-3">
             {q.scale.map((score, i) => (
               <label className="flex w-24 flex-col gap-1 text-small" key={i}>
-                {t('structured.errors')} · {i}
+                {t('builder.structured.errors')} · {i}
                 <input
                   className={fieldClass}
                   type="number"

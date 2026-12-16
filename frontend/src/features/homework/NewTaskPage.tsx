@@ -31,7 +31,7 @@ import {
   StudentIcon,
   TaskIcon,
 } from '../../components/ui/icons.tsx';
-import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
+import { ModuleLoadFailed, TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { refusalText } from '../../components/ui/Refusal.tsx';
 import { BackButton } from '../../components/ui/BackButton.tsx';
@@ -39,7 +39,8 @@ import { type ApiClient, type ApiError, apiErrorFrom, asApiError, useApiClient }
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { useFileDropGuard } from '../../lib/files/dropGuard.ts';
 import { formatDateTime } from '../../lib/format/dates.ts';
-import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { builderTextLoaders } from '../builder/texts.ts';
+import { combinedTexts, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { addDays, localDateOf } from '../../lib/time/localDates.ts';
 import type { QuestionBlock, TemplateBlockInput } from '../builder/blocks.ts';
 import { libraryKey } from '../library/api.ts';
@@ -1008,7 +1009,16 @@ function NewTaskContent(): ReactElement {
 }
 
 export function NewTaskPage(): ReactElement {
-  const texts = useFeatureTexts('homework', homeworkTextLoaders);
+  const homework = useFeatureTexts('homework', homeworkTextLoaders);
+  const builder = useFeatureTexts('builder', builderTextLoaders);
+  const texts = combinedTexts([homework, builder]);
+  if (texts.failed) {
+    return (
+      <Page width="form">
+        <ModuleLoadFailed />
+      </Page>
+    );
+  }
   if (!texts.ready) {
     return <TextsLoadingPage texts={texts} width="form" />;
   }
