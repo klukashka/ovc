@@ -105,6 +105,26 @@ function earliestExpiry(submission: Submission): number | null {
   return times.length === 0 ? null : Math.min(...times);
 }
 
+interface DraftAnswers {
+  readonly local: ReadonlyMap<string, Answer>;
+  readonly kept: ReadonlyMap<string, Answer>;
+}
+
+function emptyDraft(): DraftAnswers {
+  return { local: new Map(), kept: new Map() };
+}
+
+function reconcileDraft(draft: DraftAnswers, fresh: Submission): DraftAnswers {
+  const kept = new Map<string, Answer>();
+  for (const block of fresh.blocks.filter(isQuestion)) {
+    const mine = draft.local.get(block.id) ?? draft.kept.get(block.id);
+    if (mine !== undefined && !sameAnswer(block, mine, fresh.answers.get(block.id) ?? emptyAnswer)) {
+      kept.set(block.id, mine);
+    }
+  }
+  return { local: new Map(), kept };
+}
+
 function withEntry(map: ReadonlyMap<string, Answer>, key: string, value: Answer): ReadonlyMap<string, Answer> {
   const next = new Map(map);
   next.set(key, value);
@@ -315,8 +335,7 @@ function AssignmentForm({
   const me = useSignedInAccount();
   const now = useNow();
   const key = submissionKey(submission.id);
-  const [local, setLocal] = useState<ReadonlyMap<string, Answer>>(new Map());
-  const [kept, setKept] = useState<ReadonlyMap<string, Answer>>(new Map());
+  const [{ local, kept }, setDraft] = useState(emptyDraft);
   const [invalid, setInvalid] = useState<ReadonlyMap<string, ApiError>>(new Map());
   const [fileRefusals, setFileRefusals] = useState<ReadonlyMap<string, FileRefusal>>(new Map());
   const [pageRefusal, setPageRefusal] = useState<ApiError | null>(null);
@@ -412,15 +431,15 @@ function AssignmentForm({
           void queryClient.cancelQueries({ queryKey: key });
           queryClient.setQueryData(key, saved);
           setPageRefusal(null);
-          setLocal((previous) => {
-            let next = previous;
+          setDraft((previous) => {
+            let next = previous.local;
             for (const entry of sent) {
               const current = next.get(entry.block.id);
               if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
                 next = withoutEntry(next, entry.block.id);
               }
             }
-            return next;
+            return { ...previous, local: next };
           });
         },
         onSavedAfterLeaving: (saved): void => {
@@ -447,15 +466,15 @@ function AssignmentForm({
       const current = displayedValue.current.get(block.id);
       return block.type === 'file' && answer.text === '' && current !== undefined && sameAnswer(block, current, answer);
     });
-    setLocal((previous) => {
-      let next = previous;
+    setDraft((previous) => {
+      let next = previous.local;
       for (const entry of files) {
         const current = next.get(entry.block.id);
         if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
           next = withoutEntry(next, entry.block.id);
         }
       }
-      return next;
+      return { ...previous, local: next };
     });
     autosave.forget(files.map((entry) => entry.block.id));
     setFileRefusals((previous) => {
@@ -470,8 +489,7 @@ function AssignmentForm({
   function handleRefusal(refusal: Refusal, sent: readonly SentAnswer[]): void {
     switch (refusal.kind) {
       case 'changed':
-        setLocal(new Map());
-        setKept(new Map());
+        setDraft(emptyDraft());
         setInvalid(new Map());
         onNotice('changed');
         void reload().then(
@@ -535,7 +553,10 @@ function AssignmentForm({
   }, [submission, scheduler, queryClient, key]);
 
   function change(block: QuestionBlock, answer: Answer): void {
-    setLocal((previous) => withEntry(previous, block.id, answer));
+    setDraft((previous) => ({
+      local: withEntry(previous.local, block.id, answer),
+      kept: previous.kept.has(block.id) ? withoutEntry(previous.kept, block.id) : previous.kept,
+    }));
     setFileRefusals((previous) => {
       if (!previous.has(block.id)) {
         return previous;
@@ -561,15 +582,7 @@ function AssignmentForm({
     setLoadFailure(null);
     try {
       const fresh = await reload();
-      const differing = new Map<string, Answer>();
-      for (const block of fresh.blocks.filter(isQuestion)) {
-        const mine = local.get(block.id);
-        if (mine !== undefined && !sameAnswer(block, mine, fresh.answers.get(block.id) ?? emptyAnswer)) {
-          differing.set(block.id, mine);
-        }
-      }
-      setLocal(new Map());
-      setKept(differing);
+      setDraft((previous) => reconcileDraft(previous, fresh));
       autosave.reloaded(fresh.version);
       requestFocus({ kind: 'useOrHeading' });
     } catch (thrown: unknown) {
@@ -601,8 +614,7 @@ function AssignmentForm({
     switch (outcome.kind) {
       case 'submitted':
         queryClient.setQueryData(key, outcome.submission);
-        setLocal(new Map());
-        setKept(new Map());
+        setDraft(emptyDraft());
         autosave.reloaded(outcome.submission.version);
         setSubmitOpen(false);
         onNotice('submitted');
@@ -668,7 +680,6 @@ function AssignmentForm({
               type="button"
               data-use-answer=""
               onClick={() => {
-                setKept((previous) => withoutEntry(previous, block.id));
                 change(block, mine);
                 requestFocus({ kind: 'useOrField', question: block.id });
               }}

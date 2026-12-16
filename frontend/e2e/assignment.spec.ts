@@ -470,6 +470,73 @@ test.describe('answering an assignment', () => {
     await expect(question(page, 2).getByRole('button', { name: 'Use this answer', exact: true })).toBeFocused();
   });
 
+  test('Load the latest keeps the last edit made while the submission is loading', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const { anna, submissionId } = await reachConflict(page, deployment, diagnostics, { text: 'went' }, 'gone');
+    const path = `/api/v1/submissions/${submissionId}`;
+    let release: () => void = () => undefined;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**${path}`, async (route) => {
+      await resumed;
+      await route.continue();
+    });
+    const reading = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest' }).click();
+    await reading;
+    await textAnswer(page).fill('went home');
+    release();
+
+    await expect(question(page, 2).getByRole('button', { name: 'Use this answer' })).toBeFocused();
+    await expect(textAnswer(page)).toHaveValue('gone');
+    await expect(question(page, 2).getByText(/^Your unsaved answer:/)).toHaveText('Your unsaved answer: went home');
+    expect((await storedAnswers(deployment, anna, submissionId)).texts).toEqual(['gone']);
+  });
+
+  test('a second conflict keeps the other question and saves only the explicitly chosen newer text', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const work = await reachConflict(page, deployment, diagnostics, { choice: 'goed', text: 'went' }, 'gone');
+    const load = conflictBanner(page).getByRole('button', { name: 'Load the latest' });
+    const first = question(page, 1).getByRole('button', { name: 'Use this answer' });
+    const second = question(page, 2).getByRole('button', { name: 'Use this answer' });
+    await load.click();
+    await second.waitFor();
+    await control.advance(1);
+    const release = await holdAnswerSaves(page);
+    const path = `/api/v1/submissions/${work.submissionId}/answers`;
+    diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+    const saving = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+    await textAnswer(page).fill('went home');
+    await skipVisibleSaveDelay(page);
+    await saving;
+    const id = await questionNumbered(deployment, work, 2);
+    await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, id, 'gone away');
+    await release();
+    await load.click();
+    await conflictBanner(page).waitFor({ state: 'hidden' });
+    await control.advance(1);
+
+    await second.click();
+    await skipVisibleSaveDelay(page);
+
+    await expect(first).toBeFocused();
+    await expect(question(page, 1).getByText(/^Your unsaved answer:/)).toHaveText('Your unsaved answer: goed');
+    await expect(question(page, 1).getByRole('radio', { name: 'goed' })).not.toBeChecked();
+    await expect(second).toHaveCount(0);
+    await expect(textAnswer(page)).toHaveValue('went home');
+    await expect(saveStatus(page)).toHaveText('Saved');
+    expect((await storedAnswers(deployment, work.anna, work.submissionId)).texts).toEqual(['went home']);
+  });
+
   test('Load the latest moves focus to the page heading when no unsaved answer differs', async ({
     page,
     deployment,
