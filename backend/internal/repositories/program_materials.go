@@ -13,6 +13,16 @@ func (r Programs) Materials(ctx context.Context, viewer domain.UserID, program d
 	return one(rows, err, "read visible program materials")
 }
 
+func (r Programs) Material(ctx context.Context, viewer domain.UserID, program domain.ProgramID, lesson domain.ProgramLessonID, material domain.MaterialID) (ProgramMaterial, error) {
+	row, err := r.queries.ReadProgramMaterial(ctx, dbgen.ReadProgramMaterialParams{
+		ProgramID:  optionalUUID(&program),
+		LessonID:   optionalUUID(&lesson),
+		MaterialID: optionalUUID(&material),
+		Viewer:     viewer,
+	})
+	return one(ProgramMaterial(row), err, "read visible program material")
+}
+
 func (r Programs) SetMaterial(ctx context.Context, p Program, lesson domain.ProgramLessonID, material domain.MaterialID, version int64, attach bool) (bool, error) {
 	n, err := r.queries.ProgramHomeworkBump(ctx, dbgen.ProgramHomeworkBumpParams{ProgramID: p.ID, ID: lesson, Version: version})
 	if err != nil || n == 0 {

@@ -109,6 +109,65 @@ func TestProgramMaterialsRequireExplicitPublicationForStudentReads(t *testing.T)
 	visible(false)
 }
 
+func TestProgramMaterialRangesSelectTheLastOfFiftyPublishedMaterials(t *testing.T) {
+	t.Parallel()
+	h := newUploadHarness(t)
+	tutor, owner := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	student, reader := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 10, studentEmail)
+	card := h.seedCard(t, tutor, 10, domain.RelationshipActive, &student)
+	path, list, first := materialFixture(t, h, owner, card)
+	var ids [50]string
+	ids[0] = first
+	const suffix = "0123456789"
+	base := pdfFile(64)
+	for i := range ids {
+		if i > 0 {
+			data := base
+			if i == len(ids)-1 {
+				data = append(bytes.Clone(base), suffix...)
+			}
+			upload := h.libraryUpload(t, owner, domain.ContextLibrary, fmt.Sprintf("sheet-%d.pdf", i), data)
+			h.mustAnswer(t, upload, http.StatusCreated)
+			ids[i] = h.createMaterial(t, owner, uploadedID(t, upload), fmt.Sprintf("Sheet %d", i), nil).ID
+		}
+		body := fmt.Sprintf(`{"material_id":"%s","version":%d,"attached":true}`, ids[i], i+1)
+		h.mustAnswer(t, h.send(t, http.MethodPut, path+"/materials", body, jsonCall(owner)), http.StatusNoContent)
+	}
+	h.mustAnswer(t, h.send(t, http.MethodPost, path+"/publication", `{"version":51}`, jsonCall(owner)), http.StatusNoContent)
+
+	listed := h.send(t, http.MethodGet, list, "", jsonCall(reader))
+	var chunks [len(suffix)]response
+	for i := range chunks {
+		headers := jsonCall(reader)
+		offset := len(base) + i
+		headers["Range"] = fmt.Sprintf("bytes=%d-%d", offset, offset)
+		chunks[i] = h.send(t, http.MethodGet, list+"/"+ids[len(ids)-1], "", headers)
+	}
+	headers := jsonCall(reader)
+	headers["Range"] = "bytes=0-3"
+	absent := h.send(t, http.MethodGet, list+"/"+randomCardID, "", headers)
+
+	h.mustAnswer(t, listed, http.StatusOK)
+	items := decodeLibrary[struct {
+		Items []libraryItemBody `json:"items"`
+	}](t, listed).Items
+	if len(items) != len(ids) {
+		t.Fatalf("got %d published materials, want %d", len(items), len(ids))
+	}
+	for i, item := range items {
+		if item.ID != ids[i] {
+			t.Fatalf("unexpected material at position %d", i)
+		}
+	}
+	for i, chunk := range chunks {
+		h.mustAnswer(t, chunk, http.StatusPartialContent)
+		if chunk.body != suffix[i:i+1] {
+			t.Fatalf("wrong byte at offset %d", len(base)+i)
+		}
+	}
+	h.mustAnswer(t, absent, http.StatusNotFound)
+}
+
 func TestProgramMaterialRejectsRangeOutsideOriginal(t *testing.T) {
 	t.Parallel()
 	h := newUploadHarness(t)

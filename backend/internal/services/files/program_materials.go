@@ -21,16 +21,11 @@ func (s *Service) ProgramMaterials(ctx context.Context, viewer domain.UserID, p 
 }
 
 func (s *Service) ProgramMaterial(ctx context.Context, viewer domain.UserID, p domain.ProgramID, lesson domain.ProgramLessonID, id domain.MaterialID) (repositories.ProgramMaterial, error) {
-	rows, err := s.ProgramMaterials(ctx, viewer, p, lesson)
-	if err == nil {
-		for _, row := range rows {
-			if row.ID == id {
-				return row, nil
-			}
-		}
-		err = ErrNotFound
+	row, err := s.deps.Store.Repositories().Programs.Material(ctx, viewer, p, lesson, id)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return repositories.ProgramMaterial{}, ErrNotFound
 	}
-	return repositories.ProgramMaterial{}, err
+	return row, err
 }
 
 func (s *Service) AdmitProgramRead(preview bool) (func(), bool) {
