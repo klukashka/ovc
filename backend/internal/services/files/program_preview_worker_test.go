@@ -2,14 +2,72 @@ package files
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"errors"
 	"image/png"
+	"log/slog"
+	"net"
 	"net/http"
 	"testing"
+	"time"
 
+	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 )
+
+func previewListener(t *testing.T) net.Listener {
+	t.Helper()
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listener
+}
+
+func TestPreviewServerStopsOnRenderPanic(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	listener := previewListener(t)
+	started := make(chan struct{})
+	server := &http.Server{ReadHeaderTimeout: time.Second, BaseContext: func(net.Listener) context.Context {
+		close(started)
+		return ctx
+	}}
+	run := func(runCtx context.Context) error {
+		select {
+		case <-started:
+			panic("preview render failure")
+		case <-runCtx.Done():
+			return runCtx.Err()
+		}
+	}
+
+	err := servePreview(ctx, slog.New(slog.DiscardHandler), server, listener, run)
+
+	if ctx.Err() != nil || !errors.Is(err, core.ErrPanicked) {
+		t.Fatalf("preview server returned %v with parent context error %v", err, ctx.Err())
+	}
+}
+
+func TestPreviewServerStopsOnParentCancellation(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	listener := previewListener(t)
+	w := &previewWorker{queue: make(chan previewTask)}
+	server := &http.Server{Handler: w, ReadHeaderTimeout: time.Second, BaseContext: func(net.Listener) context.Context {
+		cancel()
+		return ctx
+	}}
+
+	err := servePreview(ctx, slog.New(slog.DiscardHandler), server, listener, w.run)
+
+	if err != nil || !errors.Is(ctx.Err(), context.Canceled) {
+		t.Fatalf("preview server returned %v with parent context error %v", err, ctx.Err())
+	}
+}
 
 func TestPreviewRefusesInvalidPageFrames(t *testing.T) {
 	for _, tc := range []struct {

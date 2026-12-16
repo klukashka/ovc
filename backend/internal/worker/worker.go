@@ -114,7 +114,15 @@ func (w *Worker) Run(ctx context.Context) error {
 		return w.scheduleEverySecond(stop, func(ctx context.Context, now time.Time) error { return w.schedule(ctx, now, shared) })
 	}))}
 	if w.preview != nil {
-		schedulers = append(schedulers, core.Run(stop, w.logger, "program-preview", abortOnFailure(abort, func() error { return w.preview(stop) })))
+		schedulers = append(schedulers, core.Run(stop, w.logger, "program-preview", func() error {
+			preview, stopPreview := context.WithCancel(stop)
+			defer stopPreview()
+			err := w.preview(preview)
+			if err != nil && !errors.Is(err, core.ErrPanicked) {
+				abort()
+			}
+			return err
+		}))
 	}
 	for _, lane := range w.claimLanes {
 		schedulers = append(schedulers, core.Run(stop, w.logger, "worker-claim-lane", abortOnFailure(abort, func() error {
