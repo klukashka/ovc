@@ -10,6 +10,7 @@ import {
   createOwnTask,
   ownPictureName,
   renameOwnTask,
+  seedOwnTaskPlace,
   seedSharedBank,
   sharedDocumentText,
   unpublish,
@@ -598,6 +599,57 @@ test.describe('доступ к банку', () => {
   });
 });
 
+interface PendingCreation {
+  readonly title: Locator;
+  readonly text: Locator;
+  readonly next: OwnTaskPlace;
+  readonly writes: readonly string[];
+  readonly path: string;
+  readonly release: () => Promise<void>;
+}
+
+async function editDuringCreation(page: Page, deployment: Deployment, action: string): Promise<PendingCreation> {
+  const bank = await sharedBank(deployment);
+  const tutor = await seedVerifiedUser(deployment, 'Павел');
+  const next = await seedOwnTaskPlace(deployment, tutor);
+  await openBank(page, tutor, '/bank/tasks/new', 'Новое задание');
+  const title = page.getByLabel('Название', { exact: true });
+  await title.fill('Клетка');
+  await choose(page, 'Предмет', bank.subject.name);
+  await choose(page, 'Раздел', bank.section.name);
+  await choose(page, 'Тема', bank.topic.name);
+  await addBar(page).getByRole('button', { name: 'Добавить блок', exact: true }).click();
+  await addBar(page).getByRole('button', { name: 'Инструкция', exact: true }).click();
+  const text = editorBlock(page, '1. Инструкция').getByRole('textbox', { name: 'Текст', exact: true });
+  await text.fill('Прочитайте параграф.');
+  const path = '/api/v1/bank/own/tasks';
+  const release = await held.hold(page, `**${path}`);
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith(path) && ['POST', 'PUT'].includes(request.method())) {
+      writes.push(`${request.method()} ${url.pathname}`);
+    }
+  });
+  const creating = page.waitForRequest(`**${path}`);
+  await page.getByRole('button', { name: action, exact: true }).click();
+  await creating;
+  await title.fill('Уравнения');
+  await text.fill('Решите уравнение.');
+  await choose(page, 'Предмет', next.subject.name);
+  await choose(page, 'Раздел', next.section.name);
+  await choose(page, 'Тема', next.topic.name);
+  return { title, text, next, writes, path, release };
+}
+
+async function expectLocalTask(page: Page, pending: PendingCreation): Promise<void> {
+  await expect(pending.title).toHaveValue('Уравнения');
+  await expect(pending.text).toHaveValue('Решите уравнение.');
+  await expect(page.getByLabel('Предмет', { exact: true })).toHaveValue(pending.next.subject.id);
+  await expect(page.getByLabel('Раздел', { exact: true })).toHaveValue(pending.next.section.id);
+  await expect(page.getByLabel('Тема', { exact: true })).toHaveValue(pending.next.topic.id);
+}
+
 test.describe('мой банк', () => {
   test('"Новое задание" on My bank opens the editor', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
@@ -690,6 +742,70 @@ test.describe('мой банк', () => {
     await expect(page).toHaveURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Органоиды клетки' })).toBeFocused();
   });
+
+  test('creating a task keeps later edits without announcing them as saved', async ({ page, deployment }) => {
+    const pending = await editDuringCreation(page, deployment, 'Сохранить');
+
+    await pending.release();
+
+    await expect(page).toHaveURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Клетка' })).toBeFocused();
+    await expectLocalTask(page, pending);
+    await expect(page.getByRole('status').filter({ hasText: 'Сохранено' })).toHaveCount(0);
+    expect(pending.writes).toEqual([`POST ${pending.path}`]);
+  });
+
+  test('preview during creation shows only the saved task', async ({ page, deployment }) => {
+    const pending = await editDuringCreation(page, deployment, 'Предпросмотр');
+    const dialog = page.getByRole('dialog');
+
+    await pending.release();
+
+    await expect(page).toHaveURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await expect(dialog.getByRole('heading', { name: 'Клетка', exact: true })).toBeVisible();
+    await expect(dialog.getByText('Прочитайте параграф.', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Решите уравнение.', { exact: true })).toHaveCount(0);
+    expect(pending.writes).toEqual([`POST ${pending.path}`]);
+  });
+
+  test('closing preview returns focus and keeps the latest edits', async ({ page, deployment }) => {
+    const pending = await editDuringCreation(page, deployment, 'Предпросмотр');
+    await pending.release();
+    await page.waitForURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await page.getByRole('dialog').waitFor();
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('button', { name: 'Предпросмотр', exact: true })).toBeFocused();
+    await expectLocalTask(page, pending);
+    await expect(page.getByRole('status').filter({ hasText: 'Сохранено' })).toHaveCount(0);
+    expect(pending.writes).toEqual([`POST ${pending.path}`]);
+  });
+
+  for (const action of ['Сохранить', 'Предпросмотр']) {
+    test(`the next save after ${action} updates the created task once`, async ({ page, deployment }) => {
+      const pending = await editDuringCreation(page, deployment, action);
+      await pending.release();
+      await page.waitForURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+      if (action === 'Предпросмотр') {
+        await page.getByRole('dialog').waitFor();
+        await page.keyboard.press('Escape');
+      }
+      const taskPath = new URL(page.url()).pathname.replace('/bank/tasks/', `${pending.path}/`);
+      const updated = page.waitForResponse(
+        (response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === taskPath,
+      );
+
+      await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+      const response = await updated;
+      await page.getByRole('status').filter({ hasText: 'Сохранено' }).waitFor();
+      await page.reload();
+
+      expect(response.status()).toBe(200);
+      await expectLocalTask(page, pending);
+      expect(pending.writes).toEqual([`POST ${pending.path}`, `PUT ${taskPath}`]);
+    });
+  }
 
   test('saving an existing task keeps focus on Save and announces «Сохранено»', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
