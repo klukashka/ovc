@@ -225,14 +225,24 @@ func (w *previewWorker) run(ctx context.Context) error {
 			w.expire(now)
 			w.mutex.Unlock()
 		case job := <-w.queue:
-			result, err := w.build(ctx, job)
-			if err != nil {
-				result = previewResult{expires: (clock.System{}).Now().Add(time.Minute)}
-				w.service.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "program.preview.failed", slog.String("kind", core.ErrorKind(err)))
-			}
-			w.finish(job.attachment, result)
+			w.process(ctx, job)
 		}
 	}
+}
+
+func (w *previewWorker) process(ctx context.Context, job previewTask) {
+	result, err := w.build(ctx, job)
+	if err != nil {
+		w.service.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "program.preview.failed", slog.String("kind", core.ErrorKind(err)))
+		if errors.Is(err, ErrNotFound) {
+			w.mutex.Lock()
+			delete(w.pending, job.attachment)
+			w.mutex.Unlock()
+			return
+		}
+		result = previewResult{expires: (clock.System{}).Now().Add(time.Minute)}
+	}
+	w.finish(job.attachment, result)
 }
 
 func readPreviewPages(source io.Reader) (previewResult, error) {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"ovc/backend/internal/domain"
@@ -45,11 +46,131 @@ func TestPreviewQueueDeduplicatesWhileFull(t *testing.T) {
 	}
 }
 
-func TestPreviewDecodesAndReencodesPage(t *testing.T) {
+func sharedPreview(t *testing.T) (*previewWorker, previewTask, domain.UserID, func()) {
+	t.Helper()
+	h := newUploadProtocolFixture(t)
+	tutor, _ := h.tutor(t)
+	job := previewTask{viewer: domain.UserID{21}, program: domain.ProgramID{22}, lesson: domain.ProgramLessonID{23}, material: domain.MaterialID{24}, attachment: domain.AttachmentID{25}}
+	_, err := h.database.Pool.Exec(t.Context(), `WITH student AS (
+ INSERT INTO users (id, role, state, email, email_verified_at, password_hash, name, language, timezone, theme, consent_version, consent_at, unverified_since, created_at, updated_at)
+ SELECT $1, 'student', 'active', 'student@example.org', email_verified_at, password_hash, 'Student', language, timezone, theme, consent_version, consent_at, unverified_since, created_at, updated_at
+ FROM users WHERE id=$2 RETURNING id
+), card AS (
+ INSERT INTO relationships (id, tutor_id, student_id, state, display_name, colour, linked_at, created_at, updated_at)
+ SELECT $3, $2, id, 'active', 'Student', 'moss', $4, $4, $4 FROM student RETURNING id, student_id
+), program AS (
+ INSERT INTO programs (id, tutor_id, relationship_id) SELECT $5, $2, id FROM card RETURNING id
+), lesson AS (
+ INSERT INTO program_lessons (program_id, id, tutor_id, position, title, body)
+ SELECT id, $6, $2, 1, 'Lesson', '' FROM program RETURNING program_id, id
+), publication AS (
+ INSERT INTO program_publications (program_id, lesson_id, source_version, title, body, published_at)
+ SELECT program_id, id, 1, 'Lesson', '', $4 FROM lesson RETURNING program_id, lesson_id
+), audience AS (
+ INSERT INTO program_readers (program_id, lesson_id, tutor_id, relationship_id, student_id)
+ SELECT program_id, lesson_id, $2, card.id, student_id FROM publication CROSS JOIN card
+), attachment AS (
+ INSERT INTO attachments (id, uploader_id, context, quota_tutor_id, storage_key, filename, media_type, size_bytes, sha256, state, created_at, updated_at)
+ VALUES ($7, $2, 'library', $2, 'library/preview', 'preview.pdf', 'application/pdf', 1, sha256('x'), 'bound', $4, $4) RETURNING id
+), material AS (
+ INSERT INTO materials (id, tutor_id, title, normalised_title, attachment_id, created_at, updated_at)
+ SELECT $8, $2, 'Preview', 'preview', id, $4, $4 FROM attachment RETURNING id, attachment_id
+)
+INSERT INTO program_materials (program_id, lesson_id, material_id, attachment_id, title, position, published)
+SELECT program_id, lesson_id, material.id, attachment_id, 'Preview', 1, published
+FROM publication CROSS JOIN material CROSS JOIN (VALUES (true), (false)) AS revisions(published)`,
+		job.viewer, tutor.UserID, domain.RelationshipID{26}, h.now, job.program, job.lesson, job.attachment, job.material)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoke := func() {
+		t.Helper()
+		if _, err := h.database.Pool.Exec(t.Context(), "DELETE FROM program_readers WHERE program_id=$1 AND lesson_id=$2 AND student_id=$3", job.program, job.lesson, job.viewer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := &previewWorker{service: h.service, queue: make(chan previewTask, 1), pending: make(map[domain.AttachmentID]bool), results: make(map[domain.AttachmentID]previewResult)}
+	return w, job, tutor.UserID, revoke
+}
+
+func previewRequest(t *testing.T, w *previewWorker, job previewTask) *httptest.ResponseRecorder {
+	t.Helper()
+	path := "/" + job.viewer.String() + "/" + job.program.String() + "/" + job.lesson.String() + "/" + job.material.String() + "/1"
+	response := httptest.NewRecorder()
+	w.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+	return response
+}
+
+func queuedPreview(t *testing.T, w *previewWorker) previewTask {
+	t.Helper()
+	select {
+	case job := <-w.queue:
+		return job
+	default:
+		t.Fatal("expected a queued preview")
+		return previewTask{}
+	}
+}
+
+func TestPreviewRevokedBeforeBuildDoesNotBlockAnotherReader(t *testing.T) {
+	t.Parallel()
+	w, student, tutorID, revoke := sharedPreview(t)
+	tutor := student
+	tutor.viewer = tutorID
+	result, err := readPreviewPages(bytes.NewReader(previewFrame(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := previewRequest(t, w, student)
+	job := queuedPreview(t, w)
+	revoke()
+
+	w.process(t.Context(), job)
+	denied := previewRequest(t, w, student)
+	retry := previewRequest(t, w, tutor)
+	next := queuedPreview(t, w)
+	w.finish(next.attachment, result)
+	ready := previewRequest(t, w, tutor)
+	stillDenied := previewRequest(t, w, student)
+
+	if initial.Code != http.StatusAccepted || job != student || next != tutor {
+		t.Fatal("the queued preview did not follow the authorized reader")
+	}
+	if denied.Code != http.StatusNotFound || stillDenied.Code != http.StatusNotFound {
+		t.Fatalf("revoked reader received %d before and %d after rendering", denied.Code, stillDenied.Code)
+	}
+	if retry.Code != http.StatusAccepted || ready.Code != http.StatusOK || !bytes.Equal(ready.Body.Bytes(), result.pages[0]) {
+		t.Fatalf("other reader received %d then %d", retry.Code, ready.Code)
+	}
+}
+
+func TestUnavailablePreviewRendererStillCachesFailure(t *testing.T) {
+	t.Parallel()
+	w, student, tutorID, _ := sharedPreview(t)
+	tutor := student
+	tutor.viewer = tutorID
+	previewRequest(t, w, student)
+	job := queuedPreview(t, w)
+
+	w.process(t.Context(), job)
+	response := previewRequest(t, w, tutor)
+
+	if response.Code != http.StatusUnprocessableEntity || len(w.queue) != 0 {
+		t.Fatalf("renderer failure returned %d with queue depth %d", response.Code, len(w.queue))
+	}
+}
+
+func previewFrame(t *testing.T) []byte {
+	t.Helper()
 	frame, err := hex.DecodeString("000000010000005c89504e470d0a1a0a0000000d49484452000000080000000308000000008ba311940000000b49444154789c6360c00900001b0001ca3c4a0d0000000049454e44ae42608264697363617264656420747261696c696e67206279746573")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return frame
+}
+
+func TestPreviewDecodesAndReencodesPage(t *testing.T) {
+	frame := previewFrame(t)
 
 	result, err := readPreviewPages(bytes.NewReader(frame))
 
