@@ -3,7 +3,8 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createI18n } from '../../lib/i18n/i18n.ts';
-import { StudentBlocks } from './StudentBlocks.tsx';
+import { type Answer, emptyAnswer } from './api.ts';
+import { type Answering, StudentBlocks } from './StudentBlocks.tsx';
 import type { StudentBlock } from './studentView.ts';
 import { assignmentTexts } from './texts.ru.ts';
 
@@ -30,12 +31,16 @@ const questions: readonly [string, StudentBlock][] = [
   ],
 ];
 
-async function renderQuestion(block: StudentBlock): Promise<void> {
+async function renderQuestion(block: StudentBlock, answering: Answering | null = null): Promise<void> {
   const i18n = await createI18n('ru');
   i18n.addResourceBundle('ru', 'translation', { assignment: assignmentTexts }, true, true);
   render(
     <I18nextProvider i18n={i18n}>
-      <StudentBlocks assignment={{ title: 'Домашнее задание', blocks: [block] }} origin="https://ovc.example" />
+      <StudentBlocks
+        assignment={{ title: 'Домашнее задание', blocks: [block] }}
+        origin="https://ovc.example"
+        answering={answering}
+      />
     </I18nextProvider>,
   );
 }
@@ -73,4 +78,53 @@ test('the written alternative accepts twenty thousand Unicode characters', async
   fireEvent.change(field, { target: { value: text + 'x' } });
 
   expect(field).toHaveProperty('value', text);
+});
+
+async function renderRecovery(current: Answer, uploading: boolean): Promise<Answer[]> {
+  const changes: Answer[] = [];
+  const mine = { ...emptyAnswer, text: 'Мой ответ' };
+  const id = fileQuestion.id;
+  const answering: Answering = {
+    answers: new Map([[id, current]]),
+    editable: new Set([id]),
+    invalid: new Set(),
+    uploading: new Set(uploading ? [id] : []),
+    correctOptions: () => new Set(),
+    fileControl: () => null,
+    onChange: (_, answer) => {
+      changes.push(answer);
+    },
+    below: (_, restore) => (
+      <button
+        type="button"
+        onClick={(event) => {
+          restore?.(mine, event.currentTarget, () => {
+            changes.push(mine);
+          });
+        }}
+      >
+        {assignmentTexts.conflict.use}
+      </button>
+    ),
+  };
+  await renderQuestion({ ...fileQuestion, allowTextAnswer: true }, answering);
+  return changes;
+}
+
+test('restoring text while a file is uploading leaves the answer alone', async () => {
+  const changes = await renderRecovery(emptyAnswer, true);
+
+  fireEvent.click(screen.getByRole('button', { name: assignmentTexts.conflict.use }));
+
+  expect(changes).toEqual([]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('restoring another written answer applies it once without clearing or asking to switch', async () => {
+  const changes = await renderRecovery({ ...emptyAnswer, text: 'Другой ответ' }, false);
+
+  fireEvent.click(screen.getByRole('button', { name: assignmentTexts.conflict.use }));
+
+  expect(changes).toEqual([{ ...emptyAnswer, text: 'Мой ответ' }]);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
