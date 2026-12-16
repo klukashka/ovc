@@ -1,7 +1,8 @@
-import { type ReactElement, useId, useRef } from 'react';
+import { type ReactElement, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass, quietButtonClass, selectClass, SelectChevron } from '../../components/ui/Form.tsx';
 import { validMeasurement } from '../../lib/measurement.ts';
+import { exceedsStructuredLimit, StructuredTextField } from '../assignment/StructuredAnswer.tsx';
 import type { Structure, StructuredType } from './blocks.ts';
 
 export function StructuredEditor({
@@ -23,6 +24,7 @@ export function StructuredEditor({
   const warning = useId();
   const root = useRef<HTMLFieldSetElement>(null);
   const drag = useRef<number | null>(null);
+  const [revision, setRevision] = useState(0);
   const count = q.keys.length;
   const measurement = kind === 'cloze' && q.decimal_pair === true;
   const partial = q.scale.slice(1).some((score) => score > 0);
@@ -33,7 +35,7 @@ export function StructuredEditor({
     const item = keys.splice(i, 1)[0];
     if (item !== undefined) {
       keys.splice(j, 0, item);
-      update({ keys });
+      reshape({ keys });
     }
   }
   function fragment(i: number): ReactElement {
@@ -47,7 +49,7 @@ export function StructuredEditor({
           disabled={count >= 12}
           onClick={(event) => {
             const f = event.currentTarget.parentElement?.querySelector('input');
-            if (!f) return;
+            if (!f || f.value !== q.labels[i]) return;
             const start = f.selectionStart ?? 0,
               end = f.selectionEnd ?? 0;
             const v = f.value,
@@ -61,7 +63,7 @@ export function StructuredEditor({
             const reuse = i === count - 1 && keys[i] === '' && labels[i + 1] === '';
             labels.splice(i, reuse ? 2 : 1, v.slice(0, start), v.slice(end));
             keys.splice(i, reuse ? 1 : 0, selected);
-            update({ labels, keys });
+            reshape({ labels, keys });
             f.focus();
           }}
         >
@@ -72,8 +74,9 @@ export function StructuredEditor({
   }
   const max = q.scale[0] ?? 0;
   function changeMode(value: string): void {
+    if (value === 'measurement' && count > 2) return;
+    setRevision((n) => n + 1);
     if (value === 'measurement') {
-      if (count > 2) return;
       const labels = [...q.labels];
       if (count === 1) labels.push('');
       if (!labels.some((v) => v !== '')) {
@@ -100,6 +103,10 @@ export function StructuredEditor({
     if (value !== '0') next.digit_max = Number(value);
     onChange(next);
   }
+  function reshape(patch: Partial<Structure>): void {
+    setRevision((n) => n + 1);
+    update(patch);
+  }
   function update(patch: Partial<Structure>): void {
     const next = { ...q, ...patch };
     const n = next.keys.length;
@@ -117,16 +124,15 @@ export function StructuredEditor({
   }
   function text(key: 'keys' | 'labels', i: number, label: string): ReactElement {
     return (
-      <input
-        className={fieldClass + ' min-w-0'}
-        aria-label={label}
+      <StructuredTextField
+        label={label}
         placeholder={label}
-        dir="auto"
-        maxLength={500}
+        revision={revision}
+        readOnly={disabled}
         value={q[key][i] ?? ''}
-        onChange={(e) => {
+        onChange={(next) => {
           const list = [...q[key]];
-          list[i] = e.currentTarget.value;
+          list[i] = next;
           update({ [key]: list });
         }}
       />
@@ -143,7 +149,7 @@ export function StructuredEditor({
     if (kind === 'cloze') {
       labels.splice(i, 2, mergedLabel(i));
     }
-    update({ keys, labels });
+    reshape({ keys, labels });
     root.current?.focus();
   }
   function table(cols: number, rows: number, toggle?: number): void {
@@ -162,11 +168,16 @@ export function StructuredEditor({
         } else labels.push(v);
       }
     if (!holes.length) return;
-    update({ labels, keys, holes, columns: cols });
+    reshape({ labels, keys, holes, columns: cols });
   }
   const rows = q.columns === 0 ? 0 : q.labels.length / q.columns;
   const maxCount = kind === 'matching' ? 10 : 12;
   const minCount = kind === 'cloze' ? 1 : 2;
+  const mergeErrors = q.keys.map((_, i) =>
+    !measurement && count > minCount && kind === 'cloze' && exceedsStructuredLimit(mergedLabel(i))
+      ? warning + '-merge-' + String(i)
+      : undefined,
+  );
   return (
     <fieldset ref={root} tabIndex={-1} id={id} disabled={disabled} className="flex min-w-0 flex-col gap-3">
       {kind === 'cloze' ? (
@@ -381,7 +392,8 @@ export function StructuredEditor({
                     type="button"
                     data-hint=""
                     aria-label={t('builder.structured.remove') + ' ' + String(i + 1)}
-                    disabled={count <= minCount || (kind === 'cloze' && mergedLabel(i).length > 500)}
+                    disabled={count <= minCount || mergeErrors[i] !== undefined}
+                    aria-describedby={mergeErrors[i]}
                     className={quietButtonClass}
                     onClick={() => {
                       remove(i);
@@ -390,6 +402,11 @@ export function StructuredEditor({
                     ×
                   </button>
                 )}
+                {mergeErrors[i] !== undefined ? (
+                  <span className="text-danger" id={mergeErrors[i]}>
+                    {t('fieldErrors.too_long')}
+                  </span>
+                ) : null}
               </div>
             </div>
           ))}
@@ -400,7 +417,7 @@ export function StructuredEditor({
               className={quietButtonClass + ' self-start'}
               disabled={count >= maxCount}
               onClick={() => {
-                update({ keys: [...q.keys, ''], labels: kind === 'ordering' ? [] : [...q.labels, ''] });
+                reshape({ keys: [...q.keys, ''], labels: kind === 'ordering' ? [] : [...q.labels, ''] });
               }}
             >
               ＋{' '}

@@ -20,6 +20,192 @@ function Exercise(): ReactElement {
   const [q, set] = useState(initialStructure('cloze'));
   return <StructuredEditor kind="cloze" value={q} onChange={set} error={undefined} />;
 }
+const prefix = 'я'.repeat(499);
+const limit = prefix + '🟢';
+
+test('a pasted key can contain 500 code points but an extra character is rejected', async () => {
+  await show(<Exercise />);
+  const key = screen.getByLabelText<HTMLInputElement>('Ответ 1');
+  key.focus();
+  fireEvent.input(key, { inputType: 'insertFromPaste', target: { value: limit } });
+
+  fireEvent.change(key, { target: { value: limit + 'а' } });
+
+  expect(key.hasAttribute('maxlength')).toBe(false);
+  expect(key.value).toBe(limit);
+  expect(document.activeElement).toBe(key);
+  expect(key.getAttribute('aria-invalid')).toBe('true');
+  expect(key.getAttribute('aria-describedby')).toBe(screen.getByText('Слишком длинно.').id);
+});
+
+async function prepareGap(): Promise<HTMLInputElement> {
+  await show(<Exercise />);
+  fireEvent.click(screen.getByText(/＋.*Пропуск/));
+  const sentence = screen.getByLabelText<HTMLInputElement>('Текст 1');
+  fireEvent.change(sentence, { target: { value: prefix } });
+  const key = screen.getByLabelText('Ответ 1');
+  fireEvent.change(key, { target: { value: '🟢' } });
+  return sentence;
+}
+
+test('an oversized edit leaves the previous gap key available for merging', async () => {
+  await prepareGap();
+  const key = screen.getByLabelText<HTMLInputElement>('Ответ 1');
+
+  fireEvent.change(key, { target: { value: limit + 'а' } });
+
+  expect(key.value).toBe('🟢');
+  expect(screen.getByText('Слишком длинно.')).toBeTruthy();
+});
+
+test('removing a gap restores 500 code points and clears the removed field error', async () => {
+  const sentence = await prepareGap();
+  fireEvent.change(screen.getByLabelText('Ответ 1'), { target: { value: limit + 'а' } });
+
+  fireEvent.click(screen.getByLabelText('Удалить 1'));
+
+  expect(sentence.value).toBe(limit);
+  expect(screen.queryByText('Слишком длинно.')).toBeNull();
+});
+
+test('a merge of 501 code points is unavailable', async () => {
+  await show(<Exercise />);
+  fireEvent.click(screen.getByText(/＋.*Пропуск/));
+  fireEvent.change(screen.getByLabelText('Текст 1'), { target: { value: limit } });
+
+  fireEvent.change(screen.getByLabelText('Ответ 1'), { target: { value: 'а' } });
+
+  const remove = screen.getByLabelText<HTMLButtonElement>('Удалить 1');
+  expect(remove.disabled).toBe(true);
+  expect(remove.getAttribute('aria-describedby')).toBe(screen.getByText('Слишком длинно.').id);
+});
+
+test('measurement mode checks adjacent fragments independently', async () => {
+  await show(<Exercise />);
+  const mode = screen.getByRole('combobox', { name: 'Ответ по позициям' });
+  fireEvent.change(mode, { target: { value: 'measurement' } });
+  const first = screen.getByLabelText<HTMLInputElement>('Текст 1');
+  const second = screen.getByLabelText<HTMLInputElement>('Текст 2');
+
+  fireEvent.change(first, { target: { value: 'а'.repeat(300) } });
+  fireEvent.change(second, { target: { value: 'б'.repeat(300) } });
+
+  expect(first.value).toBe('а'.repeat(300));
+  expect(second.value).toBe('б'.repeat(300));
+  expect(screen.queryByText('Слишком длинно.')).toBeNull();
+});
+
+function Steps(): ReactElement {
+  const [q, set] = useState(initialStructure('ordering'));
+  return <StructuredEditor kind="ordering" value={q} onChange={set} error={undefined} />;
+}
+
+test('an oversized step shows a length error', async () => {
+  await show(<Steps />);
+  const step = screen.getByRole('textbox', { name: 'Этап 1' });
+
+  fireEvent.change(step, { target: { value: limit + 'а' } });
+
+  expect(screen.getByText('Слишком длинно.')).toBeTruthy();
+});
+
+test('moving identical steps does not transfer a length error', async () => {
+  await show(<Steps />);
+  const step = screen.getByRole('textbox', { name: 'Этап 1' });
+  fireEvent.change(step, { target: { value: limit + 'а' } });
+
+  fireEvent.click(screen.getByLabelText('Ниже 1'));
+
+  expect(screen.queryByText('Слишком длинно.')).toBeNull();
+});
+
+async function showAnswer(changes: string[][]): Promise<HTMLInputElement> {
+  function Answer(): ReactElement {
+    const [parts, set] = useState(['б']);
+    return (
+      <StructuredAnswer
+        kind="cloze"
+        view={{ labels: ['', ''], columns: 0, holes: [], choices: [] }}
+        value={parts}
+        disabled={false}
+        onChange={(next) => {
+          changes.push(next);
+          set(next);
+        }}
+      />
+    );
+  }
+  await show(<Answer />);
+  return screen.getByLabelText<HTMLInputElement>('Ответ 1');
+}
+
+function composeAnswer(field: HTMLInputElement): void {
+  fireEvent.compositionStart(field);
+  fireEvent.change(field, { target: { value: limit + 'а' } });
+  fireEvent.change(field, { target: { value: limit } });
+}
+
+test('an unfinished composition emits no student answer', async () => {
+  const changes: string[][] = [];
+  const field = await showAnswer(changes);
+
+  composeAnswer(field);
+
+  expect(changes).toEqual([]);
+});
+
+test('only the final valid composition reaches the student answer', async () => {
+  const changes: string[][] = [];
+  const field = await showAnswer(changes);
+  composeAnswer(field);
+
+  fireEvent.compositionEnd(field);
+
+  expect(field.hasAttribute('maxlength')).toBe(false);
+  expect(field.value).toBe(limit);
+  expect(changes).toEqual([[limit]]);
+  expect(screen.queryByText('Слишком длинно.')).toBeNull();
+});
+
+test('an oversized composition keeps the previous answer and focus', async () => {
+  const changes: string[][] = [];
+  const field = await showAnswer(changes);
+  field.focus();
+  fireEvent.compositionStart(field);
+  fireEvent.change(field, { target: { value: prefix } });
+  fireEvent.change(field, { target: { value: limit + 'а' } });
+
+  fireEvent.compositionEnd(field);
+
+  expect(field.value).toBe('б');
+  expect(document.activeElement).toBe(field);
+  expect(changes).toEqual([]);
+  expect(screen.getByText('Слишком длинно.')).toBeTruthy();
+});
+
+test('an oversized paste marks the field invalid and keeps the previous answer', async () => {
+  const changes: string[][] = [];
+  const field = await showAnswer(changes);
+
+  fireEvent.input(field, { inputType: 'insertFromPaste', target: { value: limit + 'а' } });
+
+  expect(changes).toEqual([]);
+  expect(field.value).toBe('б');
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+});
+
+test('a valid replacement clears the error after an oversized paste', async () => {
+  const changes: string[][] = [];
+  const field = await showAnswer(changes);
+  fireEvent.input(field, { inputType: 'insertFromPaste', target: { value: limit + 'а' } });
+
+  fireEvent.input(field, { inputType: 'insertFromPaste', target: { value: limit } });
+
+  expect(changes).toEqual([[limit]]);
+  expect(field.hasAttribute('aria-invalid')).toBe(false);
+  expect(screen.queryByText('Слишком длинно.')).toBeNull();
+});
+
 async function selectGap(): Promise<void> {
   await show(<Exercise />);
   const sentence = screen.getByLabelText<HTMLInputElement>('Текст 1');

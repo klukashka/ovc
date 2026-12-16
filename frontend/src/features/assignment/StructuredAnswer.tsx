@@ -1,8 +1,77 @@
-import { Fragment, type ReactElement, useRef, useState } from 'react';
+import { Fragment, type ReactElement, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass, quietButtonClass, selectClass, SelectChevron } from '../../components/ui/Form.tsx';
 import { validMeasurement } from '../../lib/measurement.ts';
 import type { components } from '../../lib/api/schema.ts';
+
+const maxCodePoints = 500;
+
+export function exceedsStructuredLimit(text: string): boolean {
+  return text.length > 2 * maxCodePoints || Array.from(text).length > maxCodePoints;
+}
+
+export function StructuredTextField({
+  label,
+  placeholder,
+  value,
+  onChange,
+  invalid = false,
+  readOnly = false,
+  revision = 0,
+}: {
+  readonly label: string;
+  readonly placeholder?: string;
+  readonly value: string;
+  readonly onChange: (text: string) => void;
+  readonly invalid?: boolean;
+  readonly readOnly?: boolean;
+  readonly revision?: number;
+}): ReactElement {
+  const { t } = useTranslation();
+  const errorId = useId();
+  const [edit, setEdit] = useState<{ value: string; revision: number; draft: string | null } | null>(null);
+  if (edit && (edit.value !== value || edit.revision !== revision || readOnly)) setEdit(null);
+  const tooLong = edit?.draft === null;
+  function commit(next: string): void {
+    if (readOnly) return;
+    if (exceedsStructuredLimit(next)) {
+      setEdit({ value, revision, draft: null });
+      return;
+    }
+    setEdit(null);
+    if (next !== value) onChange(next);
+  }
+  return (
+    <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <input
+        className={fieldClass + ' min-w-0'}
+        aria-label={label}
+        aria-invalid={tooLong || invalid ? true : undefined}
+        aria-describedby={tooLong ? errorId : undefined}
+        placeholder={placeholder}
+        dir="auto"
+        readOnly={readOnly}
+        value={edit?.draft ?? value}
+        onCompositionStart={() => {
+          if (!readOnly) setEdit({ value, revision, draft: value });
+        }}
+        onCompositionEnd={(event) => {
+          if (typeof edit?.draft === 'string') commit(event.currentTarget.value);
+        }}
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          if (edit && edit.draft !== null) setEdit({ ...edit, draft: next });
+          else commit(next);
+        }}
+      />
+      {tooLong ? (
+        <span className="text-danger" role="alert" id={errorId}>
+          {t('fieldErrors.too_long')}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 type View = components['schemas']['StructuredView'];
 type Kind = 'matching' | 'ordering' | 'cloze' | 'table';
@@ -73,22 +142,17 @@ function AnswerFields({
         </span>
       );
     return (
-      <input
-        className={fieldClass}
-        aria-label={
+      <StructuredTextField
+        label={
           measurement
             ? t(i === 0 ? 'structured.reading' : 'structured.uncertainty')
             : t('structured.answer') + ' ' + String(i + 1)
         }
-        aria-invalid={
-          measurement && !disabled && (value[i] ?? '') !== '' && !validMeasurement(value[i] ?? '', i) ? true : undefined
-        }
-        dir="auto"
-        maxLength={500}
+        invalid={measurement && !disabled && (value[i] ?? '') !== '' && !validMeasurement(value[i] ?? '', i)}
         readOnly={disabled}
         value={value[i] ?? ''}
-        onChange={(e) => {
-          put(i, e.currentTarget.value);
+        onChange={(next) => {
+          put(i, next);
         }}
       />
     );
