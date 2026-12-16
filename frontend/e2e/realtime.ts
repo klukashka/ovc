@@ -589,12 +589,19 @@ function watchPageSockets(page: Page): PageSocket[] {
 export interface SocketSlotHolder {
   readonly keepPageSocketsOff: (account: TestAccount) => Promise<void>;
   readonly expectPageSocketsRefused: () => Promise<void>;
+  readonly releaseAfterRefusal: () => void;
   readonly release: () => void;
 }
 
 export function socketSlotHolder(deployment: Deployment, page: Page): SocketSlotHolder {
   const held: RealtimeSocket[] = [];
   let pageSockets: PageSocket[] | undefined;
+  const release = (): void => {
+    for (const socket of held) {
+      socket.close(closeCodes.client);
+    }
+    held.splice(0);
+  };
   return {
     keepPageSocketsOff: async (account): Promise<void> => {
       const sockets = nodeSocketFactory(deployment);
@@ -622,12 +629,14 @@ export function socketSlotHolder(deployment: Deployment, page: Page): SocketSlot
         .toBe(true);
       expect(watched.filter((entry) => entry.admitted).map((entry) => entry.socket.url())).toEqual([]);
     },
-    release: (): void => {
-      for (const socket of held) {
-        socket.close(closeCodes.client);
+    releaseAfterRefusal: (): void => {
+      if (!pageSockets?.length || pageSockets.some((entry) => entry.admitted || !entry.socket.isClosed())) {
+        throw new Error('expected refused sockets before release');
       }
-      held.splice(0);
+      pageSockets = undefined;
+      release();
     },
+    release,
   };
 }
 

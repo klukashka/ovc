@@ -5,6 +5,8 @@ import type { Deployment } from './deployment.ts';
 import { redactPath } from './diagnostic-redaction.ts';
 import { knownPreferenceKeys } from './preferences.ts';
 import {
+  type Diagnostics,
+  type TestControl,
   chooseFromPageMenu,
   diagnosedTest as test,
   expect,
@@ -25,7 +27,12 @@ import { createPastSimpleTemplate, onlySubmission, submitThroughTheApi } from '.
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
 import { issueThroughTheApi } from './homework.ts';
 import { channelOf, postMessage } from './messages.ts';
-import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
+import {
+  type SocketSlotHolder,
+  expectRefetchedAfterTheSocketIsReady,
+  firstPageFrameReceived,
+  trafficAfterReady,
+} from './realtime.ts';
 import { installPageClock, skipSaveDelay } from './save-delay.ts';
 import { addDays, cancelThisLesson, localDate, scheduleLessons, scheduleLessonsWithIds } from './schedule.ts';
 import {
@@ -240,6 +247,44 @@ async function expectNothingStoredContaining(page: Page, text: string): Promise<
   expect(stored.session).toBe(0);
   expect(stored.historyState).not.toContain(text);
   expect(decodeURIComponent(stored.address)).not.toContain(text);
+}
+
+async function removedCardWithMoreLessons(
+  page: Page,
+  deployment: Deployment,
+  control: TestControl,
+  diagnostics: Diagnostics,
+  socketSlots: SocketSlotHolder,
+): Promise<{ cardId: string; showMore: Locator; refusedReads: string[] }> {
+  const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+  const boris = newTestAccount('Boris', 'student');
+  const card = await createCard(deployment, pavel, 'Boris', boris.email);
+  await signUpOnInvitation(deployment, card.link, boris, 'en');
+  const tomorrow = addDays(localDate(await control.now(), 'Europe/Moscow'), 1);
+  await scheduleLessons(deployment, pavel, {
+    relationship_id: card.id,
+    title: 'Lesson',
+    date: tomorrow,
+    start: '10:00',
+    duration_minutes: 60,
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    count: 31,
+  });
+  const cursor = await secondPageCursor(deployment, pavel, card.id);
+  diagnostics.expectFailure({
+    method: 'GET',
+    path: `/api/v1/students/${card.id}/lessons?cursor=${encodeURIComponent(cursor)}`,
+    status: 404,
+  });
+  diagnostics.expectFailure({ method: 'GET', path: `/api/v1/students/${card.id}`, status: 404 });
+  await socketSlots.keepPageSocketsOff(pavel);
+  await signInThroughTheApi(page, pavel);
+  const refusedReads = refusedApiReads(page);
+  await page.goto(`/students/${card.id}?tab=lessons`);
+  const showMore = page.getByRole('button', { name: 'Show more' });
+  await showMore.waitFor();
+  await removeStudent(deployment, pavel, card.id);
+  return { cardId: card.id, showMore, refusedReads };
 }
 
 function refusedApiReads(page: Page): string[] {
@@ -993,34 +1038,13 @@ test.describe('in English with the dark theme', () => {
     diagnostics,
     socketSlots,
   }) => {
-    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
-    const boris = newTestAccount('Boris', 'student');
-    const card = await createCard(deployment, pavel, 'Boris', boris.email);
-    await signUpOnInvitation(deployment, card.link, boris, 'en');
-    const tomorrow = addDays(localDate(await control.now(), 'Europe/Moscow'), 1);
-    await scheduleLessons(deployment, pavel, {
-      relationship_id: card.id,
-      title: 'Lesson',
-      date: tomorrow,
-      start: '10:00',
-      duration_minutes: 60,
-      weekdays: [1, 2, 3, 4, 5, 6, 7],
-      count: 31,
-    });
-    const cursor = await secondPageCursor(deployment, pavel, card.id);
-    diagnostics.expectFailure({
-      method: 'GET',
-      path: `/api/v1/students/${card.id}/lessons?cursor=${encodeURIComponent(cursor)}`,
-      status: 404,
-    });
-    diagnostics.expectFailure({ method: 'GET', path: `/api/v1/students/${card.id}`, status: 404 });
-    await socketSlots.keepPageSocketsOff(pavel);
-    await signInThroughTheApi(page, pavel);
-    const refusedReads = refusedApiReads(page);
-    await page.goto(`/students/${card.id}?tab=lessons`);
-    const showMore = page.getByRole('button', { name: 'Show more' });
-    await showMore.waitFor();
-    await removeStudent(deployment, pavel, card.id);
+    const { cardId, showMore, refusedReads } = await removedCardWithMoreLessons(
+      page,
+      deployment,
+      control,
+      diagnostics,
+      socketSlots,
+    );
 
     await showMore.press('Enter');
 
@@ -1030,9 +1054,56 @@ test.describe('in English with the dark theme', () => {
     await expect(page.getByRole('list', { name: 'Lessons', exact: true })).toHaveCount(0);
     expect
       .soft([...refusedReads].sort())
-      .toEqual([`GET 404 /api/v1/students/${card.id}`, `GET 404 /api/v1/students/${card.id}/lessons?cursor`].sort());
+      .toEqual([`GET 404 /api/v1/students/${cardId}`, `GET 404 /api/v1/students/${cardId}/lessons?cursor`].sort());
     await socketSlots.expectPageSocketsRefused();
     await diagnostics.finishHttpPhase();
+    await diagnostics.closeContext(page.context());
+    expect(page.isClosed()).toBe(true);
+    expect(refusedReads.length).toBe(2);
+  });
+
+  test('student card › releasing socket slots while the removed card stays open refetches it after ready', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+    socketSlots,
+  }) => {
+    const { cardId, showMore, refusedReads } = await removedCardWithMoreLessons(
+      page,
+      deployment,
+      control,
+      diagnostics,
+      socketSlots,
+    );
+    await showMore.press('Enter');
+    await page.getByRole('status').filter({ hasText: 'This student is no longer on your list.' }).waitFor();
+    await diagnostics.finishHttpPhase();
+    const path = `/api/v1/students/${cardId}`;
+    diagnostics.expectFailure({ method: 'GET', path, status: 404 });
+    const events: string[] = [];
+    const ready = firstPageFrameReceived(page, 'ready').then(() => {
+      events.push('ready');
+    });
+    const isCardRead = (request: Request): boolean =>
+      request.url() === deployment.origin + path && request.method() === 'GET';
+    page.on('request', (request) => {
+      if (isCardRead(request)) events.push('get');
+    });
+    page.once('close', () => {
+      events.push('close');
+    });
+    await socketSlots.expectPageSocketsRefused();
+
+    socketSlots.releaseAfterRefusal();
+
+    const [, read] = await Promise.all([ready, page.waitForResponse((item) => isCardRead(item.request()))]);
+    expect(read.status()).toBe(404);
+    expect(await read.finished()).toBeNull();
+    await diagnostics.finishHttpPhase();
+    await diagnostics.closeContext(page.context());
+    expect(events).toEqual(['ready', 'get', 'close']);
+    expect(refusedReads.length).toBe(3);
   });
 
   test('student card › the only next lesson cancelled elsewhere while focused moves focus to the page heading', async ({
