@@ -208,6 +208,50 @@ describe('the realtime wiring of a page', () => {
     expect(gateway.tokensOfferedOnSocketsOf(other.id).map((token) => server.issuedBy(token))).toEqual([other.id]);
   });
 
+  test.each(['after restoration', 'during beforeunload'])(
+    'a new session %s retries a failed read only on its own reconnect',
+    async (change) => {
+      const page = await connectedPage();
+      const { events, gateway, server, session, clock, statusClock } = page;
+      if (change === 'after restoration') {
+        events.dispatchEvent(new Event('pagehide'));
+        events.dispatchEvent(restoredFromTheBackForwardCache());
+        await eventually(() => {
+          expect(gateway.readySockets(tutor.id)).toBe(1);
+          expect(statusClock.pendingDelays()).toEqual([]);
+        });
+      } else {
+        events.dispatchEvent(new Event('beforeunload'));
+      }
+      const release = gateway.holdOpenings();
+      await session.adopt(await tokenOf(server, other));
+      const failedRead = await pageWithOneFailedRead(page);
+
+      if (change === 'during beforeunload') clock.pass(resumeAfterBeforeUnloadMilliseconds);
+      release();
+      await eventually(() => {
+        expect(gateway.readySockets(other.id)).toBe(1);
+        expect(statusClock.pendingDelays()).toEqual([]);
+      });
+      const firstReads = failedRead.reads();
+      const firstSockets = gateway.openSockets;
+      events.dispatchEvent(new Event('pagehide'));
+      events.dispatchEvent(restoredFromTheBackForwardCache());
+
+      expect(firstReads).toBe(1);
+      expect(firstSockets).toBe(1);
+      await eventually(() => {
+        expect(gateway.readySockets(other.id)).toBe(1);
+        expect(failedRead.reads()).toBe(2);
+      });
+      expect(gateway.readySockets(tutor.id)).toBe(0);
+      expect(gateway.openSockets).toBe(1);
+      expect(gateway.socketsOpened).toBe(change === 'after restoration' ? 4 : 3);
+      expect(page.failures).toEqual([]);
+      page.dispose();
+    },
+  );
+
   test('a beforeunload before the load event connects once, at the resume', async () => {
     const { gateway, events, clock } = await wiredPage(false);
     events.dispatchEvent(new Event('beforeunload'));
