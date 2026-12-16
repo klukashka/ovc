@@ -1,7 +1,8 @@
-import { type ReactElement, useId, useRef } from 'react';
+import { type ReactElement, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass, quietButtonClass, selectClass, SelectChevron } from '../../components/ui/Form.tsx';
 import { validMeasurement } from '../../lib/measurement.ts';
+import { StructuredTextInput, exceedsPartLimit } from '../assignment/StructuredAnswer.tsx';
 import type { Structure, StructuredType } from './blocks.ts';
 
 export function StructuredEditor({
@@ -24,15 +25,24 @@ export function StructuredEditor({
   const root = useRef<HTMLFieldSetElement>(null);
   const drag = useRef<number | null>(null);
   const count = q.keys.length;
+  const [fieldRevisions, setFieldRevisions] = useState<ReadonlyMap<number, number>>(new Map());
   const measurement = kind === 'cloze' && q.decimal_pair === true;
   const partial = q.scale.slice(1).some((score) => score > 0);
   const modeHint = measurement || q.digit_max !== undefined || count > 2 || partial;
+  function resetFields(first: number, last: number): void {
+    setFieldRevisions((previous) => {
+      const next = new Map(previous);
+      for (let i = first; i <= last; i++) next.set(i, (previous.get(i) ?? 0) + 1);
+      return next;
+    });
+  }
   function shift(i: number, j: number): void {
     if (i === j || j < 0 || j >= count) return;
     const keys = [...q.keys];
     const item = keys.splice(i, 1)[0];
     if (item !== undefined) {
       keys.splice(j, 0, item);
+      resetFields(Math.min(i, j), Math.max(i, j));
       update({ keys });
     }
   }
@@ -61,6 +71,7 @@ export function StructuredEditor({
             const reuse = i === count - 1 && keys[i] === '' && labels[i + 1] === '';
             labels.splice(i, reuse ? 2 : 1, v.slice(0, start), v.slice(end));
             keys.splice(i, reuse ? 1 : 0, selected);
+            resetFields(i, count - 1);
             update({ labels, keys });
             f.focus();
           }}
@@ -116,17 +127,16 @@ export function StructuredEditor({
     onChange(next);
   }
   function text(key: 'keys' | 'labels', i: number, label: string): ReactElement {
+    const position = kind === 'cloze' && key === 'labels' ? i - 1 : i;
     return (
-      <input
-        className={fieldClass + ' min-w-0'}
-        aria-label={label}
+      <StructuredTextInput
+        key={`${key}-${String(fieldRevisions.get(position) ?? 0)}`}
+        label={label}
         placeholder={label}
-        dir="auto"
-        maxLength={500}
         value={q[key][i] ?? ''}
-        onChange={(e) => {
+        onChange={(next) => {
           const list = [...q[key]];
-          list[i] = e.currentTarget.value;
+          list[i] = next;
           update({ [key]: list });
         }}
       />
@@ -143,6 +153,7 @@ export function StructuredEditor({
     if (kind === 'cloze') {
       labels.splice(i, 2, mergedLabel(i));
     }
+    resetFields(i, count - 1);
     update({ keys, labels });
     root.current?.focus();
   }
@@ -377,7 +388,7 @@ export function StructuredEditor({
                     type="button"
                     data-hint=""
                     aria-label={t('structured.remove') + ' ' + String(i + 1)}
-                    disabled={count <= minCount || (kind === 'cloze' && mergedLabel(i).length > 500)}
+                    disabled={count <= minCount || (kind === 'cloze' && exceedsPartLimit(mergedLabel(i)))}
                     className={quietButtonClass}
                     onClick={() => {
                       remove(i);
