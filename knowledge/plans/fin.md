@@ -10,6 +10,10 @@ On 2026-12-14 the owner approved the F4 routes and transfer conflicts in [the AP
 
 On 2026-12-15 the owner lifted the merge hold for F1a alone, subject to fresh standard and security reviews, showing the combined signed-address rule to the owner and passing CI. The [BX closing record](../reviews/bank-slice-review-2026-12-09.md) is on main. This decision does not authorise another local BANK run or feature work.
 
+## Implementation decision, 2026-12-16
+
+The owner accepted the unresolved local BANK result (ten failed end-to-end tests) with BX on main and authorised [FC](../reviews/fin-fc.md), then F2a and F2. This supersedes the preparation-only hold above. The local run remains failed and may not be repeated under this decision. All feature merges still require FC, readiness reviews, CI and the full merge gate.
+
 ## 1. Problem, outcome and scope
 
 **Problem.** OVC records no money at all.
@@ -290,7 +294,8 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
     - a daily cap of 10 emails per recipient per kind, per UTC day as the existing caps, applies, so one kind cannot starve another; the morning summary is one per tutor and day and outside the cap;
     - low-balance emails go at most once per relationship, recipient and day.
 - **D16. Schedule additions** (Q8).
-  - A lesson gets one tutor-private "notes and plan" field of at most 2,000 characters. It is null in every student answer, including `GET /lessons/{id}`, whose schema both roles share, absent from every frame a student receives, and absent from the student's export.
+  - A lesson gets one tutor-private "notes and plan" field of at most 2,000 characters. Student lesson detail (`GET /lessons/{id}`) and the student's JSON export return `private_note: null`. Calendar items, lists, frames and the student's XLSX sheet omit the field.
+  - F10 follows F2 and may run beside F4. Saving a note emits no lesson event, even for the tutor. F10 includes the tutor-only XLSX column immediately. The student detail keeps a null value and the student workbook omits the column.
   - Personal events (a webinar, time for marking) would be tutor-only calendar items with no audience, ledger or room. Q8 A strikes them.
 
 ### Export, frames and journeys (F11, F12)
@@ -440,7 +445,7 @@ Every new or changed statement in `docs/` is marked pending owner review.
 | F7 | `feat/ledger-student-ui` | The student's balance and mark dialog; the tutor's confirm and reject | met: uploads in a new flow, mark notes rendered to the tutor (T-14) | F6, F5 |
 | F8 | `feat/finance-reports` | D11 and D14: income, expenses, their receipts, the monthly report, backend and pages | met: receipts on records (T-13) | F5, F6 |
 | F9 | `feat/finance-reminders` | D15: the kinds, groups and codes, the cap, the daily per-timezone job, the templates, the settings toggles | met: email content and channel (T-17, T-31) | F4, F6 |
-| F10 | `feat/lesson-private-notes` | D16 as the owner answers Q8 | met: note visibility in student schemas (T-6) | F1a, F1b, FC |
+| F10 | `feat/lesson-private-notes` | D16 as the owner answers Q8 | met: note visibility in student schemas (T-6) | F1a, F1b, FC, F2 |
 | F11 | `feat/export-finance-sheets` | D17 | met: export (T-48) | F6, F8, F10 |
 | F12 | `feat/finance-journey` | D19 | not met | F7, F8, F9 |
 | FB1 | `feat/bank-save-prefill` | Save to bank prefills the subject, section and topic of a block copied from the shared bank (finding FE-R5 of [the task bank stage's slice review](../reviews/bank-slice-review-2026-12-09.md#frontend-rendered-screens)); the change starts with its specification wording in `knowledge/design/web/` and the task bank specification, approved before code (the owner's answer of 2026-12-09, pending owner review) | not met unless its task plan finds otherwise | the previous stage closed (`BANK`, with BX), FC |
@@ -536,7 +541,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
     - a fine written while the relationship is `ended` sends the student no email;
     - the eleventh email of one kind to a recipient on one day is not sent, and the morning summary still is;
     - the morning summary email holds no student name.
-11. **F10:** a contract test proves the private note is null in every student answer and absent from every student frame and student export.
+11. **F10:** a contract test proves a note edit emits no lesson frame, its XLSX column is present for the tutor only and the private note is null in student lesson detail and absent from calendar items, lists and frames. The student JSON export has `private_note: null`.
 12. **F11:** the tutor's `tables.xlsx` holds the four finance sheets, `data.json` says `"format_version": 2`, and no receipt file is in the archive.
 13. **F12:** `frontend/e2e/finance.spec.ts` passes in CI's `e2e` job.
 14. **Logging:** a test of F4 and F6 proves that no diagnostic record carries an amount or a note.
