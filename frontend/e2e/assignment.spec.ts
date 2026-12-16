@@ -43,7 +43,7 @@ import {
   uploadCorrectedFile,
 } from './results.ts';
 import { answerTextAndSubmit, storedReview, studentSubmissionText } from './review.ts';
-import { type PageClockOption, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import { type PageClockOption, installPageClock, skipSaveDelay, skipVisibleSaveDelay } from './save-delay.ts';
 import {
   accountPreferences,
   createCard,
@@ -79,9 +79,10 @@ async function issuedToAnna(
   deployment: Deployment,
   withSentinels = false,
   policy: AnswerPolicy = 'after_check',
+  allowTextAnswer = false,
 ): Promise<IssuedWork> {
   const actors = await pavelWithAnna(deployment);
-  const template = await createPastSimpleTemplate(deployment, actors.pavel, { withSentinels });
+  const template = await createPastSimpleTemplate(deployment, actors.pavel, { withSentinels, allowTextAnswer });
   const issueId = await issueThroughTheApi(
     deployment,
     actors.pavel,
@@ -222,14 +223,20 @@ interface HeldConflict extends IssuedWork {
   readonly release: () => Promise<void>;
 }
 
+interface LocalAnswers {
+  readonly choice?: string;
+  readonly text: string;
+  readonly manual?: string;
+}
+
 async function holdConflictingSave(
   page: Page,
   deployment: Deployment,
   diagnostics: Diagnostics,
-  mine: { readonly choice?: string; readonly text: string },
+  mine: LocalAnswers,
   theirs: string,
 ): Promise<HeldConflict> {
-  const work = await issuedToAnna(deployment);
+  const work = await issuedToAnna(deployment, false, 'after_check', mine.manual !== undefined);
   const [, textQuestion] = await questionIds(deployment, work.anna, work.submissionId);
   if (textQuestion === undefined) {
     throw new Error('the assignment has no text question');
@@ -244,6 +251,11 @@ async function holdConflictingSave(
   await textAnswer(page).fill(mine.text);
   await skipVisibleSaveDelay(page);
   await firstSave;
+  if (mine.manual !== undefined) {
+    const field = question(page, 3);
+    await field.getByRole('radio', { name: 'Write an answer' }).check();
+    await field.getByRole('textbox').fill(mine.manual);
+  }
   await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, textQuestion, theirs);
   return { ...work, release };
 }
@@ -252,7 +264,7 @@ async function reachConflict(
   page: Page,
   deployment: Deployment,
   diagnostics: Diagnostics,
-  mine: { readonly choice?: string; readonly text: string },
+  mine: LocalAnswers,
   theirs: string,
 ): Promise<IssuedWork> {
   const conflict = await holdConflictingSave(page, deployment, diagnostics, mine, theirs);
@@ -468,6 +480,69 @@ test.describe('answering an assignment', () => {
     await expect(textAnswer(page)).toHaveValue('gone');
     await expect(question(page, 2).getByText('Your unsaved answer: went', { exact: true })).toBeVisible();
     await expect(question(page, 2).getByRole('button', { name: 'Use this answer', exact: true })).toBeFocused();
+  });
+
+  test('submission in another tab leaves a conflicting draft readable without a restore action', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const work = await reachConflict(page, deployment, diagnostics, { text: 'went' }, 'gone');
+    await control.advance(1);
+    const other = await page.context().newPage();
+    await diagnostics.watch(other);
+    await other.goto(`/homework/${work.submissionId}`);
+    await other.getByRole('button', { name: 'Submit', exact: true }).click();
+    await other.getByRole('dialog').getByRole('button', { name: 'Submit', exact: true }).click();
+    await submittedNotice(other).waitFor();
+    await page.bringToFront();
+    const saves: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PUT' && request.url().endsWith('/answers')) saves.push(request.url());
+    });
+
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest' }).click();
+    await page.getByText('Your unsaved answer: went', { exact: true }).waitFor();
+    await skipSaveDelay(page);
+
+    await expect(page.getByRole('heading', { level: 1, name: pastSimple.title })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Use this answer' })).toHaveCount(0);
+    await expect(textAnswer(page)).not.toBeEditable();
+    await expect(textAnswer(page)).toHaveValue('gone');
+    expect(saves).toHaveLength(0);
+  });
+
+  test('returned work focuses and restores only the manual draft after a conflict', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const mine = { text: 'went', manual: 'My draft' };
+    const work = await reachConflict(page, deployment, diagnostics, mine, 'gone');
+    await control.advance(1);
+    await submitThroughTheApi(deployment, work.anna, work.submissionId);
+    const questionId = await questionNumbered(deployment, work, 3);
+    await publishReview(deployment, work.pavel, work.submissionId, 'return', 'Try again.', [
+      { questionId, comment: 'Please explain.' },
+    ]);
+    await control.advance(1);
+    const use = question(page, 3).getByRole('button', { name: 'Use this answer' });
+
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest' }).click();
+    await expect(use).toBeFocused();
+
+    await use.click();
+    await skipVisibleSaveDelay(page);
+
+    await expect(textAnswer(page)).toHaveValue('gone');
+    await expect(textAnswer(page)).not.toBeEditable();
+    await expect(question(page, 2).getByText('Your unsaved answer: went', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Use this answer' })).toHaveCount(0);
+    await expect(saveStatus(page)).toHaveText('Saved');
+    const saved = await storedAnswers(deployment, work.anna, work.submissionId);
+    expect([...saved.texts].sort()).toEqual(['My draft', 'gone']);
   });
 
   test('Load the latest moves focus to the page heading when no unsaved answer differs', async ({
