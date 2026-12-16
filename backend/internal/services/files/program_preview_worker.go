@@ -98,16 +98,25 @@ func (s *Service) RunPreviewWorker(ctx context.Context) (returnErr error) {
 
 	w := &previewWorker{service: s, queue: make(chan previewTask, 4), pending: make(map[domain.AttachmentID]bool), results: make(map[domain.AttachmentID]previewResult)}
 	server := &http.Server{Handler: w, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 4096, BaseContext: func(net.Listener) context.Context { return ctx }}
+	return servePreview(ctx, s.deps.Logger, server, listener, w.run)
+}
+
+func servePreview(ctx context.Context, logger *slog.Logger, server *http.Server, listener net.Listener, run func(context.Context) error) error {
 	runCtx, stop := context.WithCancel(ctx)
-	done := core.Run(runCtx, s.deps.Logger, "program-render", func() error { return w.run(runCtx) })
-	closeServer := context.AfterFunc(runCtx, func() {
+	done := core.Run(runCtx, logger, "program-render", func() error {
+		defer stop()
+		return run(runCtx)
+	})
+	closed := make(chan struct{})
+	context.AfterFunc(runCtx, func() {
+		defer close(closed)
 		if err := server.Close(); err != nil {
-			s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "program.preview.failed", slog.String("kind", core.ErrorKind(err)))
+			logger.LogAttrs(ctx, slog.LevelWarn, "program.preview.failed", slog.String("kind", core.ErrorKind(err)))
 		}
 	})
-	err = server.Serve(listener)
+	err := server.Serve(listener)
 	stop()
-	_ = closeServer()
+	<-closed
 	buildErr := <-done
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
