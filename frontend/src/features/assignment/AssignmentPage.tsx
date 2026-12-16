@@ -61,7 +61,7 @@ import { firstFieldOf } from './focusQuestion.ts';
 import { SaveStatus } from './SaveStatus.tsx';
 import { DeadlineHint, ReclaimCue, StateLabel, TutorName, useNow } from './parts.tsx';
 import { OverallFeedback, QuestionReview, RevealedPart } from './ReviewParts.tsx';
-import { type Answering, StudentBlocks, questionNumbers } from './StudentBlocks.tsx';
+import { type Answering, type RequestRestore, StudentBlocks, questionNumbers } from './StudentBlocks.tsx';
 import { assignmentTextLoaders } from './texts.ts';
 import { useSeenMarker } from './seenMarker.ts';
 
@@ -637,7 +637,7 @@ function AssignmentForm({
     submission.deadlineAt !== null &&
     Date.parse(submission.deadlineAt) <= now;
 
-  function below(block: QuestionBlock): ReactNode {
+  function below(block: QuestionBlock, restore?: RequestRestore): ReactNode {
     const fileRefusal = fileRefusals.get(block.id);
     const problem = invalid.get(block.id);
     const mine = kept.get(block.id);
@@ -667,10 +667,18 @@ function AssignmentForm({
             <button
               type="button"
               data-use-answer=""
-              onClick={() => {
-                setKept((previous) => withoutEntry(previous, block.id));
-                change(block, mine);
-                requestFocus({ kind: 'useOrField', question: block.id });
+              disabled={restore !== undefined && uploading.has(block.id) && mine.text !== ''}
+              onClick={(event) => {
+                const apply = (): void => {
+                  setKept((previous) => withoutEntry(previous, block.id));
+                  change(block, mine);
+                  requestFocus({ kind: 'useOrField', question: block.id });
+                };
+                if (restore === undefined) {
+                  apply();
+                } else {
+                  restore(mine, event.currentTarget, apply);
+                }
               }}
               aria-label={t('assignment.conflict.use')}
               className={actionClass}
