@@ -396,6 +396,24 @@ function AssignmentForm({
     return fresh;
   }, [queryClient, key, client, submission.id]);
 
+  async function acceptLateSave(saved: Submission): Promise<void> {
+    if (session.currentEpoch() !== sessionEpoch) return;
+    const state = queryClient.getQueryState<Submission>(key);
+    if (state?.status === 'error' && asApiError(state.error).status === 404) return;
+    if (state?.data !== undefined && state.data.version >= saved.version) return;
+
+    const filters = { queryKey: key, exact: true };
+    const interrupted = state?.fetchStatus === 'fetching';
+    if (interrupted) {
+      await queryClient.cancelQueries(filters);
+      if (session.currentEpoch() !== sessionEpoch) return;
+    }
+    queryClient.setQueryData<Submission>(key, (cached) =>
+      cached === undefined || cached.version < saved.version ? saved : undefined,
+    );
+    if (interrupted) await queryClient.invalidateQueries(filters);
+  }
+
   const [autosave] = useState(
     () =>
       new AnswerAutosave({
@@ -424,12 +442,7 @@ function AssignmentForm({
           });
         },
         onSavedAfterLeaving: (saved): void => {
-          if (session.currentEpoch() !== sessionEpoch) {
-            return;
-          }
-          queryClient.setQueryData<Submission>(key, (cached) =>
-            cached === undefined || cached.version < saved.version ? saved : cached,
-          );
+          void acceptLateSave(saved);
         },
         onRefused: (refusal: Refusal, sent): void => {
           refusalHandler.current(refusal, sent);

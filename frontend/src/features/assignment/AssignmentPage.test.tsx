@@ -1,17 +1,20 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { SchedulerContext } from '../../app/clock.ts';
-import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
-import { pastSimpleSubmission } from '../../lib/api/fakeSubmissions.ts';
+import { FollowingQueryClient } from '../../app/queryClient.ts';
+import { type ApiClient, ApiClientContext, createApiClient } from '../../lib/api/client.ts';
+import { pastSimpleQuestions, pastSimpleSubmission } from '../../lib/api/fakeSubmissions.ts';
 import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { AssignmentPage } from './AssignmentPage.tsx';
+import type { Submission } from './api.ts';
 import { autosaveDelayMilliseconds } from './autosave.ts';
+import { submissionKey } from './keys.ts';
 import { assignmentTexts } from './texts.en.ts';
 
 afterEach(() => {
@@ -28,7 +31,15 @@ interface ShownAssignment {
   readonly scheduler: ManualScheduler;
 }
 
-async function prepareAssignment(): Promise<ShownAssignment & { readonly show: () => void }> {
+interface PreparedAssignment extends ShownAssignment {
+  readonly show: () => void;
+  readonly client: ApiClient;
+  readonly cache: FollowingQueryClient;
+  readonly session: Session;
+  readonly navigate: (path: string) => Promise<void>;
+}
+
+async function prepareAssignment(): Promise<PreparedAssignment> {
   const server = new FakeAuthServer();
   server.addAccount(tutor);
   server.addAccount({ ...student, role: 'student' });
@@ -36,8 +47,11 @@ async function prepareAssignment(): Promise<ShownAssignment & { readonly show: (
   const scheduler = manualScheduler();
   const session = new Session({ origin, transport: server.transport(), locks: memoryLocks(), scheduler });
   await session.signIn(student.email, student.password);
+  const cache = new FollowingQueryClient();
+  const client = createApiClient(origin, session.authorizedFetch);
   const router = createMemoryRouter(
     [
+      { path: '/', element: <main /> },
       {
         path: '/homework/:submissionId',
         element: (
@@ -54,8 +68,8 @@ async function prepareAssignment(): Promise<ShownAssignment & { readonly show: (
     render(
       <SchedulerContext value={scheduler}>
         <SessionContext value={session}>
-          <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-            <QueryClientProvider client={new QueryClient()}>
+          <ApiClientContext value={client}>
+            <QueryClientProvider client={cache}>
               <I18nextProvider i18n={i18n}>
                 <RouterProvider router={router} />
               </I18nextProvider>
@@ -65,7 +79,12 @@ async function prepareAssignment(): Promise<ShownAssignment & { readonly show: (
       </SchedulerContext>,
     );
   };
-  return { server, scheduler, show };
+  const navigate = async (path: string): Promise<void> => {
+    await act(async () => {
+      await router.navigate(path);
+    });
+  };
+  return { server, scheduler, show, cache, client, session, navigate };
 }
 
 async function showAssignment(): Promise<ShownAssignment> {
@@ -91,6 +110,184 @@ async function letTheAutosaveRun(scheduler: ManualScheduler): Promise<void> {
     await Promise.resolve();
   });
 }
+
+interface Barrier {
+  readonly reached: Promise<void>;
+  readonly release: () => void;
+  readonly hold: () => Promise<void>;
+}
+
+function barrier(): Barrier {
+  let release = (): void => undefined;
+  let arrive = (): void => undefined;
+  const reached = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {
+    reached,
+    release,
+    hold: () => {
+      arrive();
+      return waiting;
+    },
+  };
+}
+
+const key = submissionKey(submissionId);
+const deadline = '2027-01-15T12:00:00Z';
+
+function setDraft(server: FakeAuthServer, version: number, text: string, deadlineAt: string | null = null): void {
+  server.addSubmission(student.email, tutor.email, {
+    ...pastSimpleSubmission(submissionId),
+    version,
+    status: 'draft',
+    deadline_at: deadlineAt,
+    answers: [{ question_id: pastSimpleQuestions.text, value: { text }, files: [] }],
+  });
+}
+
+function textField(): HTMLInputElement {
+  return within(question(2)).getByRole<HTMLInputElement>('textbox');
+}
+
+interface PendingSave extends PreparedAssignment {
+  readonly send: Barrier;
+  readonly saved: Barrier;
+  readonly read: Barrier;
+}
+
+async function releaseResponse(response: Barrier): Promise<void> {
+  await act(async () => {
+    response.release();
+    await Promise.resolve();
+  });
+}
+
+async function leaveWithSavePending(): Promise<PendingSave> {
+  const page = await prepareAssignment();
+  setDraft(page.server, 2, 'old');
+  page.show();
+  await screen.findByDisplayValue('old');
+  const send = barrier();
+  const saved = barrier();
+  const read = barrier();
+  const path = `/api/v1/submissions/${submissionId}`;
+  let firstRead = true;
+  page.client.use({
+    async onRequest({ request }): Promise<void> {
+      if (request.method === 'PUT' && new URL(request.url).pathname === `${path}/answers`) await send.hold();
+    },
+    async onResponse({ request }): Promise<void> {
+      const pathname = new URL(request.url).pathname;
+      if (request.method === 'PUT' && pathname === `${path}/answers`) await saved.hold();
+      if (firstRead && request.method === 'GET' && pathname === path) {
+        firstRead = false;
+        await read.hold();
+      }
+    },
+  });
+  fireEvent.change(textField(), { target: { value: 'went' } });
+  await page.navigate('/');
+  await send.reached;
+  return { ...page, send, saved, read };
+}
+
+async function reopenBeforeSave(): Promise<PendingSave> {
+  const page = await leaveWithSavePending();
+  await page.navigate(`/homework/${submissionId}`);
+  await page.read.reached;
+  page.send.release();
+  await page.saved.reached;
+  return page;
+}
+
+describe('autosave after leaving the assignment', () => {
+  test.each(['GET', 'PUT'])('version 3 survives reopening when %s finishes first', async (first) => {
+    const { cache, read, saved } = await reopenBeforeSave();
+    const versions: number[] = [];
+    const unsubscribe = cache.getQueryCache().subscribe(() => {
+      const version = cache.getQueryData<Submission>(key)?.version;
+      if (version !== undefined && version !== versions.at(-1)) versions.push(version);
+    });
+
+    if (first === 'GET') {
+      await releaseResponse(read);
+      await waitFor(() => expect(cache.getQueryState(key)?.fetchStatus).toBe('idle'));
+      await releaseResponse(saved);
+    } else {
+      await releaseResponse(saved);
+      await screen.findByDisplayValue('went');
+      await releaseResponse(read);
+    }
+
+    await waitFor(() => {
+      expect(cache.getQueryState(key)?.fetchStatus).toBe('idle');
+      expect(textField().value).toBe('went');
+    });
+    unsubscribe();
+    expect(versions.slice(versions.indexOf(3))).toEqual([3]);
+    expect(cache.getQueryData<Submission>(key)?.answers.get(pastSimpleQuestions.text)?.text).toBe('went');
+  });
+
+  test('the replacement read picks up a changed deadline without a version increment', async () => {
+    const { server, cache, read, saved } = await reopenBeforeSave();
+    setDraft(server, 3, 'went', deadline);
+
+    await releaseResponse(saved);
+    await screen.findByDisplayValue('went');
+    await releaseResponse(read);
+
+    expect(await screen.findByText(/15:00/)).not.toBeNull();
+    expect(cache.getQueryData<Submission>(key)?.deadlineAt).toBe(deadline);
+    expect(cache.getQueryData<Submission>(key)?.version).toBe(3);
+  });
+
+  test('new typing survives both responses and the replacement read', async () => {
+    const { cache, read, saved } = await reopenBeforeSave();
+    fireEvent.change(textField(), { target: { value: 'went home' } });
+
+    await releaseResponse(saved);
+    await releaseResponse(read);
+
+    await waitFor(() => {
+      expect(cache.getQueryData<Submission>(key)?.version).toBe(3);
+      expect(cache.getQueryState(key)?.fetchStatus).toBe('idle');
+    });
+    expect(textField().value).toBe('went home');
+  });
+
+  test('a newer read wins over an older save', async () => {
+    const page = await leaveWithSavePending();
+    page.send.release();
+    await page.saved.reached;
+    setDraft(page.server, 4, 'newer');
+    await page.navigate(`/homework/${submissionId}`);
+    await page.read.reached;
+    await releaseResponse(page.read);
+    await screen.findByDisplayValue('newer');
+
+    await releaseResponse(page.saved);
+
+    expect(page.cache.getQueryData<Submission>(key)?.version).toBe(4);
+    expect(textField().value).toBe('newer');
+  });
+
+  test('the previous session cannot repopulate the cache', async () => {
+    const { session, cache, send, saved } = await leaveWithSavePending();
+    send.release();
+    await saved.reached;
+    await session.signOut();
+    cache.clear();
+    await session.signIn(tutor.email, tutor.password);
+
+    await releaseResponse(saved);
+
+    expect(cache.getQueryData(key)).toBeUndefined();
+  });
+});
 
 describe('the assignment page while its texts load', () => {
   test('focus on the heading while the texts load moves to the loaded page heading', async (): Promise<void> => {
