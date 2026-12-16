@@ -27,6 +27,23 @@ test('external sign-up confirms the OVC mailbox before signing in without a pass
   await page.getByRole('button', { name: 'Mail', exact: true }).click();
   await expect(page).toHaveURL('/today');
   await expect(page.getByRole('region', { name: 'Требует внимания' })).toBeVisible();
+  const code = page.getByRole('region', { name: 'Пригласить ученика' }).locator('bdi').filter({ visible: true });
+  await expect.poll(() => code.evaluateAll((nodes) => nodes.length === 1)).toBe(true);
+  const fontReady = await code.evaluateAll(async (nodes) => {
+    const [element] = nodes;
+    if (nodes.length !== 1 || !element) return false;
+    const style = getComputedStyle(element);
+    const text = element.textContent.trim();
+    if (!text || !style.fontFamily.includes('JetBrains Mono')) return false;
+    const faces = await document.fonts.load(style.fontWeight + ' ' + style.fontSize + ' "JetBrains Mono"', text);
+    await document.fonts.ready;
+    return (
+      faces.length > 0 &&
+      faces.every((face) => face.status === 'loaded') &&
+      [...document.fonts].every((face) => face.status !== 'error' && face.status !== 'loading')
+    );
+  });
+  expect(fontReady).toBe(true);
   await page.goto('/settings/account');
   await expect(page.getByRole('link', { name: 'Задать пароль через почту' })).toBeVisible();
 });
