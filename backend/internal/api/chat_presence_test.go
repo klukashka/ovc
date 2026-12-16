@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/realtime"
+	"ovc/backend/internal/services/accounts"
 )
 
 const (
@@ -400,6 +402,61 @@ func TestTypingIsCoalescedBeforeTheDatabaseAndRelayedToOtherConnectedMembers(t *
 		t.Fatal("the typist's own other socket was sent its typing")
 	}
 	h.awaitLogs(t, 2, `"realtime.delivery"`, `"kind":"typing"`, `"recipients":2`)
+}
+
+type typingSessionBarrier struct {
+	realtime.Sessions
+	armed atomic.Bool
+	wait  *authBarrier
+}
+
+func (b *typingSessionBarrier) SessionStandings(ctx context.Context, ids []domain.SessionID) (map[domain.SessionID]accounts.SessionStanding, error) {
+	standings, err := b.Sessions.SessionStandings(ctx, ids)
+	if err == nil && b.armed.Swap(false) {
+		b.wait.hold(ctx)
+	}
+	return standings, err
+}
+
+func TestClosingDuringSessionLookupPreventsANewTypingWindow(t *testing.T) {
+	t.Parallel()
+	now := &manualNow{at: time.Unix(1, 0)}
+	scheduler := &manualScheduler{}
+	lookup := &typingSessionBarrier{wait: newAuthBarrier()}
+	h := newLiveHarness(t, liveTuning{gateway: func(deps *realtime.Dependencies) {
+		lookup.Sessions = deps.Sessions
+		deps.Sessions = lookup
+		deps.Now = now.Now
+		deps.Scheduler = scheduler
+	}})
+	parties := h.groupOfTwoStudents(t)
+	typist := h.connect(t, parties.firstToken)
+	h.awaitLogs(t, 1, `"ws.connection.authenticated"`)
+	log := h.recordFrames(t)
+	timing := h.realtimeDeps.Timing
+	now.advance(timing.LookupEvery)
+	lookup.armed.Store(true)
+
+	typist.typing(t, domain.FrameTypingStart, parties.groupChannel, "closing")
+	lookup.wait.awaitHeld(t)
+	closed, err := h.gateway.CloseAccount(parties.first, domain.CloseReconnect)
+	close(lookup.wait.release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	typist.expectClose(t, domain.CloseReconnect)
+	h.awaitLogs(t, 1, `"ws.connection.closed"`, `"reason":"test_control"`)
+	relayed := typingFrames(log.settle(t, h.authHarness))
+
+	if closed != 1 {
+		t.Fatalf("closed %d sockets during the lookup", closed)
+	}
+	if created := scheduler.createdTimers(timing.TypingCoalesce); created != 0 {
+		t.Fatalf("the closed socket created %d typing timers", created)
+	}
+	if len(relayed) != 0 {
+		t.Fatalf("the closed socket relayed typing: %v", relayed)
+	}
 }
 
 func presenceFrames(frames []sentFrame) []sentFrame {
