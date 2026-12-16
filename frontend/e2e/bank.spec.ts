@@ -224,6 +224,78 @@ async function downloadAndPlay(
   return { filename: download.suggestedFilename(), text, played, focused };
 }
 
+test.describe('bank search validation', () => {
+  for (const bank of ['shared', 'own'] as const) {
+    for (const { submit, value, input } of [
+      { submit: 'button', value: '!!!', input: 'punctuation' },
+      { submit: 'Enter', value: '  «…» —  ', input: 'spaced punctuation' },
+      { submit: 'Enter', value: '   ', input: 'spaces' },
+    ]) {
+      test(`${bank} rejects ${input} via ${submit} without a POST`, async ({ page, deployment }) => {
+        const seeded = await sharedBank(deployment);
+        const tutor = await seedVerifiedUser(deployment, 'Павел');
+        if (bank === 'own') {
+          await createOwnTask(deployment, tutor, 'Клетка', ownPlace(seeded), 1);
+          await openBank(page, tutor, '/bank?bank=own');
+        } else {
+          await openBank(page, tutor);
+          await showLine(page, seeded, seeded.choice.line);
+        }
+        const task = taskSection(page, 1);
+        await task.waitFor();
+        const search = page.getByRole('search');
+        const field = search.getByRole('searchbox');
+        const searches = trackBankSearches(page);
+        try {
+          await field.fill(value);
+
+          if (submit === 'button') {
+            await showButton(page).click();
+          } else {
+            await field.press('Enter');
+          }
+
+          await expect(search.getByText('Введите слово для поиска.', { exact: true })).toBeVisible();
+          await expect(field).toHaveAttribute('aria-invalid', 'true');
+          await expect(field).toHaveValue(value);
+          await expect(task).toContainText(bank === 'own' ? 'Шаг 1.' : seeded.choice.prompt);
+          await expect(page.getByText('Найдено 1 задание')).toBeVisible();
+          expect(searches.requests).toEqual([]);
+        } finally {
+          searches.dispose();
+        }
+      });
+    }
+  }
+
+  for (const value of ['', '123', searchWord]) {
+    test(`shared search accepts ${value || 'an empty field'}`, async ({ page, deployment }) => {
+      await sharedBank(deployment);
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      await openBank(page, tutor);
+      await taskSection(page, 1).waitFor();
+      const field = page.getByRole('search').getByRole('searchbox');
+      await field.fill(value);
+      const answer = page.waitForResponse(
+        (response) => response.url().endsWith(searchPath) && response.request().method() === 'POST',
+      );
+
+      await field.press('Enter');
+      const response = await answer;
+
+      expect(response.status()).toBe(200);
+      const body: unknown = response.request().postDataJSON();
+      if (value === '') {
+        expect(body).not.toHaveProperty('q');
+      } else {
+        expect(body).toHaveProperty('q', value);
+      }
+      await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByText('Введите слово для поиска.')).toHaveCount(0);
+    });
+  }
+});
+
 test.describe('общий банк', () => {
   test('a shared task and its own copy after unlisting download the same document and play the recording', async ({
     browserName,
