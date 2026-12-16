@@ -23,8 +23,6 @@ import {
   primaryButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
-import { actionClass } from '../../components/ui/Actions.tsx';
-import { UndoIcon } from '../../components/ui/icons.tsx';
 import {
   DelayedLoading,
   LoadFailed,
@@ -61,7 +59,7 @@ import { firstFieldOf } from './focusQuestion.ts';
 import { SaveStatus } from './SaveStatus.tsx';
 import { DeadlineHint, ReclaimCue, StateLabel, TutorName, useNow } from './parts.tsx';
 import { OverallFeedback, QuestionReview, RevealedPart } from './ReviewParts.tsx';
-import { type Answering, StudentBlocks, questionNumbers } from './StudentBlocks.tsx';
+import { type Answering, RestoreAnswer, StudentBlocks, availableRestore, questionNumbers } from './StudentBlocks.tsx';
 import { assignmentTextLoaders } from './texts.ts';
 import { useSeenMarker } from './seenMarker.ts';
 
@@ -355,7 +353,7 @@ function AssignmentForm({
       return;
     }
     const target = focusRequest.target;
-    const use = document.querySelector<HTMLElement>('[data-use-answer]');
+    const use = availableRestore();
     switch (target.kind) {
       case 'useOrHeading':
         (use ?? document.querySelector<HTMLElement>('main h1'))?.focus();
@@ -563,7 +561,7 @@ function AssignmentForm({
       const fresh = await reload();
       const differing = new Map<string, Answer>();
       for (const block of fresh.blocks.filter(isQuestion)) {
-        const mine = local.get(block.id);
+        const mine = local.get(block.id) ?? kept.get(block.id);
         if (mine !== undefined && !sameAnswer(block, mine, fresh.answers.get(block.id) ?? emptyAnswer)) {
           differing.set(block.id, mine);
         }
@@ -641,6 +639,7 @@ function AssignmentForm({
     const fileRefusal = fileRefusals.get(block.id);
     const problem = invalid.get(block.id);
     const mine = kept.get(block.id);
+    const current = displayed.get(block.id) ?? emptyAnswer;
     const revealed = submission.revealed?.get(block.id);
     const reviewItem = submission.review?.items.get(block.id);
     return (
@@ -664,20 +663,20 @@ function AssignmentForm({
             <p dir="auto" className="break-words">
               {t('assignment.conflict.kept', { answer: answerText(block, mine) })}
             </p>
-            <button
-              type="button"
-              data-use-answer=""
-              onClick={() => {
+            <RestoreAnswer
+              block={block}
+              current={current}
+              mine={mine}
+              editable={writable && submission.editable.has(block.id)}
+              uploading={uploading.has(block.id)}
+              loading={loading}
+              onApply={(answer) => {
+                if (!sameAnswer(block, displayedValue.current.get(block.id) ?? emptyAnswer, current)) return;
                 setKept((previous) => withoutEntry(previous, block.id));
-                change(block, mine);
+                change(block, answer);
                 requestFocus({ kind: 'useOrField', question: block.id });
               }}
-              aria-label={t('assignment.conflict.use')}
-              className={actionClass}
-            >
-              <UndoIcon />
-              {t('assignment.conflict.useShort')}
-            </button>
+            />
           </div>
         )}
       </>
