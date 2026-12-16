@@ -43,6 +43,30 @@ describe('Tooltip', () => {
     expect(shownTooltip()).toBeNull();
   });
 
+  test('hover starts again when the same anchor returns after the pending hint was skipped', () => {
+    const clock = manualScheduler();
+    const control = renderTooltip(clock);
+    const anchor = control.closest('[data-hint]');
+    const host = anchor?.parentElement;
+    if (!anchor || !host) throw new Error('Missing tooltip wrapper');
+    const focused = document.activeElement;
+
+    fireEvent.pointerOver(control, { pointerType: 'mouse' });
+    clock.pass(699);
+    anchor.remove();
+    clock.pass(1);
+    host.append(anchor);
+    fireEvent.pointerOver(control, { pointerType: 'mouse' });
+    clock.pass(699);
+    const early = shownTooltip();
+    clock.pass(1);
+
+    expect(early).toBeNull();
+    expect(shownTooltip()?.textContent).toBe('All students');
+    expect(document.activeElement).toBe(focused);
+    expect(clock.pendingDelays()).toEqual([]);
+  });
+
   test('a quick pass does not leave a pending hint', () => {
     const clock = manualScheduler();
     const control = renderTooltip(clock);
