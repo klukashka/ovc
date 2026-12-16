@@ -200,6 +200,9 @@ func (g *Gateway) announceLocked(user domain.UserID, found *account) {
 	if online == found.announced {
 		return
 	}
+	if !online && (found.revision != found.persisted || g.desiredPresenceLocked(found)) {
+		return
+	}
 	found.announced = online
 	found.settling = true
 	found.announcePending = true
