@@ -1,4 +1,4 @@
-import { Fragment, type ReactElement, useRef, useState } from 'react';
+import { Fragment, type ReactElement, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass, quietButtonClass, selectClass, SelectChevron } from '../../components/ui/Form.tsx';
 import { validMeasurement } from '../../lib/measurement.ts';
@@ -6,6 +6,73 @@ import type { components } from '../../lib/api/schema.ts';
 
 type View = components['schemas']['StructuredView'];
 type Kind = 'matching' | 'ordering' | 'cloze' | 'table';
+
+const partLimit = 500;
+
+export function exceedsPartLimit(text: string): boolean {
+  if (text.length <= partLimit) return false;
+  return text.length > 2 * partLimit || Array.from(text).length > partLimit;
+}
+
+export function StructuredTextInput({
+  label,
+  placeholder,
+  value,
+  onChange,
+  readOnly = false,
+  invalid = false,
+}: {
+  readonly label: string;
+  readonly placeholder?: string;
+  readonly value: string;
+  readonly onChange: (text: string) => void;
+  readonly readOnly?: boolean;
+  readonly invalid?: boolean;
+}): ReactElement {
+  const { t } = useTranslation();
+  const warning = useId();
+  const [composition, setComposition] = useState<string | null>(null);
+  const [tooLong, setTooLong] = useState(false);
+
+  function commit(text: string): void {
+    const rejected = exceedsPartLimit(text);
+    setTooLong(rejected);
+    if (!rejected && text !== value) onChange(text);
+  }
+
+  return (
+    <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <input
+        className={fieldClass + ' min-w-0'}
+        aria-label={label}
+        aria-invalid={invalid || tooLong || undefined}
+        aria-describedby={tooLong ? warning : undefined}
+        placeholder={placeholder}
+        dir="auto"
+        readOnly={readOnly}
+        value={composition ?? value}
+        onCompositionStart={(event) => {
+          setComposition(event.currentTarget.value);
+          setTooLong(false);
+        }}
+        onCompositionEnd={(event) => {
+          setComposition(null);
+          commit(event.currentTarget.value);
+        }}
+        onChange={(event) => {
+          if (composition === null) commit(event.currentTarget.value);
+          else setComposition(event.currentTarget.value);
+        }}
+      />
+      {tooLong ? (
+        <span id={warning} role="alert" className="text-small text-danger">
+          {t('fieldErrors.too_long')}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function StructuredAnswer(props: Parameters<typeof AnswerFields>[0]): ReactElement {
   return <AnswerFields key={JSON.stringify(props.view.choices)} {...props} />;
 }
@@ -73,22 +140,17 @@ function AnswerFields({
         </span>
       );
     return (
-      <input
-        className={fieldClass}
-        aria-label={
+      <StructuredTextInput
+        label={
           measurement
             ? t(i === 0 ? 'structured.reading' : 'structured.uncertainty')
             : t('structured.answer') + ' ' + String(i + 1)
         }
-        aria-invalid={
-          measurement && !disabled && (value[i] ?? '') !== '' && !validMeasurement(value[i] ?? '', i) ? true : undefined
-        }
-        dir="auto"
-        maxLength={500}
+        invalid={measurement && !disabled && (value[i] ?? '') !== '' && !validMeasurement(value[i] ?? '', i)}
         readOnly={disabled}
         value={value[i] ?? ''}
-        onChange={(e) => {
-          put(i, e.currentTarget.value);
+        onChange={(text) => {
+          put(i, text);
         }}
       />
     );

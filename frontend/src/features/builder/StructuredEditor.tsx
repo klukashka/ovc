@@ -2,6 +2,7 @@ import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass, quietButtonClass, selectClass, SelectChevron } from '../../components/ui/Form.tsx';
 import { validMeasurement } from '../../lib/measurement.ts';
+import { StructuredTextInput, exceedsPartLimit } from '../assignment/StructuredAnswer.tsx';
 import type { Structure, StructuredType } from './blocks.ts';
 
 export function StructuredEditor({
@@ -117,16 +118,13 @@ export function StructuredEditor({
   }
   function text(key: 'keys' | 'labels', i: number, label: string): ReactElement {
     return (
-      <input
-        className={fieldClass + ' min-w-0'}
-        aria-label={label}
+      <StructuredTextInput
+        label={label}
         placeholder={label}
-        dir="auto"
-        maxLength={500}
         value={q[key][i] ?? ''}
-        onChange={(e) => {
+        onChange={(next) => {
           const list = [...q[key]];
-          list[i] = e.currentTarget.value;
+          list[i] = next;
           update({ [key]: list });
         }}
       />
@@ -377,7 +375,7 @@ export function StructuredEditor({
                     type="button"
                     data-hint=""
                     aria-label={t('structured.remove') + ' ' + String(i + 1)}
-                    disabled={count <= minCount || (kind === 'cloze' && mergedLabel(i).length > 500)}
+                    disabled={count <= minCount || (kind === 'cloze' && exceedsPartLimit(mergedLabel(i)))}
                     className={quietButtonClass}
                     onClick={() => {
                       remove(i);
