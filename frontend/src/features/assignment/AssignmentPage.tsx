@@ -71,7 +71,7 @@ const minimumRefetchMilliseconds = 30_000;
 type NoticeKind = 'changed' | 'submitted';
 
 type FocusTarget =
-  | { readonly kind: 'useOrHeading' }
+  | { readonly kind: 'useOrHeading'; readonly version: number }
   | { readonly kind: 'useOrField'; readonly question: string }
   | { readonly kind: 'field'; readonly question: string };
 
@@ -103,6 +103,30 @@ function earliestExpiry(submission: Submission): number | null {
   }
   const times = instants.map((instant) => Date.parse(instant)).filter((time) => Number.isFinite(time));
   return times.length === 0 ? null : Math.min(...times);
+}
+
+interface DraftAnswers {
+  readonly local: ReadonlyMap<string, Answer>;
+  readonly kept: ReadonlyMap<string, Answer>;
+}
+
+function emptyDraft(): DraftAnswers {
+  return { local: new Map(), kept: new Map() };
+}
+
+function isWritable(submission: Submission): boolean {
+  return ['not_started', 'draft', 'returned'].includes(submission.status);
+}
+
+function reconcileDraft(draft: DraftAnswers, fresh: Submission): DraftAnswers {
+  const kept = new Map<string, Answer>();
+  for (const block of fresh.blocks.filter(isQuestion)) {
+    const mine = draft.local.get(block.id) ?? draft.kept.get(block.id);
+    if (mine !== undefined && !sameAnswer(block, mine, fresh.answers.get(block.id) ?? emptyAnswer)) {
+      kept.set(block.id, mine);
+    }
+  }
+  return { local: new Map(), kept };
 }
 
 function withEntry(map: ReadonlyMap<string, Answer>, key: string, value: Answer): ReadonlyMap<string, Answer> {
@@ -299,9 +323,11 @@ function AssignmentForm({
   notice,
   onNotice,
   gone,
+  refetchError,
 }: {
   readonly submission: Submission;
   readonly gone: boolean;
+  readonly refetchError: boolean;
   readonly notice: { readonly kind: NoticeKind; readonly count: number } | null;
   readonly onNotice: (kind: NoticeKind | null) => void;
 }): ReactElement {
@@ -315,8 +341,7 @@ function AssignmentForm({
   const me = useSignedInAccount();
   const now = useNow();
   const key = submissionKey(submission.id);
-  const [local, setLocal] = useState<ReadonlyMap<string, Answer>>(new Map());
-  const [kept, setKept] = useState<ReadonlyMap<string, Answer>>(new Map());
+  const [{ local, kept }, setDraft] = useState(emptyDraft);
   const [invalid, setInvalid] = useState<ReadonlyMap<string, ApiError>>(new Map());
   const [fileRefusals, setFileRefusals] = useState<ReadonlyMap<string, FileRefusal>>(new Map());
   const [pageRefusal, setPageRefusal] = useState<ApiError | null>(null);
@@ -350,11 +375,14 @@ function AssignmentForm({
   const requestFocus = useCallback((target: FocusTarget): void => {
     setFocusRequest((previous) => ({ target, count: (previous?.count ?? 0) + 1 }));
   }, []);
+  const handledFocus = useRef(0);
   useEffect(() => {
-    if (focusRequest === null) {
+    if (focusRequest === null || handledFocus.current === focusRequest.count) {
       return;
     }
     const target = focusRequest.target;
+    if (target.kind === 'useOrHeading' && submission.version < target.version) return;
+    handledFocus.current = focusRequest.count;
     const use = document.querySelector<HTMLElement>('[data-use-answer]');
     switch (target.kind) {
       case 'useOrHeading':
@@ -366,7 +394,7 @@ function AssignmentForm({
       case 'field':
         firstFieldOf(target.question)?.focus();
     }
-  }, [focusRequest]);
+  }, [focusRequest, submission.version]);
   const failedAddresses = useRef(new Set<string>());
 
   const displayed = useMemo((): ReadonlyMap<string, Answer> => {
@@ -412,15 +440,15 @@ function AssignmentForm({
           void queryClient.cancelQueries({ queryKey: key });
           queryClient.setQueryData(key, saved);
           setPageRefusal(null);
-          setLocal((previous) => {
-            let next = previous;
+          setDraft((previous) => {
+            let next = previous.local;
             for (const entry of sent) {
               const current = next.get(entry.block.id);
               if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
                 next = withoutEntry(next, entry.block.id);
               }
             }
-            return next;
+            return { ...previous, local: next };
           });
         },
         onSavedAfterLeaving: (saved): void => {
@@ -447,15 +475,15 @@ function AssignmentForm({
       const current = displayedValue.current.get(block.id);
       return block.type === 'file' && answer.text === '' && current !== undefined && sameAnswer(block, current, answer);
     });
-    setLocal((previous) => {
-      let next = previous;
+    setDraft((previous) => {
+      let next = previous.local;
       for (const entry of files) {
         const current = next.get(entry.block.id);
         if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
           next = withoutEntry(next, entry.block.id);
         }
       }
-      return next;
+      return { ...previous, local: next };
     });
     autosave.forget(files.map((entry) => entry.block.id));
     setFileRefusals((previous) => {
@@ -470,8 +498,11 @@ function AssignmentForm({
   function handleRefusal(refusal: Refusal, sent: readonly SentAnswer[]): void {
     switch (refusal.kind) {
       case 'changed':
-        setLocal(new Map());
-        setKept(new Map());
+        autosave.stop();
+        setDraft((previous) => ({
+          local: new Map(),
+          kept: new Map([...previous.kept, ...previous.local]),
+        }));
         setInvalid(new Map());
         onNotice('changed');
         void reload().then(
@@ -535,7 +566,10 @@ function AssignmentForm({
   }, [submission, scheduler, queryClient, key]);
 
   function change(block: QuestionBlock, answer: Answer): void {
-    setLocal((previous) => withEntry(previous, block.id, answer));
+    setDraft((previous) => ({
+      local: withEntry(previous.local, block.id, answer),
+      kept: previous.kept.has(block.id) ? withoutEntry(previous.kept, block.id) : previous.kept,
+    }));
     setFileRefusals((previous) => {
       if (!previous.has(block.id)) {
         return previous;
@@ -561,17 +595,9 @@ function AssignmentForm({
     setLoadFailure(null);
     try {
       const fresh = await reload();
-      const differing = new Map<string, Answer>();
-      for (const block of fresh.blocks.filter(isQuestion)) {
-        const mine = local.get(block.id);
-        if (mine !== undefined && !sameAnswer(block, mine, fresh.answers.get(block.id) ?? emptyAnswer)) {
-          differing.set(block.id, mine);
-        }
-      }
-      setLocal(new Map());
-      setKept(differing);
+      setDraft((previous) => reconcileDraft(previous, fresh));
       autosave.reloaded(fresh.version);
-      requestFocus({ kind: 'useOrHeading' });
+      requestFocus({ kind: 'useOrHeading', version: fresh.version });
     } catch (thrown: unknown) {
       setLoadFailure(asApiError(thrown));
     } finally {
@@ -601,8 +627,7 @@ function AssignmentForm({
     switch (outcome.kind) {
       case 'submitted':
         queryClient.setQueryData(key, outcome.submission);
-        setLocal(new Map());
-        setKept(new Map());
+        setDraft(emptyDraft());
         autosave.reloaded(outcome.submission.version);
         setSubmitOpen(false);
         onNotice('submitted');
@@ -626,7 +651,7 @@ function AssignmentForm({
     }
   }
 
-  const writable = ['not_started', 'draft', 'returned'].includes(submission.status);
+  const writable = isWritable(submission);
   const total = questions.length;
   const answeredCount = questions.filter((block) => answered(block, displayed.get(block.id))).length;
   const unanswered = questions
@@ -640,7 +665,12 @@ function AssignmentForm({
   function below(block: QuestionBlock): ReactNode {
     const fileRefusal = fileRefusals.get(block.id);
     const problem = invalid.get(block.id);
-    const mine = kept.get(block.id);
+    const candidate = kept.get(block.id);
+    const mine =
+      candidate !== undefined && !sameAnswer(block, candidate, submission.answers.get(block.id) ?? emptyAnswer)
+        ? candidate
+        : undefined;
+    const canRestore = writable && submission.editable.has(block.id) && status.kind !== 'stopped' && !refetchError;
     const revealed = submission.revealed?.get(block.id);
     const reviewItem = submission.review?.items.get(block.id);
     return (
@@ -664,20 +694,31 @@ function AssignmentForm({
             <p dir="auto" className="break-words">
               {t('assignment.conflict.kept', { answer: answerText(block, mine) })}
             </p>
-            <button
-              type="button"
-              data-use-answer=""
-              onClick={() => {
-                setKept((previous) => withoutEntry(previous, block.id));
-                change(block, mine);
-                requestFocus({ kind: 'useOrField', question: block.id });
-              }}
-              aria-label={t('assignment.conflict.use')}
-              className={actionClass}
-            >
-              <UndoIcon />
-              {t('assignment.conflict.useShort')}
-            </button>
+            {canRestore ? (
+              <button
+                type="button"
+                data-use-answer=""
+                onClick={() => {
+                  const current = queryClient.getQueryState<Submission>(key);
+                  if (
+                    current?.data === undefined ||
+                    current.status === 'error' ||
+                    !isWritable(current.data) ||
+                    !current.data.editable.has(block.id) ||
+                    autosave.snapshot().kind === 'stopped'
+                  ) {
+                    return;
+                  }
+                  change(block, mine);
+                  requestFocus({ kind: 'useOrField', question: block.id });
+                }}
+                aria-label={t('assignment.conflict.use')}
+                className={actionClass}
+              >
+                <UndoIcon />
+                {t('assignment.conflict.useShort')}
+              </button>
+            ) : null}
           </div>
         )}
       </>
@@ -842,6 +883,7 @@ function AssignmentContent({ submissionId }: { readonly submissionId: string }):
       <AssignmentForm
         submission={query.data}
         gone={gone}
+        refetchError={refetchError}
         notice={notice}
         onNotice={(kind) => {
           setNotice((previous) => (kind === null ? null : { kind, count: (previous?.count ?? 0) + 1 }));
