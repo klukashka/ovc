@@ -204,6 +204,45 @@ func TestHomeRefusesAnonymousCaller(t *testing.T) {
 	}
 }
 
+func TestHomeCairoLocalDay(t *testing.T) {
+	t.Parallel()
+	for _, day := range []struct {
+		name        string
+		now         time.Time
+		moscowDate  string
+		moscowStart string
+		nextDate    string
+		nextStart   string
+	}{
+		{"skipped midnight", time.Date(2027, time.April, 30, 12, 0, 0, 0, time.UTC), "2027-04-30", "23:30", "2027-05-01", "00:30"},
+		{"ordinary day", time.Date(2027, time.May, 2, 12, 0, 0, 0, time.UTC), "2027-05-02", "23:30", "2027-05-03", "00:30"},
+		{"repeated last hour", time.Date(2027, time.October, 28, 12, 0, 0, 0, time.UTC), "2027-10-29", "00:30", "2027-10-29", "01:30"},
+	} {
+		t.Run(day.name, func(t *testing.T) {
+			t.Parallel()
+			h := newUploadHarness(t)
+			h.at(t, day.now)
+			parties := h.activeStudentInAGroup(t)
+			today := h.scheduled(t, parties.tutorToken, oneOffFor(parties.card.ID, day.moscowDate, day.moscowStart)).Lessons[0]
+			tomorrow := h.scheduled(t, parties.tutorToken, oneOffFor(parties.card.ID, day.nextDate, day.nextStart)).Lessons[0]
+			h.setTimezone(t, parties.tutor, "Africa/Cairo")
+			h.setTimezone(t, parties.student, "Africa/Cairo")
+
+			tutor := h.home(t, parties.tutorToken, "")
+			student := h.homeLessons(t, parties.studentToken, "")
+
+			items := decodedAs[[]homeLessonRef](t, tutor["today_lessons"])
+			count := decodedAs[int64](t, tutor["today_lessons_count"])
+			if count != 1 || len(items) != 1 || items[0].ID != today.ID {
+				t.Errorf("tutor counted %d lessons with items %v, want only %s", count, items, today.ID)
+			}
+			if student.todayCount != 1 || student.next.ID != today.ID || !slices.Equal(student.week, []string{today.ID, tomorrow.ID}) {
+				t.Errorf("student lessons %+v, want only %s today and %s tomorrow", student, today.ID, tomorrow.ID)
+			}
+		})
+	}
+}
+
 func TestHomeBounds(t *testing.T) {
 	t.Parallel()
 	h := newUploadHarness(t)
