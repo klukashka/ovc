@@ -191,6 +191,61 @@ func TestPanickingEffectCountsAsAFailedAttempt(t *testing.T) {
 	}
 }
 
+func TestPreviewPanicDoesNotStopEmailDispatch(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	h := newHarness(t, func() error {
+		cancel()
+		return nil
+	})
+	logger := slog.New(slog.DiscardHandler)
+	preview := make(chan (<-chan struct{}), 1)
+	h.worker.WithProgramPreview(func(ctx context.Context) error {
+		preview <- ctx.Done()
+		render := core.Run(ctx, logger, "program-render", func() error {
+			panic("preview render failure")
+		})
+		return errors.Join(<-render)
+	})
+	runCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	stopped := core.Run(runCtx, logger, "worker-under-test", func() error { return h.worker.Run(runCtx) })
+	select {
+	case previewDone := <-preview:
+		<-previewDone
+	case <-runCtx.Done():
+	}
+
+	h.insertDue(t, time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC))
+
+	select {
+	case err := <-stopped:
+		if !errors.Is(err, core.ErrPanicked) {
+			t.Fatalf("worker lost the preview panic on shutdown: %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("worker did not join its handlers on shutdown")
+	}
+	if !errors.Is(runCtx.Err(), context.Canceled) || h.performs.Load() != 1 || h.row(t).Status != domain.OutboxDone {
+		t.Fatal("the email queued after the panic was not completed exactly once")
+	}
+}
+
+func TestPreviewStartupFailureStillStopsWorker(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("preview listener unavailable")
+	running := newJobLoopWorker(t, nil).WithProgramPreview(func(context.Context) error { return failure })
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	err := running.Run(ctx)
+
+	if ctx.Err() != nil || !errors.Is(err, failure) {
+		t.Fatalf("worker returned %v with parent context error %v", err, ctx.Err())
+	}
+}
+
 func TestShutdownLetsAnEffectInProgressFinish(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
