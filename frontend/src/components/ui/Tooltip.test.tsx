@@ -43,6 +43,28 @@ describe('Tooltip', () => {
     expect(shownTooltip()).toBeNull();
   });
 
+  test('restarts the hover delay when a detached hint returns without pointerout', () => {
+    const clock = manualScheduler();
+    const control = renderTooltip(clock);
+    const anchor = control.closest('[data-hint]');
+    if (!anchor?.parentElement) throw new Error('the hint has no container');
+    const container = anchor.parentElement;
+    fireEvent.pointerOver(control, { pointerType: 'mouse' });
+    clock.pass(699);
+    anchor.remove();
+    clock.pass(1);
+    container.append(anchor);
+
+    fireEvent.pointerOver(control, { pointerType: 'mouse' });
+    clock.pass(699);
+    const early = shownTooltip();
+    clock.pass(1);
+
+    expect(early).toBeNull();
+    expect(shownTooltip()?.textContent).toBe('All students');
+    expect(clock.pendingDelays()).toEqual([]);
+  });
+
   test('a quick pass does not leave a pending hint', () => {
     const clock = manualScheduler();
     const control = renderTooltip(clock);
