@@ -1,6 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { Fragment, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
@@ -105,21 +106,6 @@ const serverFields: Readonly<Record<string, FormField>> = {
 type PickerTarget =
   { readonly kind: 'insert'; readonly at: number } | { readonly kind: 'replace'; readonly blockId: string };
 
-interface ArrivalState {
-  readonly saved: boolean;
-  readonly preview: boolean;
-}
-
-function arrivalState(state: unknown): ArrivalState {
-  if (typeof state !== 'object' || state === null || Array.isArray(state)) {
-    return { saved: false, preview: false };
-  }
-  return {
-    saved: 'bankTaskSaved' in state && state.bankTaskSaved === true,
-    preview: 'bankTaskPreview' in state && state.bankTaskPreview === true,
-  };
-}
-
 function placeOf(task: OwnTask | null): Place {
   if (task === null) {
     return emptyPlace;
@@ -132,6 +118,16 @@ function placeOf(task: OwnTask | null): Place {
     part: task.part,
     line: task.line,
   };
+}
+
+function matchesCreation(task: OwnTask, draft: TaskDraft): boolean {
+  const stored = {
+    title: task.title,
+    folderId: task.folder_id ?? null,
+    place: placeOf(task),
+    blocks: task.blocks.map((block) => blockInput(parseBlock(block))),
+  };
+  return hashKey([stored]) === hashKey([draft]);
 }
 
 function clientMessage(t: TFunction, field: FormField): string {
@@ -189,7 +185,9 @@ function ConflictNotice({ onReload }: { readonly onReload: () => Promise<boolean
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(0);
   useEffect(() => {
-    notice.current?.focus();
+    queueMicrotask(() => {
+      notice.current?.focus();
+    });
   }, []);
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-warning p-4">
@@ -239,16 +237,18 @@ function useFocusRequests(): (id: string) => void {
 }
 
 type SaveIntent = 'save' | 'preview';
+type CreationOutcome = SaveIntent | 'conflict';
+type OnCreated = (id: string, intent: CreationOutcome) => void;
 
 function Editor({
   initial,
   nodes,
-  arrival,
+  onCreated,
   onReload,
 }: {
   readonly initial: OwnTask | null;
   readonly nodes: readonly BankNode[];
-  readonly arrival: ArrivalState;
+  readonly onCreated: OnCreated;
   readonly onReload: () => Promise<boolean>;
 }): ReactElement {
   const { t } = useTranslation();
@@ -256,7 +256,6 @@ function Editor({
   const session = useSession();
   const scheduler = useScheduler();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const prefix = useId();
   const titleId = `${prefix}-title`;
   const addBlockId = `${prefix}-add-block`;
@@ -277,16 +276,16 @@ function Editor({
   const [picked, setPicked] = useState<DisplayEntries>(noDisplayEntries);
   const display = useMemo(() => displayEntries(saved ?? { blocks: [] }, picked), [saved, picked]);
   const blockProblems = useMemo(() => problemsByBlock(saved ?? { problems: [] }), [saved]);
-  const [revealed, setRevealed] = useState(arrival.saved);
+  const [revealed, setRevealed] = useState(false);
   const [uploads, setUploads] = useState<readonly PictureUpload[]>([]);
   const [picker, setPicker] = useState<PickerTarget | null>(null);
-  const [preview, setPreview] = useState<StudentAssignment | null>(() =>
-    arrival.preview && initial !== null ? { title: initial.title, blocks: ownStudentBlocks(initial.blocks) } : null,
-  );
+  const [preview, setPreview] = useState<StudentAssignment | null>(null);
   const [busy, setBusy] = useState<SaveIntent | null>(null);
   const [conflict, setConflict] = useState(false);
   const [alert, setAlert] = useState<{ readonly attempt: number; readonly message: string } | null>(null);
-  const [notice, setNotice] = useState<string | null>(arrival.saved ? t('bank.editor.saved') : null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const revision = useRef(0);
+  const created = useRef(false);
   const [creationKey] = useState(() => crypto.randomUUID());
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const pickerOpener = useRef<HTMLElement | null>(null);
@@ -345,6 +344,7 @@ function Editor({
   }
 
   function changeBlocks(change: (current: readonly Block[]) => readonly Block[]): void {
+    revision.current += 1;
     const next = change(blocksValue.current);
     blocksValue.current = next;
     setBlocks(next);
@@ -353,6 +353,7 @@ function Editor({
   }
 
   function changeTitle(value: string): void {
+    revision.current += 1;
     const next = cutToCodePoints(value, limits.title);
     setTitle(next);
     setNotice(null);
@@ -360,6 +361,7 @@ function Editor({
   }
 
   function changePlace(field: PlaceField, value: string | null): void {
+    revision.current += 1;
     const next = choose(place, field, value);
     setPlace(next);
     setNotice(null);
@@ -445,6 +447,8 @@ function Editor({
   }
 
   function addPicture(blockId: string, file: File): void {
+    revision.current += 1;
+    setNotice(null);
     const upload = new LibraryUpload(client, session, file, 'prompt_image');
     const entry: PictureUpload = { key: crypto.randomUUID(), blockId, upload };
     setUploads((current) => [...current, entry]);
@@ -540,7 +544,7 @@ function Editor({
   }
 
   async function save(intent: SaveIntent): Promise<void> {
-    if (busy !== null || conflict) {
+    if (busy !== null || conflict || (saved === null && created.current)) {
       return;
     }
     setAlert(null);
@@ -552,14 +556,16 @@ function Editor({
       return;
     }
     fieldProblems.cleared();
+    const sentRevision = revision.current;
     setBusy(intent);
     try {
-      const answer = await send({
+      const draft: TaskDraft = {
         title,
         folderId: initial?.folder_id ?? null,
         place: { subjectId, sectionId, topicId, examId: place.examId, part: place.part, line: place.line },
         blocks: blocks.map(blockInput),
-      });
+      };
+      const answer = await send(draft);
       if (answer.kind === 'conflict') {
         setConflict(true);
         return;
@@ -579,18 +585,23 @@ function Editor({
       const task = answer.task;
       queryClient.setQueryData(ownTaskKey(task.id), task);
       void queryClient.invalidateQueries({ queryKey: libraryListsKey });
-      if (saved === null) {
-        void navigate(ownTaskAddress(task.id), {
-          replace: true,
-          state: { bankTaskSaved: true, bankTaskPreview: intent === 'preview' },
-        });
+      if (saved === null && task.version !== 1) {
+        created.current = true;
+        setConflict(true);
+        onCreated(task.id, 'conflict');
         return;
       }
       setVersion(task.version);
-      setRevealed(true);
-      setNotice(t('bank.editor.saved'));
+      const current =
+        uploads.length === 0 && revision.current === sentRevision && (saved !== null || matchesCreation(task, draft));
+      setRevealed(current);
+      setNotice(current ? t('bank.editor.saved') : null);
       if (intent === 'preview') {
         setPreview({ title: task.title, blocks: ownStudentBlocks(task.blocks) });
+      }
+      if (saved === null) {
+        created.current = true;
+        onCreated(task.id, intent);
       }
     } finally {
       setBusy(null);
@@ -646,7 +657,7 @@ function Editor({
         })}
       />
       {alert === null ? null : <FormAlert key={alert.attempt}>{alert.message}</FormAlert>}
-      {conflict ? <ConflictNotice onReload={onReload} /> : null}
+      {conflict && initial !== null ? <ConflictNotice onReload={onReload} /> : null}
       <div className="flex flex-col gap-1">
         <label htmlFor={titleId} className="text-strong">
           {t('bank.editor.title')}
@@ -817,12 +828,12 @@ function Editor({
 
 function EditorContent({
   taskId,
-  arrival,
+  onCreated,
   epoch,
   onReloaded,
 }: {
   readonly taskId: string;
-  readonly arrival: ArrivalState;
+  readonly onCreated: OnCreated;
   readonly epoch: number;
   readonly onReloaded: () => void;
 }): ReactElement {
@@ -866,10 +877,10 @@ function EditorContent({
   }
   return (
     <Editor
-      key={`${taskId}-${String(epoch)}`}
+      key={epoch}
       initial={creating ? null : (task.data ?? null)}
       nodes={nodes.data}
-      arrival={epoch === 0 ? arrival : { saved: false, preview: false }}
+      onCreated={onCreated}
       onReload={async () => {
         const reloaded = await task.refetch();
         if (reloaded.data === undefined || reloaded.isError) {
@@ -889,7 +900,9 @@ export function OwnTaskEditorPage(): ReactElement {
   const { taskId = 'new' } = useParams();
   const [searchParams] = useSearchParams();
   const fromLibrary = openedFromLibrary(searchParams);
-  const arrival = arrivalState(location.state);
+  const navigate = useNavigate();
+  const [created, setCreated] = useState<{ id: string; key: string; intent: CreationOutcome } | null>(null);
+  const arrival = created?.id === taskId ? created : null;
   const client = useApiClient();
   const bankTexts = useFeatureTexts('bank', bankTextLoaders);
   const builderTexts = useFeatureTexts('builder', builderTextLoaders);
@@ -922,7 +935,7 @@ export function OwnTaskEditorPage(): ReactElement {
     <Page
       headingText={heading}
       headingDir="auto"
-      focusTitle={missing || epoch > 0 || (arrival.saved && !arrival.preview)}
+      focusTitle={missing || epoch > 0 || arrival?.intent === 'save'}
       focusRequest={epoch}
       {...(ready
         ? {
@@ -938,9 +951,14 @@ export function OwnTaskEditorPage(): ReactElement {
         <>
           {me.email_verified ? (
             <EditorContent
-              key={taskId}
+              key={creating ? location.key : (arrival?.key ?? taskId)}
               taskId={taskId}
-              arrival={arrival}
+              onCreated={(id, intent) => {
+                flushSync(() => {
+                  setCreated({ id, key: location.key, intent });
+                });
+                void navigate(ownTaskAddress(id), { replace: true });
+              }}
               epoch={epoch}
               onReloaded={() => {
                 setReloads({ taskId, epoch: epoch + 1 });
