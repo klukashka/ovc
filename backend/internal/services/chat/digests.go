@@ -173,10 +173,8 @@ func (s *Service) enqueueDigest(ctx context.Context, repos repositories.Reposito
 	if err != nil {
 		return err
 	}
-	for _, bound := range bounds {
-		if err := repos.Digests.Advance(ctx, user, bound); err != nil {
-			return err
-		}
+	if err := repos.Digests.Advance(ctx, user, bounds...); err != nil {
+		return err
 	}
 	return repos.Digests.Record(ctx, user, now)
 }

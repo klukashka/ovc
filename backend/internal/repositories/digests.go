@@ -102,8 +102,20 @@ func (r Digests) Bounds(ctx context.Context, user domain.UserID, channels []doma
 	return one(rows, err, "read digest bounds")
 }
 
-func (r Digests) Advance(ctx context.Context, user domain.UserID, bound DigestBounds) error {
-	return done(r.queries.AdvanceDigestedMarker(ctx, dbgen.AdvanceDigestedMarkerParams{UserID: pgtype.UUID{Bytes: user, Valid: true}, ChannelID: pgtype.UUID{Bytes: bound.ChannelID, Valid: true}, ThroughSeq: bound.ThroughSeq}), "advance digest marker")
+func (r Digests) Advance(ctx context.Context, user domain.UserID, bounds ...DigestBounds) error {
+	if len(bounds) == 0 {
+		return nil
+	}
+	params := dbgen.AdvanceDigestedMarkerParams{
+		UserID:      pgtype.UUID{Bytes: user, Valid: true},
+		ChannelIds:  make([]pgtype.UUID, len(bounds)),
+		ThroughSeqs: make([]int64, len(bounds)),
+	}
+	for i, bound := range bounds {
+		params.ChannelIds[i] = pgtype.UUID{Bytes: bound.ChannelID, Valid: true}
+		params.ThroughSeqs[i] = bound.ThroughSeq
+	}
+	return done(r.queries.AdvanceDigestedMarker(ctx, params), "advance digest markers")
 }
 
 func (r Digests) Record(ctx context.Context, user domain.UserID, now time.Time) error {

@@ -14,20 +14,26 @@ import (
 )
 
 const advanceDigestedMarker = `-- name: AdvanceDigestedMarker :exec
-UPDATE channel_members SET digested_through_seq = GREATEST(channel_members.digested_through_seq, $1::bigint)
+WITH bounds AS (
+    SELECT unnest($2::uuid[]) AS channel_id,
+        unnest($3::bigint[]) AS through_seq
+)
+UPDATE channel_members SET digested_through_seq = bounds.through_seq
 FROM active_channel_members AS active
+JOIN bounds ON bounds.channel_id = active.channel_id
 WHERE active.channel_id = channel_members.channel_id AND active.user_id = channel_members.user_id
-    AND channel_members.channel_id = $2::uuid AND channel_members.user_id = $3::uuid
+    AND channel_members.user_id = $1::uuid
+    AND channel_members.digested_through_seq < bounds.through_seq
 `
 
 type AdvanceDigestedMarkerParams struct {
-	ThroughSeq int64
-	ChannelID  pgtype.UUID
-	UserID     pgtype.UUID
+	UserID      pgtype.UUID
+	ChannelIds  []pgtype.UUID
+	ThroughSeqs []int64
 }
 
 func (q *Queries) AdvanceDigestedMarker(ctx context.Context, arg AdvanceDigestedMarkerParams) error {
-	_, err := q.db.Exec(ctx, advanceDigestedMarker, arg.ThroughSeq, arg.ChannelID, arg.UserID)
+	_, err := q.db.Exec(ctx, advanceDigestedMarker, arg.UserID, arg.ChannelIds, arg.ThroughSeqs)
 	return err
 }
 
