@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"ovc/backend/internal/adapters/mail"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/services/chat"
+	"ovc/backend/internal/testdb"
 )
 
 func digestFixture(t *testing.T) (*authHarness, endingParties, string) {
@@ -58,6 +60,104 @@ func TestADigestIsSentAfterTenMinutesOffline(t *testing.T) {
 	messages := h.digestsFor(t, studentEmail)
 	if before != 0 || len(messages) != 1 || !strings.Contains(messages[0].Text, groupName+": 1") || h.digestPending(t, parties.student) {
 		t.Fatalf("before %d, digests %v, pending %t", before, subjects(messages), h.digestPending(t, parties.student))
+	}
+}
+
+type digestMarker struct {
+	through     int64
+	transaction string
+	command     string
+}
+
+func (h *authHarness) digestMarkers(t *testing.T, student domain.UserID) map[string]digestMarker {
+	t.Helper()
+	rows, err := h.database.Pool.Query(t.Context(), `SELECT channel_id::text, digested_through_seq, xmin::text, cmin::text
+FROM channel_members WHERE user_id = $1`, student)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	markers := make(map[string]digestMarker)
+	for rows.Next() {
+		var channel string
+		var marker digestMarker
+		if err := rows.Scan(&channel, &marker.through, &marker.transaction, &marker.command); err != nil {
+			t.Fatal(err)
+		}
+		markers[channel] = marker
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return markers
+}
+
+func TestDigestOnlyWritesTheLaggingMemberOfTwentyChannels(t *testing.T) {
+	h, parties, channel := digestFixture(t)
+	for index := 0; index < 18; index++ {
+		h.newGroup(t, parties.tutorToken, fmt.Sprintf("Quiet channel %02d", index), []string{parties.card.ID})
+	}
+	h.at(t, authStart.Add(11*time.Minute))
+	before := h.digestMarkers(t, parties.student)
+	tutorBefore := h.digestMarkers(t, parties.tutor)
+	window := testdb.WatchStatements(t, h.database)
+
+	h.queueDigests(t)
+	executed := window.Executed(t)
+	after := h.digestMarkers(t, parties.student)
+	tutorAfter := h.digestMarkers(t, parties.tutor)
+	h.tick(t)
+	h.tickAt(t, authStart.Add(42*time.Minute))
+
+	var updates int64
+	for _, statement := range executed {
+		query := strings.Join(strings.Fields(strings.ToUpper(statement.Query)), " ")
+		if strings.Contains(query, "UPDATE CHANNEL_MEMBERS ") {
+			updates += statement.Calls
+		}
+	}
+	if updates != 1 {
+		t.Fatalf("digest executed %d channel membership updates, want one", updates)
+	}
+	if len(before) != 20 || len(after) != 20 || before[channel].through != 0 || after[channel].through != 1 {
+		t.Fatalf("unexpected digest bounds across %d channels before and %d after", len(before), len(after))
+	}
+	if before[channel].transaction == "" || before[channel].transaction == after[channel].transaction {
+		t.Fatal("the digest did not rewrite the lagging membership")
+	}
+	for id, marker := range before {
+		if id != channel && after[id] != marker {
+			t.Fatal("the digest rewrote an up-to-date membership")
+		}
+	}
+	if tutorBefore[channel].transaction == "" || !maps.Equal(tutorBefore, tutorAfter) {
+		t.Fatal("the student digest changed the sender's membership")
+	}
+	if len(h.digestsFor(t, studentEmail)) != 1 || h.digestPending(t, parties.student) {
+		t.Fatal("expected one digest and no pending revision")
+	}
+}
+
+func TestDigestAdvancesAllLaggingBoundsInOneStatement(t *testing.T) {
+	t.Parallel()
+	h, parties, group := digestFixture(t)
+	direct := h.directChannel(t, parties.card.ID).ID
+	h.sent(t, parties.tutorToken, group, "Another unread message")
+	deleted := h.sent(t, parties.tutorToken, direct, "Removed before the digest")
+	h.mustAnswer(t, h.deleteMessage(t, parties.tutorToken, deleted.ID), http.StatusNoContent)
+	h.at(t, authStart.Add(11*time.Minute))
+
+	h.queueDigests(t)
+	markers := h.digestMarkers(t, parties.student)
+	h.tick(t)
+
+	if markers[group].through != 2 || markers[direct].through != 1 || markers[group].transaction != markers[direct].transaction ||
+		markers[group].command != markers[direct].command {
+		t.Fatal("the same digest statement must cover both the counted and the empty channel")
+	}
+	messages := h.digestsFor(t, studentEmail)
+	if len(messages) != 1 || !strings.Contains(messages[0].Text, groupName+": 2") || strings.Contains(messages[0].Text, endingTutorAccountName+": 1") {
+		t.Fatalf("unexpected digest after deletion: %v", subjects(messages))
 	}
 }
 

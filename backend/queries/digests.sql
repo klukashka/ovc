@@ -60,10 +60,16 @@ GROUP BY member.channel_id, member.last_read_seq, member.digested_through_seq, m
 ORDER BY member.channel_id;
 
 -- name: AdvanceDigestedMarker :exec
-UPDATE channel_members SET digested_through_seq = GREATEST(channel_members.digested_through_seq, sqlc.arg(through_seq)::bigint)
+WITH bounds AS (
+    SELECT unnest(sqlc.arg(channel_ids)::uuid[]) AS channel_id,
+        unnest(sqlc.arg(through_seqs)::bigint[]) AS through_seq
+)
+UPDATE channel_members SET digested_through_seq = bounds.through_seq
 FROM active_channel_members AS active
+JOIN bounds ON bounds.channel_id = active.channel_id
 WHERE active.channel_id = channel_members.channel_id AND active.user_id = channel_members.user_id
-    AND channel_members.channel_id = sqlc.arg(channel_id)::uuid AND channel_members.user_id = sqlc.arg(user_id)::uuid;
+    AND channel_members.user_id = sqlc.arg(user_id)::uuid
+    AND channel_members.digested_through_seq < bounds.through_seq;
 
 -- name: RecordDigestTime :exec
 UPDATE digest_state SET last_digest_at = sqlc.arg(now)::timestamptz WHERE user_id = @user_id;
