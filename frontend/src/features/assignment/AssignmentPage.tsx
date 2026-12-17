@@ -117,6 +117,43 @@ function withoutEntry(map: ReadonlyMap<string, Answer>, key: string): ReadonlyMa
   return next;
 }
 
+interface DraftAnswers {
+  readonly local: ReadonlyMap<string, Answer>;
+  readonly kept: ReadonlyMap<string, readonly Answer[]>;
+}
+
+function emptyDraft(): DraftAnswers {
+  return { local: new Map(), kept: new Map() };
+}
+
+function canAnswer(work: Submission, id: string): boolean {
+  return ['not_started', 'draft', 'returned'].includes(work.status) && work.editable.has(id);
+}
+
+function reconcile(draft: DraftAnswers, fresh: Submission, replaceFields: boolean): DraftAnswers {
+  const local = new Map<string, Answer>();
+  const kept = new Map<string, readonly Answer[]>();
+  for (const block of fresh.blocks.filter(isQuestion)) {
+    const saved = fresh.answers.get(block.id) ?? emptyAnswer;
+    const current = draft.local.get(block.id);
+    const choices: Answer[] = [];
+    if (current !== undefined) {
+      if (!replaceFields && canAnswer(fresh, block.id)) {
+        local.set(block.id, current);
+      } else if (!sameAnswer(block, current, saved)) {
+        choices.push(current);
+      }
+    }
+    for (const prior of draft.kept.get(block.id) ?? []) {
+      if (!sameAnswer(block, prior, saved) && (current === undefined || !sameAnswer(block, prior, current))) {
+        choices.push(prior);
+      }
+    }
+    if (choices.length > 0) kept.set(block.id, choices);
+  }
+  return { local, kept };
+}
+
 function answerText(block: QuestionBlock, answer: Answer): string {
   switch (block.type) {
     case 'single_choice':
@@ -314,9 +351,9 @@ function AssignmentForm({
   const scheduler = useScheduler();
   const me = useSignedInAccount();
   const now = useNow();
-  const key = submissionKey(submission.id);
-  const [local, setLocal] = useState<ReadonlyMap<string, Answer>>(new Map());
-  const [kept, setKept] = useState<ReadonlyMap<string, Answer>>(new Map());
+  const key = useMemo(() => submissionKey(submission.id), [submission.id]);
+  const [{ local, kept }, setDraft] = useState(emptyDraft);
+  const awaitingLatest = useRef(false);
   const [invalid, setInvalid] = useState<ReadonlyMap<string, ApiError>>(new Map());
   const [fileRefusals, setFileRefusals] = useState<ReadonlyMap<string, FileRefusal>>(new Map());
   const [pageRefusal, setPageRefusal] = useState<ApiError | null>(null);
@@ -407,20 +444,24 @@ function AssignmentForm({
             .filter(isQuestion)
             .filter((block) => ids.includes(block.id))
             .map((block) => ({ block, answer: displayedValue.current.get(block.id) ?? emptyAnswer })),
-        send: (request): Promise<SaveOutcome> => saveAnswers(client, submission.id, request),
+        send: (request): Promise<SaveOutcome> =>
+          session.currentEpoch() === sessionEpoch
+            ? saveAnswers(client, submission.id, request)
+            : Promise.resolve({ kind: 'changed' }),
         onSaved: (saved, sent): void => {
+          if (session.currentEpoch() !== sessionEpoch) return;
           void queryClient.cancelQueries({ queryKey: key });
           queryClient.setQueryData(key, saved);
           setPageRefusal(null);
-          setLocal((previous) => {
-            let next = previous;
+          setDraft((previous) => {
+            let next = previous.local;
             for (const entry of sent) {
               const current = next.get(entry.block.id);
               if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
                 next = withoutEntry(next, entry.block.id);
               }
             }
-            return next;
+            return reconcile({ ...previous, local: next }, saved, false);
           });
         },
         onSavedAfterLeaving: (saved): void => {
@@ -432,6 +473,7 @@ function AssignmentForm({
           );
         },
         onRefused: (refusal: Refusal, sent): void => {
+          if (session.currentEpoch() !== sessionEpoch) return;
           refusalHandler.current(refusal, sent);
         },
       }),
@@ -447,15 +489,15 @@ function AssignmentForm({
       const current = displayedValue.current.get(block.id);
       return block.type === 'file' && answer.text === '' && current !== undefined && sameAnswer(block, current, answer);
     });
-    setLocal((previous) => {
-      let next = previous;
+    setDraft((previous) => {
+      let next = previous.local;
       for (const entry of files) {
         const current = next.get(entry.block.id);
         if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
           next = withoutEntry(next, entry.block.id);
         }
       }
-      return next;
+      return { ...previous, local: next };
     });
     autosave.forget(files.map((entry) => entry.block.id));
     setFileRefusals((previous) => {
@@ -470,19 +512,14 @@ function AssignmentForm({
   function handleRefusal(refusal: Refusal, sent: readonly SentAnswer[]): void {
     switch (refusal.kind) {
       case 'changed':
-        setLocal(new Map());
-        setKept(new Map());
+        awaitingLatest.current = true;
         setInvalid(new Map());
         onNotice('changed');
-        void reload().then(
-          (fresh) => {
-            autosave.reloaded(fresh.version);
-          },
-          () => {
-            autosave.reloaded(submissionValue.current.version);
+        void reload().catch((error: unknown) => {
+          if (asApiError(error).status !== 404 && session.currentEpoch() === sessionEpoch) {
             void queryClient.invalidateQueries({ queryKey: key });
-          },
-        );
+          }
+        });
         return;
       case 'gone':
         refuseFiles(sent, 'unavailable');
@@ -511,6 +548,40 @@ function AssignmentForm({
   }, [autosave, submission.version]);
 
   useEffect(() => {
+    const cache = queryClient.getQueryCache();
+    return cache.subscribe((event) => {
+      if (event.type !== 'updated' || event.query !== cache.find({ queryKey: key, exact: true })) return;
+      if (session.currentEpoch() !== sessionEpoch) return;
+      if (event.action.type === 'error' && asApiError(event.action.error).status === 404) {
+        awaitingLatest.current = false;
+        autosave.drop();
+        displayedValue.current = new Map();
+        setDraft(emptyDraft());
+        setLoadFailure(null);
+        setInvalid(new Map());
+        setFileRefusals(new Map());
+        return;
+      }
+      if (event.action.type !== 'success' || event.action.manual) return;
+      const fresh = queryClient.getQueryData<Submission>(key);
+      if (fresh === undefined) return;
+      const requested = awaitingLatest.current;
+      const state = autosave.snapshot().kind;
+      const frozen = [...local.keys()].filter((id) => !canAnswer(fresh, id));
+      const reset = requested || state === 'stopped' || (frozen.length > 0 && state !== 'saving');
+      awaitingLatest.current = false;
+      setDraft((draft) => reconcile(draft, fresh, reset));
+      if (reset) {
+        autosave.reloaded(fresh.version);
+        setLoadFailure(null);
+        if (state === 'conflict') requestFocus({ kind: 'useOrHeading' });
+      } else if (frozen.length > 0) {
+        autosave.forget(frozen);
+      }
+    });
+  }, [autosave, key, local, queryClient, requestFocus, session, sessionEpoch]);
+
+  useEffect(() => {
     autosave.resume();
     return (): void => {
       autosave.leave();
@@ -524,6 +595,7 @@ function AssignmentForm({
   }, [autosave, gone]);
 
   useEffect(() => {
+    if (gone) return undefined;
     const expiry = earliestExpiry(submission);
     if (expiry === null) {
       return undefined;
@@ -532,10 +604,10 @@ function AssignmentForm({
     return scheduler.schedule(wait, () => {
       void queryClient.invalidateQueries({ queryKey: key });
     });
-  }, [submission, scheduler, queryClient, key]);
+  }, [gone, submission, scheduler, queryClient, key]);
 
   function change(block: QuestionBlock, answer: Answer): void {
-    setLocal((previous) => withEntry(previous, block.id, answer));
+    setDraft((previous) => ({ ...previous, local: withEntry(previous.local, block.id, answer) }));
     setFileRefusals((previous) => {
       if (!previous.has(block.id)) {
         return previous;
@@ -557,21 +629,11 @@ function AssignmentForm({
   }
 
   async function loadLatest(): Promise<void> {
+    awaitingLatest.current = true;
     setLoading(true);
     setLoadFailure(null);
     try {
-      const fresh = await reload();
-      const differing = new Map<string, Answer>();
-      for (const block of fresh.blocks.filter(isQuestion)) {
-        const mine = local.get(block.id);
-        if (mine !== undefined && !sameAnswer(block, mine, fresh.answers.get(block.id) ?? emptyAnswer)) {
-          differing.set(block.id, mine);
-        }
-      }
-      setLocal(new Map());
-      setKept(differing);
-      autosave.reloaded(fresh.version);
-      requestFocus({ kind: 'useOrHeading' });
+      await reload();
     } catch (thrown: unknown) {
       setLoadFailure(asApiError(thrown));
     } finally {
@@ -601,8 +663,7 @@ function AssignmentForm({
     switch (outcome.kind) {
       case 'submitted':
         queryClient.setQueryData(key, outcome.submission);
-        setLocal(new Map());
-        setKept(new Map());
+        setDraft(emptyDraft());
         autosave.reloaded(outcome.submission.version);
         setSubmitOpen(false);
         onNotice('submitted');
@@ -640,7 +701,11 @@ function AssignmentForm({
   function below(block: QuestionBlock): ReactNode {
     const fileRefusal = fileRefusals.get(block.id);
     const problem = invalid.get(block.id);
-    const mine = kept.get(block.id);
+    const editing = local.get(block.id);
+    const choices = (kept.get(block.id) ?? []).filter(
+      (choice) => editing === undefined || !sameAnswer(block, editing, choice),
+    );
+    const available = canAnswer(submission, block.id) && status.kind !== 'conflict' && !uploading.has(block.id);
     const revealed = submission.revealed?.get(block.id);
     const reviewItem = submission.review?.items.get(block.id);
     return (
@@ -659,27 +724,42 @@ function AssignmentForm({
         {problem === undefined ? null : (
           <p className="text-small text-danger">{t(`fieldErrors.${problem.fields[0]?.code ?? 'invalid'}`)}</p>
         )}
-        {mine === undefined ? null : (
-          <div className="flex flex-col items-start gap-1 rounded-md bg-hover p-3">
+        {choices.map((mine, index) => (
+          <div key={index} className="flex flex-col items-start gap-1 rounded-md bg-hover p-3">
             <p dir="auto" className="break-words">
               {t('assignment.conflict.kept', { answer: answerText(block, mine) })}
             </p>
-            <button
-              type="button"
-              data-use-answer=""
-              onClick={() => {
-                setKept((previous) => withoutEntry(previous, block.id));
-                change(block, mine);
-                requestFocus({ kind: 'useOrField', question: block.id });
-              }}
-              aria-label={t('assignment.conflict.use')}
-              className={actionClass}
-            >
-              <UndoIcon />
-              {t('assignment.conflict.useShort')}
-            </button>
+            {available ? (
+              <button
+                type="button"
+                data-use-answer=""
+                onClick={() => {
+                  setDraft((previous) => {
+                    const next = new Map(previous.kept);
+                    const current = previous.local.get(block.id);
+                    const others = choices.filter((choice) => choice !== mine);
+                    if (
+                      current !== undefined &&
+                      !sameAnswer(block, current, mine) &&
+                      !sameAnswer(block, current, submission.answers.get(block.id) ?? emptyAnswer)
+                    ) {
+                      others.unshift(current);
+                    }
+                    next.set(block.id, others);
+                    return { ...previous, kept: next };
+                  });
+                  change(block, mine);
+                  requestFocus({ kind: 'useOrField', question: block.id });
+                }}
+                aria-label={t('assignment.conflict.use')}
+                className={actionClass}
+              >
+                <UndoIcon />
+                {t('assignment.conflict.useShort')}
+              </button>
+            ) : null}
           </div>
-        )}
+        ))}
       </>
     );
   }

@@ -470,6 +470,34 @@ test.describe('answering an assignment', () => {
     await expect(question(page, 2).getByRole('button', { name: 'Use this answer', exact: true })).toBeFocused();
   });
 
+  test('typing during Load the latest keeps the last input without sending it', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const work = await reachConflict(page, deployment, diagnostics, { text: 'went' }, 'gone');
+    const path = `/api/v1/submissions/${work.submissionId}`;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**${path}`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const reading = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest', exact: true }).click();
+    await reading;
+
+    await textAnswer(page).fill('went again');
+    release();
+
+    await expect(textAnswer(page)).toHaveValue('gone');
+    await expect(question(page, 2).getByText('Your unsaved answer: went again', { exact: true })).toBeVisible();
+    await expect(question(page, 2).getByRole('button', { name: 'Use this answer' })).toHaveCount(1);
+    expect((await storedAnswers(deployment, work.anna, work.submissionId)).texts).toEqual(['gone']);
+  });
+
   test('Load the latest moves focus to the page heading when no unsaved answer differs', async ({
     page,
     deployment,

@@ -6,12 +6,13 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { SchedulerContext } from '../../app/clock.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
-import { pastSimpleSubmission } from '../../lib/api/fakeSubmissions.ts';
+import { pastSimpleQuestions, pastSimpleSubmission } from '../../lib/api/fakeSubmissions.ts';
 import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { AssignmentPage } from './AssignmentPage.tsx';
 import { autosaveDelayMilliseconds } from './autosave.ts';
+import { submissionKey } from './keys.ts';
 import { assignmentTexts } from './texts.en.ts';
 
 afterEach(() => {
@@ -24,6 +25,7 @@ const tutor = { id: 'tutor-1', name: 'Maria', email: 'maria@example.org', passwo
 const student = { id: 'student-1', name: 'Anna', email: 'anna@example.org', password: 'another long password' };
 
 interface ShownAssignment {
+  readonly cache: QueryClient;
   readonly server: FakeAuthServer;
   readonly scheduler: ManualScheduler;
 }
@@ -34,6 +36,7 @@ async function prepareAssignment(): Promise<ShownAssignment & { readonly show: (
   server.addAccount({ ...student, role: 'student' });
   server.addSubmission(student.email, tutor.email, pastSimpleSubmission(submissionId));
   const scheduler = manualScheduler();
+  const cache = new QueryClient();
   const session = new Session({ origin, transport: server.transport(), locks: memoryLocks(), scheduler });
   await session.signIn(student.email, student.password);
   const router = createMemoryRouter(
@@ -55,7 +58,7 @@ async function prepareAssignment(): Promise<ShownAssignment & { readonly show: (
       <SchedulerContext value={scheduler}>
         <SessionContext value={session}>
           <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-            <QueryClientProvider client={new QueryClient()}>
+            <QueryClientProvider client={cache}>
               <I18nextProvider i18n={i18n}>
                 <RouterProvider router={router} />
               </I18nextProvider>
@@ -65,14 +68,14 @@ async function prepareAssignment(): Promise<ShownAssignment & { readonly show: (
       </SchedulerContext>,
     );
   };
-  return { server, scheduler, show };
+  return { server, scheduler, cache, show };
 }
 
 async function showAssignment(): Promise<ShownAssignment> {
-  const { server, scheduler, show } = await prepareAssignment();
+  const { server, scheduler, cache, show } = await prepareAssignment();
   show();
   await screen.findByRole('heading', { level: 1, name: 'Past simple' });
-  return { server, scheduler };
+  return { server, scheduler, cache };
 }
 
 function question(number: number): HTMLElement {
@@ -103,6 +106,162 @@ describe('the assignment page while its texts load', () => {
 
     expect(heading).not.toBe(loadingHeading);
     expect(document.activeElement).toBe(heading);
+  });
+});
+
+function storedWork(text: string, version: number): ReturnType<typeof pastSimpleSubmission> {
+  return {
+    ...pastSimpleSubmission(submissionId),
+    version,
+    status: 'draft',
+    answers: [{ question_id: pastSimpleQuestions.text, value: { text }, files: [] }],
+  };
+}
+
+async function conflictWith(work: ShownAssignment, text: string, version: number): Promise<HTMLElement> {
+  work.server.addSubmission(student.email, tutor.email, storedWork('stored', version));
+  fireEvent.change(within(question(2)).getByRole('textbox'), { target: { value: text } });
+  await letTheAutosaveRun(work.scheduler);
+  return screen.findByRole('button', { name: assignmentTexts.conflict.load });
+}
+
+async function failedSecondLoad(): Promise<ShownAssignment> {
+  const work = await showAssignment();
+  fireEvent.click(await conflictWith(work, 'first', 2));
+  await screen.findByText('Your unsaved answer: first');
+  const load = await conflictWith(work, 'second', 3);
+  work.server.advance(16 * 60);
+  work.server.failNextAccountCheck();
+  fireEvent.click(load);
+  await screen.findByRole('button', { name: 'Try again' });
+  return work;
+}
+
+async function refreshWork(cache: QueryClient): Promise<void> {
+  await act(async () => {
+    await cache.invalidateQueries({ queryKey: submissionKey(submissionId) });
+  });
+}
+
+describe('assignment conflict recovery', () => {
+  test('a 503 keeps the field and the earlier alternative until the load succeeds', async () => {
+    const work = await showAssignment();
+    fireEvent.click(await conflictWith(work, 'first', 2));
+    await screen.findByText('Your unsaved answer: first');
+    const load = await conflictWith(work, 'second', 3);
+    work.server.advance(16 * 60);
+    work.server.failNextRefresh();
+
+    fireEvent.click(load);
+
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getByText('Your unsaved answer: first').isConnected).toBe(true);
+    expect(screen.getByDisplayValue('second').isConnected).toBe(true);
+    expect(load.isConnected).toBe(true);
+  });
+
+  test('retry restores the stored field and retains both distinct alternatives without saving', async () => {
+    const work = await failedSecondLoad();
+    fireEvent.change(within(question(2)).getByRole('textbox'), { target: { value: 'latest' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('Your unsaved answer: latest');
+    await letTheAutosaveRun(work.scheduler);
+
+    expect(screen.getByDisplayValue('stored').isConnected).toBe(true);
+    expect(screen.getByText('Your unsaved answer: first').isConnected).toBe(true);
+    expect(screen.getAllByRole('button', { name: assignmentTexts.conflict.use })).toHaveLength(2);
+    expect(work.server.submissions.saves).toHaveLength(2);
+  });
+
+  test('retry focuses the first available alternative', async () => {
+    await failedSecondLoad();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getAllByRole('button', { name: assignmentTexts.conflict.use })[0]);
+    });
+  });
+
+  test('a background retry removes duplicates and only an explicit choice saves at the new version', async () => {
+    const work = await failedSecondLoad();
+    work.server.addSubmission(student.email, tutor.email, storedWork('first', 4));
+    await refreshWork(work.cache);
+    await screen.findByText('Your unsaved answer: second');
+
+    fireEvent.click(screen.getByRole('button', { name: assignmentTexts.conflict.use }));
+    await letTheAutosaveRun(work.scheduler);
+
+    await screen.findByText('Saved');
+    expect(screen.getByDisplayValue('second').isConnected).toBe(true);
+    expect(work.server.submissions.saves).toHaveLength(3);
+    expect(work.server.submissions.saves[2]).toContain('"version":4');
+    expect(work.server.submissions.saves[2]).toContain('"text":"second"');
+  });
+
+  test('a frozen question shows the stored value without offering a write', async () => {
+    const work = await failedSecondLoad();
+    work.server.addSubmission(student.email, tutor.email, {
+      ...storedWork('submitted', 4),
+      status: 'submitted',
+      editable_question_ids: [],
+    });
+
+    await refreshWork(work.cache);
+    await screen.findByDisplayValue('submitted');
+    await letTheAutosaveRun(work.scheduler);
+
+    expect(screen.queryByRole('button', { name: assignmentTexts.conflict.use })).toBeNull();
+    expect(work.server.submissions.saves).toHaveLength(2);
+  });
+
+  test('a background read freezing a pending answer cancels the queued write', async () => {
+    const work = await showAssignment();
+    fireEvent.change(within(question(2)).getByRole('textbox'), { target: { value: 'pending' } });
+    work.server.addSubmission(student.email, tutor.email, {
+      ...storedWork('submitted', 2),
+      status: 'submitted',
+      editable_question_ids: [],
+    });
+
+    await refreshWork(work.cache);
+    await screen.findByDisplayValue('submitted');
+    await letTheAutosaveRun(work.scheduler);
+
+    expect(screen.getByText('Your unsaved answer: pending').isConnected).toBe(true);
+    expect(screen.queryByRole('button', { name: assignmentTexts.conflict.use })).toBeNull();
+    expect(work.server.submissions.saves).toHaveLength(0);
+  });
+
+  test('choosing one alternative focuses the remaining one after two conflicts', async () => {
+    const work = await failedSecondLoad();
+    await refreshWork(work.cache);
+    await screen.findByText('Your unsaved answer: second');
+    const [first] = screen.getAllByRole('button', { name: assignmentTexts.conflict.use });
+    if (first === undefined) throw new Error('missing alternative');
+
+    fireEvent.click(first);
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: assignmentTexts.conflict.use }));
+    expect(screen.getByText('Your unsaved answer: first').isConnected).toBe(true);
+  });
+
+  test('a confirmed 404 clears edits and alternatives even if access returns', async () => {
+    const work = await failedSecondLoad();
+    work.server.addAccount({ ...student, role: 'student', id: 'student-2', email: 'other@example.org' });
+    work.server.addSubmission('other@example.org', tutor.email, storedWork('other', 4));
+
+    await refreshWork(work.cache);
+    await screen.findByText(assignmentTexts.gone);
+    work.server.addSubmission(student.email, tutor.email, storedWork('restored', 5));
+    await refreshWork(work.cache);
+    await screen.findByDisplayValue('restored');
+    await letTheAutosaveRun(work.scheduler);
+
+    expect(screen.queryByText(/Your unsaved answer:/)).toBeNull();
+    expect(screen.queryByText(assignmentTexts.conflict.banner)).toBeNull();
+    expect(work.server.submissions.saves).toHaveLength(2);
   });
 });
 
