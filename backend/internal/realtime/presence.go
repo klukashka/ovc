@@ -225,6 +225,7 @@ func (g *Gateway) ExtendPresence(ctx context.Context) error {
 	operation, cancel := context.WithTimeout(ctx, g.deps.Timing.PresenceTimeout)
 	defer cancel()
 	g.mu.Lock()
+	draining := g.closing
 	targets := make(map[*account]uint64, len(g.accounts))
 	for user, found := range g.accounts {
 		if found.gone {
@@ -237,13 +238,20 @@ func (g *Gateway) ExtendPresence(ctx context.Context) error {
 		}
 	}
 	g.mu.Unlock()
+	var firstFailure error
 	for found, target := range targets {
 		for {
 			g.mu.Lock()
 			done, err, changed := found.persisted >= target || found.gone, found.failed, found.changed
 			g.mu.Unlock()
 			if err != nil {
-				return err
+				if !draining {
+					return err
+				}
+				if firstFailure == nil {
+					firstFailure = err
+				}
+				break
 			}
 			if done {
 				break
@@ -251,11 +259,14 @@ func (g *Gateway) ExtendPresence(ctx context.Context) error {
 			select {
 			case <-changed:
 			case <-operation.Done():
+				if firstFailure != nil {
+					return errors.Join(firstFailure, operation.Err())
+				}
 				return operation.Err()
 			}
 		}
 	}
-	return nil
+	return firstFailure
 }
 
 func (g *Gateway) pendingPresenceLocked() int {
