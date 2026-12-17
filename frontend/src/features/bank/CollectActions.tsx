@@ -1,47 +1,52 @@
-import { type ReactElement, type ReactNode, useId, useState } from 'react';
+import { type ReactElement, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { CheckIcon, Outline } from '../../components/ui/icons.tsx';
-import { useApiClient } from '../../lib/api/client.ts';
-import {
-  type BankRefusal,
-  type Bookmark,
-  removeBookmark,
-  asBankRefusal,
-  basketLimit,
-  copySharedTask,
-  ownTaskAddress,
-} from './api.ts';
+import { type BankRefusal, asBankRefusal, basketLimit, ownTaskAddress } from './api.ts';
 import { entryOf, useBasket, useBasketActions } from './basket.ts';
 import { bankRefusalText, isGone } from './refusals.ts';
+import type { BankBookmarks } from './search.ts';
 import type { TaskView } from './taskView.ts';
 
 export function CollectActions({
+  bookmarks,
   view,
   number,
   leading,
   onGone,
 }: {
+  readonly bookmarks: BankBookmarks;
   readonly view: TaskView;
   readonly number: number;
   readonly leading?: ReactNode;
   readonly onGone: () => void;
 }): ReactElement {
   const { t } = useTranslation();
-  const client = useApiClient();
+  const button = useRef<HTMLButtonElement>(null);
+  const previousLink = useRef<HTMLAnchorElement>(null);
+  const openLink = useCallback((link: HTMLAnchorElement | null): void => {
+    if (link === null && previousLink.current === document.activeElement) button.current?.focus();
+    previousLink.current = link;
+  }, []);
   const basket = useBasket();
   const actions = useBasketActions();
   const limitId = useId();
-  const [busy, setBusy] = useState<'copy' | 'basket' | null>(null);
-  const [copied, setCopied] = useState<Bookmark | null>(view.bookmark ?? null);
-  const [notice, setNotice] = useState<'added' | 'removed' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const bookmark = view.bank === 'shared' ? bookmarks.states.get(view.id) : undefined;
+  const copied = bookmark?.copy ?? null;
+  const notice = bookmark?.notice;
   const [problem, setProblem] = useState<string | null>(null);
   const entry = entryOf(basket.data, view.bank, view.id);
   const pressed = entry !== undefined;
   const full = !pressed && (basket.data?.entries.length ?? 0) >= basketLimit;
-  const unavailable = busy !== null || full;
+  const unavailable = busy || bookmark?.busy === true || full;
+  const locked = busy || !bookmark || bookmark.busy || bookmark.retry !== null || bookmark.gone;
+
+  useEffect(() => {
+    if (bookmark?.gone) onGone();
+  }, [bookmark, onGone]);
 
   function refused(thrown: unknown): void {
     const refusal: BankRefusal = asBankRefusal(thrown);
@@ -52,39 +57,9 @@ export function CollectActions({
     setProblem(bankRefusalText(t, refusal));
   }
 
-  async function toggleBookmark(): Promise<void> {
-    if (busy !== null) return;
-    if (copied !== null && copied.version > 1 && !window.confirm(t('bank.collect.confirmRemoval', { task: number })))
-      return;
-    setProblem(null);
-    setNotice(null);
-    setBusy('copy');
-    try {
-      if (copied === null) {
-        const task = await copySharedTask(client, view.id);
-        setCopied({ id: task.id, version: task.version });
-        setNotice('added');
-      } else {
-        await removeBookmark(client, view.id, copied);
-        setCopied(null);
-        setNotice('removed');
-        if (entryOf(basket.data, 'own', copied.id) !== undefined) await actions.reload();
-      }
-    } catch (thrown: unknown) {
-      const status = asBankRefusal(thrown).error.status;
-      if (copied !== null && (status === 409 || status === 404)) {
-        setProblem(t('bank.collect.stale'));
-      } else {
-        refused(thrown);
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function toggle(): Promise<void> {
     setProblem(null);
-    setBusy('basket');
+    setBusy(true);
     try {
       if (entry === undefined) {
         await actions.add(view.bank, view.id);
@@ -94,7 +69,7 @@ export function CollectActions({
     } catch (thrown: unknown) {
       refused(thrown);
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
@@ -105,13 +80,18 @@ export function CollectActions({
         {view.bank === 'shared' ? (
           <button
             type="button"
-            aria-busy={busy === 'copy'}
-            aria-disabled={busy !== null}
+            ref={button}
+            aria-busy={bookmark?.busy ?? false}
+            aria-disabled={locked}
             aria-pressed={copied !== null}
             aria-label={t('bank.collect.toOwnLabel', { task: number })}
             onClick={(event) => {
               event.currentTarget.focus({ preventScroll: true });
-              void toggleBookmark();
+              if (locked) return;
+              setProblem(null);
+              void bookmarks.toggle(view.id, copied, () =>
+                window.confirm(t('bank.collect.confirmRemoval', { task: number })),
+              );
             }}
             data-hint={t(copied ? 'bank.collect.removeOwn' : 'bank.collect.toOwn')}
           >
@@ -125,7 +105,7 @@ export function CollectActions({
           type="button"
           aria-pressed={pressed}
           aria-disabled={unavailable}
-          aria-busy={busy === 'basket'}
+          aria-busy={busy}
           aria-label={t('bank.collect.toBasketLabel', { task: number })}
           aria-describedby={full ? limitId : undefined}
           onClick={(event) => {
@@ -158,16 +138,34 @@ export function CollectActions({
         ) : null}
       </div>
       <p role="status" className="text-small empty:hidden">
+        {notice === 'conflict' ? t('bank.sheet.conflict') : null}
         {notice === 'removed' ? t('bank.collect.removed') : null}
         {copied === null || notice !== 'added' ? null : (
           <>
             {t('bank.collect.copied', { task: number })}{' '}
-            <Link to={ownTaskAddress(copied.id)} className={linkClass}>
+            <Link ref={openLink} to={ownTaskAddress(copied.id)} className={linkClass}>
               {t('bank.collect.open')}
             </Link>
           </>
         )}
       </p>
+      {bookmark?.failure && !bookmark.gone ? (
+        <p role="alert" className="text-small text-danger">
+          {bankRefusalText(t, bookmark.failure)}
+          {bookmark.retry ? (
+            <button
+              type="button"
+              className={quietButtonClass}
+              onClick={() => {
+                button.current?.focus();
+                void bookmarks.retry(view.id);
+              }}
+            >
+              {t('load.retry')}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       {problem === null ? null : (
         <p role="alert" className="text-small text-danger">
           {problem}
