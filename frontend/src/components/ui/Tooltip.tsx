@@ -79,6 +79,7 @@ function listen(scheduler: Scheduler, initial?: { target: Element; started: numb
   function hide(): void {
     cancelPosition?.();
     timer?.();
+    timer = undefined;
     observer.disconnect();
     tip?.remove();
     tip = null;
@@ -86,7 +87,11 @@ function listen(scheduler: Scheduler, initial?: { target: Element; started: numb
     keyboardFocus = false;
   }
   function show(): void {
-    if (anchor === null || !anchor.isConnected || !hintText(anchor)) return;
+    timer = undefined;
+    if (anchor === null || !anchor.isConnected || !hintText(anchor)) {
+      hide();
+      return;
+    }
     tip = display(anchor);
     observer.observe(document.body, { childList: true, subtree: true });
     observer.observe(anchor, { attributes: true, attributeFilter: ['data-hint', 'aria-label', 'hidden'] });
