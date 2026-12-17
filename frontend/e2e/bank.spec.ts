@@ -260,6 +260,48 @@ test.describe('общий банк', () => {
     expect(copy).toEqual(expected);
   });
 
+  for (const edited of [true, false]) {
+    const scenario = edited ? 'keeps the edited query and focus' : 'marks the submitted query as invalid';
+    test(`a delayed bank search refusal ${scenario}`, async ({ page, deployment, diagnostics }) => {
+      await sharedBank(deployment);
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      await openSharedBank(page, tutor);
+      const field = page.getByRole('search').getByRole('searchbox');
+      const results = page.locator('div[aria-busy]').filter({ has: taskSection(page, 1) });
+      const message = 'Введите слово для поиска.';
+      await field.fill('!!!');
+      diagnostics.expectFailure({ method: 'POST', path: searchPath, status: 422 });
+      const release = await held.hold(page, sharedSearch);
+      const sent = page.waitForRequest(sharedSearch);
+      await showButton(page).click();
+      const request = await sent;
+      const body: unknown = request.postDataJSON();
+      await page.locator('div[aria-busy="true"]').filter({ has: taskSection(page, 1) }).waitFor();
+      if (edited) await field.fill(searchWord);
+      const response = page.waitForResponse(sharedSearch);
+
+      await release();
+      const refusal = await response;
+
+      expect(request.method()).toBe('POST');
+      expect(body).toEqual({ q: '!!!' });
+      expect(refusal.status()).toBe(422);
+      await expect(results).toHaveAttribute('aria-busy', 'false');
+      if (edited) {
+        await expect(field).toHaveValue(searchWord);
+        await expect(field).toBeFocused();
+        await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+        await expect(page.getByText(message)).toHaveCount(0);
+      } else {
+        await expect(field).toHaveValue('!!!');
+        await expect(field).toHaveAttribute('aria-invalid', 'true');
+        await expect(field).toHaveAccessibleDescription(message);
+        await expect(page.getByText(message)).toBeVisible();
+        await expect(showButton(page)).toBeFocused();
+      }
+    });
+  }
+
   test('the icon-only search submit shows its accessible name on hover', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openSharedBank(page, tutor);
