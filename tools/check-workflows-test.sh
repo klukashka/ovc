@@ -195,12 +195,27 @@ IFS= read -r -d '' evidence_job <<'YAML' || true
 
 YAML
 
+with_pnpm_setup() {
+  awk '
+    NR == FNR {
+      if (/^  [a-z0-9-]+:$/) job = $0
+      if (/^      - name: Install pnpm through the pinned corepack$/) copying = 1
+      if (copying) setup[job] = setup[job] $0 "\n"
+      if (/^          corepack install --global /) copying = 0
+      next
+    }
+    /^  [a-z0-9-]+:$/ { job = $0 }
+    /^      - name: Run the (job|series|shard)$/ { printf "%s", setup[job] }
+    { print }
+  ' "$repository/.github/workflows/gate.yml" -
+}
+
 new_fixture() {
   local folder="$work/$1"
   mkdir -p "$folder/.github/workflows" "$folder/.github/ISSUE_TEMPLATE"
   printf 'blank_issues_enabled: false\n' >"$folder/.github/ISSUE_TEMPLATE/config.yml"
   printf '## Change\n\nDescribe the change.\n' >"$folder/.github/pull_request_template.md"
-  printf '%s\n' "${base_workflow//PIN/$pin}" >"$folder/.github/workflows/gate.yml"
+  printf '%s\n' "${base_workflow//PIN/$pin}" | with_pnpm_setup >"$folder/.github/workflows/gate.yml"
   printf '%s' "$folder"
 }
 
@@ -221,7 +236,7 @@ workflow_of() {
 add_job() {
   local folder="$1" name="$2" content="$3" file
   file="$(workflow_of "$folder")"
-  printf '%s' "$content" >"$folder/job.yml"
+  printf '%s' "$content" | with_pnpm_setup >"$folder/job.yml"
   awk -v job_file="$folder/job.yml" '
     !done && $0 == "  gate:" {
       while ((getline line < job_file) > 0) print line
@@ -285,41 +300,59 @@ test_committed_workflow_passes() {
   expect_pass "committed workflow" "$repository"
 }
 
-test_committed_jobs_pattern_accepts_digits_and_shards() {
-  local pattern value verdicts=""
+test_committed_jobs_pattern() {
+  local value="$1" expected="$2" pattern actual=refused
   pattern="$(sed -n 's/^.*"[$]JOBS" =~ \(.\{1,\}\) ]] ||$/\1/p' "$repository/.github/workflows/gate.yml")"
   cases=$((cases + 1))
 
-  for value in e2e:3 backend-tests:2,e2e:11 backend-checks E2E:3 'e2e;x' e2e:3,; do
-    if [[ -n "$pattern" && "$value" =~ $pattern ]]; then
-      verdicts="$verdicts $value=accepted"
-    else
-      verdicts="$verdicts $value=refused"
-    fi
-  done
+  if [[ "$value" =~ $pattern ]]; then
+    actual=accepted
+  else
+    [[ "$?" == 1 ]] || actual=invalid
+  fi
 
-  if [[ "$verdicts" != " e2e:3=accepted backend-tests:2,e2e:11=accepted backend-checks=accepted E2E:3=refused e2e;x=refused e2e:3,=refused" ]]; then
-    printf "FAIL: jobs pattern: gate.yml's validate pattern [%s] gives%s\n" "$pattern" "$verdicts" >&2
+  if [[ -z "$pattern" || "$actual" != "$expected" ]]; then
+    printf "FAIL: jobs pattern [%s] for [%s]: expected %s, got %s\n" "$pattern" "$value" "$expected" "$actual" >&2
     failures=$((failures + 1))
   fi
 }
 
-test_corepack_without_global_install_fails() {
-  local folder
-  folder="$(new_fixture corepack-without-install)"
-  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
-    '          corepack enable\n          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"'
+test_pnpm_setup_refused() {
+  local name="$1" job="$2" old="$3" new="$4" expected="$5" folder
+  folder="$(new_fixture "$name")"
+  awk -v job="$job" -v old="$old" -v new="$new" '
+    /^  [a-z0-9-]+:$/ { selected = ($0 == "  " job ":") }
+    selected && !done && index($0, old) {
+      start = index($0, old)
+      print substr($0, 1, start - 1) new substr($0, start + length(old))
+      done = 1
+      next
+    }
+    { print }
+    END { if (!done) exit 3 }
+  ' "$repository/.github/workflows/gate.yml" >"$(workflow_of "$folder")"
 
-  expect_failure "corepack without the global install" "$folder" "runs corepack enable without corepack install --global"
+  expect_failure "$name" "$folder" "$expected"
 }
 
-test_corepack_with_global_install_passes() {
-  local folder
-  folder="$(new_fixture corepack-with-install)"
-  replace_line "$(workflow_of "$folder")" '          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"' \
-    '          corepack enable\n          corepack install --global "$package_manager"\n          env -u GOTOOLCHAIN harness/tools/merge-gate.sh run-job backend-checks --repo candidate --base "$CANDIDATE"'
+test_second_checked_install_passes() {
+  local folder file
+  folder="$(new_fixture second-install)"
+  file="$(workflow_of "$folder")"
+  awk '
+    /^          corepack enable$/ { copying = 1 }
+    { print }
+    copying { block[++n] = $0 }
+    copying && /^          corepack install --global / {
+      for (i = 1; i <= n; i++) print block[i]
+      copying = 0
+      copies++
+    }
+    END { if (copies != 1 || copying) exit 3 }
+  ' "$file" >"$file.next"
+  mv "$file.next" "$file"
 
-  expect_pass "corepack with the global install" "$folder"
+  expect_pass "two checked installs" "$folder"
 }
 
 test_merge_gate_without_unset_toolchain_fails() {
@@ -827,6 +860,69 @@ test_matrix_without_guard_fails() {
   expect_failure "matrix job without the empty-list guard" "$folder" "must have the job-level if: needs.prepare.outputs.e2e-shards != ''"
 }
 
+prepare_playwright_listing() {
+  sed -n '/^              playwright_selection() {$/,/^          JS$/p' "$repository/.github/workflows/gate.yml" | sed '1,2d; $d; s/^          //' >"$work/selection.cjs"
+  cat >"$work/list.json" <<'JSON'
+{
+  "config": {"projects": [{"name": "browser.1"}]}, "errors": [],
+  "suites": [{"title": "one.spec.ts", "specs": [], "suites": [{
+    "title": "Room", "specs": [
+      {"title": "A+B (v.2)? / @touch", "id": "one", "file": "one.spec.ts", "line": 10, "column": 3, "tags": ["touch", "device"], "tests": [{"projectName": "browser.1"}]},
+      {"title": "Another", "id": "two", "tags": [], "tests": [{"projectName": "browser.1"}]}
+    ]
+  }]}]
+}
+JSON
+  sed '/"id": "two"/d; /"id": "one"/s/,$//' "$work/list.json" >"$work/one.json"
+  sed 's/"Another"/"A+B (v.2)? \/ @touch"/' "$work/list.json" >"$work/duplicate.json"
+  sed 's/"id": "one"/"id": "other"/' "$work/one.json" >"$work/changed.json"
+}
+
+test_playwright_selection() {
+  local name="$1" project="$2" title="$3" expected="$4" status=0
+  shift 4
+  cases=$((cases + 1))
+
+  PROJECT="$project" TITLE="$title" node "$work/selection.cjs" "$@" >/dev/null || status=$?
+
+  if [[ "$status" -ne "$expected" ]]; then
+    printf 'FAIL: Playwright %s: expected %s, got %s\n' "$name" "$expected" "$status" >&2
+    failures=$((failures + 1))
+  fi
+}
+
+test_playwright_result() {
+  local name="$1" status="$2" expected="$3"
+  shift 3
+  printf '%s\n' "$@" >"$work/result.log"
+  test_playwright_selection "$name" browser.1 "$playwright_title" "$expected" "$work/one.json" "$work/result.log" "$status"
+}
+
+test_playwright_filter() {
+  local pattern status=0
+  cases=$((cases + 1))
+
+  pattern="$(PROJECT=browser.1 TITLE='Room › A+B (v.2)? / @touch' node "$work/selection.cjs" "$work/list.json")" || status=$?
+
+  if [[ "$status" -ne 0 ]] || ! node - "$pattern" <<'JS'
+const assert = require('node:assert/strict');
+const pattern = process.argv[2];
+assert.match(pattern, /^\/\^.*\$\/$/);
+const filter = new RegExp(pattern.slice(1, -1));
+const exact = 'browser.1 one.spec.ts Room A+B (v.2)? / @touch @device';
+assert.match(exact, filter);
+assert.doesNotMatch(exact.toLowerCase(), filter);
+assert.doesNotMatch(exact.replace('Room', 'Other Room'), filter);
+assert.doesNotMatch(exact.replace('v.2', 'vx2'), filter);
+assert.doesNotMatch(exact + ' @extra', filter);
+assert.doesNotMatch(exact.replace(' @device', ''), filter);
+JS
+  then
+    printf 'FAIL: Playwright exact case, tags and literal metacharacters\n' >&2
+    failures=$((failures + 1))
+  fi
+}
+
 test_evidence_job_passes() {
   local folder
   folder="$(new_fixture evidence-job)"
@@ -913,9 +1009,30 @@ print(len(full["backend-tests"]), len(full["e2e"]))
 
 test_base_fixture_passes
 test_committed_workflow_passes
-test_committed_jobs_pattern_accepts_digits_and_shards
-test_corepack_without_global_install_fails
-test_corepack_with_global_install_passes
+test_committed_jobs_pattern e2e:3 accepted
+test_committed_jobs_pattern backend-tests:2,e2e:11 accepted
+test_committed_jobs_pattern backend-checks accepted
+test_committed_jobs_pattern E2E:3 refused
+test_committed_jobs_pattern 'e2e;x' refused
+test_committed_jobs_pattern e2e:3, refused
+test_second_checked_install_passes
+ordered='must follow each corepack enable with the ordered packageManager checks and global install'
+install='corepack install --global "$package_manager"'
+test_pnpm_setup_refused missing-install backend-checks "$install" '' "$ordered"
+test_pnpm_setup_refused earlier-install backend-checks 'corepack enable' "$install\n          corepack enable" 'corepack install must follow'
+test_pnpm_setup_refused second-enable e2e "$install" "$install\n          corepack enable" "$ordered"
+test_pnpm_setup_refused second-inline-enable e2e "$install" "$install && corepack enable" "$ordered"
+test_pnpm_setup_refused early-pnpm frontend-checks 'corepack enable' 'pnpm --version\n          corepack enable' 'uses pnpm before'
+test_pnpm_setup_refused pending-install frontend-checks "$install" "pnpm --version\n          $install" "$ordered"
+test_pnpm_setup_refused missing-enable backend-checks 'corepack enable' '' 'uses pnpm before'
+test_pnpm_setup_refused adjacent-script docs-checks "$install" "$install\n          node candidate/tools/docs/package.js" 'runs a script from candidate/tools/'
+test_pnpm_setup_refused wrong-pin-source docs-checks 'candidate/tools/docs/package.json' 'candidate/frontend/package.json' "$ordered"
+test_pnpm_setup_refused wrong-pin-field e2e '.packageManager | strings' '.version | strings' "$ordered"
+test_pnpm_setup_refused short-version backend-checks '[.][0-9]+[+]sha512' '[+]sha512' "$ordered"
+test_pnpm_setup_refused short-digest docs-checks '[0-9a-f]{128}' '[0-9a-f]+' "$ordered"
+test_pnpm_setup_refused wrong-install e2e "$install" 'corepack install --global pnpm@latest' "$ordered"
+test_pnpm_setup_refused same-file frontend-checks 'candidate/tools/docs/package.json' 'candidate/frontend/package.json' "$ordered"
+test_pnpm_setup_refused missing-comparison evidence 'if [[ "$docs_package_manager" != "$package_manager" ]]; then' 'if false; then' "$ordered"
 test_job_keys_match_merge_gate
 test_substring_selection_fails
 test_selection_by_other_name_fails
@@ -935,6 +1052,31 @@ test_e2e_other_shard_total_fails
 test_e2e_project_choice_fails
 test_literal_matrix_fails
 test_matrix_without_guard_fails
+prepare_playwright_listing
+test_playwright_filter
+playwright_title='Room › A+B (v.2)? / @touch'
+test_playwright_selection 'project case' Browser.1 "$playwright_title" 1 "$work/list.json"
+test_playwright_selection 'title case' browser.1 'room › A+B (v.2)? / @touch' 1 "$work/list.json"
+test_playwright_selection 'suffix' browser.1 'A+B (v.2)? / @touch' 1 "$work/list.json"
+test_playwright_selection 'duplicate' browser.1 "$playwright_title" 1 "$work/duplicate.json"
+test_playwright_selection 'extra filtered test' browser.1 "$playwright_title" 1 "$work/list.json" "$work/list.json"
+test_playwright_selection 'changed identity' browser.1 "$playwright_title" 1 "$work/list.json" "$work/changed.json"
+test_playwright_selection 'only requested test' browser.1 "$playwright_title" 0 "$work/list.json" "$work/one.json"
+result_title="[browser.1] › e2e/one.spec.ts:10:3 › $playwright_title @device"
+good="  ✓    1 $result_title (12ms)"
+bad="  ✘    1 $result_title (1.4s)"
+summary='  1 passed (1.1s)'
+test_playwright_result passed 0 0 "$good" "$summary"
+test_playwright_result failed 1 0 "$bad" '  1 failed'
+test_playwright_result skipped 0 1 "  -    1 $result_title" '  1 skipped'
+test_playwright_result not-run 0 1 '  1 did not run'
+test_playwright_result summary-only 0 1 "$summary"
+test_playwright_result missing-summary 0 1 "$good"
+test_playwright_result wrong-title 0 1 "$good extra" "$summary"
+test_playwright_result wrong-file 0 1 "${good/one.spec/other.spec}" "$summary"
+test_playwright_result mismatched-exit 1 1 "$good" "$summary"
+test_playwright_result mismatched-summary 0 1 "$bad" "$summary"
+test_playwright_result conflicting 0 1 "$good" "$bad" "$summary"
 test_evidence_job_passes
 test_evidence_upload_fails
 test_evidence_selection_fails

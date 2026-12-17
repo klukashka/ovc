@@ -540,7 +540,7 @@ jobs:
           fi
           npm install --global --ignore-scripts "$RUNNER_TEMP/corepack.tgz"
           corepack enable
-          package_manager="$(jq -r '.packageManager // empty' candidate/frontend/package.json)"
+          package_manager="$(jq -r '.packageManager | strings | select(test("[[:cntrl:]]") | not)' candidate/frontend/package.json)"
           if [[ ! "$package_manager" =~ ^pnpm@[0-9]+[.][0-9]+[.][0-9]+[+]sha512[.][0-9a-f]{128}$ ]]; then
             echo "candidate/frontend/package.json names no packageManager of the form pnpm@<version>+sha512.<hex>" >&2
             exit 1
@@ -646,9 +646,14 @@ jobs:
           fi
           npm install --global --ignore-scripts "$RUNNER_TEMP/corepack.tgz"
           corepack enable
-          package_manager="$(jq -r '.packageManager // empty' candidate/frontend/package.json)"
+          package_manager="$(jq -r '.packageManager | strings | select(test("[[:cntrl:]]") | not)' candidate/frontend/package.json)"
           if [[ ! "$package_manager" =~ ^pnpm@[0-9]+[.][0-9]+[.][0-9]+[+]sha512[.][0-9a-f]{128}$ ]]; then
             echo "candidate/frontend/package.json names no packageManager of the form pnpm@<version>+sha512.<hex>" >&2
+            exit 1
+          fi
+          docs_package_manager="$(jq -r '.packageManager | strings | select(test("[[:cntrl:]]") | not)' candidate/tools/docs/package.json)"
+          if [[ "$docs_package_manager" != "$package_manager" ]]; then
+            echo "candidate/tools/docs and candidate/frontend must pin the same pnpm version and SHA-512" >&2
             exit 1
           fi
           corepack install --global "$package_manager"
@@ -780,7 +785,7 @@ jobs:
           fi
           npm install --global --ignore-scripts "$RUNNER_TEMP/corepack.tgz"
           corepack enable
-          package_manager="$(jq -r '.packageManager // empty' candidate/frontend/package.json)"
+          package_manager="$(jq -r '.packageManager | strings | select(test("[[:cntrl:]]") | not)' candidate/frontend/package.json)"
           if [[ ! "$package_manager" =~ ^pnpm@[0-9]+[.][0-9]+[.][0-9]+[+]sha512[.][0-9a-f]{128}$ ]]; then
             echo "candidate/frontend/package.json names no packageManager of the form pnpm@<version>+sha512.<hex>" >&2
             exit 1
@@ -938,9 +943,9 @@ jobs:
           fi
           npm install --global --ignore-scripts "$RUNNER_TEMP/corepack.tgz"
           corepack enable
-          package_manager="$(jq -r '.packageManager // empty' candidate/frontend/package.json)"
+          package_manager="$(jq -r '.packageManager | strings | select(test("[[:cntrl:]]") | not)' candidate/tools/docs/package.json)"
           if [[ ! "$package_manager" =~ ^pnpm@[0-9]+[.][0-9]+[.][0-9]+[+]sha512[.][0-9a-f]{128}$ ]]; then
-            echo "candidate/frontend/package.json names no packageManager of the form pnpm@<version>+sha512.<hex>" >&2
+            echo "candidate/tools/docs/package.json names no packageManager of the form pnpm@<version>+sha512.<hex>" >&2
             exit 1
           fi
           corepack install --global "$package_manager"
@@ -1073,9 +1078,14 @@ jobs:
           fi
           npm install --global --ignore-scripts "$RUNNER_TEMP/corepack.tgz"
           corepack enable
-          package_manager="$(jq -r '.packageManager // empty' candidate/frontend/package.json)"
+          package_manager="$(jq -r '.packageManager | strings | select(test("[[:cntrl:]]") | not)' candidate/frontend/package.json)"
           if [[ ! "$package_manager" =~ ^pnpm@[0-9]+[.][0-9]+[.][0-9]+[+]sha512[.][0-9a-f]{128}$ ]]; then
             echo "candidate/frontend/package.json names no packageManager of the form pnpm@<version>+sha512.<hex>" >&2
+            exit 1
+          fi
+          docs_package_manager="$(jq -r '.packageManager | strings | select(test("[[:cntrl:]]") | not)' candidate/tools/docs/package.json)"
+          if [[ "$docs_package_manager" != "$package_manager" ]]; then
+            echo "candidate/tools/docs and candidate/frontend must pin the same pnpm version and SHA-512" >&2
             exit 1
           fi
           corepack install --global "$package_manager"
@@ -1213,24 +1223,74 @@ jobs:
               gate_entry e2e
               [[ "$entry_command" == *" pnpm e2e "* && "$entry_command" == *" --trace=off"* ]] ||
                 refuse "the e2e entry of main's gate is not pnpm e2e with --trace=off"
-              (cd "candidate/$entry_directory" && pnpm exec playwright test --list --reporter=json) >"$RUNNER_TEMP/playwright-list.json"
-              python3 -I -c '
-          import json
-          import sys
-          report = json.load(sys.stdin)
-          for project in report["config"]["projects"]:
-              print(project["name"])
-          ' <"$RUNNER_TEMP/playwright-list.json" >"$RUNNER_TEMP/projects" || refuse "the Playwright list of the candidate names no projects"
-              grep -qxF -- "$PROJECT" "$RUNNER_TEMP/projects" || refuse "the project $PROJECT is not a Playwright project of the candidate"
-              title_pattern="$(python3 -I -c '
-          import os
-          import re
-          print(re.sub(r"([\\^$.*+?()\[\]{}|/])", r"\\\1", os.environ["TITLE"]))
-          ')"
+              playwright_selection() {
+                node --input-type=commonjs - "$@" <<'JS'
+          const { readFileSync } = require('node:fs');
+          const { PROJECT, TITLE } = process.env;
+          function* tests(suite, path) {
+            for (const spec of suite.specs) {
+              for (const test of spec.tests) {
+                yield { project: test.projectName, spec, path: [...path, spec.title] };
+              }
+            }
+            for (const child of suite.suites ?? []) {
+              yield* tests(child, child.title ? [...path, child.title] : path);
+            }
+          }
+          function selection(file, filtered) {
+            const report = JSON.parse(readFileSync(file, 'utf8'));
+            if (report.errors.length || report.config.projects.filter(p => p.name === PROJECT).length !== 1)
+              throw new Error('invalid Playwright project or listing');
+            const listed = report.suites.flatMap(suite => [...tests(suite, [suite.title])]);
+            const matches = listed.filter(t => t.project === PROJECT && t.path.slice(1).join(' › ') === TITLE);
+            if (matches.length !== 1 || (filtered && listed.length !== 1))
+              throw new Error('expected exactly one Playwright test');
+            return matches[0];
+          }
+          try {
+            const selected = selection(process.argv[2], false);
+            if (process.argv[4]) {
+              const lines = readFileSync(process.argv[3], 'utf8').split(/\r?\n/);
+              const results = lines.filter(line => /^\s*(?:✓|✘|-)\s+\d+\s+\[/.test(line));
+              const summaries = lines.filter(line => /^\s*\d+ (?:passed|failed|skipped|flaky|interrupted|did not run)\b/.test(line));
+              const passed = process.argv[4] === '0';
+              if ((!passed && process.argv[4] !== '1') || results.length !== 1 || summaries.length !== 1 ||
+                  !(passed ? /^\s*1 passed \([^)]+\)$/ : /^\s*1 failed$/).test(summaries[0]))
+                throw new Error('missing or inconsistent result');
+              const { spec } = selected;
+              const location = 'e2e/' + spec.file + ':' + spec.line + ':' + spec.column;
+              const label = '[' + PROJECT + '] › ' + location + ' › ' + TITLE;
+              const extra = spec.tags.map(tag => '@' + tag).filter(tag => !label.includes(tag));
+              const title = [label, ...extra].join(' ');
+              const match = results[0].match(/^\s*(✓|✘)\s+1\s+(.+) \([\d.]+(?:ms|s|m|h)\)$/);
+              if (!match || match[1] !== (passed ? '✓' : '✘') || match[2] !== title)
+                throw new Error('unconfirmed test outcome');
+            } else if (process.argv[3]) {
+              const filtered = selection(process.argv[3], true);
+              if (!selected.spec.id || filtered.spec.id !== selected.spec.id)
+                throw new Error('Playwright test changed');
+            } else {
+              const inline = TITLE.match(/@\S+/g) ?? [];
+              const tags = selected.spec.tags.slice(inline.length).map(tag => '@' + tag);
+              const text = [PROJECT, ...selected.path, ...tags].join(' ');
+              process.stdout.write('/^' + RegExp.escape(text) + '$/');
+            }
+          } catch {
+            process.exit(1);
+          }
+          JS
+              }
+              listing="$RUNNER_TEMP/playwright-list.json"
+              filtered="$RUNNER_TEMP/playwright-filtered.json"
+              arguments=(--workers=1 --retries=0 --project "$PROJECT")
+              (cd "candidate/$entry_directory" && pnpm exec playwright test "${arguments[@]}" --list --reporter=json) >"$listing"
+              title_pattern="$(playwright_selection "$listing")" || refuse "expected a single Playwright project and exact title path"
+              arguments+=(-g "$title_pattern")
+              (cd "candidate/$entry_directory" && pnpm exec playwright test "${arguments[@]}" --list --reporter=json) >"$filtered"
+              playwright_selection "$listing" "$filtered" || refuse "the Playwright filter must select only the requested test"
+              arguments+=(--reporter=list)
               project_pattern="${PROJECT//./[.]}"
-              arguments=(--workers=1 --retries=0 --project "$PROJECT" -g "(^| )$title_pattern( @[^ ]+)*\$" --reporter=list)
               record_pattern="^[[:space:]]*[0-9]+ (passed|failed|flaky|skipped|interrupted|did not run)|No tests found|\\[$project_pattern\\] › "
-              test_pattern="\\[$project_pattern\\] › "
               ;;
             check)
               entry_job="${ENTRY%%:*}"
@@ -1287,7 +1347,8 @@ jobs:
               tail -n 20 "$output"
             fi
             echo "::$stop_token::"
-            if [[ -n "$test_pattern" ]] && ! grep -qE -- "$test_pattern" "$output"; then
+            if { [[ "$KIND" == playwright ]] && ! playwright_selection "$filtered" "$output" "$status"; } ||
+               { [[ "$KIND" == go ]] && ! grep -qE -- "$test_pattern" "$output"; }; then
               no_test=$((no_test + 1))
               echo "evidence result: run=$run/$runs outcome=no-test nonce=$token"
             elif [[ "$status" -eq 0 ]]; then

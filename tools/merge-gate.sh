@@ -2243,8 +2243,13 @@ refuse_job_tool_settings() {
     return 0
   fi
   node_version="$(node --version)" || fail "node --version failed"
-  pnpm_version="$(pnpm --dir "$root/frontend" --version)" || fail "pnpm --version failed"
-  pnpm_settings="$(pnpm --dir "$root/frontend" config list --json)" || fail "pnpm config list failed"
+  local pnpm_dir="$root/frontend"
+  if [[ "$ci_job" == docs-checks ]]; then
+    pnpm_dir="$root/tools/docs"
+  fi
+  environment_lines+=("pnpm settings directory: ${pnpm_dir#"$root/"}")
+  pnpm_version="$(pnpm --dir "$pnpm_dir" --version)" || fail "pnpm --version failed"
+  pnpm_settings="$(pnpm --dir "$pnpm_dir" config list --json)" || fail "pnpm config list failed"
   problem="$(printf '%s' "$pnpm_settings" | pnpm_settings_problem)" || fail "could not read pnpm's settings"
   [[ -z "$problem" ]] ||
     fail "pnpm's effective settings $problem, from its user, global or project configuration, would change what the checks run; remove them before the job"

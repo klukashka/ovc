@@ -391,15 +391,71 @@ function handle(key, value, line,   first) {
       step_uses[step] = unquote(value)
       step_uses_line[step] = line
     } else if (key == "run") {
+      step_run_style[step] = value
       if (value !~ /^[|>]/) check_run(value, line)
     } else if (key == "working-directory") step_dir[step] = unquote(value)
-    else if (key == "if") check_if(value, line)
+    else if (key == "if") {
+      step_if[step] = unquote(value)
+      check_if(value, line)
+    }
     return
   }
   if (in_step && depth == 5 && keys[4] == "with") {
     step_with[step, key] = unquote(value)
     step_has[step, key] = 1
   }
+}
+function pin_read(variable, directory) {
+  return variable "=\"$(jq -r '.packageManager | strings | select(test(\"[[:cntrl:]]\") | not)' candidate/" directory "/package.json)\""
+}
+function pnpm_install(name, expected,   directory, n) {
+  directory = name == "docs-checks" ? "tools/docs" : "frontend"
+  n = 0
+  expected[++n] = pin_read("package_manager", directory)
+  expected[++n] = "if [[ ! \"$package_manager\" =~ ^pnpm@[0-9]+[.][0-9]+[.][0-9]+[+]sha512[.][0-9a-f]{128}$ ]]; then"
+  expected[++n] = "echo \"candidate/" directory "/package.json names no packageManager of the form pnpm@<version>+sha512.<hex>\" >&2"
+  expected[++n] = "exit 1"
+  expected[++n] = "fi"
+  if (name == "frontend-checks" || name == "evidence") {
+    expected[++n] = pin_read("docs_package_manager", "tools/docs")
+    expected[++n] = "if [[ \"$docs_package_manager\" != \"$package_manager\" ]]; then"
+    expected[++n] = "echo \"candidate/tools/docs and candidate/frontend must pin the same pnpm version and SHA-512\" >&2"
+    expected[++n] = "exit 1"
+    expected[++n] = "fi"
+  }
+  expected[++n] = "corepack install --global \"$package_manager\""
+  return n
+}
+function check_pnpm(s, name,   count, lines, i, text, expected, n, j, guard, other_commands) {
+  count = split(step_run[s], lines, "\n")
+  for (i = 1; i <= count; i++) {
+    text = trim(lines[i])
+    other_commands = other_commands "\n" lines[i]
+    if (text ~ /(^|[^[:alnum:]_-])corepack[ \t]+enable([^[:alnum:]_-]|$)/) {
+      guard = name == "evidence" ? "inputs.kind != 'go'" : ""
+      if (text != "corepack enable" || step_if[s] != guard || step_run_style[s] != "|" || step_dir[s] != "") {
+        report(step_line[s], "corepack enable must be a standalone command in the job's pnpm setup step")
+      }
+      n = pnpm_install(name, expected)
+      for (j = 1; j <= n; j++) {
+        if (trim(lines[i + j]) != expected[j]) {
+          report(step_line[s], "the job " name " must follow each corepack enable with the ordered packageManager checks and global install; expected " expected[j])
+          return step_run[s]
+        }
+      }
+      installed[name] = 1
+      i += n
+    } else if (text ~ /(^|[^[:alnum:]_-])corepack[ \t]+install([^[:alnum:]_-]|$)/) {
+      report(step_line[s], "corepack install must follow the packageManager checks")
+    } else if (text ~ /(^|[^[:alnum:]_-])pnpm([^[:alnum:]_@-]|$)/ || text ~ /merge-gate[.]sh run-job (backend-checks|frontend-checks|docs-checks|e2e) /) {
+      if (!installed[name]) report(step_line[s], "the job " name " uses pnpm before the checked global install")
+      if (name == "docs-checks" && index(text, "candidate/frontend")) report(step_line[s], "docs-checks must run pnpm in candidate/tools/docs")
+      if (name != "docs-checks" && name != "frontend-checks" && name != "evidence" && index(text, "candidate/tools/docs")) {
+        report(step_line[s], "running pnpm in candidate/tools/docs also requires the documentation pin")
+      }
+    }
+  }
+  return other_commands
 }
 function check_uses(s, name, uses,   line, at, action, ref) {
   line = step_uses_line[s]
@@ -518,7 +574,8 @@ END {
     name = step_job[s]
     uses = step_uses[s]
     if (uses != "") check_uses(s, name, uses)
-    if (step_run[s] ~ /candidate\/tools\/[^ \t\n"';|&)]*[.](sh|bash|py|js|mjs|cjs|ts)/) {
+    outside_pnpm_install = check_pnpm(s, name)
+    if (outside_pnpm_install ~ /candidate\/tools\/[^ \t\n"';|&)]*[.](sh|bash|py|js|mjs|cjs|ts)/) {
       report(step_line[s], "the step runs a script from candidate/tools/; harness scripts run from harness/")
     }
     if (step_dir[s] ~ /^(\.\/)?candidate(\/|$)/ && step_run[s] ~ /(^|[ \t\n;&|(])(\.\/)?tools\/[^ \t\n"';|&)]*[.](sh|bash|py|js|mjs|cjs|ts)/) {
@@ -543,12 +600,6 @@ END {
     }
     if (!index(job_text["gate"], "toJSON(needs)") || !index(job_text["gate"], "success")) {
       report(job_line["gate"], "the gate job must check every needs result for success through toJSON(needs)")
-    }
-  }
-  for (i = 1; i <= jobs_count; i++) {
-    name = job_names[i]
-    if (index(job_text[name], "corepack enable") && !index(job_text[name], "corepack install --global \"$package_manager\"")) {
-      report(job_line[name], "the job " name " runs corepack enable without corepack install --global \"$package_manager\", so corepack would pick its own default pnpm instead of the candidate's pinned packageManager")
     }
   }
   check_run_name()

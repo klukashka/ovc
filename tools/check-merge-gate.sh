@@ -1358,12 +1358,16 @@ printf '%s\n' '#!/usr/bin/env bash' \
   >"$candidate/tools/dev-env.sh"
 printf '#!/usr/bin/env bash\n[[ ! -e "%s" ]]\n' "$tool_binaries_failure" >"$candidate/tools/check-tool-binaries.sh"
 printf '{\n  "name": "candidate",\n  "private": true,\n  "packageManager": "%s"\n}\n' "$repository_package_manager" >"$candidate/frontend/package.json"
+mkdir -p "$candidate/tools/docs"
+cp "$candidate/frontend/package.json" "$candidate/tools/docs/package.json"
 mkdir -p "$candidate/bin"
 printf '%s\n' '#!/usr/bin/env bash' "printf 'gitleaks %s\\n' \"\$*\" >>\"$calls\"" >"$candidate/bin/gitleaks"
 chmod +x "$candidate/tools/dev-env.sh" "$candidate/tools/check-tool-binaries.sh" "$candidate/bin/gitleaks"
 printf 'go.work\n' >"$candidate/.gitignore"
-pnpm --dir "$candidate/frontend" --version >/dev/null
-pnpm --dir "$candidate/frontend" config list --json >/dev/null
+for package_dir in frontend tools/docs; do
+  pnpm --dir "$candidate/$package_dir" --version >/dev/null
+  pnpm --dir "$candidate/$package_dir" config list --json >/dev/null
+done
 candidate_git add -A
 candidate_git commit --quiet -m "Add the candidate's base"
 sed 's|go test -race -count=1 ./[.][.][.]|go test -count=1 -run Candidate ./...|' "$source_gate" >"$candidate/tools/merge-gate.sh"
@@ -1394,6 +1398,8 @@ run_candidate_job -- docs-checks --base "$candidate_base"
 
 rm "$tool_binaries_failure"
 check "$status" "1" "run-job fails a job whose first entry fails"
+contains "$output" "pnpm settings directory: tools/docs" "run-job probes the documentation job in the documentation package"
+contains "$output" "candidate checkout after the job: unchanged" "the failed documentation job leaves the candidate clean"
 check "$(count_matching '^exit 1: [0-9]+[.][0-9] s: [.]: tools/check-tool-binaries[.]sh$')" "1" "run-job reports the failed entry"
 contains "$output" "not run: .: pnpm --dir tools/docs install --frozen-lockfile" "run-job stops at the first failure"
 contains "$output" "not run: .: bin/gitleaks git --log-opts=$candidate_base..HEAD --redact --no-banner --config .gitleaks.toml ." \
