@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -297,6 +298,146 @@ func TestPresenceFramesReachOnlyUsersSharingAWritableChannel(t *testing.T) {
 		if online[label] == nil || !*online[label] {
 			t.Fatalf("the tutor's list shows %s as %v", label, online[label])
 		}
+	}
+}
+
+type pendingPresenceAuth struct {
+	h         *liveHarness
+	scheduler *manualScheduler
+	barrier   *authBarrier
+	client    *socketClient
+	parties   endingParties
+}
+
+func newPendingPresenceAuth(t *testing.T, reconnect bool) pendingPresenceAuth {
+	t.Helper()
+	scheduler := &manualScheduler{}
+	barrier := newAuthBarrier()
+	var armed atomic.Bool
+	h := newLiveHarness(t, liveTuning{gateway: func(deps *realtime.Dependencies) {
+		deps.Scheduler = scheduler
+		deps.AuthLookupPassed = func(ctx context.Context) {
+			if armed.Load() {
+				barrier.hold(ctx)
+			}
+		}
+	}, lockContention: reconnect})
+	t.Cleanup(func() {
+		select {
+		case <-barrier.release:
+		default:
+			close(barrier.release)
+		}
+	})
+	parties := h.activeStudentInAGroup(t)
+	var release func()
+	if reconnect {
+		closeReadyPresence(t, h, parties)
+		release = blockPresenceWriters(t, h, parties.student)
+		scheduler.advance(realtime.DefaultTiming().PresenceSettle)
+	}
+	armed.Store(true)
+	client := h.open(t)
+	client.auth(t, parties.studentToken)
+	if release != nil {
+		h.waitFor(t, "the reconnect queued behind the writers", func() bool {
+			return h.gateway.Presence(parties.student).Pending
+		})
+		release()
+	}
+	barrier.awaitHeld(t)
+	if !reconnect {
+		closeReadyPresence(t, h, parties)
+	}
+	return pendingPresenceAuth{h: h, scheduler: scheduler, barrier: barrier, client: client, parties: parties}
+}
+
+func closeReadyPresence(t *testing.T, h *liveHarness, parties endingParties) {
+	t.Helper()
+	ready := h.connect(t, parties.studentToken)
+	h.awaitAnnounced(t, 1, parties.student, true)
+	if err := ready.conn.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	h.awaitRegistry(t, parties.student, 0)
+}
+
+func holdPresenceBeforeReady(t *testing.T) pendingPresenceAuth {
+	t.Helper()
+	return newPendingPresenceAuth(t, false)
+}
+
+func blockPresenceWriters(t *testing.T, h *liveHarness, student domain.UserID) func() {
+	t.Helper()
+	var writers [4]*socketClient
+	for i := range writers {
+		user, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, byte(i+3), fmt.Sprintf("writer-%d@example.org", i))
+		writers[i] = h.connect(t, token)
+		h.awaitAnnounced(t, 1, user, true)
+	}
+	release := h.holdRow(t, "SELECT "+lockedRowPosition+" FROM user_presence WHERE user_id <> $1::uuid FOR UPDATE", student.String())
+	for _, writer := range writers {
+		if err := writer.conn.CloseNow(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.waitForLockWaiters(t, 4)
+	return release
+}
+
+func (p pendingPresenceAuth) revokeAtSettle(t *testing.T, instances int) (response, int) {
+	t.Helper()
+	settle := realtime.DefaultTiming().PresenceSettle
+	p.scheduler.advance(settle)
+	early := p.scheduler.pendingTimers(settle)
+	rechecks := []string{`"realtime.delivery"`, `"kind":"recheck"`, `"sockets":1`}
+	before := p.h.countLogs(rechecks...)
+	logout := p.h.send(t, http.MethodPost, "/api/v1/auth/logout", "", bearer(p.parties.studentToken))
+	p.h.awaitLogs(t, before+instances, rechecks...)
+	close(p.barrier.release)
+	return logout, early
+}
+
+func TestRevokedPresenceBeforeReadyAnnouncesOfflineAfterRelease(t *testing.T) {
+	t.Parallel()
+	p := holdPresenceBeforeReady(t)
+	log := p.h.recordFrames(t)
+
+	logout, early := p.revokeAtSettle(t, 1)
+
+	p.h.mustAnswer(t, logout, http.StatusNoContent)
+	p.client.expectClose(t, domain.CloseUnauthenticated)
+	p.h.awaitRegistry(t, p.parties.student, 0)
+	p.h.awaitAnnounced(t, 1, p.parties.student, false)
+	stored, ok := p.h.presenceOf(t, p.parties.student)
+	if early != 0 || !ok || stored.OnlineUntil.After(authStart) {
+		t.Fatalf("premature settle timers %d, stored presence %+v, found %t", early, stored, ok)
+	}
+	frames := framesTo(presenceFrames(log.settle(t, p.h.authHarness)), p.parties.tutor)
+	if !slices.Equal(frames, []sentFrame{presenceFrame(false, p.parties.student)}) {
+		t.Fatalf("expected one offline frame after release, got %v", frames)
+	}
+}
+
+func TestRevokedReconnectWhileOfflineIsQueuedAnnouncesOffline(t *testing.T) {
+	t.Parallel()
+	p := newPendingPresenceAuth(t, true)
+	log := p.h.recordFrames(t)
+
+	logout, _ := p.revokeAtSettle(t, 1)
+
+	p.h.mustAnswer(t, logout, http.StatusNoContent)
+	p.client.expectClose(t, domain.CloseUnauthenticated)
+	p.h.awaitRegistry(t, p.parties.student, 0)
+	p.h.awaitAnnounced(t, 1, p.parties.student, false)
+	stored, ok := p.h.presenceOf(t, p.parties.student)
+	online := p.h.countLogs(`"msg":"presence.announced"`, `"user_id":"`+p.parties.student.String()+`"`, `"online":true`)
+	if online != 1 || !ok || stored.OnlineUntil.After(authStart) {
+		t.Fatalf("online announcements %d, stored presence %+v, found %t", online, stored, ok)
+	}
+	frames := framesTo(presenceFrames(log.settle(t, p.h.authHarness)), p.parties.tutor)
+	if !slices.Equal(frames, []sentFrame{presenceFrame(false, p.parties.student)}) {
+		t.Fatalf("expected one offline frame after the rejected reconnect, got %v", frames)
 	}
 }
 

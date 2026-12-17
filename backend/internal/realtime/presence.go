@@ -94,6 +94,10 @@ func (g *Gateway) writePresence(ctx context.Context, user domain.UserID) {
 	found.queued = false
 	found.persisting = true
 	version, online := found.revision, g.desiredPresenceLocked(found)
+	if found.announcePending && !found.announced && online {
+		found.announcePending = false
+		found.announced = true
+	}
 	persist, announce := version != found.persisted, found.announcePending
 	deadline := found.deadline
 	g.mu.Unlock()
@@ -198,6 +202,9 @@ func (g *Gateway) announceLocked(user domain.UserID, found *account) {
 	}
 	online := g.liveLocked(found)
 	if online == found.announced {
+		return
+	}
+	if !online && (found.revision != found.persisted || g.desiredPresenceLocked(found)) {
 		return
 	}
 	found.announced = online
