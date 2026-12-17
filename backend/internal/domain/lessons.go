@@ -140,7 +140,9 @@ func (d LocalDate) AddDays(days int) LocalDate {
 }
 
 func (d LocalDate) AddMonths(months int) LocalDate {
-	return DateOf(d.civil().AddDate(0, months, 0))
+	last := DateOf(time.Date(d.Year, d.Month+time.Month(months)+1, 0, 0, 0, 0, 0, time.UTC))
+	last.Day = min(d.Day, last.Day)
+	return last
 }
 
 func (d LocalDate) Weekday() Weekday {
