@@ -98,16 +98,25 @@ func (s *Service) RunPreviewWorker(ctx context.Context) (returnErr error) {
 
 	w := &previewWorker{service: s, queue: make(chan previewTask, 4), pending: make(map[domain.AttachmentID]bool), results: make(map[domain.AttachmentID]previewResult)}
 	server := &http.Server{Handler: w, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 4096, BaseContext: func(net.Listener) context.Context { return ctx }}
+	return servePreview(ctx, s.deps.Logger, server, listener, w.run)
+}
+
+func servePreview(ctx context.Context, logger *slog.Logger, server *http.Server, listener net.Listener, run func(context.Context) error) error {
 	runCtx, stop := context.WithCancel(ctx)
-	done := core.Run(runCtx, s.deps.Logger, "program-render", func() error { return w.run(runCtx) })
-	closeServer := context.AfterFunc(runCtx, func() {
+	done := core.Run(runCtx, logger, "program-render", func() error {
+		defer stop()
+		return run(runCtx)
+	})
+	closed := make(chan struct{})
+	context.AfterFunc(runCtx, func() {
+		defer close(closed)
 		if err := server.Close(); err != nil {
-			s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "program.preview.failed", slog.String("kind", core.ErrorKind(err)))
+			logger.LogAttrs(ctx, slog.LevelWarn, "program.preview.failed", slog.String("kind", core.ErrorKind(err)))
 		}
 	})
-	err = server.Serve(listener)
+	err := server.Serve(listener)
 	stop()
-	_ = closeServer()
+	<-closed
 	buildErr := <-done
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
@@ -313,7 +322,15 @@ func (w *previewWorker) convert(ctx context.Context, file repositories.ProgramMa
 	if err != nil {
 		return previewResult{}, err
 	}
-	defer func() { returnErr = errors.Join(returnErr, source.Close()) }()
+	closed := false
+	closeSource := func() error {
+		if closed {
+			return nil
+		}
+		closed = true
+		return source.Close()
+	}
+	defer func() { returnErr = errors.Join(returnErr, closeSource()) }()
 	root, err := os.OpenRoot(w.service.deps.ProgramPreviewDir)
 	if err != nil {
 		return previewResult{}, err
@@ -326,6 +343,12 @@ func (w *previewWorker) convert(ctx context.Context, file repositories.ProgramMa
 	command.Dir = w.service.deps.ProgramPreviewDir
 	command.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "DOCKER_CONFIG=/nonexistent", "DOCKER_HOST=" + endpoint, "OVC_PREVIEW_FORMAT=" + ext}
 	command.Stdin = io.LimitReader(source, file.SizeBytes)
+	return runPreviewCommand(ctx, command, closeSource, readPreviewPages, func(cleanup context.Context) error {
+		return removePreviewContainer(cleanup, root, endpoint)
+	})
+}
+
+func runPreviewCommand(ctx context.Context, command *exec.Cmd, closeInput func() error, decode func(io.Reader) (previewResult, error), cleanup func(context.Context) error) (result previewResult, returnErr error) {
 	stdout, err := command.StdoutPipe()
 	if err != nil {
 		return previewResult{}, err
@@ -333,15 +356,21 @@ func (w *previewWorker) convert(ctx context.Context, file repositories.ProgramMa
 	if err := command.Start(); err != nil {
 		return previewResult{}, err
 	}
-	result, readErr := readPreviewPages(stdout)
-	if readErr != nil {
-		readErr = errors.Join(readErr, command.Process.Kill(), source.Close())
-	}
-	waitErr := command.Wait()
-	cleanup, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer end()
-	cleanupErr := removePreviewContainer(cleanup, root, endpoint)
-	return result, errors.Join(readErr, waitErr, cleanupErr)
+	defer func() {
+		cleanupCtx, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer end()
+		returnErr = errors.Join(returnErr, cleanup(cleanupCtx))
+	}()
+	defer func() { returnErr = errors.Join(returnErr, command.Wait()) }()
+	decoded := false
+	defer func() {
+		if !decoded {
+			returnErr = errors.Join(returnErr, command.Process.Kill(), closeInput())
+		}
+	}()
+	result, returnErr = decode(stdout)
+	decoded = returnErr == nil
+	return result, returnErr
 }
 
 func removePreviewContainer(ctx context.Context, root *os.Root, endpoint string) (returnErr error) {

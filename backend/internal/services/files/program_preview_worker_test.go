@@ -2,14 +2,139 @@ package files
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"errors"
 	"image/png"
+	"io"
+	"log/slog"
+	"net"
 	"net/http"
+	"os"
+	"os/exec"
 	"testing"
+	"time"
 
+	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 )
+
+func previewListener(t *testing.T) net.Listener {
+	t.Helper()
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listener
+}
+
+func TestPreviewServerStopsOnRenderPanic(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	listener := previewListener(t)
+	started := make(chan struct{})
+	server := &http.Server{ReadHeaderTimeout: time.Second, BaseContext: func(net.Listener) context.Context {
+		close(started)
+		return ctx
+	}}
+	run := func(runCtx context.Context) error {
+		select {
+		case <-started:
+			panic("preview render failure")
+		case <-runCtx.Done():
+			return runCtx.Err()
+		}
+	}
+
+	err := servePreview(ctx, slog.New(slog.DiscardHandler), server, listener, run)
+
+	if ctx.Err() != nil || !errors.Is(err, core.ErrPanicked) {
+		t.Fatalf("preview server returned %v with parent context error %v", err, ctx.Err())
+	}
+}
+
+func TestPreviewPanicAfterCommandStartReapsProcessAndCleansUp(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	input, writer := io.Pipe()
+	defer func() {
+		if err := writer.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	command := exec.CommandContext(ctx, "/bin/cat")
+	command.Stdin = io.MultiReader(bytes.NewReader([]byte{1}), input)
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	decode := func(stdout io.Reader) (previewResult, error) {
+		var first [1]byte
+		if _, err := io.ReadFull(stdout, first[:]); err != nil {
+			return previewResult{}, err
+		}
+		panic("preview decoder failed after reading output")
+	}
+	var cleaned, bounded, closed bool
+	closeInput := func() error {
+		err := input.Close()
+		closed = err == nil
+		return err
+	}
+	cleanup := func(cleanupCtx context.Context) error {
+		deadline, ok := cleanupCtx.Deadline()
+		parentDeadline, _ := ctx.Deadline()
+		bounded = ok && deadline.Before(parentDeadline) && cleanupCtx.Err() == nil
+		err := removePreviewContainer(cleanupCtx, root, "")
+		cleaned = command.ProcessState != nil && err == nil
+		return err
+	}
+
+	done := core.Run(ctx, slog.New(slog.DiscardHandler), "program-render", func() error {
+		_, err := runPreviewCommand(ctx, command, closeInput, decode, cleanup)
+		return err
+	})
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, core.ErrPanicked) || ctx.Err() != nil {
+			t.Fatalf("decoder panic returned %v with parent context error %v", err, ctx.Err())
+		}
+	case <-ctx.Done():
+		t.Fatal("preview command did not finish after the decoder panicked")
+	}
+	if !cleaned || !bounded || command.ProcessState == nil || command.ProcessState.Success() {
+		t.Fatalf("preview command state %v, cleanup after wait=%t bounded=%t", command.ProcessState, cleaned, bounded)
+	}
+	if !closed {
+		t.Fatal("preview input was not closed")
+	}
+}
+
+func TestPreviewServerStopsOnParentCancellation(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	listener := previewListener(t)
+	w := &previewWorker{queue: make(chan previewTask)}
+	server := &http.Server{Handler: w, ReadHeaderTimeout: time.Second, BaseContext: func(net.Listener) context.Context {
+		cancel()
+		return ctx
+	}}
+
+	err := servePreview(ctx, slog.New(slog.DiscardHandler), server, listener, w.run)
+
+	if err != nil || !errors.Is(ctx.Err(), context.Canceled) {
+		t.Fatalf("preview server returned %v with parent context error %v", err, ctx.Err())
+	}
+}
 
 func TestPreviewRefusesInvalidPageFrames(t *testing.T) {
 	for _, tc := range []struct {
