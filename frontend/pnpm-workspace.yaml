@@ -3,6 +3,6 @@ strictDepBuilds: true
 peerDependencyRules:
   allowedVersions:
     openapi-typescript>typescript: '6'
-minimumReleaseAge: 4320
+minimumReleaseAge: 20160
 overrides:
   minimatch@10: 11.0.10
