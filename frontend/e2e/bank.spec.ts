@@ -1,7 +1,15 @@
 import { readFile } from 'node:fs/promises';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 
-import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
+import {
+  type TestAccount,
+  newTestAccount,
+  registerTutor,
+  seedAccount,
+  signInThroughTheApi,
+  testNetAddress,
+} from './accounts.ts';
+import { accessToken } from './tutoring.ts';
 import { pictureFile } from './assignment.ts';
 import {
   type OwnTaskPlace,
@@ -52,6 +60,43 @@ test.use({ bankPictureRelay: true, trace: 'off' });
 test.afterEach(async () => {
   await held.releaseAll();
 });
+
+const createPath = '/api/v1/bank/own/tasks';
+
+interface PendingCreation {
+  readonly tutor: TestAccount;
+  readonly bank: SharedBank;
+  readonly title: Locator;
+  readonly text: Locator;
+  readonly writes: readonly string[];
+  readonly release: () => Promise<void>;
+  readonly request: Request;
+}
+
+async function pendingCreation(page: Page, deployment: Deployment, action: string): Promise<PendingCreation> {
+  const bank = await sharedBank(deployment);
+  const tutor = await seedVerifiedUser(deployment, 'Павел');
+  await openBank(page, tutor, '/bank/tasks/new', 'Новое задание');
+  const title = page.getByLabel('Название', { exact: true });
+  await title.fill('Клетка');
+  await choose(page, 'Предмет', bank.subject.name);
+  await choose(page, 'Раздел', bank.section.name);
+  await choose(page, 'Тема', bank.topic.name);
+  await addBar(page).getByRole('button', { name: 'Добавить блок', exact: true }).click();
+  await addBar(page).getByRole('button', { name: 'Инструкция', exact: true }).click();
+  const text = editorBlock(page, '1. Инструкция').getByRole('textbox', { name: 'Текст', exact: true });
+  await text.fill('Прочитайте параграф.');
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith(createPath) && ['POST', 'PUT'].includes(request.method())) {
+      writes.push(request.method());
+    }
+  });
+  const release = await held.hold(page, `**${createPath}`);
+  const sent = page.waitForRequest(`**${createPath}`);
+  await page.getByRole('button', { name: action, exact: true }).click();
+  return { tutor, bank, title, text, writes, release, request: await sent };
+}
 
 async function sharedBank(deployment: Deployment): Promise<SharedBank> {
   const known = seededBanks.get(deployment);
@@ -700,6 +745,124 @@ test.describe('мой банк', () => {
 
     await expect(page).toHaveURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Органоиды клетки' })).toBeFocused();
+  });
+
+  test('a late create preserves the latest fields and block without announcing a stale preview', async ({
+    page,
+    deployment,
+  }) => {
+    const { bank, title, text, writes, release } = await pendingCreation(page, deployment, 'Предпросмотр');
+    await title.fill('Новая клетка');
+    await text.fill('Сравните клетки.');
+    const exam = page.getByLabel(/^Экзамен /);
+    await exam.selectOption({ label: bank.exam.name });
+
+    await release();
+
+    await expect(page).toHaveURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await expect(title).toHaveValue('Новая клетка');
+    await expect(text).toHaveValue('Сравните клетки.');
+    await expect(exam).toHaveValue(bank.exam.id);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Сохранено', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    expect(writes).toEqual(['POST']);
+  });
+
+  test('replaying a creation key for an earlier draft leaves the current draft unsaved', async ({ page, deployment }) => {
+    const { tutor, title, writes, request, release } = await pendingCreation(page, deployment, 'Сохранить');
+    const key = await request.headerValue('Idempotency-Key');
+    const draft: unknown = request.postDataJSON();
+    if (!key || !draft || typeof draft !== 'object') throw new Error('Missing creation key or draft');
+    const earlier = await fetch(`${deployment.apiUrl}${createPath}`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: deployment.origin,
+        'X-Forwarded-For': testNetAddress(),
+        Authorization: `Bearer ${await accessToken(deployment, tutor)}`,
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify({ ...draft, title: 'Первый вариант' }),
+    });
+    if (earlier.status !== 201) throw new Error(`Creating the earlier draft answered ${String(earlier.status)}`);
+    await earlier.arrayBuffer();
+
+    await release();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Первый вариант' })).toBeFocused();
+    await expect(title).toHaveValue('Клетка');
+    await expect(page.getByText('Сохранено', { exact: true })).toHaveCount(0);
+    expect(writes).toEqual(['POST']);
+  });
+
+  test('the next explicit save updates the created task and persists the newer draft', async ({ page, deployment }) => {
+    const { title, text, writes, release } = await pendingCreation(page, deployment, 'Сохранить');
+    await title.fill('Новая клетка');
+    await text.fill('Сравните клетки.');
+    await release();
+    await page.waitForURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await testControl(deployment).advance(1);
+    const saved = page.waitForResponse(
+      (response) => response.request().method() === 'PUT' && new URL(response.url()).pathname.startsWith(createPath),
+    );
+
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    const response = await saved;
+    await page.reload();
+
+    expect(response.status()).toBe(200);
+    expect(writes).toEqual(['POST', 'PUT']);
+    await expect(title).toHaveValue('Новая клетка');
+    await expect(text).toHaveValue('Сравните клетки.');
+  });
+
+  test('an upload started during task creation finishes in the same editor', async ({ page, deployment }) => {
+    const { release } = await pendingCreation(page, deployment, 'Сохранить');
+    await addBar(page).getByRole('button', { name: 'Добавить блок', exact: true }).click();
+    await addBar(page).getByRole('button', { name: 'Файл', exact: true }).click();
+    const question = editorBlock(page, '2. Файл');
+    const address = '**/api/v1/uploads?context=prompt_image';
+    const releaseUpload = await held.hold(page, address);
+    const sending = page.waitForRequest(address);
+    const chooser = page.waitForEvent('filechooser');
+    await question.getByRole('button', { name: 'Добавить изображение к условию', exact: true }).click();
+    await (await chooser).setFiles(pictureFile);
+    await sending;
+
+    await release();
+    await page.waitForURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await releaseUpload();
+
+    const detach = question.getByRole('button', { name: `Открепить изображение ${pictureFile.name}`, exact: true });
+    await expect(detach).toBeVisible();
+    await expect(page.getByText('Сохранено', { exact: true })).toHaveCount(0);
+  });
+
+  test('a confirmed preview opens with the newly created content', async ({ page, deployment }) => {
+    const { release } = await pendingCreation(page, deployment, 'Предпросмотр');
+
+    await release();
+
+    await expect(page).toHaveURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('dialog')).toContainText('Прочитайте параграф.');
+  });
+
+  test('another account starts with a blank editor after a late create', async ({ page, deployment }) => {
+    const other = await seedVerifiedUser(deployment, 'Анна');
+    const { title, release } = await pendingCreation(page, deployment, 'Сохранить');
+    await title.fill('Несохранённая правка');
+    await release();
+    await page.waitForURL(/\/bank\/tasks\/[0-9a-f-]{36}$/);
+    await page.getByRole('button', { name: /Меню аккаунта/ }).click();
+    await page.getByRole('button', { name: 'Выйти' }).click();
+    await page.waitForURL('/login');
+
+    await openBank(page, other, '/bank/tasks/new', 'Новое задание');
+
+    await expect(title).toHaveValue('');
+    await expect(editorBlock(page, '1. Инструкция')).toHaveCount(0);
   });
 
   test('saving an existing task keeps focus on Save and announces «Сохранено»', async ({ page, deployment }) => {
