@@ -8,9 +8,11 @@ export type StudentCardSummary = components['schemas']['StudentCardSummary'];
 export type StudentCardPage = components['schemas']['StudentCardPage'];
 export type CardInvitation = components['schemas']['CardInvitation'];
 export type RelationshipState = StudentCard['state'];
-export type StudentListState = (typeof pathsApiV1StudentsGetParametersQueryStateValues)[number];
+export type StudentListState = Exclude<(typeof pathsApiV1StudentsGetParametersQueryStateValues)[number], 'lessons'>;
 
-export const studentListStates: readonly StudentListState[] = pathsApiV1StudentsGetParametersQueryStateValues;
+export const studentListStates: readonly StudentListState[] = pathsApiV1StudentsGetParametersQueryStateValues.filter(
+  (state) => state !== 'lessons',
+);
 
 export const studentsKey = ['students'] as const;
 

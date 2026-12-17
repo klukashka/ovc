@@ -930,6 +930,53 @@ test.describe('in English with the dark theme', () => {
     });
   }
 
+  test('student card › Schedule a lesson opens New lesson with the invited card selected', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const card = await createCard(deployment, tutor, 'Boris', null);
+    await signInThroughTheApi(page, tutor);
+    await page.goto(`/students/${card.id}`);
+
+    await page.getByRole('button', { name: 'Schedule a lesson' }).click();
+
+    await expect(page).toHaveURL('/schedule/new');
+    await expect(page.getByRole('heading', { level: 1, name: 'New lesson' })).toBeFocused();
+    const picker = page.getByRole('group', { name: 'Student or group', exact: true });
+    await expect(picker.getByRole('button', { name: 'Change' })).toHaveAccessibleDescription('Boris');
+    await expect(picker.getByRole('searchbox')).toHaveCount(0);
+  });
+
+  test('student card › saving returns focus and shows the lesson under the invited card’s visibility hint', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const card = await createCard(deployment, tutor, 'Boris', null);
+    const tomorrow = addDays(localDate(await control.now(), 'Europe/Moscow'), 1);
+    await signInThroughTheApi(page, tutor);
+    await page.goto(`/students/${card.id}`);
+    const opener = page.getByRole('button', { name: 'Schedule a lesson' });
+    await opener.click();
+    await page.getByLabel('Date', { exact: true }).fill(tomorrow);
+    await page.getByLabel('Start time').fill('09:00');
+
+    await page.getByRole('button', { name: 'Create lesson', exact: true }).click();
+
+    await expect(opener).toBeFocused();
+    const next = page.getByRole('region', { name: 'Next lessons', exact: true });
+    await expect(
+      next.getByText(
+        'The student has no account yet. Only you see these lessons; they open to the student once their email is confirmed.',
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(next.getByRole('link')).toHaveText(/09:00–10:00.*Lesson.*Boris/);
+    await expect(page.getByRole('button', { name: 'Issue assignment' })).toHaveCount(0);
+  });
+
   test('student card › Lessons lists the history and Schedule a lesson preselects the card', async ({
     page,
     deployment,
@@ -1594,6 +1641,35 @@ test.describe('the redesigned Students list', () => {
     await expect(page).toHaveURL('/students?state=active&open_work=1');
     await expect(tableRows(page, 'Active')).toHaveCount(1);
     await expect(tableRows(page, 'Active').getByRole('link', { name: 'Busy Student' })).toBeVisible();
+  });
+
+  test('students › No lesson on Invited shows only the card with an empty lesson cell', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+    const busy = await createCard(deployment, tutor, 'Scheduled Student', null);
+    await createCard(deployment, tutor, 'Free Student', null);
+    await scheduleLessons(deployment, tutor, {
+      relationship_id: busy.id,
+      title: 'Lesson',
+      date: addDays(localDate(await control.now(), 'Europe/Moscow'), 1),
+      start: '12:00',
+      duration_minutes: 60,
+    });
+    await signInThroughTheApi(page, tutor);
+    await openStudentListForFiltering(page, '/students?state=invited');
+    const rows = tableRows(page, 'Invited');
+    await rows.getByRole('link', { name: 'Scheduled Student' }).waitFor();
+    const filter = page.getByRole('button', { name: 'No lesson', exact: true });
+
+    await filter.click();
+
+    await expect(filter).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.getByRole('link', { name: 'Free Student' })).toBeVisible();
+    await expect(rows.getByRole('cell', { name: 'No lesson scheduled', exact: true })).toBeVisible();
   });
 
   test('students › a reload keeps the No lesson filter', async ({ page, deployment, control }) => {

@@ -10,6 +10,7 @@ import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
+import { isStudentListState, studentListStates } from './api.ts';
 import { StudentsPage } from './StudentsPage.tsx';
 import { studentListTexts as englishStudentListTexts } from './listTexts.en.ts';
 import { studentListTexts as russianStudentListTexts } from './listTexts.ru.ts';
@@ -101,6 +102,15 @@ function typeInSearch(scheduler: ManualScheduler, text: string, wait: number): v
 }
 
 describe('the Students list search and filters', () => {
+  test('the lesson picker state is not a student tab or a valid list URL state', () => {
+    const pickerState = 'lessons';
+
+    const accepted = isStudentListState(pickerState);
+
+    expect(accepted).toBe(false);
+    expect(studentListStates).toEqual(['active', 'invited', 'ended']);
+  });
+
   test('typing a term sends one request 300 ms after the last key', async () => {
     const { server, scheduler, router } = await showStudents('/students?state=invited');
     const readsBefore = server.studentListReads();

@@ -834,6 +834,7 @@ function NewTaskForm({ onIssued }: { readonly onIssued: (issueId: string) => voi
           <fieldset disabled={issueLocked} className="flex min-w-0 flex-col gap-4">
             <FormStep number={3} title={t('homework.issueForm.steps.who')} complete={whoComplete} doneText={doneText}>
               <AudiencePicker
+                purpose="assignment"
                 chosen={audience}
                 preselected={null}
                 groupsWithMembers

@@ -16,6 +16,8 @@ export const studentCardTexts = {
   liveNow: 'Live now',
   openLesson: 'Open lesson',
   openLessonShort: 'Lesson',
+  noAccountLessons:
+    'The student has no account yet. Only you see these lessons; they open to the student once their email is confirmed.',
   noLessons: 'No lessons scheduled',
   openWork: 'Open: {open}, needs checking: {checking}',
   noOpenWork: 'No open assignments',

@@ -138,8 +138,16 @@ function cardRequest(subject: ContractSubject, token: string, path: string, body
   });
 }
 
-function studentListRequest(subject: ContractSubject, token: string, search: string): Request {
-  const query = new URLSearchParams({ state: 'invited', q: search });
+function studentListRequest(
+  subject: ContractSubject,
+  token: string,
+  search: string,
+  state: 'invited' | 'lessons' = 'invited',
+): Request {
+  const query = new URLSearchParams({ state, q: search });
+  if (state === 'lessons') {
+    query.set('no_lesson', '1');
+  }
   return new Request(`${subject.origin}/api/v1/students?${query.toString()}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -742,10 +750,19 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
       await subject.transport.send(cardRequest(subject, token, '', { display_name: `Unrelated ${suffix}` }));
 
       const found = await subject.transport.send(studentListRequest(subject, token, `searchable ${suffix}`));
+      const available = await subject.transport.send(
+        studentListRequest(subject, token, `searchable ${suffix}`, 'lessons'),
+      );
       const none = await subject.transport.send(studentListRequest(subject, token, `absent ${suffix}`));
       const tooLong = await subject.transport.send(studentListRequest(subject, token, 'a'.repeat(255)));
 
       check(found.status === 200, `expected 200, got ${String(found.status)}`);
+      check(available.status === 200, `expected 200 for the lesson filter, got ${String(available.status)}`);
+      const availableNames = listedNames(await available.json());
+      check(
+        availableNames.length === 1 && availableNames[0] === `Searchable ${suffix}`,
+        'expected the invited card without a lesson',
+      );
       const foundNames = listedNames(await found.json());
       check(
         foundNames.length === 1 && foundNames[0] === `Searchable ${suffix}`,

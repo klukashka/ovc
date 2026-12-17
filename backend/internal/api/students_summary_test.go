@@ -142,6 +142,32 @@ func (h *authHarness) tutorSignedInAgain(t *testing.T, email string) string {
 	return accessToken(t, h.login(t, email, accountPassword))
 }
 
+func (h *authHarness) seedLessonFilterCards(t *testing.T, tutor domain.UserID, first byte) []string {
+	t.Helper()
+	invited := h.seedCard(t, tutor, first, domain.RelationshipInvited, nil)
+	provisional := h.linkedCard(t, tutor, first+1, domain.RelationshipProvisional)
+	active := h.linkedCard(t, tutor, first+2, domain.RelationshipActive)
+	h.setRelationshipState(t, h.linkedCard(t, tutor, first+3, domain.RelationshipActive), domain.RelationshipReclaimPending)
+	h.linkedCard(t, tutor, first+4, domain.RelationshipEnded)
+	h.seedCard(t, tutor, first+5, domain.RelationshipDiscarded, nil)
+	return sortedIDs(invited, provisional, active)
+}
+
+func TestStudentsLessonsFilterListsOnlyTheTutorsSchedulableCards(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	owner, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	other, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 2, secondTutorEmail)
+	expected := h.seedLessonFilterCards(t, owner, 10)
+	h.seedLessonFilterCards(t, other, 20)
+
+	rows := h.summaryRows(t, token, url.Values{"state": {"lessons"}, "limit": {"2"}})
+
+	if !slices.Equal(idsOf(rows), expected) {
+		t.Fatalf("lesson cards are %v, want %v", idsOf(rows), expected)
+	}
+}
+
 func TestStudentsSummaryCountsEachTabOverTheTutorsOwnCards(t *testing.T) {
 	t.Parallel()
 	h := newAuthHarness(t)
@@ -232,13 +258,29 @@ func TestStudentsNoLessonListsAnActiveCardWithoutLessons(t *testing.T) {
 	owner := h.userID(t, tutorEmail)
 	scheduled := h.linkedCard(t, owner, 11, domain.RelationshipActive)
 	h.lessonAt(t, parties.ownerToken, scheduled, firstLessonDate, firstLessonLocal)
-	h.seedCard(t, owner, 13, domain.RelationshipInvited, nil)
+	invited := h.seedCard(t, owner, 13, domain.RelationshipInvited, nil)
 	h.linkedCard(t, owner, 14, domain.RelationshipEnded)
 
 	rows := h.summaryRows(t, parties.ownerToken, url.Values{"no_lesson": {"1"}})
 
-	if !slices.Equal(idsOf(rows), []string{parties.ownerCard}) {
+	if !slices.Equal(idsOf(rows), sortedIDs(parties.ownerCard, invited)) {
 		t.Fatalf("the no-lesson list is %v", idsOf(rows))
+	}
+}
+
+func TestStudentsNoLessonOnTheInvitedTabOmitsACardWithAScheduledLesson(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	owner, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	invited := h.seedCard(t, owner, 10, domain.RelationshipInvited, nil)
+	scheduled := h.seedCard(t, owner, 11, domain.RelationshipInvited, nil)
+	h.lessonAt(t, token, scheduled, firstLessonDate, firstLessonLocal)
+	h.linkedCard(t, owner, 12, domain.RelationshipActive)
+
+	rows := h.summaryRows(t, token, url.Values{"state": {"invited"}, "no_lesson": {"1"}, "summary": {"1"}})
+
+	if !slices.Equal(idsOf(rows), []string{invited}) {
+		t.Fatalf("the invited no-lesson list is %v", idsOf(rows))
 	}
 }
 
@@ -529,7 +571,7 @@ func TestStudentsFiltersPageThroughThirtyCardsWithoutGapsOrRepeats(t *testing.T)
 	}
 }
 
-func TestStudentsNoLessonMatchesExactlyTheActiveAndProvisionalCardsWithoutACurrentOrNextLesson(t *testing.T) {
+func TestStudentsNoLessonMatchesExactlyTheSchedulableCardsWithoutACurrentOrNextLesson(t *testing.T) {
 	t.Parallel()
 	h := newMeetingHarness(t)
 	h.at(t, authStart)
@@ -542,6 +584,7 @@ func TestStudentsNoLessonMatchesExactlyTheActiveAndProvisionalCardsWithoutACurre
 	past := h.linkedCard(t, owner, 15, domain.RelationshipActive)
 	h.setRelationshipState(t, h.linkedCard(t, owner, 16, domain.RelationshipActive), domain.RelationshipReclaimPending)
 	h.linkedCard(t, owner, 17, domain.RelationshipEnded)
+	invited := h.seedCard(t, owner, 18, domain.RelationshipInvited, nil)
 	h.lessonAt(t, parties.otherToken, parties.otherCard, firstLessonDate, "12:00")
 	h.lessonAt(t, parties.ownerToken, started, firstLessonDate, "17:30")
 	h.lessonAt(t, parties.ownerToken, overdue, firstLessonDate, "16:40")
@@ -561,11 +604,11 @@ func TestStudentsNoLessonMatchesExactlyTheActiveAndProvisionalCardsWithoutACurre
 
 	expected := []string{}
 	for id, row := range unfiltered {
-		if (row.State == "active" || row.State == "provisional") && row.CurrentLesson == nil && row.NextLesson == nil {
+		if (row.State == "invited" || row.State == "active" || row.State == "provisional") && row.CurrentLesson == nil && row.NextLesson == nil {
 			expected = append(expected, id)
 		}
 	}
-	if !slices.Equal(idsOf(filtered), sortedIDs(expected...)) || !slices.Equal(idsOf(filtered), sortedIDs(parties.ownerCard, past)) {
+	if !slices.Equal(idsOf(filtered), sortedIDs(expected...)) || !slices.Equal(idsOf(filtered), sortedIDs(parties.ownerCard, past, invited)) {
 		t.Fatalf("no_lesson lists %v, the fields name %v", idsOf(filtered), sortedIDs(expected...))
 	}
 }

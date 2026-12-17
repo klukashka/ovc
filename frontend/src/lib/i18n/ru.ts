@@ -394,6 +394,7 @@ export const ru = {
     students: 'Ученики',
     groups: 'Группы',
     nothingFound: 'Ничего не найдено',
+    noAccountYet: 'Аккаунта ещё нет: урок видите только вы',
     emailNotConfirmed: 'Email не подтверждён',
     lessonTitle: 'Название',
     titleHint: 'Ученики видят название',

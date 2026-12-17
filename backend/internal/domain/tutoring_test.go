@@ -1,10 +1,28 @@
 package domain_test
 
 import (
+	"slices"
 	"testing"
 
 	"ovc/backend/internal/domain"
 )
+
+func TestLessonCardFilterMatchesTheStatesAllowedForLessonCreation(t *testing.T) {
+	expected := []domain.RelationshipState{domain.RelationshipInvited, domain.RelationshipProvisional, domain.RelationshipActive}
+
+	states, ok := domain.CardFilterLessons.States()
+
+	if !ok || len(states) != len(expected) {
+		t.Fatalf("lesson card filter returned %v, valid %t", states, ok)
+	}
+	for _, state := range domain.RelationshipStates {
+		listed := slices.Contains(states, state)
+		allowed := domain.CardCanScheduleLesson(state)
+		if listed != allowed || allowed != slices.Contains(expected, state) {
+			t.Errorf("state %s listed %t, allowed for lesson creation %t", state, listed, allowed)
+		}
+	}
+}
 
 type relationshipStep struct {
 	from  domain.RelationshipState

@@ -965,7 +965,7 @@ WHERE relationships.tutor_id = $1
     AND (
         NOT $6::boolean
         OR (
-            state IN ('active', 'provisional')
+            state IN ('invited', 'provisional', 'active')
             AND NOT EXISTS (
                 SELECT 1 FROM lessons AS own
                 WHERE own.relationship_id = relationships.id AND own.tutor_id = relationships.tutor_id

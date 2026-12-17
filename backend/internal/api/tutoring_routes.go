@@ -40,7 +40,7 @@ type tutorSettingsPatchInput struct {
 }
 
 type studentListInput struct {
-	State    string `query:"state" enum:"active,invited,ended"`
+	State    string `query:"state" enum:"active,invited,ended,lessons"`
 	Group    string `query:"group" format:"uuid"`
 	Q        string `query:"q" maxLength:"254"`
 	Limit    int32  `query:"limit" default:"30" minimum:"1" maximum:"100"`

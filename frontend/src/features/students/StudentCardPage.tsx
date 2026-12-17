@@ -1014,6 +1014,9 @@ function NextLessons({ card }: { readonly card: StudentCardDetail }): ReactEleme
       <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
         {t('lessons.next')}
       </h2>
+      {card.state === 'invited' ? (
+        <p className="text-small text-text-muted">{t('studentCard.noAccountLessons')}</p>
+      ) : null}
       {empty ? (
         <p>{t('lessons.noNext')}</p>
       ) : (
@@ -1096,7 +1099,11 @@ function CardLessonHistory({ cardId }: { readonly cardId: string }): ReactElemen
   );
 }
 
-function schedulable(card: StudentCard): boolean {
+function lessonAudience(card: StudentCard): boolean {
+  return card.state === 'invited' || assignmentAudience(card);
+}
+
+function assignmentAudience(card: StudentCard): boolean {
   return card.state === 'active' || card.state === 'provisional';
 }
 
@@ -1395,7 +1402,7 @@ export function StudentCardPage(): ReactElement {
                 <ChatIcon size={20} />
               </Link>
             )}
-            {me.state === 'active' && schedulable(shown) ? (
+            {me.state === 'active' && lessonAudience(shown) ? (
               <ScheduleLessonAction
                 audience={{ kind: 'one_to_one', id: shown.id, name: shown.display_name }}
                 opener={cardNewLessonOpener}
@@ -1405,7 +1412,7 @@ export function StudentCardPage(): ReactElement {
                 }}
               />
             ) : null}
-            {homework && schedulable(shown) && !phone ? (
+            {homework && assignmentAudience(shown) && !phone ? (
               <IssueAssignmentButton
                 opener={cardIssueOpener}
                 preset={{ audience: { kind: 'one_to_one', id: shown.id, name: shown.display_name } }}
@@ -1431,7 +1438,7 @@ export function StudentCardPage(): ReactElement {
             phoneActions={{
               messagesAddress: shown.channel_id == null ? null : `/messages/${encodeURIComponent(shown.channel_id)}`,
               issuePreset:
-                homework && schedulable(shown)
+                homework && assignmentAudience(shown)
                   ? { audience: { kind: 'one_to_one', id: shown.id, name: shown.display_name } }
                   : null,
             }}

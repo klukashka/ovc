@@ -7,7 +7,7 @@ import { pictureFile } from './assignment.ts';
 import type { Deployment } from './deployment.ts';
 import { chooseFromPageMenu, diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { expectReadyForNavigation, trafficAfterReady } from './realtime.ts';
-import { accessToken, callApi, endRelationship, seedActiveStudent } from './tutoring.ts';
+import { accessToken, callApi, createCard, endRelationship, seedActiveStudent } from './tutoring.ts';
 
 interface UploadFile {
   readonly name: string;
@@ -678,12 +678,17 @@ test.describe('new task', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    await seedActiveStudent(deployment, tutor, 'Anna');
+    await createCard(deployment, tutor, 'Invited student', null);
 
     await openNewTask(page, tutor);
 
     for (const title of taskSteps) {
       await expect(taskStep(page, title)).toBeVisible();
     }
+    const students = taskStep(page, 'Who').getByRole('list', { name: 'Students' });
+    await expect(students.getByRole('button', { name: 'Anna' })).toBeVisible();
+    await expect(students.getByRole('button', { name: 'Invited student' })).toHaveCount(0);
     const steps = await taskStep(page, 'Task').boundingBox();
     const summary = await taskSummary(page).boundingBox();
     expect(summary?.x ?? 0).toBeGreaterThan((steps?.x ?? Infinity) + (steps?.width ?? 0));

@@ -468,6 +468,7 @@ test.describe('the Issue page’s steps and summary', () => {
     const { pavel } = await pavelWithAnna(deployment);
     await createReadyTemplate(deployment, pavel, 'Fractions');
     await page.setViewportSize({ width: 1440, height: 900 });
+    await createCard(deployment, pavel, 'Invited student', null);
     await openLibrary(page, pavel);
 
     await chooseRowAction(page, 'Fractions', 'Issue assignment');
@@ -478,6 +479,9 @@ test.describe('the Issue page’s steps and summary', () => {
     }
     await expect(issueStep(page, 'Task')).toHaveAccessibleName('Task, done');
     await expect(issueStep(page, 'Who')).toHaveAccessibleName('Who');
+    const students = issueStep(page, 'Who').getByRole('list', { name: 'Students' });
+    await expect(students.getByRole('button', { name: 'Anna' })).toBeVisible();
+    await expect(students.getByRole('button', { name: 'Invited student' })).toHaveCount(0);
     const steps = await layoutBox(issueStep(page, 'Answers to the student'));
     const summary = await layoutBox(issueSummary(page));
     expect(summary.x).toBeGreaterThan(steps.x + steps.width);
