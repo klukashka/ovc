@@ -130,7 +130,6 @@ func TestAudienceStatesAndTheRefusalOrder(t *testing.T) {
 	intruder, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 2, secondTutorEmail)
 	_, unconfirmed := h.signedInAs(t, domain.RoleTutor, domain.AccountUnverified, 3, "unconfirmed-tutor@example.org")
 	active := h.linkedCard(t, tutor, 10, domain.RelationshipActive)
-	invited := h.seedCard(t, tutor, 11, domain.RelationshipInvited, nil)
 	ended := h.seedCard(t, tutor, 12, domain.RelationshipEnded, pointer(h.seedStudentAccount(t, 12, domain.AccountActive)))
 	pending := h.seedCard(t, tutor, 13, domain.RelationshipReclaimPending, pointer(h.seedStudentAccount(t, 13, domain.AccountActive)))
 	discarded := h.seedCard(t, tutor, 14, domain.RelationshipDiscarded, pointer(h.seedStudentAccount(t, 14, domain.AccountActive)))
@@ -147,7 +146,6 @@ func TestAudienceStatesAndTheRefusalOrder(t *testing.T) {
 		return request
 	}
 	cases := map[string]refusalCase{
-		"an invited card":                    {oneOffFor(invited, "2030-03-13", "18:00"), http.StatusConflict, "audience_not_active"},
 		"an ended relationship":              {oneOffFor(ended, "2030-03-13", "18:00"), http.StatusConflict, "audience_not_active"},
 		"a reclaim-pending link":             {oneOffFor(pending, "2030-03-13", "18:00"), http.StatusConflict, "audience_not_active"},
 		"an archived group":                  {groupLessonFor(archived, "2030-03-13", "18:00"), http.StatusConflict, "audience_not_active"},

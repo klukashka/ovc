@@ -8,6 +8,7 @@ import (
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/services/schedule"
 )
 
 type lessonAudience struct {
@@ -176,28 +177,35 @@ func (s *Service) endLinkLessons(
 	return effects, err
 }
 
-func (s *Service) discardLinkLessons(ctx context.Context, repos repositories.Repositories, links []repositories.LinkStudent, tutor domain.UserID, at time.Time) (lessonEffects, error) {
-	if len(links) == 0 {
-		return lessonEffects{tutor: tutor, cause: domain.CancelProvisionalRemoved}, nil
+func (s *Service) discardLinkLessons(ctx context.Context, repos repositories.Repositories, drop droppedLink, at time.Time) error {
+	if _, err := repos.Lessons.DeleteRosterRowsOfLinks(ctx, []repositories.LinkStudent{drop.link}); err != nil {
+		return err
 	}
-	relationships := make([]domain.RelationshipID, 0, len(links))
-	for _, link := range links {
-		relationships = append(relationships, link.Relationship)
-	}
-	scope := repositories.EffectScope{Tutor: tutor, Relationships: relationships}
-	series, err := s.endSeries(ctx, repos, scope, at)
+	return s.handOverLessons(ctx, repos, drop.tutor, drop.link.Relationship, drop.to, nil, at)
+}
+
+func (s *Service) handOverLessons(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, from, to domain.RelationshipID, student *domain.UserID, at time.Time) error {
+	moved, err := schedule.HandOverFutureLessons(ctx, repos, tutor, from, to, at, s.deps.Random)
 	if err != nil {
-		return lessonEffects{}, err
+		return err
 	}
-	effects, err := s.cancelLessons(ctx, repos, lessonCancellation{scope: scope, cause: domain.CancelProvisionalRemoved, at: at})
-	if err != nil {
-		return lessonEffects{}, err
+	recipients := []domain.UserID{tutor}
+	cause := "removal"
+	if student != nil {
+		recipients = append(recipients, *student)
+		cause = "merge"
 	}
-	if _, err := repos.Lessons.DeleteRosterRowsOfLinks(ctx, links); err != nil {
-		return lessonEffects{}, err
+	signals := make([]domain.EntitySignal, 0, len(moved.Lessons))
+	for _, lesson := range moved.Lessons {
+		signals = append(signals, domain.EntitySignal{Users: recipients, Entity: domain.EntityLesson, ID: domain.EntityID(lesson)})
 	}
-	effects.series = series
-	return effects, nil
+	if err := repos.Signals.Entities(ctx, signals); err != nil {
+		return err
+	}
+	repos.AfterCommit(ctx, func(ctx context.Context) {
+		s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "lessons.handed_over", slog.String("tutor_id", tutor.String()), slog.String("relationship_id", from.String()), slog.String("to_relationship_id", to.String()), slog.String("cause", cause), slog.Int("count", len(moved.Lessons)), slog.Int("series_split", moved.Series))
+	})
+	return nil
 }
 
 func (s *Service) logLessonEffects(ctx context.Context, effects ...lessonEffects) {

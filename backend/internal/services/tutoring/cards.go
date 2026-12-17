@@ -638,6 +638,7 @@ func (s *Service) WithdrawCard(ctx context.Context, actor domain.TutorActor, id 
 	if err != nil {
 		return err
 	}
+	var effects lessonEffects
 	withdrawn := false
 	err = s.withExports(ctx, now, func(repos repositories.Repositories) error {
 		if err := s.lockActingTutor(ctx, repos, actor); err != nil {
@@ -667,6 +668,16 @@ func (s *Service) WithdrawCard(ctx context.Context, actor domain.TutorActor, id 
 		if _, err := repos.Invitations.RevokeOpen(ctx, tutor, id, domain.RevokeWithdrawn, now); err != nil {
 			return err
 		}
+		scope := repositories.EffectScope{Tutor: tutor, Relationships: []domain.RelationshipID{id}}
+		series, err := s.endSeries(ctx, repos, scope, now)
+		if err != nil {
+			return err
+		}
+		effects, err = s.cancelLessons(ctx, repos, lessonCancellation{scope: scope, cause: domain.CancelCardWithdrawn, at: now})
+		if err != nil {
+			return err
+		}
+		effects.series = series
 		withdrawn = true
 		return cardChanged(ctx, repos, tutor, id)
 	})
@@ -674,6 +685,7 @@ func (s *Service) WithdrawCard(ctx context.Context, actor domain.TutorActor, id 
 		return err
 	}
 	if withdrawn {
+		s.logLessonEffects(ctx, effects)
 		s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "card.withdrawn", cardAttributes(tutor, id)...)
 	}
 	return nil

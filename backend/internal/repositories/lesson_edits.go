@@ -24,6 +24,7 @@ type LockedSeriesForEdit struct {
 }
 
 type LockedLesson struct {
+	RelationshipID   *domain.RelationshipID
 	ID               domain.LessonID
 	SeriesID         *domain.SeriesID
 	OccurrenceDate   *domain.LocalDate
@@ -49,6 +50,7 @@ type EditedValues struct {
 }
 
 type SplitSeries struct {
+	Target          *domain.RelationshipID
 	ID              domain.SeriesID
 	OriginalID      domain.SeriesID
 	Start           domain.LocalTime
@@ -71,13 +73,17 @@ func (r Lessons) LockSeriesForEdit(ctx context.Context, tutor domain.UserID, id 
 	if _, err := one(row, err, "lock a series for an edit"); err != nil {
 		return LockedSeriesForEdit{}, err
 	}
+	return lockedSeries(row), nil
+}
+
+func lockedSeries(row dbgen.LockTutorSeriesForEditRow) LockedSeriesForEdit {
 	return LockedSeriesForEdit{
 		Series: Series{
 			ID: row.ID, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
 			Timezone: row.Timezone, First: localDate(row.FirstDate), EndDate: optionalLocalDate(row.EndDate), Count: row.Count,
 		},
 		Title: row.Title, Description: row.Description, MaterialisedUntil: localDate(row.MaterialisedUntil), Ended: row.EndedAt != nil,
-	}, nil
+	}
 }
 
 func (r Lessons) LockForEdit(
@@ -95,7 +101,8 @@ func (r Lessons) LockForEdit(
 			fields = append(fields, domain.LessonField(field))
 		}
 		locked = append(locked, LockedLesson{
-			ID: row.ID, SeriesID: row.SeriesID, OccurrenceDate: optionalLocalDate(row.OccurrenceDate), Status: row.Status, Title: row.Title,
+			RelationshipID: row.RelationshipID,
+			ID:             row.ID, SeriesID: row.SeriesID, OccurrenceDate: optionalLocalDate(row.OccurrenceDate), Status: row.Status, Title: row.Title,
 			Description: row.Description, StartsAt: row.StartsAt, DurationMinutes: row.DurationMinutes, Timezone: row.Timezone,
 			Version: row.Version, OverriddenFields: fields,
 		})
@@ -125,7 +132,7 @@ func (r Lessons) EndSeriesBefore(ctx context.Context, id domain.SeriesID, from d
 
 func (r Lessons) CreateSplitSeries(ctx context.Context, series SplitSeries) error {
 	return done(r.queries.CreateSplitLessonSeries(ctx, dbgen.CreateSplitLessonSeriesParams{
-		ID: pgtype.UUID{Bytes: series.ID, Valid: true}, LocalStart: pgTime(series.Start), DurationMinutes: series.DurationMinutes,
+		ID: pgtype.UUID{Bytes: series.ID, Valid: true}, TargetID: optionalUUID(series.Target), LocalStart: pgTime(series.Start), DurationMinutes: series.DurationMinutes,
 		FirstDate: pgDate(series.First), EndDate: optionalPgDate(series.EndDate), Count: series.Count, Title: series.Title,
 		Description: series.Description, Now: series.Now, OriginalID: pgtype.UUID{Bytes: series.OriginalID, Valid: true},
 	}), "create a split series")

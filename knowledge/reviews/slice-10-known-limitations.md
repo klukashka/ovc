@@ -297,7 +297,12 @@ Status: agent record, started 2026-11-16. Minor review findings and observed fla
 | An unconfirmed tutor can distinguish an existing message identifier (401) from a missing one (404) on deletion. | Minor | FIN | F2a | This existing check requires an unguessable identifier and concerns the tutor. | Carried to a later chat change. |
 | Provisional students have no presence dot and lose reactions made before suspension when access returns. | Minor | FIN | F2a | D5 protects the account after reclaim. | Accepted by owner in F2a. |
 | The confirmation banner still says “to keep studying with your tutor”. | Minor | FIN | F2a | D1 retains the existing prompt. | Carried to a later copy change. |
-| Stop studying still warns about cancellation of future lessons. | Informational | FIN | F2a | The warning matches current behaviour. | Carried to F2. |
+| Stop studying still warns about cancellation of future lessons. | Informational | FIN | F2a | The warning matched the earlier behaviour. | Resolved by F2. |
+| A 24-hour reminder sent before linking is not repeated. | Minor | FIN | F2 | Reminder marks survive the transfer. | The one-hour reminder still applies. |
+| A join request can leave a separate invited card with lessons. | Minor | FIN | F2 | Join requests do not merge cards. | Carried to F3. |
+| Rollback maps card withdrawals to tutor cancellations. | Minor | FIN | F2 | The earlier constraint cannot represent withdrawals. | Accepted rollback cost. |
+| Past lessons on merged or withdrawn cards show Removed student. | Minor | FIN | F2 | The original name is erased. | Accepted under Q3. |
+| Scheduling on an invited card is available only by API. | Informational | FIN | F2 | Hand-over also preserves future lessons. | Carried to F3. |
 
 ## Gate reruns and failed gates before an after-fix gate
 

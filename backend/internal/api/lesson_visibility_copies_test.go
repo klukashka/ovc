@@ -233,7 +233,6 @@ func (h *authHarness) visibilityWorld(t *testing.T) visibilityWorld {
 	pending, pendingScheduled, pendingCancelled := h.squattedWithLessons(t, token, tutor, 20)
 	kept, keptScheduled, keptCancelled := h.squattedWithLessons(t, token, tutor, 21)
 	removed, removedScheduled, removedCancelled := h.squattedWithLessons(t, token, tutor, 22)
-	removedScheduled.status = domain.LessonCancelled
 	secondOfShared := h.cardOfSecondTutor(t, secondToken, member)
 	secondOfPending := h.cardOfSecondTutor(t, secondToken, pending.account)
 	secondOwn := visibleLesson{id: h.firstOfSeries(t, secondToken, oneOffFor(secondOfShared, firstLessonDate, "08:00"), monday).ID, tutor: second, status: domain.LessonScheduled}
@@ -268,7 +267,7 @@ func (h *authHarness) visibilityWorld(t *testing.T) visibilityWorld {
 		rosterCase("another tutor's lesson cancelled by an ending beside a reclaim-pending link", pending.account, secondOfPending, secondEnded),
 		audienceCase("a kept link's scheduled lesson", kept.account, kept.card, keptScheduled),
 		audienceCase("a kept link's cancelled roster lesson", kept.account, kept.card, keptCancelled),
-		hiddenCase("a removed link's lesson cancelled by the removal", removed.account, removed.card, removedScheduled),
+		hiddenCase("a removed link's scheduled lesson handed to the new card", removed.account, removed.card, removedScheduled),
 		hiddenCase("a removed link's cancelled roster lesson", removed.account, removed.card, removedCancelled),
 		audienceCase("the second tutor's lesson of a student with two tutors", member, secondOfShared, secondOwn),
 		hiddenCase("the second tutor's lesson for another student", former, cards[1], secondOwn),
@@ -324,12 +323,42 @@ func carriesItsSeries(view lessonView) bool {
 	return view.SeriesID != nil && view.Series != nil && view.Series.ID == *view.SeriesID
 }
 
+func (h *authHarness) invitedVisibilityWorld(t *testing.T, accepted bool) visibilityWorld {
+	t.Helper()
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	account := seededAccount(10, true)
+	_, student := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 10, account.email)
+	other := h.linkedCard(t, tutor, 11, domain.RelationshipActive)
+	card := h.newCard(t, token, cardName, account.email)
+	first := h.firstOfSeries(t, token, oneOffFor(card.ID, firstLessonDate, firstLessonLocal), monday)
+	lesson := visibleLesson{id: first.ID, tutor: tutor, status: domain.LessonScheduled}
+	expected := hiddenCase
+	if accepted {
+		h.mustAnswer(t, h.acceptSignedIn(t, student, linkToken(t, card.Invitation)), http.StatusOK)
+		expected = audienceCase
+	}
+	return visibilityWorld{cases: []visibilityCase{
+		expected("the card's scheduled lesson for the invitation recipient", account, card.ID, lesson),
+		hiddenCase("the card's scheduled lesson for another student", seededAccount(11, true), other, lesson),
+	}}
+}
+
 func TestTheStudentVisibilityCopiesAgree(t *testing.T) {
 	t.Parallel()
 	t.Run("current and former audiences", func(t *testing.T) {
 		h := newAuthHarness(t)
 		h.compareLessonVisibility(t, h.visibilityWorld(t))
 	})
+	for _, accepted := range []bool{false, true} {
+		name := "before signed-in acceptance"
+		if accepted {
+			name = "after signed-in acceptance"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := newAuthHarness(t)
+			h.compareLessonVisibility(t, h.invitedVisibilityWorld(t, accepted))
+		})
+	}
 	for _, confirmed := range []bool{false, true} {
 		name := "before confirmation"
 		if confirmed {

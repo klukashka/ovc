@@ -8,7 +8,7 @@ WHERE id = @id AND tutor_id = @tutor_id
 FOR UPDATE;
 
 -- name: LockLessonsForEdit :many
-SELECT id, series_id, occurrence_date, status, title, description, starts_at, duration_minutes, timezone, version, overridden_fields
+SELECT id, relationship_id, series_id, occurrence_date, status, title, description, starts_at, duration_minutes, timezone, version, overridden_fields
 FROM lessons
 WHERE tutor_id = @tutor_id AND (
     id = sqlc.arg(id)::uuid
@@ -46,7 +46,7 @@ INSERT INTO lesson_series (
     title, description, materialised_until, split_from_series_id, created_at, updated_at
 )
 SELECT
-    sqlc.arg(id)::uuid, original.tutor_id, original.relationship_id, original.group_id, original.weekdays, sqlc.arg(local_start)::time,
+    sqlc.arg(id)::uuid, original.tutor_id, coalesce(sqlc.narg(target_id)::uuid, original.relationship_id), original.group_id, original.weekdays, sqlc.arg(local_start)::time,
     sqlc.arg(duration_minutes)::smallint, original.timezone, sqlc.arg(first_date)::date, sqlc.narg(end_date)::date, sqlc.narg(count)::smallint,
     sqlc.arg(title)::text, sqlc.narg(description)::text, original.materialised_until, original.id,
     sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz

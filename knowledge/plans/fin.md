@@ -89,7 +89,7 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
 ### Students without an account (F2, F3)
 
 - **D1. An `invited` card may hold one-to-one lessons.**
-  - Only the tutor sees them: no email about them, no room join, no chat, no notification.
+  - Only the tutor sees them and retains both reminder emails and room access. No student joins, receives a message or appears on the roster.
   - Scheduling no longer answers `409 audience_not_active` for `invited`.
   - **The provisional gate** (owner's decisions of 2026-12-01, Q19 and Q21). An `unverified` student account receives no content of its relationships.
     - A `provisional` relationship is held only by an `unverified` account, and such an account holds no other relationship (`accounts.md`). So the gate is: until the account confirms its email and the relationship becomes `active`, the account receives nothing of the relationship's content:
@@ -564,6 +564,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
 
 ## Changelog
 
+- **Revision 14, 2026-12-17** aligns D1 with the F2 decision to keep tutor reminders and room access under ADR-0028.
 - **Revision 13, 2026-12-09:** the owner's answers to the task bank stage's slice review ([record](../reviews/bank-slice-review-2026-12-09.md#owner-questions)) add five rows to section 7: FC, the CI consolidation that merges before every `feat/` row of this stage, so F2a, F10 and FB1 to FB3 depend on it, with the CI execution times of the last three full gates before it in its readiness report and of the first three after it, with the ancestry check of the `feat/` rows, in FX's record; FT, the tooling change of the actionlint and CI-switch rows of the slice 10 known limitations; FB1 and FB2, the Save to bank prefill and the builder's bank sheet; and FB3, the chat list's `sender_is_tutor` flag; FB1 to FB3 each start with its specification wording. Section 2 names the new rows and FB2's own reference study, and section 8 gains criteria 16 to 20 and counts 21 rows (pending owner review).
 - **Revision 12, 2026-12-07:** the task bank stage (`BANK`) is now inserted before this stage, so the status line, section 2's list, F1a's dependency and criterion 15 name `BANK` and its slice review BX as the predecessor in place of `UI` and RX, and the conditional wording is dropped (pending owner review). This is the stage insertion's follow-up that row BX of the task bank plan depends on.
 - **Revision 11, 2026-12-01:** resolves the minor findings of the review of the gate and F2a (Q21):

@@ -30,15 +30,15 @@ export const studentCardTexts = {
   withdraw: 'Withdraw invitation',
   withdrawTitle: 'Withdraw the invitation?',
   withdrawConsequence:
-    'The link stops working, and this card with its name, email and notes is erased for good. Your data export, if any, is withdrawn. The student is not notified. It cannot be undone; you can add the student again as a new card.',
+    'The link stops working, and this card with its name, email and notes is erased for good. Its future lessons are cancelled. Your data export, if any, is withdrawn. The student is not notified. It cannot be undone; you can add the student again as a new card.',
   withdrawSubmit: 'Withdraw invitation',
   cancel: 'Cancel',
   end: 'End working together',
   removeTitle: 'End working together?',
   removeConsequence:
-    'The email of this student is not confirmed yet, so the link is simply removed: the student no longer sees you as a tutor and is not told. A new card with a fresh link replaces this one and keeps its name, email and notes.',
+    'The email of this student is not confirmed yet, so the link is simply removed: the student no longer sees you as a tutor and is not told. A new card with a fresh link replaces this one and keeps its name, email, notes and future lessons.',
   removeReclaimConsequence:
-    'The owner of this email has not chosen yet whether to keep studying with you. Ending removes the link without telling the owner. A new card with a fresh link replaces this one and keeps its name, email and notes.',
+    'The owner of this email has not chosen yet whether to keep studying with you. Ending removes the link without telling the owner. A new card with a fresh link replaces this one and keeps its name, email, notes and future lessons.',
   removeSubmit: 'End',
   invitationActions: 'Invitation actions',
   regenerateTitle: 'Create a new invitation link?',

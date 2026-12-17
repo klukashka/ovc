@@ -52,16 +52,17 @@ INSERT INTO lesson_series (
     title, description, materialised_until, split_from_series_id, created_at, updated_at
 )
 SELECT
-    $1::uuid, original.tutor_id, original.relationship_id, original.group_id, original.weekdays, $2::time,
-    $3::smallint, original.timezone, $4::date, $5::date, $6::smallint,
-    $7::text, $8::text, original.materialised_until, original.id,
-    $9::timestamptz, $9::timestamptz
+    $1::uuid, original.tutor_id, coalesce($2::uuid, original.relationship_id), original.group_id, original.weekdays, $3::time,
+    $4::smallint, original.timezone, $5::date, $6::date, $7::smallint,
+    $8::text, $9::text, original.materialised_until, original.id,
+    $10::timestamptz, $10::timestamptz
 FROM lesson_series AS original
-WHERE original.id = $10::uuid
+WHERE original.id = $11::uuid
 `
 
 type CreateSplitLessonSeriesParams struct {
 	ID              pgtype.UUID
+	TargetID        pgtype.UUID
 	LocalStart      pgtype.Time
 	DurationMinutes int16
 	FirstDate       pgtype.Date
@@ -76,6 +77,7 @@ type CreateSplitLessonSeriesParams struct {
 func (q *Queries) CreateSplitLessonSeries(ctx context.Context, arg CreateSplitLessonSeriesParams) error {
 	_, err := q.db.Exec(ctx, createSplitLessonSeries,
 		arg.ID,
+		arg.TargetID,
 		arg.LocalStart,
 		arg.DurationMinutes,
 		arg.FirstDate,
@@ -295,7 +297,7 @@ func (q *Queries) ListLessonsOfSeriesFrom(ctx context.Context, arg ListLessonsOf
 }
 
 const lockLessonsForEdit = `-- name: LockLessonsForEdit :many
-SELECT id, series_id, occurrence_date, status, title, description, starts_at, duration_minutes, timezone, version, overridden_fields
+SELECT id, relationship_id, series_id, occurrence_date, status, title, description, starts_at, duration_minutes, timezone, version, overridden_fields
 FROM lessons
 WHERE tutor_id = $1 AND (
     id = $2::uuid
@@ -314,6 +316,7 @@ type LockLessonsForEditParams struct {
 
 type LockLessonsForEditRow struct {
 	ID               domain.LessonID
+	RelationshipID   *domain.RelationshipID
 	SeriesID         *domain.SeriesID
 	OccurrenceDate   pgtype.Date
 	Status           domain.LessonStatus
@@ -342,6 +345,7 @@ func (q *Queries) LockLessonsForEdit(ctx context.Context, arg LockLessonsForEdit
 		var i LockLessonsForEditRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.RelationshipID,
 			&i.SeriesID,
 			&i.OccurrenceDate,
 			&i.Status,

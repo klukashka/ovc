@@ -586,7 +586,7 @@ test.describe('Boris in English', () => {
       await page.getByRole('button', { name: 'Stop studying' }).click();
       const dialog = page.getByRole('dialog', { name: 'Stop studying with this tutor?' });
       await expect(dialog).toContainText(
-        'Your email is not confirmed yet, so the link to this tutor is removed: your future lessons with this tutor are cancelled, and your chat with them and your work for them are deleted. The tutor gets no message.',
+        'Your email is not confirmed yet, so the link to this tutor is removed. The tutor gets no message.',
       );
       await expect(dialog.getByRole('button', { name: 'Stop studying' })).toHaveAttribute('aria-disabled', 'false');
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();

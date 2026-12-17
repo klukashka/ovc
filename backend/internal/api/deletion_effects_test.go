@@ -1233,18 +1233,20 @@ func TestStopStudyingRacingTheTutorsDeletionHasOneOutcome(t *testing.T) {
 	stop := func(h *authHarness, studentToken string, card string) <-chan pendingAnswer {
 		return h.sendInBackground(http.MethodPost, tutorsPath+card+"/end", "", jsonCall(studentToken))
 	}
-	t.Run("committed while the deletion waits", func(t *testing.T) {
+	t.Run("stop queued before deletion on the tutor profile", func(t *testing.T) {
 		t.Parallel()
 		h := newFlowHarness(t)
 		tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
 		card, student := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 		studentToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
 		release := h.holdTutorProfile(t, tutor)
-		deletion := h.deleteInBackground(tutorToken, accountPassword)
+		pending := stop(h, studentToken, card.ID)
 		h.waitForLockWaiters(t, 1)
-		stopped := awaitAnswer(t, stop(h, studentToken, card.ID))
+		deletion := h.deleteInBackground(tutorToken, accountPassword)
+		h.waitForLockWaiters(t, 2)
 
 		release()
+		stopped := awaitAnswer(t, pending)
 		deleted := awaitAnswer(t, deletion)
 
 		if stopped.status != http.StatusNoContent || deleted.status != http.StatusNoContent {

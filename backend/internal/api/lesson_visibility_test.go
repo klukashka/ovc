@@ -185,6 +185,7 @@ func TestTutorLessonDetailKeepsTheStoredAudienceAfterItsStateChanges(t *testing.
 	if result := h.archive(t, token, archived); result.status != http.StatusOK {
 		t.Fatalf("archiving answered %d %s", result.status, result.body)
 	}
+	h.mustAnswer(t, h.cancelCall(t, token, cases["a removed provisional link"].lesson, "this", 1), http.StatusOK)
 	if result := h.removeStudent(t, token, removed); result.status != http.StatusOK {
 		t.Fatalf("the removal answered %d %s", result.status, result.body)
 	}

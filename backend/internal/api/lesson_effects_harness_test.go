@@ -104,8 +104,10 @@ type discardableLink struct {
 
 type discardPath struct {
 	confirmed bool
+	deleted   bool
+	prepare   func(t *testing.T, h *authHarness, link discardableLink) string
 	link      func(t *testing.T, h *authHarness) discardableLink
-	discard   func(t *testing.T, h *authHarness, link discardableLink) string
+	discard   func(t *testing.T, h *authHarness, link discardableLink, student string)
 }
 
 func seededProvisionalLink(t *testing.T, h *authHarness) discardableLink {
@@ -122,37 +124,82 @@ func squattedLink(t *testing.T, h *authHarness) discardableLink {
 	return discardableLink{tutor: tutor, tutorToken: token, card: card.ID, student: student}
 }
 
+func (p discardPath) ready(t *testing.T, h *authHarness, link discardableLink) string {
+	t.Helper()
+	if p.prepare != nil {
+		return p.prepare(t, h, link)
+	}
+	return h.studentToken(t, provisionalStudent)
+}
+
+func reclaimBeforeDiscard(t *testing.T, h *authHarness, _ discardableLink) string {
+	t.Helper()
+	return h.reclaimed(t, memberEmail(provisionalStudent))
+}
+
+func tutorDeletionPath() discardPath {
+	return discardPath{link: seededProvisionalLink, discard: func(t *testing.T, h *authHarness, link discardableLink, _ string) {
+		t.Helper()
+		h.mustAnswer(t, h.deleteMe(t, link.tutorToken, accountPassword), http.StatusNoContent)
+	}}
+}
+
 func discardPaths() map[string]discardPath {
 	return map[string]discardPath{
-		"a removal": {link: seededProvisionalLink, discard: func(t *testing.T, h *authHarness, link discardableLink) string {
+		"a removal": {link: seededProvisionalLink, discard: func(t *testing.T, h *authHarness, link discardableLink, _ string) {
 			t.Helper()
-			if removed := h.removeStudent(t, link.tutorToken, link.card); removed.status != http.StatusOK {
-				t.Fatalf("the removal answered %d %s", removed.status, removed.body)
-			}
-			return h.studentToken(t, provisionalStudent)
+			h.mustAnswer(t, h.removeStudent(t, link.tutorToken, link.card), http.StatusOK)
 		}},
-		"a dropped reclaim link": {confirmed: true, link: squattedLink, discard: func(t *testing.T, h *authHarness, link discardableLink) string {
+		"stop studying": {link: seededProvisionalLink, discard: func(t *testing.T, h *authHarness, link discardableLink, student string) {
 			t.Helper()
-			owner := h.reclaimed(t, memberEmail(provisionalStudent))
-			if dropped := h.decideReclaim(t, owner, reclaimChoice{DropLinks: []string{link.card}}); dropped.status != http.StatusOK {
-				t.Fatalf("the drop answered %d %s", dropped.status, dropped.body)
+			h.mustAnswer(t, h.stopStudying(t, student, link.card), http.StatusNoContent)
+		}},
+		"a dropped reclaim link": {confirmed: true, link: squattedLink, prepare: reclaimBeforeDiscard, discard: func(t *testing.T, h *authHarness, link discardableLink, owner string) {
+			t.Helper()
+			h.mustAnswer(t, h.decideReclaim(t, owner, reclaimChoice{DropLinks: []string{link.card}}), http.StatusOK)
+		}},
+		"reclaim expiry": {confirmed: true, link: squattedLink, prepare: reclaimBeforeDiscard, discard: func(t *testing.T, h *authHarness, link discardableLink, _ string) {
+			t.Helper()
+			h.tickAt(t, *h.reclaimDeadline(t, link.student))
+		}},
+		"keeping a blocked tutor's link": {confirmed: true, link: squattedLink, prepare: func(t *testing.T, h *authHarness, link discardableLink) string {
+			t.Helper()
+			owner := reclaimBeforeDiscard(t, h, link)
+			if _, err := h.store.Repositories().Users.Block(t.Context(), link.tutor, h.now(t)); err != nil {
+				t.Fatal(err)
 			}
 			return owner
+		}, discard: func(t *testing.T, h *authHarness, link discardableLink, owner string) {
+			t.Helper()
+			h.mustAnswer(t, h.decideReclaim(t, owner, reclaimChoice{KeepLinks: []string{link.card}}), http.StatusOK)
 		}},
-		"the cleanup": {link: seededProvisionalLink, discard: func(t *testing.T, h *authHarness, _ discardableLink) string {
+		"the cleanup": {deleted: true, link: seededProvisionalLink, discard: func(t *testing.T, h *authHarness, _ discardableLink, _ string) {
 			t.Helper()
 			h.tickAt(t, authStart.Add(8*24*time.Hour))
 			if h.userExists(t, memberEmail(provisionalStudent)) {
 				t.Fatal("the cleanup kept the unconfirmed account")
 			}
-			return ""
 		}},
-		"a tutor deletion": {link: seededProvisionalLink, discard: func(t *testing.T, h *authHarness, link discardableLink) string {
+		"immediate purge": {deleted: true, link: seededProvisionalLink, discard: func(t *testing.T, h *authHarness, _ discardableLink, student string) {
 			t.Helper()
-			if deleted := h.deleteMe(t, link.tutorToken, accountPassword); deleted.status != http.StatusNoContent {
-				t.Fatalf("the deletion answered %d %s", deleted.status, deleted.body)
+			h.mustAnswer(t, h.deleteMe(t, student, accountPassword), http.StatusNoContent)
+			if h.userExists(t, memberEmail(provisionalStudent)) {
+				t.Fatal("the immediate purge kept the unconfirmed account")
 			}
-			return h.studentToken(t, provisionalStudent)
+		}},
+		"student deletion during reclaim": {deleted: true, link: squattedLink, prepare: reclaimBeforeDiscard, discard: func(t *testing.T, h *authHarness, _ discardableLink, owner string) {
+			t.Helper()
+			h.mustAnswer(t, h.deleteMe(t, owner, ownerPassword), http.StatusNoContent)
+		}},
+		"student deletion with a provisional link": {deleted: true, link: func(t *testing.T, h *authHarness) discardableLink {
+			t.Helper()
+			tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+			card := h.linkedCard(t, tutor, provisionalStudent, domain.RelationshipActive)
+			h.setRelationshipState(t, card, domain.RelationshipProvisional)
+			return discardableLink{tutor: tutor, tutorToken: token, card: card, student: domain.UserID{provisionalStudent}}
+		}, discard: func(t *testing.T, h *authHarness, _ discardableLink, student string) {
+			t.Helper()
+			h.mustAnswer(t, h.deleteMe(t, student, accountPassword), http.StatusNoContent)
 		}},
 	}
 }

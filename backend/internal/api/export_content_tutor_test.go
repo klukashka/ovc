@@ -346,6 +346,7 @@ func TestTutorExportLabels(t *testing.T) {
 	removedLesson := oneOffFor(provisional.ID, "2030-03-12", "12:00")
 	removedLesson.Title = "Lesson of the removed link"
 	removed := h.scheduled(t, world.tutor.token, removedLesson).Lessons[0].ID
+	h.mustAnswer(t, h.cancelCall(t, world.tutor.token, removed, "this", 1), http.StatusOK)
 	h.mustAnswer(t, h.removeStudent(t, world.tutor.token, provisional.ID), http.StatusOK)
 	h.mustAnswer(t, h.deleteMe(t, third.token, third.password), http.StatusNoContent)
 	h.tickAt(t, h.deletedAtOf(t, third.id).Add(domain.DeletedAccountRetention))

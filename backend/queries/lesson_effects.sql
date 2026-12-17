@@ -184,3 +184,35 @@ SELECT groups.id, groups.tutor_id, groups.name, EXISTS (
 ) AS member
 FROM groups
 WHERE groups.id = ANY (sqlc.arg(ids)::uuid[]);
+
+-- name: LockSeriesForHandOver :many
+SELECT id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
+FROM lesson_series AS series
+WHERE series.tutor_id = @tutor_id AND series.relationship_id = sqlc.arg(source_id)::uuid
+    AND (
+        (series.ended_at IS NULL AND series.end_date > series.materialised_until
+            AND series.end_date >= (sqlc.arg(at_time)::timestamptz AT TIME ZONE series.timezone)::date)
+        OR EXISTS (
+            SELECT 1 FROM lessons AS lesson
+            WHERE lesson.series_id = series.id AND lesson.relationship_id = sqlc.arg(source_id)::uuid
+                AND lesson.status = 'scheduled' AND lesson.starts_at > sqlc.arg(at_time)::timestamptz
+        )
+    )
+ORDER BY series.id
+FOR UPDATE;
+
+-- name: LockLessonsForHandOver :many
+SELECT id, series_id, occurrence_date, relationship_id, status, starts_at
+FROM lessons
+WHERE tutor_id = @tutor_id AND (
+    series_id = ANY(sqlc.arg(series_ids)::uuid[])
+    OR (series_id IS NULL AND relationship_id = sqlc.arg(source_id)::uuid
+        AND status = 'scheduled' AND starts_at > sqlc.arg(at_time)::timestamptz)
+)
+ORDER BY id
+FOR UPDATE;
+
+-- name: HandOverLessons :execrows
+UPDATE lessons SET relationship_id = sqlc.arg(target_id)::uuid, version = version + 1, updated_at = sqlc.arg(at_time)::timestamptz
+WHERE tutor_id = @tutor_id AND relationship_id = sqlc.arg(source_id)::uuid
+    AND id = ANY(sqlc.arg(ids)::uuid[]) AND status = 'scheduled' AND starts_at > sqlc.arg(at_time)::timestamptz;

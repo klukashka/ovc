@@ -244,3 +244,69 @@ func (r Notifications) Groups(ctx context.Context, student domain.UserID, ids []
 	})
 	return one(rows, err, "groups of notifications")
 }
+
+type HandOverOccurrence struct {
+	ID       domain.LessonID
+	Date     domain.LocalDate
+	Status   domain.LessonStatus
+	StartsAt time.Time
+	OnSource bool
+}
+
+type HandOverSeries struct {
+	LockedSeriesForEdit
+	Occurrences []HandOverOccurrence
+}
+
+func (r Lessons) LockForHandOver(
+	ctx context.Context, tutor domain.UserID, source domain.RelationshipID, at time.Time,
+) ([]HandOverSeries, []domain.LessonID, error) {
+	rows, err := r.queries.LockSeriesForHandOver(ctx, dbgen.LockSeriesForHandOverParams{
+		TutorID: tutor, SourceID: optionalUUID(&source), AtTime: at,
+	})
+	if err != nil {
+		return nil, nil, done(err, "lock series for a hand-over")
+	}
+	series := make([]HandOverSeries, len(rows))
+	ids := make([]domain.SeriesID, len(rows))
+	byID := make(map[domain.SeriesID]*HandOverSeries, len(rows))
+	for i, row := range rows {
+		series[i].LockedSeriesForEdit = lockedSeries(dbgen.LockTutorSeriesForEditRow(row))
+		ids[i], byID[row.ID] = row.ID, &series[i]
+	}
+	lessons, err := r.queries.LockLessonsForHandOver(ctx, dbgen.LockLessonsForHandOverParams{
+		TutorID: tutor, SourceID: optionalUUID(&source), AtTime: at, SeriesIds: uuids(ids),
+	})
+	if err != nil {
+		return nil, nil, done(err, "lock lessons for a hand-over")
+	}
+	var singles []domain.LessonID
+	for _, row := range lessons {
+		if row.SeriesID == nil {
+			singles = append(singles, row.ID)
+			continue
+		}
+		parent := byID[*row.SeriesID]
+		parent.Occurrences = append(parent.Occurrences, HandOverOccurrence{
+			ID: row.ID, Date: localDate(row.OccurrenceDate), Status: row.Status, StartsAt: row.StartsAt,
+			OnSource: row.RelationshipID != nil && *row.RelationshipID == source,
+		})
+	}
+	return series, singles, nil
+}
+
+func (r Lessons) HandOver(ctx context.Context, tutor domain.UserID, source, target domain.RelationshipID, at time.Time, ids []domain.LessonID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	changed, err := r.queries.HandOverLessons(ctx, dbgen.HandOverLessonsParams{
+		TutorID: tutor, SourceID: optionalUUID(&source), TargetID: optionalUUID(&target), AtTime: at, Ids: uuids(ids),
+	})
+	if err != nil {
+		return done(err, "hand over future lessons")
+	}
+	if changed != int64(len(ids)) {
+		return errors.New("a locked lesson was not handed over")
+	}
+	return nil
+}

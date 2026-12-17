@@ -382,6 +382,34 @@ func (q *Queries) GetGroupForArchivedEmail(ctx context.Context, id domain.GroupI
 	return i, err
 }
 
+const handOverLessons = `-- name: HandOverLessons :execrows
+UPDATE lessons SET relationship_id = $1::uuid, version = version + 1, updated_at = $2::timestamptz
+WHERE tutor_id = $3 AND relationship_id = $4::uuid
+    AND id = ANY($5::uuid[]) AND status = 'scheduled' AND starts_at > $2::timestamptz
+`
+
+type HandOverLessonsParams struct {
+	TargetID pgtype.UUID
+	AtTime   time.Time
+	TutorID  domain.UserID
+	SourceID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+func (q *Queries) HandOverLessons(ctx context.Context, arg HandOverLessonsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, handOverLessons,
+		arg.TargetID,
+		arg.AtTime,
+		arg.TutorID,
+		arg.SourceID,
+		arg.Ids,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listActiveAudienceOfTutor = `-- name: ListActiveAudienceOfTutor :many
 SELECT id, student_id FROM relationships
 WHERE tutor_id = $1 AND state = 'active' AND student_id IS NOT NULL
@@ -705,6 +733,137 @@ func (q *Queries) ListUnderWayLessonsOfTutor(ctx context.Context, arg ListUnderW
 	for rows.Next() {
 		var i ListUnderWayLessonsOfTutorRow
 		if err := rows.Scan(&i.ID, &i.RelationshipID, &i.GroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockLessonsForHandOver = `-- name: LockLessonsForHandOver :many
+SELECT id, series_id, occurrence_date, relationship_id, status, starts_at
+FROM lessons
+WHERE tutor_id = $1 AND (
+    series_id = ANY($2::uuid[])
+    OR (series_id IS NULL AND relationship_id = $3::uuid
+        AND status = 'scheduled' AND starts_at > $4::timestamptz)
+)
+ORDER BY id
+FOR UPDATE
+`
+
+type LockLessonsForHandOverParams struct {
+	TutorID   domain.UserID
+	SeriesIds []pgtype.UUID
+	SourceID  pgtype.UUID
+	AtTime    time.Time
+}
+
+type LockLessonsForHandOverRow struct {
+	ID             domain.LessonID
+	SeriesID       *domain.SeriesID
+	OccurrenceDate pgtype.Date
+	RelationshipID *domain.RelationshipID
+	Status         domain.LessonStatus
+	StartsAt       time.Time
+}
+
+func (q *Queries) LockLessonsForHandOver(ctx context.Context, arg LockLessonsForHandOverParams) ([]LockLessonsForHandOverRow, error) {
+	rows, err := q.db.Query(ctx, lockLessonsForHandOver,
+		arg.TutorID,
+		arg.SeriesIds,
+		arg.SourceID,
+		arg.AtTime,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockLessonsForHandOverRow
+	for rows.Next() {
+		var i LockLessonsForHandOverRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SeriesID,
+			&i.OccurrenceDate,
+			&i.RelationshipID,
+			&i.Status,
+			&i.StartsAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockSeriesForHandOver = `-- name: LockSeriesForHandOver :many
+SELECT id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
+FROM lesson_series AS series
+WHERE series.tutor_id = $1 AND series.relationship_id = $2::uuid
+    AND (
+        (series.ended_at IS NULL AND series.end_date > series.materialised_until
+            AND series.end_date >= ($3::timestamptz AT TIME ZONE series.timezone)::date)
+        OR EXISTS (
+            SELECT 1 FROM lessons AS lesson
+            WHERE lesson.series_id = series.id AND lesson.relationship_id = $2::uuid
+                AND lesson.status = 'scheduled' AND lesson.starts_at > $3::timestamptz
+        )
+    )
+ORDER BY series.id
+FOR UPDATE
+`
+
+type LockSeriesForHandOverParams struct {
+	TutorID  domain.UserID
+	SourceID pgtype.UUID
+	AtTime   time.Time
+}
+
+type LockSeriesForHandOverRow struct {
+	ID                domain.SeriesID
+	Weekdays          []int16
+	LocalStart        pgtype.Time
+	DurationMinutes   int16
+	Timezone          string
+	FirstDate         pgtype.Date
+	EndDate           pgtype.Date
+	Count             *int16
+	Title             string
+	Description       *string
+	MaterialisedUntil pgtype.Date
+	EndedAt           *time.Time
+}
+
+func (q *Queries) LockSeriesForHandOver(ctx context.Context, arg LockSeriesForHandOverParams) ([]LockSeriesForHandOverRow, error) {
+	rows, err := q.db.Query(ctx, lockSeriesForHandOver, arg.TutorID, arg.SourceID, arg.AtTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockSeriesForHandOverRow
+	for rows.Next() {
+		var i LockSeriesForHandOverRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Weekdays,
+			&i.LocalStart,
+			&i.DurationMinutes,
+			&i.Timezone,
+			&i.FirstDate,
+			&i.EndDate,
+			&i.Count,
+			&i.Title,
+			&i.Description,
+			&i.MaterialisedUntil,
+			&i.EndedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
