@@ -72,6 +72,75 @@ describe('a corrected file of the published review', () => {
   });
 });
 
+async function renderKey(block: QuestionBlock, acceptedAnswers: readonly string[]): Promise<void> {
+  await renderWithTexts(
+    <RevealedPart
+      block={block}
+      revealed={{ correctOptionIds: [], acceptedAnswers, correctValue: null, tolerance: null, explanation: '' }}
+    />,
+  );
+}
+
+describe('revealed answer positions', () => {
+  const table: QuestionBlock = {
+    type: 'table',
+    id: 'table-1',
+    prompt: 'Complete the rows',
+    images: [],
+    structure: { columns: 2, labels: ['First', '', 'Second', ''], holes: [1, 3], choices: [] },
+  };
+
+  test.each([
+    ['red, green', 'blue'],
+    ['red', 'green, blue'],
+  ])('keeps table answers "%s" and "%s" in separate numbered positions', async (first, second) => {
+    const parts = [first, second];
+
+    await renderKey(table, parts);
+
+    expect(screen.getByRole('list').tagName).toBe('OL');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(parts);
+  });
+
+  test('keeps the decimal reading before its uncertainty', async () => {
+    const pair: QuestionBlock = {
+      type: 'cloze',
+      id: 'pair-1',
+      prompt: 'Measurement',
+      images: [],
+      structure: { decimal_pair: true, labels: ['', ' ± ', ''], holes: [], columns: 0, choices: [] },
+    };
+
+    await renderKey(pair, ['12,50', '0,05']);
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['12,50', '0,05']);
+  });
+
+  test('does not present public matching choices as a hidden key', async () => {
+    const matching: QuestionBlock = {
+      type: 'matching',
+      id: 'matching-1',
+      prompt: 'Match the colours',
+      images: [],
+      structure: { labels: ['Sky', 'Grass'], choices: ['Blue', 'Green'], holes: [], columns: 0 },
+    };
+
+    await renderKey(matching, []);
+
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByText(/Accepted answers|Blue|Green/)).toBeNull();
+  });
+
+  test('keeps short text alternatives together', async () => {
+    const block: QuestionBlock = { type: 'short_text', id: 'text-1', prompt: 'Colour?', images: [] };
+
+    await renderKey(block, ['grey', 'gray']);
+
+    expect(screen.getByText('Accepted answers: grey, gray')).not.toBeNull();
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+});
+
 describe('a revealed number answer', () => {
   test.each([
     ['a tolerance', '0.1', 'Correct value: 2.5 ± 0.1'],
