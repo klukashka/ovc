@@ -9,6 +9,7 @@ import { tutorHomeKey } from '../features/home/api.ts';
 import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } from '../lib/api/fakeTransport.ts';
 import { Session } from '../lib/api/session.ts';
 import { eventually } from '../lib/eventually.ts';
+import { pingEveryMilliseconds } from '../lib/realtime/client.ts';
 import { closeCodes } from '../lib/realtime/frames.ts';
 import { FakeGateway } from '../lib/realtime/fakeGateway.ts';
 import { DocumentLifecycle } from './documentLifecycle.ts';
@@ -207,6 +208,52 @@ describe('the realtime wiring of a page', () => {
     expect(gateway.openSockets).toBe(1);
     expect(gateway.tokensOfferedOnSocketsOf(other.id).map((token) => server.issuedBy(token))).toEqual([other.id]);
   });
+
+  test.each(['after restore', 'during beforeunload'] as const)(
+    'a new epoch adopted %s retries a failed read only on its own reconnect',
+    async (timing) => {
+      const page = await connectedPage();
+      if (timing === 'after restore') {
+        page.events.dispatchEvent(new Event('pagehide'));
+        page.events.dispatchEvent(restoredFromTheBackForwardCache());
+        await eventually(() => {
+          expect(page.gateway.readySockets(tutor.id)).toBe(1);
+          expect(page.clock.pendingDelays()).toContain(pingEveryMilliseconds);
+        });
+      } else {
+        page.events.dispatchEvent(new Event('beforeunload'));
+      }
+      const releaseFrames = page.gateway.holdFrames();
+      await page.session.adopt(await tokenOf(page.server, other));
+      const failedRead = await pageWithOneFailedRead(page);
+
+      if (timing === 'during beforeunload') page.clock.pass(resumeAfterBeforeUnloadMilliseconds);
+      releaseFrames();
+      await eventually(() => {
+        expect(page.gateway.readySockets(other.id)).toBe(1);
+        expect(page.clock.pendingDelays()).toContain(pingEveryMilliseconds);
+      });
+      const firstReads = failedRead.reads();
+      const firstSockets = page.gateway.openSockets;
+      page.events.dispatchEvent(new Event('beforeunload'));
+      page.clock.pass(resumeAfterBeforeUnloadMilliseconds);
+
+      try {
+        await eventually(() => {
+          expect(page.gateway.readySockets(other.id)).toBe(1);
+          expect(page.clock.pendingDelays()).toContain(pingEveryMilliseconds);
+          expect(failedRead.reads()).toBe(2);
+        });
+        expect(firstReads).toBe(1);
+        expect(firstSockets).toBe(1);
+        expect(page.gateway.openSockets).toBe(1);
+        expect(page.gateway.readySockets(tutor.id)).toBe(0);
+        expect(page.failures).toEqual([]);
+      } finally {
+        page.dispose();
+      }
+    },
+  );
 
   test('a beforeunload before the load event connects once, at the resume', async () => {
     const { gateway, events, clock } = await wiredPage(false);
