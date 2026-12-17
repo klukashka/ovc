@@ -20,6 +20,7 @@ import {
   acceptSignedIn,
   accessToken,
   callApi,
+  confirmInTheOwnBrowser,
   createCard,
   createGroup,
   linkStudentThroughCode,
@@ -36,7 +37,7 @@ const unconfirmedSectionName = 'After you confirm your email';
 const withoutLinkSentence =
   'Schedule, homework and messages appear here after you confirm your email. Until then you can enter a tutor code, see your tutors and change your settings.';
 const withLinkSentence =
-  'After you confirm your email in this browser, you also get group lessons and chats, and file answers.';
+  'Your tutor’s lessons, homework and messages appear here after you confirm your email. Until then you can see your tutor under My tutors and change your settings.';
 
 interface TwoTutors {
   readonly maria: TestAccount;
@@ -480,7 +481,11 @@ test.describe('Home', () => {
     await expect(region(page, 'Next lesson').getByRole('link')).toContainText('Maria lesson');
   });
 
-  test("an unconfirmed student's Home shows the provisional link's lesson", async ({ page, deployment, control }) => {
+  test("an unconfirmed student's Home shows the tutor without a lesson or summary", async ({
+    page,
+    deployment,
+    control,
+  }) => {
     const now = await control.now();
     const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
     const boris = newTestAccount('Boris', 'student');
@@ -497,8 +502,13 @@ test.describe('Home', () => {
 
     await openHome(page, now);
 
-    await expect(region(page, 'Next lesson').getByRole('link')).toContainText('Provisional lesson');
-    await expect(region(page, 'Next lesson').getByRole('link')).toContainText('Pavel');
+    await expect(region(page, unconfirmedSectionName)).toContainText(withLinkSentence);
+    await expect(region(page, 'My tutors')).toContainText('Pavel');
+    await expect(region(page, 'Recent updates')).toBeVisible();
+    await expect(page.getByText('Provisional lesson')).toHaveCount(0);
+    await expect(page.getByText(/^(No lessons|[0-9]+ lessons?) today$/)).toHaveCount(0);
+    await expect(region(page, 'Next lesson')).toHaveCount(0);
+    await expect(region(page, 'Next seven days')).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'Tutor' })).toHaveCount(0);
   });
 
@@ -759,17 +769,11 @@ test.describe('Home', () => {
     };
 
     expect(withoutLinkSection).toEqual({ shown: 1, other: 0 });
-    expect(withoutLink.paths).toEqual(
-      ['/api/v1/home', '/api/v1/join-requests/sent', '/api/v1/tutors', '/api/v1/users/me'].sort(),
-    );
+    expect(withoutLink.paths).toEqual(['/api/v1/home', '/api/v1/join-requests/sent', '/api/v1/users/me'].sort());
     expect(withLinkSection).toEqual({ shown: 1, other: 0 });
-    expect(withLink.paths).toEqual(
-      ['/api/v1/assignments', '/api/v1/channels/unread', '/api/v1/home', '/api/v1/tutors', '/api/v1/users/me'].sort(),
-    );
-    expect(withLink.assignmentReads.length).toBeGreaterThanOrEqual(1);
-    expect(withLink.assignmentReads).toEqual(
-      withLink.assignmentReads.filter((read) => read === '/api/v1/assignments?status=todo&limit=1'),
-    );
+    expect(withLink.paths).toEqual(['/api/v1/home', '/api/v1/users/me']);
+    expect(withoutLink.assignmentReads).toEqual([]);
+    expect(withLink.assignmentReads).toEqual([]);
     expect([...withoutLink.paths, ...withLink.paths]).not.toContain('/api/v1/join-requests/count');
   });
 
@@ -1049,7 +1053,30 @@ test.describe('Join on Home', () => {
     await expect(region(page, 'Next seven days').getByRole('button')).toHaveCount(0);
   });
 
-  test('an unconfirmed student with a provisional link joins a live lesson from Home', async ({
+  test('a live lesson started before confirmation has no Join on Home', async ({ page, deployment, control }) => {
+    const now = await control.now();
+    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const boris = newTestAccount('Boris', 'student');
+    const card = await createCard(deployment, pavel, 'Boris', boris.email);
+    await signUpOnInvitation(deployment, card.link, boris, 'en');
+    const lessonId = await lessonSoon(
+      deployment,
+      pavel,
+      { relationship_id: card.id },
+      'Provisional lesson',
+      now + 5 * 60_000,
+    );
+    await tutorJoins(deployment, pavel, lessonId);
+    await signInThroughTheApi(page, boris);
+
+    await openHome(page, now);
+
+    await expect(region(page, unconfirmedSectionName)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Join', exact: true })).toHaveCount(0);
+    await expect(page.getByText('Provisional lesson')).toHaveCount(0);
+  });
+
+  test('a student joins a lesson that goes live after confirming from Home', async ({
     page,
     deployment,
     control,
@@ -1064,9 +1091,10 @@ test.describe('Join on Home', () => {
       deployment,
       pavel,
       { relationship_id: card.id },
-      'Provisional lesson',
+      'Confirmed lesson',
       now + 5 * 60_000,
     );
+    await confirmInTheOwnBrowser(deployment, control, boris);
     await tutorJoins(deployment, pavel, lessonId);
     await signInThroughTheApi(page, boris);
     await openHome(page, now);

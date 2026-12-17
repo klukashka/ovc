@@ -256,7 +256,7 @@ func homeFilter(current []tutoring.MyTutor, values []string) (*domain.Relationsh
 		return nil, false
 	}
 	for _, tutor := range current {
-		if tutor.RelationshipID == id {
+		if tutor.State == domain.RelationshipActive && tutor.RelationshipID == id {
 			return &id, true
 		}
 	}

@@ -16,7 +16,7 @@ import (
 const addDirectChannelMembers = `-- name: AddDirectChannelMembers :many
 INSERT INTO channel_members (channel_id, user_id, last_read_seq, shared_read_seq, digested_through_seq, suspended_since, created_at, updated_at)
 SELECT channels.id, member.user_id, channels.last_seq, channels.last_seq, channels.last_seq,
-    CASE WHEN member.student AND relationships.state = 'reclaim_pending' THEN $1::timestamptz END,
+    CASE WHEN member.student AND relationships.state IN ('provisional', 'reclaim_pending') THEN $1::timestamptz END,
     $1::timestamptz, $1::timestamptz
 FROM channels
 JOIN relationships ON relationships.id = channels.relationship_id
@@ -24,7 +24,7 @@ CROSS JOIN LATERAL (VALUES (relationships.tutor_id, false), (relationships.stude
 WHERE channels.id = ANY ($2::uuid[]) AND channels.discarded_at IS NULL AND member.user_id IS NOT NULL
     AND relationships.state IN ('provisional', 'active', 'ended', 'reclaim_pending')
 ON CONFLICT (channel_id, user_id) DO NOTHING
-RETURNING channel_id, user_id
+RETURNING channel_id, user_id, suspended_since
 `
 
 type AddDirectChannelMembersParams struct {
@@ -33,8 +33,9 @@ type AddDirectChannelMembersParams struct {
 }
 
 type AddDirectChannelMembersRow struct {
-	ChannelID domain.ChannelID
-	UserID    domain.UserID
+	ChannelID      domain.ChannelID
+	UserID         domain.UserID
+	SuspendedSince *time.Time
 }
 
 func (q *Queries) AddDirectChannelMembers(ctx context.Context, arg AddDirectChannelMembersParams) ([]AddDirectChannelMembersRow, error) {
@@ -46,7 +47,7 @@ func (q *Queries) AddDirectChannelMembers(ctx context.Context, arg AddDirectChan
 	var items []AddDirectChannelMembersRow
 	for rows.Next() {
 		var i AddDirectChannelMembersRow
-		if err := rows.Scan(&i.ChannelID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ChannelID, &i.UserID, &i.SuspendedSince); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1017,6 +1018,47 @@ func (q *Queries) LockChannelsOfTutorForShare(ctx context.Context, tutorID domai
 	return items, nil
 }
 
+const lockProvisionalChannels = `-- name: LockProvisionalChannels :many
+SELECT channels.id, channels.relationship_id
+FROM channels
+JOIN relationships ON relationships.id = channels.relationship_id
+WHERE relationships.state = 'provisional' AND channels.discarded_at IS NULL
+    AND ($1::uuid IS NULL OR channels.id > $1::uuid)
+ORDER BY channels.id
+LIMIT $2::int
+FOR UPDATE OF channels
+`
+
+type LockProvisionalChannelsParams struct {
+	AfterID   pgtype.UUID
+	BatchSize int32
+}
+
+type LockProvisionalChannelsRow struct {
+	ID             domain.ChannelID
+	RelationshipID *domain.RelationshipID
+}
+
+func (q *Queries) LockProvisionalChannels(ctx context.Context, arg LockProvisionalChannelsParams) ([]LockProvisionalChannelsRow, error) {
+	rows, err := q.db.Query(ctx, lockProvisionalChannels, arg.AfterID, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockProvisionalChannelsRow
+	for rows.Next() {
+		var i LockProvisionalChannelsRow
+		if err := rows.Scan(&i.ID, &i.RelationshipID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockStudentDeletionChannels = `-- name: LockStudentDeletionChannels :many
 SELECT channels.id FROM channels
 WHERE channels.relationship_id = ANY ($1::uuid[])
@@ -1132,6 +1174,46 @@ func (q *Queries) MarkPendingUploadsOfMembers(ctx context.Context, arg MarkPendi
 	return items, nil
 }
 
+const markReclaimBoundary = `-- name: MarkReclaimBoundary :many
+UPDATE channels
+SET provisional_through_seq = channels.last_seq, updated_at = $1::timestamptz
+FROM relationships
+WHERE channels.id = ANY ($2::uuid[]) AND channels.discarded_at IS NULL
+    AND channels.relationship_id = relationships.id AND relationships.state = 'reclaim_pending'
+    AND channels.provisional_through_seq IS NULL
+RETURNING channels.id, relationships.student_id
+`
+
+type MarkReclaimBoundaryParams struct {
+	Now        time.Time
+	ChannelIds []pgtype.UUID
+}
+
+type MarkReclaimBoundaryRow struct {
+	ID        domain.ChannelID
+	StudentID *domain.UserID
+}
+
+func (q *Queries) MarkReclaimBoundary(ctx context.Context, arg MarkReclaimBoundaryParams) ([]MarkReclaimBoundaryRow, error) {
+	rows, err := q.db.Query(ctx, markReclaimBoundary, arg.Now, arg.ChannelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarkReclaimBoundaryRow
+	for rows.Next() {
+		var i MarkReclaimBoundaryRow
+		if err := rows.Scan(&i.ID, &i.StudentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeFormerGroupMembers = `-- name: RemoveFormerGroupMembers :many
 DELETE FROM channel_members
 USING channels
@@ -1194,7 +1276,7 @@ FROM channels
 JOIN relationships ON relationships.id = channels.relationship_id
 WHERE channel_members.channel_id = channels.id AND channel_members.user_id = relationships.student_id
     AND channels.id = ANY ($2::uuid[]) AND channels.discarded_at IS NULL
-    AND relationships.state IN ('provisional', 'active', 'ended') AND channel_members.suspended_since IS NOT NULL
+    AND relationships.state IN ('active', 'ended') AND channel_members.suspended_since IS NOT NULL
 RETURNING channel_members.channel_id, channel_members.user_id
 `
 
@@ -1243,22 +1325,56 @@ func (q *Queries) SetChannelPin(ctx context.Context, arg SetChannelPinParams) er
 	return err
 }
 
+const suspendProvisionalMembers = `-- name: SuspendProvisionalMembers :many
+UPDATE channel_members
+SET suspended_since = $1::timestamptz, updated_at = $1::timestamptz
+FROM channels
+JOIN relationships ON relationships.id = channels.relationship_id
+WHERE channel_members.channel_id = channels.id AND channel_members.user_id = relationships.student_id
+    AND channels.id = ANY ($2::uuid[]) AND channels.discarded_at IS NULL
+    AND relationships.state = 'provisional' AND channel_members.suspended_since IS NULL
+RETURNING channel_members.channel_id, channel_members.user_id
+`
+
+type SuspendProvisionalMembersParams struct {
+	Now        time.Time
+	ChannelIds []pgtype.UUID
+}
+
+type SuspendProvisionalMembersRow struct {
+	ChannelID domain.ChannelID
+	UserID    domain.UserID
+}
+
+func (q *Queries) SuspendProvisionalMembers(ctx context.Context, arg SuspendProvisionalMembersParams) ([]SuspendProvisionalMembersRow, error) {
+	rows, err := q.db.Query(ctx, suspendProvisionalMembers, arg.Now, arg.ChannelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SuspendProvisionalMembersRow
+	for rows.Next() {
+		var i SuspendProvisionalMembersRow
+		if err := rows.Scan(&i.ChannelID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const suspendReclaimedMembers = `-- name: SuspendReclaimedMembers :many
-WITH suspended AS (
-    UPDATE channel_members
-    SET suspended_since = $1::timestamptz, updated_at = $1::timestamptz
-    FROM channels
-    JOIN relationships ON relationships.id = channels.relationship_id
-    WHERE channel_members.channel_id = channels.id AND channel_members.user_id = relationships.student_id
-        AND channels.id = ANY ($2::uuid[]) AND channels.discarded_at IS NULL
-        AND relationships.state = 'reclaim_pending' AND channel_members.suspended_since IS NULL
-    RETURNING channel_members.channel_id, channel_members.user_id
-)
-UPDATE channels
-SET provisional_through_seq = channels.last_seq, updated_at = $1::timestamptz
-FROM suspended
-WHERE channels.id = suspended.channel_id
-RETURNING suspended.channel_id, suspended.user_id
+UPDATE channel_members
+SET suspended_since = $1::timestamptz, updated_at = $1::timestamptz
+FROM channels
+JOIN relationships ON relationships.id = channels.relationship_id
+WHERE channel_members.channel_id = channels.id AND channel_members.user_id = relationships.student_id
+    AND channels.id = ANY ($2::uuid[]) AND channels.discarded_at IS NULL
+    AND relationships.state = 'reclaim_pending' AND channel_members.suspended_since IS NULL
+RETURNING channel_members.channel_id, channel_members.user_id
 `
 
 type SuspendReclaimedMembersParams struct {
@@ -1267,8 +1383,8 @@ type SuspendReclaimedMembersParams struct {
 }
 
 type SuspendReclaimedMembersRow struct {
-	ChannelID pgtype.UUID
-	UserID    pgtype.UUID
+	ChannelID domain.ChannelID
+	UserID    domain.UserID
 }
 
 func (q *Queries) SuspendReclaimedMembers(ctx context.Context, arg SuspendReclaimedMembersParams) ([]SuspendReclaimedMembersRow, error) {

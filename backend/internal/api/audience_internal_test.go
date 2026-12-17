@@ -43,6 +43,10 @@ func TestAudiencesRefuseTheOtherRoleBeforeAnUnconfirmedEmail(t *testing.T) {
 			activeTutor: admittedOutcome, unverifiedTutor: admittedOutcome,
 			activeStudent: admittedOutcome, unverifiedStudent: admittedOutcome,
 		},
+		AudienceUnverifiedTutorOK: {
+			activeTutor: admittedOutcome, unverifiedTutor: admittedOutcome,
+			activeStudent: admittedOutcome, unverifiedStudent: "email_not_verified",
+		},
 		AudienceTutor: {
 			activeTutor: admittedOutcome, unverifiedTutor: "email_not_verified",
 			activeStudent: "not_found", unverifiedStudent: "not_found",

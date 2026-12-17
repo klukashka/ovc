@@ -547,7 +547,7 @@ WHERE lessons.id = ANY ($1::uuid[]) AND (
     (lessons.status = 'scheduled' AND EXISTS (
         SELECT 1 FROM relationships
         WHERE relationships.id = lessons.relationship_id AND relationships.student_id = $2::uuid
-            AND relationships.state IN ('active', 'provisional')
+            AND relationships.state = 'active'
     ))
     OR (lessons.status = 'scheduled' AND EXISTS (
         SELECT 1 FROM group_members
@@ -559,7 +559,7 @@ WHERE lessons.id = ANY ($1::uuid[]) AND (
         WHERE lesson_roster.lesson_id = lessons.id AND lesson_roster.student_id = $2::uuid
     ) AND NOT EXISTS (
         SELECT 1 FROM relationships AS waiting
-        WHERE waiting.id = lessons.relationship_id AND waiting.state = 'reclaim_pending'
+        WHERE waiting.id = lessons.relationship_id AND waiting.state IN ('reclaim_pending', 'provisional')
     ))
 )
 `

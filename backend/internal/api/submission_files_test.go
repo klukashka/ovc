@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -353,24 +354,44 @@ func TestFileQuestionAlternativeSwitchAndManualReview(t *testing.T) {
 	}
 }
 
-func TestUnverifiedStudentCanSubmitTextOnOptionalFileQuestion(t *testing.T) {
+func TestOnlyConfirmedStudentsCanSubmitTextOnOptionalFileQuestions(t *testing.T) {
 	t.Parallel()
-	h := newUploadHarness(t)
-	_, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	card, _ := h.linkedStudent(t, tutorToken, newcomerEmail)
-	student := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
-	question := fileBlock(workQuestion(6), string(domain.AnswerFilePDF))
-	question.AllowTextAnswer = flag(true)
-	_, submissions := h.issueWork(t, tutorToken, toCard(card.ID), "Text alternative", string(domain.AnswerPolicyNever), nil, question)
-	id := submissions[0].id
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("confirmed_%t", confirmed), func(t *testing.T) {
+			t.Parallel()
+			h := newUploadHarness(t)
+			_, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+			card, _ := h.linkedStudent(t, tutorToken, newcomerEmail)
+			student := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+			question := fileBlock(workQuestion(6), string(domain.AnswerFilePDF))
+			question.AllowTextAnswer = flag(true)
+			_, submissions := h.issueWork(t, tutorToken, toCard(card.ID), "Text alternative", string(domain.AnswerPolicyNever), nil, question)
+			id := submissions[0].id
 
-	draft := h.saved(t, student, id, answersJSON(t, 1, saveID(1), typedAnswer(question.ID, "My answer")))
-	upload := h.startUploadTo(t, student, homeworkRoute(domain.ContextAnswer, id, question.ID)).answer(t)
-	submitted := h.submitted(t, student, id, draft.Version)
+			if confirmed {
+				h.confirmHomeworkStudent(t, student)
+			}
+			body := answersJSON(t, 1, saveID(1), typedAnswer(question.ID, "My answer"))
 
-	assertRefused(t, "an unverified student's upload", upload, http.StatusForbidden, "email_not_verified")
-	if submitted.Status != string(domain.SubmissionSubmitted) || len(submitted.Answers) != 1 || submitted.Answers[0].Value.Text == nil ||
-		*submitted.Answers[0].Value.Text != "My answer" {
-		t.Fatal("the provisional student could not submit the text alternative")
+			if !confirmed {
+				save := h.saveAnswers(t, student, id, body)
+				upload := h.startUploadTo(t, student, homeworkRoute(domain.ContextAnswer, id, question.ID)).answer(t)
+				submit := h.submitWork(t, student, id, 1)
+
+				for _, result := range []response{save, upload, submit} {
+					assertRefused(t, "unverified answer", result, http.StatusForbidden, "email_not_verified")
+				}
+				if h.submissionField(t, id, "status") != "not_started" {
+					t.Fatal("a refused write changed the submission")
+				}
+				return
+			}
+			draft := h.saved(t, student, id, body)
+			submitted := h.submitted(t, student, id, draft.Version)
+
+			if submitted.Status != string(domain.SubmissionSubmitted) || len(submitted.Answers) != 1 || submitted.Answers[0].Value.Text == nil || *submitted.Answers[0].Value.Text != "My answer" {
+				t.Fatal("the confirmed student could not submit the text alternative")
+			}
+		})
 	}
 }

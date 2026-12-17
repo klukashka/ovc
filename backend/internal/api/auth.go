@@ -41,6 +41,7 @@ const (
 	AudiencePublic              Audience = "public"
 	AudienceUser                Audience = "user"
 	AudienceUnverifiedOK        Audience = "unverified ok"
+	AudienceUnverifiedTutorOK   Audience = "user, unverified tutor ok"
 	AudienceTutor               Audience = "tutor"
 	AudienceTutorUnverifiedOK   Audience = "tutor, unverified ok"
 	AudienceStudent             Audience = "student"
@@ -52,12 +53,14 @@ const (
 )
 
 type audienceRule struct {
-	role             domain.Role
-	allowsUnverified bool
+	role                  domain.Role
+	allowsUnverified      bool
+	allowsUnverifiedTutor bool
 }
 
 var authenticatedAudiences = map[Audience]audienceRule{
 	AudienceUser:                {},
+	AudienceUnverifiedTutorOK:   {allowsUnverifiedTutor: true},
 	AudienceUnverifiedOK:        {allowsUnverified: true},
 	AudienceTutor:               {role: domain.RoleTutor},
 	AudienceTutorUnverifiedOK:   {role: domain.RoleTutor, allowsUnverified: true},
@@ -123,7 +126,8 @@ func (rule audienceRule) refusal(principal accounts.Principal) (domain.ErrorCode
 	if rule.role != "" && principal.Role != rule.role {
 		return domain.ErrorNotFound, true
 	}
-	if !rule.allowsUnverified && principal.State != domain.AccountActive {
+	unverifiedOK := rule.allowsUnverified || (rule.allowsUnverifiedTutor && principal.Role == domain.RoleTutor)
+	if !unverifiedOK && principal.State != domain.AccountActive {
 		return domain.ErrorEmailNotVerified, true
 	}
 	return "", false

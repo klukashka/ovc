@@ -33,7 +33,7 @@ WHERE attachments.state = 'pending' AND attachments.context IN ('answer', 'corre
             AND issues.status = 'active' AND issues.erase_pending_since IS NULL
             AND (
                 (attachments.context = 'answer' AND submissions.student_id = attachments.uploader_id
-                    AND submissions.status IN ('not_started', 'draft', 'returned') AND relationships.state IN ('active', 'provisional'))
+                    AND submissions.status IN ('not_started', 'draft', 'returned') AND relationships.state = 'active')
                 OR (attachments.context = 'corrected' AND submissions.tutor_id = attachments.uploader_id
                     AND submissions.status IN ('submitted', 'checked') AND tutors.state NOT IN ('blocked', 'deleted'))
             )

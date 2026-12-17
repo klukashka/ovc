@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -17,7 +18,10 @@ import (
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
+	"ovc/backend/internal/services/homework"
+	"ovc/backend/internal/services/schedule"
 )
 
 const (
@@ -96,6 +100,51 @@ func (h *authHarness) discardChannel(t *testing.T, channel string) {
 	t.Helper()
 	h.exec2(t, "UPDATE channels SET discarded_at = $2::timestamptz, erase_pending_since = $2::timestamptz, updated_at = $2::timestamptz WHERE id = $1::uuid",
 		channel, rfc3339(authStart))
+}
+
+func TestTheGatePredicatesDropAProvisionalLinkFromStudentExports(t *testing.T) {
+	t.Parallel()
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("confirmed_%t", confirmed), func(t *testing.T) {
+			t.Parallel()
+			h := newFlowHarness(t)
+			_, tutor, card, student := provisionalLink(t, h)
+			lesson := h.lessonWith(t, tutor, card.ID)
+			_, submission := h.issueFileWork(t, tutor, card.ID)
+			workID := parsedSessionResource[domain.SubmissionID](t, submission)
+			channel := h.directChannel(t, card.ID).ID
+			h.sent(t, tutor, channel, "Notes for the student")
+			if confirmed {
+				h.confirmHomeworkStudent(t, accessToken(t, h.login(t, newcomerEmail, newcomerPassword)))
+			}
+			ctx, repos, now := t.Context(), h.store.Repositories(), h.now(t)
+
+			lessons, lessonErr := h.schedule.StudentLessonPageIn(ctx, repos, student, schedule.LessonCursor{}, 10)
+			assignments, listErr := h.options.Homework.AssignmentsIn(ctx, repos, student, homework.AssignmentQuery{Group: domain.AssignmentsTodo, Limit: 10}, now)
+			work, _, workErr := h.options.Homework.StudentSubmissionIn(ctx, repos, student, workID, now)
+			channels, _, channelErr := h.chat.ListIn(ctx, repos, student, chat.Query{Filter: domain.ChannelFilterAll, Limit: 10}, now)
+			history, _, historyErr := h.chat.HistoryIn(ctx, repos, student, parsedSessionResource[domain.ChannelID](t, channel), chat.HistoryQuery{Limit: 10}, now)
+
+			if err := errors.Join(lessonErr, listErr, channelErr); err != nil {
+				t.Fatal(err)
+			}
+			if !confirmed {
+				if len(lessons.Lessons) != 0 || len(assignments.Items) != 0 || len(channels.Items) != 0 || !errors.Is(workErr, homework.ErrNotFound) || !errors.Is(historyErr, chat.ErrNotFound) {
+					t.Fatalf("provisional export: lessons=%d assignments=%d chats=%d work error=%v history error=%v", len(lessons.Lessons), len(assignments.Items), len(channels.Items), workErr, historyErr)
+				}
+				return
+			}
+			if err := errors.Join(workErr, historyErr); err != nil {
+				t.Fatal(err)
+			}
+			if len(lessons.Lessons) != 1 || lessons.Lessons[0].ID.String() != lesson || len(assignments.Items) != 1 || assignments.Items[0].Submission != workID || work.ID != workID {
+				t.Fatal("the export did not recover the student's lesson and assignment")
+			}
+			if len(channels.Items) != 1 || channels.Items[0].ID.String() != channel || len(history.Items) != 1 {
+				t.Fatal("the export did not recover the student's direct conversation")
+			}
+		})
+	}
 }
 
 func TestStudentExportScope(t *testing.T) {
@@ -184,6 +233,7 @@ func TestStudentExportScope(t *testing.T) {
 		h := newUploadHarness(t)
 		world := h.exportWorld(t)
 		card, student := h.squat(t, world.tutor.token, newcomerEmail, newcomerEmail)
+		restore := h.beginHistoricalHomework(t, student, card.ID)
 		squatter := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
 		h.setAccount(t, student, "Earlier account holder sentinel", domain.LanguageEnglish)
 		h.scheduled(t, world.tutor.token, oneOffFor(card.ID, "2030-03-20", "10:00"))
@@ -192,7 +242,10 @@ func TestStudentExportScope(t *testing.T) {
 		_, submissions := h.issueTemplate(t, world.tutor.token, template, toCard(card.ID), studentExportPolicy, nil)
 		h.saved(t, squatter, submissions[0].id, answersJSON(t, 1, saveID(1), typedAnswer(blockID(84, 2), "An earlier holder's answer")))
 		direct := h.directChannel(t, card.ID).ID
+		h.exec2(t, "UPDATE channel_members SET suspended_since = NULL WHERE channel_id = $1::uuid AND user_id = $2::uuid", direct, student.String())
 		h.sent(t, squatter, direct, "An earlier holder's message")
+		h.exec2(t, "UPDATE channel_members SET suspended_since = created_at WHERE channel_id = $1::uuid AND user_id = $2::uuid", direct, student.String())
+		restore()
 		tutorFile := h.chatUpload(t, world.tutor.token, direct, "tutor-notes.txt", plainText(64))
 		h.mustAnswer(t, tutorFile, http.StatusCreated)
 		h.sent(t, world.tutor.token, direct, "A tutor's file", uploadedID(t, tutorFile))

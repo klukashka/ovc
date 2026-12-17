@@ -215,12 +215,14 @@ func TestATrailingSignalIsSuppressedWhenTheRecipientIsReclaimedInTheWindow(t *te
 	_, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
 	card, account := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 	channel := h.directChannel(t, card.ID)
+	restore := h.beginHistoricalChat(t, card.ID)
 	h.seedMessages(t, channel.ID, account, 5)
 	log := h.recordFrames(t)
 	h.readChannel(t, tutorToken, channel.ID, 2)
 	immediate := log.settle(t, h)
 
 	h.readChannel(t, tutorToken, channel.ID, 3)
+	restore()
 	h.reclaimed(t, newcomerEmail)
 	h.reads.advance(time.Second)
 	h.awaitLogs(t, 1, readSignalSuppressed, `"reason":"inactive"`, channel.ID)
@@ -312,7 +314,9 @@ func TestASuspendedStudentNeitherLearnsNorRevealsReads(t *testing.T) {
 	channel := h.directChannel(t, card.ID)
 	h.seedMessages(t, channel.ID, tutor, 5)
 	squatterToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+	restore := h.beginHistoricalChat(t, card.ID)
 	h.readChannel(t, squatterToken, channel.ID, 2)
+	restore()
 	h.reclaimed(t, newcomerEmail)
 	log := h.recordFrames(t)
 
@@ -383,7 +387,9 @@ func TestKeepingAReclaimedLinkLowersTheExposedRead(t *testing.T) {
 		h.sent(t, tutorToken, channel.ID, body)
 	}
 	squatterToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+	restore := h.beginHistoricalChat(t, card.ID)
 	h.readChannel(t, squatterToken, channel.ID, 3)
+	restore()
 	beforeReclaim := h.peerReadOf(t, tutorToken, channelsRoute+"/"+channel.ID)
 
 	owner := h.reclaimed(t, newcomerEmail)
@@ -521,7 +527,9 @@ func TestTheListsPeerReadEqualsTheDetailsPeerReadSeq(t *testing.T) {
 				token, channel = tutorToken, h.directChannel(t, card.ID).ID
 				h.seedMessages(t, channel, tutor, 5)
 				squatterToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+				restore := h.beginHistoricalChat(t, card.ID)
 				h.readChannel(t, squatterToken, channel, 2)
+				restore()
 				h.reclaimed(t, newcomerEmail)
 			} else {
 				parties := h.activeStudentInAGroup(t)

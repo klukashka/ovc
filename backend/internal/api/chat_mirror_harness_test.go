@@ -97,7 +97,7 @@ func (h *authHarness) directProblems(t *testing.T, link mirroredLink) []string {
 	tutor, tutorListed := members[link.tutor]
 	student, studentListed := members[link.student]
 	var problems []string
-	if len(members) != 2 || !tutorListed || !studentListed || tutor.Suspended || student.Suspended != (state == domain.RelationshipReclaimPending) {
+	if len(members) != 2 || !tutorListed || !studentListed || tutor.Suspended || student.Suspended != (state == domain.RelationshipProvisional || state == domain.RelationshipReclaimPending) {
 		problems = append(problems, fmt.Sprintf("the %s relationship's channel holds %v", state, members))
 	}
 	wantReadOnly := state == domain.RelationshipEnded

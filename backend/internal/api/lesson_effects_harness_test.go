@@ -103,8 +103,9 @@ type discardableLink struct {
 }
 
 type discardPath struct {
-	link    func(t *testing.T, h *authHarness) discardableLink
-	discard func(t *testing.T, h *authHarness, link discardableLink) string
+	confirmed bool
+	link      func(t *testing.T, h *authHarness) discardableLink
+	discard   func(t *testing.T, h *authHarness, link discardableLink) string
 }
 
 func seededProvisionalLink(t *testing.T, h *authHarness) discardableLink {
@@ -130,7 +131,7 @@ func discardPaths() map[string]discardPath {
 			}
 			return h.studentToken(t, provisionalStudent)
 		}},
-		"a dropped reclaim link": {link: squattedLink, discard: func(t *testing.T, h *authHarness, link discardableLink) string {
+		"a dropped reclaim link": {confirmed: true, link: squattedLink, discard: func(t *testing.T, h *authHarness, link discardableLink) string {
 			t.Helper()
 			owner := h.reclaimed(t, memberEmail(provisionalStudent))
 			if dropped := h.decideReclaim(t, owner, reclaimChoice{DropLinks: []string{link.card}}); dropped.status != http.StatusOK {

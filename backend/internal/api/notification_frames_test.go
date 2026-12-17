@@ -231,7 +231,7 @@ func TestARemovedOrDroppedStudentReceivesNothingMoreAboutTheRelationship(t *test
 			t.Parallel()
 			h := newFlowHarness(t)
 			tutor, tutorToken, card, student := provisionalLink(t, h)
-			channel := h.directChannel(t, card.ID)
+			h.directChannel(t, card.ID)
 			loss := lose(t, h, tutorToken, card)
 			log := h.recordFrames(t)
 
@@ -242,12 +242,9 @@ func TestARemovedOrDroppedStudentReceivesNothingMoreAboutTheRelationship(t *test
 			h.regeneratedLink(t, tutorToken, fresh)
 			later := log.settle(t, h)
 
-			lastFrames := []sentFrame{{kind: string(domain.EntityChannel), id: channel.ID}, {kind: string(domain.EntityRelationship), id: card.ID}}
-			if name == "a dropped reclaim link" {
-				lastFrames = lastFrames[1:]
-			}
+			lastFrames := []sentFrame{{kind: string(domain.EntityRelationship), id: card.ID}}
 			if got := framesTo(lost, student); !slices.Equal(got, lastFrames) {
-				t.Fatalf("the loss sent the student %v instead of one last frame of each kind it still saw", got)
+				t.Fatalf("the loss sent the student %v instead of only the relationship frame", got)
 			}
 			if got := framesTo(later, student); len(got) != 0 {
 				t.Fatalf("after the loss the student received %v", got)
@@ -263,7 +260,7 @@ func TestFrameRecipientsAreReadUnderTheRelationshipLock(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarnessForLockContention(t)
 	_, tutorToken, card, student := provisionalLink(t, h)
-	channel := h.directChannel(t, card.ID)
+	h.directChannel(t, card.ID)
 	studentToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
 	log := h.recordFrames(t)
 	release := h.holdRow(t, "SELECT "+lockedRowPosition+" FROM relationships WHERE id = $1::uuid FOR UPDATE", card.ID)
@@ -281,7 +278,7 @@ func TestFrameRecipientsAreReadUnderTheRelationshipLock(t *testing.T) {
 		t.Fatalf("the removal answered %d, the waiting edit %d %s and the waiting stop %d %s",
 			removed.status, edited.status, edited.body, stopped.status, stopped.body)
 	}
-	lastFrames := []sentFrame{{kind: string(domain.EntityChannel), id: channel.ID}, {kind: string(domain.EntityRelationship), id: card.ID}}
+	lastFrames := []sentFrame{{kind: string(domain.EntityRelationship), id: card.ID}}
 	if got := framesTo(frames, student); !slices.Equal(got, lastFrames) {
 		t.Fatalf("the removed student received %v", got)
 	}

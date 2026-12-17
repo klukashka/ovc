@@ -9,7 +9,6 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { type Section, type SectionCounts, isCurrent, roleSections, trailingSections } from '../../app/sections.ts';
 import { type Me, useSignOut } from '../../lib/api/session.ts';
 import { reachable } from '../../routes/access.ts';
-import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
 import { ActionButton } from '../ui/Form.tsx';
 import { EmblemSlot } from './EmblemSlot.tsx';
 
@@ -276,7 +275,6 @@ export function Sidebar({
 }: SidebarProps): ReactElement {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const linked = provisionallyLinked(useProvisionalLink(me));
   return (
     <div data-frame-scroll="" className="flex h-full flex-col overflow-y-auto bg-sidebar px-2.5 py-3">
       <div data-sidebar-top="" className="flex h-11 shrink-0 items-center gap-2">
@@ -287,7 +285,7 @@ export function Sidebar({
       <nav aria-label={t('frame.navigation')} className="mt-4">
         <ul className="flex flex-col gap-0.5">
           {roleSections[me.role]
-            .filter((section) => reachable(me, section.to, linked))
+            .filter((section) => reachable(me, section.to))
             .map((section) => (
               <SidebarItem
                 key={section.key}

@@ -183,7 +183,9 @@ func TestAReactionChangeReachesOnlyActiveMembersAsAMessageUpdate(t *testing.T) {
 	_, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 7, "squat-tutor@example.org")
 	card, account := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 	squatted := h.directChannel(t, card.ID)
+	restore := h.beginHistoricalChat(t, card.ID)
 	provisional := h.sent(t, accessToken(t, h.login(t, newcomerEmail, newcomerPassword)), squatted.ID, "Provisional words")
+	restore()
 	h.reclaimed(t, newcomerEmail)
 	log := h.recordFrames(t)
 
@@ -275,7 +277,9 @@ func TestReactionsReachOnlyLiveMessagesOfTheCallersChannels(t *testing.T) {
 	_, squatTutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 7, "squat-tutor@example.org")
 	squatCard, _ := h.squat(t, squatTutorToken, newcomerEmail, newcomerEmail)
 	provisional := h.sent(t, squatTutorToken, h.directChannel(t, squatCard.ID).ID, "Before the reclaim")
+	restore := h.beginHistoricalChat(t, squatCard.ID)
 	h.mustAnswer(t, h.react(t, accessToken(t, h.login(t, newcomerEmail, newcomerPassword)), provisional.ID, "wow"), http.StatusNoContent)
+	restore()
 	reclaiming := h.reclaimed(t, newcomerEmail)
 
 	random := h.react(t, parties.studentToken, messageID(99), "heart")
@@ -402,7 +406,9 @@ func TestAKeptReclaimRemovesOnlyTheReclaimingAccountsReactions(t *testing.T) {
 	card, _ := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 	channel := h.directChannel(t, card.ID)
 	message := h.sent(t, tutorToken, channel.ID, "From the tutor")
+	restore := h.beginHistoricalChat(t, card.ID)
 	h.mustAnswer(t, h.react(t, accessToken(t, h.login(t, newcomerEmail, newcomerPassword)), message.ID, "heart"), http.StatusNoContent)
+	restore()
 	h.mustAnswer(t, h.react(t, tutorToken, message.ID, "check"), http.StatusNoContent)
 
 	owner := h.reclaimed(t, newcomerEmail)

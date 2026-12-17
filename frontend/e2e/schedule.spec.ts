@@ -2217,7 +2217,7 @@ function pilotOne(): PilotOneSeed {
 test.describe('schedule for an unconfirmed student in English', () => {
   test.use({ locale: 'en-GB', timezoneId: moscow, viewport: { width: 1280, height: 800 } });
 
-  test('unconfirmed student › Schedule shows the provisional link’s lessons', async ({ page, deployment, control }) => {
+  test('unconfirmed student › Schedule redirects to email confirmation', async ({ page, deployment, control }) => {
     const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
     const boris = newTestAccount('Boris', 'student');
     const card = await createCard(deployment, pavel, 'Boris', boris.email);
@@ -2234,13 +2234,10 @@ test.describe('schedule for an unconfirmed student in English', () => {
 
     await page.goto(weekAddress(tomorrow));
 
-    await expect(page).toHaveURL(weekAddress(tomorrow));
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'Schedule' })).toBeVisible();
-    const lessons = lessonLinks(page);
-    await expect(lessons).toHaveCount(1);
-    await expect(lessons).toContainText('10:00–11:00');
-    await expect(lessons).toContainText('Individual lesson');
-    await expect(lessons).toContainText('Pavel');
+    await expect(page).toHaveURL('/verify-email');
+    await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeFocused();
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Schedule' })).toHaveCount(0);
+    await expect(lessonLinks(page)).toHaveCount(0);
   });
 });
 

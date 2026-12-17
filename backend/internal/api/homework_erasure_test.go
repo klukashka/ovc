@@ -24,9 +24,17 @@ type erasureFixture struct {
 	file         string
 	address      string
 	usage        int64
+	version      int64
 }
 
 func newErasureFixture(t *testing.T) erasureFixture {
+	t.Helper()
+	f := newActiveErasureFixture(t)
+	f.h.setRelationshipState(t, f.card, domain.RelationshipProvisional)
+	return f
+}
+
+func newActiveErasureFixture(t *testing.T) erasureFixture {
 	t.Helper()
 	h := newUploadHarness(t)
 	parties := h.issueParties(t)
@@ -41,8 +49,7 @@ func newErasureFixture(t *testing.T) erasureFixture {
 	if !found || len(answer.Files) != 1 {
 		t.Fatal("the fixture has no bound file")
 	}
-	h.setRelationshipState(t, card, domain.RelationshipProvisional)
-	return erasureFixture{h: h, tutor: parties.tutor, tutorToken: parties.tutorToken, student: domain.UserID{10}, studentToken: token, card: card,
+	return erasureFixture{version: saved.Version, h: h, tutor: parties.tutor, tutorToken: parties.tutorToken, student: domain.UserID{10}, studentToken: token, card: card,
 		issue: issue, lesson: lesson, submission: work[0].id, file: file, address: answer.Files[0].URL, usage: h.fileUsage(t, parties.tutor)}
 }
 
@@ -68,13 +75,19 @@ func TestDroppedProvisionalWorkErased(t *testing.T) {
 	for _, path := range []string{"tutor removal", "stop studying", "reclaim drop", "keep treated as drop", "reclaim expiry", "seven day final purge", "immediate unverified DeleteAccount purge zero batches", "student deletion provisional", "student deletion reclaim", "tutor deletion provisional", "tutor deletion reclaim"} {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
-			f := newErasureFixture(t)
+			f := newActiveErasureFixture(t)
 			h := f.h
+			purged := strings.Contains(path, "purge")
+			var pendingFile string
+			if purged {
+				pendingFile = h.answerFile(t, f.studentToken, f.submission, workQuestion(6), "unbound.pdf", 32)
+				f.unverify(t)
+			}
+			h.setRelationshipState(t, f.card, domain.RelationshipProvisional)
 			pending := strings.Contains(path, "reclaim") || path == "keep treated as drop"
 			if pending {
 				h.setRelationshipState(t, f.card, domain.RelationshipReclaimPending)
 			}
-			purged := strings.Contains(path, "purge")
 			var otherTutor domain.UserID
 			var otherSubmission, otherFile string
 			var otherUsage int64
@@ -97,11 +110,6 @@ func TestDroppedProvisionalWorkErased(t *testing.T) {
 				if _, err := h.database.Pool.Exec(t.Context(), "UPDATE users SET reclaim_until = $2 WHERE id = $1", f.student, h.now(t).Add(-time.Second)); err != nil {
 					t.Fatal(err)
 				}
-			}
-			var pendingFile string
-			if purged {
-				pendingFile = h.answerFile(t, f.studentToken, f.submission, workQuestion(6), "unbound.pdf", 32)
-				f.unverify(t)
 			}
 			frames := h.recordFrames(t)
 
@@ -158,7 +166,7 @@ func TestDroppedProvisionalWorkErased(t *testing.T) {
 			if !h.storageDeleteQueued(t, f.file) {
 				t.Fatal("cleanup did not queue the answer file for storage deletion")
 			}
-			if hasFrame(sent, f.student, domain.EntitySubmission, f.submission) != (!pending && !purged) {
+			if len(homeworkFramesTo(sent, f.student)) != 0 {
 				t.Fatalf("unexpected final recipients: %v", sent)
 			}
 			if !hasFrame(sent, f.tutor, domain.EntitySubmission, f.submission) {

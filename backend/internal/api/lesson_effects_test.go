@@ -182,6 +182,7 @@ func TestARemovedProvisionalAccountNoLongerSeesItsLessons(t *testing.T) {
 			}
 			h.tickAt(t, time.Date(2030, time.March, 10, 11, 31, 0, 0, time.UTC))
 			link.tutorToken = accessToken(t, h.login(t, tutorEmail, accountPassword))
+			h.historicalRoster(t, link.student, cancelled, ended)
 			if h.lessonState(t, ended) != "ended" || h.rosterRowsOf(t, link.student) != 2 {
 				t.Fatalf("the seed holds the lesson %s and %d roster rows", h.lessonState(t, ended), h.rosterRowsOf(t, link.student))
 			}
@@ -198,8 +199,11 @@ func TestARemovedProvisionalAccountNoLongerSeesItsLessons(t *testing.T) {
 				t.Fatalf("the former provisional account lists %v", calendarIDs(listed))
 			}
 			for _, lesson := range append([]string{cancelled, ended}, lessonIDs(future.Lessons)...) {
-				if page := h.lessonPage(t, token, lesson); page.status != http.StatusNotFound {
-					t.Fatalf("lesson %s answered %d %s", lesson, page.status, page.body)
+				page := h.lessonPage(t, token, lesson)
+				if path.confirmed {
+					expectRefusal(t, lesson, page, http.StatusNotFound, "not_found")
+				} else {
+					expectRefusal(t, lesson, page, http.StatusForbidden, "email_not_verified")
 				}
 			}
 		})

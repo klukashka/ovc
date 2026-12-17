@@ -14,7 +14,6 @@ import { useScheduler } from '../../app/clock.ts';
 import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 
 import { useUnreadChannels } from '../../features/messages/unread.ts';
-import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
 
 import {
   phoneLayoutQuery,
@@ -284,13 +283,9 @@ export function SignedInFrame({
   const showButton = useRef<HTMLButtonElement>(null);
   const toggleButton = useRef<HTMLButtonElement>(null);
   const students = useJoinRequestCount(me);
-  const linked = provisionallyLinked(useProvisionalLink(me));
-  const unreadChannels = useUnreadChannels(reachable(me, '/messages', linked));
+  const unreadChannels = useUnreadChannels(reachable(me, '/messages'));
   const chatUnread = unreadChannels ?? 0;
-  const homework = useHomeworkCount(
-    me.role,
-    me.role === 'tutor' ? me.email_verified : reachable(me, '/homework', linked),
-  );
+  const homework = useHomeworkCount(me.role, me.role === 'tutor' ? me.email_verified : reachable(me, '/homework'));
   const counts: SectionCounts = {
     students,
     messages: chatUnread,
@@ -467,7 +462,6 @@ export function SignedInFrame({
         <>
           <BottomBar
             me={me}
-            linked={linked}
             counts={counts}
             sheetOpen={sheetOpen}
             moreButton={moreButton}
@@ -478,7 +472,6 @@ export function SignedInFrame({
           />
           <MoreSheet
             me={me}
-            linked={linked}
             counts={counts}
             open={sheetOpen}
             onClose={closeSheet}

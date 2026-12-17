@@ -51,7 +51,7 @@ WHERE user_id = @user_id AND (
         JOIN issues ON issues.id = submissions.issue_id
         JOIN relationships ON relationships.id = submissions.relationship_id
         WHERE submissions.id = notifications.subject_id AND submissions.student_id = notifications.user_id
-            AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+            AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     )
 )
     AND event = ANY (sqlc.arg(kinds)::text[])

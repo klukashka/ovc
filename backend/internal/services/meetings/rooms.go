@@ -534,7 +534,7 @@ func retireLocked(ctx context.Context, repos repositories.Repositories, source r
 	if err != nil {
 		return err
 	}
-	students, moved, err := lockRoomAudience(ctx, repos, lesson.TutorID, lesson.RelationshipID, lesson.GroupID)
+	students, moved, err := lockRoomAudience(ctx, repos, identity.LessonID, lesson.TutorID, lesson.RelationshipID, lesson.GroupID)
 	if err != nil {
 		return err
 	}
@@ -576,7 +576,7 @@ func retireLocked(ctx context.Context, repos repositories.Repositories, source r
 	return repos.Signals.Entity(ctx, append([]domain.UserID{lesson.TutorID}, students...), domain.EntityLesson, domain.EntityID(identity.LessonID))
 }
 
-func lockRoomAudience(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, relationship *domain.RelationshipID, group *domain.GroupID) ([]domain.UserID, bool, error) {
+func lockRoomAudience(ctx context.Context, repos repositories.Repositories, id domain.LessonID, tutor domain.UserID, relationship *domain.RelationshipID, group *domain.GroupID) ([]domain.UserID, bool, error) {
 	if relationship != nil {
 		locked, err := repos.Lessons.LockRelationship(ctx, tutor, *relationship)
 		if errors.Is(err, repositories.ErrNotFound) {
@@ -585,8 +585,13 @@ func lockRoomAudience(ctx context.Context, repos repositories.Repositories, tuto
 		if err != nil {
 			return nil, false, err
 		}
-		if locked.StudentID == nil || (locked.State != domain.RelationshipActive && locked.State != domain.RelationshipProvisional) {
+		if locked.StudentID == nil || locked.State != domain.RelationshipActive {
 			return nil, false, nil
+		}
+		if _, err := repos.Lessons.StudentView(ctx, *locked.StudentID, id); errors.Is(err, repositories.ErrNotFound) {
+			return nil, false, nil
+		} else if err != nil {
+			return nil, false, err
 		}
 		return []domain.UserID{*locked.StudentID}, false, nil
 	}

@@ -7,7 +7,7 @@ JOIN issues ON issues.id = submissions.issue_id
 JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = @student_id AND submissions.status IN ('not_started', 'draft', 'returned')
-    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz)
     AND (sqlc.narg(relationship_id)::uuid IS NULL OR submissions.relationship_id = sqlc.narg(relationship_id)::uuid)
     AND (
@@ -38,7 +38,7 @@ JOIN issues ON issues.id = submissions.issue_id
 JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = @student_id AND submissions.status = 'submitted'
-    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz)
     AND (sqlc.narg(relationship_id)::uuid IS NULL OR submissions.relationship_id = sqlc.narg(relationship_id)::uuid)
     AND (
@@ -57,7 +57,7 @@ JOIN issues ON issues.id = submissions.issue_id
 JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = @student_id AND submissions.status = 'checked'
-    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz)
     AND (sqlc.narg(relationship_id)::uuid IS NULL OR submissions.relationship_id = sqlc.narg(relationship_id)::uuid)
     AND (
@@ -76,7 +76,7 @@ JOIN issues ON issues.id = submissions.issue_id
 JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = @student_id AND submissions.status = 'closed'
-    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz)
     AND (sqlc.narg(relationship_id)::uuid IS NULL OR submissions.relationship_id = sqlc.narg(relationship_id)::uuid)
     AND (
@@ -94,7 +94,7 @@ SELECT
         JOIN relationships ON relationships.id = submissions.relationship_id
         JOIN users AS tutor ON tutor.id = submissions.tutor_id
         WHERE submissions.student_id = @student_id AND submissions.status IN ('not_started', 'draft', 'returned')
-            AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+            AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
             AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz)
         LIMIT sqlc.arg(count_cap)
     ) AS todo)::bigint AS todo,
@@ -104,7 +104,7 @@ SELECT
         JOIN relationships ON relationships.id = submissions.relationship_id
         JOIN users AS tutor ON tutor.id = submissions.tutor_id
         WHERE submissions.student_id = @student_id AND submissions.status = 'closed'
-            AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+            AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
             AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz)
         LIMIT sqlc.arg(count_cap)
     ) AS closed)::bigint AS closed;
@@ -112,7 +112,7 @@ SELECT
 -- name: GetStudentAssignmentTutor :one
 SELECT relationships.id FROM relationships
 JOIN users AS tutor ON tutor.id = relationships.tutor_id
-WHERE relationships.id = @id AND relationships.student_id = @student_id AND relationships.state IN ('active', 'provisional', 'ended')
+WHERE relationships.id = @id AND relationships.student_id = @student_id AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz);
 
 -- name: GetStudentSubmission :one
@@ -324,7 +324,7 @@ WHERE attachment_references.attachment_id = @attachment_id AND attachment_refere
     AND (
         (submissions.tutor_id = sqlc.arg(viewer)::uuid AND relationships.state NOT IN ('reclaim_pending', 'discarded'))
         OR (submissions.student_id = sqlc.arg(viewer)::uuid AND issues.status = 'active'
-            AND relationships.state IN ('active', 'provisional', 'ended') AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz))
+            AND relationships.state IN ('active', 'ended') AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz))
     )
 ORDER BY submissions.id;
 

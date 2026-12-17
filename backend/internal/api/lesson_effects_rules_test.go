@@ -117,6 +117,8 @@ func TestACancellationEmailOfALinkThatBecameReclaimPendingIsObsolete(t *testing.
 	if result := h.cancelCall(t, link.tutorToken, lesson, "this", 1); result.status != http.StatusOK {
 		t.Fatalf("the cancellation answered %d %s", result.status, result.body)
 	}
+	h.historicalRoster(t, link.student, lesson)
+	h.queueLessonEmail(t, hiddenCase("cancelled before reclaim", visibilityAccount{id: link.student}, link.card, visibleLesson{id: lesson, status: domain.LessonCancelled}))
 	reclaim := h.verify(t, `{"token":"`+confirmation+`","new_password":"`+ownerPassword+`"}`, "")
 	if reclaim.status != http.StatusOK || outcomeOf(t, reclaim) != "choice_required" {
 		t.Fatalf("the reclaim answered %d %s", reclaim.status, reclaim.body)
@@ -144,6 +146,7 @@ func TestAReclaimPendingLinksLessonsAreHiddenUntilTheOwnerKeepsIt(t *testing.T) 
 			scheduled := h.lessonAt(t, link.tutorToken, link.card, "2030-03-14", "18:00")
 			h.cancelCall(t, link.tutorToken, cancelled, "this", 1)
 			h.tickAt(t, time.Date(2030, time.March, 10, 11, 31, 0, 0, time.UTC))
+			h.historicalRoster(t, link.student, cancelled, ended)
 			lessons := []string{cancelled, ended, scheduled}
 			owner := h.reclaimed(t, memberEmail(provisionalStudent))
 			pending := h.visibleLessons(t, owner, lessons)

@@ -75,7 +75,7 @@ DELETE FROM channel_members WHERE channel_id = ANY (sqlc.arg(channel_ids)::uuid[
 -- name: AddDirectChannelMembers :many
 INSERT INTO channel_members (channel_id, user_id, last_read_seq, shared_read_seq, digested_through_seq, suspended_since, created_at, updated_at)
 SELECT channels.id, member.user_id, channels.last_seq, channels.last_seq, channels.last_seq,
-    CASE WHEN member.student AND relationships.state = 'reclaim_pending' THEN sqlc.arg(now)::timestamptz END,
+    CASE WHEN member.student AND relationships.state IN ('provisional', 'reclaim_pending') THEN sqlc.arg(now)::timestamptz END,
     sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
 FROM channels
 JOIN relationships ON relationships.id = channels.relationship_id
@@ -83,24 +83,46 @@ CROSS JOIN LATERAL (VALUES (relationships.tutor_id, false), (relationships.stude
 WHERE channels.id = ANY (sqlc.arg(channel_ids)::uuid[]) AND channels.discarded_at IS NULL AND member.user_id IS NOT NULL
     AND relationships.state IN ('provisional', 'active', 'ended', 'reclaim_pending')
 ON CONFLICT (channel_id, user_id) DO NOTHING
-RETURNING channel_id, user_id;
+RETURNING channel_id, user_id, suspended_since;
+
+-- name: LockProvisionalChannels :many
+SELECT channels.id, channels.relationship_id
+FROM channels
+JOIN relationships ON relationships.id = channels.relationship_id
+WHERE relationships.state = 'provisional' AND channels.discarded_at IS NULL
+    AND (sqlc.narg(after_id)::uuid IS NULL OR channels.id > sqlc.narg(after_id)::uuid)
+ORDER BY channels.id
+LIMIT sqlc.arg(batch_size)::int
+FOR UPDATE OF channels;
+
+-- name: SuspendProvisionalMembers :many
+UPDATE channel_members
+SET suspended_since = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+FROM channels
+JOIN relationships ON relationships.id = channels.relationship_id
+WHERE channel_members.channel_id = channels.id AND channel_members.user_id = relationships.student_id
+    AND channels.id = ANY (sqlc.arg(channel_ids)::uuid[]) AND channels.discarded_at IS NULL
+    AND relationships.state = 'provisional' AND channel_members.suspended_since IS NULL
+RETURNING channel_members.channel_id, channel_members.user_id;
 
 -- name: SuspendReclaimedMembers :many
-WITH suspended AS (
-    UPDATE channel_members
-    SET suspended_since = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
-    FROM channels
-    JOIN relationships ON relationships.id = channels.relationship_id
-    WHERE channel_members.channel_id = channels.id AND channel_members.user_id = relationships.student_id
-        AND channels.id = ANY (sqlc.arg(channel_ids)::uuid[]) AND channels.discarded_at IS NULL
-        AND relationships.state = 'reclaim_pending' AND channel_members.suspended_since IS NULL
-    RETURNING channel_members.channel_id, channel_members.user_id
-)
+UPDATE channel_members
+SET suspended_since = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+FROM channels
+JOIN relationships ON relationships.id = channels.relationship_id
+WHERE channel_members.channel_id = channels.id AND channel_members.user_id = relationships.student_id
+    AND channels.id = ANY (sqlc.arg(channel_ids)::uuid[]) AND channels.discarded_at IS NULL
+    AND relationships.state = 'reclaim_pending' AND channel_members.suspended_since IS NULL
+RETURNING channel_members.channel_id, channel_members.user_id;
+
+-- name: MarkReclaimBoundary :many
 UPDATE channels
 SET provisional_through_seq = channels.last_seq, updated_at = sqlc.arg(now)::timestamptz
-FROM suspended
-WHERE channels.id = suspended.channel_id
-RETURNING suspended.channel_id, suspended.user_id;
+FROM relationships
+WHERE channels.id = ANY (sqlc.arg(channel_ids)::uuid[]) AND channels.discarded_at IS NULL
+    AND channels.relationship_id = relationships.id AND relationships.state = 'reclaim_pending'
+    AND channels.provisional_through_seq IS NULL
+RETURNING channels.id, relationships.student_id;
 
 -- name: RestoreKeptMembers :many
 UPDATE channel_members
@@ -126,7 +148,7 @@ FROM channels
 JOIN relationships ON relationships.id = channels.relationship_id
 WHERE channel_members.channel_id = channels.id AND channel_members.user_id = relationships.student_id
     AND channels.id = ANY (sqlc.arg(channel_ids)::uuid[]) AND channels.discarded_at IS NULL
-    AND relationships.state IN ('provisional', 'active', 'ended') AND channel_members.suspended_since IS NOT NULL
+    AND relationships.state IN ('active', 'ended') AND channel_members.suspended_since IS NOT NULL
 RETURNING channel_members.channel_id, channel_members.user_id;
 
 -- name: RemoveFormerGroupMembers :many

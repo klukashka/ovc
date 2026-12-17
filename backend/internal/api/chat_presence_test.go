@@ -266,20 +266,23 @@ func TestPresenceFramesReachOnlyUsersSharingAWritableChannel(t *testing.T) {
 	closed := log.settle(t, h.authHarness)
 
 	wantTutor := sortedFrames([]sentFrame{
-		presenceFrame(true, parties.first), presenceFrame(true, parties.second), presenceFrame(true, former), presenceFrame(true, provisional),
+		presenceFrame(true, parties.first), presenceFrame(true, parties.second), presenceFrame(true, former),
 	})
 	if got := sortedFrames(framesTo(connected, parties.tutor)); !slices.Equal(got, wantTutor) {
 		t.Fatalf("the tutor was sent %v", got)
 	}
-	for name, student := range map[string]domain.UserID{"first": parties.first, "second": parties.second, "former": former, "provisional": provisional} {
+	for name, student := range map[string]domain.UserID{"first": parties.first, "second": parties.second, "former": former} {
 		if got := framesTo(connected, student); !slices.Equal(got, []sentFrame{presenceFrame(true, parties.tutor)}) {
 			t.Fatalf("the %s student was sent %v while connecting", name, got)
 		}
 	}
+	if got := framesTo(append(connected, closed...), provisional); len(got) != 0 {
+		t.Fatalf("suspended student received %v", got)
+	}
 	if got := framesTo(append(connected, closed...), outsider); len(got) != 0 {
 		t.Fatalf("a tutor sharing no channel was sent %v", got)
 	}
-	for name, student := range map[string]domain.UserID{"first": parties.first, "second": parties.second, "provisional": provisional} {
+	for name, student := range map[string]domain.UserID{"first": parties.first, "second": parties.second} {
 		if got := framesTo(closed, student); !slices.Equal(got, []sentFrame{presenceFrame(false, parties.tutor)}) {
 			t.Fatalf("the %s student was sent %v when the tutor left", name, got)
 		}
@@ -293,7 +296,10 @@ func TestPresenceFramesReachOnlyUsersSharingAWritableChannel(t *testing.T) {
 			online[*item.Label] = item.Online
 		}
 	}
-	for _, label := range []string{"First card", "Second card", "Former card", cardName} {
+	if dot, found := online[cardName]; !found || dot != nil {
+		t.Fatal("the provisional card should be present without an online state")
+	}
+	for _, label := range []string{"First card", "Second card", "Former card"} {
 		if online[label] == nil || !*online[label] {
 			t.Fatalf("the tutor's list shows %s as %v", label, online[label])
 		}

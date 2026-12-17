@@ -67,6 +67,7 @@ func audienceCase(name string, account visibilityAccount, card string, lesson vi
 }
 
 type visibilityCopies struct {
+	roster       bool
 	calendar     bool
 	page         bool
 	notification bool
@@ -80,6 +81,7 @@ type visibilityCopies struct {
 func (c visibilityCase) want() visibilityCopies {
 	emailed := c.visible && c.account.confirmed && c.lesson.status != domain.LessonEnded
 	return visibilityCopies{
+		roster:   c.visible && c.lesson.status != domain.LessonScheduled,
 		calendar: c.visible, page: c.visible, notification: c.visible, email: emailed, series: c.audience, materials: c.visible, mint: c.visible,
 	}
 }
@@ -194,6 +196,7 @@ func (h *authHarness) squattedWithLessons(t *testing.T, token string, tutor doma
 	scheduled := h.firstOfSeries(t, token, oneOffFor(card.ID, firstLessonDate, "10:00"), monday)
 	cancelled := h.firstOfSeries(t, token, oneOffFor(card.ID, firstLessonDate, "11:00"), monday)
 	h.cancelledThis(t, token, cancelled)
+	h.historicalRoster(t, student, cancelled.ID)
 	owner := h.reclaimed(t, memberEmail(id))
 	account := visibilityAccount{id: student, email: memberEmail(id), password: ownerPassword, confirmed: true}
 	return reclaimedLink{account: account, card: card.ID, owner: owner},
@@ -259,7 +262,7 @@ func (h *authHarness) visibilityWorld(t *testing.T) visibilityWorld {
 		rosterCase("a former member's cancelled roster lesson", former, cards[1], cancelledGroup),
 		hiddenCase("another student's lesson", former, cards[1], ownLesson),
 		rosterCase("an ended relationship's lesson cancelled by the ending", endedStudent, cards[2], endedLesson),
-		audienceCase("a provisional link's scheduled lesson", provisionalAccount, provisional, provisionalLesson),
+		hiddenCase("a provisional link's scheduled lesson", provisionalAccount, provisional, provisionalLesson),
 		hiddenCase("a reclaim-pending link's scheduled lesson", pending.account, pending.card, pendingScheduled),
 		hiddenCase("a reclaim-pending link's cancelled roster lesson", pending.account, pending.card, pendingCancelled),
 		rosterCase("another tutor's lesson cancelled by an ending beside a reclaim-pending link", pending.account, secondOfPending, secondEnded),
@@ -323,8 +326,24 @@ func carriesItsSeries(view lessonView) bool {
 
 func TestTheStudentVisibilityCopiesAgree(t *testing.T) {
 	t.Parallel()
-	h := newAuthHarness(t)
-	world := h.visibilityWorld(t)
+	t.Run("current and former audiences", func(t *testing.T) {
+		h := newAuthHarness(t)
+		h.compareLessonVisibility(t, h.visibilityWorld(t))
+	})
+	for _, confirmed := range []bool{false, true} {
+		name := "before confirmation"
+		if confirmed {
+			name = "after confirmation"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := newAuthHarness(t)
+			h.compareLessonVisibility(t, h.provisionalVisibilityWorld(t, confirmed))
+		})
+	}
+}
+
+func (h *authHarness) compareLessonVisibility(t *testing.T, world visibilityWorld) {
+	t.Helper()
 	attachments := h.attachVisibilityMaterials(t, world)
 	emails := make([]domain.OutboxID, 0, len(world.cases))
 	for _, testCase := range world.cases {
@@ -342,7 +361,17 @@ func TestTheStudentVisibilityCopiesAgree(t *testing.T) {
 		student := tokens[testCase.account.id]
 		page := h.lessonPage(t, student, testCase.lesson.id)
 		minted, _ := h.addressOf(t, student, attachments[testCase.lesson.id], "?ref=lesson:"+testCase.lesson.id)
+		id := domain.LessonID(identifierBytes(t, testCase.lesson.id))
+		listed := false
+		if testCase.lesson.status != domain.LessonScheduled {
+			var err error
+			listed, err = h.store.Repositories().Lessons.OnRoster(t.Context(), id, testCase.account.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 		copies := visibilityCopies{
+			roster:       listed,
 			mint:         minted.status == http.StatusOK,
 			calendar:     slices.Contains(calendarIDs(h.calendarOf(t, student, calendarFrom, calendarTo)), testCase.lesson.id),
 			page:         page.status == http.StatusOK,
@@ -367,10 +396,10 @@ func TestTheStudentVisibilityCopiesAgree(t *testing.T) {
 
 	for _, testCase := range world.cases {
 		if results[testCase.name] != testCase.want() {
-			t.Errorf("%s: calendar, page, notification label, lesson email, series, partial series, materials and mint are %+v, want %+v", testCase.name, results[testCase.name], testCase.want())
+			t.Errorf("%s: roster, calendar, page, notification label, lesson email, series, partial series, materials and mint are %+v, want %+v", testCase.name, results[testCase.name], testCase.want())
 		}
 	}
-	if len(groupLabels) != 3 {
+	if world.group != "" && len(groupLabels) != 3 {
 		t.Errorf("the group label was compared for %d lessons, want 3", len(groupLabels))
 	}
 	for name, label := range groupLabels {

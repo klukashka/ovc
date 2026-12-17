@@ -132,7 +132,7 @@ ORDER BY roster.lesson_id, roster.added_at, roster.student_id;
 WITH visible AS (
     SELECT lessons.id FROM relationships
     JOIN lessons ON lessons.relationship_id = relationships.id
-    WHERE relationships.student_id = sqlc.arg(student_id)::uuid AND relationships.state IN ('active', 'provisional')
+    WHERE relationships.student_id = sqlc.arg(student_id)::uuid AND relationships.state = 'active'
         AND lessons.status = 'scheduled'
         AND lessons.starts_at < sqlc.arg(range_end)::timestamptz
         AND lessons.starts_at > sqlc.arg(range_start)::timestamptz - interval '240 minutes'
@@ -151,7 +151,7 @@ WITH visible AS (
         AND lesson_roster.lesson_starts_at > sqlc.arg(range_start)::timestamptz - interval '240 minutes'
         AND NOT EXISTS (
             SELECT 1 FROM relationships AS waiting
-            WHERE waiting.id = lessons.relationship_id AND waiting.state = 'reclaim_pending'
+            WHERE waiting.id = lessons.relationship_id AND waiting.state IN ('reclaim_pending', 'provisional')
         )
 )
 SELECT
@@ -182,7 +182,7 @@ LIMIT sqlc.arg(row_limit)::int;
 WITH visible AS (
     SELECT lessons.id FROM relationships
     JOIN lessons ON lessons.relationship_id = relationships.id
-    WHERE relationships.student_id = sqlc.arg(student_id)::uuid AND relationships.state IN ('active', 'provisional')
+    WHERE relationships.student_id = sqlc.arg(student_id)::uuid AND relationships.state = 'active'
         AND lessons.status = 'scheduled'
     UNION ALL
     SELECT lessons.id FROM relationships
@@ -195,7 +195,7 @@ WITH visible AS (
     WHERE lesson_roster.student_id = sqlc.arg(student_id)::uuid AND lessons.status <> 'scheduled'
         AND NOT EXISTS (
             SELECT 1 FROM relationships AS waiting
-            WHERE waiting.id = lessons.relationship_id AND waiting.state = 'reclaim_pending'
+            WHERE waiting.id = lessons.relationship_id AND waiting.state IN ('reclaim_pending', 'provisional')
         )
 )
 SELECT
@@ -254,7 +254,7 @@ SELECT
     EXISTS (
         SELECT 1 FROM relationships AS own_link
         WHERE own_link.id = lessons.relationship_id AND own_link.student_id = sqlc.arg(student_id)::uuid
-            AND own_link.state IN ('active', 'provisional')
+            AND own_link.state = 'active'
     ) AS current_link,
     teacher.name AS tutor_name, coalesce(mine.state, '')::text AS my_state, mine.colour AS my_colour,
     EXISTS (
@@ -273,7 +273,7 @@ WHERE lessons.id = sqlc.arg(id)::uuid AND (
     (lessons.status = 'scheduled' AND EXISTS (
         SELECT 1 FROM relationships
         WHERE relationships.id = lessons.relationship_id AND relationships.student_id = sqlc.arg(student_id)::uuid
-            AND relationships.state IN ('active', 'provisional')
+            AND relationships.state = 'active'
     ))
     OR (lessons.status = 'scheduled' AND EXISTS (
         SELECT 1 FROM group_members
@@ -285,7 +285,7 @@ WHERE lessons.id = sqlc.arg(id)::uuid AND (
         WHERE lesson_roster.lesson_id = lessons.id AND lesson_roster.student_id = sqlc.arg(student_id)::uuid
     ) AND NOT EXISTS (
         SELECT 1 FROM relationships AS waiting
-        WHERE waiting.id = lessons.relationship_id AND waiting.state = 'reclaim_pending'
+        WHERE waiting.id = lessons.relationship_id AND waiting.state IN ('reclaim_pending', 'provisional')
     ))
 );
 

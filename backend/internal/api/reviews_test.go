@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -134,16 +135,35 @@ func TestReturnedWorkTakesOnlyManualAnswers(t *testing.T) {
 
 func TestReturnOnProvisionalLink(t *testing.T) {
 	t.Parallel()
-	h := newUploadHarness(t)
-	tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	card := h.linkedCard(t, tutor, 10, domain.RelationshipProvisional)
-	submission := h.submittedByCard(t, tutorToken, card, h.studentToken(t, 10), domain.AnswerPolicyNever)
-	h.reviewSaved(t, tutorToken, submission, reviewJSON(t, 1, 0, saveID(1), "Again please"))
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("confirmed_%t", confirmed), func(t *testing.T) {
+			t.Parallel()
+			h := newUploadHarness(t)
+			_, tutor, card, student := provisionalLink(t, h)
+			restore := h.beginHistoricalHomework(t, student, card.ID)
+			token := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+			submission := h.submittedByCard(t, tutor, card.ID, token, domain.AnswerPolicyNever)
+			restore()
+			h.reviewSaved(t, tutor, submission, reviewJSON(t, 1, 0, saveID(1), "Again please"))
+			returned := h.published(t, tutor, submission, domain.ReviewReturn, 1)
+			if confirmed {
+				h.confirmHomeworkStudent(t, token)
+			}
 
-	returned := h.published(t, tutorToken, submission, domain.ReviewReturn, 1)
+			view := h.submissionAnswer(t, token, submission)
 
-	if returned.Status != string(domain.SubmissionReturned) || h.studentReviewed(t, h.studentToken(t, 10), submission).Review == nil {
-		t.Fatalf("the provisional student's work is %s", returned.Status)
+			if returned.Status != string(domain.SubmissionReturned) {
+				t.Fatalf("the provisional student's work is %s", returned.Status)
+			}
+			if !confirmed {
+				assertRefused(t, "returned work", view, http.StatusForbidden, "email_not_verified")
+				return
+			}
+			h.mustAnswer(t, view, http.StatusOK)
+			if decodeLibrary[studentReviewedBody](t, view).Review == nil {
+				t.Fatal("the return lost its review on confirmation")
+			}
+		})
 	}
 }
 

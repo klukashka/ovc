@@ -30,9 +30,7 @@ func TestHomeRemovedParticipant(t *testing.T) {
 	tutor := h.home(t, parties.tutorToken, "")
 	newcomer := h.homeAnswer(t, newcomerToken, "")
 
-	if !strings.Contains(compactValue(t, before["next_lesson"]), removedLesson) {
-		t.Fatalf("the provisional link's lesson is missing before the removal: %s", before["next_lesson"])
-	}
+	assertUnconfirmedHome(t, before, removedCard.ID)
 	h.assertStudentHomeMatchesReads(t, parties.studentToken, "", student)
 	if found := namedIn(compactValue(t, student["tutors"]), parties.card.ID); len(found) != 0 {
 		t.Errorf("the ended link stays among the current tutors: %s", student["tutors"])
@@ -139,13 +137,10 @@ func TestHomeUnconfirmedCaller(t *testing.T) {
 			t.Errorf("the unconfirmed tutor's %s answered %d", name, refusal.status)
 		}
 	}
-	h.assertStudentHomeMatchesReads(t, studentToken, "", studentParts)
+	assertUnconfirmedHome(t, studentParts, provisional)
 	body := compactValue(t, studentParts["next_seven_days"]) + compactValue(t, studentParts["tutors"])
-	if !strings.Contains(body, provisionalLesson) || !strings.Contains(body, provisional) {
-		t.Errorf("the unconfirmed student misses the provisional link: %s", body)
-	}
-	if found := namedIn(body, pendingCard, pendingLesson); len(found) != 0 {
-		t.Errorf("the unconfirmed student sees the reclaim-pending link: %v", found)
+	if found := namedIn(body, pendingCard, pendingLesson, provisionalLesson); len(found) != 0 {
+		t.Errorf("the unconfirmed student sees restricted content: %v", found)
 	}
 }
 

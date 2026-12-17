@@ -126,10 +126,36 @@ func (r Channels) DeleteMembers(ctx context.Context, channels []domain.ChannelID
 	return counted(deleted, err, "delete members of channels")
 }
 
+func (r Channels) LockProvisional(ctx context.Context, after *domain.ChannelID, limit int32) ([]LockedChannel, error) {
+	rows, err := r.queries.LockProvisionalChannels(ctx, dbgen.LockProvisionalChannelsParams{AfterID: optionalUUID(after), BatchSize: limit})
+	if err != nil {
+		return nil, done(err, "lock provisional channels")
+	}
+	locked := make([]LockedChannel, 0, len(rows))
+	for _, row := range rows {
+		locked = append(locked, LockedChannel{ID: row.ID, RelationshipID: row.RelationshipID})
+	}
+	return locked, nil
+}
+
 func (r Channels) AddDirectMembers(ctx context.Context, channels []domain.ChannelID, now time.Time) ([]Membership, error) {
 	rows, err := r.queries.AddDirectChannelMembers(ctx, dbgen.AddDirectChannelMembersParams{Now: now, ChannelIds: uuids(channels)})
 	if err != nil {
 		return nil, done(err, "add direct channel members")
+	}
+	var suspended []Membership
+	for _, row := range rows {
+		if row.SuspendedSince != nil {
+			suspended = append(suspended, Membership{Channel: row.ChannelID, User: row.UserID})
+		}
+	}
+	return suspended, nil
+}
+
+func (r Channels) SuspendProvisional(ctx context.Context, channels []domain.ChannelID, now time.Time) ([]Membership, error) {
+	rows, err := r.queries.SuspendProvisionalMembers(ctx, dbgen.SuspendProvisionalMembersParams{ChannelIds: uuids(channels), Now: now})
+	if err != nil {
+		return nil, done(err, "suspend provisional members")
 	}
 	memberships := make([]Membership, 0, len(rows))
 	for _, row := range rows {
@@ -145,10 +171,22 @@ func (r Channels) SuspendReclaimed(ctx context.Context, channels []domain.Channe
 	}
 	memberships := make([]Membership, 0, len(rows))
 	for _, row := range rows {
-		if !row.ChannelID.Valid || !row.UserID.Valid {
+		memberships = append(memberships, Membership{Channel: row.ChannelID, User: row.UserID})
+	}
+	return memberships, nil
+}
+
+func (r Channels) MarkReclaimBoundary(ctx context.Context, channels []domain.ChannelID, now time.Time) ([]Membership, error) {
+	rows, err := r.queries.MarkReclaimBoundary(ctx, dbgen.MarkReclaimBoundaryParams{Now: now, ChannelIds: uuids(channels)})
+	if err != nil {
+		return nil, done(err, "mark reclaim boundary")
+	}
+	memberships := make([]Membership, 0, len(rows))
+	for _, row := range rows {
+		if row.StudentID == nil {
 			return nil, errSuspendedWithoutKey
 		}
-		memberships = append(memberships, Membership{Channel: row.ChannelID.Bytes, User: row.UserID.Bytes})
+		memberships = append(memberships, Membership{Channel: row.ID, User: *row.StudentID})
 	}
 	return memberships, nil
 }

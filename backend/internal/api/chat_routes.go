@@ -127,45 +127,45 @@ func (r *router) registerChat() {
 	register(r, unread, AudienceUnverifiedOK, r.unreadChannels)
 
 	get := operation("channels-get", http.MethodGet, channelsPath+"/{id}")
-	get.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound)
-	register(r, get, AudienceUnverifiedOK, r.channel)
+	get.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, get, AudienceUnverifiedTutorOK, r.channel)
 
 	messages := operation("channels-messages-list", http.MethodGet, channelsPath+"/{id}/messages")
-	messages.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound)
-	register(r, messages, AudienceUnverifiedOK, r.listMessages)
+	messages.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, messages, AudienceUnverifiedTutorOK, r.listMessages)
 
 	send := operation("channels-messages-create", http.MethodPost, channelsPath+"/{id}/messages")
 	send.DefaultStatus = http.StatusCreated
-	send.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests,
+	send.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests,
 		http.StatusInsufficientStorage)
-	register(r, send, AudienceUnverifiedOK, r.sendMessage)
+	register(r, send, AudienceUnverifiedTutorOK, r.sendMessage)
 
 	edit := operation("messages-update", http.MethodPatch, messagesPath+"/{id}")
-	edit.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
-	register(r, edit, AudienceUnverifiedOK, r.editMessage)
+	edit.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
+	register(r, edit, AudienceUnverifiedTutorOK, r.editMessage)
 
 	remove := operation("messages-delete", http.MethodDelete, messagesPath+"/{id}")
 	remove.DefaultStatus = http.StatusNoContent
-	remove.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusTooManyRequests)
-	register(r, remove, AudienceUnverifiedOK, r.deleteMessage)
+	remove.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests)
+	register(r, remove, AudienceUnverifiedTutorOK, r.deleteMessage)
 
 	search := operation("channels-messages-search", http.MethodPost, channelsPath+"/{id}/messages/search")
-	search.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
-	register(r, search, AudienceUnverifiedOK, r.searchMessages)
+	search.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
+	register(r, search, AudienceUnverifiedTutorOK, r.searchMessages)
 
 	react := operation("messages-reaction-set", http.MethodPut, messagesPath+"/{id}/reaction")
 	react.DefaultStatus = http.StatusNoContent
-	react.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
-	register(r, react, AudienceUnverifiedOK, r.setReaction)
+	react.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
+	register(r, react, AudienceUnverifiedTutorOK, r.setReaction)
 
 	unreact := operation("messages-reaction-delete", http.MethodDelete, messagesPath+"/{id}/reaction")
 	unreact.DefaultStatus = http.StatusNoContent
-	unreact.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusTooManyRequests)
-	register(r, unreact, AudienceUnverifiedOK, r.removeReaction)
+	unreact.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests)
+	register(r, unreact, AudienceUnverifiedTutorOK, r.removeReaction)
 
 	read := operation("channels-read", http.MethodPost, channelsPath+"/{id}/read")
-	read.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound)
-	register(r, read, AudienceUnverifiedOK, r.markRead)
+	read.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, read, AudienceUnverifiedTutorOK, r.markRead)
 
 	pin := operation("channels-pin-set", http.MethodPut, channelsPath+"/{id}/pin")
 	pin.DefaultStatus = http.StatusNoContent

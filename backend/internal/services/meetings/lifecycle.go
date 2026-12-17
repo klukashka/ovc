@@ -277,8 +277,13 @@ func lockStudentAudience(ctx context.Context, repos repositories.Repositories, s
 		if err != nil {
 			return lesson, err
 		}
-		if link.StudentID == nil || *link.StudentID != student || (link.State != domain.RelationshipActive && link.State != domain.RelationshipProvisional) {
+		if link.StudentID == nil || *link.StudentID != student || link.State != domain.RelationshipActive {
 			return lesson, ErrNotFound
+		}
+		if _, err := repos.Lessons.StudentView(ctx, student, id); errors.Is(err, repositories.ErrNotFound) {
+			return lesson, ErrNotFound
+		} else if err != nil {
+			return lesson, err
 		}
 		return lesson, nil
 	}
@@ -377,7 +382,7 @@ func (l *Lifecycle) lockTutorScope(ctx context.Context, repos repositories.Repos
 	if err != nil {
 		return tutorScope{}, err
 	}
-	students, moved, err := lockRoomAudience(ctx, repos, actor.UserID, target.RelationshipID, target.GroupID)
+	students, moved, err := lockRoomAudience(ctx, repos, id, actor.UserID, target.RelationshipID, target.GroupID)
 	if err != nil {
 		return tutorScope{}, err
 	}

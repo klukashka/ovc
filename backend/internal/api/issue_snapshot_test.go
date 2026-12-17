@@ -263,6 +263,13 @@ func (h *authHarness) readabilityAgreement(t *testing.T, cases []readabilityCase
 		listed := h.assignments(t, token, nil).Counts.Todo == 1
 		homed := h.homeTodoHolds(t, token, work.submission)
 		linked := slices.Contains(h.linkedWorkAs(t, token, work.lesson).submissionIDs(), work.submission)
+		linkedRows, err := h.store.Repositories().Homework.StudentLessonSubmissions(t.Context(), domain.UserID{testCase.student}, identifierBytes(t, work.lesson), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (len(linkedRows) == 1) != want || len(linkedRows) > 1 {
+			agreement.wrong = append(agreement.wrong, fmt.Sprintf("%+v: lesson predicate returned %d rows, readable=%t", testCase, len(linkedRows), want))
+		}
 		snapshot, answer, corrected := h.mintsAs(t, token, work)
 		marked := h.markFeedbackSeen(t, token, work.submission, h.storedVersionOr(t, work.submission, 1)).status == http.StatusNoContent
 		correctedWant := want && work.revision != ""
@@ -314,8 +321,35 @@ func TestTheStudentSubmissionReadabilityCopiesAgree(t *testing.T) {
 	if len(before.wrong) != 0 || len(after.wrong) != 0 {
 		t.Fatalf("the copies disagree before account_closed_until: %v; and from it: %v", before.wrong, after.wrong)
 	}
-	if before.readable != 4 || after.readable != 3 {
-		t.Fatalf("%d and %d cases are readable, want the active, provisional and ended links of an active issue and, before "+
+	if before.readable != 3 || after.readable != 2 {
+		t.Fatalf("%d and %d cases are readable, want the active and ended links of an active issue and, before "+
 			"account_closed_until, the deleted tutor's ended link", before.readable, after.readable)
 	}
+}
+
+func TestAProvisionalLinkCannotReuseAnIssuedResourceAddress(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	shared, id := h.listedResource(t)
+	tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	card := h.linkedCard(t, tutor, 10, domain.RelationshipActive)
+	student := h.studentToken(t, 10)
+	template := h.createTemplate(t, tutorToken, "Exam", nil)
+	picked := h.picked(t, tutorToken, template.ID, 1, sharedPick(shared))
+	issue := h.issued(t, tutorToken, issueJSON(picked.ID, toCard(card)))
+	submission := h.submissionsOf(t, issue.ID)[0].id
+	work := decodeLibrary[templateBody](t, h.submissionAnswer(t, student, submission))
+	address := work.Blocks[0].Resources[0].URL
+	earlier := h.fetch(t, address, bearer(student))
+	h.setRelationshipState(t, card, domain.RelationshipProvisional)
+
+	repeated := h.fetch(t, address, bearer(student))
+	renewed, _ := h.addressOf(t, student, id, "?ref=issue_snapshot:"+issue.ID+"&disposition=attachment")
+	owner := h.fetch(t, address, bearer(tutorToken))
+
+	if !strings.HasPrefix(address, "/api/v1/resources/") || earlier.status != http.StatusOK || earlier.body != resourceText || owner.status != http.StatusOK || owner.body != resourceText {
+		t.Fatal("expected a valid signed resource for the student before suspension and for the tutor throughout")
+	}
+	assertRefused(t, "previous resource address", repeated, http.StatusNotFound, "not_found")
+	assertRefused(t, "resource renewal", renewed, http.StatusNotFound, "not_found")
 }

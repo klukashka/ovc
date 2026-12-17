@@ -10,7 +10,7 @@ import (
 
 func TestMarkedHomeworkIsUnavailableToBothRoles(t *testing.T) {
 	t.Parallel()
-	f := newErasureFixture(t)
+	f := newActiveErasureFixture(t)
 	h := f.h
 	h.submitted(t, f.studentToken, f.submission, h.studentWork(t, f.studentToken, f.submission).Version)
 	corrected := h.correctedFile(t, f.tutorToken, f.submission, workQuestion(6), "corrected.pdf", 30)
@@ -34,6 +34,7 @@ func TestMarkedHomeworkIsUnavailableToBothRoles(t *testing.T) {
 	_, pending := h.issueWork(t, f.tutorToken, toCard(f.card), "Needs checking", string(domain.AnswerPolicyNever), nil, workBlocks()...)
 	h.submitted(t, f.studentToken, pending[0].id, 1)
 	beforeQueue := h.reviewQueue(t, f.tutorToken, nil)
+	h.setRelationshipState(t, f.card, domain.RelationshipProvisional)
 
 	h.mustAnswer(t, h.removeStudent(t, f.tutorToken, f.card), http.StatusOK)
 	denied := []response{

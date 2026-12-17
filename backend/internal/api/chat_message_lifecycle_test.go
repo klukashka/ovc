@@ -174,8 +174,10 @@ func TestTheErasureJobErasesADiscardedChannelInBatches(t *testing.T) {
 			squatterToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
 			file := h.pendingUpload(t, tutorToken, channel.ID, "welcome.txt", 40)
 			h.sent(t, tutorToken, channel.ID, "Welcome", file)
+			restore := h.beginHistoricalChat(t, card.ID)
 			h.sent(t, squatterToken, channel.ID, "Hello")
 			h.sent(t, squatterToken, channel.ID, "A link to look at")
+			restore()
 			charged := h.usage(t, tutor)
 
 			path.discard(t, h, tutorToken, card)
@@ -239,7 +241,9 @@ func TestAKeptReclaimLinkKeepsItsMessages(t *testing.T) {
 	card, _ := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 	channel := h.directChannel(t, card.ID)
 	squatterToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+	restore := h.beginHistoricalChat(t, card.ID)
 	h.sent(t, squatterToken, channel.ID, "From the provisional period")
+	restore()
 	h.sent(t, tutorToken, channel.ID, "The tutor's answer")
 	owner := h.reclaimed(t, newcomerEmail)
 	h.sent(t, tutorToken, channel.ID, "While the link waits")
@@ -276,6 +280,7 @@ func TestAKeptReclaimLinkCountsTheProvisionalPeriodsOtherMessagesAsUnread(t *tes
 			card, squatter := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 			channel := h.directChannel(t, card.ID)
 			squatterToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+			restore := h.beginHistoricalChat(t, card.ID)
 			for index, fromAccount := range testCase.before {
 				sender := tutorToken
 				if fromAccount {
@@ -283,6 +288,7 @@ func TestAKeptReclaimLinkCountsTheProvisionalPeriodsOtherMessagesAsUnread(t *tes
 				}
 				h.sent(t, sender, channel.ID, fmt.Sprintf("Provisional message %d", index))
 			}
+			restore()
 			owner := h.reclaimed(t, newcomerEmail)
 			h.sent(t, tutorToken, channel.ID, "While the link waits")
 
@@ -307,7 +313,9 @@ func TestMessagesSentBeforeTheReclaimCarryTheCueForBothSides(t *testing.T) {
 		card, squatter := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 		channel := h.directChannel(t, card.ID)
 		squatterToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+		restore := h.beginHistoricalChat(t, card.ID)
 		before := h.sent(t, squatterToken, channel.ID, "Sent by whoever held the account")
+		restore()
 		h.sent(t, tutorToken, channel.ID, "The tutor's answer")
 		owner := h.reclaimed(t, newcomerEmail)
 		h.mustAnswer(t, h.decideReclaim(t, owner, reclaimChoice{KeepLinks: []string{card.ID}}), http.StatusOK)
@@ -347,7 +355,9 @@ func TestMessagesSentBeforeTheReclaimCarryTheCueForBothSides(t *testing.T) {
 		card, _ := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 		channel := h.directChannel(t, card.ID)
 		accountToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
+		restore := h.beginHistoricalChat(t, card.ID)
 		h.sent(t, accountToken, channel.ID, "Before the confirmation")
+		restore()
 
 		h.mustAnswer(t, h.confirmInOwnBrowser(t, newcomerEmail, accountToken), http.StatusOK)
 		listed := h.messagesOf(t, tutorToken, channel.ID)

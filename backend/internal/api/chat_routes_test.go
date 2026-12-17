@@ -50,28 +50,25 @@ func itemOf(page channelPage, id string) (channelItem, bool) {
 	return channelItem{}, false
 }
 
-func TestAProvisionalLinkReachesOnlyItsDirectChannel(t *testing.T) {
+func TestAProvisionalLinkReachesNoChannel(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
 	world := h.sharedChatWorld(t)
 	squatterToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
 
 	listed, page := h.channelList(t, squatterToken, "")
-	own, item := h.channelCall(t, squatterToken, world.squatChat.ID)
+	own, _ := h.channelCall(t, squatterToken, world.squatChat.ID)
 	group, _ := h.channelCall(t, squatterToken, world.group.ID)
 	other, _ := h.channelCall(t, squatterToken, world.direct.ID)
 	_, forTutor := h.channelCall(t, world.parties.tutorToken, world.squatChat.ID)
 
-	if listed.status != http.StatusOK || !slices.Equal(listedChannelIDs(page), []string{world.squatChat.ID}) {
+	if listed.status != http.StatusOK || len(page.Items) != 0 || page.UnreadChannels != 0 {
 		t.Fatalf("the unconfirmed account lists %d %v", listed.status, listedChannelIDs(page))
 	}
-	if own.status != http.StatusOK || item.Label == nil || *item.Label != endingTutorAccountName || item.Unconfirmed || !item.Writable {
-		t.Fatalf("the unconfirmed account reads its private chat as %d %+v", own.status, item)
+	for _, denied := range []response{own, group, other} {
+		assertRefused(t, "unconfirmed channel", denied, http.StatusForbidden, "email_not_verified")
 	}
-	if group.status != http.StatusNotFound || other.status != http.StatusNotFound {
-		t.Fatalf("the unconfirmed account reached the group chat %d or another student's chat %d", group.status, other.status)
-	}
-	if forTutor.Label == nil || *forTutor.Label != cardName || !forTutor.Unconfirmed || forTutor.UserID == nil || *forTutor.UserID != world.squatter.String() {
+	if forTutor.Label == nil || *forTutor.Label != cardName || !forTutor.Unconfirmed || forTutor.UserID != nil || forTutor.Online != nil || !forTutor.Writable || !h.channelMembers(t, world.squatChat.ID)[world.squatter.String()].Suspended {
 		t.Fatalf("the tutor reads the provisional chat as %+v", forTutor)
 	}
 }
@@ -388,7 +385,12 @@ func TestChatRoutesDenyEveryOutOfScopeCaller(t *testing.T) {
 		messageRoutes["pin"] = [2]response{h.pin(t, denied.token, denied.channel, messageID(index)), randomPin}
 		messageRoutes["unpin"] = [2]response{h.unpin(t, denied.token, denied.channel), randomUnpin}
 
-		if refused.status != http.StatusNotFound || refusal(t, refused) != refusal(t, random) || slices.Contains(listedChannelIDs(page), denied.channel) {
+		if slices.Contains(listedChannelIDs(page), denied.channel) {
+			t.Fatalf("%s listed the hidden channel", name)
+		}
+		if denied.token == removedSquatter {
+			assertRefused(t, name, refused, http.StatusForbidden, "email_not_verified")
+		} else if refused.status != http.StatusNotFound || refusal(t, refused) != refusal(t, random) {
 			t.Fatalf("%s answered %d %s and lists %v", name, refused.status, refused.body, listedChannelIDs(page))
 		}
 		if name == "a removed provisional account" {
@@ -402,6 +404,10 @@ func TestChatRoutesDenyEveryOutOfScopeCaller(t *testing.T) {
 			t.Fatalf("%s got a download address: %s", name, describe(address))
 		}
 		for route, answers := range messageRoutes {
+			if denied.token == removedSquatter && route != "pin" && route != "unpin" {
+				assertRefused(t, route, answers[0], http.StatusForbidden, "email_not_verified")
+				continue
+			}
 			if answers[0].status != http.StatusNotFound || refusal(t, answers[0]) != refusal(t, answers[1]) {
 				t.Fatalf("%s reached the %s route: %s", name, route, describe(answers[0]))
 			}

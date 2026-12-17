@@ -79,11 +79,9 @@ func TestStudentLessonResponsesCarryNoAudienceIdentifiers(t *testing.T) {
 	second, secondToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 2, secondTutorEmail)
 	h.shareStudentWith(t, second, parties.otherStudent)
 	secondCard := domain.RelationshipID{0xc0, sharedStudentCard}.String()
-	provisional := h.linkedCard(t, parties.tutor, 30, domain.RelationshipProvisional)
 	endedRoster := h.scheduled(t, parties.tutorToken, oneOffFor(parties.card, "2030-03-12", "18:00")).Lessons[0]
 	formerGroup := h.scheduled(t, parties.tutorToken, groupLessonFor(parties.group, "2030-03-13", "18:00")).Lessons[0]
 	firstTutorLesson := h.scheduled(t, parties.tutorToken, oneOffFor(parties.other, "2030-03-14", "10:00")).Lessons[0]
-	provisionalLesson := h.scheduled(t, parties.tutorToken, oneOffFor(provisional, "2030-03-14", "18:00")).Lessons[0]
 	secondTutorLesson := h.scheduled(t, secondToken, oneOffFor(secondCard, "2030-03-15", "18:00")).Lessons[0]
 	h.cancelWithRoster(t, endedRoster.ID, parties.student)
 	h.cancelWithRoster(t, formerGroup.ID, parties.student, parties.otherStudent)
@@ -91,19 +89,17 @@ func TestStudentLessonResponsesCarryNoAudienceIdentifiers(t *testing.T) {
 	if removed := h.groupCall(t, parties.tutorToken, http.MethodPatch, parties.group, "", `{"remove":["`+parties.other+`"]}`); removed.status != http.StatusOK {
 		t.Fatalf("removing the member answered %d %s", removed.status, removed.body)
 	}
-	otherToken, provisionalToken := h.studentToken(t, 11), h.studentToken(t, 30)
+	otherToken := h.studentToken(t, 11)
 
 	pages := map[string]response{
 		"a roster lesson of an ended relationship": h.lessonPage(t, parties.studentToken, endedRoster.ID),
 		"a group lesson of a former member":        h.lessonPage(t, otherToken, formerGroup.ID),
-		"the unconfirmed provisional student's":    h.lessonPage(t, provisionalToken, provisionalLesson.ID),
 		"the first tutor's lesson of two tutors":   h.lessonPage(t, otherToken, firstTutorLesson.ID),
 		"the second tutor's lesson of two tutors":  h.lessonPage(t, otherToken, secondTutorLesson.ID),
 	}
 	calendars := map[string]response{
 		"the ended student's calendar":      h.calendarCall(t, parties.studentToken, calendarFrom, calendarTo, ""),
 		"the two tutors' student calendar":  h.calendarCall(t, otherToken, calendarFrom, calendarTo, ""),
-		"the provisional student's":         h.calendarCall(t, provisionalToken, calendarFrom, calendarTo, ""),
 		"the first tutor's calendar items":  h.calendarCall(t, parties.tutorToken, calendarFrom, calendarTo, ""),
 		"the second tutor's calendar items": h.calendarCall(t, secondToken, calendarFrom, calendarTo, ""),
 	}
@@ -381,7 +377,7 @@ func TestLessonPageShowsTheOtherPartysTimezone(t *testing.T) {
 	}
 }
 
-func TestUnconfirmedProvisionalStudentSeesOnlyTheProvisionalLessons(t *testing.T) {
+func TestUnconfirmedProvisionalStudentSeesNoLessons(t *testing.T) {
 	t.Parallel()
 	h := newAuthHarness(t)
 	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
@@ -395,12 +391,11 @@ func TestUnconfirmedProvisionalStudentSeesOnlyTheProvisionalLessons(t *testing.T
 	ownPage := h.lessonPage(t, student, own.ID)
 	othersPage := h.lessonPage(t, student, others.ID)
 
-	if !slices.Equal(calendarIDs(page), []string{own.ID}) || decodeLesson(t, ownPage).Audience.LabelKind == nil {
+	if len(page.Items) != 0 {
 		t.Fatalf("the unconfirmed student sees %v and %s", calendarIDs(page), ownPage.body)
 	}
-	if othersPage.status != http.StatusNotFound {
-		t.Fatalf("another student's lesson answered %d %s", othersPage.status, othersPage.body)
-	}
+	expectRefusal(t, "a provisional lesson", ownPage, http.StatusForbidden, "email_not_verified")
+	expectRefusal(t, "another student's lesson", othersPage, http.StatusForbidden, "email_not_verified")
 }
 
 func TestLessonRoutesDenyASecondTutorSharingTheStudent(t *testing.T) {
@@ -457,10 +452,11 @@ func TestLessonPagesDenyFormerAudiences(t *testing.T) {
 	denied := map[string]response{
 		"an ended relationship's scheduled lesson": h.lessonPage(t, parties.studentToken, individual.ID),
 		"a removed member's group lesson":          h.lessonPage(t, h.studentToken(t, 11), groupLesson.ID),
-		"a former provisional account's one":       h.lessonPage(t, squatterToken, provisional.ID),
 	}
-
+	removed := h.lessonPage(t, squatterToken, provisional.ID)
 	random := h.lessonPage(t, parties.studentToken, randomCardID)
+
+	expectRefusal(t, "a removed link", removed, http.StatusForbidden, "email_not_verified")
 	for name, result := range denied {
 		if result.status != http.StatusNotFound || refusal(t, result) != refusal(t, random) {
 			t.Errorf("%s answered %d %s", name, result.status, result.body)
