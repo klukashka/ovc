@@ -23,8 +23,6 @@ import {
   primaryButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
-import { actionClass } from '../../components/ui/Actions.tsx';
-import { UndoIcon } from '../../components/ui/icons.tsx';
 import {
   DelayedLoading,
   LoadFailed,
@@ -61,7 +59,7 @@ import { firstFieldOf } from './focusQuestion.ts';
 import { SaveStatus } from './SaveStatus.tsx';
 import { DeadlineHint, ReclaimCue, StateLabel, TutorName, useNow } from './parts.tsx';
 import { OverallFeedback, QuestionReview, RevealedPart } from './ReviewParts.tsx';
-import { type Answering, StudentBlocks, questionNumbers } from './StudentBlocks.tsx';
+import { type Answering, RestoreAnswer, StudentBlocks, availableRestore, questionNumbers } from './StudentBlocks.tsx';
 import { assignmentTextLoaders } from './texts.ts';
 import { useSeenMarker } from './seenMarker.ts';
 
@@ -328,19 +326,22 @@ function AssignmentForm({
   const [submitRetryAfter, setSubmitRetryAfter] = useState<number | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
+  const activeUploads = useRef(new Set<string>());
+  const uploadsFinished = useRef<(() => void) | null>(null);
+  const readingAnswers = useRef<Map<string, Answer> | null>(null);
   const uploadingChanged = useCallback((question: string, busy: boolean): void => {
-    setUploading((previous) => {
-      if (previous.has(question) === busy) {
-        return previous;
-      }
-      const next = new Set(previous);
-      if (busy) {
-        next.add(question);
-      } else {
-        next.delete(question);
-      }
-      return next;
-    });
+    const active = activeUploads.current;
+    if (active.has(question) === busy) return;
+    if (busy) {
+      active.add(question);
+    } else {
+      active.delete(question);
+    }
+    setUploading(new Set(active));
+    if (active.size === 0) {
+      uploadsFinished.current?.();
+      uploadsFinished.current = null;
+    }
   }, []);
   const submitButton = useRef<HTMLButtonElement>(null);
   const dialogReturn = useRef<HTMLElement | null>(null);
@@ -355,7 +356,7 @@ function AssignmentForm({
       return;
     }
     const target = focusRequest.target;
-    const use = document.querySelector<HTMLElement>('[data-use-answer]');
+    const use = availableRestore();
     switch (target.kind) {
       case 'useOrHeading':
         (use ?? document.querySelector<HTMLElement>('main h1'))?.focus();
@@ -513,12 +514,16 @@ function AssignmentForm({
   useEffect(() => {
     autosave.resume();
     return (): void => {
+      readingAnswers.current = null;
+      uploadsFinished.current?.();
+      uploadsFinished.current = null;
       autosave.leave();
     };
   }, [autosave]);
 
   useEffect(() => {
     if (gone) {
+      readingAnswers.current = null;
       autosave.drop();
     }
   }, [autosave, gone]);
@@ -535,6 +540,7 @@ function AssignmentForm({
   }, [submission, scheduler, queryClient, key]);
 
   function change(block: QuestionBlock, answer: Answer): void {
+    readingAnswers.current?.set(block.id, answer);
     setLocal((previous) => withEntry(previous, block.id, answer));
     setFileRefusals((previous) => {
       if (!previous.has(block.id)) {
@@ -557,15 +563,28 @@ function AssignmentForm({
   }
 
   async function loadLatest(): Promise<void> {
+    if (readingAnswers.current !== null || autosave.snapshot().kind !== 'conflict') return;
+    const edits = new Map(local);
+    readingAnswers.current = edits;
     setLoading(true);
     setLoadFailure(null);
     try {
-      const fresh = await reload();
+      const loaded = await reload();
+      if (activeUploads.current.size > 0 && readingAnswers.current === edits) {
+        await new Promise<void>((resolve) => {
+          uploadsFinished.current = resolve;
+        });
+      }
+      if (readingAnswers.current !== edits || session.currentEpoch() !== sessionEpoch) return;
+      const fresh = queryClient.getQueryData<Submission>(key) ?? loaded;
       const differing = new Map<string, Answer>();
       for (const block of fresh.blocks.filter(isQuestion)) {
-        const mine = local.get(block.id);
-        if (mine !== undefined && !sameAnswer(block, mine, fresh.answers.get(block.id) ?? emptyAnswer)) {
-          differing.set(block.id, mine);
+        const latest = fresh.answers.get(block.id) ?? emptyAnswer;
+        for (const candidate of [edits.get(block.id), kept.get(block.id)]) {
+          if (candidate !== undefined && !sameAnswer(block, candidate, latest)) {
+            differing.set(block.id, candidate);
+            break;
+          }
         }
       }
       setLocal(new Map());
@@ -575,6 +594,7 @@ function AssignmentForm({
     } catch (thrown: unknown) {
       setLoadFailure(asApiError(thrown));
     } finally {
+      readingAnswers.current = null;
       setLoading(false);
     }
   }
@@ -641,6 +661,7 @@ function AssignmentForm({
     const fileRefusal = fileRefusals.get(block.id);
     const problem = invalid.get(block.id);
     const mine = kept.get(block.id);
+    const current = displayed.get(block.id) ?? emptyAnswer;
     const revealed = submission.revealed?.get(block.id);
     const reviewItem = submission.review?.items.get(block.id);
     return (
@@ -664,20 +685,22 @@ function AssignmentForm({
             <p dir="auto" className="break-words">
               {t('assignment.conflict.kept', { answer: answerText(block, mine) })}
             </p>
-            <button
-              type="button"
-              data-use-answer=""
-              onClick={() => {
+            <RestoreAnswer
+              block={block}
+              current={current}
+              mine={mine}
+              editable={writable && submission.editable.has(block.id)}
+              uploading={uploading.has(block.id)}
+              loading={loading}
+              conflict={status.kind === 'conflict'}
+              onApply={(answer) => {
+                if (autosave.snapshot().kind === 'conflict' || readingAnswers.current !== null) return;
+                if (!sameAnswer(block, displayedValue.current.get(block.id) ?? emptyAnswer, current)) return;
                 setKept((previous) => withoutEntry(previous, block.id));
-                change(block, mine);
+                change(block, answer);
                 requestFocus({ kind: 'useOrField', question: block.id });
               }}
-              aria-label={t('assignment.conflict.use')}
-              className={actionClass}
-            >
-              <UndoIcon />
-              {t('assignment.conflict.useShort')}
-            </button>
+            />
           </div>
         )}
       </>
