@@ -9,6 +9,7 @@ import { tutorHomeKey } from '../features/home/api.ts';
 import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } from '../lib/api/fakeTransport.ts';
 import { Session } from '../lib/api/session.ts';
 import { eventually } from '../lib/eventually.ts';
+import { pingEveryMilliseconds } from '../lib/realtime/client.ts';
 import { closeCodes } from '../lib/realtime/frames.ts';
 import { FakeGateway } from '../lib/realtime/fakeGateway.ts';
 import { DocumentLifecycle } from './documentLifecycle.ts';
@@ -128,6 +129,35 @@ async function tokenOf(server: FakeAuthServer, account: typeof other): Promise<u
   return response.json();
 }
 
+async function waitForReady(page: WiredPage, accountId: string): Promise<void> {
+  await eventually(() => {
+    expect(page.gateway.readySockets(accountId)).toBe(1);
+    expect(page.clock.pendingDelays()).toContain(pingEveryMilliseconds);
+  });
+}
+
+async function prepareNewEpoch(
+  page: WiredPage,
+  timing: 'after restore' | 'during beforeunload',
+): Promise<{ readonly reads: () => number; readonly connect: () => void }> {
+  await waitForReady(page, tutor.id);
+  if (timing === 'after restore') {
+    page.events.dispatchEvent(new Event('pagehide'));
+    page.events.dispatchEvent(restoredFromTheBackForwardCache());
+    await waitForReady(page, tutor.id);
+  } else {
+    page.events.dispatchEvent(new Event('beforeunload'));
+  }
+  const releaseFrames = page.gateway.holdFrames();
+  await page.session.adopt(await tokenOf(page.server, other));
+  const { reads } = await pageWithOneFailedRead(page);
+  const connect = (): void => {
+    if (timing === 'during beforeunload') page.clock.pass(resumeAfterBeforeUnloadMilliseconds);
+    releaseFrames();
+  };
+  return { reads, connect };
+}
+
 describe('the realtime wiring of a page', () => {
   test('a beforeunload closes the socket and schedules one resume', async () => {
     const { gateway, events, clock } = await connectedPage();
@@ -207,6 +237,49 @@ describe('the realtime wiring of a page', () => {
     expect(gateway.openSockets).toBe(1);
     expect(gateway.tokensOfferedOnSocketsOf(other.id).map((token) => server.issuedBy(token))).toEqual([other.id]);
   });
+
+  for (const timing of ['after restore', 'during beforeunload'] as const) {
+    test(`a new epoch adopted ${timing} leaves a failed read alone on first ready`, async () => {
+      const page = await wiredPage(true);
+      try {
+        const { reads, connect } = await prepareNewEpoch(page, timing);
+
+        connect();
+
+        await waitForReady(page, other.id);
+        expect(reads()).toBe(1);
+        expect(page.gateway.openSockets).toBe(1);
+        expect(page.gateway.readySockets(tutor.id)).toBe(0);
+        expect(page.failures).toEqual([]);
+      } finally {
+        page.dispose();
+      }
+    });
+
+    test(`a new epoch adopted ${timing} retries a failed read on reconnect`, async () => {
+      const page = await wiredPage(true);
+      try {
+        const { reads, connect } = await prepareNewEpoch(page, timing);
+        connect();
+        await waitForReady(page, other.id);
+        const firstReads = reads();
+
+        page.events.dispatchEvent(new Event('beforeunload'));
+        page.clock.pass(resumeAfterBeforeUnloadMilliseconds);
+
+        await waitForReady(page, other.id);
+        await eventually(() => {
+          expect(reads()).toBe(2);
+        });
+        expect(reads() - firstReads).toBe(1);
+        expect(page.gateway.openSockets).toBe(1);
+        expect(page.gateway.readySockets(tutor.id)).toBe(0);
+        expect(page.failures).toEqual([]);
+      } finally {
+        page.dispose();
+      }
+    });
+  }
 
   test('a beforeunload before the load event connects once, at the resume', async () => {
     const { gateway, events, clock } = await wiredPage(false);
