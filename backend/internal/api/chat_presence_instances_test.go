@@ -266,6 +266,54 @@ func TestReconnectBeforePendingReleaseRecoveryKeepsTheNewLease(t *testing.T) {
 	}
 }
 
+func TestShutdownReleasesAnotherLeaseAfterOnePresenceWriteFails(t *testing.T) {
+	t.Parallel()
+	h, _ := newScheduledHarness(t, quietTiming())
+	first, firstToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 1, firstPresenceEmail)
+	second, secondToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, secondPresenceEmail)
+	client := h.connect(t, firstToken)
+	h.connect(t, secondToken)
+	h.awaitAnnounced(t, 1, first, true)
+	h.awaitAnnounced(t, 1, second, true)
+	delayed := &authHarness{database: h.database}
+	releaseSecond := delayed.holdRow(t, presenceRowLock, second.String())
+	releaseFirst := h.holdRow(t, presenceRowLock, first.String())
+	if err := client.conn.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	h.waitForLockWaiters(t, 1)
+	h.cancelLockWaiters(t, 1)
+	h.awaitLogs(t, 1, `"msg":"presence.release.pending"`)
+	shutdown, cancel := context.WithTimeout(t.Context(), h.realtimeDeps.Timing.ShutdownWait)
+	finished := make(chan struct{})
+
+	go func() {
+		defer close(finished)
+		h.gateway.Shutdown(shutdown)
+	}()
+	defer func() {
+		cancel()
+		<-finished
+	}()
+	delayed.waitForLockWaiters(t, 1)
+	h.waitForLockWaiters(t, 1)
+	h.cancelLockWaiters(t, 1)
+	h.awaitLogs(t, 2, `"msg":"presence.release.pending"`)
+	releaseSecond()
+	<-finished
+	shutdownErr := shutdown.Err()
+	releaseFirst()
+	remaining := h.countRows(t, "SELECT count(user_id) FROM user_presence_instances WHERE user_id = $1::uuid", second.String())
+	stored, found := h.presenceOf(t, second)
+
+	if shutdownErr != nil || remaining != 0 || !found || stored.OnlineUntil.After(authStart) || h.gateway.Presence(second).Pending {
+		t.Fatalf("second release did not finish in time: %v, leases %d, summary %+v", shutdownErr, remaining, stored)
+	}
+	if !h.gateway.Presence(first).Pending || h.countLogs(`"msg":"presence.shutdown.incomplete"`, `"unreleased_accounts":1`) != 1 {
+		t.Fatal("shutdown did not report the single failed release")
+	}
+}
+
 func TestShutdownWithPendingPresenceReportsIncompleteRelease(t *testing.T) {
 	t.Parallel()
 	scheduler := &manualScheduler{}
