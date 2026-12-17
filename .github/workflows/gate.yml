@@ -392,7 +392,28 @@ jobs:
         run: harness/tools/ci-settings.sh "$GITHUB_WORKSPACE/candidate"
       - name: Start the Compose services
         working-directory: candidate
-        run: docker compose up --wait
+        run: |
+          unset DOCKER_AUTH_CONFIG
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ovc-docker.XXXXXXXX")"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' '{"auths":{"https://index.docker.io/v1/":{}}}' > "$DOCKER_CONFIG/config.json"
+          images="$(docker compose config --images | sort)"
+          mapfile -t refs <<<"$images"
+          [[ ${#refs[@]} == 2 && ${refs[0]} =~ ^chrislusf/seaweedfs:[0-9.]+@sha256:[a-f0-9]{64}$ && ${refs[1]} =~ ^postgres:[0-9.]+@sha256:[a-f0-9]{64}$ ]] || {
+            echo "unexpected or unpinned Compose image" >&2
+            exit 1
+          }
+          for ref in "${refs[@]}"; do
+            for delay in 0 10 30; do
+              sleep "$delay"
+              if docker pull "$ref"; then break; fi
+              if [[ "$delay" == 30 ]]; then exit 1; fi
+            done
+            docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" |
+              grep -Fx "${ref%%:*}@${ref##*@}"
+          done
+          docker compose up --pull never --wait
       - name: Write the shard's package list
         env:
           SHARD: ${{ matrix.shard }}
@@ -775,7 +796,28 @@ jobs:
         run: harness/tools/ci-settings.sh "$GITHUB_WORKSPACE/candidate"
       - name: Start the Compose services
         working-directory: candidate
-        run: docker compose up --wait
+        run: |
+          unset DOCKER_AUTH_CONFIG
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ovc-docker.XXXXXXXX")"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' '{"auths":{"https://index.docker.io/v1/":{}}}' > "$DOCKER_CONFIG/config.json"
+          images="$(docker compose config --images | sort)"
+          mapfile -t refs <<<"$images"
+          [[ ${#refs[@]} == 2 && ${refs[0]} =~ ^chrislusf/seaweedfs:[0-9.]+@sha256:[a-f0-9]{64}$ && ${refs[1]} =~ ^postgres:[0-9.]+@sha256:[a-f0-9]{64}$ ]] || {
+            echo "unexpected or unpinned Compose image" >&2
+            exit 1
+          }
+          for ref in "${refs[@]}"; do
+            for delay in 0 10 30; do
+              sleep "$delay"
+              if docker pull "$ref"; then break; fi
+              if [[ "$delay" == 30 ]]; then exit 1; fi
+            done
+            docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" |
+              grep -Fx "${ref%%:*}@${ref##*@}"
+          done
+          docker compose up --pull never --wait
       - name: Run the job's entries
         id: run
         env:
@@ -1084,7 +1126,28 @@ jobs:
       - name: Start the Compose services
         if: inputs.kind != 'check'
         working-directory: candidate
-        run: docker compose up --wait
+        run: |
+          unset DOCKER_AUTH_CONFIG
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ovc-docker.XXXXXXXX")"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' '{"auths":{"https://index.docker.io/v1/":{}}}' > "$DOCKER_CONFIG/config.json"
+          images="$(docker compose config --images | sort)"
+          mapfile -t refs <<<"$images"
+          [[ ${#refs[@]} == 2 && ${refs[0]} =~ ^chrislusf/seaweedfs:[0-9.]+@sha256:[a-f0-9]{64}$ && ${refs[1]} =~ ^postgres:[0-9.]+@sha256:[a-f0-9]{64}$ ]] || {
+            echo "unexpected or unpinned Compose image" >&2
+            exit 1
+          }
+          for ref in "${refs[@]}"; do
+            for delay in 0 10 30; do
+              sleep "$delay"
+              if docker pull "$ref"; then break; fi
+              if [[ "$delay" == 30 ]]; then exit 1; fi
+            done
+            docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" |
+              grep -Fx "${ref%%:*}@${ref##*@}"
+          done
+          docker compose up --pull never --wait
       - name: Run the evidence series one run after another
         env:
           KIND: ${{ inputs.kind }}
