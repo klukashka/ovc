@@ -14,18 +14,24 @@ import (
 )
 
 const (
-	pollInterval  = time.Second
-	effectTimeout = 30 * time.Second
-	claimTimeout  = 30 * time.Second
+	pollInterval      = time.Second
+	effectTimeout     = 30 * time.Second
+	claimTimeout      = 30 * time.Second
+	completionTimeout = 30 * time.Second
 )
 
 type Timing struct {
-	Wall        func() time.Time
-	ClaimBudget time.Duration
+	Wall              func() time.Time
+	ClaimBudget       time.Duration
+	CompletionTimeout time.Duration
 }
 
 func DefaultTiming() Timing {
-	return Timing{Wall: clock.System{}.Now, ClaimBudget: outbox.LeaseDuration - 2*effectTimeout}
+	return Timing{
+		Wall:              clock.System{}.Now,
+		ClaimBudget:       outbox.LeaseDuration - effectTimeout - completionTimeout,
+		CompletionTimeout: completionTimeout,
+	}
 }
 
 type Perform func(ctx context.Context, row outbox.Row, now time.Time) (domain.OutboxDoneReason, error)
@@ -60,6 +66,9 @@ type Worker struct {
 }
 
 func New(logger *slog.Logger, source clock.Source, service *outbox.Service, lanes []Lane, jobs []Job, timing Timing, claimLanes ...ClaimLane) *Worker {
+	if timing.CompletionTimeout <= 0 {
+		timing.CompletionTimeout = completionTimeout
+	}
 	for _, job := range jobs {
 		if (job.Run == nil) == (job.RunHomeworkCleanup == nil) {
 			panic("a worker job requires exactly one run function")
@@ -362,17 +371,19 @@ var (
 
 func (w *Worker) perform(ctx context.Context, loop *laneLoop, claim outbox.Claim, claimedAt time.Time) error {
 	result, err := w.attempt(ctx, loop.lane, claim, claimedAt)
-	now, clockErr := loop.mode.instant(ctx)
+	completion, cancel := context.WithTimeout(ctx, w.timing.CompletionTimeout)
+	defer cancel()
+	now, clockErr := loop.mode.instant(completion)
 	if clockErr != nil {
 		return fmt.Errorf("read the clock: %w", clockErr)
 	}
 	if err != nil {
-		return w.outbox.Fail(ctx, claim, err, now)
+		return w.outbox.Fail(completion, claim, err, now)
 	}
 	if claim.Row.Kind == domain.KindMeetingCleanup {
-		return w.outbox.CompleteMeetingRecovery(ctx, claim, result.meetingRecovery, now)
+		return w.outbox.CompleteMeetingRecovery(completion, claim, result.meetingRecovery, now)
 	}
-	return w.outbox.Complete(ctx, claim, result.reason, now)
+	return w.outbox.Complete(completion, claim, result.reason, now)
 }
 
 type effectResult struct {

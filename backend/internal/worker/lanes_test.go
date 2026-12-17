@@ -396,6 +396,84 @@ func TestARunningLanePollsForARowQueuedWhileSomeSlotsAreBusy(t *testing.T) {
 	}
 }
 
+func TestShutdownBoundsCompletionWithAnExhaustedPool(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		effectErr   error
+		sharedClock bool
+		operation   string
+	}{
+		{name: "success", operation: "complete outbox row"},
+		{name: "retry", effectErr: errUnreachableProvider, operation: "retry outbox row"},
+		{name: "permanent", effectErr: domain.PermanentEffect(errUnreachableProvider), operation: "mark outbox row dead"},
+		{name: "clock", sharedClock: true, operation: "read the shared test clock"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testdb.New(t)
+			h := &laneHarness{store: repositories.NewStore(db.Pool)}
+			var source clock.Source = clock.System{}
+			if tc.sharedClock {
+				shared := clock.NewShared(db.Pool)
+				if _, err := shared.Set(t.Context(), start); err != nil {
+					t.Fatal(err)
+				}
+				source = shared
+			}
+			due := time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
+			id := h.insertEmail(t, recipient(1), domain.PriorityNormal, due)
+			started := make(chan struct{})
+			finish := make(chan struct{})
+			perform := func(ctx context.Context, _ outbox.Row, _ time.Time) (domain.OutboxDoneReason, error) {
+				close(started)
+				select {
+				case <-finish:
+					return domain.DoneSent, tc.effectErr
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+			}
+			logger := slog.New(slog.DiscardHandler)
+			queue := outbox.New(h.store, &countingRandom{}, logger)
+			lanes := []worker.Lane{{Name: domain.LaneEmail, Concurrency: 1, Perform: perform}}
+			timing := worker.DefaultTiming()
+			defaultTimeout := timing.CompletionTimeout
+			timing.CompletionTimeout = 100 * time.Millisecond
+			running := worker.New(logger, source, queue, lanes, nil, timing)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			stopped := core.Run(ctx, logger, "worker-under-test", func() error { return running.Run(ctx) })
+			waitFor(t, started)
+			claimed := h.row(t, id)
+			release := db.HoldAllConnectionsBut(t, 0)
+
+			cancel()
+			close(finish)
+			var runErr error
+			select {
+			case runErr = <-stopped:
+			case <-time.After(laneDeadline):
+				t.Fatal("worker did not release its slot while the pool was exhausted")
+			}
+			release()
+			row := h.row(t, id)
+
+			if defaultTimeout != 30*time.Second {
+				t.Fatalf("default completion timeout = %v", defaultTimeout)
+			}
+			if !errors.Is(runErr, context.DeadlineExceeded) || !strings.Contains(runErr.Error(), tc.operation) {
+				t.Fatalf("expected a completion deadline during %s, got %v", tc.operation, runErr)
+			}
+			if row.Status != domain.OutboxInProgress || row.Attempts != 1 || row.DoneAt != nil {
+				t.Fatalf("unexpected state after timeout: %s, attempts %d", row.Status, row.Attempts)
+			}
+			if row.LeaseToken == nil || claimed.LeaseToken == nil || *row.LeaseToken != *claimed.LeaseToken ||
+				row.LeaseExpiresAt == nil || claimed.LeaseExpiresAt == nil || !row.LeaseExpiresAt.Equal(*claimed.LeaseExpiresAt) {
+				t.Fatal("the timed out completion changed the lease")
+			}
+		})
+	}
+}
+
 func TestShutdownStopsClaimingAndLetsStartedEffectsFinish(t *testing.T) {
 	h := newLaneHarness(t, productionLanes, &countingRandom{})
 	h.base = time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
