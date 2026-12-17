@@ -33,3 +33,18 @@ WHERE pm.program_id = sqlc.arg(program_id) AND pm.lesson_id = sqlc.arg(lesson_id
 OR (pm.published AND EXISTS (SELECT 1 FROM readable_program_lessons v WHERE v.program_id=p.id
       AND v.lesson_id=pm.lesson_id AND v.student_id = sqlc.arg(viewer))))
 ORDER BY pm.position,m.id;
+
+-- name: ReadProgramMaterial :one
+SELECT m.id,pm.title,a.filename,a.id AS attachment_id,a.media_type::text AS media_type,
+       a.size_bytes::bigint AS size_bytes,a.storage_key
+FROM program_materials pm JOIN programs p ON p.id=pm.program_id
+JOIN materials m ON m.id=pm.material_id AND m.tutor_id=p.tutor_id AND m.deleted_at IS NULL
+JOIN attachments a ON a.id=pm.attachment_id AND a.state='bound' AND a.id=m.attachment_id
+LEFT JOIN relationships r ON r.id=p.relationship_id
+LEFT JOIN groups g ON g.id=p.group_id
+WHERE pm.program_id = sqlc.arg(program_id) AND pm.lesson_id = sqlc.arg(lesson_id)
+AND pm.material_id = sqlc.arg(material_id) AND
+((NOT pm.published AND p.tutor_id = sqlc.arg(viewer) AND (r.state='active' OR (g.id IS NOT NULL AND g.archived_at IS NULL)))
+OR (pm.published AND EXISTS (SELECT 1 FROM readable_program_lessons v WHERE v.program_id=p.id
+      AND v.lesson_id=pm.lesson_id AND v.student_id = sqlc.arg(viewer))))
+LIMIT 1;
