@@ -423,6 +423,71 @@ func TestShutdownStopsClaimingAndLetsStartedEffectsFinish(t *testing.T) {
 	}
 }
 
+func TestShutdownBoundsOutboxCompletionWithExhaustedPool(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		effectErr   error
+		sharedClock bool
+		operation   string
+	}{
+		{name: "success", operation: "complete outbox row"},
+		{name: "retry", effectErr: errUnreachableProvider, operation: "retry outbox row"},
+		{name: "permanent", effectErr: domain.PermanentEffect(errUnreachableProvider), operation: "mark outbox row dead"},
+		{name: "clock", sharedClock: true, operation: "read the clock"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			database := testdb.New(t)
+			h := &laneHarness{store: repositories.NewStore(database.Pool)}
+			logger := slog.New(slog.DiscardHandler)
+			var source clock.Source = clock.System{}
+			if tc.sharedClock {
+				shared := clock.NewShared(database.Pool)
+				if _, err := shared.Set(t.Context(), start); err != nil {
+					t.Fatal(err)
+				}
+				source = shared
+			}
+			started := make(chan domain.OutboxID, 1)
+			finish := make(chan struct{})
+			perform := func(ctx context.Context, row outbox.Row, _ time.Time) (domain.OutboxDoneReason, error) {
+				started <- row.ID
+				select {
+				case <-finish:
+					return domain.DoneSent, tc.effectErr
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+			}
+			lane := worker.Lane{Name: domain.LaneEmail, Concurrency: 1, Perform: perform}
+			timing := worker.DefaultTiming()
+			timing.CompletionTimeout = 200 * time.Millisecond
+			h.worker = worker.New(logger, source, outbox.New(h.store, &countingRandom{}, logger), []worker.Lane{lane}, nil, timing)
+			id := h.insertEmail(t, recipient(1), domain.PriorityNormal, time.Unix(0, 0).UTC())
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			run := h.runInBackground(ctx)
+			claimed := awaitSignals(t, started, 1)
+			before := h.row(t, id)
+			release := database.HoldAllConnectionsBut(t, 0)
+
+			cancel()
+			close(finish)
+			runErr := awaitResult(t, run)
+			release()
+			after := h.row(t, id)
+
+			if !errors.Is(runErr, context.DeadlineExceeded) || !strings.Contains(runErr.Error(), tc.operation) {
+				t.Fatalf("expected a deadline while waiting to %s, got %v", tc.operation, runErr)
+			}
+			if claimed[0] != id || after.Status != domain.OutboxInProgress || after.Attempts != 1 ||
+				before.LeaseToken == nil || after.LeaseToken == nil || *before.LeaseToken != *after.LeaseToken ||
+				before.LeaseExpiresAt == nil || after.LeaseExpiresAt == nil || !before.LeaseExpiresAt.Equal(*after.LeaseExpiresAt) {
+				t.Fatal("completion timeout lost or replaced the outstanding lease")
+			}
+		})
+	}
+}
+
 func TestAPanickingEffectFreesItsSlotAndCountsAsAFailedAttempt(t *testing.T) {
 	h := newLaneHarness(t, laneSizes{email: 1, delete: 1}, &countingRandom{})
 	panicking := h.insertEmail(t, panickingAddress, domain.PriorityHigh, start)
