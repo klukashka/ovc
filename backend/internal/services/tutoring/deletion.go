@@ -339,7 +339,6 @@ func (s *Service) applyStudentDeletion(ctx context.Context, repos repositories.R
 		for _, link := range decision.removed {
 			s.logRemoved(ctx, link, removedByStudent)
 		}
-		s.logLessonEffects(ctx, decision.lessons...)
 		for _, done := range ended {
 			s.logEnded(ctx, done)
 		}
@@ -418,13 +417,14 @@ func (s *Service) OnAccountPurged(
 			}
 			continue
 		}
-		if _, _, err := s.removeLink(ctx, repos, link, settleEffectsLater, now); err != nil {
+		fresh, err := s.removeLink(ctx, repos, link, settleEffectsLater, now)
+		if err != nil {
 			return nil, err
 		}
 		removed = append(removed, link)
 		removals.channels = append(removals.channels, link.ID)
 		if link.StudentID != nil {
-			removals.discarded = append(removals.discarded, droppedLink{tutor: link.TutorID, link: repositories.LinkStudent{Relationship: link.ID, Student: *link.StudentID}})
+			removals.discarded = append(removals.discarded, droppedLink{tutor: link.TutorID, to: fresh.ID, link: repositories.LinkStudent{Relationship: link.ID, Student: *link.StudentID}})
 		}
 	}
 	if _, err := repos.JoinRequests.DeleteOfStudent(ctx, user); err != nil {
@@ -439,7 +439,6 @@ func (s *Service) OnAccountPurged(
 	if err := s.settleDecidedLessons(ctx, repos, domain.PathRemoval, &removals, now); err != nil {
 		return nil, err
 	}
-	lessons := removals.lessons
 	var ended []ending
 	for _, link := range active {
 		done, err := s.endLinkWithTiming(ctx, repos, link, domain.CauseStudentDeleted, now, settleEffectsLater)
@@ -468,7 +467,6 @@ func (s *Service) OnAccountPurged(
 		for _, link := range removed {
 			s.logRemoved(ctx, link, removedByCleanup)
 		}
-		s.logLessonEffects(ctx, lessons...)
 	}, nil
 }
 

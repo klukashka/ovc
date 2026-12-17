@@ -254,7 +254,6 @@ func (s *Service) RemoveStudent(ctx context.Context, actor domain.TutorActor, id
 	}
 	var card Card
 	var removed repositories.Relationship
-	var lessons lessonEffects
 	err = s.withExports(ctx, now, func(repos repositories.Repositories) error {
 		seen, err := repos.Relationships.ForTutor(ctx, tutor, id)
 		if errors.Is(err, repositories.ErrNotFound) {
@@ -286,11 +285,11 @@ func (s *Service) RemoveStudent(ctx context.Context, actor domain.TutorActor, id
 		if !removable(locked) || *locked.StudentID != *seen.StudentID {
 			return ErrRelationshipNotProvisional
 		}
-		fresh, effects, err := s.removeLink(ctx, repos, locked, settleEffectsNow, now)
+		fresh, err := s.removeLink(ctx, repos, locked, settleEffectsNow, now)
 		if err != nil {
 			return err
 		}
-		removed, lessons = locked, effects
+		removed = locked
 		card, err = s.fullCard(ctx, repos, tutor, fresh, now, true)
 		return err
 	})
@@ -298,7 +297,6 @@ func (s *Service) RemoveStudent(ctx context.Context, actor domain.TutorActor, id
 		return Card{}, err
 	}
 	s.logRemoved(ctx, removed, removedByTutor)
-	s.logLessonEffects(ctx, lessons)
 	return card, nil
 }
 
@@ -316,63 +314,62 @@ const (
 
 func (s *Service) removeLink(
 	ctx context.Context, repos repositories.Repositories, link repositories.Relationship, timing effectTiming, now time.Time,
-) (repositories.Relationship, lessonEffects, error) {
+) (repositories.Relationship, error) {
 	discarded, err := repos.Relationships.Remove(ctx, link.TutorID, link.ID, now)
 	if errors.Is(err, repositories.ErrNotFound) {
-		return repositories.Relationship{}, lessonEffects{}, ErrRelationshipNotProvisional
+		return repositories.Relationship{}, ErrRelationshipNotProvisional
 	}
 	if err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
 	}
 	if _, err := repos.Invitations.RevokeOpen(ctx, link.TutorID, link.ID, domain.RevokeRemoved, now); err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
 	}
 	if timing == settleEffectsNow {
 		if err := s.mirror(ctx, repos, domain.PathRemoval, directAudience(link.ID), now); err != nil {
-			return repositories.Relationship{}, lessonEffects{}, err
-		}
-	}
-	var lessons lessonEffects
-	if discarded.StudentID != nil && timing == settleEffectsNow {
-		discardedLink := []repositories.LinkStudent{{Relationship: link.ID, Student: *discarded.StudentID}}
-		if lessons, err = s.discardLinkLessons(ctx, repos, discardedLink, link.TutorID, now); err != nil {
-			return repositories.Relationship{}, lessonEffects{}, err
+			return repositories.Relationship{}, err
 		}
 	}
 	name, err := domain.CardName(discarded.DisplayName)
 	if err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
 	}
 	id, err := core.NewID[domain.RelationshipID](s.deps.Random)
 	if err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
 	}
 	err = repos.Relationships.Create(ctx, repositories.NewRelationship{
 		ID: id, TutorID: link.TutorID, State: domain.RelationshipInvited, DisplayName: name, Email: discarded.Email,
 		Notes: discarded.Notes, CreatedAt: now,
 	})
 	if err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
 	}
 	fresh, err := repos.Relationships.ForTutor(ctx, link.TutorID, id)
 	if err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
 	}
 	if err := relationshipChanged(ctx, repos, link, true); err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
 	}
 	if err := cardChanged(ctx, repos, link.TutorID, fresh.ID); err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
 	}
 	if err := s.issueInvitation(ctx, repos, fresh, now); err != nil {
-		return repositories.Relationship{}, lessonEffects{}, err
+		return repositories.Relationship{}, err
+	}
+	if discarded.StudentID != nil && timing == settleEffectsNow {
+		drop := droppedLink{tutor: link.TutorID, to: fresh.ID, link: repositories.LinkStudent{Relationship: link.ID, Student: *discarded.StudentID}}
+		if err := s.discardLinkLessons(ctx, repos, drop, now); err != nil {
+			return repositories.Relationship{}, err
+		}
 	}
 	if timing == settleEffectsNow {
 		if err := homework.ApplyLifecycle(ctx, repos, s.deps.Logger, []repositories.Relationship{link}, nil, false, domain.SubmissionCloseCauseRemoval, now); err != nil {
-			return repositories.Relationship{}, lessonEffects{}, err
+			return repositories.Relationship{}, err
 		}
 	}
-	return fresh, lessons, nil
+	return fresh, nil
 }
 
 func (s *Service) logRemoved(ctx context.Context, link repositories.Relationship, cause removalCause) {

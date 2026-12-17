@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -619,10 +618,10 @@ func TestMembershipChangesAndEndingsNeverDeadlock(t *testing.T) {
 func TestDroppingAReclaimedLinkLocksJoinRequestsThenChannelsThenLessons(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
-	_, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
 	other, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 2, "another-tutor@example.org")
 	card, squatter := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
-	h.mondays(t, tutorToken, card.ID, 2)
+	series := h.mondays(t, tutorToken, card.ID, 2)
 	h.enterCode(t, accessToken(t, h.login(t, newcomerEmail, newcomerPassword)), h.storedCode(t, other).Display())
 	owner := h.reclaimed(t, newcomerEmail)
 	channel := h.directChannel(t, card.ID)
@@ -645,19 +644,12 @@ func TestDroppingAReclaimedLinkLocksJoinRequestsThenChannelsThenLessons(t *testi
 		t.Fatalf("while waiting for the channel the drop held join requests %t, lessons %t and series %t", requestsHeld, lessonsHeld, seriesHeld)
 	}
 	h.mustAnswer(t, decided, http.StatusOK)
-	if len(requests) != 1 || h.lessonState(t, h.storedLessonOf(t, card.ID)) != "cancelled" {
-		t.Fatalf("the owner's choice listed %+v and left the link's lesson uncancelled", list)
+	if len(requests) != 1 || len(series.Lessons) != 2 {
+		t.Fatalf("got %d requests and %d lessons, want one request and two lessons", len(requests), len(series.Lessons))
+	}
+	fresh := h.onlyNewCard(t, tutor)
+	for _, lesson := range series.Lessons {
+		h.checkReplacementLesson(t, fresh, lesson.ID)
 	}
 	h.assertMirrored(t)
-}
-
-func (h *authHarness) storedLessonOf(t *testing.T, relationship string) string {
-	t.Helper()
-	var lesson string
-	err := h.database.Pool.QueryRow(context.Background(), "SELECT id::text FROM lessons WHERE relationship_id = $1::uuid ORDER BY starts_at DESC LIMIT 1", relationship).
-		Scan(&lesson)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return lesson
 }

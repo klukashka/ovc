@@ -109,67 +109,55 @@ func TestTheEndedEmailListsTheCancelledLessons(t *testing.T) {
 	}
 }
 
-func TestRemovingAProvisionalStudentCancelsSilently(t *testing.T) {
+func TestRemovingAProvisionalStudentHandsOverSilently(t *testing.T) {
 	t.Parallel()
 	h := newAuthHarness(t)
 	link := seededProvisionalLink(t, h)
 	series := h.mondays(t, link.tutorToken, link.card, 3)
 	oneOff := h.lessonAt(t, link.tutorToken, link.card, "2030-03-12", "18:00")
-	removedAt := h.now(t)
 
 	removed := h.removeStudent(t, link.tutorToken, link.card)
-	h.tick(t)
 
-	if removed.status != http.StatusOK {
-		t.Fatalf("the removal answered %d %s", removed.status, removed.body)
-	}
-	h.cancelledBy(t, append(lessonIDs(series.Lessons), oneOff), "provisional_removed", removedAt)
+	h.mustAnswer(t, removed, http.StatusOK)
+	fresh := decodeRemoval(t, removed).NewCard
+	h.checkReplacementLessons(t, fresh.ID, series, oneOff)
 	if ended := h.storedSeries(t, series.Series.ID); !ended.Ended || ended.EndDate == nil || *ended.EndDate != "2030-03-10" {
 		t.Fatalf("the series is stored as %+v", ended)
 	}
 	if queued, rows := h.effectEmailsQueued(t), h.notificationRows(t, link.student); queued != 0 || rows != 0 || len(h.mailTo(t, memberEmail(provisionalStudent))) != 0 {
 		t.Fatalf("the silent removal queued %d emails and %d rows", queued, rows)
 	}
-	if h.countLogs(`"msg":"lessons.cancelled_by_effect"`, `"cause":"provisional_removed"`, `"count":4`) != 1 {
-		t.Fatalf("the cancellations were reported as:\n%s", h.logs.String())
+	if h.countLogs(`"msg":"lessons.handed_over"`, `"cause":"removal"`, `"count":4`) != 1 || h.countLogs(`"msg":"lessons.cancelled_by_effect"`) != 0 {
+		t.Fatal("expected only one hand-over of four lessons")
 	}
 }
 
-func TestADroppedReclaimLinkTheCleanupAndATutorDeletionCancelLikeARemoval(t *testing.T) {
+func TestATutorDeletionStillCancelsItsProvisionalLinksLessons(t *testing.T) {
 	t.Parallel()
-	for name, path := range discardPaths() {
-		if name == "a removal" {
-			continue
-		}
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			h := newAuthHarness(t)
-			link := path.link(t, h)
-			series := h.effectSeries(t, link.tutorToken, link.card)
+	h := newAuthHarness(t)
+	path := tutorDeletionPath()
+	link := path.link(t, h)
+	series := h.effectSeries(t, link.tutorToken, link.card)
 
-			path.discard(t, h, link)
+	path.discard(t, h, link, "")
 
-			for _, lesson := range lessonIDs(series.Lessons) {
-				if stored := h.storedLesson(t, lesson); stored.Status != "cancelled" || stored.Cause == nil || *stored.Cause != "provisional_removed" {
-					t.Fatalf("lesson %s is stored as %+v", lesson, stored)
-				}
-			}
-			if ended := h.storedSeries(t, series.Series.ID); !ended.Ended {
-				t.Fatalf("the series is stored as %+v", ended)
-			}
-			if rows, queued := h.rosterRowsOf(t, link.student), h.countRows(t, "SELECT count(id) FROM outbox WHERE kind LIKE $1", "lesson.%"); rows != 0 || queued != 0 {
-				t.Fatalf("the discarded link keeps %d roster rows and queued %d lesson emails", rows, queued)
-			}
-			if h.countRows(t, "SELECT count(id) FROM outbox WHERE kind = $1", string(domain.EventRelationshipEnded)) != 0 {
-				t.Fatal("the discarded link queued an ended email")
-			}
-		})
+	h.cancelledBy(t, lessonIDs(series.Lessons), "provisional_removed", h.deletedAtOf(t, link.tutor))
+	if ended := h.storedSeries(t, series.Series.ID); !ended.Ended {
+		t.Fatalf("the series is stored as %+v", ended)
+	}
+	if rows, queued := h.rosterRowsOf(t, link.student), h.effectEmailsQueued(t); rows != 0 || queued != 0 {
+		t.Fatalf("the discarded link keeps %d roster rows and queued %d emails", rows, queued)
+	}
+	if h.countLogs(`"msg":"lessons.cancelled_by_effect"`, `"cause":"provisional_removed"`, `"count":3`) != 1 || h.countLogs(`"msg":"lessons.handed_over"`) != 0 {
+		t.Fatal("expected one cancellation of three provisional lessons without a hand-over")
 	}
 }
 
 func TestARemovedProvisionalAccountNoLongerSeesItsLessons(t *testing.T) {
 	t.Parallel()
-	for name, path := range discardPaths() {
+	paths := discardPaths()
+	paths["a tutor deletion"] = tutorDeletionPath()
+	for name, path := range paths {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h := newAuthHarness(t)
@@ -183,17 +171,25 @@ func TestARemovedProvisionalAccountNoLongerSeesItsLessons(t *testing.T) {
 			h.tickAt(t, time.Date(2030, time.March, 10, 11, 31, 0, 0, time.UTC))
 			link.tutorToken = accessToken(t, h.login(t, tutorEmail, accountPassword))
 			h.historicalRoster(t, link.student, cancelled, ended)
-			if h.lessonState(t, ended) != "ended" || h.rosterRowsOf(t, link.student) != 2 {
-				t.Fatalf("the seed holds the lesson %s and %d roster rows", h.lessonState(t, ended), h.rosterRowsOf(t, link.student))
+			token := path.ready(t, h, link)
+			before := h.rosterRowsOf(t, link.student)
+
+			path.discard(t, h, link, token)
+
+			if before != 2 || h.lessonState(t, ended) != "ended" || h.lessonState(t, cancelled) != "cancelled" {
+				t.Fatalf("expected an ended and a cancelled lesson with two historical rows before discard, got %d rows", before)
 			}
-
-			token := path.discard(t, h, link)
-
 			if rows := h.rosterRowsOf(t, link.student); rows != 0 {
 				t.Fatalf("the discarded link keeps %d roster rows", rows)
 			}
-			if token == "" {
+			if path.deleted {
 				return
+			}
+			if path.confirmed {
+				token = h.ownerSignIn(t, memberEmail(provisionalStudent))
+			}
+			if token == "" {
+				t.Fatal("missing student token")
 			}
 			if listed := h.calendarOf(t, token, calendarFrom, calendarTo); len(listed.Items) != 0 {
 				t.Fatalf("the former provisional account lists %v", calendarIDs(listed))
@@ -437,11 +433,30 @@ func TestRosterInsertsRespectAConcurrentStudentPurge(t *testing.T) {
 	awaitTick(t, cleanup)
 	cancelled := awaitAnswer(t, cancellation)
 
-	if cancelled.status != http.StatusOK || h.userExists(t, memberEmail(provisionalStudent)) {
-		t.Fatalf("the cancellation answered %d %s after the purge", cancelled.status, cancelled.body)
+	expectRefusal(t, "a cancellation prepared before the purge", cancelled, http.StatusConflict, "conflict")
+	if h.userExists(t, memberEmail(provisionalStudent)) {
+		t.Fatal("the cleanup kept the account")
 	}
-	if stored := h.storedLesson(t, lesson); stored.Cause == nil || *stored.Cause != "provisional_removed" || len(h.rosterOf(t, lesson)) != 0 {
-		t.Fatalf("the lesson is stored as %+v with the roster %v", stored, h.rosterOf(t, lesson))
+	h.checkReplacementLesson(t, h.onlyNewCard(t, link.tutor), lesson)
+}
+
+func TestATutorCancelsAHandedOverLessonAtItsNewVersion(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	link := seededProvisionalLink(t, h)
+	lesson := h.lessonAt(t, link.tutorToken, link.card, effectSeriesDate, "18:00")
+	h.tickAt(t, authStart.Add(8*24*time.Hour))
+	token := h.tutorToken(t)
+	version := decodeLesson(t, h.lessonPage(t, token, lesson)).Version
+	now := h.now(t)
+
+	cancelled := h.cancelCall(t, token, lesson, "this", version)
+
+	h.mustAnswer(t, cancelled, http.StatusOK)
+	h.cancelledBy(t, []string{lesson}, "tutor", now)
+	view := decodeLesson(t, h.lessonPage(t, token, lesson))
+	if identifiersOf(view.Audience) != cardIdentifiers(h.onlyNewCard(t, link.tutor)) || version != 2 {
+		t.Fatalf("the new version was %d, audience %+v", version, view.Audience)
 	}
 }
 

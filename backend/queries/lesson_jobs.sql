@@ -14,7 +14,8 @@ SELECT id, tutor_id, series_id, relationship_id, group_id FROM lessons WHERE id 
 SELECT id FROM lesson_series WHERE id = @id FOR SHARE;
 
 -- name: LockLessonForJob :one
-SELECT id, status, starts_at, duration_minutes, schedule_revision, reminded_24h_revision, reminded_1h_revision
+SELECT id, relationship_id, group_id, series_id, status, starts_at, duration_minutes, schedule_revision,
+    reminded_24h_revision, reminded_1h_revision
 FROM lessons WHERE id = @id
 FOR UPDATE;
 
@@ -61,7 +62,7 @@ WHERE series.ended_at IS NULL AND series.end_date IS NOT NULL AND series.end_dat
                 <= least(series.end_date, (sqlc.arg(horizon)::timestamptz AT TIME ZONE series.timezone)::date)
     )
     AND tutor.state = 'active'
-    AND (card.state IN ('active', 'provisional') OR (series_group.id IS NOT NULL AND series_group.archived_at IS NULL))
+    AND (card.state IN ('active', 'provisional', 'invited') OR (series_group.id IS NOT NULL AND series_group.archived_at IS NULL))
     AND (series.materialised_until, series.id) > (sqlc.arg(after_until)::date, sqlc.arg(after_id)::uuid)
 ORDER BY series.materialised_until, series.id
 LIMIT sqlc.arg(row_limit)::int;

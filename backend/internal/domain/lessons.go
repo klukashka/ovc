@@ -31,6 +31,7 @@ type CancelCause string
 const (
 	CancelByTutor            CancelCause = "tutor"
 	CancelRelationshipEnded  CancelCause = "relationship_ended"
+	CancelCardWithdrawn      CancelCause = "card_withdrawn"
 	CancelProvisionalRemoved CancelCause = "provisional_removed"
 	CancelGroupArchived      CancelCause = "group_archived"
 	CancelTutorDeleted       CancelCause = "tutor_deleted"

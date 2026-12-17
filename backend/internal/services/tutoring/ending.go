@@ -82,10 +82,26 @@ func (s *Service) StopStudying(ctx context.Context, principal accounts.Principal
 	var result StudentEnding
 	var ended *ending
 	var removed *repositories.Relationship
-	var lessons lessonEffects
 	err = s.withExports(ctx, now, func(repos repositories.Repositories) error {
 		if err := accounts.LockActingAccount(ctx, repos, principal, now, principal.State); err != nil {
 			return err
+		}
+		seen, err := repos.Relationships.ByID(ctx, id)
+		if errors.Is(err, repositories.ErrNotFound) {
+			return ErrCardNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if seen.StudentID == nil || *seen.StudentID != principal.UserID {
+			return ErrCardNotFound
+		}
+		if seen.State == domain.RelationshipProvisional {
+			if err := repos.TutorProfiles.Lock(ctx, seen.TutorID); errors.Is(err, repositories.ErrNotFound) {
+				return ErrCardNotFound
+			} else if err != nil {
+				return err
+			}
 		}
 		link, err := repos.Relationships.LockOfStudentByID(ctx, principal.UserID, id)
 		if errors.Is(err, repositories.ErrNotFound) {
@@ -96,11 +112,11 @@ func (s *Service) StopStudying(ctx context.Context, principal accounts.Principal
 		}
 		switch link.State {
 		case domain.RelationshipProvisional:
-			_, effects, err := s.removeLink(ctx, repos, link, settleEffectsNow, now)
+			_, err := s.removeLink(ctx, repos, link, settleEffectsNow, now)
 			if err != nil {
 				return err
 			}
-			removed, result.Removed, lessons = &link, true, effects
+			removed, result.Removed = &link, true
 			return nil
 		case domain.RelationshipActive:
 			done, err := s.endLink(ctx, repos, link, domain.CauseStudentStopped, now)
@@ -123,7 +139,6 @@ func (s *Service) StopStudying(ctx context.Context, principal accounts.Principal
 	}
 	if removed != nil {
 		s.logRemoved(ctx, *removed, removedByStudent)
-		s.logLessonEffects(ctx, lessons)
 	}
 	if ended != nil {
 		s.logEnded(ctx, *ended)

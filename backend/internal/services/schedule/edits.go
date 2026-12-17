@@ -575,7 +575,7 @@ func (s *Service) editFollowing(
 			return writeOutcome{}, err
 		}
 	}
-	created, err := s.createSplit(ctx, repos, write, split, from, now)
+	created, err := createSplit(ctx, repos, s.deps.Random, original, split, from, len(write.covered), nil, now)
 	if err != nil {
 		return writeOutcome{}, err
 	}
@@ -675,20 +675,22 @@ func splitValues(original repositories.LockedSeriesForEdit, changes editChanges)
 	return rule
 }
 
-func (s *Service) createSplit(
-	ctx context.Context, repos repositories.Repositories, write lessonWrite, rule splitRule, from domain.LocalDate, now time.Time,
+func createSplit(
+	ctx context.Context, repos repositories.Repositories, random core.RandomSource, original repositories.LockedSeriesForEdit,
+	rule splitRule, from domain.LocalDate, covered int, target *domain.RelationshipID, now time.Time,
 ) (repositories.Series, error) {
-	original := *write.series
-	id, err := core.NewID[domain.SeriesID](s.deps.Random)
+	id, err := core.NewID[domain.SeriesID](random)
 	if err != nil {
 		return repositories.Series{}, err
 	}
 	split := repositories.SplitSeries{
 		ID: id, OriginalID: original.ID, Start: rule.start, DurationMinutes: rule.duration, First: from, Title: rule.title,
-		Description: rule.description, Now: now, EndDate: original.EndDate,
+		Description: rule.description, Now: now, EndDate: original.EndDate, Target: target,
+	}
+	if split.First.Before(original.First) {
+		split.First = original.First
 	}
 	if original.Count != nil {
-		covered := len(write.covered)
 		if covered < 1 || covered > domain.SeriesMaxCount {
 			return repositories.Series{}, errCoveredCount
 		}
@@ -702,7 +704,7 @@ func (s *Service) createSplit(
 		return repositories.Series{}, err
 	}
 	return repositories.Series{
-		ID: id, Weekdays: original.Weekdays, Start: rule.start, DurationMinutes: rule.duration, Timezone: original.Timezone, First: from,
+		ID: id, Weekdays: original.Weekdays, Start: rule.start, DurationMinutes: rule.duration, Timezone: original.Timezone, First: split.First,
 		EndDate: split.EndDate, Count: split.Count,
 	}, nil
 }
@@ -763,16 +765,16 @@ func (s *Service) queueSeriesChanged(
 }
 
 func (s *Service) signalCovered(ctx context.Context, repos repositories.Repositories, write lessonWrite) error {
-	var scheduled, frozen []domain.LessonID
+	var shared, tutorOnly []domain.LessonID
 	for _, lesson := range write.covered {
-		if lesson.Status == domain.LessonScheduled {
-			scheduled = append(scheduled, lesson.ID)
+		if lesson.Status == domain.LessonScheduled && sameOptionalID(lesson.RelationshipID, write.selected.RelationshipID) {
+			shared = append(shared, lesson.ID)
 		} else {
-			frozen = append(frozen, lesson.ID)
+			tutorOnly = append(tutorOnly, lesson.ID)
 		}
 	}
-	if err := signalLessons(ctx, repos, write.account.ID, write.audience.students(), scheduled); err != nil {
+	if err := signalLessons(ctx, repos, write.account.ID, write.audience.students(), shared); err != nil {
 		return err
 	}
-	return signalLessons(ctx, repos, write.account.ID, nil, frozen)
+	return signalLessons(ctx, repos, write.account.ID, nil, tutorOnly)
 }

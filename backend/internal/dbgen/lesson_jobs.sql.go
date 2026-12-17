@@ -496,7 +496,7 @@ WHERE series.ended_at IS NULL AND series.end_date IS NOT NULL AND series.end_dat
                 <= least(series.end_date, ($2::timestamptz AT TIME ZONE series.timezone)::date)
     )
     AND tutor.state = 'active'
-    AND (card.state IN ('active', 'provisional') OR (series_group.id IS NOT NULL AND series_group.archived_at IS NULL))
+    AND (card.state IN ('active', 'provisional', 'invited') OR (series_group.id IS NOT NULL AND series_group.archived_at IS NULL))
     AND (series.materialised_until, series.id) > ($3::date, $4::uuid)
 ORDER BY series.materialised_until, series.id
 LIMIT $5::int
@@ -629,13 +629,17 @@ func (q *Queries) ListTutorNotificationLessons(ctx context.Context, arg ListTuto
 }
 
 const lockLessonForJob = `-- name: LockLessonForJob :one
-SELECT id, status, starts_at, duration_minutes, schedule_revision, reminded_24h_revision, reminded_1h_revision
+SELECT id, relationship_id, group_id, series_id, status, starts_at, duration_minutes, schedule_revision,
+    reminded_24h_revision, reminded_1h_revision
 FROM lessons WHERE id = $1
 FOR UPDATE
 `
 
 type LockLessonForJobRow struct {
 	ID                  domain.LessonID
+	RelationshipID      *domain.RelationshipID
+	GroupID             *domain.GroupID
+	SeriesID            *domain.SeriesID
 	Status              domain.LessonStatus
 	StartsAt            time.Time
 	DurationMinutes     int16
@@ -649,6 +653,9 @@ func (q *Queries) LockLessonForJob(ctx context.Context, id domain.LessonID) (Loc
 	var i LockLessonForJobRow
 	err := row.Scan(
 		&i.ID,
+		&i.RelationshipID,
+		&i.GroupID,
+		&i.SeriesID,
 		&i.Status,
 		&i.StartsAt,
 		&i.DurationMinutes,

@@ -85,6 +85,9 @@ func lockAudienceOf(
 		if err != nil {
 			return jobAudience{}, false, err
 		}
+		if locked.State == domain.RelationshipInvited {
+			return jobAudience{active: true}, false, nil
+		}
 		if locked.StudentID == nil || (locked.State != domain.RelationshipActive && locked.State != domain.RelationshipProvisional) {
 			return jobAudience{}, false, nil
 		}
@@ -155,6 +158,23 @@ func lockSeriesOfLesson(ctx context.Context, repos repositories.Repositories, se
 	return err == nil, err
 }
 
+func sameOptionalID[T comparable](a, b *T) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+func lockJobLesson(ctx context.Context, repos repositories.Repositories, read repositories.JobLessonAudience) (repositories.LockedJobLesson, error) {
+	locked, err := repos.Lessons.LockForJob(ctx, read.ID)
+	if err != nil {
+		return repositories.LockedJobLesson{}, err
+	}
+	if !sameOptionalID(locked.RelationshipID, read.RelationshipID) ||
+		!sameOptionalID(locked.GroupID, read.GroupID) ||
+		!sameOptionalID(locked.SeriesID, read.SeriesID) {
+		return repositories.LockedJobLesson{}, errAudienceMoved
+	}
+	return locked, nil
+}
+
 func lessonAttributes(lesson domain.LessonID) slog.Attr {
 	return slog.String("lesson_id", lesson.String())
 }
@@ -222,7 +242,7 @@ func (j *Jobs) endLive(ctx context.Context, id domain.LessonID, endedBefore time
 		if err != nil || !present {
 			return err
 		}
-		locked, err := repos.Lessons.LockForJob(ctx, id)
+		locked, err := lockJobLesson(ctx, repos, lesson)
 		if errors.Is(err, repositories.ErrNotFound) {
 			return nil
 		}
@@ -313,7 +333,7 @@ func (j *Jobs) endLesson(ctx context.Context, id domain.LessonID, endedBefore ti
 		if err != nil || !present {
 			return err
 		}
-		locked, err := repos.Lessons.LockForJob(ctx, id)
+		locked, err := lockJobLesson(ctx, repos, lesson)
 		if errors.Is(err, repositories.ErrNotFound) {
 			return nil
 		}
@@ -412,7 +432,7 @@ func (j *Jobs) remind(
 		if err != nil || !present {
 			return err
 		}
-		locked, err := repos.Lessons.LockForJob(ctx, id)
+		locked, err := lockJobLesson(ctx, repos, lesson)
 		if errors.Is(err, repositories.ErrNotFound) {
 			return nil
 		}

@@ -221,7 +221,14 @@ func TestPurgeOfAProvisionalStudentKeepsTheRemovedLabel(t *testing.T) {
 			t.Parallel()
 			f := newRemovalFixture(t, path)
 			h := f.h
-			lesson := h.lessonWith(t, f.tutorToken, f.card)
+			future := h.lessonWith(t, f.tutorToken, f.card)
+			lesson := h.lessonAt(t, f.tutorToken, f.card, "2030-03-10", "13:00")
+			h.exec2(t, "UPDATE users SET unverified_since=$2::timestamptz WHERE id=$1::uuid", f.student.String(), rfc3339(authStart))
+			h.tickAt(t, time.Date(2030, time.March, 10, 11, 31, 0, 0, time.UTC))
+			f.studentToken = h.studentToken(t, 10)
+			if path == "seven day purge" {
+				h.exec2(t, "UPDATE users SET unverified_since=$2::timestamptz WHERE id=$1::uuid", f.student.String(), rfc3339(h.now(t).Add(-7*24*time.Hour)))
+			}
 			removedAt := h.now(t)
 
 			if path == "immediate purge" {
@@ -230,7 +237,12 @@ func TestPurgeOfAProvisionalStudentKeepsTheRemovedLabel(t *testing.T) {
 			h.tickAt(t, removedAt.Add(time.Hour))
 			token := h.relogin(t, tutorEmail)
 			audience := lessonAudienceOf(t, h.send(t, http.MethodGet, lessonsRoute+"/"+lesson, "", jsonCall(token))).Audience
-			fresh := h.storedRetention(t, h.onlyNewCard(t, f.tutor))
+			replacement := h.onlyNewCard(t, f.tutor)
+			fresh := h.storedRetention(t, replacement)
+			moved := decodeLesson(t, h.lessonPage(t, token, future))
+			if moved.Audience.RelationshipID == nil || *moved.Audience.RelationshipID != replacement {
+				t.Fatal("the future lesson did not follow the replacement card")
+			}
 
 			if h.countRows(t, "SELECT count(*) FROM users WHERE id = $1::uuid", f.student.String()) != 0 {
 				t.Fatal("the provisional student was not purged")

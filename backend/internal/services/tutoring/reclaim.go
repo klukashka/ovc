@@ -76,7 +76,6 @@ type reclaimDecision struct {
 	dropped      int
 	outcomes     []domain.LinkOutcome
 	removed      []repositories.Relationship
-	lessons      []lessonEffects
 	released     []releasedRequest
 	unsuppressed []unsuppressedRequest
 	channels     []domain.RelationshipID
@@ -84,6 +83,7 @@ type reclaimDecision struct {
 }
 
 type droppedLink struct {
+	to    domain.RelationshipID
 	tutor domain.UserID
 	link  repositories.LinkStudent
 }
@@ -434,21 +434,11 @@ func (s *Service) settleDecidedLessons(ctx context.Context, repos repositories.R
 			return err
 		}
 	}
-	var tutors []domain.UserID
-	byTutor := map[domain.UserID][]repositories.LinkStudent{}
-	for _, dropped := range decision.discarded {
-		if _, seen := byTutor[dropped.tutor]; !seen {
-			tutors = append(tutors, dropped.tutor)
-		}
-		byTutor[dropped.tutor] = append(byTutor[dropped.tutor], dropped.link)
-	}
-	slices.SortFunc(tutors, func(a, b domain.UserID) int { return bytes.Compare(a[:], b[:]) })
-	for _, tutor := range tutors {
-		effects, err := s.discardLinkLessons(ctx, repos, byTutor[tutor], tutor, now)
-		if err != nil {
+	slices.SortFunc(decision.discarded, func(a, b droppedLink) int { return bytes.Compare(a.tutor[:], b.tutor[:]) })
+	for _, drop := range decision.discarded {
+		if err := s.discardLinkLessons(ctx, repos, drop, now); err != nil {
 			return err
 		}
-		decision.lessons = append(decision.lessons, effects)
 	}
 	return nil
 }
@@ -510,12 +500,13 @@ func (s *Service) dropLink(
 	if !allowed || !transition.NewCard {
 		return fmt.Errorf("drop relationship %s: %w", link.ID, errReclaimTransition)
 	}
-	if _, _, err := s.removeLink(ctx, repos, link, settleEffectsLater, now); err != nil {
+	fresh, err := s.removeLink(ctx, repos, link, settleEffectsLater, now)
+	if err != nil {
 		return err
 	}
 	decision.channels = append(decision.channels, link.ID)
 	if link.StudentID != nil {
-		decision.discarded = append(decision.discarded, droppedLink{tutor: link.TutorID, link: repositories.LinkStudent{Relationship: link.ID, Student: *link.StudentID}})
+		decision.discarded = append(decision.discarded, droppedLink{tutor: link.TutorID, to: fresh.ID, link: repositories.LinkStudent{Relationship: link.ID, Student: *link.StudentID}})
 	}
 	decision.dropped++
 	decision.removed = append(decision.removed, link)
@@ -570,7 +561,6 @@ func (s *Service) announceDecision(ctx context.Context, student domain.UserID, d
 	for _, link := range decision.removed {
 		s.logRemoved(ctx, link, removedByReclaim)
 	}
-	s.logLessonEffects(ctx, decision.lessons...)
 	for _, released := range decision.released {
 		s.logReleased(ctx, student, released)
 	}
