@@ -43,7 +43,7 @@ import {
   uploadCorrectedFile,
 } from './results.ts';
 import { answerTextAndSubmit, storedReview, studentSubmissionText } from './review.ts';
-import { type PageClockOption, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import { type PageClockOption, installPageClock, skipSaveDelay, skipVisibleSaveDelay } from './save-delay.ts';
 import {
   accountPreferences,
   confirmInTheOwnBrowser,
@@ -392,6 +392,51 @@ test.describe('answering an assignment', () => {
       .toEqual({ texts: [], files: [pdfFile.name] });
   });
 
+  test('an upload survives a conflict with written work and cancelling restoration keeps the text', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const work = await openOptionalQuestion(page, deployment);
+    const fileQuestion = await questionNumbered(deployment, work, 3);
+    const releaseSave = await holdAnswerSaves(page);
+    const saving = page.waitForRequest((request) => request.method() === 'PUT');
+    diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/submissions/${work.submissionId}/answers`, status: 409 });
+    await textAnswer(page).fill('went');
+    await saving;
+    let resume: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const pattern = '**/api/v1/uploads?**';
+    await page.route(pattern, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const uploading = page.waitForRequest(pattern);
+    await attach(page, 3, pdfFile);
+    await uploading;
+    await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, fileQuestion, 'Written elsewhere');
+    await releaseSave();
+    const field = question(page, 3);
+    const use = field.getByRole('button', { name: 'Use this answer', exact: true });
+
+    try {
+      await conflictBanner(page).getByRole('button', { name: 'Load the latest', exact: true }).click();
+      await field.getByRole('textbox').waitFor();
+    } finally {
+      resume();
+    }
+    await use.click();
+    await page.unroute(pattern);
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    await expect(field.getByRole('textbox')).toHaveValue('Written elsewhere');
+    await expect(field.getByText(`Your unsaved answer: ${pdfFile.name}`, { exact: true })).toBeVisible();
+    await expect(use).toBeFocused();
+    expect((await storedAnswers(deployment, work.anna, work.submissionId)).texts).toEqual(['Written elsewhere']);
+  });
+
   test('a refused file save preserves the newer written answer', async ({ page, deployment, diagnostics }) => {
     const { pavel, anna, submissionId } = await openOptionalQuestion(page, deployment);
     const field = question(page, 3);
@@ -469,6 +514,33 @@ test.describe('answering an assignment', () => {
     await expect(textAnswer(page)).toHaveValue('gone');
     await expect(question(page, 2).getByText('Your unsaved answer: went', { exact: true })).toBeVisible();
     await expect(question(page, 2).getByRole('button', { name: 'Use this answer', exact: true })).toBeFocused();
+  });
+
+  test('submission elsewhere leaves conflicting answers read-only without another save', async ({
+    page,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const work = await reachConflict(page, deployment, diagnostics, { text: 'went' }, 'gone');
+    await control.advance(1);
+    await submitThroughTheApi(deployment, work.anna, work.submissionId);
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/answers')) {
+        writes.push(request.method());
+      }
+    });
+
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest', exact: true }).click();
+    await page.getByText('Your unsaved answer: went', { exact: true }).waitFor();
+    await skipSaveDelay(page);
+
+    await expect(textAnswer(page)).toHaveValue('gone');
+    await expect(textAnswer(page)).not.toBeEditable();
+    await expect(page.getByRole('button', { name: 'Use this answer' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: pastSimple.title })).toBeFocused();
+    expect(writes).toHaveLength(0);
   });
 
   test('Load the latest moves focus to the page heading when no unsaved answer differs', async ({
@@ -794,6 +866,19 @@ test.describe('answering an assignment', () => {
     ).toBeFocused();
     await expect(page.getByText('This assignment is closed and can no longer be submitted.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Submit', exact: true })).toHaveCount(0);
+  });
+
+  test('withdrawal removes alternatives held after a conflict', async ({ page, deployment, diagnostics }) => {
+    const work = await reachConflict(page, deployment, diagnostics, { text: 'went' }, 'gone');
+    await conflictBanner(page).getByRole('button', { name: 'Load the latest', exact: true }).click();
+    await page.getByText('Your unsaved answer: went', { exact: true }).waitFor();
+    diagnostics.expectFailure({ method: 'GET', path: `/api/v1/submissions/${work.submissionId}`, status: 404 });
+
+    await withdrawThroughTheApi(deployment, work.pavel, work.issueId);
+
+    await expect(page.getByText('This assignment is no longer available.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Your unsaved answer: went', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Use this answer' })).toHaveCount(0);
   });
 
   test('a withdrawal while the student types replaces the page with the focused gone notice', async ({

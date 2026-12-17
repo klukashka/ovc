@@ -3,7 +3,8 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createI18n } from '../../lib/i18n/i18n.ts';
-import { StudentBlocks } from './StudentBlocks.tsx';
+import { RestoreAnswer, StudentBlocks } from './StudentBlocks.tsx';
+import { emptyAnswer } from './api.ts';
 import type { StudentBlock } from './studentView.ts';
 import { assignmentTexts } from './texts.ru.ts';
 
@@ -56,6 +57,29 @@ const fileQuestion = {
   allowedKinds: ['pdf'],
   maxFiles: 1,
 } as const;
+
+test('cancelling an empty replacement keeps a written answer intact', async () => {
+  const i18n = await createI18n('ru');
+  i18n.addResourceBundle('ru', 'translation', { assignment: assignmentTexts }, true, true);
+  const restored: string[] = [];
+  render(
+    <I18nextProvider i18n={i18n}>
+      <RestoreAnswer
+        current={{ ...emptyAnswer, text: 'written' }}
+        mine={emptyAnswer}
+        onUse={() => {
+          restored.push('used');
+        }}
+      />
+    </I18nextProvider>,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: assignmentTexts.conflict.use }));
+  fireEvent.click(await screen.findByRole('button', { name: assignmentTexts.submit.cancel }));
+
+  expect(restored).toHaveLength(0);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
 
 test('an existing file-only question keeps its original upload control', async () => {
   await renderQuestion(fileQuestion);

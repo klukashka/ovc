@@ -107,6 +107,60 @@ describe('the assignment page while its texts load', () => {
 });
 
 describe('the assignment page after a refused save', () => {
+  test('a return keeps the frozen choice read-only and restores only the manual answer', async () => {
+    const { server, scheduler } = await showAssignment();
+    fireEvent.click(within(question(1)).getByRole('radio', { name: 'went' }));
+    const input = question(3).querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) {
+      throw new Error('the file question shows no file input');
+    }
+    fireEvent.change(input, {
+      target: { files: [new File(['%PDF-1.7'], 'return.pdf', { type: 'application/pdf' })] },
+    });
+    await within(question(3)).findByText('return.pdf');
+    const work = pastSimpleSubmission(submissionId);
+    server.addSubmission(student.email, tutor.email, { ...work, status: 'submitted', editable_question_ids: [] });
+    server.returnSubmission(submissionId);
+    server.refuseNextAnswerSave(409, 'answer_frozen');
+
+    await letTheAutosaveRun(scheduler);
+    const restore = await within(question(3)).findByRole('button', { name: assignmentTexts.conflict.use });
+    fireEvent.click(restore);
+    await letTheAutosaveRun(scheduler);
+
+    await waitFor(() => {
+      expect(server.submissions.saves).toHaveLength(2);
+    });
+    expect(within(question(1)).queryByRole('button', { name: assignmentTexts.conflict.use })).toBeNull();
+    expect(within(question(1)).getByText('Your unsaved answer: went')).toBeTruthy();
+    expect(server.submissions.saves[1]).toContain('"version":2');
+    expect(server.submissions.saves[1]).toMatch(/"attachment_ids":\["[^"]+"\]/);
+    await within(question(3)).findByText('return.pdf');
+    expect(server.submissions.saves[1]).not.toContain('option_ids');
+  });
+
+  test('a second conflict keeps the earlier alternative even when the new value matches the server', async () => {
+    const { server, scheduler } = await showAssignment();
+    const field = within(question(2)).getByRole('textbox');
+    server.refuseNextAnswerSave(409, 'conflict');
+    fireEvent.change(field, { target: { value: 'went' } });
+    await letTheAutosaveRun(scheduler);
+    fireEvent.click(await screen.findByRole('button', { name: assignmentTexts.conflict.load }));
+    await screen.findByRole('button', { name: assignmentTexts.conflict.use });
+    server.refuseNextAnswerSave(409, 'conflict');
+
+    fireEvent.change(field, { target: { value: 'go' } });
+    fireEvent.change(field, { target: { value: '' } });
+    await letTheAutosaveRun(scheduler);
+    fireEvent.click(await screen.findByRole('button', { name: assignmentTexts.conflict.load }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: assignmentTexts.conflict.use }));
+    });
+    expect(screen.getByText('Your unsaved answer: went')).toBeTruthy();
+    expect(server.submissions.saves).toHaveLength(2);
+  });
+
   test('a save refused as validation_failed moves focus to the first named question', async () => {
     const { server, scheduler } = await showAssignment();
     server.refuseNextAnswerSave(422, 'validation_failed', [{ path: 'body.answers[0].value.text', code: 'too_long' }]);

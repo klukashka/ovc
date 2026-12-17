@@ -115,7 +115,7 @@ export function AnswerFiles({
   readonly files: readonly AnswerFile[];
   readonly editable: boolean;
   readonly confirmed: boolean;
-  readonly onChange: (files: readonly AnswerFile[]) => void;
+  readonly onChange: (files: readonly AnswerFile[], added: readonly AnswerFile[]) => void;
   readonly onUploading: (uploading: boolean) => void;
 }): ReactElement {
   const { t, i18n } = useTranslation();
@@ -160,7 +160,7 @@ export function AnswerFiles({
       if (added.length > 0) {
         const next = [...filesValue.current, ...added];
         filesValue.current = next;
-        onChangeValue.current(next);
+        onChangeValue.current(next, added);
       }
     }
     return queue.subscribe(settle);
@@ -232,7 +232,9 @@ export function AnswerFiles({
   }
 
   function remove(index: number): void {
-    onChange(files.filter((_, position) => position !== index));
+    const remainingFiles = files.filter((_, position) => position !== index);
+    filesValue.current = remainingFiles;
+    onChange(remainingFiles, []);
     setRemoved((previous) => ({ index, count: (previous?.count ?? 0) + 1 }));
   }
 
