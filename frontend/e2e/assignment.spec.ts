@@ -29,7 +29,13 @@ import {
   signUpAndConfirmTutor,
 } from './fixtures.ts';
 import { addDays, localDate } from './schedule.ts';
-import { type AnswerPolicy, issueManyThroughTheApi, issueThroughTheApi, withdrawThroughTheApi } from './homework.ts';
+import {
+  type AnswerPolicy,
+  changeDeadlineThroughTheApi,
+  issueManyThroughTheApi,
+  issueThroughTheApi,
+  withdrawThroughTheApi,
+} from './homework.ts';
 import { expectSettledAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import {
   type ReviewItemSeed,
@@ -732,6 +738,61 @@ test.describe('answering an assignment', () => {
     expectNoAnswerKeys([await page.locator('body').innerText(), ...responses]);
     expect(responses.length).toBeGreaterThan(2);
     expect((await storedAnswers(deployment, anna, submissionId)).status).toBe('submitted');
+  });
+
+  test('confirming submission during a deadline refresh keeps the saved answer read-only', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { anna, pavel, issueId, submissionId } = await issuedToAnna(deployment);
+    await openAssignment(page, anna, submissionId, { pageClock: true });
+    await textAnswer(page).fill('went');
+    await skipVisibleSaveDelay(page);
+    await expect(saveStatus(page)).toHaveText('Saved');
+    const draft = await storedAnswers(deployment, anna, submissionId);
+    await control.advance(1);
+    const path = `/api/v1/submissions/${submissionId}`;
+    const address = `**${path}`;
+    let resume: () => void = () => undefined;
+    const resumed = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await page.route(address, async (route) => {
+      await resumed;
+      await route.continue();
+    });
+    const refreshing = page.waitForRequest(
+      (request) => request.method() === 'GET' && new URL(request.url()).pathname === path,
+    );
+    const deadline = new Date((await control.now()) + 2 * 86_400_000).toISOString();
+    const dialog = page.getByRole('dialog', { name: 'Submit your work?' });
+    const submit = page.getByRole('button', { name: 'Submit', exact: true });
+
+    try {
+      await changeDeadlineThroughTheApi(deployment, pavel, issueId, deadline);
+      await refreshing;
+      await submit.click();
+      await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+      await dialog.getByRole('button', { name: 'Submit', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(submittedNotice(page)).toBeFocused();
+      await expect(textAnswer(page)).not.toBeEditable();
+    } finally {
+      resume();
+    }
+    const response = await (await refreshing).response();
+    await page.unroute(address);
+
+    expect(response?.status()).toBe(200);
+    await expect(submit).toHaveCount(0);
+    await expect(textAnswer(page)).not.toBeEditable();
+    await expect(textAnswer(page)).toHaveValue('went');
+    expect(await storedAnswers(deployment, anna, submissionId)).toMatchObject({
+      version: draft.version + 1,
+      status: 'submitted',
+      texts: ['went'],
+    });
   });
 
   test('the Submitted tab lists submitted work with no points, accepted answers or explanations', async ({
