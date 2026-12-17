@@ -270,7 +270,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   }, [bank, applied, search, t]);
 
   function show(): void {
-    if (draft.query !== '' && draft.query.trim() === '') {
+    if (/^[\s\p{P}]+$/u.test(draft.query)) {
       setQueryProblem(t('bank.enterWord'));
       return;
     }
