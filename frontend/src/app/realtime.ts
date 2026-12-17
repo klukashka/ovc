@@ -41,7 +41,8 @@ export function wireRealtime({
       epoch = nextEpoch;
     }
   });
-  const connect = (connectedBefore: boolean): (() => void) =>
+  let lastClientEpoch: number | undefined;
+  const connect = (): (() => void) =>
     connectWhileSignedIn(session, (epoch) => {
       const client = new RealtimeClient({
         sockets,
@@ -57,17 +58,17 @@ export function wireRealtime({
           signals.publish(signal);
         },
         onFailure,
-        connectedBefore,
+        connectedBefore: lastClientEpoch === epoch,
         onReadiness: (ready): void => {
           if (ready) signals.connect((channelId, typing) => client.sendTyping(channelId, typing));
           else signals.disconnect();
           connection.readiness(epoch, ready);
         },
       });
+      lastClientEpoch = epoch;
       return client;
     });
   let disconnect = (): void => undefined;
-  let started = false;
   let disposed = false;
   let unsubscribeLifecycle = (): void => undefined;
   const stop = (): void => {
@@ -97,8 +98,7 @@ export function wireRealtime({
     }
     onEvent.resume();
     connection.resume();
-    disconnect = connect(started);
-    started = true;
+    disconnect = connect();
   });
   return dispose;
 }
