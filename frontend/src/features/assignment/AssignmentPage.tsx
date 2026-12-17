@@ -408,6 +408,7 @@ function AssignmentForm({
             .filter((block) => ids.includes(block.id))
             .map((block) => ({ block, answer: displayedValue.current.get(block.id) ?? emptyAnswer })),
         send: (request): Promise<SaveOutcome> => saveAnswers(client, submission.id, request),
+        reloadVersion: async (): Promise<number> => (await reload()).version,
         onSaved: (saved, sent): void => {
           void queryClient.cancelQueries({ queryKey: key });
           queryClient.setQueryData(key, saved);
@@ -485,8 +486,7 @@ function AssignmentForm({
         );
         return;
       case 'gone':
-        refuseFiles(sent, 'unavailable');
-        void queryClient.invalidateQueries({ queryKey: key });
+        if (sent.some(({ answer }) => answer.files.length > 0)) refuseFiles(sent, 'unavailable');
         return;
       case 'invalid': {
         const problems = new Map<string, ApiError>();
