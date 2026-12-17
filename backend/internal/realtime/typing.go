@@ -47,6 +47,9 @@ func (s *socket) typed(ctx context.Context, frame schemas.ClientFrame, ref *stri
 func (s *socket) openTypingWindow(channel domain.ChannelID) bool {
 	s.g.mu.Lock()
 	defer s.g.mu.Unlock()
+	if s.closed {
+		return false
+	}
 	if _, open := s.typing[channel]; open {
 		return false
 	}
