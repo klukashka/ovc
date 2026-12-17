@@ -6,12 +6,13 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { SchedulerContext } from '../../app/clock.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
-import { pastSimpleSubmission } from '../../lib/api/fakeSubmissions.ts';
+import { pastSimpleQuestions, pastSimpleSubmission } from '../../lib/api/fakeSubmissions.ts';
 import { FakeAuthServer, type ManualScheduler, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { AssignmentPage } from './AssignmentPage.tsx';
 import { autosaveDelayMilliseconds } from './autosave.ts';
+import { submissionKey } from './keys.ts';
 import { assignmentTexts } from './texts.en.ts';
 
 afterEach(() => {
@@ -24,6 +25,7 @@ const tutor = { id: 'tutor-1', name: 'Maria', email: 'maria@example.org', passwo
 const student = { id: 'student-1', name: 'Anna', email: 'anna@example.org', password: 'another long password' };
 
 interface ShownAssignment {
+  readonly cache: QueryClient;
   readonly server: FakeAuthServer;
   readonly scheduler: ManualScheduler;
 }
@@ -50,12 +52,13 @@ async function prepareAssignment(): Promise<ShownAssignment & { readonly show: (
     { initialEntries: [`/homework/${submissionId}`] },
   );
   const i18n = await createI18n('en');
+  const cache = new QueryClient();
   const show = (): void => {
     render(
       <SchedulerContext value={scheduler}>
         <SessionContext value={session}>
           <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
-            <QueryClientProvider client={new QueryClient()}>
+            <QueryClientProvider client={cache}>
               <I18nextProvider i18n={i18n}>
                 <RouterProvider router={router} />
               </I18nextProvider>
@@ -65,14 +68,14 @@ async function prepareAssignment(): Promise<ShownAssignment & { readonly show: (
       </SchedulerContext>,
     );
   };
-  return { server, scheduler, show };
+  return { server, scheduler, cache, show };
 }
 
 async function showAssignment(): Promise<ShownAssignment> {
-  const { server, scheduler, show } = await prepareAssignment();
+  const { server, scheduler, cache, show } = await prepareAssignment();
   show();
   await screen.findByRole('heading', { level: 1, name: 'Past simple' });
-  return { server, scheduler };
+  return { server, scheduler, cache };
 }
 
 function question(number: number): HTMLElement {
@@ -103,6 +106,160 @@ describe('the assignment page while its texts load', () => {
 
     expect(heading).not.toBe(loadingHeading);
     expect(document.activeElement).toBe(heading);
+  });
+});
+
+function optionalSubmission(): ReturnType<typeof pastSimpleSubmission> {
+  const work = pastSimpleSubmission(submissionId);
+  for (const block of work.blocks) {
+    if (block.type === 'file') block.allow_text_answer = true;
+  }
+  return work;
+}
+
+async function showKeptAnswers(): Promise<ShownAssignment> {
+  const shown = await prepareAssignment();
+  shown.server.addSubmission(student.email, tutor.email, optionalSubmission());
+  shown.show();
+  await screen.findByRole('heading', { level: 1, name: 'Past simple' });
+  shown.server.refuseNextAnswerSave(409, 'conflict');
+  fireEvent.change(within(question(2)).getByRole('textbox'), { target: { value: 'went' } });
+  fireEvent.click(within(question(3)).getByRole('radio', { name: assignmentTexts.mode.text }));
+  fireEvent.change(within(question(3)).getByRole('textbox'), { target: { value: 'My draft' } });
+  await letTheAutosaveRun(shown.scheduler);
+  fireEvent.click(await screen.findByRole('button', { name: assignmentTexts.conflict.load }));
+  await within(question(2)).findByRole('button', { name: assignmentTexts.conflict.use });
+  return shown;
+}
+
+function submitElsewhere(server: FakeAuthServer): void {
+  server.addSubmission(student.email, tutor.email, {
+    ...optionalSubmission(),
+    status: 'submitted',
+    editable_question_ids: [],
+    version: 2,
+    answers: [{ question_id: pastSimpleQuestions.text, value: { text: 'gone' }, files: [] }],
+  });
+}
+
+describe('answer recovery after a change of status', () => {
+  test('a live submission leaves drafts readable and moves focus from recovery to the heading', async () => {
+    const { server, scheduler, cache } = await showKeptAnswers();
+    within(question(2)).getByRole('button', { name: assignmentTexts.conflict.use }).focus();
+    submitElsewhere(server);
+
+    await act(async () => {
+      await cache.invalidateQueries({ queryKey: submissionKey(submissionId) });
+    });
+    await letTheAutosaveRun(scheduler);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    });
+    expect(screen.queryByRole('button', { name: assignmentTexts.conflict.use })).toBeNull();
+    expect(screen.getByText('Your unsaved answer: went')).not.toBeNull();
+    expect(screen.getByText('Your unsaved answer: My draft')).not.toBeNull();
+    expect(server.submissions.saves).toHaveLength(1);
+  });
+
+  test('a restored answer freezes before the save timer fires without a second PUT', async () => {
+    const { server, scheduler, cache } = await showKeptAnswers();
+    fireEvent.click(within(question(2)).getByRole('button', { name: assignmentTexts.conflict.use }));
+    submitElsewhere(server);
+
+    await act(async () => {
+      await cache.invalidateQueries({ queryKey: submissionKey(submissionId) });
+    });
+    await screen.findByText('Your unsaved answer: went');
+    await letTheAutosaveRun(scheduler);
+
+    expect(server.submissions.saves).toHaveLength(1);
+    expect(within(question(2)).getByRole<HTMLInputElement>('textbox').value).toBe('gone');
+    expect(screen.queryByRole('button', { name: assignmentTexts.conflict.use })).toBeNull();
+    expect(screen.getByText('Your unsaved answer: My draft')).not.toBeNull();
+  });
+
+  test('typing and saving a new answer leaves the earlier variant available', async () => {
+    const { server, scheduler } = await showKeptAnswers();
+    const field = within(question(2)).getByRole<HTMLInputElement>('textbox');
+
+    fireEvent.change(field, { target: { value: 'edited' } });
+    await letTheAutosaveRun(scheduler);
+
+    await waitFor(() => {
+      expect(server.submissions.saves).toHaveLength(2);
+    });
+    expect(field.value).toBe('edited');
+    expect(within(question(2)).getByText('Your unsaved answer: went')).not.toBeNull();
+    expect(within(question(2)).getByRole('button', { name: assignmentTexts.conflict.use })).not.toBeNull();
+    expect(screen.getByText('Your unsaved answer: My draft')).not.toBeNull();
+  });
+
+  test('a second conflict keeps the manual answer when the automatic question freezes', async () => {
+    const { server, scheduler } = await showKeptAnswers();
+    const use = { name: assignmentTexts.conflict.use };
+    fireEvent.click(within(question(2)).getByRole('button', use));
+    submitElsewhere(server);
+    server.returnSubmission(submissionId);
+
+    await letTheAutosaveRun(scheduler);
+    fireEvent.click(await screen.findByRole('button', { name: assignmentTexts.conflict.load }));
+    await screen.findByText(assignmentTexts.returnedBanner);
+    await letTheAutosaveRun(scheduler);
+
+    expect(within(question(2)).getByRole<HTMLInputElement>('textbox').value).toBe('gone');
+    expect(within(question(2)).queryByRole('button', use)).toBeNull();
+    expect(screen.getAllByText('Your unsaved answer: My draft')).toHaveLength(1);
+    expect(document.activeElement).toBe(within(question(3)).getByRole('button', use));
+    expect(server.submissions.saves).toHaveLength(2);
+  });
+
+  test('a missing submission after a refused change drops all drafts even if access returns', async () => {
+    const { server, scheduler, cache } = await showKeptAnswers();
+    fireEvent.click(within(question(2)).getByRole('button', { name: assignmentTexts.conflict.use }));
+    submitElsewhere(server);
+    const other = { ...student, id: 'student-2', email: 'other@example.org' };
+    server.addAccount({ ...other, role: 'student' });
+    const queryKey = submissionKey(submissionId);
+    const submission = cache.getQueryCache().find({ queryKey, exact: true });
+    const unsubscribe = cache.getQueryCache().subscribe((event) => {
+      if (event.query === submission && event.query.state.fetchStatus === 'fetching') {
+        server.addSubmission(other.email, tutor.email, optionalSubmission());
+      }
+    });
+
+    await letTheAutosaveRun(scheduler);
+    await screen.findByText(assignmentTexts.gone);
+    unsubscribe();
+    server.addSubmission(student.email, tutor.email, optionalSubmission());
+    await act(async () => {
+      await cache.invalidateQueries({ queryKey });
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Past simple' });
+    await letTheAutosaveRun(scheduler);
+
+    expect(screen.queryByText(/^Your unsaved answer:/)).toBeNull();
+    expect(screen.queryByRole('button', { name: assignmentTexts.conflict.use })).toBeNull();
+    expect(within(question(2)).getByRole<HTMLInputElement>('textbox').readOnly).toBe(false);
+    expect(within(question(2)).getByRole<HTMLInputElement>('textbox').value).toBe('');
+    expect(server.submissions.saves).toHaveLength(2);
+  });
+
+  test('a frozen answer refusal keeps the other draft available for recovery', async () => {
+    const { server, scheduler } = await showKeptAnswers();
+    fireEvent.click(within(question(2)).getByRole('button', { name: assignmentTexts.conflict.use }));
+    submitElsewhere(server);
+    server.returnSubmission(submissionId);
+    server.refuseNextAnswerSave(409, 'answer_frozen');
+
+    await letTheAutosaveRun(scheduler);
+
+    await screen.findByText(assignmentTexts.returnedBanner);
+    expect(within(question(2)).getByRole<HTMLInputElement>('textbox').value).toBe('gone');
+    expect(within(question(2)).queryByRole('button', { name: assignmentTexts.conflict.use })).toBeNull();
+    expect(within(question(3)).getByText('Your unsaved answer: My draft')).not.toBeNull();
+    expect(await within(question(3)).findByRole('button', { name: assignmentTexts.conflict.use })).not.toBeNull();
+    expect(server.submissions.saves).toHaveLength(2);
   });
 });
 
