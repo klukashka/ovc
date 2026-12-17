@@ -115,15 +115,39 @@ type placeNames struct {
 	exam    *Node
 }
 
+type nodeNames map[domain.BankNodeID]Node
+
 func (s *Service) namesOf(ctx context.Context, repos repositories.Repositories, place domain.BankPlace, language domain.Language) (placeNames, error) {
-	rows, err := repos.Bank.NodesByID(ctx, place.Nodes())
+	named, err := loadNodeNames(ctx, repos, []domain.BankPlace{place}, language)
 	if err != nil {
 		return placeNames{}, err
 	}
-	named := make(map[domain.BankNodeID]Node, len(rows))
+	return named.forPlace(place)
+}
+
+func loadNodeNames(ctx context.Context, repos repositories.Repositories, places []domain.BankPlace, language domain.Language) (nodeNames, error) {
+	seen := make(map[domain.BankNodeID]struct{})
+	var ids []domain.BankNodeID
+	for _, place := range places {
+		for _, id := range place.Nodes() {
+			if _, found := seen[id]; !found {
+				seen[id] = struct{}{}
+				ids = append(ids, id)
+			}
+		}
+	}
+	rows, err := repos.Bank.NodesByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	named := make(nodeNames, len(rows))
 	for _, row := range rows {
 		named[row.ID] = Node{ID: row.ID, Name: nameIn(row, language)}
 	}
+	return named, nil
+}
+
+func (named nodeNames) forPlace(place domain.BankPlace) (placeNames, error) {
 	names := placeNames{}
 	for _, entry := range []struct {
 		id     domain.BankNodeID
