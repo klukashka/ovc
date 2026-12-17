@@ -59,6 +59,7 @@ type previewResult struct {
 
 type previewWorker struct {
 	service *Service
+	now     func() time.Time
 	mutex   sync.Mutex
 	pending map[domain.AttachmentID]bool
 	results map[domain.AttachmentID]previewResult
@@ -96,7 +97,7 @@ func (s *Service) RunPreviewWorker(ctx context.Context) (returnErr error) {
 		return err
 	}
 
-	w := &previewWorker{service: s, queue: make(chan previewTask, 4), pending: make(map[domain.AttachmentID]bool), results: make(map[domain.AttachmentID]previewResult)}
+	w := &previewWorker{service: s, now: (clock.System{}).Now, queue: make(chan previewTask, 4), pending: make(map[domain.AttachmentID]bool), results: make(map[domain.AttachmentID]previewResult)}
 	server := &http.Server{Handler: w, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 4096, BaseContext: func(net.Listener) context.Context { return ctx }}
 	runCtx, stop := context.WithCancel(ctx)
 	done := core.Run(runCtx, s.deps.Logger, "program-render", func() error { return w.run(runCtx) })
@@ -160,7 +161,7 @@ func (w *previewWorker) ServeHTTP(writer http.ResponseWriter, req *http.Request)
 func (w *previewWorker) lookup(job previewTask, page int) (previewResult, int) {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
-	if found, ok := w.results[job.attachment]; ok && (clock.System{}).Now().Before(found.expires) {
+	if found, ok := w.results[job.attachment]; ok && w.now().Before(found.expires) {
 		if len(found.pages) == 0 {
 			return previewResult{}, http.StatusUnprocessableEntity
 		}
@@ -193,7 +194,7 @@ func (w *previewWorker) finish(id domain.AttachmentID, result previewResult) {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 	delete(w.pending, id)
-	w.expire((clock.System{}).Now())
+	w.expire(w.now())
 	if old, ok := w.results[id]; ok {
 		w.total -= old.size
 		delete(w.results, id)
@@ -225,17 +226,27 @@ func (w *previewWorker) run(ctx context.Context) error {
 			w.expire(now)
 			w.mutex.Unlock()
 		case job := <-w.queue:
-			result, err := w.build(ctx, job)
-			if err != nil {
-				result = previewResult{expires: (clock.System{}).Now().Add(time.Minute)}
-				w.service.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "program.preview.failed", slog.String("kind", core.ErrorKind(err)))
-			}
-			w.finish(job.attachment, result)
+			w.process(ctx, job)
 		}
 	}
 }
 
-func readPreviewPages(source io.Reader) (previewResult, error) {
+func (w *previewWorker) process(ctx context.Context, job previewTask) {
+	result, err := w.build(ctx, job)
+	if err != nil {
+		w.service.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "program.preview.failed", slog.String("kind", core.ErrorKind(err)))
+		if errors.Is(err, ErrNotFound) {
+			w.mutex.Lock()
+			delete(w.pending, job.attachment)
+			w.mutex.Unlock()
+			return
+		}
+		result = previewResult{expires: w.now().Add(time.Minute)}
+	}
+	w.finish(job.attachment, result)
+}
+
+func readPreviewPages(source io.Reader, now func() time.Time) (previewResult, error) {
 	var count uint32
 	if err := binary.Read(source, binary.BigEndian, &count); err != nil {
 		return previewResult{}, err
@@ -243,7 +254,7 @@ func readPreviewPages(source io.Reader) (previewResult, error) {
 	if count < 1 || count > 80 {
 		return previewResult{}, ErrUnsupported
 	}
-	result := previewResult{expires: (clock.System{}).Now().Add(5 * time.Minute)}
+	result := previewResult{expires: now().Add(5 * time.Minute)}
 	var rawTotal uint64
 	for range count {
 		var size uint32
@@ -333,7 +344,7 @@ func (w *previewWorker) convert(ctx context.Context, file repositories.ProgramMa
 	if err := command.Start(); err != nil {
 		return previewResult{}, err
 	}
-	result, readErr := readPreviewPages(stdout)
+	result, readErr := readPreviewPages(stdout, w.now)
 	if readErr != nil {
 		readErr = errors.Join(readErr, command.Process.Kill(), source.Close())
 	}
