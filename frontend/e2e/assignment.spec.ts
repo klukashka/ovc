@@ -29,7 +29,13 @@ import {
   signUpAndConfirmTutor,
 } from './fixtures.ts';
 import { addDays, localDate } from './schedule.ts';
-import { type AnswerPolicy, issueManyThroughTheApi, issueThroughTheApi, withdrawThroughTheApi } from './homework.ts';
+import {
+  type AnswerPolicy,
+  changeDeadlineThroughTheApi,
+  issueManyThroughTheApi,
+  issueThroughTheApi,
+  withdrawThroughTheApi,
+} from './homework.ts';
 import { expectSettledAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import {
   type ReviewItemSeed,
@@ -43,9 +49,11 @@ import {
   uploadCorrectedFile,
 } from './results.ts';
 import { answerTextAndSubmit, storedReview, studentSubmissionText } from './review.ts';
-import { type PageClockOption, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import { type PageClockOption, installPageClock, skipSaveDelay, skipVisibleSaveDelay } from './save-delay.ts';
 import {
+  accessToken,
   accountPreferences,
+  callApi,
   createCard,
   createGroup,
   deleteAccount,
@@ -326,12 +334,16 @@ function expectNoPoints(texts: readonly string[], values: readonly number[]): vo
   }
 }
 
-async function openOptionalQuestion(page: Page, deployment: Deployment): Promise<IssuedWork> {
+async function openOptionalQuestion(
+  page: Page,
+  deployment: Deployment,
+  option: PageClockOption = {},
+): Promise<IssuedWork> {
   const actors = await pavelWithAnna(deployment);
   const template = await createPastSimpleTemplate(deployment, actors.pavel, { allowTextAnswer: true });
   const issueId = await issueThroughTheApi(deployment, actors.pavel, template, { relationship_id: actors.annaCard });
   const submissionId = await onlySubmission(deployment, actors.anna);
-  await openAssignment(page, actors.anna, submissionId);
+  await openAssignment(page, actors.anna, submissionId, option);
   return { ...actors, submissionId, issueId };
 }
 
@@ -346,7 +358,278 @@ async function writeOptionalAnswer(page: Page): Promise<void> {
   await saved;
 }
 
+function useOptionalAnswer(page: Page): Locator {
+  return question(page, 3).getByRole('button', { name: 'Use this answer', exact: true });
+}
+
+async function optionalConflict(
+  page: Page,
+  browser: ObservedBrowser,
+  deployment: Deployment,
+  diagnostics: Diagnostics,
+  control: TestControl,
+  mine: 'text' | 'file' | 'larger file',
+  otherAnswer?: string,
+): Promise<IssuedWork> {
+  const work = await openOptionalQuestion(page, deployment, { pageClock: true });
+  const path = `/api/v1/submissions/${work.submissionId}/answers`;
+  diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+  const release = await holdAnswerSaves(page);
+  const sent = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+  if (otherAnswer !== undefined) {
+    await textAnswer(page).fill(otherAnswer);
+  }
+  if (mine === 'text') {
+    const field = question(page, 3);
+    await field.getByRole('radio', { name: 'Write an answer' }).check();
+    await field.getByRole('textbox').fill('Local solution');
+  } else {
+    const larger = { ...pdfFile, buffer: Buffer.concat([pdfFile.buffer, Buffer.from('\n')]) };
+    await attach(page, 3, mine === 'file' ? pdfFile : larger);
+  }
+  await skipVisibleSaveDelay(page);
+  await sent;
+  if (mine === 'file') {
+    const id = await questionNumbered(deployment, work, 3);
+    await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, id, 'Saved solution');
+  } else {
+    const other = await openActorPage(browser, deployment, diagnostics, borisBrowser);
+    await openAssignment(other.page, work.anna, work.submissionId);
+    const saved = other.page.waitForResponse((response) => new URL(response.url()).pathname === path && response.ok());
+    await attach(other.page, 3, secondPdf);
+    await saved;
+    await diagnostics.closeContext(other.context);
+  }
+  await release();
+  await conflictBanner(page).getByRole('button', { name: 'Load the latest' }).click();
+  await useOptionalAnswer(page).waitFor();
+  await control.advance(1);
+  return work;
+}
+
+async function savedAttachmentId(deployment: Deployment, work: IssuedWork, questionId: string): Promise<string> {
+  const submission = await studentRead(deployment, work.anna, `/submissions/${work.submissionId}`);
+  if (typeof submission !== 'object' || submission === null || !('answers' in submission)) {
+    throw new Error('Expected submission answers');
+  }
+  const answers: readonly unknown[] = Array.isArray(submission.answers) ? submission.answers : [];
+  for (const answer of answers) {
+    if (
+      typeof answer !== 'object' ||
+      answer === null ||
+      !('question_id' in answer) ||
+      answer.question_id !== questionId
+    ) {
+      continue;
+    }
+    if (!('files' in answer) || !Array.isArray(answer.files) || answer.files.length !== 1) {
+      throw new Error('Expected one saved file on the question');
+    }
+    const file: unknown = answer.files[0];
+    if (
+      typeof file !== 'object' ||
+      file === null ||
+      !('attachment_id' in file) ||
+      typeof file.attachment_id !== 'string' ||
+      file.attachment_id === ''
+    ) {
+      throw new Error('Expected the saved attachment identifier');
+    }
+    return file.attachment_id;
+  }
+  throw new Error('Expected the saved file answer');
+}
+
+async function tutorFileUsage(deployment: Deployment, tutor: TestAccount): Promise<number> {
+  const { status, body } = await callApi(deployment, await accessToken(deployment, tutor), 'GET', '/tutor/settings');
+  if (
+    status !== 200 ||
+    typeof body !== 'object' ||
+    body === null ||
+    !('file_usage_bytes' in body) ||
+    typeof body.file_usage_bytes !== 'number'
+  ) {
+    throw new Error('Expected the tutor file usage');
+  }
+  return body.file_usage_bytes;
+}
+
 test.describe('answering an assignment', () => {
+  for (const mine of ['text', 'file'] as const) {
+    test(`cancelling recovery of ${mine} keeps both answers without saving`, async ({
+      page,
+      observedBrowser,
+      deployment,
+      diagnostics,
+      control,
+    }) => {
+      const work = await optionalConflict(page, observedBrowser, deployment, diagnostics, control, mine);
+      const before = await storedAnswers(deployment, work.anna, work.submissionId);
+      const use = useOptionalAnswer(page);
+      let saves = 0;
+      page.on('request', (request) => {
+        if (request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/answers')) {
+          saves += 1;
+        }
+      });
+      await use.click();
+
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+      await skipSaveDelay(page);
+
+      expect(saves).toBe(0);
+      await expect(use).toBeVisible();
+      if (mine === 'text') {
+        await expect(removeButton(page, secondPdf.name)).toBeVisible();
+      } else {
+        await expect(question(page, 3).getByRole('textbox')).toHaveValue('Saved solution');
+      }
+      expect(await storedAnswers(deployment, work.anna, work.submissionId)).toEqual(before);
+    });
+
+    test(`confirmed recovery of ${mine} saves just the selected answer in one version`, async ({
+      page,
+      observedBrowser,
+      deployment,
+      diagnostics,
+      control,
+    }) => {
+      const work = await optionalConflict(page, observedBrowser, deployment, diagnostics, control, mine);
+      const before = await storedAnswers(deployment, work.anna, work.submissionId);
+      await useOptionalAnswer(page).click();
+
+      await page.getByRole('dialog').getByRole('button', { name: 'Replace', exact: true }).click();
+
+      await expect(useOptionalAnswer(page)).toHaveCount(0);
+      await expect(saveStatus(page)).toHaveText('Saved');
+      expect(await storedAnswers(deployment, work.anna, work.submissionId)).toMatchObject({
+        version: before.version + 1,
+        texts: mine === 'text' ? ['Local solution'] : [],
+        files: mine === 'file' ? [pdfFile.name] : [],
+      });
+    });
+  }
+
+  test('a live change cancels pending file recovery and keeps the unsaved file', async ({
+    page,
+    observedBrowser,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const work = await optionalConflict(page, observedBrowser, deployment, diagnostics, control, 'file');
+    const id = await questionNumbered(deployment, work, 3);
+    const before = await storedAnswers(deployment, work.anna, work.submissionId);
+    await useOptionalAnswer(page).click();
+    await page.getByRole('dialog').waitFor();
+    await saveTextFromAnotherDevice(deployment, work.anna, work.submissionId, id, 'New solution');
+    const deadline = new Date((await control.now()) + 2 * 86_400_000).toISOString();
+    const path = `/api/v1/submissions/${work.submissionId}`;
+    const refreshed = page.waitForResponse(
+      (response) => response.request().method() === 'GET' && new URL(response.url()).pathname === path,
+    );
+
+    await changeDeadlineThroughTheApi(deployment, work.pavel, work.issueId, deadline);
+
+    expect((await refreshed).status()).toBe(200);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(question(page, 3).getByRole('textbox')).toHaveValue('New solution');
+    await expect(useOptionalAnswer(page)).toBeEnabled();
+    await expect(question(page, 3).getByText(pdfFile.name, { exact: false })).toBeVisible();
+    expect(await storedAnswers(deployment, work.anna, work.submissionId)).toMatchObject({
+      version: before.version + 1,
+      texts: ['New solution'],
+      files: [],
+    });
+  });
+
+  test('submission on another device disables recovery without discarding the local alternative', async ({
+    page,
+    observedBrowser,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const work = await optionalConflict(page, observedBrowser, deployment, diagnostics, control, 'text');
+    const use = useOptionalAnswer(page);
+    await expect(use).toBeEnabled();
+
+    await submitThroughTheApi(deployment, work.anna, work.submissionId);
+
+    await expect(use).toBeDisabled();
+    await expect(question(page, 3).getByText('Local solution', { exact: false })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await storedAnswers(deployment, work.anna, work.submissionId)).toMatchObject({
+      status: 'submitted',
+      files: [secondPdf.name],
+    });
+  });
+
+  test('a second upload completes while written recovery is unavailable', async ({
+    page,
+    observedBrowser,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const work = await optionalConflict(page, observedBrowser, deployment, diagnostics, control, 'text', 'went');
+    let release: () => void = () => undefined;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/api\/v1\/uploads\?/, async (route) => {
+      await resumed;
+      await route.continue();
+    });
+    const started = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/uploads');
+    await attach(page, 3, pdfFile);
+    await started;
+    await question(page, 3).locator('input[type=radio]:disabled').first().waitFor();
+    const focusedAnswer = textAnswer(page).and(page.locator(':focus'));
+    const blocked = await useOptionalAnswer(page).isDisabled();
+    let focused: boolean;
+
+    try {
+      await question(page, 2).getByRole('button', { name: 'Use this answer', exact: true }).click();
+      focused = await focusedAnswer.evaluate((field) => field === document.activeElement);
+    } finally {
+      release();
+    }
+
+    expect(blocked).toBe(true);
+    expect(focused).toBe(true);
+    await expect(useOptionalAnswer(page)).toBeEnabled();
+    await expect(removeButton(page, pdfFile.name)).toBeVisible();
+    await expect(saveStatus(page)).toHaveText('Saved');
+    const saved = await storedAnswers(deployment, work.anna, work.submissionId);
+    expect(saved.files).toEqual([secondPdf.name, pdfFile.name]);
+    expect(saved.texts).toEqual(['went']);
+  });
+
+  test('a quota refusal restoring a larger file preserves the saved file and charge', async ({
+    page,
+    observedBrowser,
+    deployment,
+    diagnostics,
+    control,
+  }) => {
+    const work = await optionalConflict(page, observedBrowser, deployment, diagnostics, control, 'larger file');
+    const before = await storedAnswers(deployment, work.anna, work.submissionId);
+    const questionId = await questionNumbered(deployment, work, 3);
+    const attachmentId = await savedAttachmentId(deployment, work, questionId);
+    const usage = await tutorFileUsage(deployment, work.pavel);
+    deployment.administer(['tutors', 'set-quota', work.pavel.email, '--files', String(usage), '--recordings', '1']);
+    diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/submissions/${work.submissionId}/answers`, status: 507 });
+
+    await useOptionalAnswer(page).click();
+
+    await expect(question(page, 3).getByRole('alert')).toContainText('storage is full');
+    await expect(removeButton(page, secondPdf.name)).toBeVisible();
+    expect(await storedAnswers(deployment, work.anna, work.submissionId)).toEqual(before);
+    expect(await savedAttachmentId(deployment, work, questionId)).toBe(attachmentId);
+    expect(await tutorFileUsage(deployment, work.pavel)).toBe(usage);
+  });
+
   test('a written alternative survives reload', async ({ page, deployment }) => {
     const { anna, submissionId } = await openOptionalQuestion(page, deployment);
     await writeOptionalAnswer(page);
