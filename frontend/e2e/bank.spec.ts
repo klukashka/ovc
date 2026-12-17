@@ -1,16 +1,19 @@
 import { readFile } from 'node:fs/promises';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
 import { pictureFile } from './assignment.ts';
 import {
   type OwnTaskPlace,
+  type SavedOwnTask,
   type SharedBank,
+  collectTask,
   createOwnPictureTask,
   createOwnTask,
   ownPictureName,
   renameOwnTask,
   seedSharedBank,
+  sharedTaskIds,
   sharedDocumentText,
   unpublish,
 } from './bank.ts';
@@ -38,6 +41,7 @@ import {
   placeholderTopReaches,
   tallViewport,
 } from './pointerDrag.ts';
+import { accessToken, callApi } from './tutoring.ts';
 
 const searchPath = '/api/v1/bank/shared/search';
 const ownSearchPath = '/api/v1/bank/own/search';
@@ -145,30 +149,147 @@ async function showSubjectTypeAndWord(page: Page, bank: SharedBank): Promise<voi
   await removeChip(page, `«${searchWord}»`).waitFor();
 }
 
-function firstTaskId(body: unknown): string {
-  if (typeof body !== 'object' || body === null || !('items' in body) || !Array.isArray(body.items)) {
-    throw new Error('the search answer has no items');
-  }
-  const first: unknown = body.items[0];
-  if (typeof first !== 'object' || first === null || !('id' in first) || typeof first.id !== 'string') {
-    throw new Error('the search answer has no first task');
-  }
-  return first.id;
-}
-
 async function showLineOfOneTask(page: Page, bank: SharedBank, line: number): Promise<string> {
   await chooseLine(page, bank, line);
-  const answer = page.waitForResponse(
-    (response) => response.url().endsWith(searchPath) && response.request().method() === 'POST',
-  );
+  const sent = page.waitForRequest((request) => request.url().endsWith(searchPath) && request.method() === 'POST');
   await showButton(page).click();
-  const id = firstTaskId(await (await answer).json());
+  const response = await (await sent).response();
+  if (response?.status() !== 200) throw new Error('The filtered search failed');
+  const body: unknown = await response.json();
+  if (typeof body !== 'object' || body === null || !('items' in body) || !Array.isArray(body.items)) {
+    throw new Error('The filtered search has no items');
+  }
+  const task: unknown = body.items[0];
+  if (
+    body.items.length !== 1 ||
+    typeof task !== 'object' ||
+    task === null ||
+    !('id' in task) ||
+    typeof task.id !== 'string' ||
+    !('line' in task) ||
+    task.line !== line ||
+    !('subject' in task) ||
+    typeof task.subject !== 'object' ||
+    task.subject === null ||
+    !('id' in task.subject) ||
+    task.subject.id !== bank.subject.id ||
+    !('exam' in task) ||
+    typeof task.exam !== 'object' ||
+    task.exam === null ||
+    !('id' in task.exam) ||
+    task.exam.id !== bank.exam.id
+  ) {
+    throw new Error('Expected exactly one task on the selected subject, exam and line');
+  }
   await page.getByText('Найдено 1 задание').waitFor();
-  return id;
+  return task.id;
 }
 
 function taskSection(page: Page, number: number): Locator {
   return page.getByRole('region', { name: `Задание ${String(number)}`, exact: true });
+}
+
+function bookmarkButton(page: Page, number: number): Locator {
+  return page.getByRole('button', { name: `В мой банк: задание ${String(number)}`, exact: true });
+}
+
+function bookmarkPath(source: string, copy: SavedOwnTask): string {
+  return `/bank/shared/tasks/${source}/bookmark/${copy.id}/${String(copy.version)}`;
+}
+
+async function saveBookmark(deployment: Deployment, token: string, source: string): Promise<SavedOwnTask> {
+  const { status, body } = await callApi(deployment, token, 'POST', `/bank/shared/tasks/${source}/copy`, {
+    folder_id: null,
+    bookmark: true,
+  });
+  if (status !== 201 || typeof body !== 'object' || body === null || !('id' in body) || typeof body.id !== 'string') {
+    throw new Error('Expected the saved bookmark');
+  }
+  if (!('version' in body) || typeof body.version !== 'number') throw new Error('Missing bookmark version');
+  return { id: body.id, version: body.version };
+}
+
+async function eraseBookmark(deployment: Deployment, token: string, source: string, copy: SavedOwnTask): Promise<void> {
+  const result = await callApi(deployment, token, 'DELETE', bookmarkPath(source, copy));
+  if (result.status !== 204) throw new Error('Expected bookmark removal');
+}
+
+async function refreshSharedPicture(page: Page, deployment: Deployment, during?: () => Promise<void>): Promise<void> {
+  const image = page.getByRole('img', { name: 'image-1.png', exact: true });
+  await expect
+    .poll(() => image.evaluate((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0))
+    .toBe(true);
+  const old = await image.evaluate((img) => (img instanceof HTMLImageElement ? img.currentSrc : ''));
+  const release = during ? await held.hold(page, sharedSearch) : null;
+  const requested = page.waitForRequest((r) => r.url().endsWith(searchPath) && r.method() === 'POST');
+  const search = page.waitForResponse((r) => r.url().endsWith(searchPath) && r.request().method() === 'POST');
+  const file = page.waitForResponse(
+    (r) => r.request().method() === 'GET' && new URL(r.url()).pathname === new URL(old).pathname && r.url() !== old,
+  );
+  await testControl(deployment).advance(addressLifetimeMilliseconds / 1000);
+  await page.clock.fastForward(addressLifetimeMilliseconds);
+  await requested;
+  if (during && release) {
+    try {
+      await during();
+    } finally {
+      await release();
+    }
+  }
+  expect((await search).status()).toBe(200);
+  const response = await file;
+  expect(response.status()).toBe(200);
+  expect(response.url()).not.toBe(old);
+  await expect
+    .poll(() =>
+      image.evaluate(
+        (img, url) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0 && img.currentSrc === url,
+        response.url(),
+      ),
+    )
+    .toBe(true);
+}
+
+async function removeVerifiedBookmark(page: Page, number: number, path: string, edited: boolean): Promise<() => void> {
+  const button = bookmarkButton(page, number);
+  const deletes: string[] = [];
+  const record = (request: Request): void => {
+    if (request.method() === 'DELETE') deletes.push(new URL(request.url()).pathname);
+  };
+  page.on('request', record);
+  const pressed = await button.getAttribute('aria-pressed');
+  let declinedType: string | undefined;
+  let afterCancel: string[] = [];
+  let focusAfterCancel = false;
+  if (edited) {
+    const declined = page.waitForEvent('dialog');
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await button.press('Enter');
+    declinedType = (await declined).type();
+    afterCancel = [...deletes];
+    focusAfterCancel = await button.evaluate((element) => element === document.activeElement);
+  }
+  const accepted = edited ? page.waitForEvent('dialog') : null;
+  if (edited) page.once('dialog', (dialog) => dialog.accept());
+  const removed = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith(path));
+  await button.press('Enter');
+  const acceptedType = (await accepted)?.type();
+  const status = (await removed).status();
+  await button.and(page.locator('[aria-pressed="false"][aria-busy="false"]')).waitFor();
+  const focused = await button.evaluate((element) => element === document.activeElement);
+  page.off('request', record);
+  return (): void => {
+    expect(pressed).toBe('true');
+    if (edited) {
+      expect(declinedType).toBe('confirm');
+      expect(afterCancel).toEqual([]);
+      expect(focusAfterCancel).toBe(true);
+      expect(acceptedType).toBe('confirm');
+    }
+    expect(status).toBe(204);
+    expect(focused).toBe(true);
+    expect(deletes).toEqual([`/api/v1${path}`]);
+  };
 }
 
 function checkButton(page: Page): Locator {
@@ -366,6 +487,267 @@ test.describe('общий банк', () => {
     expect(solutionRequests).toHaveLength(0);
     expect(await storedBankData(page, bank)).toBe(false);
   });
+
+  test('a late search preserves the addition notice and Open link', async ({ page, deployment }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const path = `/api/v1/bank/shared/tasks/${source}`;
+    const button = bookmarkButton(page, 1);
+    const open = taskSection(page, 1).getByRole('link', { name: 'Открыть' });
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith(path)) requests.push(request.method());
+    });
+    const links: (string | null)[] = [];
+    const verification = page.waitForResponse((response) => response.url().endsWith(path) && requests.length === 3);
+
+    await refreshSharedPicture(page, deployment, async () => {
+      await button.click();
+      await open.waitFor();
+      links.push(await open.getAttribute('href'));
+    });
+    const response = await verification;
+
+    expect(response.status()).toBe(200);
+    await expect(button).toHaveAttribute('aria-busy', 'false');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Добавлено в ваш банк: Задание 1.')).toBeVisible();
+    await expect(open).toHaveAttribute('href', links[0] ?? '');
+    expect(requests).toEqual(['POST', 'GET', 'GET']);
+  });
+
+  test('removing a focused Open link restores bookmark focus', async ({ page, deployment }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const token = await accessToken(deployment, tutor);
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const button = bookmarkButton(page, 1);
+    await button.click();
+    const open = taskSection(page, 1).getByRole('link', { name: 'Открыть' });
+    await open.waitFor();
+    const copy = await saveBookmark(deployment, token, source);
+    await eraseBookmark(deployment, token, source, copy);
+    await open.focus();
+
+    await refreshSharedPicture(page, deployment);
+
+    await expect(open).toHaveCount(0);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).toBeFocused();
+  });
+
+  test('a held deletion of A cannot remove B from refreshed results', async ({ page, deployment }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const token = await accessToken(deployment, tutor);
+    await page.clock.install({ time: await testControl(deployment).now() });
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const button = bookmarkButton(page, 1);
+    await button.click();
+    await taskSection(page, 1).getByRole('link', { name: 'Открыть' }).waitFor();
+    const first = await saveBookmark(deployment, token, source);
+    await taskSection(page, 1).getByLabel(bank.choice.right).check();
+    await checkButton(page).click();
+    await taskSection(page, 1).getByRole('status').filter({ hasText: /Верно/ }).waitFor();
+    await solutionButton(page).click();
+    await page.getByText(bank.choice.explanation, { exact: true }).waitFor();
+    const path = `/api/v1${bookmarkPath(source, first)}`;
+    const release = await held.hold(page, `**${path}`);
+    const sent = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith(path));
+    const result = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith(path));
+
+    await button.press('Enter');
+    await sent;
+    await eraseBookmark(deployment, token, source, first);
+    const second = await saveBookmark(deployment, token, source);
+    await refreshSharedPicture(page, deployment);
+    await release();
+
+    await button.and(page.locator('[aria-busy="false"]')).waitFor();
+    const focused = await button.evaluate((element) => element === document.activeElement);
+    const removedNotice = await page.getByText('Копия удалена из вашего банка.').count();
+    const checkRemoval = await removeVerifiedBookmark(page, 1, bookmarkPath(source, second), false);
+
+    expect((await result).status()).toBe(204);
+    expect(second.id).not.toBe(first.id);
+    expect(focused).toBe(true);
+    await expect(taskSection(page, 1).getByLabel(bank.choice.right)).toBeChecked();
+    await expect(taskSection(page, 1).getByRole('status').filter({ hasText: /Верно/ })).toBeVisible();
+    await expect(page.getByText(bank.choice.explanation, { exact: true })).toBeVisible();
+    expect(removedNotice).toBe(0);
+    checkRemoval();
+  });
+
+  test('a stale deletion holds the new card until a fresh read completes', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const button = bookmarkButton(page, 1);
+    await button.click();
+    await taskSection(page, 1).getByRole('link', { name: 'Открыть' }).waitFor();
+    const copy = await saveBookmark(deployment, await accessToken(deployment, tutor), source);
+    const path = `/api/v1${bookmarkPath(source, copy)}`;
+    const read = `/api/v1/bank/shared/tasks/${source}`;
+    diagnostics.expectFailure({ method: 'DELETE', path, status: 409 });
+    const release = await held.hold(page, `**${path}`);
+    const sent = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith(path));
+    const deletes: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'DELETE') deletes.push(new URL(r.url()).pathname);
+    });
+
+    await button.press('Enter');
+    await sent;
+    await renameOwnTask(deployment, tutor, copy, 'Другая версия', ownPlace(bank), 1);
+    const old = await button.elementHandle();
+    await showButton(page).click();
+    await old.waitForElementState('hidden');
+    const resume = await held.hold(page, `**${read}`);
+    const reading = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(read));
+    const conflict = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith(path));
+    await release();
+    await reading;
+    await button.press('Enter');
+    const pending = await button.elementHandle();
+    const edited = { id: copy.id, version: 2 };
+    await renameOwnTask(deployment, tutor, edited, 'Последняя версия', ownPlace(bank), 1);
+    await showButton(page).click();
+    await pending.waitForElementState('hidden');
+
+    const busy = await button.getAttribute('aria-busy');
+    const disabled = await button.getAttribute('aria-disabled');
+    await button.press('Enter');
+    const beforeRetry = [...deletes];
+    const repeated = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(read));
+    await resume();
+    await repeated;
+    await button.and(page.locator('[aria-busy="false"]')).waitFor();
+    const focused = await button.evaluate((element) => element === document.activeElement);
+    const latest = bookmarkPath(source, { id: copy.id, version: 3 });
+    const checkRemoval = await removeVerifiedBookmark(page, 1, latest, true);
+
+    expect((await conflict).status()).toBe(409);
+    expect(busy).toBe('true');
+    expect(disabled).toBe('true');
+    expect(beforeRetry).toEqual([path]);
+    expect(focused).toBe(true);
+    checkRemoval();
+  });
+
+  test('a refused removal verifies the unlisted source before retiring the card', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'));
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBank(page, tutor);
+    const source = await showLineOfOneTask(page, bank, bank.choice.line);
+    const button = bookmarkButton(page, 1);
+    await button.click();
+    await taskSection(page, 1).getByRole('link', { name: 'Открыть' }).waitFor();
+    const copy = await saveBookmark(deployment, await accessToken(deployment, tutor), source);
+    const path = `/api/v1${bookmarkPath(source, copy)}`;
+    const read = `/api/v1/bank/shared/tasks/${source}`;
+    diagnostics.expectFailure({ method: 'DELETE', path, status: 404 });
+    diagnostics.expectFailure({ method: 'GET', path: read, status: 404 });
+    unpublish(deployment, bank.choice);
+    const refused = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith(path));
+    const verified = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(read));
+
+    await button.press('Enter');
+
+    expect((await refused).status()).toBe(404);
+    expect((await verified).status()).toBe(404);
+    await expect(page.getByText('Это задание больше недоступно.')).toBeFocused();
+    await expect(button).toHaveCount(0);
+  });
+
+  for (const change of ['edit', 'remove', 'replace']) {
+    test(`picture refresh synchronises bookmarks on both pages after ${change}`, async ({ page, deployment }) => {
+      const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      const token = await accessToken(deployment, tutor);
+      const ids = await sharedTaskIds(deployment, tutor, bank.subject);
+      const targets: { number: number; source: string; copy: SavedOwnTask }[] = [];
+      for (const number of [1, 21]) {
+        const source = ids[number - 1];
+        if (source === undefined) throw new Error('Missing shared source');
+        const copy = await saveBookmark(deployment, token, source);
+        await renameOwnTask(deployment, tutor, copy, `Правка ${String(number)}`, ownPlace(bank), 1);
+        if (change === 'remove') await collectTask(deployment, tutor, 'own', copy.id);
+        targets.push({ number, source, copy: { id: copy.id, version: 2 } });
+      }
+      await page.clock.install({ time: await testControl(deployment).now() });
+      await openBank(page, tutor);
+      await choose(page, 'Предмет', bank.subject.name);
+      await showButton(page).click();
+      await removeChip(page, bank.subject.name).waitFor();
+      await page.getByText(`Найдено ${String(bank.fillerCount + 2)} задания`).waitFor();
+      await page.getByRole('button', { name: 'Показать ещё' }).click();
+      for (const { number } of targets) {
+        await bookmarkButton(page, number).and(page.locator('[aria-pressed="true"]')).waitFor();
+      }
+      const basketReads: string[] = [];
+      if (change === 'remove') {
+        await page.getByRole('link', { name: 'Подборка, 2 задания', exact: true }).waitFor();
+        page.on('request', (request) => {
+          if (request.method() === 'GET' && request.url().endsWith('/api/v1/bank/basket')) {
+            basketReads.push(request.url());
+          }
+        });
+      }
+      const replacements: { previous: string; copy: SavedOwnTask }[] = [];
+
+      await refreshSharedPicture(page, deployment, async () => {
+        for (const target of targets) {
+          if (change === 'edit') {
+            await renameOwnTask(deployment, tutor, target.copy, 'Новая версия', ownPlace(bank), 1);
+            target.copy = { id: target.copy.id, version: 3 };
+          } else {
+            const previous = target.copy;
+            await eraseBookmark(deployment, token, target.source, previous);
+            if (change === 'replace') {
+              target.copy = await saveBookmark(deployment, token, target.source);
+              replacements.push({ previous: previous.id, copy: target.copy });
+            }
+          }
+        }
+      });
+
+      const checks: (() => void)[] = [];
+      if (change !== 'remove') {
+        for (const { number, source, copy } of targets) {
+          checks.push(await removeVerifiedBookmark(page, number, bookmarkPath(source, copy), change === 'edit'));
+        }
+      }
+
+      if (change === 'remove') {
+        await expect(page.getByRole('link', { name: 'Подборка, 0 заданий', exact: true })).toBeVisible();
+        expect(basketReads).toHaveLength(1);
+        for (const { number } of targets) {
+          await expect(bookmarkButton(page, number)).toHaveAttribute('aria-pressed', 'false');
+        }
+      }
+      if (change === 'replace') expect(replacements).toHaveLength(2);
+      for (const { previous, copy } of replacements) {
+        expect(copy.id).not.toBe(previous);
+        expect(copy.version).toBe(1);
+      }
+      for (const check of checks) check();
+    });
+  }
 
   test('removing a chip searches without that filter and focuses the next chip', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
