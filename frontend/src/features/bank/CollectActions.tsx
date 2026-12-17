@@ -109,7 +109,8 @@ export function CollectActions({
             aria-disabled={busy !== null}
             aria-pressed={copied !== null}
             aria-label={t('bank.collect.toOwnLabel', { task: number })}
-            onClick={() => {
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
               void toggleBookmark();
             }}
             data-hint={t(copied ? 'bank.collect.removeOwn' : 'bank.collect.toOwn')}
@@ -127,8 +128,9 @@ export function CollectActions({
           aria-busy={busy === 'basket'}
           aria-label={t('bank.collect.toBasketLabel', { task: number })}
           aria-describedby={full ? limitId : undefined}
-          onClick={() => {
+          onClick={(event) => {
             if (!unavailable) {
+              event.currentTarget.focus({ preventScroll: true });
               void toggle();
             }
           }}

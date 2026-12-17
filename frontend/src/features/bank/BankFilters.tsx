@@ -100,6 +100,9 @@ export function BankFilters({
         <button
           ref={showButton}
           type="submit"
+          onClick={(event) => {
+            if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
+          }}
           aria-label={t('bank.show')}
           data-hint=""
           className={`inline-flex size-11 shrink-0 items-center justify-center rounded-md ${stale ? 'bg-accent text-on-accent hover:bg-accent-hover' : 'border border-border-strong text-text hover:bg-hover active:bg-border'}`}

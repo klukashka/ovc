@@ -125,6 +125,13 @@ async function holdCardRead(page: Page, cardId: string): Promise<HeldReads> {
   };
 }
 
+async function openStudentListForFiltering(page: Page, address = '/students'): Promise<void> {
+  const traffic = trafficAfterReady(page, ['/api/v1/students']);
+  await traffic.initialize();
+  await page.goto(address);
+  await expectRefetchedAfterTheSocketIsReady(traffic);
+}
+
 async function chooseTabUntilCurrent(tab: Locator): Promise<void> {
   await tab.click();
   await expect(tab).toHaveAttribute('aria-current', 'page');
@@ -1138,7 +1145,7 @@ test.describe('in English with the dark theme', () => {
     const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
     await seedActiveStudent(deployment, pavel, 'Vera Active');
     await signInThroughTheApi(page, pavel);
-    await page.goto('/students?state=invited');
+    await openStudentListForFiltering(page, '/students?state=invited');
     await page.getByRole('link', { name: /^Active( \d+)?$/ }).click();
     await expect(tableRows(page, 'Active').getByRole('link', { name: /Vera Active/ })).toBeVisible();
     await page.getByRole('button', { name: 'Has open work' }).click();
@@ -1185,7 +1192,7 @@ test.describe('in English with the dark theme', () => {
       pavelAndAGroup: { pavel },
     }) => {
       await signInThroughTheApi(page, pavel);
-      await page.goto('/students');
+      await openStudentListForFiltering(page);
       const field = page.getByLabel('Name or email');
       await field.fill('nobody');
 
@@ -1203,7 +1210,7 @@ test.describe('in English with the dark theme', () => {
       pavelAndAGroup: { pavel, groupId },
     }) => {
       await signInThroughTheApi(page, pavel);
-      await page.goto('/students');
+      await openStudentListForFiltering(page);
       const search = page.getByRole('search', { name: 'Search students' });
       const group = search.getByLabel('Group', { exact: true });
       await group.focus();
@@ -1235,7 +1242,7 @@ test.describe('in English with the dark theme', () => {
       pavelAndAGroup: { pavel, groupId },
     }) => {
       await signInThroughTheApi(page, pavel);
-      await page.goto(`/students?state=active&group=${groupId}&q=vera&open_work=1`);
+      await openStudentListForFiltering(page, `/students?state=active&group=${groupId}&q=vera&open_work=1`);
       const search = page.getByRole('search', { name: 'Search students' });
       await search.getByRole('button', { name: 'Reset filters', exact: true }).waitFor();
 
@@ -1257,11 +1264,12 @@ test.describe('in English with the dark theme', () => {
       pavelAndAGroup: { pavel },
     }) => {
       await signInThroughTheApi(page, pavel);
-      await page.goto('/students');
+      await openStudentListForFiltering(page);
       const search = page.getByRole('search', { name: 'Search students' });
       const field = search.getByLabel('Name or email');
       await field.fill('nobody');
       await page.waitForURL('/students?state=active&q=nobody');
+      await page.getByText('Nobody matches the search.', { exact: true }).waitFor();
 
       await search.getByRole('button', { name: 'Clear the search', exact: true }).click();
 

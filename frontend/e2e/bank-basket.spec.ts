@@ -60,6 +60,7 @@ async function showChoiceTask(page: Page, tutor: TestAccount, bank: SharedBank):
 
 async function filterChoiceTask(page: Page, bank: SharedBank): Promise<void> {
   await page.getByRole('heading', { level: 1, name: 'Банк заданий' }).waitFor();
+  await page.getByText(/^Найдено \d/).waitFor();
   await choose(page, 'Предмет', bank.subject.name);
   await choose(page, 'Экзамен', bank.exam.name);
   await page
@@ -107,7 +108,11 @@ async function removeEntry(page: Page, position: number): Promise<void> {
 }
 
 async function openVariantDialog(page: Page): Promise<Locator> {
+  const nodes = page.waitForEvent('requestfinished', {
+    predicate: (request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/v1/bank/nodes',
+  });
   await page.getByRole('button', { name: 'Создать вариант', exact: true }).click();
+  await nodes;
   const dialog = page.getByRole('dialog', { name: 'Создать вариант' });
   await dialog.waitFor();
   return dialog;
@@ -266,6 +271,7 @@ test.describe('сбор заданий', () => {
     await createOwnTask(deployment, tutor, '0 Свободная', place, 1);
     await signInThroughTheApi(page, tutor);
     await page.goto('/bank?bank=own');
+    await page.getByText(/^Найдено \d/).waitFor();
     await page.getByRole('link', { name: 'Подборка, 100 заданий', exact: true }).waitFor();
     await page.getByRole('search').getByRole('button', { name: 'Показать' }).click();
     await page.getByText('0 Свободная').waitFor();
@@ -521,7 +527,7 @@ test.describe('вариант', () => {
     await collected(deployment, tutor, 1);
     await openBasket(page, tutor, 1);
 
-    await page.getByRole('button', { name: 'Создать вариант', exact: true }).click();
+    await openVariantDialog(page);
 
     await expect(page.getByRole('radio', { name: 'Из подборки', exact: true })).toBeFocused();
     await expect(page.getByRole('radio', { name: 'Из подборки', exact: true })).toBeChecked();
@@ -784,7 +790,7 @@ test.describe('сохранение блока в банк', () => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openBuilderMenu(page, deployment, tutor);
     await page.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
-    await saveDialog(page).waitFor();
+    await saveDialog(page).getByLabel('Предмет', { exact: true }).waitFor();
 
     await saveDialog(page).getByRole('button', { name: 'Отмена', exact: true }).click();
 

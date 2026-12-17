@@ -424,16 +424,20 @@ test.each(['count', 'scope', 'method', 'origin', 'duplicate_identity', 'duplicat
 test.each([
   ['chromium', ''],
   ['firefox', 'Bad Gateway'],
-  ['webkit', 'Bad Gateway'],
+  ['webkit', process.platform === 'darwin' ? '' : 'Bad Gateway'],
 ])('BANK API outage accepts an exact completed 502 in %s', (engine, suffix) => {
   const phase = new BankRequestPhase(engine, origin, 'api_outage', 1);
   phase.expect(1, 'GET', bankPicture);
 
   const accepted = completeOutage(phase, 1, 'GET', bankPicture);
-  phase.capture(`Failed to load resource: the server responded with a status of 502 (${suffix})`, bankPicture);
+  const captured = phase.capture(
+    `Failed to load resource: the server responded with a status of 502 (${suffix})`,
+    bankPicture,
+  );
   phase.seal();
   const result = phase.finish();
 
+  expect(captured).toBe(true);
   expect(accepted).toBe(true);
   expect(result).toEqual({ requestFailures: 0, consoleFailures: 0 });
 });
@@ -501,7 +505,7 @@ test('BANK API outage requires an actual 502 response before successful completi
 test.each([
   ['chromium', 'Bad Gateway'],
   ['firefox', ''],
-  ['webkit', ''],
+  ['webkit', process.platform === 'darwin' ? 'Bad Gateway' : ''],
 ])('BANK API outage rejects the other engine console form in %s', (engine, suffix) => {
   const phase = new BankRequestPhase(engine, origin, 'api_outage', 1);
   phase.expect(1, 'GET', bankPicture);
@@ -520,12 +524,17 @@ test.each([
 
 test.each([
   ['chromium', ''],
-  ['webkit', 'Not Found'],
+  ['webkit', process.platform === 'darwin' ? '' : 'Not Found'],
 ] as const)('BANK unpublished picture accepts only its completed 404 in %s', (engine, suffix) => {
   const phase = new BankRequestPhase(engine, origin, 'unpublished_picture', 1);
   phase.expect(1, 'GET', bankPicture);
   const consoleText = `Failed to load resource: the server responded with a status of 404 (${suffix})`;
+  const wrongReason = suffix === '' ? 'Not Found' : '';
 
+  const wrong = phase.capture(
+    `Failed to load resource: the server responded with a status of 404 (${wrongReason})`,
+    bankPicture,
+  );
   const other = phase.capture(consoleText, bankPicture + 'other');
   const captured = phase.capture(consoleText, bankPicture);
   const response = phase.response(1, 'GET', bankPicture, 404);
@@ -533,6 +542,7 @@ test.each([
   phase.seal();
   const result = phase.finish();
 
+  expect(wrong).toBe(false);
   expect(other).toBe(false);
   expect(captured).toBe(true);
   expect(response).toBe(true);

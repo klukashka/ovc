@@ -264,13 +264,14 @@ export class BankRequestPhase {
     this.kind = kind;
     this.count = count;
     this.origin = origin;
+    const emptyReason = engine === 'chromium' || (engine === 'webkit' && process.platform === 'darwin');
     if (kind === 'api_outage') {
       this.expectedStatus = 502;
-      this.httpConsole = `Failed to load resource: the server responded with a status of 502 (${engine === 'chromium' ? '' : 'Bad Gateway'})`;
+      this.httpConsole = `Failed to load resource: the server responded with a status of 502 (${emptyReason ? '' : 'Bad Gateway'})`;
     } else if (kind === 'unpublished_picture') {
       this.expectedStatus = 404;
       if (engine === 'chromium' || engine === 'webkit')
-        this.httpConsole = `Failed to load resource: the server responded with a status of 404 (${engine === 'chromium' ? '' : 'Not Found'})`;
+        this.httpConsole = `Failed to load resource: the server responded with a status of 404 (${emptyReason ? '' : 'Not Found'})`;
     }
     switch (engine) {
       case 'chromium':

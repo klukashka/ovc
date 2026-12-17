@@ -84,8 +84,9 @@ export function SolutionButton({
       aria-disabled={solution.busy}
       aria-label={t(solution.open ? 'bank.hideSolutionLabel' : 'bank.solutionLabel', { task })}
       aria-describedby={solution.problem === null ? undefined : solution.problemId}
-      onClick={() => {
+      onClick={(event) => {
         if (!solution.busy) {
+          event.currentTarget.focus({ preventScroll: true });
           solution.toggle();
         }
       }}

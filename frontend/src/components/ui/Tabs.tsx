@@ -47,6 +47,7 @@ function useCurrentTabInView(
           });
     observer?.observe(tab);
     observer?.observe(element);
+    for (const item of element.children) observer?.observe(item);
     return (): void => {
       observer?.disconnect();
     };
@@ -125,7 +126,8 @@ export function SegmentedControl<V extends string>({
           key={segment.value}
           type="button"
           aria-pressed={segment.value === chosen}
-          onClick={() => {
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
             onChoose(segment.value);
           }}
           onFocus={onSegmentFocus}

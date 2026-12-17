@@ -141,7 +141,8 @@ export function LoadFailed({
       </p>
       <button
         type="button"
-        onClick={() => {
+        onClick={(event) => {
+          if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
           retried.current = true;
           onRetry();
         }}
@@ -175,7 +176,8 @@ export function RefetchFailed({
       <LiveNotice message={t('load.refetchFailed')} />
       <button
         type="button"
-        onClick={() => {
+        onClick={(event) => {
+          if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
           retried.current = true;
           onRetry();
         }}

@@ -326,11 +326,12 @@ export function SignedInFrame({
       aria-label={rail ? t('frame.expandSidebar') : t('frame.collapseSidebar')}
       aria-expanded={automaticRail ? railOverlayOpen : !rail}
       data-frame-control="sidebarToggle"
-      onClick={() => {
+      onClick={(event) => {
         if (automaticRail) {
           setRailOverlayOpen(true);
           return;
         }
+        event.currentTarget.focus({ preventScroll: true });
         rememberSidebar(rail);
       }}
       className={toggleClass}

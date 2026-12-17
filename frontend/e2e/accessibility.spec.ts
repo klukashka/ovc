@@ -798,12 +798,13 @@ test('the automatic-rail overlay has no sidebar separator', async ({ page, tutor
 test('Shift+Tab from the account menu to Expand sidebar on the rail shows its tooltip', async ({
   page,
   tutor,
+  browserName,
 }): Promise<void> => {
   await openCollapsedRail(page, tutor);
   await page.getByRole('button', { name: /Меню аккаунта/ }).focus();
   await page.keyboard.press('Escape');
 
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab');
 
   await expect(page.getByRole('button', { name: 'Развернуть боковую панель' })).toBeFocused();
   await expect(railTip(page)).toHaveText('Развернуть боковую панель');
@@ -833,23 +834,23 @@ test('a rail item’s tooltip stays visible while the pointer moves onto it', as
   expect(itemBox.x + itemBox.width).toBeLessThan(tipBox.x);
 });
 
-test('a rail item’s tooltip shows its label on keyboard focus', async ({ page, tutor }) => {
+test('a rail item’s tooltip shows its label on keyboard focus', async ({ page, tutor, browserName }) => {
   await openCollapsedRail(page, tutor);
   await page.getByRole('button', { name: /Меню аккаунта/ }).focus();
   await page.keyboard.press('Escape');
 
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
 
   await expect(railTip(page)).toHaveText('Сегодня');
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Сегодня' })).toBeFocused();
 });
 
-test('Escape dismisses a rail tooltip without moving focus', async ({ page, tutor }) => {
+test('Escape dismisses a rail tooltip without moving focus', async ({ page, tutor, browserName }) => {
   await openCollapsedRail(page, tutor);
   const item = page.getByRole('navigation').getByRole('link', { name: 'Расписание' });
   await page.getByRole('button', { name: /Меню аккаунта/ }).focus();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
   await railTip(page).waitFor();
 
   await page.keyboard.press('Escape');

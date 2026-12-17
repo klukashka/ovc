@@ -817,12 +817,10 @@ test.describe('schedule for a tutor in Russian', () => {
       const { dialog } = await prepareQuick(page, deployment, control);
       await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
       const title = dialog.getByLabel('Название');
-      const box = await title.boundingBox();
-      if (box === null) throw new Error('title has no border box');
-      const point = await outsidePoint(dialog);
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await title.hover();
 
       await page.mouse.down();
+      const point = await outsidePoint(dialog);
       await page.mouse.move(point.x, point.y);
       await page.mouse.up();
 

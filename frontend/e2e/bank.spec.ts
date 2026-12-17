@@ -97,6 +97,11 @@ async function openBank(
   await page.getByRole('heading', { level: 1, name: heading }).waitFor();
 }
 
+async function openSharedBank(page: Page, tutor: TestAccount): Promise<void> {
+  await openBank(page, tutor);
+  await page.getByText(/^Найдено \d/).waitFor({ state: 'attached' });
+}
+
 async function choose(page: Page, label: string, option: string): Promise<void> {
   await page.getByLabel(label, { exact: true }).selectOption({ label: option });
 }
@@ -154,6 +159,12 @@ function firstTaskId(body: unknown): string {
     throw new Error('the search answer has no first task');
   }
   return first.id;
+}
+
+async function startPictureWindow(page: Page, deployment: Deployment): Promise<void> {
+  const control = testControl(deployment);
+  await control.advance(5 * 60);
+  await page.clock.setSystemTime(await control.now());
 }
 
 async function showLineOfOneTask(page: Page, bank: SharedBank, line: number): Promise<string> {
@@ -232,7 +243,7 @@ test.describe('общий банк', () => {
   }) => {
     const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'resources');
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showLine(page, bank, bank.choice.line);
     const expected = { filename: 'resource-1.txt', text: sharedDocumentText, played: true, focused: true };
 
@@ -251,7 +262,7 @@ test.describe('общий банк', () => {
 
   test('the icon-only search submit shows its accessible name on hover', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     const submit = showButton(page);
 
     await submit.hover();
@@ -269,7 +280,7 @@ test.describe('общий банк', () => {
     const bank = await seedSharedBank(deployment, operator);
     unpublish(deployment, bank.vanishing);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await chooseLine(page, bank, bank.choice.line);
 
     await showButton(page).click();
@@ -291,7 +302,7 @@ test.describe('общий банк', () => {
   test('a wrong answer shows «Неверно» beside Check, which keeps focus', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showLine(page, bank, bank.choice.line);
     await taskSection(page, 1).getByLabel(bank.choice.wrong).check();
 
@@ -305,7 +316,7 @@ test.describe('общий банк', () => {
   test('a right answer shows «Верно»', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showLine(page, bank, bank.choice.line);
     await taskSection(page, 1).getByLabel(bank.choice.right).check();
 
@@ -321,7 +332,7 @@ test.describe('общий банк', () => {
   }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showLine(page, bank, bank.choice.line);
     const solutionRequests: string[] = [];
     page.on('request', (request) => {
@@ -346,7 +357,7 @@ test.describe('общий банк', () => {
   }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showLine(page, bank, bank.choice.line);
     await solutionButton(page).click();
     const panel = page.getByRole('region', { name: 'Решение задания 1' });
@@ -370,7 +381,7 @@ test.describe('общий банк', () => {
   test('removing a chip searches without that filter and focuses the next chip', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showSubjectTypeAndWord(page, bank);
 
     await removeChip(page, 'Один вариант').click();
@@ -388,7 +399,7 @@ test.describe('общий банк', () => {
   test('removing the last chip focuses the previous chip', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showSubjectTypeAndWord(page, bank);
 
     await removeChip(page, `«${searchWord}»`).click();
@@ -400,7 +411,7 @@ test.describe('общий банк', () => {
   test('removing the only chip hides Reset and focuses the search field', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await choose(page, 'Предмет', bank.subject.name);
     await showButton(page).click();
     await removeChip(page, bank.subject.name).waitFor();
@@ -415,7 +426,7 @@ test.describe('общий банк', () => {
   test('removing a parent chip removes its children and focuses the previous chip', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showLine(page, bank, bank.choice.line);
     await removeChip(page, `Линия ${String(bank.choice.line)}`).waitFor();
 
@@ -430,8 +441,9 @@ test.describe('общий банк', () => {
     page,
     deployment,
   }) => {
+    await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await page.getByRole('search').getByRole('searchbox').fill('щъщъщъ');
     await showButton(page).click();
     await page.getByRole('heading', { name: 'Ничего не найдено', exact: true }).waitFor();
@@ -446,8 +458,7 @@ test.describe('общий банк', () => {
   test('Reset filters is absent while a chosen filter has not been shown', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
-    await page.getByText(/^Найдено \d+/).waitFor();
+    await openSharedBank(page, tutor);
 
     await choose(page, 'Предмет', bank.subject.name);
 
@@ -458,7 +469,7 @@ test.describe('общий банк', () => {
   test('Reset filters clears every filter and focuses the search field', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await choose(page, 'Коллекция', 'Не проверено');
     await choose(page, 'Сортировка', 'Сначала ФИПИ');
     await showSubjectTypeAndWord(page, bank);
@@ -481,7 +492,7 @@ test.describe('общий банк', () => {
     deployment,
   }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await page.getByRole('search').getByRole('searchbox').fill(searchWord);
 
     await clearSearch(page).click();
@@ -494,7 +505,7 @@ test.describe('общий банк', () => {
   test('the count above "Show more" says how many of the found tasks are shown', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await choose(page, 'Предмет', bank.subject.name);
 
     await showButton(page).click();
@@ -508,7 +519,7 @@ test.describe('общий банк', () => {
   }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await choose(page, 'Предмет', bank.subject.name);
     await showButton(page).click();
     await page.getByText(`Найдено ${String(bank.fillerCount + 2)} задания`).waitFor();
@@ -529,7 +540,7 @@ test.describe('общий банк', () => {
   }) => {
     const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'));
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showSubjectTypeAndWord(page, bank);
     deployment.administer(['bank', 'nodes', 'retire', bank.subject.id]);
     diagnostics.expectFailure({ method: 'POST', path: searchPath, status: 404 });
@@ -556,7 +567,7 @@ test.describe('общий банк', () => {
     const operator = await seedVerifiedUser(deployment, 'Оператор');
     const bank = await seedSharedBank(deployment, operator);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     const taskId = await showLineOfOneTask(page, bank, bank.vanishing.line);
     await taskSection(page, 1).getByLabel(bank.vanishing.right).check();
     unpublish(deployment, bank.vanishing);
@@ -919,7 +930,7 @@ test.describe('переключение банка', () => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await createOwnTask(deployment, tutor, 'Своё задание', ownPlace(bank), 1);
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await taskSection(page, 20).waitFor();
     await page.evaluate(() => {
       window.scrollTo(0, 100);
@@ -1172,9 +1183,10 @@ test.describe('адреса картинок', () => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     const transition = new BankPictureTransition();
     await transition.observe(page, await testControl(deployment).now(), async () => {
-      await openBank(page, tutor);
+      await openSharedBank(page, tutor);
       await transition.waitForSocket();
       await showLine(page, bank, bank.vanishing.line);
+      await startPictureWindow(page, deployment);
       const pending = await holdBankPicture(page, transition);
       let outage: ReturnType<typeof bankPictureOutage> | undefined;
       await transition.run(
@@ -1272,8 +1284,9 @@ test.describe('адреса картинок', () => {
     const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'), 'picture');
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await page.clock.install({ time: await testControl(deployment).now() });
-    await openBank(page, tutor);
+    await openSharedBank(page, tutor);
     await showLine(page, bank, bank.vanishing.line);
+    await startPictureWindow(page, deployment);
     const pending = await holdBankPicture(page);
     let terminal: ReturnType<typeof removedBankPicture> | undefined;
     let searches: ReturnType<typeof trackBankSearches> | undefined;

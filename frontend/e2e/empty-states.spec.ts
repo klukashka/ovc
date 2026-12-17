@@ -51,14 +51,20 @@ test.describe('empty states with a next step', () => {
   }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     await signInThroughTheApi(page, tutor);
+    const active = trafficAfterReady(page, ['/api/v1/issues']);
+    await active.initialize();
     await page.goto('/homework/issued');
     await page.getByRole('heading', { level: 2, name: 'Nothing issued yet' }).waitFor();
     const libraryLink = await page
       .getByRole('main')
       .getByRole('link', { name: 'Open the library', exact: true })
       .getAttribute('href');
+    await expectSettledAfterTheSocketIsReady(page, active);
+    const withdrawn = trafficAfterReady(page, ['/api/v1/issues']);
+    await withdrawn.initialize();
     await page.goto('/homework/issued?status=withdrawn');
     await page.getByText('No withdrawn assignments.').waitFor();
+    await expectSettledAfterTheSocketIsReady(page, withdrawn);
 
     await page.getByRole('link', { name: 'Show active assignments', exact: true }).click();
 

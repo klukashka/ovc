@@ -114,6 +114,7 @@ export function TaskCheck({
   const [result, setResult] = useState<CheckResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const checkButton = useRef<HTMLButtonElement>(null);
   const answerVersion = useRef(0);
   const choice = block.type === 'single_choice' || block.type === 'multiple_choice';
 
@@ -203,9 +204,11 @@ export function TaskCheck({
       <div className="bank-verify flex flex-wrap items-center gap-3">
         <ActionButton
           busy={busy}
+          ref={checkButton}
           label={t('bank.checkLabel', { question, task })}
           {...(problem === null ? {} : { describedBy: problemId })}
           onClick={() => {
+            checkButton.current?.focus({ preventScroll: true });
             void check();
           }}
           className={`${primaryButtonClass} gap-2`}

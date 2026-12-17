@@ -487,12 +487,12 @@ for (const width of [360, 320]) {
   });
 }
 
-test('the phone header tabs from the links to the language and theme', async ({ page }): Promise<void> => {
+test('the phone header tabs from the links to the language and theme', async ({ page, browserName }): Promise<void> => {
   await page.setViewportSize({ width: 360, height: 800 });
   await openWelcome(page);
   await page.getByRole('banner').getByRole('link', { name: 'Зарегистрироваться', exact: true }).focus();
 
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
 
   await expect(page.getByRole('button', { name: 'Русский', exact: true })).toBeFocused();
 });

@@ -360,19 +360,22 @@ test.describe('below 768 px', () => {
     await expect(groups).toHaveAttribute('aria-current', 'page');
   });
 
-  test('Shift+Tab from the sheet’s first row moves to Close at the top', async ({ signedInPage: page }) => {
+  test('Shift+Tab from the sheet’s first row moves to Close at the top', async ({
+    signedInPage: page,
+    browserName,
+  }) => {
     await openSheetOnToday(page);
 
-    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab');
 
     await expect(moreSheet(page).getByRole('button', { name: 'Закрыть' })).toBeFocused();
   });
 
-  test('Tab from the sheet’s Close moves to its first row', async ({ signedInPage: page }) => {
+  test('Tab from the sheet’s Close moves to its first row', async ({ signedInPage: page, browserName }) => {
     await openSheetOnToday(page);
     await moreSheet(page).getByRole('button', { name: 'Закрыть' }).focus();
 
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
 
     await expect(moreSheet(page).getByRole('link', { name: 'Ученики' })).toBeFocused();
   });

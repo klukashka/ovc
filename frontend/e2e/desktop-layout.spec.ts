@@ -2764,7 +2764,10 @@ test.describe('the composer’s glyphs and the Library width', () => {
     page,
     deployment,
   }) => {
+    const reads = trackedApiReads(page);
     await openTutorConversation(page, deployment, computer);
+    await page.locator('[data-messages-part="list"] a[aria-current="page"]').waitFor();
+    await expect.poll(() => reads.pending(Date.now())).toEqual([]);
 
     await resizeAroundComposer(page, { width: 390, height: 844 });
 

@@ -290,6 +290,7 @@ function Editor({
   const [creationKey] = useState(() => crypto.randomUUID());
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const pickerOpener = useRef<HTMLElement | null>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
   const deleteOpener = useRef<HTMLElement | null>(null);
   const deleteCancel = useRef<HTMLButtonElement>(null);
@@ -734,9 +735,11 @@ function Editor({
         <LiveNotice message={notice} />
         <FormActions>
           <ActionButton
+            ref={saveButton}
             busy={busy === 'save'}
             unavailable={conflict}
             onClick={() => {
+              saveButton.current?.focus({ preventScroll: true });
               void save('save');
             }}
             className={primaryButtonClass}

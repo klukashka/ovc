@@ -15,6 +15,7 @@ import {
 } from '../../app/context.ts';
 import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { type FakeAccountSeed, FakeAuthServer, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
+import type { components } from '../../lib/api/schema.ts';
 import { type Me, Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
@@ -220,7 +221,7 @@ function mediaQueriesFor(wide: boolean | 'phone' | 'rail'): string[] {
 }
 
 async function renderFrame(
-  seed: FakeAccountSeed,
+  { tutor, ...seed }: FakeAccountSeed & { readonly tutor?: components['schemas']['MyTutor'] },
   address: string,
   wide: boolean | 'phone' | 'rail',
   language: Language = 'ru',
@@ -233,6 +234,7 @@ async function renderFrame(
 ): Promise<FakeAuthServer> {
   const i18n = await createI18n(language);
   const { session, me, server } = await signedInSession(seed);
+  if (tutor !== undefined) server.seedTutors(seed.email, [tutor]);
   if (chatUnread) {
     server.chat.addChannel({
       channel: {
@@ -605,7 +607,20 @@ describe('the phone frame', () => {
   });
 
   test('a sign-out that fails while the sheet is closed shows an alert above the page and focuses More', async () => {
-    const server = await renderFrame(account('student'), '/home', 'phone', 'en');
+    const tutor: components['schemas']['MyTutor'] = {
+      relationship_id: '00000000-0000-4000-8000-000000000003',
+      state: 'active',
+      colour: 'moss',
+      channel_id: null,
+      account_closed_until: null,
+      ended_at: null,
+      ended_by: null,
+      tutor: { name: 'Maria', avatar_id: null, subjects: ['English'], bio: '' },
+    };
+    const server = await renderFrame({ ...account('student'), tutor }, '/home', 'phone', 'en');
+    const main = screen.getByRole('main');
+    await within(main).findByText(tutor.tutor.name);
+    expect(screen.queryByRole('alert')).toBeNull();
     server.failNextSignOut();
     const signOut = within(sheet()).getByRole('button', { name: 'Sign out', hidden: true });
 
@@ -613,6 +628,8 @@ describe('the phone frame', () => {
 
     const alert = await screen.findByRole('alert');
     expect(sheet().contains(alert)).toBe(false);
+    expect(main.contains(alert)).toBe(false);
+    expect(server.signOuts).toBe(1);
     expect(alert.textContent).toBe('Could not sign out. Check your connection and try again.');
     expect(document.activeElement).toBe(within(bottomBar()).getByRole('button', { name: 'More' }));
   });
