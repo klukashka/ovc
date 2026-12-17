@@ -300,6 +300,76 @@ func TestPresenceFramesReachOnlyUsersSharingAWritableChannel(t *testing.T) {
 	}
 }
 
+type pendingPresenceAuth struct {
+	h         *liveHarness
+	scheduler *manualScheduler
+	barrier   *authBarrier
+	client    *socketClient
+	parties   endingParties
+}
+
+func holdPresenceBeforeReady(t *testing.T) pendingPresenceAuth {
+	t.Helper()
+	scheduler := &manualScheduler{}
+	barrier := newAuthBarrier()
+	h := newLiveHarness(t, liveTuning{gateway: func(deps *realtime.Dependencies) {
+		deps.Scheduler = scheduler
+		deps.AuthLookupPassed = barrier.hold
+	}})
+	t.Cleanup(func() {
+		select {
+		case <-barrier.release:
+		default:
+			close(barrier.release)
+		}
+	})
+	parties := h.activeStudentInAGroup(t)
+	client := h.open(t)
+	client.auth(t, parties.studentToken)
+	barrier.awaitHeld(t)
+	ready := h.connect(t, parties.studentToken)
+	h.awaitAnnounced(t, 1, parties.student, true)
+	if err := ready.conn.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	h.awaitRegistry(t, parties.student, 0)
+	return pendingPresenceAuth{h: h, scheduler: scheduler, barrier: barrier, client: client, parties: parties}
+}
+
+func (p pendingPresenceAuth) revokeAtSettle(t *testing.T, instances int) (response, int) {
+	t.Helper()
+	settle := realtime.DefaultTiming().PresenceSettle
+	p.scheduler.advance(settle)
+	early := p.scheduler.pendingTimers(settle)
+	rechecks := []string{`"realtime.delivery"`, `"kind":"recheck"`, `"sockets":1`}
+	before := p.h.countLogs(rechecks...)
+	logout := p.h.send(t, http.MethodPost, "/api/v1/auth/logout", "", bearer(p.parties.studentToken))
+	p.h.awaitLogs(t, before+instances, rechecks...)
+	close(p.barrier.release)
+	return logout, early
+}
+
+func TestRevokedPresenceBeforeReadyAnnouncesOfflineAfterRelease(t *testing.T) {
+	t.Parallel()
+	p := holdPresenceBeforeReady(t)
+	log := p.h.recordFrames(t)
+
+	logout, early := p.revokeAtSettle(t, 1)
+
+	p.h.mustAnswer(t, logout, http.StatusNoContent)
+	p.client.expectClose(t, domain.CloseUnauthenticated)
+	p.h.awaitRegistry(t, p.parties.student, 0)
+	p.h.awaitAnnounced(t, 1, p.parties.student, false)
+	stored, ok := p.h.presenceOf(t, p.parties.student)
+	if early != 0 || !ok || stored.OnlineUntil.After(authStart) {
+		t.Fatalf("premature settle timers %d, stored presence %+v, found %t", early, stored, ok)
+	}
+	frames := framesTo(presenceFrames(log.settle(t, p.h.authHarness)), p.parties.tutor)
+	if !slices.Equal(frames, []sentFrame{presenceFrame(false, p.parties.student)}) {
+		t.Fatalf("expected one offline frame after release, got %v", frames)
+	}
+}
+
 func TestPresenceChangesAreDebouncedPerAccount(t *testing.T) {
 	t.Parallel()
 	timing := quietTiming()
