@@ -5,7 +5,15 @@ import { buildManifestPath, parseManifest } from '../scripts/bundle-budget.ts';
 
 import type { ObservedBrowser } from './browser-diagnostics.ts';
 
-import { type TestAccount, newTestAccount, pageSettled, seedAccount, signInThroughTheApi } from './accounts.ts';
+import {
+  type TestAccount,
+  confirmFromAnotherBrowser,
+  confirmationToken,
+  newTestAccount,
+  pageSettled,
+  seedAccount,
+  signInThroughTheApi,
+} from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import {
   type TestControl,
@@ -2176,8 +2184,93 @@ test.describe('schedule for a student in Russian', () => {
   });
 });
 
+async function quickForInvitedCard(page: Page, deployment: Deployment, control: TestControl): Promise<Locator> {
+  const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+  await createCard(deployment, tutor, 'Boris', null);
+  await createCard(deployment, tutor, 'Anna', null);
+  const date = await moscowTomorrow(control.now);
+  await signInThroughTheApi(page, tutor);
+  await page.goto(weekAddress(date));
+  await page.locator(`[data-slot="${date}T14:30"]`).click();
+  return page.getByRole('dialog', { name: 'New lesson', exact: true });
+}
+
 test.describe('schedule for a tutor in English', () => {
   test.use({ locale: 'en-GB', timezoneId: moscow, viewport: { width: 1280, height: 800 } });
+
+  test('schedule › quick search shows the tutor-only hint on a matching invited card', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const dialog = await quickForInvitedCard(page, deployment, control);
+    const rows = dialog.getByRole('list', { name: 'Students' }).getByRole('button');
+    await rows.filter({ hasText: 'Anna' }).waitFor();
+
+    await dialog.getByRole('searchbox').fill('Boris');
+
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAccessibleName('Boris');
+    await expect(rows).toHaveAccessibleDescription('No account yet: only you see the lesson');
+  });
+
+  test('schedule › choosing an invited card in quick create collapses the picker onto Change', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const dialog = await quickForInvitedCard(page, deployment, control);
+    const other = dialog.getByRole('button', { name: 'Anna' });
+    await other.waitFor();
+    await dialog.getByRole('searchbox').fill('Boris');
+    await other.waitFor({ state: 'hidden' });
+
+    await dialog.getByRole('button', { name: 'Boris' }).click();
+
+    const change = dialog.getByRole('button', { name: 'Change', exact: true });
+    await expect(change).toBeFocused();
+    await expect(change).toHaveAccessibleDescription('Boris');
+    await expect(dialog.getByRole('searchbox')).toHaveCount(0);
+  });
+
+  test('schedule › quick create for an invited card shows its name in the week', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const dialog = await quickForInvitedCard(page, deployment, control);
+    await dialog.getByRole('button', { name: 'Boris' }).click();
+
+    await dialog.getByRole('button', { name: 'Create lesson', exact: true }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(lessonLinks(page).filter({ hasText: '14:30–15:30' })).toContainText('Boris');
+  });
+
+  test('schedule › New lesson offers an invited card but excludes reclaim-pending and ended cards', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const owner = newTestAccount('Anna', 'student');
+    const pending = await createCard(deployment, tutor, 'Anna', owner.email);
+    await signUpOnInvitation(deployment, pending.link, owner, 'en');
+    await control.tick();
+    await confirmFromAnotherBrowser(deployment, owner, confirmationToken(await control.mail(owner.email)));
+    const ended = await seedActiveStudent(deployment, tutor, 'Clara');
+    await endRelationship(deployment, tutor, ended.cardId);
+    await createCard(deployment, tutor, 'Boris', null);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto('/schedule/new');
+
+    const students = page.getByRole('main').getByRole('list', { name: 'Students' });
+    await expect(students.getByRole('button')).toHaveCount(1);
+    await expect(students.getByRole('button', { name: 'Boris' })).toHaveAccessibleDescription(
+      'No account yet: only you see the lesson',
+    );
+  });
 
   test('schedule › the audience picker shows more students with focus on the first new one', async ({
     page,

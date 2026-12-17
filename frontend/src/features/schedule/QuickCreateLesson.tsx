@@ -202,6 +202,7 @@ export function QuickCreateLesson({
         </p>
         <form ref={form} onSubmit={submit} onInput={inputChanged} noValidate className="flex flex-col gap-4">
           <AudiencePicker
+            purpose="lesson"
             chosen={audience}
             preselected={null}
             searchField={searchField}

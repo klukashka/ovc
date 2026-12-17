@@ -17,13 +17,18 @@ afterEach(() => {
 
 const origin = 'https://ovc.example';
 
-function studentSearches(server: FakeAuthServer): (string | null)[] {
+function studentSearches(server: FakeAuthServer, start: number): (string | null)[] {
   return server.sentAddresses
+    .slice(start)
     .filter((address) => address.pathname === '/api/v1/students')
     .map((address) => address.searchParams.get('q'));
 }
 
-async function showPicker(server: FakeAuthServer, scheduler: ManualScheduler): Promise<void> {
+async function showPicker(
+  server: FakeAuthServer,
+  scheduler: ManualScheduler,
+  purpose: 'lesson' | 'assignment' = 'lesson',
+): Promise<number> {
   server.addAccount({ id: 'tutor-1', name: 'Мария', email: 'maria@example.org', password: 'a long password' });
   const session = new Session({
     origin,
@@ -32,14 +37,18 @@ async function showPicker(server: FakeAuthServer, scheduler: ManualScheduler): P
     scheduler: manualScheduler(),
   });
   await session.signIn('maria@example.org', 'a long password');
+  const client = createApiClient(origin, session.authorizedFetch);
+  await client.POST('/api/v1/students', { body: { display_name: 'Вера' } });
+  const start = server.sentAddresses.length;
   const i18n = await createI18n('ru');
   render(
     <SchedulerContext value={scheduler}>
       <SessionContext value={session}>
-        <ApiClientContext value={createApiClient(origin, session.authorizedFetch)}>
+        <ApiClientContext value={client}>
           <QueryClientProvider client={new QueryClient()}>
             <I18nextProvider i18n={i18n}>
               <AudiencePicker
+                purpose={purpose}
                 chosen={null}
                 preselected={null}
                 searchField={createRef<HTMLInputElement>()}
@@ -55,15 +64,34 @@ async function showPicker(server: FakeAuthServer, scheduler: ManualScheduler): P
     </SchedulerContext>,
   );
   await waitFor(() => {
-    expect(studentSearches(server)).toEqual([null]);
+    expect(studentSearches(server, start)).toEqual([null]);
   });
+  return start;
 }
 
 describe('the audience picker search', () => {
+  test('the lesson picker explains who sees an invitation-only lesson', async () => {
+    const server = new FakeAuthServer();
+
+    await showPicker(server, manualScheduler(), 'lesson');
+
+    const row = await screen.findByRole('button', { name: 'Вера' });
+    expect(row.getAttribute('aria-describedby')).toBe(screen.getByText('Аккаунта ещё нет: урок видите только вы').id);
+  });
+
+  test('the assignment picker excludes invited cards', async () => {
+    const server = new FakeAuthServer();
+
+    await showPicker(server, manualScheduler(), 'assignment');
+
+    expect(await screen.findByText('Ничего не найдено')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Вера' })).toBeNull();
+  });
+
   test('a burst of typing sends one search for the settled text', async () => {
     const server = new FakeAuthServer();
     const scheduler = manualScheduler();
-    await showPicker(server, scheduler);
+    const start = await showPicker(server, scheduler);
     const search = screen.getByLabelText('Поиск ученика или группы');
 
     for (const typed of ['А', 'Ан', 'Анн', 'Анна']) {
@@ -76,8 +104,8 @@ describe('the audience picker search', () => {
     });
 
     await waitFor(() => {
-      expect(studentSearches(server)).toContain('Анна');
+      expect(studentSearches(server, start)).toContain('Анна');
     });
-    expect(studentSearches(server)).toEqual([null, 'Анна']);
+    expect(studentSearches(server, start)).toEqual([null, 'Анна']);
   });
 });

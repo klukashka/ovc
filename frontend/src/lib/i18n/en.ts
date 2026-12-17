@@ -384,6 +384,7 @@ export const en: Resources = {
     students: 'Students',
     groups: 'Groups',
     nothingFound: 'Nothing found',
+    noAccountYet: 'No account yet: only you see the lesson',
     emailNotConfirmed: 'Email not confirmed',
     lessonTitle: 'Title',
     titleHint: 'Students see the title',

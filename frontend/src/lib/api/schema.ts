@@ -16735,7 +16735,7 @@ export interface operations {
     "students-list": {
         parameters: {
             query?: {
-                state?: "active" | "invited" | "ended";
+                state?: "active" | "invited" | "ended" | "lessons";
                 group?: string;
                 q?: string;
                 limit?: number;
@@ -20594,7 +20594,7 @@ export const pathsApiV1ProgramsScopeIdLessonsLesson_idHomeworkGetParametersPathS
 export const pathsApiV1ProgramsScopeIdLessonsLesson_idHomeworkPutParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons/{lesson_id}/homework"]["put"]["parameters"]["path"]["scope"]> = ["students", "groups"];
 export const pathsApiV1ProgramsScopeIdLessonsLesson_idMaterialsPutParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons/{lesson_id}/materials"]["put"]["parameters"]["path"]["scope"]> = ["students", "groups"];
 export const pathsApiV1ProgramsScopeIdLessonsLesson_idPublicationPostParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons/{lesson_id}/publication"]["post"]["parameters"]["path"]["scope"]> = ["students", "groups"];
-export const pathsApiV1StudentsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/students"]["get"]["parameters"]["query"]["state"]> = ["active", "invited", "ended"];
+export const pathsApiV1StudentsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/students"]["get"]["parameters"]["query"]["state"]> = ["active", "invited", "ended", "lessons"];
 export const pathsApiV1UploadsPostParametersQueryContextValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/uploads"]["post"]["parameters"]["query"]["context"]> = ["avatar", "chat", "library", "prompt_image", "answer", "corrected"];
 export const bankBasketAdditionBankValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankBasketAddition"]["bank"]> = ["shared", "own"];
 export const bankBuildModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankBuild"]["mode"]> = ["basket", "draw", "full"];

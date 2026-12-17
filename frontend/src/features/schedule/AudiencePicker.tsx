@@ -34,14 +34,25 @@ export function audienceOf(value: unknown): Audience | undefined {
 
 export { searchDelayMilliseconds };
 
-function schedulableStudentsKey(search: string): readonly unknown[] {
-  return [...studentsKey, 'schedulable', search];
+type Purpose = 'lesson' | 'assignment';
+
+function schedulableStudentsKey(purpose: Purpose, search: string): readonly unknown[] {
+  return [...studentsKey, 'schedulable', purpose, search];
 }
 
-async function fetchStudentsPage(client: ApiClient, search: string, cursor: string | null): Promise<StudentCardPage> {
+async function fetchStudentsPage(
+  client: ApiClient,
+  purpose: Purpose,
+  search: string,
+  cursor: string | null,
+): Promise<StudentCardPage> {
   const { data, error, response } = await client.GET('/api/v1/students', {
     params: {
-      query: { state: 'active', ...(search === '' ? {} : { q: search }), ...(cursor === null ? {} : { cursor }) },
+      query: {
+        state: purpose === 'lesson' ? 'lessons' : 'active',
+        ...(search === '' ? {} : { q: search }),
+        ...(cursor === null ? {} : { cursor }),
+      },
     },
   });
   if (data === undefined) {
@@ -50,7 +61,7 @@ async function fetchStudentsPage(client: ApiClient, search: string, cursor: stri
   return data;
 }
 
-function schedulable(card: StudentCardSummary): boolean {
+function assignmentAudience(card: StudentCardSummary): boolean {
   return card.state === 'active' || card.state === 'provisional';
 }
 
@@ -86,7 +97,7 @@ function Choice({
             {label}
           </span>
           {hint === null ? null : (
-            <span id={hintId} className="truncate text-text-muted">
+            <span id={hintId} className="text-text-muted">
               {hint}
             </span>
           )}
@@ -103,12 +114,14 @@ function isListed(audience: Audience, cards: readonly StudentCardSummary[], grou
 }
 
 function Choices({
+  purpose,
   search,
   preselected,
   groupsWithMembers,
   searchField,
   onChoose,
 }: {
+  readonly purpose: Purpose;
   readonly search: string;
   readonly preselected: Audience | null;
   readonly groupsWithMembers: boolean;
@@ -118,15 +131,16 @@ function Choices({
   const { t } = useTranslation();
   const client = useApiClient();
   const students = useInfiniteQuery({
-    queryKey: schedulableStudentsKey(search),
-    queryFn: ({ pageParam }) => fetchStudentsPage(client, search, pageParam),
+    queryKey: schedulableStudentsKey(purpose, search),
+    queryFn: ({ pageParam }) => fetchStudentsPage(client, purpose, search, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
     placeholderData: (previous) => previous,
     retry: false,
   });
   const groups = useQuery({ queryKey: groupsKey, queryFn: () => fetchGroups(client), retry: false });
-  const cards = (students.data?.pages.flatMap((page) => page.items) ?? []).filter(schedulable);
+  const listed = students.data?.pages.flatMap((page) => page.items) ?? [];
+  const cards = purpose === 'lesson' ? listed : listed.filter(assignmentAudience);
   const { listRef, loadingMore } = useFocusOnFirstNewRow<HTMLUListElement>(
     cards.length,
     ':scope > li button',
@@ -172,7 +186,13 @@ function Choices({
             <Choice
               key={card.id}
               label={card.display_name}
-              hint={card.state === 'provisional' ? t('newLesson.emailNotConfirmed') : null}
+              hint={
+                card.state === 'invited'
+                  ? t('newLesson.noAccountYet')
+                  : card.state === 'provisional'
+                    ? t('newLesson.emailNotConfirmed')
+                    : null
+              }
               dot={null}
               onChoose={() => {
                 onChoose({ kind: 'one_to_one', id: card.id, name: card.display_name });
@@ -212,6 +232,7 @@ function Choices({
 type PendingFocus = 'search' | 'change' | null;
 
 export function AudiencePicker({
+  purpose,
   chosen,
   preselected,
   groupsWithMembers = false,
@@ -221,6 +242,7 @@ export function AudiencePicker({
   onChoose,
   onClear,
 }: {
+  readonly purpose: Purpose;
   readonly chosen: Audience | null;
   readonly preselected: Audience | null;
   readonly groupsWithMembers?: boolean;
@@ -302,6 +324,7 @@ export function AudiencePicker({
         </p>
       )}
       <Choices
+        purpose={purpose}
         search={settledSearch}
         preselected={preselected}
         groupsWithMembers={groupsWithMembers}

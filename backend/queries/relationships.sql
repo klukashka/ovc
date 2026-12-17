@@ -42,7 +42,7 @@ WHERE relationships.tutor_id = @tutor_id
     AND (
         NOT sqlc.arg(no_lesson)::boolean
         OR (
-            state IN ('active', 'provisional')
+            state IN ('invited', 'provisional', 'active')
             AND NOT EXISTS (
                 SELECT 1 FROM lessons AS own
                 WHERE own.relationship_id = relationships.id AND own.tutor_id = relationships.tutor_id
