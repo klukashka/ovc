@@ -155,17 +155,28 @@ export class HistoryRefresh {
       signal.throwIfAborted();
       if (!this.current()) throw cancelled();
       this.fullRequired = false;
-      const floor = this.cache.getQueryData<MessagePage>(messagesKey(this.channelId))?.items.at(-1)?.seq ?? oldest();
+      const previous = this.cache.getQueryData<MessagePage>(messagesKey(this.channelId));
+      const cachedFloor = previous?.items.at(-1)?.seq;
+      const floor = cachedFloor ?? oldest();
       const items: Message[] = [];
       let cursor: string | null = null;
       let peerReadSeq: number | null = null;
       do {
         const page = await fetchMessages(this.client, this.channelId, cursor, signal);
         if (!this.current()) throw cancelled();
-        items.push(...page.items);
         peerReadSeq ??= page.peer_read_seq;
+        const boundary = Math.min(floor ?? Infinity, oldest() ?? Infinity);
+        if (previous?.next_cursor != null && boundary === cachedFloor) {
+          const index = page.items.findIndex((item) => item.seq === boundary);
+          if (index >= 0 && index < page.items.length - 1) {
+            items.push(...page.items.slice(0, index + 1));
+            cursor = previous.next_cursor;
+            break;
+          }
+        }
+        items.push(...page.items);
         cursor = page.next_cursor;
-        if ((items.at(-1)?.seq ?? 0) <= Math.min(floor ?? Infinity, oldest() ?? Infinity)) break;
+        if ((items.at(-1)?.seq ?? 0) <= boundary) break;
       } while (cursor !== null);
       signal.throwIfAborted();
       if (!this.current()) throw cancelled();
