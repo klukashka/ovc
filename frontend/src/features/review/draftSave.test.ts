@@ -104,6 +104,38 @@ function setup(position: DraftPosition = { revision: 1, version: 0 }): Setup {
 
 const networkError = apiErrorFrom(0, undefined);
 
+function grade(points: number): DraftBody {
+  return {
+    feedback: '',
+    items: [
+      {
+        question_id: 'question-1',
+        points,
+        override_points: null,
+        override_reason: null,
+        comment: '',
+        corrected_attachment_ids: [],
+      },
+    ],
+  };
+}
+
+const invalidPoints = apiErrorFrom(422, {
+  error: {
+    code: 'validation_failed',
+    message: 'Maximum 5 points',
+    request_id: 'r',
+    fields: [{ path: 'body.items[0].points', code: 'invalid' }],
+  },
+});
+
+function pendingGrade(): Setup {
+  const state = setup({ revision: 2, version: 3 });
+  state.save.changed(grade(6));
+  state.scheduler.pass(draftSaveDelayMilliseconds);
+  return state;
+}
+
 describe('review draft autosave', () => {
   test('the delay before a draft save is exactly 1000 milliseconds', () => {
     const { scheduler, server, save } = setup();
@@ -269,6 +301,70 @@ describe('review draft autosave', () => {
 
     await expect(flushed).resolves.toBe(true);
     expect(server.received).toHaveLength(0);
+  });
+
+  for (const elapsed of [0, draftSaveDelayMilliseconds]) {
+    test(`a 422 arriving ${String(elapsed)} ms after a correction saves the new grade once`, async () => {
+      const { scheduler, server, save, refused } = pendingGrade();
+      save.changed(grade(4));
+      scheduler.pass(elapsed);
+
+      await server.pending(0).answer({ kind: 'invalid', error: invalidPoints });
+      const status = save.snapshot();
+      scheduler.pass(draftSaveDelayMilliseconds);
+      await server.pending(1).answer({ kind: 'saved', submission: submissionAt({ revision: 2, version: 4 }) });
+      scheduler.pass(draftSaveDelayMilliseconds * 2);
+
+      expect(status).toBe('pending');
+      expect(refused).toEqual([]);
+      expect(server.received.map((entry) => entry.request)).toEqual([
+        { revision: 2, version: 3, saveId: 'save-1', body: grade(6) },
+        { revision: 2, version: 3, saveId: 'save-2', body: grade(4) },
+      ]);
+      expect(save.snapshot()).toBe('saved');
+    });
+  }
+
+  test('a 422 without a correction reports the field error and does not retry', async () => {
+    const { scheduler, server, save, refused } = pendingGrade();
+
+    await server.pending(0).answer({ kind: 'invalid', error: invalidPoints });
+    scheduler.pass(draftSaveDelayMilliseconds * 5);
+
+    expect(refused).toEqual([{ kind: 'invalid', error: invalidPoints }]);
+    expect(save.snapshot()).toBe('refused');
+    expect(server.received).toHaveLength(1);
+  });
+
+  test('a stale 422 fails the waiting flush and defers the correction until release', async () => {
+    const { scheduler, server, save, refused } = pendingGrade();
+    save.changed(grade(4));
+    const flushed = save.flush(true);
+    save.hold();
+
+    await server.pending(0).answer({ kind: 'invalid', error: invalidPoints });
+    scheduler.pass(draftSaveDelayMilliseconds * 2);
+    const whileHeld = server.received.length;
+    save.release();
+    scheduler.pass(draftSaveDelayMilliseconds);
+
+    await expect(flushed).resolves.toBe(false);
+    expect(whileHeld).toBe(1);
+    expect(refused).toEqual([]);
+    expect(server.pending(1).request.body).toEqual(grade(4));
+  });
+
+  test('a late 422 cannot restart a stopped draft', async () => {
+    const { scheduler, server, save, refused } = pendingGrade();
+    save.changed(grade(4));
+    save.stop();
+
+    await server.pending(0).answer({ kind: 'invalid', error: invalidPoints });
+    scheduler.pass(draftSaveDelayMilliseconds * 2);
+
+    expect(save.snapshot()).toBe('stopped');
+    expect(server.received).toHaveLength(1);
+    expect(refused).toEqual([]);
   });
 
   test('a field refusal is reported and the next change saves again with a new identifier', async () => {
