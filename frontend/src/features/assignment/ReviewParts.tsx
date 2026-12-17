@@ -19,13 +19,26 @@ export function RevealedPart({
   readonly revealed: RevealedAnswer;
 }): ReactElement | null {
   const { t } = useTranslation();
-  const accepted = (block.type === 'short_text' || 'structure' in block) && revealed.acceptedAnswers.length > 0;
+  const accepted = block.type === 'short_text' && revealed.acceptedAnswers.length > 0;
+  const structured = 'structure' in block && revealed.acceptedAnswers.length > 0;
   const value = block.type === 'short_number' ? revealed.correctValue : null;
-  if (!accepted && value === null && revealed.explanation === '') {
+  if (!accepted && !structured && value === null && revealed.explanation === '') {
     return null;
   }
   return (
     <div data-revealed="" className="flex flex-col gap-1 rounded-md border border-border p-3">
+      {structured ? (
+        <>
+          <p>{t('assignment.revealed.accepted', { answers: '' }).trimEnd()}</p>
+          <ol className="list-decimal ps-8">
+            {revealed.acceptedAnswers.map((part, index) => (
+              <li key={index} className="break-words whitespace-pre-wrap">
+                <bdi dir="auto">{part}</bdi>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
       {accepted ? (
         <p dir="auto" className="break-words">
           {t('assignment.revealed.accepted', { answers: revealed.acceptedAnswers.join(', ') })}
