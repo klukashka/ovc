@@ -11,12 +11,11 @@ import (
 func TestOnlyAStudentOnAnOpenLinkWritesOpenWork(t *testing.T) {
 	t.Parallel()
 	writableStatuses := []domain.SubmissionStatus{domain.SubmissionNotStarted, domain.SubmissionDraft, domain.SubmissionReturned}
-	writableLinks := []domain.RelationshipState{domain.RelationshipActive, domain.RelationshipProvisional}
 	var wrong []string
 
 	for _, status := range domain.SubmissionStatuses {
 		for _, link := range domain.RelationshipStates {
-			want := slices.Contains(writableStatuses, status) && slices.Contains(writableLinks, link)
+			want := slices.Contains(writableStatuses, status) && link == domain.RelationshipActive
 			if domain.WritableStudentSubmission(status, link) != want {
 				wrong = append(wrong, string(status)+"/"+string(link))
 			}
@@ -25,6 +24,26 @@ func TestOnlyAStudentOnAnOpenLinkWritesOpenWork(t *testing.T) {
 
 	if len(wrong) != 0 || len(domain.SubmissionStatuses) != 6 || len(domain.RelationshipStates) != 6 {
 		t.Fatalf("the writability rule disagrees for %v", wrong)
+	}
+}
+
+func TestStudentsReadOnlyActiveIssuesOnActiveOrEndedLinks(t *testing.T) {
+	t.Parallel()
+	var wrong []string
+
+	for _, link := range domain.RelationshipStates {
+		for _, status := range []domain.IssueStatus{domain.IssueActive, domain.IssueWithdrawn} {
+			for _, marked := range []bool{false, true} {
+				want := status == domain.IssueActive && !marked && (link == domain.RelationshipActive || link == domain.RelationshipEnded)
+				if domain.ReadableStudentSubmission(status, marked, link) != want {
+					wrong = append(wrong, string(link)+"/"+string(status))
+				}
+			}
+		}
+	}
+
+	if len(wrong) != 0 || len(domain.RelationshipStates) != 6 {
+		t.Fatalf("the readability rule disagrees for %v", wrong)
 	}
 }
 

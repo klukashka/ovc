@@ -528,12 +528,13 @@ func TestFeedbackSeenLimitIsPerStudentAndHourly(t *testing.T) {
 
 func markedErasureFixture(t *testing.T) erasureFixture {
 	t.Helper()
-	f := newErasureFixture(t)
+	f := newActiveErasureFixture(t)
 	h := f.h
 	h.submitted(t, f.studentToken, f.submission, h.studentWork(t, f.studentToken, f.submission).Version)
 	h.reviewSaved(t, f.tutorToken, f.submission, reviewJSON(t, 1, 0, saveID(2), "Good", fullyScored("Nice")...))
 	checked := h.published(t, f.tutorToken, f.submission, domain.ReviewCheck, 1)
 	h.mustAnswer(t, h.markFeedbackSeen(t, f.studentToken, f.submission, checked.Version), http.StatusNoContent)
+	h.setRelationshipState(t, f.card, domain.RelationshipProvisional)
 	return f
 }
 

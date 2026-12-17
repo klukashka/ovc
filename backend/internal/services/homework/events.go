@@ -20,12 +20,17 @@ type recipient struct {
 
 func (s *Service) announceCreated(
 	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, issue domain.IssueID, lesson *domain.LessonID,
-	submissions []repositories.NewSubmission, now time.Time,
+	audience lockedAudience, now time.Time,
 ) error {
+	submissions := audience.recipients
+	all := make([]domain.SubmissionID, 0, len(submissions))
 	recipients := make([]recipient, 0, len(submissions))
 	emails := make([]repositories.QueuedOutboxRow, 0, len(submissions))
 	for _, submission := range submissions {
-		recipients = append(recipients, recipient{submission: submission.ID, relationship: submission.Relationship, student: submission.Student})
+		all = append(all, submission.ID)
+		if audience.readable {
+			recipients = append(recipients, recipient{submission: submission.ID, relationship: submission.Relationship, student: submission.Student})
+		}
 		payload, err := json.Marshal(domain.IssueCreatedPayload{Submission: hex.EncodeToString(submission.ID[:])})
 		if err != nil {
 			return fmt.Errorf("encode the issue created payload: %w", err)
@@ -40,10 +45,6 @@ func (s *Service) announceCreated(
 		Lane: domain.LaneEmail, Priority: domain.PriorityNormal, Kind: domain.EventIssueCreated, NextAttemptAt: now, CreatedAt: now, Rows: emails,
 	}); err != nil {
 		return err
-	}
-	all := make([]domain.SubmissionID, 0, len(recipients))
-	for _, recipient := range recipients {
-		all = append(all, recipient.submission)
 	}
 	return signalIssue(ctx, repos, tutor, issue, lessonsOf(lesson), all, recipients)
 }

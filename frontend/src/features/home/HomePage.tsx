@@ -11,8 +11,7 @@ import { PageColumns } from '../../components/ui/PageColumns.tsx';
 import { SectionHead } from '../../components/ui/SectionHead.tsx';
 import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
-import { reachable } from '../../routes/access.ts';
-import { provisionallyLinked, useProvisionalLink } from '../../routes/provisionalLink.ts';
+import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import type { MyTutor } from '../tutors/api.ts';
 import { CodeEntry } from '../tutors/CodeEntry.tsx';
 import { hasPendingRequest, useSentRequests } from '../tutors/SentRequests.tsx';
@@ -23,6 +22,7 @@ import { NextLesson, NextSevenDays } from './HomeLessons.tsx';
 import { HomeFirstLoad, HomeRefetchNotice } from './HomeLoadState.tsx';
 import { TodoPanel } from './TodoPanel.tsx';
 import { TutorFilter } from './TutorFilter.tsx';
+import { recentUpdateTextLoaders } from './recentUpdateTexts.ts';
 import { RecentUpdates } from './RecentUpdates.tsx';
 import { UnconfirmedSections } from './UnconfirmedSections.tsx';
 
@@ -105,9 +105,10 @@ export function HomePage(): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const queryClient = useQueryClient();
+  const recentTexts = useFeatureTexts('recentUpdates', recentUpdateTextLoaders);
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const requested = params.get('tutor');
+  const requested = me.state === 'active' ? params.get('tutor') : null;
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const refusedHere = requested !== null && refusal?.entry === location.key && refusal.value === requested;
   const known = latestStudentHome(queryClient);
@@ -131,8 +132,6 @@ export function HomePage(): ReactElement {
       focusHeadingIfLost();
     }
   }, [unavailable]);
-  const provisionalLink = useProvisionalLink(me);
-  const homeworkShown = reachable(me, '/homework', provisionallyLinked(provisionalLink));
   const home = query.data ?? lastHome;
   const choiceFailed = query.data === undefined && query.isError && !unavailable;
   const read = {
@@ -144,11 +143,34 @@ export function HomePage(): ReactElement {
   const tutors = home === undefined ? [] : home.tutors.map(asMyTutor);
   const matched = unavailable ? null : requested;
   const scheduleAddress =
-    me.state !== 'active' && tutors.length === 0
+    me.state !== 'active'
       ? null
       : matched === null
         ? '/schedule'
         : `/schedule?${new URLSearchParams({ tutor: matched }).toString()}`;
+  if (me.state !== 'active') {
+    return (
+      <Page titleSize="display">
+        {home === undefined ? (
+          <HomeFirstLoad query={read} />
+        ) : (
+          <>
+            <UnconfirmedSections linked={home.tutors.some((tutor) => tutor.state === 'provisional')} />
+            <PageColumns
+              asideLabel={recentTexts.ready ? t('recentUpdates.heading') : ''}
+              main={
+                <>
+                  <HomeRefetchNotice query={read} />
+                  <StudentTutors tutors={tutors} />
+                </>
+              }
+              aside={<RecentUpdates items={home.recent_updates} me={me} />}
+            />
+          </>
+        )}
+      </Page>
+    );
+  }
   return (
     <Page titleSize="display">
       <p className="-mt-4 text-text-muted">
@@ -156,7 +178,6 @@ export function HomePage(): ReactElement {
           ? ' '
           : t('home.summary', { count: home.today_lessons_count })}
       </p>
-      <UnconfirmedSections me={me} link={provisionalLink} />
       {home === undefined ? (
         <HomeFirstLoad query={read} />
       ) : (
@@ -198,12 +219,8 @@ export function HomePage(): ReactElement {
                       failedAt: query.errorUpdatedAt,
                     }}
                   />
-                  {homeworkShown ? (
-                    <>
-                      <TodoPanel part={home.todo} tutor={matched} />
-                      <CheckedPanel items={home.recently_checked} tutor={matched} />
-                    </>
-                  ) : null}
+                  <TodoPanel part={home.todo} tutor={matched} />
+                  <CheckedPanel items={home.recently_checked} tutor={matched} />
                 </>
               )}
             </>

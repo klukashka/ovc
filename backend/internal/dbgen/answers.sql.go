@@ -99,7 +99,7 @@ SELECT
         JOIN relationships ON relationships.id = submissions.relationship_id
         JOIN users AS tutor ON tutor.id = submissions.tutor_id
         WHERE submissions.student_id = $1 AND submissions.status IN ('not_started', 'draft', 'returned')
-            AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+            AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
             AND (tutor.state <> 'deleted' OR tutor.deleted_at > $2::timestamptz)
         LIMIT $3
     ) AS todo)::bigint AS todo,
@@ -109,7 +109,7 @@ SELECT
         JOIN relationships ON relationships.id = submissions.relationship_id
         JOIN users AS tutor ON tutor.id = submissions.tutor_id
         WHERE submissions.student_id = $1 AND submissions.status = 'closed'
-            AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+            AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
             AND (tutor.state <> 'deleted' OR tutor.deleted_at > $2::timestamptz)
         LIMIT $3
     ) AS closed)::bigint AS closed
@@ -254,7 +254,7 @@ func (q *Queries) GetServableAnswerFile(ctx context.Context, arg GetServableAnsw
 const getStudentAssignmentTutor = `-- name: GetStudentAssignmentTutor :one
 SELECT relationships.id FROM relationships
 JOIN users AS tutor ON tutor.id = relationships.tutor_id
-WHERE relationships.id = $1 AND relationships.student_id = $2 AND relationships.state IN ('active', 'provisional', 'ended')
+WHERE relationships.id = $1 AND relationships.student_id = $2 AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > $3::timestamptz)
 `
 
@@ -574,7 +574,7 @@ JOIN issues ON issues.id = submissions.issue_id
 JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = $1 AND submissions.status = 'checked'
-    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > $2::timestamptz)
     AND ($3::uuid IS NULL OR submissions.relationship_id = $3::uuid)
     AND (
@@ -664,7 +664,7 @@ JOIN issues ON issues.id = submissions.issue_id
 JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = $1 AND submissions.status = 'closed'
-    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > $2::timestamptz)
     AND ($3::uuid IS NULL OR submissions.relationship_id = $3::uuid)
     AND (
@@ -754,7 +754,7 @@ JOIN issues ON issues.id = submissions.issue_id
 JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = $1 AND submissions.status = 'submitted'
-    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > $2::timestamptz)
     AND ($3::uuid IS NULL OR submissions.relationship_id = $3::uuid)
     AND (
@@ -844,7 +844,7 @@ JOIN issues ON issues.id = submissions.issue_id
 JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = $1 AND submissions.status IN ('not_started', 'draft', 'returned')
-    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'provisional', 'ended')
+    AND issues.status = 'active' AND issues.erase_pending_since IS NULL AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > $2::timestamptz)
     AND ($3::uuid IS NULL OR submissions.relationship_id = $3::uuid)
     AND (
@@ -1526,7 +1526,7 @@ WHERE attachment_references.attachment_id = $1 AND attachment_references.ref_kin
     AND (
         (submissions.tutor_id = $2::uuid AND relationships.state NOT IN ('reclaim_pending', 'discarded'))
         OR (submissions.student_id = $2::uuid AND issues.status = 'active'
-            AND relationships.state IN ('active', 'provisional', 'ended') AND (tutor.state <> 'deleted' OR tutor.deleted_at > $3::timestamptz))
+            AND relationships.state IN ('active', 'ended') AND (tutor.state <> 'deleted' OR tutor.deleted_at > $3::timestamptz))
     )
 ORDER BY submissions.id
 `

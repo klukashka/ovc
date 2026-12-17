@@ -464,7 +464,9 @@ func TestErasedNameLabels(t *testing.T) {
 	if err := json.Unmarshal([]byte(h.cardCall(t, token, http.MethodGet, card.ID, "", "").body), &channel); err != nil || channel.ChannelID == nil {
 		t.Fatal("the provisional card has no direct channel")
 	}
+	restore := h.beginHistoricalChat(t, card.ID)
 	h.mustAnswer(t, h.sendMessage(t, studentToken, *channel.ChannelID, "Hello from the provisional account", nil, ""), http.StatusCreated)
+	restore()
 	h.tickAt(t, time.Date(2030, time.March, 13, 9, 0, 0, 0, time.UTC))
 	token = h.relogin(t, tutorEmail)
 	mailBeforeRemoval := len(h.mailTo(t, tutorEmail))

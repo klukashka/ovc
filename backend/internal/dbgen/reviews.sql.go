@@ -888,7 +888,7 @@ WHERE attachment_references.attachment_id = $1 AND attachment_references.ref_kin
     AND (
         submissions.tutor_id = $2::uuid
         OR (submissions.student_id = $2::uuid AND issues.status = 'active'
-            AND relationships.state IN ('active', 'provisional', 'ended') AND (tutor.state <> 'deleted' OR tutor.deleted_at > $3::timestamptz)
+            AND relationships.state IN ('active', 'ended') AND (tutor.state <> 'deleted' OR tutor.deleted_at > $3::timestamptz)
             AND review_revisions.state = 'published' AND submissions.published_revision_id = review_revisions.id)
     )
 ORDER BY review_revisions.id

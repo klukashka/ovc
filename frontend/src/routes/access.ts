@@ -20,7 +20,6 @@ const confirmationAddress = '/verify-email';
 export const signInAddress = '/login';
 export const reclaimAddress = '/reclaim';
 const unconfirmedStudentSections: readonly string[] = ['/home', '/tutors', '/settings'];
-const provisionalLessonSections: readonly string[] = ['/schedule', '/lessons', '/messages', '/homework'];
 
 export function homeOf(me: Me): string {
   return me.role === 'tutor' ? '/today' : '/home';
@@ -34,18 +33,11 @@ function withinSection(pathname: string, section: string): boolean {
   return pathname === section || pathname.startsWith(`${section}/`);
 }
 
-export function needsProvisionalLink(me: Me, pathname: string): boolean {
-  return confinedToConfirmation(me) && provisionalLessonSections.some((section) => withinSection(pathname, section));
-}
-
-export function reachable(me: Me, pathname: string, provisionalLink = false): boolean {
+export function reachable(me: Me, pathname: string): boolean {
   if (!confinedToConfirmation(me)) {
     return true;
   }
-  const sections = provisionalLink
-    ? [...unconfirmedStudentSections, ...provisionalLessonSections]
-    : unconfirmedStudentSections;
-  return sections.some((section) => withinSection(pathname, section));
+  return unconfirmedStudentSections.some((section) => withinSection(pathname, section));
 }
 
 function anonymousRedirect(address: Address): string {
@@ -61,13 +53,7 @@ function afterSignIn(me: Me, address: Address, origin: string): string {
   return requested ?? homeOf(me);
 }
 
-function signedInAccess(
-  me: Me,
-  audience: Audience,
-  address: Address,
-  origin: string,
-  provisionalLink: boolean,
-): Access {
+function signedInAccess(me: Me, audience: Audience, address: Address, origin: string): Access {
   switch (audience) {
     case 'guest':
       return { kind: 'redirect', to: afterSignIn(me, address, origin) };
@@ -83,7 +69,7 @@ function signedInAccess(
     case 'tutor':
     case 'student':
     case 'shared':
-      if (!reachable(me, address.pathname, provisionalLink)) {
+      if (!reachable(me, address.pathname)) {
         return { kind: 'redirect', to: confirmationAddress };
       }
       if (audience !== 'shared' && audience !== me.role) {
@@ -93,13 +79,7 @@ function signedInAccess(
   }
 }
 
-export function routeAccess(
-  state: SessionState,
-  audience: Audience,
-  address: Address,
-  origin: string,
-  provisionalLink = false,
-): Access {
+export function routeAccess(state: SessionState, audience: Audience, address: Address, origin: string): Access {
   switch (state.kind) {
     case 'unknown':
       return { kind: 'pending' };
@@ -114,6 +94,6 @@ export function routeAccess(
       }
       return { kind: 'redirect', to: state.reason === 'anonymous' ? anonymousRedirect(address) : signInAddress };
     case 'signedIn':
-      return signedInAccess(state.me, audience, address, origin, provisionalLink);
+      return signedInAccess(state.me, audience, address, origin);
   }
 }

@@ -22,14 +22,10 @@ func TestHomeworkRemovalRacesWrites(t *testing.T) {
 			t.Parallel()
 			f := newErasureFixture(t)
 			h := f.h
-			version := h.studentWork(t, f.studentToken, f.submission).Version
-			table := "submissions"
-			id := f.submission
-			if removalFirst {
-				table, id = "issues", f.issue
-			}
-			release := h.holdRow(t, "SELECT "+lockedRowPosition+" FROM "+table+" WHERE id = $1::uuid FOR UPDATE", id)
-			saveBody := answersJSON(t, version, saveID(30), typedAnswer(workQuestion(5), "Racing answer"))
+			frames := h.recordFrames(t)
+			beforeRows := h.notificationRows(t, f.student)
+			release := h.holdRow(t, "SELECT "+lockedRowPosition+" FROM issues WHERE id = $1::uuid FOR UPDATE", f.issue)
+			saveBody := answersJSON(t, f.version, saveID(30), typedAnswer(workQuestion(5), "Racing answer"))
 			var removal, saving <-chan pendingAnswer
 
 			if removalFirst {
@@ -46,15 +42,23 @@ func TestHomeworkRemovalRacesWrites(t *testing.T) {
 			saved, removed := awaitAnswer(t, saving), awaitAnswer(t, removal)
 
 			h.mustAnswer(t, removed, http.StatusOK)
-			if removalFirst {
-				assertRefused(t, "autosave after removal", saved, http.StatusNotFound, "not_found")
-			} else {
-				h.mustAnswer(t, saved, http.StatusOK)
+			assertRefused(t, "autosave during removal", saved, http.StatusNotFound, "not_found")
+			sent := frames.settle(t, h)
+			if len(homeworkFramesTo(sent, f.student)) != 0 || notificationFrames(sent, f.student) != 0 || h.notificationRows(t, f.student) != beforeRows || !hasFrame(sent, f.tutor, domain.EntitySubmission, f.submission) {
+				t.Fatalf("unexpected recipients during removal: %v", sent)
 			}
+			f.requireUnchangedDraft(t)
 			if h.countRows(t, "SELECT count(*) FROM issues WHERE id = $1::uuid AND erase_pending_since IS NOT NULL", f.issue) != 1 {
 				t.Fatal("racing removal lost its marker")
 			}
 		})
+	}
+}
+
+func (f erasureFixture) requireUnchangedDraft(t *testing.T) {
+	t.Helper()
+	if f.h.submissionField(t, f.submission, "status") != "draft" || f.h.submissionField(t, f.submission, "version") != fmt.Sprint(f.version) {
+		t.Fatal("a refused racing write changed the draft")
 	}
 }
 
@@ -224,9 +228,9 @@ func prepareLifecycleRaceRequest(t *testing.T, f erasureFixture, action string) 
 		request.table, request.id, request.success = "relationships", f.card, http.StatusCreated
 	case "submission":
 		request.path = submissionsRoute + f.submission + "/submit"
-		request.body = fmt.Sprintf(`{"version":%d}`, h.studentWork(t, f.studentToken, f.submission).Version)
+		request.body = fmt.Sprintf(`{"version":%d}`, f.version)
 	case "review publication":
-		h.submitted(t, f.studentToken, f.submission, h.studentWork(t, f.studentToken, f.submission).Version)
+		h.submitted(t, f.studentToken, f.submission, f.version)
 		h.reviewSaved(t, f.tutorToken, f.submission, reviewJSON(t, 1, 0, saveID(50), "Racing review", fullyScored("Review")...))
 		request.path, request.body, request.token = submissionsRoute+f.submission+"/check", `{"revision":1}`, f.tutorToken
 		request.table, request.id = "review_revisions", h.revisionID(t, f.submission, 1)
@@ -241,14 +245,14 @@ func TestHomeworkLifecycleRacesIssuingSubmissionAndPublication(t *testing.T) {
 			for _, action := range []string{"issuing", "submission", "review publication"} {
 				t.Run(fmt.Sprintf("deletion_%t/lifecycle_first_%t/%s", deletion, lifecycleFirst, action), func(t *testing.T) {
 					t.Parallel()
-					f := newErasureFixture(t)
+					f := newActiveErasureFixture(t)
 					h := f.h
-					if deletion {
-						h.setRelationshipState(t, f.card, domain.RelationshipActive)
-					}
 					request := prepareLifecycleRaceRequest(t, f, action)
+					if !deletion {
+						h.setRelationshipState(t, f.card, domain.RelationshipProvisional)
+					}
 					table, id := request.table, request.id
-					if lifecycleFirst {
+					if lifecycleFirst || (!deletion && action == "submission") {
 						table, id = "issues", f.issue
 					}
 					release := h.holdRow(t, "SELECT "+lockedRowPosition+" FROM "+table+" WHERE id = $1::uuid FOR UPDATE", id)
@@ -286,7 +290,10 @@ func TestHomeworkLifecycleRacesIssuingSubmissionAndPublication(t *testing.T) {
 						expected = http.StatusNoContent
 					}
 					h.mustAnswer(t, changed, expected)
-					if !lifecycleFirst {
+					if !deletion && action == "submission" {
+						assertRefused(t, "submit during removal", result, http.StatusNotFound, "not_found")
+						f.requireUnchangedDraft(t)
+					} else if !lifecycleFirst {
 						h.mustAnswer(t, result, request.success)
 					} else if !deletion {
 						assertRefused(t, "write after removal", result, http.StatusNotFound, "not_found")
@@ -298,10 +305,14 @@ func TestHomeworkLifecycleRacesIssuingSubmissionAndPublication(t *testing.T) {
 					if h.fileUsage(t, f.tutor) != usage || h.chargesOf(t, f.file) != 1 {
 						t.Fatal("lifecycle/write race released charges synchronously")
 					}
-					if lifecycleFirst && h.notificationRows(t, f.student) != beforeRows {
+					if (lifecycleFirst || !deletion) && h.notificationRows(t, f.student) != beforeRows {
 						t.Fatal("a refused racing write created a student notification")
 					}
-					if action != "review publication" || !deletion || !lifecycleFirst {
+					if !deletion {
+						if !hasFrame(sent, f.tutor, domain.EntitySubmission, f.submission) || len(homeworkFramesTo(sent, f.student)) != 0 || notificationFrames(sent, f.student) != 0 {
+							t.Fatalf("unexpected racing removal recipients: %v", sent)
+						}
+					} else if action != "review publication" || !lifecycleFirst {
 						if !hasFrame(sent, f.tutor, domain.EntitySubmission, f.submission) || !hasFrame(sent, f.student, domain.EntitySubmission, f.submission) {
 							t.Fatalf("missing authorized lifecycle/write recipients: %v", sent)
 						}
@@ -327,9 +338,6 @@ func TestHomeworkLifecycleRacesHeldUploadCompletion(t *testing.T) {
 				t.Parallel()
 				h, held := newHeldStorageHarness(t)
 				parties := h.workParties(t, workBlocks()...)
-				if !deletion {
-					h.setRelationshipState(t, parties.card.ID, domain.RelationshipProvisional)
-				}
 				usage := h.fileUsage(t, parties.tutor)
 				frames := h.recordFrames(t)
 				held.holdNext(func(request *http.Request) bool {
@@ -339,6 +347,9 @@ func TestHomeworkLifecycleRacesHeldUploadCompletion(t *testing.T) {
 				upload.begin(t, "held.pdf", pdfFile(1024))
 				written := upload.completeInBackground(nil)
 				held.awaitReached(t)
+				if !deletion {
+					h.setRelationshipState(t, parties.card.ID, domain.RelationshipProvisional)
+				}
 				lifecycle := func() <-chan pendingAnswer {
 					if deletion {
 						return h.deleteInBackground(parties.tutorToken, accountPassword)
@@ -372,20 +383,20 @@ func TestHomeworkLifecycleRacesHeldUploadCompletion(t *testing.T) {
 				if writeErr != nil {
 					t.Fatal(writeErr)
 				}
-				if !lifecycleFirst {
+				if !deletion {
+					assertRefused(t, "upload completion during removal", result, http.StatusNotFound, "not_found")
+				} else if !lifecycleFirst {
 					h.mustAnswer(t, result, http.StatusCreated)
-				} else if deletion {
-					assertRefused(t, "upload completion after deletion", result, http.StatusConflict, "not_editable")
 				} else {
-					assertRefused(t, "upload completion after removal", result, http.StatusNotFound, "not_found")
+					assertRefused(t, "upload completion after deletion", result, http.StatusConflict, "not_editable")
 				}
 				if h.fileUsage(t, parties.tutor) != usage || h.answerReferences(t, parties.submission) != 0 {
 					t.Fatal("unbound upload changed homework charges")
 				}
-				if !hasFrame(sent, parties.student, domain.EntitySubmission, parties.submission) || !hasFrame(sent, parties.tutor, domain.EntitySubmission, parties.submission) {
+				if hasFrame(sent, parties.student, domain.EntitySubmission, parties.submission) != deletion || !hasFrame(sent, parties.tutor, domain.EntitySubmission, parties.submission) {
 					t.Fatalf("missing final recipients: %v", sent)
 				}
-				if lifecycleFirst {
+				if lifecycleFirst || !deletion {
 					for _, row := range h.uploadsIn(t, parties.student, domain.ContextAnswer) {
 						if row.State == string(domain.AttachmentPending) || row.State == string(domain.AttachmentBound) {
 							t.Fatal("a late upload became publishable")

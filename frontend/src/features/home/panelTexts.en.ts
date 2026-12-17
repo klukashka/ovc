@@ -39,7 +39,8 @@ export const homeworkPanelTexts = {
     heading: 'After you confirm your email',
     withoutLink:
       'Schedule, homework and messages appear here after you confirm your email. Until then you can enter a tutor code, see your tutors and change your settings.',
-    withLink: 'After you confirm your email in this browser, you also get group lessons and chats, and file answers.',
+    withLink:
+      'Your tutor’s lessons, homework and messages appear here after you confirm your email. Until then you can see your tutor under My tutors and change your settings.',
   },
   states: {
     todo: 'To do',

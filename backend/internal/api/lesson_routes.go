@@ -84,8 +84,8 @@ func (r *router) registerSchedule() {
 	register(r, create, AudienceTutor, r.createLessons)
 
 	get := operation("lessons-get", http.MethodGet, lessonsPath+"/{id}")
-	get.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound)
-	register(r, get, AudienceUnverifiedOK, r.lesson)
+	get.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, get, AudienceUnverifiedTutorOK, r.lesson)
 
 	edit := operation("lessons-update", http.MethodPatch, lessonsPath+"/{id}")
 	edit.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)

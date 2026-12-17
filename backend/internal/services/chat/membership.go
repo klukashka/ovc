@@ -45,6 +45,8 @@ type reconciled struct {
 	changes   []memberChange
 	erasures  []queuedErasure
 	suspended []repositories.Membership
+	reclaimed []repositories.Membership
+	lifted    []repositories.Membership
 }
 
 func (m Mirror) Apply(ctx context.Context, repos repositories.Repositories, path domain.MembershipPath, audiences Audiences, now time.Time) error {
@@ -126,7 +128,7 @@ func (m Mirror) reconcile(
 	}
 	signals := make([]domain.EntitySignal, 0, len(locked))
 	for _, channel := range locked {
-		recipients, changes := channelEffects(channel, before[channel.ID], after[channel.ID], discarded[channel.ID], changedWritability, audiences)
+		recipients, changes := channelEffects(channel, before[channel.ID], after[channel.ID], discarded[channel.ID], changedWritability, audiences, outcome.reclaimed)
 		recipients = slices.DeleteFunc(recipients, func(user domain.UserID) bool {
 			deletedTutor := path == domain.PathTutorDeletion && user == channel.TutorID
 			return deletedTutor || slices.Contains(outcome.suspended, repositories.Membership{Channel: channel.ID, User: user})
@@ -139,7 +141,7 @@ func (m Mirror) reconcile(
 	if err := repos.Signals.Entities(ctx, signals); err != nil {
 		return err
 	}
-	repos.AfterCommit(ctx, func(ctx context.Context) { m.log(ctx, outcome) })
+	repos.AfterCommit(ctx, func(ctx context.Context) { m.log(ctx, outcome); logMembershipAccess(ctx, m.Logger, locked, outcome) })
 	return nil
 }
 
@@ -177,18 +179,39 @@ func (m Mirror) discard(
 }
 
 func (m Mirror) syncMembers(ctx context.Context, repos repositories.Repositories, ids []domain.ChannelID, now time.Time, outcome *reconciled) error {
-	if _, err := repos.Channels.AddDirectMembers(ctx, ids, now); err != nil {
+	added, err := repos.Channels.AddDirectMembers(ctx, ids, now)
+	if err != nil {
 		return err
 	}
 	suspended, err := repos.Channels.SuspendReclaimed(ctx, ids, now)
 	if err != nil {
 		return err
 	}
-	outcome.suspended = suspended
+	boundaries, err := repos.Channels.MarkReclaimBoundary(ctx, ids, now)
+	if err != nil {
+		return err
+	}
+	provisional, err := repos.Channels.SuspendProvisional(ctx, ids, now)
+	if err != nil {
+		return err
+	}
+	outcome.reclaimed = boundaries
+	outcome.suspended = append(added, provisional...)
+	for _, member := range suspended {
+		if !slices.Contains(boundaries, member) {
+			outcome.reclaimed = append(outcome.reclaimed, member)
+		}
+	}
+	for _, member := range outcome.reclaimed {
+		if !slices.Contains(outcome.suspended, member) {
+			outcome.suspended = append(outcome.suspended, member)
+		}
+	}
 	restored, err := repos.Channels.RestoreKept(ctx, ids, now)
 	if err != nil {
 		return err
 	}
+	outcome.lifted = restored
 	if err := repos.Messages.RemoveReactionsOfMembers(ctx, restored); err != nil {
 		return err
 	}
@@ -221,7 +244,7 @@ func activeMembers(ctx context.Context, repos repositories.Repositories, ids []d
 
 func channelEffects(
 	channel repositories.LockedChannel, before []domain.UserID, after []domain.UserID, discarded bool,
-	writability map[domain.ChannelID]*time.Time, audiences Audiences,
+	writability map[domain.ChannelID]*time.Time, audiences Audiences, reclaimed []repositories.Membership,
 ) ([]domain.UserID, []memberChange) {
 	var changes []memberChange
 	if discarded {
@@ -245,7 +268,10 @@ func channelEffects(
 	}
 	since, changed := writability[channel.ID]
 	confirmed := channel.RelationshipID != nil && slices.Contains(audiences.Confirmed, *channel.RelationshipID)
-	if (len(recipients) > 0 || changed || confirmed) && slices.Contains(after, channel.TutorID) {
+	reclaim := slices.ContainsFunc(reclaimed, func(member repositories.Membership) bool {
+		return member.Channel == channel.ID
+	})
+	if (len(recipients) > 0 || changed || confirmed || reclaim) && slices.Contains(after, channel.TutorID) {
 		recipients[channel.TutorID] = true
 	}
 	relabel := channel.GroupID != nil && slices.Contains(audiences.Relabelled, *channel.GroupID)

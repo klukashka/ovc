@@ -297,7 +297,9 @@ test('attachments › type and quota refusals take focus and an unconfirmed stud
   const context = await contextFor(browser, deployment);
   const anna = await context.newPage();
   await diagnostics.watch(anna);
-  await openChat(anna, student, channel);
+  await signInThroughTheApi(anna, student);
+  await anna.goto('/messages/' + channel);
+  await anna.getByRole('heading', { level: 1, name: 'Check your email' }).waitFor();
 
   await page
     .locator('input[type=file]')
@@ -321,7 +323,9 @@ test('attachments › type and quota refusals take focus and an unconfirmed stud
   expect(unsupportedFocused).toBe(true);
   await expect(page.getByRole('alert')).toBeFocused();
   await expect(page.getByRole('alert')).toHaveText('The file storage is full.');
-  await expect(anna.getByText('Confirm your email to send files', { exact: true })).toBeVisible();
+  await expect(anna).toHaveURL('/verify-email');
+  await expect(anna.getByRole('heading', { level: 1, name: 'Check your email' })).toBeFocused();
+  await expect(anna.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
   await expect(anna.locator('input[type=file]')).toHaveCount(0);
   await diagnostics.closeContext(context);
 });

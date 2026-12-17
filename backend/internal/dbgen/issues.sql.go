@@ -835,7 +835,7 @@ JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = $1 AND issues.lesson_id = $2
     AND issues.status = 'active' AND issues.erase_pending_since IS NULL
-    AND relationships.state IN ('active', 'provisional', 'ended')
+    AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > $3::timestamptz)
 ORDER BY issues.issued_at, issues.id
 LIMIT $4
@@ -1359,7 +1359,7 @@ JOIN relationships ON relationships.id = submissions.relationship_id
 JOIN users AS tutor ON tutor.id = submissions.tutor_id
 WHERE submissions.student_id = $1 AND submissions.id = ANY ($2::uuid[])
     AND issues.status = 'active' AND issues.erase_pending_since IS NULL
-    AND relationships.state IN ('active', 'provisional', 'ended')
+    AND relationships.state IN ('active', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > $3::timestamptz)
 `
 
@@ -1546,7 +1546,7 @@ WHERE attachment_references.attachment_id = $1 AND attachment_references.ref_kin
                 JOIN relationships ON relationships.id = submissions.relationship_id
                 JOIN users AS tutor ON tutor.id = submissions.tutor_id
                 WHERE submissions.issue_id = issues.id AND submissions.student_id = $2::uuid
-                    AND relationships.state IN ('active', 'provisional', 'ended')
+                    AND relationships.state IN ('active', 'ended')
                     AND (tutor.state <> 'deleted' OR tutor.deleted_at > $3::timestamptz)
             )
         )

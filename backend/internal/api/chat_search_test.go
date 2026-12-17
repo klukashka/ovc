@@ -269,11 +269,11 @@ func TestSearchReachesOnlyActiveMembers(t *testing.T) {
 	card, _ := h.squat(t, parties.tutorToken, newcomerEmail, newcomerEmail)
 	squatted := h.directChannel(t, card.ID)
 	provisionalToken := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
-	h.sent(t, provisionalToken, squatted.ID, "Provisional words")
+	h.sent(t, parties.tutorToken, squatted.ID, "Provisional words")
 	h.sent(t, parties.tutorToken, direct.ID, "Direct words")
 	h.mustAnswer(t, h.endAsTutor(t, parties.tutorToken, parties.card.ID), http.StatusOK)
 
-	provisional := h.searched(t, provisionalToken, squatted.ID, "words", nil)
+	provisional := h.searchCall(t, provisionalToken, squatted.ID, searchBody(t, "words", nil))
 	ended := h.searched(t, parties.studentToken, direct.ID, "words", nil)
 	owner := h.reclaimed(t, newcomerEmail)
 	pending := h.searchCall(t, owner, squatted.ID, searchBody(t, "words", nil))
@@ -281,8 +281,9 @@ func TestSearchReachesOnlyActiveMembers(t *testing.T) {
 	former := h.searchCall(t, removedToken, group.ID, searchBody(t, "words", nil))
 	random := h.searchCall(t, outsiderToken, randomChannelID, searchBody(t, "words", nil))
 
-	if !slices.Equal(bodiesOf(provisional), []string{"Provisional words"}) || !slices.Equal(bodiesOf(ended), []string{"Direct words"}) {
-		t.Fatalf("the provisional account found %v and the ended student %v", bodiesOf(provisional), bodiesOf(ended))
+	assertRefused(t, "provisional search", provisional, http.StatusForbidden, "email_not_verified")
+	if !slices.Equal(bodiesOf(ended), []string{"Direct words"}) {
+		t.Fatalf("the ended student found %v", bodiesOf(ended))
 	}
 	for name, refused := range map[string]response{"a reclaim-pending account": pending, "another tutor": outsider, "a removed member": former} {
 		if refused.status != http.StatusNotFound || refusal(t, refused) != refusal(t, random) {
@@ -438,7 +439,9 @@ func TestSearchResultsCarryTheReclaimCue(t *testing.T) {
 	_, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
 	card, _ := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 	channel := h.directChannel(t, card.ID)
+	restore := h.beginHistoricalChat(t, card.ID)
 	h.sent(t, accessToken(t, h.login(t, newcomerEmail, newcomerPassword)), channel.ID, "Provisional words")
+	restore()
 	owner := h.reclaimed(t, newcomerEmail)
 	h.mustAnswer(t, h.decideReclaim(t, owner, reclaimChoice{KeepLinks: []string{card.ID}}), http.StatusOK)
 

@@ -358,7 +358,13 @@ func (q *Queries) ListLessonMaterialViews(ctx context.Context, lessonIds []pgtyp
 }
 
 const listLessonRosterStudents = `-- name: ListLessonRosterStudents :many
-SELECT student_id FROM lesson_roster WHERE lesson_id = $1 ORDER BY student_id
+SELECT lesson_roster.student_id FROM lesson_roster
+JOIN lessons ON lessons.id = lesson_roster.lesson_id
+WHERE lesson_roster.lesson_id = $1 AND NOT EXISTS (
+    SELECT 1 FROM relationships AS waiting
+    WHERE waiting.id = lessons.relationship_id AND waiting.state IN ('reclaim_pending', 'provisional')
+)
+ORDER BY lesson_roster.student_id
 `
 
 func (q *Queries) ListLessonRosterStudents(ctx context.Context, lessonID domain.LessonID) ([]domain.UserID, error) {
@@ -776,7 +782,7 @@ WHERE attachment_references.attachment_id = $1 AND attachment_references.ref_kin
     OR (lessons.status = 'scheduled' AND EXISTS (
         SELECT 1 FROM relationships
         WHERE relationships.id = lessons.relationship_id AND relationships.student_id = $2::uuid
-            AND relationships.state IN ('active', 'provisional')
+            AND relationships.state = 'active'
     ))
     OR (lessons.status = 'scheduled' AND EXISTS (
         SELECT 1 FROM group_members
@@ -788,7 +794,7 @@ WHERE attachment_references.attachment_id = $1 AND attachment_references.ref_kin
         WHERE lesson_roster.lesson_id = lessons.id AND lesson_roster.student_id = $2::uuid
     ) AND NOT EXISTS (
         SELECT 1 FROM relationships AS waiting
-        WHERE waiting.id = lessons.relationship_id AND waiting.state = 'reclaim_pending'
+        WHERE waiting.id = lessons.relationship_id AND waiting.state IN ('reclaim_pending', 'provisional')
     ))
 )
 ORDER BY lessons.id

@@ -18,6 +18,7 @@ var errReplayed = errors.New("the create key names an existing issue")
 const membershipAttempts = 2
 
 type lockedAudience struct {
+	readable     bool
 	relationship *domain.RelationshipID
 	group        *domain.GroupID
 	recipients   []repositories.NewSubmission
@@ -177,7 +178,7 @@ func (s *Service) issue(ctx context.Context, repos repositories.Repositories, tu
 			return IssueItem{}, ErrConflict
 		}
 	}
-	if err := s.announceCreated(ctx, repos, tutor, id, request.Lesson, audience.recipients, now); err != nil {
+	if err := s.announceCreated(ctx, repos, tutor, id, request.Lesson, audience, now); err != nil {
 		return IssueItem{}, err
 	}
 	item, err := s.itemOf(ctx, repos, tutor, id)
@@ -224,7 +225,7 @@ func (s *Service) lockAudience(
 	if err != nil {
 		return lockedAudience{}, err
 	}
-	audience := lockedAudience{group: &lockedGroup.ID}
+	audience := lockedAudience{group: &lockedGroup.ID, readable: true}
 	if lockedGroup.ArchivedAt != nil {
 		audience.refusal = ErrAudienceNotActive
 		return audience, nil
@@ -262,6 +263,7 @@ func (s *Service) lockRelationshipAudience(
 		audience.refusal = ErrRelationshipNotActive
 		return audience, nil
 	}
+	audience.readable = domain.ReadableStudentSubmission(domain.IssueActive, false, link.State)
 	audience.recipients = []repositories.NewSubmission{{Relationship: link.ID, Student: *link.StudentID}}
 	return audience, nil
 }

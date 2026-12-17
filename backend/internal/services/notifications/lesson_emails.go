@@ -148,8 +148,7 @@ func (b lessonReminderEmail) Build(ctx context.Context, row repositories.Claimed
 func (l *LessonEmails) inAudience(ctx context.Context, repos repositories.Repositories, lesson repositories.LessonForEmail, student domain.UserID) (bool, error) {
 	if lesson.RelationshipID != nil {
 		state := domain.RelationshipState(lesson.CardState)
-		active := state == domain.RelationshipActive || state == domain.RelationshipProvisional
-		return active && lesson.CardStudentID != nil && *lesson.CardStudentID == student, nil
+		return state == domain.RelationshipActive && lesson.CardStudentID != nil && *lesson.CardStudentID == student, nil
 	}
 	if lesson.GroupID == nil {
 		return false, nil

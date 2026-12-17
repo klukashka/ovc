@@ -29,7 +29,7 @@ type endedHintOutput struct {
 func (r *router) registerMeetings() {
 	join := operation("lessons-join", http.MethodPost, lessonsPath+"/{id}/join")
 	join.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable)
-	register(r, join, AudienceUnverifiedOK, r.joinLesson)
+	register(r, join, AudienceUnverifiedTutorOK, r.joinLesson)
 
 	end := operation("lessons-end", http.MethodPost, lessonsPath+"/{id}/end")
 	end.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable)

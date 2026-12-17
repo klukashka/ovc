@@ -113,8 +113,8 @@ function BarItem({
   );
 }
 
-function sheetRows(me: Me, linked: boolean): readonly Section[] {
-  return [...sheetSections[me.role], ...trailingSections].filter((section) => reachable(me, section.to, linked));
+function sheetRows(me: Me): readonly Section[] {
+  return [...sheetSections[me.role], ...trailingSections].filter((section) => reachable(me, section.to));
 }
 
 function overlapWithBar(focused: Element, bar: HTMLElement): number {
@@ -177,14 +177,12 @@ function useFocusAboveBar(bar: RefObject<HTMLElement | null>): void {
 
 export function BottomBar({
   me,
-  linked,
   counts,
   sheetOpen,
   moreButton,
   onMore,
 }: {
   readonly me: Me;
-  readonly linked: boolean;
   readonly counts: SectionCounts;
   readonly sheetOpen: boolean;
   readonly moreButton: RefObject<HTMLButtonElement | null>;
@@ -193,7 +191,7 @@ export function BottomBar({
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const bar = useRef<HTMLElement>(null);
-  const moreCurrent = sheetRows(me, linked).some((section) => isCurrent(section, pathname));
+  const moreCurrent = sheetRows(me).some((section) => isCurrent(section, pathname));
   useFocusAboveBar(bar);
 
   useEffect(() => {
@@ -224,7 +222,7 @@ export function BottomBar({
     >
       <ul className="flex justify-center">
         {barSections[me.role]
-          .filter((section) => reachable(me, section.to, linked))
+          .filter((section) => reachable(me, section.to))
           .map((section) => (
             <BarItem
               key={section.key}
@@ -258,7 +256,6 @@ const sheetRow =
 
 export function MoreSheet({
   me,
-  linked,
   counts,
   open,
   onClose,
@@ -266,7 +263,6 @@ export function MoreSheet({
   signing,
 }: {
   readonly me: Me;
-  readonly linked: boolean;
   readonly counts: SectionCounts;
   readonly open: boolean;
   readonly onClose: () => void;
@@ -301,7 +297,7 @@ export function MoreSheet({
           <CloseButton label={t('frame.moreClose')} onClick={onClose} />
         </div>
         <ul>
-          {sheetRows(me, linked).map((section, index) => {
+          {sheetRows(me).map((section, index) => {
             const current = isCurrent(section, pathname);
             const count = counts[section.key] ?? 0;
             const { Icon } = section;

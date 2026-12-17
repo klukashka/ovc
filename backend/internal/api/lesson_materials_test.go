@@ -399,9 +399,9 @@ func TestLessonMaterialsVisibility(t *testing.T) {
 		"the student's one-to-one lesson":            {parties.studentToken, oneToOne.ID},
 		"a current member's group lesson":            {parties.studentToken, group.ID},
 		"a removed member's cancelled roster lesson": {otherToken, cancelledGroup.ID},
-		"a provisional student's own lesson":         {provisionalToken, ofProvisional.ID},
 	}
 	refused := map[string]visibility{
+		"a provisional student's own lesson":         {provisionalToken, ofProvisional.ID},
 		"a second tutor sharing the student":         {secondToken, oneToOne.ID},
 		"a removed member's current group lesson":    {otherToken, group.ID},
 		"another group's student":                    {elsewhereToken, group.ID},
@@ -419,6 +419,9 @@ func TestLessonMaterialsVisibility(t *testing.T) {
 		}
 	}
 	for name, hidden := range refused {
+		if hidden.token == provisionalToken {
+			expectRefusal(t, name, h.lessonPage(t, hidden.token, hidden.lesson), http.StatusForbidden, "email_not_verified")
+		}
 		minted, _ := h.addressOf(t, hidden.token, material.AttachmentID, "?ref=lesson:"+hidden.lesson)
 		if minted.status != http.StatusNotFound || refusal(t, minted) != refusal(t, random) {
 			t.Errorf("%s: minting answered %s", name, describe(minted))

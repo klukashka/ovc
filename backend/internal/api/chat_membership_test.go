@@ -205,7 +205,7 @@ func TestEveryRelationshipAndGroupPathMirrorsChannelMembership(t *testing.T) {
 	})
 }
 
-func TestAConfirmationSignalsTheTutorsChannelOnly(t *testing.T) {
+func TestAConfirmationSignalsBothMembersOfTheRestoredChannel(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
 	tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
@@ -223,7 +223,7 @@ func TestAConfirmationSignalsTheTutorsChannelOnly(t *testing.T) {
 	if got := channelFrames(tutor); !slices.Equal(got, []sentFrame{{kind: string(domain.EntityChannel), id: channel.ID}}) {
 		t.Fatalf("the confirmation sent the tutor %v", got)
 	}
-	if got := channelFrames(student); len(got) != 0 {
+	if got := channelFrames(student); !slices.Equal(got, []sentFrame{{kind: string(domain.EntityChannel), id: channel.ID}}) {
 		t.Fatalf("the confirmation sent the student %v", got)
 	}
 }
@@ -414,8 +414,10 @@ func TestASuspendedMemberReachesNothingAndIsShownToNoOne(t *testing.T) {
 	card, owner := h.squat(t, tutorToken, newcomerEmail, newcomerEmail)
 	channel := h.directChannel(t, card.ID)
 	attachment := h.boundUpload(t, tutorToken, channel.ID, "welcome.txt", plainText(32), 1)
+	restore := h.beginHistoricalChat(t, card.ID)
 	provisional := h.sendMessage(t, accessToken(t, h.login(t, newcomerEmail, newcomerPassword)), channel.ID, "Before the reclaim", nil, firstReplay)
 	h.mustAnswer(t, provisional, http.StatusCreated)
+	restore()
 	ownerToken := h.reclaimed(t, newcomerEmail)
 	h.setChannelSeq(t, channel.ID, 3)
 	log := h.recordFrames(t)

@@ -335,10 +335,12 @@ func TestQueuedProvisionalDigestsDoNotCrossReclaimDecisions(t *testing.T) {
 			h.tick(t)
 			confirmation := latestToken(t, h.mailTo(t, newcomerEmail), confirmSubject)
 			channel := h.directChannel(t, card.ID).ID
+			restore := h.beginHistoricalChat(t, card.ID)
 			h.sent(t, tutor, channel, "Provisional message before reclaim")
 			h.at(t, authStart.Add(11*time.Minute))
 			h.queueDigests(t)
 			queued := h.outboxOf(t, domain.EventMessagesDigest, "pending")
+			restore()
 
 			confirmed := h.verify(t, fmt.Sprintf(`{"token":%q,"new_password":%q}`, confirmation, ownerPassword), "")
 			h.mustAnswer(t, confirmed, http.StatusOK)
@@ -393,8 +395,10 @@ func TestReclaimDoesNotDiscardTheTutorsQueuedDigest(t *testing.T) {
 	h.tick(t)
 	confirmation := latestToken(t, h.mailTo(t, newcomerEmail), confirmSubject)
 	channel := h.directChannel(t, card.ID).ID
+	restore := h.beginHistoricalChat(t, card.ID)
 	squatter := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
 	h.sent(t, squatter, channel, "Provisional message to tutor")
+	restore()
 	h.at(t, authStart.Add(11*time.Minute))
 	h.queueDigests(t)
 	confirmed := h.verify(t, fmt.Sprintf(`{"token":%q,"new_password":%q}`, confirmation, ownerPassword), "")
@@ -428,5 +432,24 @@ func TestDigestQueueDiagnosticsContainOnlyCommittedCounts(t *testing.T) {
 				t.Fatalf("digest summary leaks %q", forbidden)
 			}
 		}
+	}
+}
+
+func TestOrdinaryConfirmationDigestsOnlyNewMessages(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	p := h.provisionalChat(t)
+	h.sent(t, p.tutorToken, p.channel, "Before confirmation")
+	h.mustAnswer(t, h.confirmInOwnBrowser(t, newcomerEmail, p.token), http.StatusOK)
+	h.tickAt(t, authStart.Add(12*time.Minute))
+	prior := len(h.digestsFor(t, newcomerEmail))
+	h.at(t, authStart.Add(45*time.Minute))
+	h.sent(t, h.relogin(t, tutorEmail), p.channel, "After confirmation")
+
+	h.tickAt(t, authStart.Add(56*time.Minute))
+
+	messages := h.digestsFor(t, newcomerEmail)
+	if prior != 0 || len(messages) != 1 || !strings.Contains(messages[0].Text, ": 1") || strings.Contains(messages[0].Text, ": 2") {
+		t.Fatalf("unexpected digest counts before %d and after %d", prior, len(messages))
 	}
 }

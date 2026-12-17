@@ -145,6 +145,9 @@ describe('route access for signed-in accounts', () => {
     ['shared', '/schedule'],
     ['shared', '/lessons/00000000-0000-4000-8000-000000000004'],
     ['shared', '/messages'],
+    ['shared', '/messages/channel-1'],
+    ['student', '/programs'],
+    ['student', '/programs/00000000-0000-4000-8000-000000000003'],
     ['student', '/homey'],
     ['tutor', '/students'],
   ])('an unverified student is sent from the %s address %s to the confirmation page', (audience, pathname) => {
@@ -165,40 +168,6 @@ describe('route access for signed-in accounts', () => {
     expect(access.kind).toBe('signedIn');
   });
 
-  test.each<[string, boolean, Access['kind']]>([
-    ['/schedule', true, 'signedIn'],
-    ['/lessons/00000000-0000-4000-8000-000000000004', true, 'signedIn'],
-    ['/messages', true, 'signedIn'],
-    ['/messages/channel-1', true, 'signedIn'],
-    ['/messages/channel-1', false, 'redirect'],
-    ['/schedule', false, 'redirect'],
-    ['/lessons/00000000-0000-4000-8000-000000000004', false, 'redirect'],
-  ])(
-    'an unverified student opening the shared address %s with a provisional link %s gets %s',
-    (pathname, provisionalLink, expected) => {
-      const state = signedIn('student', 'unverified');
-
-      const access = routeAccess(state, 'shared', at(pathname), origin, provisionalLink);
-
-      expect(access.kind).toBe(expected);
-    },
-  );
-
-  test.each<[Me['role'], Me['state'], string, boolean]>([
-    ['student', 'unverified', '/schedule', true],
-    ['student', 'unverified', '/lessons', true],
-    ['student', 'unverified', '/homework', true],
-    ['student', 'unverified', '/homework/3f1c2a9e-0b7d-4c55-9a21-5d2e8f4a6b70', true],
-    ['student', 'unverified', '/groups', false],
-    ['student', 'unverified', '/messages', true],
-  ])('with a provisional link, for a %s (%s) the address %s is reachable: %s', (role, state, pathname, expected) => {
-    const me = account(role, state);
-
-    const result = reachable(me, pathname, true);
-
-    expect(result).toBe(expected);
-  });
-
   test('an unverified student opening a tutor settings section sees not found, not the confirmation page', () => {
     const access = routeAccess(signedIn('student', 'unverified'), 'tutor', at('/settings/teaching'), origin);
 
@@ -210,6 +179,12 @@ describe('route access for signed-in accounts', () => {
     ['student', 'unverified', '/tutors', true],
     ['student', 'unverified', '/settings/account', true],
     ['student', 'unverified', '/schedule', false],
+    ['student', 'unverified', '/lessons', false],
+    ['student', 'unverified', '/homework', false],
+    ['student', 'unverified', '/homework/3f1c2a9e-0b7d-4c55-9a21-5d2e8f4a6b70', false],
+    ['student', 'unverified', '/groups', false],
+    ['student', 'unverified', '/messages', false],
+    ['student', 'unverified', '/programs', false],
     ['student', 'active', '/schedule', true],
     ['tutor', 'unverified', '/schedule', true],
   ])('for a %s (%s) the address %s is reachable: %s', (role, state, pathname, expected) => {

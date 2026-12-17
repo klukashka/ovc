@@ -148,7 +148,7 @@ WHERE attachment_references.attachment_id = @attachment_id AND attachment_refere
     AND (
         submissions.tutor_id = sqlc.arg(viewer)::uuid
         OR (submissions.student_id = sqlc.arg(viewer)::uuid AND issues.status = 'active'
-            AND relationships.state IN ('active', 'provisional', 'ended') AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz)
+            AND relationships.state IN ('active', 'ended') AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz)
             AND review_revisions.state = 'published' AND submissions.published_revision_id = review_revisions.id)
     )
 ORDER BY review_revisions.id;

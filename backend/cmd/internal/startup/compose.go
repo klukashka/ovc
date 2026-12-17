@@ -353,6 +353,9 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		{Name: domain.JobBankPictureMove, Every: time.Minute, Run: bankImports.MovePictures},
 	}
 	exportLane := worker.ClaimLane{Name: "export", Slots: domain.ExportLaneSlots, Poll: domain.ExportLanePoll, Claim: exportBuilder.ClaimBuild}
+	if err := chatService.SuspendProvisionalMembers(ctx); err != nil {
+		return nil, err
+	}
 	result := worker.New(logger, source, queue, lanes, jobs, worker.DefaultTiming(), exportLane)
 	if settings.ProgramPreviewDir != "" {
 		result.WithProgramPreview(fileService.RunPreviewWorker)

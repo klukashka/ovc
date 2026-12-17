@@ -2,6 +2,7 @@ package startup_test
 
 import (
 	"context"
+	"encoding/hex"
 	"testing"
 	"time"
 
@@ -166,7 +167,7 @@ func TestTheMigrationCreatesChannelsForExistingRelationshipsAndGroups(t *testing
 		_, tutorListed := channel.members[seed.tutor]
 		_, studentListed := channel.members[seed.students[state]]
 		if !found || channel.kind != "direct" || !channel.lastActivityAt.Equal(seed.linkedAt) || len(channel.members) != 2 ||
-			!tutorListed || !studentListed || channel.members[seed.tutor] || channel.members[seed.students[state]] {
+			!tutorListed || !studentListed || channel.members[seed.tutor] || channel.members[seed.students[state]] != (state == domain.RelationshipProvisional) {
 			t.Fatalf("the %s relationship's channel is %+v (found %t)", state, channel, found)
 		}
 		if readOnly := channel.readOnlySince != nil; readOnly != (state == domain.RelationshipEnded) {
@@ -211,5 +212,88 @@ func TestTheBackfillSuspendsTheStudentOfAReclaimPendingChannel(t *testing.T) {
 	}
 	if channel.readOnlySince != nil || channel.provisionalThroughSeq == nil || *channel.provisionalThroughSeq != 0 {
 		t.Fatalf("the reclaim-pending channel is %+v", channel)
+	}
+}
+
+func TestTheGateMigrationSuspendsProvisionalMembers(t *testing.T) {
+	t.Parallel()
+	holdProcessSlotAfterParallel(t)
+	database := testdb.NewMigratedTo(t, lastMigrationBeforeChannels)
+	seed := seedChatEra(t, database)
+	ctx := context.Background()
+	provider := dailyMigrationProvider(t, database)
+	if _, err := provider.UpTo(ctx, 63); err != nil {
+		t.Fatal(err)
+	}
+	lesson := domain.LessonID{0x71}
+	provisional := seed.students[domain.RelationshipProvisional]
+	if _, err := database.Pool.Exec(ctx, `INSERT INTO lessons(id,tutor_id,relationship_id,title,starts_at,duration_minutes,status,timezone,cancelled_at,cancel_cause,created_at,updated_at)
+ VALUES ($1,$2,$3,'Earlier lesson',$4,60,'cancelled','UTC',$4,'tutor',$4,$4)`, lesson, seed.tutor, seed.links[domain.RelationshipProvisional], seed.linkedAt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Pool.Exec(ctx, `INSERT INTO lesson_roster(lesson_id,student_id,lesson_starts_at,added_at) VALUES ($1,$2,$3,$3)`, lesson, provisional, seed.linkedAt); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := backfilled(t, database, "relationship_id", seed.links[domain.RelationshipProvisional])
+
+	_, err := provider.UpTo(ctx, 64)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if suspended, ok := before.members[provisional]; !ok || suspended {
+		t.Fatal("missing unsuspended predecessor")
+	}
+	for state, link := range seed.links {
+		channel, found := backfilled(t, database, "relationship_id", link)
+		suspended, ok := channel.members[seed.students[state]]
+		want := state == domain.RelationshipProvisional || state == domain.RelationshipReclaimPending
+		if !found || !ok || len(channel.members) != 2 || channel.members[seed.tutor] || suspended != want {
+			t.Fatalf("wrong membership for %s", state)
+		}
+	}
+	var retained bool
+	if err := database.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM lesson_roster WHERE lesson_id=$1 AND student_id=$2)", lesson, provisional).Scan(&retained); err != nil || !retained {
+		t.Fatalf("frozen roster: %v, %v", retained, err)
+	}
+}
+
+func TestGateMigrationRetiresOnlyOutstandingProvisionalDigests(t *testing.T) {
+	t.Parallel()
+	holdProcessSlotAfterParallel(t)
+	database := testdb.NewMigratedTo(t, lastMigrationBeforeChannels)
+	seed := seedChatEra(t, database)
+	ctx := t.Context()
+	provider := dailyMigrationProvider(t, database)
+	if _, err := provider.UpTo(ctx, 63); err != nil {
+		t.Fatal(err)
+	}
+	const insert = `INSERT INTO outbox (id,lane,priority,kind,payload,idempotency_key,status,next_attempt_at,lease_token,lease_expires_at,created_at)
+	SELECT gen_random_uuid(),'email',1,kind,jsonb_build_object('recipient', recipient),name,state,now(),
+	CASE WHEN state='in_progress' THEN gen_random_uuid() END, CASE WHEN state='in_progress' THEN now()+interval '1 minute' END,now()
+	FROM (VALUES
+	 ('old1','messages.digest',$1::text,'pending'),
+	 ('old2','messages.digest',$1::text,'in_progress'),
+	 ('current','messages.digest',$2::text,'pending'),
+	 ('leased','messages.digest',$2::text,'in_progress'),
+	 ('other','lesson.moved',$1::text,'pending')
+	) AS cases(name,kind,recipient,state)`
+	provisional, active := seed.students[domain.RelationshipProvisional], seed.students[domain.RelationshipActive]
+	if _, err := database.Pool.Exec(ctx, insert, hex.EncodeToString(provisional[:]), hex.EncodeToString(active[:])); err != nil {
+		t.Fatal(err)
+	}
+	const states = `SELECT count(*) FROM outbox WHERE
+	(idempotency_key IN ('old1','old2') AND status='done' AND done_reason='obsolete' AND done_at IS NOT NULL AND lease_token IS NULL AND lease_expires_at IS NULL)
+	OR (idempotency_key IN ('current','other') AND status='pending')
+	OR (idempotency_key='leased' AND status='in_progress' AND lease_token IS NOT NULL)`
+	var after, rollback int
+
+	_, upErr := provider.UpTo(ctx, 64)
+	readErr := database.Pool.QueryRow(ctx, states).Scan(&after)
+	_, downErr := provider.Down(ctx)
+	recheckErr := database.Pool.QueryRow(ctx, states).Scan(&rollback)
+
+	if upErr != nil || readErr != nil || downErr != nil || recheckErr != nil || after != 5 || rollback != 5 {
+		t.Fatalf("digest states after migration %d, rollback %d: %v %v %v %v", after, rollback, upErr, readErr, downErr, recheckErr)
 	}
 }

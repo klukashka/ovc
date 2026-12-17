@@ -13,7 +13,6 @@ import type { components } from '../../lib/api/schema.ts';
 import { type Me, Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { reachable } from '../../routes/access.ts';
-import type { ProvisionalLink } from '../../routes/provisionalLink.ts';
 import type { CalendarItem, LessonDetail } from '../schedule/api.ts';
 import { type OpenRoomTab, RoomTabContext } from '../schedule/roomTab.ts';
 import type { Language } from '../../lib/i18n/languages.ts';
@@ -41,7 +40,7 @@ const unconfirmedHeading = 'After you confirm your email';
 const withoutLinkText =
   'Schedule, homework and messages appear here after you confirm your email. Until then you can enter a tutor code, see your tutors and change your settings.';
 const withLinkText =
-  'After you confirm your email in this browser, you also get group lessons and chats, and file answers.';
+  'Your tutor’s lessons, homework and messages appear here after you confirm your email. Until then you can see your tutor under My tutors and change your settings.';
 
 const liveLesson: LessonDetail = {
   id: '00000000-0000-4000-8000-000000000021',
@@ -142,6 +141,7 @@ function work(
 }
 
 interface HomeSetup {
+  readonly unconfirmed?: boolean;
   readonly address?: string;
   readonly language?: Language;
   readonly followingLesson?: boolean;
@@ -158,6 +158,7 @@ interface ShownHome {
 }
 
 async function showHome({
+  unconfirmed = false,
   address = '/home',
   language = 'en',
   followingLesson = false,
@@ -165,8 +166,19 @@ async function showHome({
   assignments = [work('81', 'Irregular verbs', 'not_started', false)],
 }: HomeSetup = {}): Promise<ShownHome> {
   const server = new FakeAuthServer();
-  server.addAccount({ id: 'student-1', name: 'Anna', email: studentEmail, password, role: 'student' });
-  server.seedTutors(studentEmail, [tutor(mariaLink, 'Maria'), tutor(pavelLink, 'Pavel')]);
+  server.addAccount({
+    id: 'student-1',
+    name: 'Anna',
+    email: studentEmail,
+    password,
+    role: 'student',
+    state: unconfirmed ? 'unverified' : 'active',
+  });
+  const tutors = [tutor(mariaLink, 'Maria'), tutor(pavelLink, 'Pavel')];
+  server.seedTutors(
+    studentEmail,
+    unconfirmed ? tutors.map((item): MyTutor => ({ ...item, state: 'provisional' })) : tutors,
+  );
   for (const assignment of assignments) {
     server.addAssignment(studentEmail, assignment);
   }
@@ -626,26 +638,18 @@ function unconfirmedStudent(): Me {
   };
 }
 
-async function showUnconfirmedSections(link: ProvisionalLink): Promise<(next: ProvisionalLink) => void> {
+async function showUnconfirmedSections(linked: boolean): Promise<void> {
   const i18n = await createI18n('en');
-  const me = unconfirmedStudent();
-  const view = render(
+  render(
     <I18nextProvider i18n={i18n}>
-      <UnconfirmedSections me={me} link={link} />
+      <UnconfirmedSections linked={linked} />
     </I18nextProvider>,
   );
-  return (next: ProvisionalLink): void => {
-    view.rerender(
-      <I18nextProvider i18n={i18n}>
-        <UnconfirmedSections me={me} link={next} />
-      </I18nextProvider>,
-    );
-  };
 }
 
 describe('the busy mark of the unconfirmed sections while their texts load', () => {
   test('a busy status shows until the texts load, and the section then takes its place', async () => {
-    await showUnconfirmedSections({ kind: 'known', linked: false });
+    await showUnconfirmedSections(false);
     const busyBefore = screen.queryByRole('status')?.getAttribute('aria-busy') ?? null;
 
     const section = await screen.findByRole('region', { name: unconfirmedHeading });
@@ -661,7 +665,7 @@ describe("an unconfirmed student's Home says which sections arrive after confirm
     { linked: false, shown: withoutLinkText, other: withLinkText },
     { linked: true, shown: withLinkText, other: withoutLinkText },
   ])('a known link state, linked $linked, shows only its own sentence', async ({ linked, shown, other }) => {
-    await showUnconfirmedSections({ kind: 'known', linked });
+    await showUnconfirmedSections(linked);
 
     const section = await screen.findByRole('region', { name: unconfirmedHeading });
 
@@ -669,25 +673,30 @@ describe("an unconfirmed student's Home says which sections arrive after confirm
     expect(screen.queryByText(other)).toBeNull();
   });
 
-  test.each<{ readonly state: string; readonly link: ProvisionalLink }>([
-    { state: 'pending', link: { kind: 'pending' } },
-    { state: 'failed', link: { kind: 'failed', retry: (): void => undefined } },
-  ])('nothing shows while the link state is $state', async ({ link }) => {
-    const show = await showUnconfirmedSections({ kind: 'known', linked: false });
-    await screen.findByText(withoutLinkText);
+  test('two provisional tutors appear in the main column without a filter or content panels', async () => {
+    const shown = await showHome({ unconfirmed: true, address: '/home?tutor=' + mariaLink });
 
-    show(link);
+    const tutors = await screen.findByRole('region', { name: 'My tutors' });
+    const updates = await screen.findByRole('region', { name: 'Recent updates' });
+    await screen.findByText(withLinkText);
 
-    expect(screen.queryByRole('region', { name: unconfirmedHeading })).toBeNull();
-    expect(screen.queryByText(withoutLinkText)).toBeNull();
-    expect(screen.queryByText(withLinkText)).toBeNull();
+    expect(shown.server.homeQueries()).toEqual(['']);
+    expect(tutors.closest('[data-column]')?.getAttribute('data-column')).toBe('main');
+    expect(updates.closest('[data-column]')?.getAttribute('data-column')).toBe('aside');
+    expect(within(tutors).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByRole('group', { name: 'Tutor' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Tutor' })).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: /^(Next lesson|Next seven days|To do|Recently checked)$/ }),
+    ).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open the schedule' })).toBeNull();
   });
 
   test('every section the sentence without a link names is unreachable and every section it offers is reachable', () => {
     const me = unconfirmedStudent();
 
-    const named = ['/schedule', '/homework', '/messages'].map((path) => reachable(me, path, false));
-    const offered = ['/tutors', '/settings'].map((path) => reachable(me, path, false));
+    const named = ['/schedule', '/homework', '/messages'].map((path) => reachable(me, path));
+    const offered = ['/tutors', '/settings'].map((path) => reachable(me, path));
 
     expect(named).toEqual([false, false, false]);
     expect(offered).toEqual([true, true]);

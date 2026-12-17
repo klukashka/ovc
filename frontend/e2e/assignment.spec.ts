@@ -46,6 +46,7 @@ import { answerTextAndSubmit, storedReview, studentSubmissionText } from './revi
 import { type PageClockOption, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
 import {
   accountPreferences,
+  confirmInTheOwnBrowser,
   createCard,
   createGroup,
   deleteAccount,
@@ -753,33 +754,22 @@ test.describe('answering an assignment', () => {
     expect(responses.length).toBeGreaterThan(0);
   });
 
-  test('an unconfirmed student of a provisional link reaches Homework, answers, and cannot attach files', async ({
-    page,
-    deployment,
-  }) => {
+  test('an unconfirmed student cannot open Homework or its answer form', async ({ page, deployment }) => {
     const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
     const anna = newTestAccount('Anna', 'student');
     const card = await createCard(deployment, pavel, 'Anna', anna.email);
     await signUpOnInvitation(deployment, card.link, anna, 'en');
     const template = await createPastSimpleTemplate(deployment, pavel);
     await issueThroughTheApi(deployment, pavel, template, { relationship_id: card.id });
-    await installPageClock(page, { pageClock: true });
     await signInThroughTheApi(page, anna);
-    await page.goto('/home');
 
-    await page
-      .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'Homework, 1 to do' })
-      .click();
-    await page.getByRole('table', { name: 'Assignments' }).getByRole('link', { name: pastSimple.title }).click();
-    await textAnswer(page).fill('went');
-    await skipVisibleSaveDelay(page);
+    await page.goto('/homework');
 
-    await expect(saveStatus(page)).toHaveText('Saved');
-    await expect(question(page, 3).getByText('Confirm your email to attach files.', { exact: true })).toBeVisible();
-    await expect(question(page, 3).getByRole('button', { name: 'Attach files' })).toHaveCount(0);
-    await expect(question(page, 3).getByRole('button', { name: 'Choose files' })).toHaveCount(0);
-    await expect(question(page, 3).locator('[data-drop-zone]')).toHaveCount(0);
+    await expect(page).toHaveURL('/verify-email');
+    await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeFocused();
+    await expect(page.getByRole('table', { name: 'Assignments' })).toHaveCount(0);
+    await expect(page.getByText(pastSimple.title)).toHaveCount(0);
+    await expect(page.locator('input[type=file]')).toHaveCount(0);
   });
 
   test('an answer saved after the relationship ended reloads the page onto the focused changed notice', async ({
@@ -1371,13 +1361,18 @@ test.describe('Home’s Recently checked panel', () => {
     await expect(links.last()).toBeFocused();
   });
 
-  test('an unconfirmed student on a provisional link sees their checked work', async ({ page, deployment }) => {
+  test('a student can submit and see checked work issued before confirmation', async ({
+    page,
+    deployment,
+    control,
+  }) => {
     const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
     const anna = newTestAccount('Anna', 'student');
     const card = await createCard(deployment, pavel, 'Anna', anna.email);
     await signUpOnInvitation(deployment, card.link, anna, 'en');
     const template = await createPastSimpleTemplate(deployment, pavel);
     await issueThroughTheApi(deployment, pavel, template, { relationship_id: card.id });
+    await confirmInTheOwnBrowser(deployment, control, anna);
     const submissionId = await onlySubmission(deployment, anna);
     await answerTextAndSubmit(deployment, anna, submissionId, 'went');
     const [, , fileQuestion] = await questionIds(deployment, anna, submissionId);

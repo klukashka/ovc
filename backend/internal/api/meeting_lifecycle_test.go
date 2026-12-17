@@ -50,7 +50,7 @@ func TestMeetingJoinAuthorization(t *testing.T) {
 	t.Run("identifiers outside the scope are not found", testJoinOutsideScope)
 	t.Run("two tutors sharing one student stay separate", testJoinSharedStudent)
 	t.Run("an ended relationship stops further joins", testJoinEndedRelationship)
-	t.Run("a provisional student joins one to one", testJoinProvisional)
+	t.Run("a provisional student cannot join", testJoinProvisional)
 	t.Run("a reclaim-pending student is not found and spends no slot", testJoinReclaimPending)
 	t.Run("group membership decides and joining adds to the roster", testJoinGroupRoster)
 	t.Run("an absent room closes without ending the lesson", testJoinAbsentRoom)
@@ -289,18 +289,16 @@ func testJoinProvisional(t *testing.T) {
 	studentToken := h.studentToken(t, 20)
 	h.joined(t, tutorToken, lesson)
 
-	answer := h.joined(t, studentToken, lesson)
+	answer := h.joinCall(t, studentToken, lesson)
 
-	if err := h.enter(t, answer, h.currentRoom(t, lesson), lesson, domain.UserID{20}, domain.ParticipantViewer); err != nil {
-		t.Fatalf("the provisional student does not enter: %v", err)
-	}
+	expectRefusal(t, "a provisional student", answer, http.StatusForbidden, "email_not_verified")
 }
 
 func testJoinReclaimPending(t *testing.T) {
 	t.Parallel()
 	h := newMeetingHarness(t)
 	tutor, tutorToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
-	card := h.linkedCard(t, tutor, 20, domain.RelationshipProvisional)
+	card := h.linkedCard(t, tutor, 20, domain.RelationshipActive)
 	lesson := h.lessonAt(t, tutorToken, card, firstLessonDate, firstLessonLocal)
 	studentToken := h.studentToken(t, 20)
 	h.joined(t, tutorToken, lesson)

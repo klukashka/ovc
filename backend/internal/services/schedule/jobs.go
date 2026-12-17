@@ -88,6 +88,9 @@ func lockAudienceOf(
 		if locked.StudentID == nil || (locked.State != domain.RelationshipActive && locked.State != domain.RelationshipProvisional) {
 			return jobAudience{}, false, nil
 		}
+		if locked.State == domain.RelationshipProvisional {
+			return jobAudience{active: true}, false, nil
+		}
 		return jobAudience{members: []audienceMember{{student: *locked.StudentID, relationship: locked.ID}}, active: true}, false, nil
 	}
 	if group == nil {
@@ -233,7 +236,17 @@ func (j *Jobs) endLive(ctx context.Context, id domain.LessonID, endedBefore time
 		if _, err := repos.CloseCurrentMeetingForCleanup(ctx, id, domain.MeetingCloseStatusJob, cycle, now); err != nil {
 			return err
 		}
-		return repos.Signals.Entity(ctx, append([]domain.UserID{lesson.TutorID}, audience.students()...), domain.EntityLesson, domain.EntityID(id))
+		students := audience.students()
+		if lesson.RelationshipID != nil && len(students) != 0 {
+			listed, err := repos.Lessons.OnRoster(ctx, id, students[0])
+			if err != nil {
+				return err
+			}
+			if !listed {
+				students = nil
+			}
+		}
+		return repos.Signals.Entity(ctx, append([]domain.UserID{lesson.TutorID}, students...), domain.EntityLesson, domain.EntityID(id))
 	})
 	return ended, err
 }

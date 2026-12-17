@@ -179,7 +179,7 @@ func TestRecentUpdatesHideHomeworkRowsOfAnUnreadableSubmission(t *testing.T) {
 				}
 				h.setRelationshipState(t, parties.card.ID, state)
 				positive := h.seedRecentUpdate(t, repositories.NewNotification{UserID: parties.student, Event: domain.NotificationExportReady, CreatedAt: h.now(t)})
-				visible := !erased && state != domain.RelationshipReclaimPending && state != domain.RelationshipDiscarded
+				visible := !erased && (state == domain.RelationshipActive || state == domain.RelationshipEnded)
 
 				result := h.homeAnswer(t, parties.studentToken, "")
 

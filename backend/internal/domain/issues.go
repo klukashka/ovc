@@ -114,9 +114,9 @@ func ReadableStudentSubmission(status IssueStatus, markedForErasure bool, relati
 		return false
 	}
 	switch relationship {
-	case RelationshipActive, RelationshipProvisional, RelationshipEnded:
+	case RelationshipActive, RelationshipEnded:
 		return true
-	case RelationshipInvited, RelationshipReclaimPending, RelationshipDiscarded:
+	case RelationshipInvited, RelationshipProvisional, RelationshipReclaimPending, RelationshipDiscarded:
 		return false
 	}
 	return false
@@ -145,7 +145,7 @@ func ReadableStudentSubmissionAt(
 }
 
 func WritableStudentSubmission(status SubmissionStatus, relationship RelationshipState) bool {
-	if relationship != RelationshipActive && relationship != RelationshipProvisional {
+	if relationship != RelationshipActive {
 		return false
 	}
 	return status == SubmissionNotStarted || status == SubmissionDraft || status == SubmissionReturned

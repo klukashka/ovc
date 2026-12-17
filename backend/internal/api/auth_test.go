@@ -1080,7 +1080,8 @@ func TestEveryOperationDeclaresAnAudience(t *testing.T) {
 			if result.status != http.StatusForbidden || code(t, result) != "forbidden" {
 				t.Fatalf("%s %s without an origin answered %d %s", operation.Method, operation.Path, result.status, result.body)
 			}
-		case api.AudienceUser, api.AudienceUnverifiedOK, api.AudienceTutor, api.AudienceTutorUnverifiedOK, api.AudienceStudent, api.AudienceStudentUnverifiedOK:
+		case api.AudienceUser, api.AudienceUnverifiedOK, api.AudienceUnverifiedTutorOK,
+			api.AudienceTutor, api.AudienceTutorUnverifiedOK, api.AudienceStudent, api.AudienceStudentUnverifiedOK:
 			result := h.send(t, operation.Method, operation.Path, "", nil)
 			if result.status != http.StatusUnauthorized || code(t, result) != "unauthenticated" || result.headers.Get("WWW-Authenticate") != "Bearer" {
 				t.Fatalf("%s %s without a token answered %d %s", operation.Method, operation.Path, result.status, result.body)

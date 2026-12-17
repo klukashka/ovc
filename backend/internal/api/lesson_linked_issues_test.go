@@ -175,7 +175,7 @@ func TestLessonLinkedIssuesVisibility(t *testing.T) {
 	member := h.linkedWorkAs(t, parties.studentToken, fixture.groupLesson)
 	otherMember := h.linkedWorkAs(t, h.studentToken(t, 11), fixture.groupLesson)
 	joiner := h.linkedWorkAs(t, fixture.joinerToken, fixture.groupLesson)
-	provisional := h.linkedWorkAs(t, fixture.squatterToken, fixture.provisional)
+	provisional := h.lessonPage(t, fixture.squatterToken, fixture.provisional)
 	secondTutor := h.lessonPage(t, secondToken, fixture.groupLesson)
 	random := h.lessonPage(t, secondToken, randomCardID)
 
@@ -199,10 +199,7 @@ func TestLessonLinkedIssuesVisibility(t *testing.T) {
 	if joiner.status != http.StatusOK || len(joiner.items) != 0 {
 		t.Fatalf("a member who joined after the issues sees %d %+v", joiner.status, joiner.items)
 	}
-	wantProvisional := []string{submissionOf(t, h, fixture.provisionalWrk, domain.UserID{30})}
-	if !slices.Equal(provisional.submissionIDs(), wantProvisional) || !provisional.keyedAs(studentLinkedIssueKeys) {
-		t.Fatalf("the provisional student's linked work is %+v", provisional.items)
-	}
+	expectRefusal(t, "a provisional student's linked work", provisional, http.StatusForbidden, "email_not_verified")
 	if secondTutor.status != http.StatusNotFound || refusal(t, secondTutor) != refusal(t, random) {
 		t.Fatalf("the second tutor's lesson page answered %d %s", secondTutor.status, secondTutor.body)
 	}

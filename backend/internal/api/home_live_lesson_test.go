@@ -226,7 +226,7 @@ func TestHomeLiveLessonPastItsEndFollowsTheCalendarScope(t *testing.T) {
 	if strangerHome.next.ID != "" || len(strangerHome.week) != 0 {
 		t.Fatalf("a stranger sees %+v %v", strangerHome.next, strangerHome.week)
 	}
-	if controlHome.next.ID != scope.controlLesson || reclaimedHome.next.ID != "" || slices.Contains(reclaimedHome.week, scope.reclaimLesson) {
+	if controlHome.next.ID != "" || slices.Contains(controlHome.week, scope.controlLesson) || reclaimedHome.next.ID != "" || slices.Contains(reclaimedHome.week, scope.reclaimLesson) {
 		t.Fatalf("a provisional student sees %+v, the same student once reclaim-pending sees %+v %v", controlHome.next, reclaimedHome.next, reclaimedHome.week)
 	}
 	if removedHome.next.ID != scope.group || !slices.Contains(removedHome.week, scope.group) {

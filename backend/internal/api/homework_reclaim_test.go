@@ -9,6 +9,20 @@ import (
 	"ovc/backend/internal/domain"
 )
 
+func (h *authHarness) beginHistoricalHomework(t *testing.T, student domain.UserID, card string) func() {
+	t.Helper()
+	if _, err := h.database.Pool.Exec(t.Context(), "UPDATE users SET state = 'active', email_verified_at = $2 WHERE id = $1", student, h.now(t)); err != nil {
+		t.Fatal(err)
+	}
+	h.setRelationshipState(t, card, domain.RelationshipActive)
+	return func() {
+		h.setRelationshipState(t, card, domain.RelationshipProvisional)
+		if _, err := h.database.Pool.Exec(t.Context(), "UPDATE users SET state = 'unverified', email_verified_at = NULL WHERE id = $1", student); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestReclaimKeepCuesWork(t *testing.T) {
 	t.Parallel()
 	for _, path := range []string{"explicit keep", "invitation merge"} {
@@ -17,12 +31,14 @@ func TestReclaimKeepCuesWork(t *testing.T) {
 			h := newFlowHarness(t)
 			parties := h.issueParties(t)
 			card, student := h.squat(t, parties.tutorToken, newcomerEmail, newcomerEmail)
+			restore := h.beginHistoricalHomework(t, student, card.ID)
 			squatter := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
 			h.setAccount(t, student, "Earlier account holder sentinel", domain.LanguageEnglish)
 			issue, work := h.issueWork(t, parties.tutorToken, toCard(card.ID), "Kept work", string(domain.AnswerPolicyNever), nil, workBlocks()...)
 			h.saved(t, squatter, work[0].id, answersJSON(t, 1, saveID(1), typedAnswer(workQuestion(5), "Preserved answer")))
 			_, submitted := h.issueWork(t, parties.tutorToken, toCard(card.ID), "For review", string(domain.AnswerPolicyNever), nil, workBlocks()...)
 			h.submitted(t, squatter, submitted[0].id, 1)
+			restore()
 			owner := h.reclaimed(t, newcomerEmail)
 			h.setAccount(t, student, "Current account holder", domain.LanguageEnglish)
 			link := ""
@@ -63,7 +79,8 @@ func TestReclaimPendingHidesWork(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
 	parties := h.issueParties(t)
-	card, _ := h.squat(t, parties.tutorToken, newcomerEmail, newcomerEmail)
+	card, student := h.squat(t, parties.tutorToken, newcomerEmail, newcomerEmail)
+	restore := h.beginHistoricalHomework(t, student, card.ID)
 	squatter := accessToken(t, h.login(t, newcomerEmail, newcomerPassword))
 	upload := h.libraryUpload(t, parties.tutorToken, domain.ContextPromptImage, "hidden.png", pngBytes(t, 2, 2))
 	h.mustAnswer(t, upload, http.StatusCreated)
@@ -74,8 +91,8 @@ func TestReclaimPendingHidesWork(t *testing.T) {
 	reviewSubmission := h.submittedByCard(t, parties.tutorToken, card.ID, squatter, domain.AnswerPolicyNever)
 	h.reviewSaved(t, parties.tutorToken, reviewSubmission, reviewJSON(t, 1, 0, saveID(20), "Hidden feedback", fullyScored("Hidden")...))
 	submission := h.submissionsOf(t, issue.ID)[0].id
+	restore()
 	owner := h.reclaimed(t, newcomerEmail)
-	student := h.userID(t, newcomerEmail)
 	frames := h.recordFrames(t)
 	mails := len(h.mailTo(t, newcomerEmail))
 

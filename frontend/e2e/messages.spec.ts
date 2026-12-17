@@ -15,7 +15,7 @@ import {
   settledComposer,
 } from './messages.ts';
 import { backgroundOf, transparent } from './dangerActions.ts';
-import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
+import { accountId, waitForSockets, expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import {
   accessToken,
   archiveGroup,
@@ -783,7 +783,7 @@ test.describe('text messages', () => {
     await diagnostics.closeContext(context);
   });
 
-  test('messages › an unconfirmed provisional student reaches only the direct chat, which the tutor sees as unconfirmed', async ({
+  test('messages › an unconfirmed student cannot open Chats and the tutor sees no presence', async ({
     page,
     observedBrowser: browser,
     deployment,
@@ -800,27 +800,27 @@ test.describe('text messages', () => {
     await diagnostics.watch(studentPage);
     await signInThroughTheApi(page, tutor);
     await signInThroughTheApi(studentPage, student);
-    await page.goto(`/messages/${channel}`);
-    const studentTraffic = trafficAfterReady(studentPage, ['/api/v1/channels']);
-    await studentTraffic.initialize();
+    await studentPage.goto('/home');
+    await waitForSockets(deployment, await accountId(deployment, student), 1);
+    await page.goto('/messages/' + channel);
+    await page
+      .getByRole('region', { name: 'Chats', exact: true })
+      .getByText('Email not confirmed', { exact: true })
+      .waitFor();
+    await page.locator('[data-chat-header]').waitFor();
+    const online = await page.locator('[data-chat-header] [data-header-line]').filter({ hasText: 'online' }).count();
+
     await studentPage.goto('/messages');
-    await expectRefetchedAfterTheSocketIsReady(studentTraffic);
 
-    const listed = studentPage.getByRole('region', { name: 'Chats', exact: true }).getByRole('link');
-    await listed.first().waitFor();
-    const listCount = await listed.count();
-    await listed.first().click();
-    await send(studentPage, 'I am waiting for confirmation');
-
-    expect(listCount).toBe(1);
-    await expect(studentPage.getByRole('heading', { level: 2, name: 'Pavel', exact: true })).toBeVisible();
+    await expect(studentPage).toHaveURL('/verify-email');
+    await expect(studentPage.getByRole('heading', { level: 1, name: 'Check your email' })).toBeFocused();
+    await expect(studentPage.getByRole('region', { name: 'Chats', exact: true })).toHaveCount(0);
+    await expect(studentPage.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('region', { name: 'Chats', exact: true }).getByText('Email not confirmed', { exact: true }),
     ).toHaveCount(1);
-    await expect(page.locator('[data-chat-header] [data-header-line]')).toHaveText('online');
-    await expect(messages(page).filter({ hasText: 'I am waiting for confirmation' })).toContainText('Anna');
+    expect(online).toBe(0);
     await expect(page.getByRole('main')).not.toContainText('Unconfirmed learner');
-    await expect(studentPage.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
     await diagnostics.closeContext(context);
   });
 });

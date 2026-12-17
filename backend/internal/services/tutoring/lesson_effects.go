@@ -94,7 +94,17 @@ func (s *Service) closeMeetingsForDeletion(ctx context.Context, repos repositori
 	}
 	signals := make([]domain.EntitySignal, 0, len(ended))
 	for _, lesson := range ended {
-		recipients := append([]domain.UserID{tutor}, audience.of(lesson)...)
+		students := audience.of(lesson)
+		if lesson.RelationshipID != nil && len(students) != 0 {
+			listed, err := repos.Lessons.OnRoster(ctx, lesson.ID, students[0])
+			if err != nil {
+				return err
+			}
+			if !listed {
+				students = nil
+			}
+		}
+		recipients := append([]domain.UserID{tutor}, students...)
 		signals = append(signals, domain.EntitySignal{Users: recipients, Entity: domain.EntityLesson, ID: domain.EntityID(lesson.ID)})
 	}
 	current, err := repos.Meetings.CurrentOfTutor(ctx, tutor)

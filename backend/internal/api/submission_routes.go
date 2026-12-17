@@ -68,26 +68,26 @@ type submissionDetailOutput struct {
 
 func (r *router) registerSubmissions() {
 	list := operation("assignments-list", http.MethodGet, assignmentsPath)
-	list.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound)
-	register(r, list, AudienceStudentUnverifiedOK, r.assignments)
+	list.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, list, AudienceStudent, r.assignments)
 
 	save := operation("submissions-answers-save", http.MethodPut, submissionsPath+"/{id}/answers")
-	save.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusRequestEntityTooLarge,
+	save.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusRequestEntityTooLarge,
 		http.StatusTooManyRequests, http.StatusInsufficientStorage)
-	register(r, save, AudienceStudentUnverifiedOK, r.saveAnswers)
+	register(r, save, AudienceStudent, r.saveAnswers)
 
 	submit := operation("submissions-submit", http.MethodPost, submissionsPath+"/{id}/submit")
-	submit.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
-	register(r, submit, AudienceStudentUnverifiedOK, r.submit)
+	submit.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
+	register(r, submit, AudienceStudent, r.submit)
 
 	seen := operation("submissions-feedback-seen", http.MethodPost, submissionsPath+"/{id}/feedback-seen")
 	seen.DefaultStatus = http.StatusNoContent
-	seen.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
-	register(r, seen, AudienceStudentUnverifiedOK, r.feedbackSeen)
+	seen.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
+	register(r, seen, AudienceStudent, r.feedbackSeen)
 
 	get := operation("submissions-get", http.MethodGet, submissionsPath+"/{id}")
 	get.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
-	register(r, get, AudienceUnverifiedOK, r.submission)
+	register(r, get, AudienceUnverifiedTutorOK, r.submission)
 }
 
 func (r *router) assignments(ctx context.Context, input *assignmentsInput) (*assignmentPageOutput, error) {

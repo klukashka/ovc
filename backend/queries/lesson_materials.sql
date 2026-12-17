@@ -76,7 +76,13 @@ ON CONFLICT DO NOTHING
 RETURNING attachment_id;
 
 -- name: ListLessonRosterStudents :many
-SELECT student_id FROM lesson_roster WHERE lesson_id = @lesson_id ORDER BY student_id;
+SELECT lesson_roster.student_id FROM lesson_roster
+JOIN lessons ON lessons.id = lesson_roster.lesson_id
+WHERE lesson_roster.lesson_id = @lesson_id AND NOT EXISTS (
+    SELECT 1 FROM relationships AS waiting
+    WHERE waiting.id = lessons.relationship_id AND waiting.state IN ('reclaim_pending', 'provisional')
+)
+ORDER BY lesson_roster.student_id;
 
 -- name: LockLessonForMaterials :one
 SELECT id, series_id, status, version, overridden_fields FROM lessons WHERE id = @id AND tutor_id = @tutor_id FOR UPDATE;
@@ -95,7 +101,7 @@ WHERE attachment_references.attachment_id = @attachment_id AND attachment_refere
     OR (lessons.status = 'scheduled' AND EXISTS (
         SELECT 1 FROM relationships
         WHERE relationships.id = lessons.relationship_id AND relationships.student_id = sqlc.arg(viewer)::uuid
-            AND relationships.state IN ('active', 'provisional')
+            AND relationships.state = 'active'
     ))
     OR (lessons.status = 'scheduled' AND EXISTS (
         SELECT 1 FROM group_members
@@ -107,7 +113,7 @@ WHERE attachment_references.attachment_id = @attachment_id AND attachment_refere
         WHERE lesson_roster.lesson_id = lessons.id AND lesson_roster.student_id = sqlc.arg(viewer)::uuid
     ) AND NOT EXISTS (
         SELECT 1 FROM relationships AS waiting
-        WHERE waiting.id = lessons.relationship_id AND waiting.state = 'reclaim_pending'
+        WHERE waiting.id = lessons.relationship_id AND waiting.state IN ('reclaim_pending', 'provisional')
     ))
 )
 ORDER BY lessons.id;

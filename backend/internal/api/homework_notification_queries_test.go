@@ -43,7 +43,7 @@ func TestHomeworkNotificationVisibilityQueriesAgree(t *testing.T) {
 				}
 			}
 			want := 1
-			if state == domain.RelationshipReclaimPending || state == domain.RelationshipDiscarded {
+			if state == domain.RelationshipProvisional || state == domain.RelationshipReclaimPending || state == domain.RelationshipDiscarded {
 				want = 0
 			}
 			if withdrawals != want || controls != 1 {
