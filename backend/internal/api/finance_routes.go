@@ -54,6 +54,12 @@ func (r *router) registerFinance() {
 	registerMoneyWrite(r, "finance-carry-over", "/students/{id}/carry-overs", r.finance.CarryOver)
 	registerMoneyWrite(r, "finance-undo", "/carry-overs/{id}/undo", r.finance.Undo)
 
+	op = operation("finance-card-entries", http.MethodGet, financePath+"/students/{id}/entries")
+	op.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, op, AudienceTutor, r.financeCardEntries)
+	registerFinanceRead(r, "finance-fineable-lessons", "/students/{id}/fineable-lessons", r.finance.FineableLessons)
+	registerFinanceRead(r, "finance-lesson", "/lessons/{id}", r.finance.Lesson)
+	registerFinanceRead(r, "finance-read-group-price", "/groups/{id}/price", r.finance.GroupPrice)
 	registerFinanceRead(r, "finance-card", "/students/{id}", r.finance.Card)
 	registerFinanceRead(r, "finance-entries", "/ledgers/{id}/entries", r.finance.Entries)
 	registerFinancePatch(r, "finance-settings", "/students/{id}/settings", r.finance.ChangeSettings)
@@ -162,4 +168,24 @@ func (r *router) changeAttendance(ctx context.Context, input *attendanceInput) (
 		return nil, r.financeError(ctx, err)
 	}
 	return &financeOutput[schemas.AttendanceResult]{CacheControl: noStore, Body: body}, nil
+}
+
+type financeCardEntriesInput struct {
+	ID     string `path:"id"`
+	Cursor string `query:"cursor" maxLength:"128"`
+}
+
+func (r *router) financeCardEntries(ctx context.Context, input *financeCardEntriesInput) (*financeOutput[schemas.FinanceEntries], error) {
+	id, ok := domain.ParseUUID[domain.RelationshipID](input.ID)
+	if !ok {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
+	body, err := r.finance.CardEntries(ctx, principalFrom(ctx).UserID, id, input.Cursor)
+	if errors.Is(err, finance.ErrInvalidCursor) {
+		return nil, validationRefusal(ctx, "query.cursor", domain.FieldInvalid)
+	}
+	if err != nil {
+		return nil, r.financeError(ctx, err)
+	}
+	return &financeOutput[schemas.FinanceEntries]{CacheControl: noStore, Body: body}, nil
 }

@@ -34,6 +34,13 @@ func readCard(ctx context.Context, repo repositories.Finance, tutor domain.UserI
 	}
 	for _, ledger := range balances {
 		row := schemas.FinanceLedger{ID: ledger.ID.String(), Kind: domain.LedgerKind(ledger.Kind), OriginRelationshipID: ledger.Origin.String(), OpenedAt: ledger.OpenedAt, Balance: ledger.Balance}
+		row.Origin = "own"
+		if ledger.Origin != id {
+			row.Origin = "removed"
+			if ledger.DiscardReason != nil && *ledger.DiscardReason == domain.DiscardMerged {
+				row.Origin = "merged"
+			}
+		}
 		result.Ledgers = append(result.Ledgers, row)
 		result.Balance += ledger.Balance
 		if row.Kind == domain.LedgerShared {

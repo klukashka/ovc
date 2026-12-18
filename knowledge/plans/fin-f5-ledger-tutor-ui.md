@@ -122,15 +122,16 @@ Each part is one branch and one commit with both reviewers and its own rendered-
 
 ### D1a. The reads F5a needs (F5a, backend)
 
-F5a consumes F1a's and F4's routes as written in `api.md` at its branch cut. Where one of the three reads below is missing there, F5a adds it, tutor-only, with `backend-checks`, `api.md` rows pending owner review, and T-5 and T-6 mappings:
+F5a consumes F1a's and F4's routes as written in `api.md` at its branch cut. Where one of the four reads below is missing there, F5a adds it, tutor-only, with `backend-checks`, `api.md` rows pending owner review, and T-5 and T-6 mappings:
 
 The paths sit under the tutor's `/finance` namespace, so they cannot collide with F4's per-ledger listing or with F7's student reads. An unconfirmed tutor gets `403 email_not_verified`, as other tutor routes do.
 
+- `GET /finance/groups/{id}/price`: the current group default. Save it independently of the name and colour. If that first change succeeded and the price failed, keep the saved fields and retry only the price.
 - `GET /finance/lessons/{id}`: the lesson's price override or "free", whether the price is still editable, and the attendance rows. Each row has the participant's relationship identifier and display name, the mark, the reason, the handled marker and the handled price, the current charge's entry identifier, and the video-join hint.
 - `GET /finance/students/{id}/entries?cursor=`: the entries of every ledger attached to the relationship, newest first, 30 a page, each with its ledger's identifier and kind.
 - `GET /finance/students/{id}/fineable-lessons`: the relationship's cancelled lessons, each with its participant and any unreversed fine for that participant.
 
-Each answers `404` to a student, to another tutor and outside the caller's scope. Its schema is tutor-only and is never embedded in a student schema. Scope tests prove all three. The student lesson schemas stay free of price and attendance fields (F4 D10's contract test).
+Each answers `404` to a student, to another tutor and outside the caller's scope. Its schema is tutor-only and is never embedded in a student schema. Scope tests prove all four. The [API contract](../specs/api.md#finance) includes origin, title, reversal status and fine amounts. Receipts are null until F6. The student lesson schemas stay free of price and attendance fields (F4 D10's contract test).
 
 ### D2. Money on screen
 
@@ -151,7 +152,7 @@ Each answers `404` to a student, to another tutor and outside the caller's scope
 - **Tab.** `CardTab` gains `finance` («Финансы»), placed after Lessons for every card state that has finance settings, `invited` included. It is not shown for discarded cards, which have no page.
 - **Headline.** The relationship's total with D2's wording, and under it:
   - the price: «Цена урока: 1 500 ₽» or «Цена не указана»;
-  - the threshold: «Напомнить при долге от 3 000 ₽» or none;
+  - the threshold: «Напомнить, когда баланс ниже 3 000 ₽» or none. Zero alerts on debt and a blank field disables reminders;
   - the action «Изменить цену и порог…».
 - **Several ledgers.** When the relationship has more than one ledger, a list shows each ledger's balance:
   - the shared one as «Видит ученик»;
@@ -230,7 +231,7 @@ Each dialog is a `ModalDialog` and follows `pages.md:680-685`.
 - **«Изменить цену и порог».** Fields: the default price and the threshold, both optional. An empty price means «Цена не указана».
 - **Attendance** («Отметить посещаемость…», on the lesson page).
   - A fieldset per participant with three radio options named by their effect (study screen 2): «Был», «Не был, без оплаты», «Не был, с оплатой». An absence also needs a reason from D8's list.
-  - A separate checkbox «Урок не состоялся» disables the per-participant choices and charges nobody.
+  - A separate checkbox «Урок не состоялся» requires a single reason, disables the per-participant choices and charges nobody.
   - A participant whose video join was requested shows the hint «подключался к видео» (`fin.md` D8, Q9 A).
   - Focus starts on the first participant's checked radio.
   - **Saving.** «Сохранить» sends only the participants whose mark or reason changed. It sends them one after another, each through F4's per-participant route under its own key; «Урок не состоялся» sends one request per participant. After all of them:
@@ -379,8 +380,8 @@ Each Playwright test below has one Act; earlier steps are its Arrange. Focus tes
 18. A held lesson's page offers no fine.
 19. A participant with an unreversed fine is shown as already fined and cannot be chosen.
 20. A lesson whose price was set to «Бесплатно» through the dialog (Arrange) has no charge after one worker `Tick` past its end (Act).
-21. On an ended lesson, the Price row offers no change (Playwright).
-21a. On an ended lesson, a price change sent through the API answers `409` (integration test).
+21. After cancellation or the first handling, the Price row offers no change (Playwright).
+21a. After cancellation or the first handling, a price change sent through the API answers `409` (integration test).
 22. The group's default price, once saved, is the price of the next group lesson's charge.
 23. A student's lesson page shows no Attendance or Price row. The page sends no request to a `/finance` path, observed through Playwright's request events without interception.
 24. An integration test proves that each D1a read answers `404` to a student and to another tutor.

@@ -100,6 +100,7 @@ test(
       });
     });
     await openLobby(page, lobby.tutor, lobby.lessonId, control);
+    await page.getByText('Student or group rate', { exact: true }).waitFor();
     checking = true;
 
     await checkButton(page).click();

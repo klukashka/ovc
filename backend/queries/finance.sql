@@ -69,7 +69,7 @@ WITH locked AS (
 UPDATE ledgers SET attached_relationship_id = @target_id WHERE id IN (SELECT id FROM locked) RETURNING id;
 
 -- name: LedgerBalances :many
-SELECT l.id, l.kind, l.origin_relationship_id, l.opened_at,
+SELECT l.id, l.kind, l.origin_relationship_id, l.opened_at, origin.discard_reason,
     COALESCE(sum(CASE
         WHEN e.kind = 'reversal' THEN CASE
             WHEN original.kind IN ('charge', 'fine', 'transfer_out') OR original.direction = 'down'
@@ -77,7 +77,8 @@ SELECT l.id, l.kind, l.origin_relationship_id, l.opened_at,
         WHEN e.kind IN ('charge', 'fine', 'transfer_out') OR e.direction = 'down' THEN -e.amount
         ELSE e.amount END), 0)::bigint AS balance
 FROM ledgers AS l
+JOIN relationships origin ON origin.id = l.origin_relationship_id AND origin.tutor_id = l.tutor_id
 LEFT JOIN ledger_entries AS e ON e.ledger_id = l.id
 LEFT JOIN ledger_entries AS original ON original.id = e.reversed_entry_id AND original.ledger_id = l.id
 WHERE l.tutor_id = @tutor_id AND l.attached_relationship_id = @relationship_id
-GROUP BY l.id ORDER BY l.id;
+GROUP BY l.id, origin.discard_reason ORDER BY l.id;

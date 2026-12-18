@@ -688,3 +688,7 @@ From the finance stage (F2a), retain the banner, resend action and the no-link m
 
 - EN: Your tutor’s lessons, homework and messages appear here after you confirm your email. Until then you can see your tutor under My tutors and change your settings.
 - RU: Уроки, задания и сообщения репетитора появятся здесь после подтверждения email. А пока вы можете посмотреть репетитора в разделе «Мои репетиторы» и изменить настройки.
+
+## Tutor finance writes
+
+FIN F5a, pending owner review. A lost response locks the submitted values and offers Retry with the same key and body. Closing the dialog retains that request in page memory. A stale account or balance closes the dialog, refreshes the view and focuses a notice. Never switch recipients under an open form. Successful operations announce the result and restore the opener, or focus the entries heading after reversal. Keep saved attendance rows distinct from failures. If group details saved before a price refusal, identify the remaining price change.

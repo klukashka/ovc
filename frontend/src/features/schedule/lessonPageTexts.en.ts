@@ -18,6 +18,7 @@ export const lessonPageTexts = {
   seriesZone: '{rule} ({city} time)',
   seriesOffset: '{rule} ({offset})',
   edit: 'Edit lesson',
+  fine: 'Charge a fine…',
   cancel: 'Cancel lesson',
   changed: 'Lesson changed',
   endSeries: 'End this series and create a new one',

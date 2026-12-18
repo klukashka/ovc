@@ -17,7 +17,11 @@ import { homeworkPanelTexts as homeworkPanelsEnglish } from '../../features/home
 import { homeworkPanelTexts as homeworkPanelsRussian } from '../../features/home/panelTexts.ru.ts';
 import { libraryTexts as libraryEnglish } from '../../features/library/texts.en.ts';
 import { libraryTexts as libraryRussian } from '../../features/library/texts.ru.ts';
+import { lessonTexts as lessonFinanceEnglish } from '../../features/finance/tutor/lesson/texts.en.ts';
+import { lessonTexts as lessonFinanceRussian } from '../../features/finance/tutor/lesson/texts.ru.ts';
+import { financeTexts as financeEnglish } from '../../features/finance/tutor/texts.en.ts';
 import { lessonPageTexts as lessonPageEnglish } from '../../features/schedule/lessonPageTexts.en.ts';
+import { financeTexts as financeRussian } from '../../features/finance/tutor/texts.ru.ts';
 import { lessonPageTexts as lessonPageRussian } from '../../features/schedule/lessonPageTexts.ru.ts';
 import { newLessonFormTexts as newLessonFormEnglish } from '../../features/schedule/newLessonTexts.en.ts';
 import { newLessonFormTexts as newLessonFormRussian } from '../../features/schedule/newLessonTexts.ru.ts';
@@ -86,6 +90,8 @@ const catalogues = {
     studentList: studentListRussian,
     joinRequests: joinRequestsRussian,
     newLessonForm: newLessonFormRussian,
+    lessonFinance: lessonFinanceRussian,
+    finance: financeRussian,
     lessonPage: lessonPageRussian,
     schedulePage: schedulePageRussian,
     accountPages: accountPagesRussian,
@@ -111,6 +117,8 @@ const catalogues = {
     studentList: studentListEnglish,
     joinRequests: joinRequestsEnglish,
     newLessonForm: newLessonFormEnglish,
+    lessonFinance: lessonFinanceEnglish,
+    finance: financeEnglish,
     lessonPage: lessonPageEnglish,
     schedulePage: schedulePageEnglish,
     accountPages: accountPagesEnglish,

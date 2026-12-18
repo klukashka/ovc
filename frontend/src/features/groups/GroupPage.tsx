@@ -34,7 +34,7 @@ import {
 } from '../../components/ui/Form.tsx';
 import { CalendarIcon, ChatIcon, MoreIcon, RefreshIcon, UndoIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
-import { FocusedNotice } from '../../components/ui/LiveNotice.tsx';
+import { FocusedNotice, LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
@@ -43,7 +43,10 @@ import { hasUnknownOutcome, settledRequest } from '../../components/ui/settled.t
 import { StatusWord } from '../../components/ui/StatusWord.tsx';
 import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { BackButton } from '../../components/ui/BackButton.tsx';
-import { type ApiClient, asApiError, useApiClient } from '../../lib/api/client.ts';
+import { type ApiClient, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
+import { tutorFinanceKey } from '../../lib/api/financeKeys.ts';
+import { MoneyField } from '../finance/shared/MoneyField.tsx';
+import { moneyInput, parseMoney } from '../finance/shared/money.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
@@ -417,7 +420,7 @@ function isGroup(value: Group | ActionState): value is Group {
 }
 
 type GroupOutcome =
-  | { readonly kind: 'saved' | 'unarchived' | 'restored' }
+  | { readonly kind: 'saved' | 'unarchived' | 'restored' | 'priceSaved' | 'priceChanged' | 'partial' }
   | { readonly kind: 'archived'; readonly undoable: boolean }
   | { readonly kind: 'refused'; readonly state: ActionState };
 
@@ -436,34 +439,92 @@ function DetailsDialog({
   readonly open: boolean;
   readonly returnFocus: RefObject<HTMLElement | null>;
   readonly onClose: () => void;
-  readonly onSaved: () => void;
+  readonly onSaved: (kind: 'saved' | 'priceSaved' | 'priceChanged' | 'partial') => void;
 }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
   const headingId = useId();
   const action = useAction();
+  const queryClient = useQueryClient();
+  const verified = useSignedInAccount().email_verified;
+  const price = useQuery({
+    queryKey: [...tutorFinanceKey, 'group', group.id],
+    enabled: open && verified,
+    retry: false,
+    queryFn: async ({ signal }): Promise<number | null> => {
+      const { data, error, response } = await client.GET('/api/v1/finance/groups/{id}/price', {
+        params: { path: { id: group.id } },
+        signal,
+      });
+      if (data === undefined) throw apiErrorFrom(response.status, error);
+      return data.default_price;
+    },
+  });
+  const [draft, setDraft] = useState<{ readonly value: string; readonly expected: number | null } | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const [detailsSaved, setDetailsSaved] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const retry = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (uncertain && !action.busy) retry.current?.focus();
+  }, [uncertain, action.busy]);
+  if (!open && !uncertain && (draft !== null || invalid || detailsSaved)) {
+    setDraft(null);
+    setInvalid(false);
+    setDetailsSaved(false);
+  }
+  const locked = action.busy || uncertain;
   const error = action.state.kind === 'refused' ? action.state.error : null;
 
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>): void {
     event.preventDefault();
+    if (action.busy) return;
+    const amount = draft === null || draft.value.trim() === '' ? null : parseMoney(draft.value);
+    if (draft !== null && draft.value.trim() !== '' && amount === null) {
+      setInvalid(true);
+      return;
+    }
+    const priceChanged = draft !== null && amount !== draft.expected;
     const data = new FormData(event.currentTarget);
-    const colour = stringField(data, 'colour');
+    const colour = detailsSaved || uncertain ? group.colour : stringField(data, 'colour');
     const patch: GroupPatch = {
-      name: stringField(data, 'name'),
+      name: detailsSaved || uncertain ? group.name : stringField(data, 'name'),
       ...(isGroupColour(colour) ? { colour } : {}),
     };
     action.run(async (): Promise<ActionState> => {
-      const answer = await patchGroup(client, group.id, patch);
-      if (!isGroup(answer)) {
-        if (showsStaleData(answer)) {
-          onClose();
-          handlers.onChangedElsewhere();
-          return { kind: 'idle' };
+      const saveDetails = !detailsSaved && !uncertain && (patch.name !== group.name || patch.colour !== group.colour);
+      if (saveDetails) {
+        const answer = await patchGroup(client, group.id, patch);
+        if (!isGroup(answer)) {
+          if (showsStaleData(answer)) {
+            onClose();
+            handlers.onChangedElsewhere();
+            return { kind: 'idle' };
+          }
+          return answer;
         }
-        return answer;
+        handlers.onChanged(answer);
+        setDetailsSaved(true);
       }
-      handlers.onChanged(answer);
-      onSaved();
+      if (priceChanged) {
+        const result = await settledRequest<ActionState>(async () => {
+          const { data, error, response } = await client.PATCH('/api/v1/finance/groups/{id}/price', {
+            params: { path: { id: group.id } },
+            body: { default_price: amount, expected_default_price: draft.expected },
+          });
+          return data === undefined ? refusedBy(response, error) : done;
+        });
+        void queryClient.invalidateQueries({ queryKey: tutorFinanceKey });
+        setUncertain(hasUnknownOutcome(result));
+        if (result.kind === 'refused') {
+          if (result.error.status === 404 || result.error.status === 409) {
+            onSaved(saveDetails || detailsSaved ? 'partial' : 'priceChanged');
+            return done;
+          }
+          return result;
+        }
+      }
+      onSaved(priceChanged ? 'priceSaved' : 'saved');
       return { kind: 'idle' };
     });
   }
@@ -473,29 +534,77 @@ function DetailsDialog({
       open={open}
       busy={action.busy}
       labelledBy={headingId}
+      initialFocus={retry}
       returnFocus={returnFocus}
       onClose={() => {
         action.reset();
         onClose();
       }}
     >
-      <form aria-labelledby={headingId} onSubmit={submit} onChange={action.reset} className="flex flex-col gap-4">
+      <form
+        aria-labelledby={headingId}
+        onSubmit={submit}
+        onChange={() => {
+          action.reset();
+          setInvalid(false);
+        }}
+        className="flex flex-col gap-4"
+      >
         <h2 id={headingId} className="text-heading">
           {t('groups.details')}
         </h2>
-        <Refusal state={action.state} />
-        <TextField
-          label={t('groups.name')}
-          name="name"
-          autoComplete="off"
-          maxLength={60}
-          defaultValue={group.name}
-          reloads={reloads}
-          error={fieldMessage(t, error, 'name')}
-        />
-        <ColourField defaultColour={group.colour} reloads={reloads} />
+        {detailsSaved ? <p role="status">{t('groups.detailsSaved')}</p> : null}
+        {uncertain ? (
+          <p role="alert">{t('groups.checkPrice')}</p>
+        ) : invalid ? (
+          <FormAlert>{t('groups.invalidPrice')}</FormAlert>
+        ) : (
+          <Refusal state={action.state} />
+        )}
+        <fieldset className="flex min-w-0 flex-col gap-4" disabled={locked || detailsSaved}>
+          <TextField
+            label={t('groups.name')}
+            name="name"
+            autoComplete="off"
+            maxLength={60}
+            defaultValue={group.name}
+            reloads={reloads}
+            error={fieldMessage(t, error, 'name')}
+          />
+          <ColourField defaultColour={group.colour} reloads={reloads} />
+        </fieldset>
+        {!verified ? null : price.isError && price.data === undefined ? (
+          <LoadFailed
+            error={asApiError(price.error)}
+            onRetry={() => {
+              void price.refetch();
+            }}
+          />
+        ) : price.data === undefined ? (
+          <DelayedLoading />
+        ) : (
+          <MoneyField
+            name="default_price"
+            label={t('groups.price')}
+            value={draft?.value ?? moneyInput(price.data)}
+            onChange={(value) => {
+              const expected = price.data;
+              if (expected !== undefined)
+                setDraft((previous) => ({ value, expected: previous === null ? expected : previous.expected }));
+            }}
+            error={invalid ? t('groups.invalidPrice') : fieldMessage(t, error, 'default_price')}
+            required={false}
+            disabled={locked}
+          />
+        )}
         <FormActions>
-          <SubmitButton busy={action.busy}>{t('groups.save')}</SubmitButton>
+          {uncertain ? (
+            <ActionButton ref={retry} type="submit" busy={action.busy} className={primaryButtonClass}>
+              {t('groups.retry')}
+            </ActionButton>
+          ) : (
+            <SubmitButton busy={action.busy}>{t('groups.save')}</SubmitButton>
+          )}
           <ActionButton
             busy={false}
             unavailable={action.busy}
@@ -935,15 +1044,16 @@ function GroupActions({
         <MoreIcon />
       </ActionMenu>
       <DetailsDialog
+        key={group.id}
         group={group}
         reloads={reloads}
         handlers={handlers}
         open={dialog === 'details'}
         returnFocus={menuButton}
         onClose={close}
-        onSaved={() => {
+        onSaved={(kind) => {
           close();
-          onOutcome({ kind: 'saved' });
+          onOutcome({ kind });
         }}
       />
       <ModalDialog
@@ -1205,6 +1315,9 @@ function OutcomeNotice({
       <FocusedNotice message={t('groups.archivedCancelledNotice')} />
     );
   }
+  if (outcome.kind === 'priceSaved') return <LiveNotice message={t('groups.saved')} />;
+  if (outcome.kind === 'priceChanged' || outcome.kind === 'partial')
+    return <FocusedNotice message={t(outcome.kind === 'partial' ? 'groups.partial' : 'groups.priceChanged')} />;
   const message = outcomeMessage(t, outcome);
   return message === null ? null : <FocusedNotice message={message} />;
 }
