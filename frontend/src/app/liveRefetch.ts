@@ -1,4 +1,4 @@
-import { tutorFinanceKey } from '../lib/api/financeKeys.ts';
+import { balancesKey, tutorFinanceKey } from '../lib/api/financeKeys.ts';
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { type Scheduler, browserScheduler } from '../lib/api/session.ts';
@@ -23,7 +23,16 @@ import { joinRequestCountKey } from './joinRequestCount.ts';
 function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
   switch (entity) {
     case 'relationship':
-      return [studentListsKey, studentCardKey(id), groupsKey, memberChoiceKey, myTutorsKey, calendarKey, homeKey];
+      return [
+        studentListsKey,
+        studentCardKey(id),
+        groupsKey,
+        memberChoiceKey,
+        myTutorsKey,
+        calendarKey,
+        homeKey,
+        balancesKey,
+      ];
     case 'join_request':
       return [joinRequestsKey, sentRequestsKey, tutorHomeKey, joinRequestCountKey];
     case 'lesson':
@@ -105,6 +114,9 @@ export function liveRefetch(
         }
         if (event.entity === 'channel_pin') {
           coalescer.pinChanged(event.id);
+        }
+        if (event.entity === 'relationship') {
+          queryClient.removeQueries({ queryKey: balancesKey, type: 'inactive' });
         }
         for (const queryKey of queriesOf(event.entity, event.id)) {
           void queryClient.invalidateQueries({ queryKey });

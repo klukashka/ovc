@@ -13,10 +13,9 @@ export function useLessonFinance(id: string): UseQueryResult<FinanceLesson> {
     queryKey: [...tutorFinanceKey, 'lesson', id],
     enabled: id !== '',
     retry: false,
-    queryFn: async ({ signal }): Promise<FinanceLesson> => {
+    queryFn: async (): Promise<FinanceLesson> => {
       const { data, error, response } = await client.GET('/api/v1/finance/lessons/{id}', {
         params: { path: { id } },
-        signal,
       });
       if (data === undefined) throw apiErrorFrom(response.status, error);
       return data;

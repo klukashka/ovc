@@ -903,3 +903,7 @@ A cancelled lesson keeps its actions menu for fines only. The tutor can edit a l
 ## Free public beta registration (ADR-0032, pending owner review)
 
 The linked user agreement contains eligibility and representative conditions. No form asks for age. Keep data consent distinct. Legal pages show public details from the operator endpoint and an unavailable notice when missing.
+
+## Tutor balances
+
+FIN F5b, owner decision of 2026-12-18, pending owner review. At `/finances`, show total debt, the number of debtors and total prepayments across all students. Keep former students’ debt separate. Name search and the debt filter change the rows and displayed count while the totals stay global. Only the debt filter belongs in browser history. Show the student’s name linked to their Finances tab, balance in words, last payment date and default price. Stack details below the name on phones. Show discarded cards with at least one nonzero ledger, even when their balances cancel, under Former students, using fixed labels without names or links. Load more in place. A ledger event refreshes the list.

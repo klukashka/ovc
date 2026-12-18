@@ -265,10 +265,10 @@ Each dialog is a `ModalDialog` and follows `pages.md:680-685`.
   - The opaque cursor encodes the kind and the position, so Show more moves from the students into the former students.
   - The keyset is `(lower(display_name), id)` for students. A rename or a discard between pages may skip or repeat a row, as the Students list's keyset already may. The next refetch corrects it.
   - A former-kind cursor sent with `q` answers `422 validation_failed` at `body.cursor`.
-  - Totals are computed per page in one grouped query over the caller's attached ledgers, with `debt=1` as a `HAVING` on the sum. That is bounded by the tutor's own number of relationships.
+  - Totals are computed per page in one grouped query over the caller's attached ledgers, with `debt=1` applied to the grouped sum for the page only. That is bounded by the tutor's own number of relationships.
   - `debt=1` keeps negative totals of both kinds.
   - `q` filters students by name and drops former students.
-  - The first page has `summary: {debt_total, debtor_count}` over students only. Former students' debt is a separate `former_debt_total`.
+  - The first page has an unfiltered summary of all students’ debt, debtor count and prepayments, plus former students’ debt separately (`debt_total`, `debtor_count`, `prepaid_total`, `former_debt_total`). The owner chose this on 2026-12-18, pending owner review. Neither filter changes these figures.
   - F5b adds the route to `api.md`, pending owner review, unless F1a already lists it. It maps the route to T-5, T-6 and T-34.
 - **Former students on the page:** the `former` rows are listed under the heading «Бывшие ученики», read-only and without a link, under their label: «Приглашение отозвано» or «Ученик удалил аккаунт».
 - **Section.** `/finances` («Финансы») is a tutor section after Messages in the sidebar, and in the phone More sheet after Groups. It is a lazy page.
@@ -276,7 +276,7 @@ Each dialog is a `ModalDialog` and follows `pages.md:680-685`.
   - **Budget.** The estimated growth is under 0.5 KB, against about 1.2 KB of headroom (`bundle-budget.ts:32`, last recorded 182.8 KB). Each part's readiness report records the entry size at the branch cut and after. CI's bundle check decides.
 - **Page.** A filter row with search and a pressed-state chip «С долгом» (`debt=1` in the address). Above the table, the summary «Долг всего: 12 400 ₽ у 3 учеников» (Q3). Columns: student, balance with D2's wording, last payment, and price. On phones these fold under the name. Show more and «Показано: {n}» follow `StudentsPage`.
 - **Order** is by name, with debt found through the chip (study screen 3: filters, not a fixed debtors-first order).
-- **Live updates.** A `ledger` frame refetches the list.
+- **Live updates.** A `ledger` frame refetches the list. A `relationship` frame also refreshes the balances list so a withdrawn invitation loses its name and link without a reload (owner decision of 2026-12-18, pending owner review).
 
 ### D6a. Live refetch keys
 

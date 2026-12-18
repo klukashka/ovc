@@ -742,3 +742,7 @@ Owner decision of 2026-12-18, pending owner review. T-5 and T-6 require verified
 ## Free public beta registration (ADR-0032, pending owner review)
 
 T-18, T-31 and T-14 apply. Eligibility is contractual and cannot prevent underage registration. Do not request or store age. Reject missing or stale versions before tutor code or invitation probes. Keep age and representative data out of profiles and diagnostics. Limit operator disclosure to explicit opt-in and public fields. Require separate review of abuse reports and existing accounts before rollout.
+
+## FIN F5b tutor balances
+
+Owner decision of 2026-12-18, pending owner review. T-5, T-6 and T-34 apply to the [balance search](../knowledge/specs/api.md#finance). Scope rows, totals and pagination to the verified tutor. Keep names and cursors out of URLs and logs and prevent response caching. Render names as text (T-14). Discarded relationships have fixed labels and no contact details or links. T-52 and T-53 require counting each ledger only on its current card, including in the unfiltered summary.

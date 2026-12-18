@@ -593,7 +593,7 @@ describe('the phone frame', () => {
 
     expect(linkLabels(bar)).toEqual(['Today', 'Schedule', 'Homework', 'Chats']);
     expect(within(bar).getByRole('link', { name: 'Homework' }).getAttribute('aria-label')).toBeNull();
-    expect(linkLabels(sheet())).toEqual(['Students', 'Groups', 'Settings']);
+    expect(linkLabels(sheet())).toEqual(['Students', 'Groups', 'Finances', 'Settings']);
   });
 
   test('a page the sheet lists marks its sheet row current and no bar link', async () => {
