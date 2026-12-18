@@ -639,6 +639,15 @@ async function callContract(
   return { status: response.status, body: await bodyOf(response) };
 }
 
+async function seededLessonFinance(subject: ContractSubject): Promise<{ token: string; path: string }> {
+  const seeded = await subject.seedTwoLessons();
+  const token = await accessToken(await subject.transport.login(subject.email, subject.password));
+  const read = await subject.transport.send(calendarRequest(subject, token, { from: seeded.from, to: seeded.to }));
+  const id = property(listOf(property(await bodyOf(read), 'items'))[0], 'id');
+  if (typeof id !== 'string') throw new Error('expected a calendar lesson id');
+  return { token, path: `/finance/lessons/${encodeURIComponent(id)}` };
+}
+
 function refusalCode(answer: ContractAnswer): unknown {
   return property(property(answer.body, 'error'), 'code');
 }
@@ -884,6 +893,34 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
         starts[1] === Date.parse(seeded.laterStart),
       `expected the two seeded lessons earliest first, got starts ${JSON.stringify(starts)}`,
     );
+  },
+
+  'the tutor reads the editable price of a newly scheduled lesson': async (subject) => {
+    const { token, path } = await seededLessonFinance(subject);
+
+    const own = await callContract(subject, token, 'GET', path);
+
+    check(own.status === 200, `expected lesson finances, got ${String(own.status)}`);
+    checkKeys(
+      own.body,
+      ['price_override', 'free', 'price_editable', 'attendance', 'fineable_lessons'],
+      'lesson finances',
+    );
+    check(
+      property(own.body, 'price_override') === null &&
+        property(own.body, 'free') === false &&
+        property(own.body, 'price_editable') === true,
+      'expected an editable lesson without a price override',
+    );
+  },
+
+  'another tutor cannot read the finances of a calendar lesson': async (subject) => {
+    const { path } = await seededLessonFinance(subject);
+    const other = await accessToken(await subject.transport.login(subject.otherTutorEmail, subject.otherTutorPassword));
+
+    const hidden = await callContract(subject, other, 'GET', path);
+
+    check(hidden.status === 404, `expected hidden lesson finances, got ${String(hidden.status)}`);
   },
 
   'a calendar range that ends at or before its start, or spans more than 64 days, is refused at query.to': async (

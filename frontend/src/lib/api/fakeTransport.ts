@@ -81,6 +81,7 @@ const cardPathPrefix = '/api/v1/students/';
 const calendarPath = '/api/v1/calendar';
 const issuesPath = '/api/v1/issues';
 const templatePathPrefix = '/api/v1/library/templates/';
+const financeLessonPrefix = '/api/v1/finance/lessons/';
 const lessonPathPrefix = '/api/v1/lessons/';
 const joinRequestsPath = '/api/v1/join-requests';
 const tutorSettingsPath = '/api/v1/tutor/settings';
@@ -437,6 +438,7 @@ function fakeAudienceRefusal(method: string, path: string, caller: Me): Response
   const tutorOnly =
     path === '/api/v1/students' ||
     path.startsWith(cardPathPrefix) ||
+    path.startsWith(financeLessonPrefix) ||
     path === joinRequestsPath ||
     path === `${joinRequestsPath}/count` ||
     path.startsWith('/api/v1/groups') ||
@@ -1665,6 +1667,9 @@ export class FakeAuthServer {
     if (request.method === 'GET' && path === calendarPath) {
       return this.readCalendar(token, address.searchParams);
     }
+    if (request.method === 'GET' && path.startsWith(financeLessonPrefix)) {
+      return this.lessonFinance(path.slice(financeLessonPrefix.length), caller);
+    }
     if (path.startsWith(lessonPathPrefix)) {
       return this.answerLesson(request.method, path.slice(lessonPathPrefix.length), token);
     }
@@ -2196,6 +2201,26 @@ export class FakeAuthServer {
   private lessonInFilter(item: CalendarItem, filter: HomeFilter): boolean {
     const relationshipId = this.lessonRelationships.get(item);
     return filter.relationshipId === null || relationshipId === undefined || relationshipId === filter.relationshipId;
+  }
+
+  private lessonFinance(id: string, caller: Me | undefined): Response {
+    if (caller === undefined) return refusal(401, 'unauthenticated');
+    const item = this.lessons.get(id);
+    const lesson =
+      item === undefined
+        ? this.calendarItems.get(caller.id)?.find((candidate) => candidate.id === id)
+        : item.members.includes(caller.id)
+          ? item.detail
+          : undefined;
+    if (lesson === undefined) return refusal(404, 'not_found');
+    const result: components['schemas']['FinanceLesson'] = {
+      price_override: null,
+      free: false,
+      price_editable: lesson.status !== 'cancelled',
+      attendance: [],
+      fineable_lessons: [],
+    };
+    return json(200, result);
   }
 
   private async answerLesson(method: string, route: string, token: string): Promise<Response> {

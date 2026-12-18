@@ -769,6 +769,7 @@ async function pagesSweptForMarkup(page: Page, pages: readonly SweptPage[]): Pro
   for (const { path, ready, table } of pages) {
     await page.goto(path);
     await ready(page).waitFor();
+    if (path.startsWith('/lessons/')) await page.getByText('Student or group rate', { exact: true }).waitFor();
     await page.evaluate(async () => {
       await document.fonts.ready;
     });

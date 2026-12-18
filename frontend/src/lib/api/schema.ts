@@ -806,7 +806,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["finance-read-group-price"];
         put?: never;
         post?: never;
         delete?: never;
@@ -823,6 +823,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["finance-entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/lessons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["finance-lesson"];
         put?: never;
         post?: never;
         delete?: never;
@@ -921,6 +937,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["finance-correction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/students/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["finance-card-entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/students/{id}/fineable-lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["finance-fineable-lessons"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2792,6 +2840,22 @@ export interface components {
             code: string;
             path: string;
         };
+        FinanceAttendance: {
+            /** Format: uuid */
+            charge_entry_id: string | null;
+            display_name: string | null;
+            handled: boolean;
+            handled_free: boolean;
+            /** Format: int64 */
+            handled_price: number | null;
+            joined_video: boolean;
+            /** @enum {string} */
+            mark: "present" | "absent_free" | "absent_charged" | "not_held";
+            /** @enum {string|null} */
+            reason: "tutor" | "illness" | "student_skip" | "holiday" | null;
+            /** Format: uuid */
+            relationship_id: string;
+        };
         FinanceCard: {
             /** Format: int64 */
             balance: number;
@@ -2808,6 +2872,50 @@ export interface components {
             shared_ledger_id: string | null;
             student_access: boolean;
         };
+        FinanceEntries: {
+            entries: components["schemas"]["FinanceEntry"][];
+            next_cursor: string | null;
+        };
+        FinanceEntry: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            author_id: string | null;
+            can_undo: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string|null} */
+            direction: "up" | "down" | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "charge" | "fine" | "payment" | "correction" | "transfer_out" | "transfer_in" | "reversal";
+            /** Format: uuid */
+            ledger_id: string;
+            /** @enum {string} */
+            ledger_kind: "tutor_only" | "shared";
+            /** Format: uuid */
+            lesson_id: string | null;
+            lesson_title: string | null;
+            note: string | null;
+            note_visible: boolean;
+            /** Format: uuid */
+            participant_relationship_id: string | null;
+            /** Format: date */
+            payment_date: string | null;
+            reason: string | null;
+            receipt: components["schemas"]["FinanceReceipt"] | null;
+            /** Format: date-time */
+            reversed_at: string | null;
+            /** Format: uuid */
+            reversed_entry_id: string | null;
+            /** Format: int64 */
+            signed_amount: number;
+            /** Format: uuid */
+            transfer_id: string | null;
+            /** Format: uuid */
+            undoes_transfer_id: string | null;
+        };
         FinanceLedger: {
             /** Format: int64 */
             balance: number;
@@ -2817,8 +2925,25 @@ export interface components {
             kind: "tutor_only" | "shared";
             /** Format: date-time */
             opened_at: string;
+            /** @enum {string} */
+            origin: "own" | "merged" | "removed";
             /** Format: uuid */
             origin_relationship_id: string;
+        };
+        FinanceLesson: {
+            attendance: components["schemas"]["FinanceAttendance"][];
+            fineable_lessons: components["schemas"]["FineableLesson"][];
+            free: boolean;
+            price_editable: boolean;
+            /** Format: int64 */
+            price_override: number | null;
+        };
+        FinanceReceipt: {
+            address: string;
+            /** Format: uuid */
+            attachment_id: string;
+            /** Format: date-time */
+            expires_at: string;
         };
         FinanceSettings: {
             /** Format: int64 */
@@ -2844,6 +2969,24 @@ export interface components {
             participant_relationship_id: string;
             /** @enum {string} */
             reason: "tutor" | "illness" | "student_skip" | "holiday";
+        };
+        FineableLesson: {
+            display_name: string | null;
+            /** Format: int64 */
+            fine_amount: number | null;
+            group: boolean;
+            /** Format: uuid */
+            lesson_id: string;
+            /** Format: int64 */
+            price: number | null;
+            /** Format: uuid */
+            relationship_id: string;
+            /** Format: date-time */
+            starts_at: string;
+            title: string;
+        };
+        FineableLessons: {
+            lessons: components["schemas"]["FineableLesson"][];
         };
         ForgotPasswordRequest: {
             email: string;
@@ -10315,6 +10458,110 @@ export interface operations {
             };
         };
     };
+    "finance-read-group-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupPrice"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "finance-group-price": {
         parameters: {
             query?: never;
@@ -10453,6 +10700,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerEntries"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "finance-lesson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceLesson"];
                 };
             };
             /** @description Bad Request */
@@ -11188,6 +11539,216 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "finance-card-entries": {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceEntries"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "finance-fineable-lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FineableLessons"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22408,7 +22969,13 @@ export const exportStateValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const externalSignUpBodyLanguageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalSignUpBody"]["language"]> = ["ru", "en"];
 export const externalSignUpBodyRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalSignUpBody"]["role"]> = ["tutor", "student"];
 export const externalStartBodyChoiceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalStartBody"]["choice"]> = ["mail_ru", "ok_ru"];
+export const financeAttendanceMarkValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceAttendance"]["mark"]> = ["present", "absent_free", "absent_charged", "not_held"];
+export const financeAttendanceReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceAttendance"]["reason"]> = ["tutor", "illness", "student_skip", "holiday"];
+export const financeEntryDirectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceEntry"]["direction"]> = ["up", "down"];
+export const financeEntryKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceEntry"]["kind"]> = ["charge", "fine", "payment", "correction", "transfer_out", "transfer_in", "reversal"];
+export const financeEntryLedger_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceEntry"]["ledger_kind"]> = ["tutor_only", "shared"];
 export const financeLedgerKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceLedger"]["kind"]> = ["tutor_only", "shared"];
+export const financeLedgerOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceLedger"]["origin"]> = ["own", "merged", "removed"];
 export const fineChangeReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FineChange"]["reason"]> = ["tutor", "illness", "student_skip", "holiday"];
 export const groupColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Group"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const groupDetailColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GroupDetail"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];

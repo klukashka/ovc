@@ -2,6 +2,12 @@ export const groupsTexts = {
   overview: 'Overview',
   sections: 'Group sections',
   actions: 'Group actions',
+  price: 'Lesson price, ₽',
+  invalidPrice: 'Enter an amount in roubles, for example 1500 or 1500.50.',
+  detailsSaved: 'Name and colour saved. Save the price to finish.',
+  checkPrice: 'We could not confirm the price change. Retry or check the price when you reopen the dialog.',
+  partial: 'Name and colour saved. The price has changed. Reopen the group settings to check the price.',
+  priceChanged: 'The price has changed. Reopen the group settings to check the price.',
   editDetails: 'Name and colour…',
   columns: {
     name: 'Name',

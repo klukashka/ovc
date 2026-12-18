@@ -442,10 +442,11 @@ Every new or changed statement in `docs/` is marked pending owner review.
 | F4a | `feat/ledger-schema` | Settings, prices, ledgers, balances, attachment, hand-over, withdrawal and purge | met: money records (T-52, T-53) | F2 |
 | F4b | `feat/ledger-charging` | Attendance, charging, reversals on mark changes, idempotency and locking | met: money records (T-52, T-53) | F4a |
 | F4c | `feat/ledger-writes` | Payments, corrections, fines, reversals, carry-over and ledger frames | met: money records (T-52, T-53) | F4b |
-| F5 | `feat/ledger-tutor-ui` | The card's finance section, the payment, fine, correction, carry-over and attendance dialogs, the tutor's Finances page with balances | met: rendering of names, notes and amounts (T-14) | F4c, F1b |
+| F5a | `feat/ledger-tutor-card` | Tutor card history and operations, lesson attendance and prices, group price and scoped reads | met: server scope, private amounts and names (T-5, T-6, T-14, T-52, T-53) | F4c, F1b |
+| F5b | `feat/ledger-tutor-finances` | Tutor balances search, page and navigation | met: server scope and balance disclosure (T-5, T-6, T-14, T-52, T-53) | F5a |
 | F6 | `feat/ledger-student-view` | D12 and D13 in the backend: the student's entries, marks, the receipt context, the three reference kinds, mint rules and limits, the 30-day deletion of rejected marks, the student purge effects | met: uploads, student scope (T-6, T-13, T-20, T-35) | F4c |
-| F7 | `feat/ledger-student-ui` | The student's balance and mark dialog; the tutor's confirm and reject | met: uploads in a new flow, mark notes rendered to the tutor (T-14) | F6, F5 |
-| F8 | `feat/finance-reports` | D11 and D14: income, expenses, their receipts, the monthly report, backend and pages | met: receipts on records (T-13) | F5, F6 |
+| F7 | `feat/ledger-student-ui` | The student's balance and mark dialog; the tutor's confirm and reject | met: uploads in a new flow, mark notes rendered to the tutor (T-14) | F6, F5a |
+| F8 | `feat/finance-reports` | D11 and D14: income, expenses, their receipts, the monthly report, backend and pages | met: receipts on records (T-13) | F5a, F5b, F6 |
 | F9 | `feat/finance-reminders` | D15: the kinds, groups and codes, the cap, the daily per-timezone job, the templates, the settings toggles | met: email content and channel (T-17, T-31) | F4b, F6 |
 | F10 | `feat/lesson-private-notes` | D16 as the owner answers Q8 | met: note visibility in student schemas (T-6) | F1a, F1b, FC, F2 |
 | F11 | `feat/export-finance-sheets` | D17 | met: export (T-48) | F6, F8, F10 |

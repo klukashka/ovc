@@ -6,6 +6,7 @@ export const studentCardTexts = {
   notesRetry: 'Try again',
   sections: 'Card sections',
   overview: 'Overview',
+  finance: 'Finances',
   lessons: 'Lessons',
   back: 'All students',
   account: 'Student account',

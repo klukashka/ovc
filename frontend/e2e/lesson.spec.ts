@@ -497,7 +497,8 @@ test.describe('lesson page for a tutor in Russian', () => {
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: changedMeanwhile })).toBeFocused();
-    await expect(lessonActions(page)).toHaveCount(0);
+    await expect(lessonActions(page)).toBeVisible();
+    await expect(lessonActions(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(editButton(page)).toHaveCount(0);
   });
 
@@ -539,7 +540,8 @@ test.describe('lesson page for a tutor in Russian', () => {
         .first(),
     ).toBeVisible();
     await expect(editButton(page)).toHaveCount(0);
-    await expect(lessonActions(page)).toHaveCount(0);
+    await expect(lessonActions(page)).toBeVisible();
+    await expect(lessonActions(page)).toHaveAttribute('aria-expanded', 'false');
     expect((await readLesson(deployment, seed.maria, lesson.id)).status).toBe('cancelled');
   });
 
@@ -630,7 +632,8 @@ test.describe('lesson page for a tutor in Russian', () => {
     await expect(newLessonHeading(page)).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: cancelledNotice })).toBeFocused();
     await expect(page.getByRole('status').filter({ hasText: 'Урок запланирован' })).toBeVisible();
-    await expect(lessonActions(page)).toHaveCount(0);
+    await expect(lessonActions(page)).toBeVisible();
+    await expect(lessonActions(page)).toHaveAttribute('aria-expanded', 'false');
     const statuses = await cardLessonStatuses(deployment, seed.maria, seed.cardId);
     expect(statuses.filter((status) => status === 'scheduled')).toHaveLength(9);
   });

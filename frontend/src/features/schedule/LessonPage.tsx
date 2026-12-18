@@ -4,6 +4,8 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -43,6 +45,7 @@ import { StatusPill } from '../../components/ui/StatusPill.tsx';
 import { type PaletteColour, paletteDotClass } from '../../components/ui/palette.ts';
 import { BackButton } from '../../components/ui/BackButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
+import { tutorFinanceKey } from '../../lib/api/financeKeys.ts';
 import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate, localeOf } from '../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -69,6 +72,8 @@ import { addressRenewalDelay } from './materials.ts';
 import { useRoomEntry } from './roomEntry.ts';
 import { type LessonPrefill, newLessonAddress } from './newLesson.ts';
 import { seriesTimingIn } from './seriesTiming.ts';
+
+const LessonFinance = lazy(() => import('../finance/tutor/lesson/LessonFinance.tsx'));
 
 type DialogKind = 'edit' | 'cancel' | 'endSeries';
 
@@ -212,7 +217,15 @@ export function MemberLabel({
   );
 }
 
-function AboutLesson({ lesson, me }: { readonly lesson: LessonDetail; readonly me: Me }): ReactElement {
+function AboutLesson({
+  lesson,
+  me,
+  finance,
+}: {
+  readonly lesson: LessonDetail;
+  readonly me: Me;
+  readonly finance: ReactNode;
+}): ReactElement {
   const { t } = useTranslation();
   const group = lesson.audience.kind === 'group';
   const audienceDetailShown = me.role === 'tutor' || group;
@@ -258,6 +271,7 @@ function AboutLesson({ lesson, me }: { readonly lesson: LessonDetail; readonly m
         {lesson.series === null ? null : (
           <Detail term={t('lessonPage.series')}>{seriesRule(t, lesson.series, lesson, me)}</Detail>
         )}
+        {finance}
       </dl>
     </div>
   );
@@ -284,6 +298,7 @@ export function LessonView({
   room = null,
   materials = null,
   assignments = null,
+  finance = null,
 }: {
   readonly lesson: LessonDetail;
   readonly me: Me;
@@ -291,6 +306,7 @@ export function LessonView({
   readonly room?: ReactNode;
   readonly materials?: ReactNode;
   readonly assignments?: ReactNode;
+  readonly finance?: ReactNode;
 }): ReactElement {
   const { t } = useTranslation();
   const phase = phaseOf(lesson, now);
@@ -314,7 +330,7 @@ export function LessonView({
           {assignments}
         </>
       }
-      aside={<AboutLesson lesson={lesson} me={me} />}
+      aside={<AboutLesson lesson={lesson} me={me} finance={finance} />}
     />
   );
 }
@@ -405,14 +421,16 @@ export function LessonActionsMenu({
   series,
   onOpen,
   live = null,
+  onFine = null,
 }: {
   readonly menuButton: RefObject<HTMLButtonElement | null>;
   readonly series: boolean;
   readonly onOpen: (kind: DialogKind) => void;
+  readonly onFine?: (() => void) | null;
   readonly live?: Pick<LiveLessonActions, 'items' | 'unavailable'> | null;
 }): ReactElement {
   const { t } = useTranslation();
-  useReturnFocus(lessonActionsOpener, menuButton);
+  useReturnFocus(lessonActionsOpener, menuButton, onFine === null);
   const cancel: MenuItem = {
     label: t('lessonPage.cancel'),
     danger: true,
@@ -431,7 +449,15 @@ export function LessonActionsMenu({
     <ActionMenu
       label={t('lessonPage.actions')}
       unavailable={live?.unavailable ?? false}
-      items={live === null ? (series ? [cancel, endSeries] : [cancel]) : live.items}
+      items={
+        onFine !== null
+          ? [{ label: t('lessonPage.fine'), onChoose: onFine }]
+          : live === null
+            ? series
+              ? [cancel, endSeries]
+              : [cancel]
+            : live.items
+      }
       buttonRef={menuButton}
     >
       <MoreIcon />
@@ -557,7 +583,10 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
     onEnded: roomEnded,
   });
   const liveMenuShown = !controlsShown && liveActions.items.length > 0;
-  const menuShown = controlsShown || liveMenuShown;
+  const [fineOpen, setFineOpen] = useState(false);
+  const financeShown = me.role === 'tutor' && me.email_verified && me.state === 'active';
+  const fineShown = financeShown && lesson?.status === 'cancelled';
+  const menuShown = controlsShown || liveMenuShown || fineShown;
   useHeadingWhenControlsLeave(controlsShown);
   useHeadingWhenControlsLeave(menuShown);
 
@@ -586,6 +615,12 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
     setDialog(null);
     if (kind === 'edit') {
       setAnnouncement(t('lessonPage.changed'));
+    }
+    if (kind !== 'edit') {
+      void queryClient.invalidateQueries({
+        queryKey: tutorFinanceKey,
+        refetchType: kind === 'endSeries' ? 'none' : 'active',
+      });
     }
     if (kind === 'cancel') {
       noticeOf('cancelled');
@@ -643,6 +678,21 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
         lesson={lesson}
         me={me}
         now={now}
+        finance={
+          financeShown ? (
+            <Suspense fallback={null}>
+              <LessonFinance
+                lessonId={lessonId}
+                fineOpen={fineOpen}
+                onCloseFine={() => {
+                  setFineOpen(false);
+                }}
+                menuButton={menuButton}
+                cancelled={fineShown}
+              />
+            </Suspense>
+          ) : null
+        }
         room={
           <LessonRoom
             key={lesson.id}
@@ -711,6 +761,14 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
             series={lesson.series !== null}
             onOpen={open}
             live={liveMenuShown ? liveActions : null}
+            onFine={
+              fineShown
+                ? (): void => {
+                    setNotice(null);
+                    setFineOpen(true);
+                  }
+                : null
+            }
           />
         ) : null
       }
