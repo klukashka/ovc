@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/hex"
 	"net/http"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/testdb"
 )
 
 const (
@@ -297,6 +299,156 @@ func TestCancellingFollowingEndsTheSeriesBeforeIt(t *testing.T) {
 	}
 	if stored := h.storedSeries(t, series); stored.Ended || *stored.EndDate != "2030-03-31" {
 		t.Fatalf("the series is %+v", stored)
+	}
+}
+
+func seriesOutboxInserts(statements []testdb.Statement) int64 {
+	var calls int64
+	for _, statement := range statements {
+		query := strings.Join(strings.Fields(strings.ToLower(statement.Query)), " ")
+		if strings.Contains(query, "insert into outbox ") {
+			calls += statement.Calls
+		}
+	}
+	return calls
+}
+
+func (h *authHarness) checkSeriesEmails(t *testing.T, tutor domain.UserID, lessons []lessonView, students []domain.UserID) {
+	t.Helper()
+	recipients := make(map[string]domain.UserID, len(students))
+	for _, student := range students {
+		recipients[hex.EncodeToString(student[:])] = student
+	}
+	listed := lessonIDs(lessons)
+	for i := range listed {
+		listed[i] = strings.ReplaceAll(listed[i], "-", "")
+	}
+	rows, err := h.database.Pool.Query(t.Context(), `SELECT payload, idempotency_key, lane, priority, status, next_attempt_at, created_at
+FROM outbox WHERE kind = $1`, string(domain.EventLessonSeriesChanged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var operation domain.OperationID
+	for rows.Next() {
+		var payload domain.SeriesChangedPayload
+		var key, lane, status string
+		var priority int16
+		var next, created time.Time
+		if err := rows.Scan(&payload, &key, &lane, &priority, &status, &next, &created); err != nil {
+			t.Fatal(err)
+		}
+		student, ok := recipients[payload.Recipient]
+		if !ok {
+			t.Fatal("duplicate or unexpected series change recipient")
+		}
+		if len(recipients) == len(students) {
+			decoded, err := hex.DecodeString(payload.Operation)
+			if err != nil || len(decoded) != len(operation) {
+				t.Fatal("invalid series operation identifier")
+			}
+			copy(operation[:], decoded)
+		}
+		delete(recipients, payload.Recipient)
+		if payload.Operation != hex.EncodeToString(operation[:]) || key != domain.SeriesChangedKey(operation, student) ||
+			payload.Tutor != hex.EncodeToString(tutor[:]) || payload.Subject != listed[0] || !slices.Equal(payload.Lessons, listed) {
+			t.Fatal("series email has the wrong key, operation, tutor or lessons")
+		}
+		if lane != string(domain.LaneEmail) || priority != int16(domain.PriorityNormal) || status != "pending" ||
+			!next.Equal(authStart) || !created.Equal(authStart) {
+			t.Fatal("series email has the wrong delivery settings")
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(recipients) != 0 {
+		t.Fatalf("missing %d series email recipients", len(recipients))
+	}
+}
+
+type seriesEmailFixture struct {
+	h        *authHarness
+	tutor    domain.UserID
+	lessons  []lessonView
+	students []domain.UserID
+	change   func(int) response
+}
+
+func newSeriesEmailFixture(t *testing.T, action, audience string) seriesEmailFixture {
+	t.Helper()
+	h := newAuthHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	var series createdLessons
+	var students []domain.UserID
+	if audience == "group" {
+		group := h.newGroup(t, token, groupName, h.activeCards(t, tutor, 11, 20))
+		series = h.groupMondays(t, token, group.ID, 4)
+		for id := byte(11); id < 31; id++ {
+			students = append(students, domain.UserID{id})
+		}
+	} else {
+		card := h.newCard(t, token, cardName, "")
+		series = h.mondays(t, token, card.ID, 4)
+	}
+	selected := series.Lessons[1].ID
+	change := func(version int) response {
+		if action == "cancel" {
+			return h.cancelCall(t, token, selected, "following", version)
+		}
+		return h.editLesson(t, token, selected, following(version).startingAt("19:00"))
+	}
+	return seriesEmailFixture{h: h, tutor: tutor, lessons: series.Lessons[1:], students: students, change: change}
+}
+
+func TestSeriesChangesBatchOnlyCurrentRecipients(t *testing.T) {
+	for _, action := range []string{"edit", "cancel"} {
+		for _, audience := range []string{"group", "invited"} {
+			t.Run(action+"/"+audience, func(t *testing.T) {
+				f := newSeriesEmailFixture(t, action, audience)
+				var want int64
+				if audience == "group" {
+					want = 1
+				}
+				window := testdb.WatchStatements(t, f.h.database)
+
+				result := f.change(1)
+				inserts := seriesOutboxInserts(window.Executed(t))
+
+				first := decodeChanged(t, result)
+				if len(first.Lessons) != 3 {
+					t.Fatalf("series change returned %d lessons, want 3", len(first.Lessons))
+				}
+				if inserts != want {
+					t.Fatalf("outbox inserts on change = %d, want %d", inserts, want)
+				}
+				f.h.checkSeriesEmails(t, f.tutor, f.lessons, f.students)
+			})
+		}
+	}
+}
+
+func TestRepeatedSeriesChangesSkipTheOutboxInsert(t *testing.T) {
+	for _, action := range []string{"edit", "cancel"} {
+		for _, audience := range []string{"group", "invited"} {
+			t.Run(action+"/"+audience, func(t *testing.T) {
+				f := newSeriesEmailFixture(t, action, audience)
+				first := decodeChanged(t, f.change(1))
+				if len(first.Lessons) != 3 {
+					t.Fatalf("series change returned %d lessons, want 3", len(first.Lessons))
+				}
+				window := testdb.WatchStatements(t, f.h.database)
+
+				result := f.change(first.Lessons[0].Version)
+				inserts := seriesOutboxInserts(window.Executed(t))
+
+				decodeChanged(t, result)
+				if inserts != 0 {
+					t.Fatalf("outbox inserts on repeat = %d, want 0", inserts)
+				}
+				f.h.checkSeriesEmails(t, f.tutor, f.lessons, f.students)
+			})
+		}
 	}
 }
 
