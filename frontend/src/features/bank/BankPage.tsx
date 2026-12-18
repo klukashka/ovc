@@ -95,6 +95,17 @@ interface PendingChipFocus {
   readonly from: string;
 }
 
+interface PendingRemoval {
+  readonly bank: BankKind;
+  readonly filters: SearchFilters;
+  readonly syncedDraft: SearchFilters | null;
+}
+
+interface SearchProblem {
+  readonly refusal: BankRefusal;
+  readonly keepFocus: boolean;
+}
+
 function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
   switch (key) {
     case 'collection':
@@ -113,21 +124,20 @@ function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
 function AppliedFilters({
   nodes,
   filters,
-  refusals,
+  pendingFocus,
   searchField,
   onRemove,
   onReset,
 }: {
   readonly nodes: readonly BankNode[];
   readonly filters: SearchFilters;
-  readonly refusals: number;
+  readonly pendingFocus: RefObject<PendingChipFocus | null>;
   readonly searchField: RefObject<HTMLInputElement | null>;
   readonly onRemove: (key: FilterKey) => void;
   readonly onReset: () => void;
 }): ReactElement | null {
   const { t } = useTranslation();
   const list = useRef<HTMLUListElement>(null);
-  const pendingFocus = useRef<PendingChipFocus | null>(null);
   const chips = appliedChips(t, nodes, filters);
   const shownChips = chips.map((chip) => chip.key).join(' ');
 
@@ -140,10 +150,6 @@ function AppliedFilters({
     const removers = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]') ?? []);
     (removers[pending.index] ?? removers.at(-1) ?? searchField.current)?.focus();
   });
-
-  useLayoutEffect(() => {
-    pendingFocus.current = null;
-  }, [refusals]);
 
   if (chips.length === 0) {
     return null;
@@ -236,19 +242,36 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const [draft, setDraft] = useState<SearchFilters>(noFilters);
   const [applied, setApplied] = useState<SearchFilters>(noFilters);
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
-  const [problem, setProblem] = useState<BankRefusal | null>(null);
+  const [problem, setProblem] = useState<SearchProblem | null>(null);
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
-  const [refusals, setRefusals] = useState(0);
+  const pendingFocus = useRef<PendingChipFocus | null>(null);
+  const pendingRemoval = useRef<PendingRemoval | null>(null);
   const [settledBank, setSettledBank] = useState<BankKind | null>(null);
   const showButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const switching = results !== null && results.bank !== bank && settledBank !== bank;
   const { pictures, imageFailed, retry } = useAddressRefresh(switching ? null : results, refresh, setRefreshProblem);
 
+  function discardRemoval(): void {
+    pendingRemoval.current = null;
+    pendingFocus.current = null;
+  }
+
   useEffect(() => {
     let active = true;
+    if (pendingRemoval.current !== null && pendingRemoval.current.bank !== bank) {
+      discardRemoval();
+    }
     void search(bank, applied).then((outcome) => {
-      if (!active || outcome.kind === 'superseded') {
+      if (!active) {
+        return;
+      }
+      const removing = pendingRemoval.current?.filters === applied;
+      if (removing) {
+        if (outcome.kind === 'shown') pendingRemoval.current = null;
+        else discardRemoval();
+      }
+      if (outcome.kind === 'superseded') {
         return;
       }
       setSettledBank(bank);
@@ -257,12 +280,11 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         setRefreshProblem(null);
         return;
       }
-      setRefusals((count) => count + 1);
       if (outcome.refusal.error.status === 422 && outcome.refusal.error.fieldCode('q') !== undefined) {
         setQueryProblem(t('bank.enterWord'));
         return;
       }
-      setProblem(outcome.refusal);
+      setProblem({ refusal: outcome.refusal, keepFocus: removing });
     });
     return (): void => {
       active = false;
@@ -275,10 +297,12 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       return;
     }
     setQueryProblem(null);
+    discardRemoval();
     setApplied(applyVisibleFilters(bank, draft, applied));
   }
 
   function reset(): void {
+    discardRemoval();
     setDraft(applyVisibleFilters(bank, noFilters, draft));
     setQueryProblem(null);
     setApplied(applyVisibleFilters(bank, noFilters, applied));
@@ -293,11 +317,15 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const busy = loading === 'search' || loading === 'refresh';
 
   function remove(key: FilterKey): void {
-    const listedFilters = listed?.filters ?? noFilters;
-    const remaining = withoutFilter(listedFilters, key);
+    const pending = pendingRemoval.current?.bank === bank ? pendingRemoval.current : null;
+    const base = pending === null ? (listed?.filters ?? noFilters) : visibleFilters(bank, pending.filters);
+    const remaining = withoutFilter(base, key);
     const next = applyVisibleFilters(bank, remaining, applied);
-    if (sameFilters(visibleFilters(bank, draft), listedFilters)) {
-      setDraft(applyVisibleFilters(bank, next, draft));
+    const follows = pending === null ? sameFilters(visibleFilters(bank, draft), base) : draft === pending.syncedDraft;
+    const syncedDraft = follows ? applyVisibleFilters(bank, next, draft) : null;
+    pendingRemoval.current = { bank, filters: next, syncedDraft };
+    if (syncedDraft !== null) {
+      setDraft(syncedDraft);
       setQueryProblem(null);
     }
     setApplied(next);
@@ -333,12 +361,18 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       <AppliedFilters
         nodes={nodes}
         filters={listed?.filters ?? noFilters}
-        refusals={refusals}
+        pendingFocus={pendingFocus}
         searchField={searchField}
         onRemove={remove}
         onReset={reset}
       />
-      {problem === null ? null : <FormAlert>{bankRefusalText(t, problem)}</FormAlert>}
+      {problem === null ? null : problem.keepFocus ? (
+        <p role="alert" className="text-danger">
+          {bankRefusalText(t, problem.refusal)}
+        </p>
+      ) : (
+        <FormAlert>{bankRefusalText(t, problem.refusal)}</FormAlert>
+      )}
       {refreshProblem === null && !imageFailed ? null : (
         <RefetchFailed error={refreshProblem?.error ?? asApiError(undefined)} onRetry={retry} />
       )}
@@ -385,7 +419,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
             onMore={() => {
               void more().then((outcome) => {
                 if (outcome.kind !== 'superseded') {
-                  setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                  setProblem(outcome.kind === 'refused' ? { refusal: outcome.refusal, keepFocus: false } : null);
                 }
               });
             }}
