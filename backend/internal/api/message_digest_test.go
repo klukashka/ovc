@@ -61,6 +61,28 @@ func TestADigestIsSentAfterTenMinutesOffline(t *testing.T) {
 	}
 }
 
+func TestOfflineAnnouncementRetryKeepsMessagesSentAfterReleaseInTheDigest(t *testing.T) {
+	t.Parallel()
+	h, parties := failedOfflineAnnouncement(t)
+	channel := h.groupChannel(t, parties.group.ID).ID
+	h.advance(t, 30*time.Second)
+	h.sent(t, parties.tutorToken, channel, "Sent after disconnect")
+	h.advance(t, 30*time.Second)
+
+	if err := h.gateway.ExtendPresence(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h.awaitAnnounced(t, 1, parties.student, false)
+	h.tickAt(t, authStart.Add(9*time.Minute+30*time.Second))
+	before := len(h.digestsFor(t, studentEmail))
+	h.tickAt(t, authStart.Add(10*time.Minute+30*time.Second))
+
+	messages := h.digestsFor(t, studentEmail)
+	if before != 0 || len(messages) != 1 || !strings.Contains(messages[0].Text, groupName+": 1") || h.digestPending(t, parties.student) {
+		t.Fatalf("early digests %d, digests %v, pending %t", before, subjects(messages), h.digestPending(t, parties.student))
+	}
+}
+
 func TestNoSecondDigestForTheSameMessages(t *testing.T) {
 	t.Parallel()
 	h, _, _ := digestFixture(t)

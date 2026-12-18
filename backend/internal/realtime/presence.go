@@ -222,25 +222,38 @@ func (g *Gateway) extendOnSchedule(ctx context.Context) {
 }
 
 func (g *Gateway) ExtendPresence(ctx context.Context) error {
+	type target struct {
+		revision     uint64
+		announcement chan struct{}
+	}
 	operation, cancel := context.WithTimeout(ctx, g.deps.Timing.PresenceTimeout)
 	defer cancel()
 	g.mu.Lock()
-	targets := make(map[*account]uint64, len(g.accounts))
+	targets := make(map[*account]target, len(g.accounts))
 	for user, found := range g.accounts {
 		if found.gone {
 			continue
 		}
-		if g.desiredPresenceLocked(found) || found.revision != found.persisted || found.announcePending {
+		switch {
+		case g.desiredPresenceLocked(found) || found.revision != found.persisted:
 			found.revision++
-			targets[found] = found.revision
-			g.queuePresenceLocked(user, found)
+			targets[found] = target{revision: found.revision}
+		case found.announcePending:
+			targets[found] = target{announcement: found.changed}
+		default:
+			continue
 		}
+		g.queuePresenceLocked(user, found)
 	}
 	g.mu.Unlock()
-	for found, target := range targets {
+	for found, goal := range targets {
 		for {
 			g.mu.Lock()
-			done, err, changed := found.persisted >= target || found.gone, found.failed, found.changed
+			err, changed := found.failed, found.changed
+			done := found.gone || found.persisted >= goal.revision
+			if goal.announcement != nil {
+				done = found.gone || changed != goal.announcement
+			}
 			g.mu.Unlock()
 			if err != nil {
 				return err
