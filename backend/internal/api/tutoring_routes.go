@@ -285,7 +285,7 @@ func (r *router) registerStudentCards() {
 func (r *router) tutorCode(ctx context.Context, _ *struct{}) (*tutorCodeOutput, error) {
 	current, err := r.tutoring.Code(ctx, principalFrom(ctx).UserID)
 	if err != nil {
-		return nil, r.internal(ctx, "tutor.code.failed", err)
+		return nil, r.requestFailure(ctx, "tutor.code.failed", err)
 	}
 	return tutorCodeBody(current), nil
 }
@@ -302,7 +302,7 @@ func (r *router) regenerateTutorCode(ctx context.Context, _ *struct{}) (*tutorCo
 	case errors.Is(err, accounts.ErrUnauthenticated):
 		return nil, NewError(ctx, domain.ErrorUnauthenticated)
 	}
-	return nil, r.internal(ctx, "tutor.code.regenerate.failed", err)
+	return nil, r.requestFailure(ctx, "tutor.code.regenerate.failed", err)
 }
 
 func (r *router) tutorSettings(ctx context.Context, _ *struct{}) (*tutorSettingsOutput, error) {

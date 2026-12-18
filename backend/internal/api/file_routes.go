@@ -147,7 +147,7 @@ func (r *router) serveFile(ctx context.Context, input *fileInput, viewer *domain
 	case errors.Is(err, files.ErrDownloadsBusy):
 		return nil, NewError(ctx, domain.ErrorServiceUnavailable).withHeader("Retry-After", "1")
 	case err != nil:
-		return nil, r.internal(ctx, "files.get.failed", err)
+		return nil, r.requestFailure(ctx, "files.get.failed", err)
 	}
 	streaming = true
 	return &fileOutput{

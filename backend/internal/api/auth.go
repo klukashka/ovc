@@ -400,6 +400,14 @@ func (r *router) loginError(ctx context.Context, err error) error {
 	return r.internal(ctx, "auth.login.error", err)
 }
 
+func (r *router) requestFailure(ctx context.Context, event string, err error) error {
+	if errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) && core.ClientWentAway(ctx, r.now()) {
+		r.logger.LogAttrs(ctx, slog.LevelDebug, event, slog.String("kind", core.ErrorKind(err)))
+		return NewError(ctx, domain.ErrorServiceUnavailable)
+	}
+	return r.internal(ctx, event, err)
+}
+
 func (r *router) internal(ctx context.Context, event string, err error) error {
 	r.logger.LogAttrs(ctx, slog.LevelError, event, slog.String("kind", core.ErrorKind(err)))
 	return NewError(ctx, domain.ErrorInternal)

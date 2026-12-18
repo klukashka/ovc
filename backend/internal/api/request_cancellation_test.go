@@ -106,7 +106,7 @@ func cancellationRequest(t *testing.T, ctx context.Context, serverURL, method, p
 func assertClientCancellation(t *testing.T, clientErr error, records []cancellationRecord, route, expectedEvent string) {
 	t.Helper()
 	if !errors.Is(clientErr, context.Canceled) {
-		t.Errorf("client error = %v", clientErr)
+		t.Errorf("expected client cancellation, got %T", clientErr)
 	}
 	accessCount, expectedCount := 0, 0
 	for _, record := range records {
@@ -114,6 +114,9 @@ func assertClientCancellation(t *testing.T, clientErr error, records []cancellat
 			t.Errorf("a cancelled request logged a server failure: %+v", record)
 		}
 		if record.Message == expectedEvent && record.Kind == "canceled" {
+			if record.Level != "DEBUG" {
+				t.Errorf("incorrect cancellation level for %s: %s", expectedEvent, record.Level)
+			}
 			expectedCount++
 		}
 		switch record.Message {
@@ -181,6 +184,104 @@ func TestAClientCancelledRequestIsLoggedAsAbortedNotAsAServerError(t *testing.T)
 			t.Errorf("authentication failures = %d", failures)
 		}
 	})
+}
+
+func TestTutorCodeCancellationDuringDatabaseWait(t *testing.T) {
+	for _, tc := range []struct {
+		method string
+		path   string
+		event  string
+	}{
+		{http.MethodGet, "/api/v1/tutor/code", "tutor.code.failed"},
+		{http.MethodPost, "/api/v1/tutor/code/regenerate", "tutor.code.regenerate.failed"},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			t.Parallel()
+			h, queryLogs := newCancellationHarness(t)
+			_, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+			holder := h.holdBankTable(t, "LOCK TABLE tutor_profiles IN ACCESS EXCLUSIVE MODE")
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(cancel)
+			request := cancellationRequest(t, ctx, h.server.URL, tc.method, tc.path, "", token)
+			result := sendAbortable(request)
+			h.awaitBlockedBy(t, holder, 1)
+
+			cancel()
+			clientErr := awaitClientCancellation(t, result)
+			records := awaitCancelledAccess(t, h, queryLogs, "client-cancelled-request")
+
+			assertClientCancellation(t, clientErr, records, tc.method+" "+tc.path, tc.event)
+		})
+	}
+}
+
+func heldDownloadRequest(t *testing.T, h *authHarness, ctx context.Context) (*http.Request, messagesTableHolder) {
+	t.Helper()
+	parties := h.activeStudentInAGroup(t)
+	channel := h.directChannel(t, parties.card.ID).ID
+	attachment := h.boundUpload(t, parties.studentToken, channel, "notes.txt", plainText(1024), 1)
+	minted, address := h.addressOf(t, parties.studentToken, attachment, "")
+	if minted.status != http.StatusOK {
+		t.Fatalf("download address status = %d", minted.status)
+	}
+	request := cancellationRequest(t, ctx, h.server.URL, http.MethodGet, address.URL, "", "")
+	request.Header.Del("Authorization")
+	return request, h.holdBankTable(t, "LOCK TABLE attachments IN ACCESS EXCLUSIVE MODE")
+}
+
+func TestDownloadCancellationDuringDatabaseWait(t *testing.T) {
+	t.Parallel()
+	h, queryLogs := newCancellationHarness(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	request, holder := heldDownloadRequest(t, h, ctx)
+	result := sendAbortable(request)
+	h.awaitBlockedBy(t, holder, 1)
+
+	cancel()
+	clientErr := awaitClientCancellation(t, result)
+	records := awaitCancelledAccess(t, h, queryLogs, "client-cancelled-request")
+
+	assertClientCancellation(t, clientErr, records, "GET /api/v1/files/{id}", "files.get.failed")
+}
+
+func TestDownloadOpeningTimeoutRemainsAServerError(t *testing.T) {
+	t.Parallel()
+	h, _ := newDownloadLifetimeHarness(t, 0, shortOpeningAndStreamDeadlines)
+	request, _ := heldDownloadRequest(t, h, t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), pauseDeadline)
+	defer cancel()
+
+	answer, err := h.server.Client().Do(request.WithContext(ctx))
+	if err != nil {
+		t.Fatalf("download opening timeout did not return an HTTP response: %T", err)
+	}
+	if err := answer.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	records := awaitCancelledAccess(t, h, &safeBuffer{}, "client-cancelled-request")
+
+	if answer.StatusCode != http.StatusInternalServerError {
+		t.Errorf("status = %d", answer.StatusCode)
+	}
+	var failures, accesses int
+	for _, record := range records {
+		switch record.Message {
+		case "files.get.failed":
+			failures++
+			if record.Level != "ERROR" {
+				t.Errorf("download deadline logged at %s", record.Level)
+			}
+		case "http.request.completed":
+			accesses++
+			if record.Level != "INFO" || record.Status != http.StatusInternalServerError || record.Aborted != nil || record.Route != "GET /api/v1/files/{id}" {
+				t.Errorf("incorrect download deadline access record: %+v", record)
+			}
+		}
+	}
+	if failures != 1 || accesses != 1 {
+		t.Errorf("download deadline failures = %d, access records = %d", failures, accesses)
+	}
 }
 
 func awaitAuthenticationPause(t *testing.T, pause *testclock.Pause) {
