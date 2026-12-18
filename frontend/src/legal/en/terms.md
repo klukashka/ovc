@@ -1,75 +1,53 @@
 ---
-version: 2026-11-26.1
-date: 2026-11-26
-status: draft
+version: 2026-12-18.2
+date: 2026-12-18
+status: reviewed
+reviewed: 2026-12-18
+reviews: knowledge/reviews/legal-text-terms-2026-12-18-a.md, knowledge/reviews/legal-text-terms-2026-12-18-b.md, knowledge/reviews/legal-text-terms-2026-12-18-c.md
 ---
 
-**Draft.** This text is a draft for review. It has not been checked against the law and is not published. The places marked "[verify: …]" need checking against the current editions of the laws; the operator fills in the fields in square brackets.
+The Russian text is the binding version.
 
-**Translation.** This is an English translation of the Russian user agreement. The Russian text is the binding version.
+**Free beta.**
 
-**1. Parties and acceptance.**
+The individual identified in the operator details on this page offers OVC for organising lessons. You accept this agreement by pressing the account creation button. You give consent to personal data processing separately. Please read the [policy](https://beta.ovcplatform.ru/privacy) and [consent](https://beta.ovcplatform.ru/consent) before signing up.
 
-- The agreement is made between the individual entrepreneur [full name], OGRNIP [OGRNIP], INN [INN] (the operator), and a user of the OVC service (the service).
-- The agreement is a public offer of the free use of the service. A user accepts it by pressing the button that creates the account, next to which the agreement is linked. Ticking the consent to the processing of personal data does not accept the agreement. [verify: articles 428, 435, 437 and 438 of the Civil Code and whether this form of acceptance suffices]
+The beta is free. No payment card is required and there is no automatic conversion to a paid plan. Paid services would require a separate choice. Tutors and students agree on lessons and fees themselves. Tutors record fees and payments for bookkeeping. OVC does not collect lesson fees or guarantee learning outcomes.
 
-**2. Subject.**
+**Who may use OVC.**
 
-- The operator provides free access to the service for tutors teaching students: video lessons, chats, the schedule and homework.
-- The service is not an educational organisation; the tutor teaches. [verify: the wording on the service's status]
+Tutors may register from age 18. Students aged 14 or older join by tutor invitation or code. Children under 14 may not use OVC.
 
-**3. Accounts.**
+**If you are 14–17 and have not acquired full legal capacity**, show your parent, adoptive parent or legal guardian this agreement, the policy and the consent text before registration. Discuss who you will study with, who can see messages and files and how to get help. By registering and continuing to use OVC you confirm that your legal representative knows about and agrees to your participation. If they object or withdraw their agreement, stop using OVC and contact support.
 
-- One account belongs to one person. A user gives accurate data and keeps the password secret.
-- The service has two roles: tutor and student.
+OVC does not ask for a scanned permission form at registration. Your statement cannot replace any form of consent required by law. Where such consent is required, do not use OVC until it has been obtained. The representative agreement requirement does not apply to a student who acquired full legal capacity before turning 18.
 
-**4. The tutor's obligations.**
+**Your learning space.**
 
-- A tutor warrants that each student agreed to be invited and to the data the tutor enters about them.
-- A tutor keeps students' data in the service, enters no more than needed and puts no special categories of personal data in notes and chats without need.
-- Notes about a student are the student's personal data; the operator may disclose them to the student on a lawful request.
-- Content a tutor posts must be lawful.
+Keep a separate account for each person. Provide accurate information and keep passwords and access links private. Students can study with several tutors. Each tutor sees their own lessons and their students’ work. Group messages and files are visible to group chat participants. Do not post private information meant for a single person there.
 
-**5. The student's position.**
+Before creating a card or inviting a student, tutors must explain OVC, provide the notice at the end of this agreement, check age eligibility and make sure they may enter the information and the student agrees to be invited. Do not create cards for children under 14. Do not enter passport or health details, passwords or payment card data. A student may obtain tutor notes about them on a lawful request.
 
-- One student account may study with several tutors. Each tutor sees only their own lessons with the student.
-- Only the tutor sees points and scores for work.
+**Safety and materials.**
 
-**6. Content rules.**
+Bullying, spam, sexual harassment, soliciting intimate material, unlawful content and attempts to access other people’s data are prohibited. If an interaction feels unsafe, stop and write to the operator at the email address above. Minors should also speak to a trusted adult. Describe when and where it happened without forwarding sensitive material. The operator may restrict content or account access to protect participants. You may appeal at the same address.
 
-- Unlawful content, insults, harassment and unsolicited messages are prohibited.
-- Complaints go to [email address for requests]. The operator may block an account or remove content that breaks the agreement.
+Rights holders retain their rights. Only share material you may use. While hosted, you allow the operator to store, technically reproduce and display it free of charge as needed for the feature and its intended audience. Inclusion in the shared task bank gives no general permission to republish. Send rights notices to support identifying the task, grounds and contact channel. Protect downloaded exports, use others’ information only for the agreed learning purpose and delete it once that purpose ends.
 
-**7. Uploaded materials.**
+**Leaving and changes.**
 
-- Users keep their rights in materials. A user grants the operator the right to store the materials and show them to the participants they are meant for.
-- A user is responsible for third parties' rights in uploaded materials.
+Features may change and interruptions may occur during the beta. This version offers no OVC video calls or lesson recording. The operator will announce changes before they take effect and request fresh consent separately where required. You may leave and delete your account in settings. Ending lessons with one tutor does not delete it. The policy explains deletion.
 
-**8. Data exports.**
+Russian law applies. Mandatory user rights remain in effect. Send requests or complaints to the operator’s email or postal address on this page. Disputes follow the procedure established by law.
 
-- A user who downloads an export of their data is responsible for the files. A tutor uses students' data from an export only for teaching them, protects it and deletes it when the purpose is reached. [verify: whether this obligation is enforceable for a tutor who is a user]
+**Tutor instructions.**
 
-**9. Lessons.**
+Introduce yourself and send the notice over an agreed channel **before entering a name or email into OVC**, including a card without an account. If the student declines or does not reply, do not create a card, enter data or invite them. Before adding notes, lesson details or payments, separately explain their purpose, scope and retention, check the lawful basis and obtain confirmation. For a student aged 14–17, first discuss participation with the student and their legal representative unless the student has full legal capacity. Do not request photographs of documents. Do not submit details of children under 14.
 
-- A video lesson's participants are the tutor and the students the lesson is for. Lessons take place live and are not recorded. [How lessons are recorded, who sees recordings, their retention and how participants are told will be described when recordings exist.]
+**Message to the student.**
 
-**10. Deleting an account and ending lessons.**
+I suggest we use OVC, a free service for our lessons. If you agree, I will give the OVC operator your name for a student card and, for an email invitation, your email address. I am your tutor and the source of those details. The operator uses them to organise lessons and invite you in our legitimate interests, subject to your rights. The hosting provider and, for email delivery, the mail provider process the data. The [OVC policy](https://beta.ovcplatform.ru/privacy) lists the operator, address, recipients, retention periods and your rights.
 
-- A user may delete their account in the settings. Deletion and ending lessons have the effects the service describes: for example, students of a deleted tutor can read their results for 30 days.
+If you are 14–17, show your legal representative the terms and obtain their agreement before replying unless you have full legal capacity. Children under 14 cannot use OVC. You may decline, request correction or deletion, object to processing or contact the operator at the email address in the [OVC policy](https://beta.ovcplatform.ru/privacy). An invitation creates no account and does not oblige you to register.
 
-**11. Availability and liability.**
-
-- The service is provided as is. The operator's liability is limited as far as the law allows. [verify: limits of liability for a free service under consumer protection law]
-
-**12. Changes to the agreement.**
-
-- The operator may change the agreement, notifying users in the service. [verify: how a new edition is accepted]
-
-**13. Minors.**
-
-- [The position on users aged 14 to 17 will be set by a separate decision.]
-
-**14. Governing law and contacts.**
-
-- The law of the Russian Federation applies to the agreement. Disputes are resolved as the law provides.
-- Contact the operator at [email address for requests].
+Permission to invite covers only your name and email. We will discuss notes, lessons and payments separately before entry. May I enter your name and email into OVC and invite you?

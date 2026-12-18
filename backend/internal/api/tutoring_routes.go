@@ -583,7 +583,7 @@ func (r *router) acceptInvitation(ctx context.Context, input *acceptInvitationIn
 		return r.acceptSignedIn(ctx, principal, input.Token, input.Body)
 	}
 	body := input.Body
-	signUp := accounts.InvitationSignUp{
+	signUp := accounts.InvitationSignUp{TermsVersion: body.TermsVersion, ConsentVersion: body.ConsentVersion,
 		Name: body.Name, Email: body.Email, Password: body.Password, Language: body.Language, Timezone: body.Timezone, Consent: body.Consent,
 	}
 	if err := r.auth.Accounts.RegisterThroughInvitation(ctx, input.Token, signUp, clientAddress(ctx)); err != nil {
@@ -620,6 +620,7 @@ func signUpFieldsWithBearer(ctx context.Context, body schemas.InvitationAcceptRe
 	}{
 		{"body.name", body.Name != nil}, {"body.email", body.Email != nil}, {"body.password", body.Password != nil},
 		{"body.language", body.Language != nil}, {"body.timezone", body.Timezone != nil}, {"body.consent", body.Consent != nil},
+		{"body.terms_version", body.TermsVersion != nil}, {"body.consent_version", body.ConsentVersion != nil},
 	}
 	var fields []schemas.FieldError
 	for _, field := range sent {

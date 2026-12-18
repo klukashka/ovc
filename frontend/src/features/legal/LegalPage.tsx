@@ -1,4 +1,6 @@
 import type { ReactElement } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useApiClient } from '../../lib/api/client.ts';
 import { useTranslation } from 'react-i18next';
 
 import { Page } from '../../components/ui/Page.tsx';
@@ -31,7 +33,13 @@ export function legalDocument(language: LegalLanguage, name: LegalDocumentName):
   return parsed.document;
 }
 
-export function LegalText({ name }: { readonly name: LegalDocumentName }): ReactElement {
+export function LegalText({
+  name,
+  contact,
+}: {
+  readonly name: LegalDocumentName;
+  readonly contact?: ReactElement;
+}): ReactElement {
   const { t, i18n } = useTranslation();
   const resolved = i18n.resolvedLanguage ?? null;
   const language: LegalLanguage = isLanguage(resolved) ? resolved : 'ru';
@@ -44,6 +52,7 @@ export function LegalText({ name }: { readonly name: LegalDocumentName }): React
           date: formatDate(`${metadata.date}T00:00:00Z`, language, 'UTC'),
         })}
       </p>
+      {contact}
       <div className="text-body-phone tablet:text-body">
         <Markdown source={body} />
       </div>
@@ -51,10 +60,61 @@ export function LegalText({ name }: { readonly name: LegalDocumentName }): React
   );
 }
 
+function OperatorDetails(): ReactElement {
+  const client = useApiClient();
+  const { t } = useTranslation();
+  const profile = useQuery({
+    queryKey: ['public-legal-operator'],
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const result = await client.GET('/api/v1/legal/operator', { signal });
+      if (!result.data) throw new Error('Operator details unavailable');
+      return result.data;
+    },
+  });
+  if (profile.isPending) return <p role="status">{t('legal.loading')}</p>;
+  const data = profile.data;
+  return <OperatorContact data={profile.isError ? undefined : data} />;
+}
+
+type Details = Readonly<{ name: string; email: string; address: string; cloud: string; mail: string }>;
+
+export function OperatorContact({ data }: { readonly data: Details | undefined }): ReactElement {
+  const { t } = useTranslation();
+  if (
+    !data ||
+    ![data.name, data.email, data.address, data.cloud, data.mail].every(
+      (value) => typeof value === 'string' && value.trim(),
+    )
+  ) {
+    return <p role="status">{t('legal.unavailable')}</p>;
+  }
+  return (
+    <div className="[overflow-wrap:anywhere]">
+      <p>
+        <strong>{t('legal.operator')}</strong> {data.name}
+      </p>
+      <p>
+        <strong>{t('legal.address')}</strong> {data.address}
+      </p>
+      <p>
+        <strong>{t('legal.email')}</strong> {data.email}
+      </p>
+      <p>
+        <strong>{t('legal.cloud')}</strong> {data.cloud}
+      </p>
+      <p>
+        <strong>{t('legal.mail')}</strong> {data.mail}
+      </p>
+    </div>
+  );
+}
+
 export function PrivacyPage(): ReactElement {
   return (
     <Page width="reading">
-      <LegalText name="privacy" />
+      <LegalText contact={<OperatorDetails />} name="privacy" />
     </Page>
   );
 }
@@ -62,7 +122,7 @@ export function PrivacyPage(): ReactElement {
 export function ConsentPage(): ReactElement {
   return (
     <Page width="reading">
-      <LegalText name="consent" />
+      <LegalText contact={<OperatorDetails />} name="consent" />
     </Page>
   );
 }
@@ -70,7 +130,7 @@ export function ConsentPage(): ReactElement {
 export function TermsPage(): ReactElement {
   return (
     <Page width="reading">
-      <LegalText name="terms" />
+      <LegalText contact={<OperatorDetails />} name="terms" />
     </Page>
   );
 }

@@ -699,6 +699,22 @@ func (q *Queries) MarkUserDeleted(ctx context.Context, arg MarkUserDeletedParams
 	return result.RowsAffected(), nil
 }
 
+const recordRegistrationAcceptance = `-- name: RecordRegistrationAcceptance :exec
+INSERT INTO registration_acceptances (user_id, terms_version, accepted_at)
+VALUES ($1, $2, $3)
+`
+
+type RecordRegistrationAcceptanceParams struct {
+	UserID       domain.UserID
+	TermsVersion string
+	AcceptedAt   time.Time
+}
+
+func (q *Queries) RecordRegistrationAcceptance(ctx context.Context, arg RecordRegistrationAcceptanceParams) error {
+	_, err := q.db.Exec(ctx, recordRegistrationAcceptance, arg.UserID, arg.TermsVersion, arg.AcceptedAt)
+	return err
+}
+
 const replaceTutorCodeIfFree = `-- name: ReplaceTutorCodeIfFree :execrows
 UPDATE tutor_profiles SET code = $1, updated_at = $2::timestamptz
 WHERE tutor_profiles.user_id = $3

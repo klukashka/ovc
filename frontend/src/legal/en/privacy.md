@@ -1,92 +1,44 @@
 ---
-version: 2026-12-15.1
-date: 2026-12-15
-status: draft
+version: 2026-12-18.2
+date: 2026-12-18
+status: reviewed
+reviewed: 2026-12-18
+reviews: knowledge/reviews/legal-text-privacy-2026-12-18-a.md, knowledge/reviews/legal-text-privacy-2026-12-18-b.md, knowledge/reviews/legal-text-privacy-2026-12-18-c.md
 ---
 
-**Draft.** This text is a draft for review. It has not been checked against the law and is not published. The places marked "[verify: …]" need checking against the current editions of the laws; the operator fills in the fields in square brackets.
+The Russian text is the binding version.
 
-**Translation.** This is an English translation of the Russian privacy policy. The Russian text is the binding version.
+**Who handles information.**
 
-**1. General provisions.**
+An individual operates OVC. The operator details on this page give their full name, postal address and email. Contact the operator at the email address above about data, child safety or rights violations. This policy covers users, students without accounts, invitees and people contacting support.
 
-- This policy describes how the individual entrepreneur [full name], OGRNIP [OGRNIP], INN [INN], address [address] (the operator) processes the personal data of the users of the OVC service (the service).
-- The operator is the only operator of all personal data in the service, including the data tutors enter about their students. A tutor is a user of the service, not an operator, and the service does not process data on a tutor's behalf.
-- The current edition of the policy is always available on the service's privacy policy page. Its version and date are shown above the text.
-- The policy is issued under item 2 of part 1 and part 2 of article 18.1 of Federal Law No. 152-FZ "On Personal Data". [verify: the edition of article 18.1 and the requirements for publishing the policy on a website]
+**Purposes.**
 
-**2. Terms.**
+- **Account and access.** To enter into and perform the [agreement](https://beta.ovcplatform.ru/terms), we use a name, email, password hash, language, time zone, sessions and email confirmation details. Profile photos are optional. We record consent version and time. Unconfirmed accounts are purged after 7 days.
+- **Before registration.** A tutor may submit a name, email, notes and lesson details to keep a student card and invite the student. Before the agreement, we rely on the operator’s and tutor’s legitimate interests only where the student’s rights are respected. The tutor provides advance notice. Contact support to decline. Notes, lesson details and payments require separate advance notice and confirmation. An unaccepted card loses its email 90 days after its last entry or change, or from termination of the relationship if transferred to a new card. This deadline does not automatically apply to its name or notes. Revocation or merging clears the discarded card. Ending an unconfirmed relationship may transfer data to a new tutor card.
+- **Lessons.** Performing the agreement involves tutor relationships, groups, schedules, attendance, assignments, answers, results, messages and files. Tutors may record rates, charges and payments. OVC does not ask for bank card details. Participants see names, photos and materials within a shared lesson or chat. Other students cannot see tutor notes. This version uses no video or lesson recording.
+- **Communications and support.** Confirmation, recovery, invitations and alerts use addresses, delivery preferences and delivery information. In-app notifications are kept for 90 days. Support processes the address, request and details needed to respond and protect rights. Do not send unsolicited documents or other people’s correspondence.
+- **Protection.** To safeguard accounts in our legitimate interests and meet security duties, we process IP addresses, technical events and request identifiers. Attempt counters use keyed hashes of IP and email addresses. Session cookies support sign-in. A registration confirmation cookie lasts up to one day. Language, theme and sidebar state can remain in browser storage until changed or cleared.
+- **Export.** On request we prepare an archive of accessible records, including visible information about others. It is kept for at most 3 days and removed earlier if access to included information is lost.
 
-- Personal data, processing, operator and processor have the meaning Federal Law No. 152-FZ gives them.
-- A tutor is a user who teaches, creates student cards, invites students and issues work.
-- A student is a user who studies with one or more tutors.
+**Grounds and recipients.**
 
-**3. Legal grounds.**
+Article 6(1) of Russian Federal Law 152-FZ covers consent for specified purposes (item 1), legal obligations (item 2), entering a contract at the user’s initiative and performing it (item 5), and legitimate interests subject to individual rights (item 7). [Consent](https://beta.ovcplatform.ru/consent) is separate. Processing is automated and requests are also handled manually.
 
-- The consent of the data subject (item 1 of part 1 of article 6 of Federal Law No. 152-FZ), given at sign-up.
-- The user agreement, to which the user is a party (item 5 of part 1 of article 6).
-- For the name and email a tutor enters before a student signs up, the legitimate interests of the operator and the tutor (item 7 of part 1 of article 6), supported by the tutor's warranty in the user agreement that the student agreed to be invited. [verify: whether this ground applies and the balance of interests]
+VK Cloud in Russia hosts the application, database, files and backups. Timeweb delivers service emails and can access the recipient address, content and delivery details. Provider identities and addresses appear in the page details. The operator and providers have access within their tasks, participants within their permissions and authorities on lawful grounds. The recipient’s mailbox provider also determines how delivered email is processed.
 
-**4. Purposes and data.**
+**Retention and deletion.**
 
-- Accounts and sign-in: name, email, password hash, profile photo, language, timezone, sessions; against password guessing, keyed hashes of IP addresses and emails in attempt counters. Kept until the account is deleted and 30 days more, then deleted; unconfirmed accounts 7 days; an account the operator blocked until the operator unblocks, restores or deletes it, with no bound.
-- Expired and revoked sessions are deleted after a day; email requests (address confirmation, password reset) and their links 7 days after the request.
-- Student cards and invitations: the card's name, email and the tutor's notes. These data come from the tutor, not from the student (part 3 of article 18). An unaccepted card's email is erased after 90 days; withdrawing an invitation or merging cards erases the name, email and notes at once; removing an unconfirmed or pending link erases its name, and the email and notes move to a new card. The retention of an unaccepted card's name and notes, of an ended card's name, email and notes (kept until the student's or the tutor's final deletion) and of the card left after the deletion of a student account with an unconfirmed link: [period to be set]. After a student's account is deleted, the name in the tutor's records is replaced with a fixed label and the notes are erased.
-- Relationships with tutors, tutor-code requests and blocked requesters, groups, schedule and lessons.
-- Video lessons on the conferencing server: from the service, the display name, an opaque identifier, the role and the lesson's presentation file; from participants' browsers, IP addresses, audio, video and screen, and the room's chat and whiteboard, live and not recorded. The conferencing server's logs are kept up to 14 days. The presentation file's retention on the conferencing server: [period to be set].
-- Chats, files and chat presence. A deleted user's messages are shown from a "Deleted user" for the 30 days before the final deletion. The chat of a discarded link (removed, dropped or expired) is kept until its final erasure, which has no fixed deadline. [verify: whether a period without a fixed bound is acceptable]
-- Homework, answers and reviews: answers and reviews published to the student, points and scores visible only to the tutor. Work stays readable after the lessons end.
-- Service email, email preferences and undeliverable marks from the mail provider; the stream of undeliverable events is kept for the shortest period the provider allows. In-app notifications are kept 90 days.
-- Administration: account blocking and the operator's audit trail.
-- The export of a user's own data on request: the archive holds what the user can read in the service, including other people's data visible to them. It is kept at most 3 days and deleted earlier when data in it stop being available in the service. [verify: whether the export changes the purpose and needs a mention in the consent]
-- Logs and security, including minimal records of unfinished file cleanup; database logs are kept up to 14 days.
-- The retention of the reverse proxy's logs, the operator's audit trail and the application's diagnostic logs: [to be set in the deployment plan].
+Account and lesson data are used while needed for the relevant purpose. Deleting a confirmed account starts a 30-day recovery window followed by final purge. Blocking alone does not start deletion. Shorter statutory deadlines take precedence.
 
-**5. Processors.**
+After purge of a linked student account, a fixed label replaces the name in tutor history and card notes are erased subject to the card transfer described above. Amounts, attendance and private transaction notes may remain until tutor purge. Transaction and group lesson notes may retain a name. Lesson history, work and the other party’s messages may still identify the student. Ending a relationship does not erase the chat immediately. You can request a review of grounds for retaining cards, chats and payment records. Files are removed after their last reference in OVC is deleted.
 
-- [cloud provider, address]: hosting of the application, database, backups and file storage.
-- [mail provider, address]: sending service email; its message logs are kept at most 30 days. [verify: the provider's confirmation of this retention]
-- [conferencing host provider, address]: hosting of the self-hosted conferencing server.
-- Each processor acts on the operator's instruction and only within it.
+Database backups provide a 7-day recovery window. An earlier base copy and necessary logs cover the start of that window. Deleted information may therefore remain in backups longer than 7 days. Backups are encrypted. Deletions must be reapplied after recovery before access resumes.
 
-**6. Localization.**
+**Minors and requests.**
 
-- All databases holding personal data of Russian citizens are located in Russia (part 5 of article 18). Personal data are not transferred abroad.
+Children under 14 may not participate. The [student rules](https://beta.ovcplatform.ru/terms) apply at 14–17. The student’s statement does not verify an adult’s authority. We check a representative’s authority before disclosure. Family ties alone do not grant access to student correspondence through a student account.
 
-**7. Cookies and local storage.**
+You can request access, information about sources, correction, blocking, cessation or destruction where applicable, withdraw consent or complain to Roskomnadzor or a court. Explain the request and preferred reply channel using the contacts above. We may explain how to establish identity and authority securely. A proper request for processing information has a 10-working-day response period, extendable by up to 5 working days with reasoned notice.
 
-- OVC uses a session cookie. If you choose Yandex ID or VK ID, additional temporary cookies bind sign-in to the browser and return you to the page you chose. They last up to five minutes. The registration confirmation cookie lasts up to one day.
-- The chosen provider receives the browser request and confirms an account identifier. OVC stores the provider name and identifier for future sign-ins. You verify your email separately with OVC. You can disconnect linked providers when setting a password through an OVC email.
-- Language, theme and sidebar state are kept in the browser's local storage.
-- The conferencing client may use its own session cookies on its subdomain. [verify: which cookies]
-- The service uses no analytics or trackers.
-
-**8. The data subject's rights and how to use them.**
-
-- A user may obtain information about the processing, require correction, blocking or destruction of data, withdraw consent and complain to the authority that protects the rights of data subjects.
-- Requests go to [email address for requests]. The operator answers within 10 working days, extendable by 5 working days with notice. [verify: the response terms in the current edition of articles 14, 20 and 21]
-- An account can be deleted in the service's settings.
-
-**9. A tutor's notes.**
-
-- The notes a tutor keeps about a student are the student's personal data. They may be disclosed to the student on a lawful request. [verify: the extent of disclosure]
-
-**10. Minors.**
-
-- [The position on users aged 14 to 17 will be set by a separate decision.]
-
-**11. Security measures.**
-
-- The operator applies legal, organisational and technical measures to protect personal data, including encrypted connections, access control and backups.
-
-**12. Incidents.**
-
-- On an unlawful transfer of personal data, the operator notifies the authority in the manner and terms the law sets. [verify: part 3.1 of article 21]
-
-**13. Destruction.**
-
-- Data are deleted automatically when the periods above end. Files are deleted with their last reference. Backups are kept in a 30-day window and never older than 31 days. [verify: how destruction is confirmed]
-
-**14. Changes to the policy.**
-
-- The operator may change the policy. A new edition applies from its publication unless it says otherwise. Users learn of changes in the service. [verify: how users are notified]
+The operator restricts access by role, uses HTTPS, monitors failures and tests recovery. In an incident the operator mitigates consequences and sends legally required notifications. This page will show the current policy and revision date.

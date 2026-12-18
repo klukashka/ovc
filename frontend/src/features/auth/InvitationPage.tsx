@@ -1,3 +1,4 @@
+import { registrationVersions } from '../../legal/registration.ts';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
@@ -117,6 +118,8 @@ function signUpError(
   if (error.code === 'invitation_email_mismatch') {
     return { form: t('invitationPage.emailMismatch'), error };
   }
+  if (error.fieldCode('terms_version') || error.fieldCode('consent_version'))
+    return { form: t('legal.changed'), error };
   if (shownSignUpFields.some((field) => error.fieldCode(field) !== undefined)) {
     return { form: t('errors.validation_failed'), error };
   }
@@ -157,6 +160,7 @@ function SignUpForm({
           password,
           language: isLanguage(language) ? language : 'ru',
           timezone: browserTimezone(),
+          ...registrationVersions,
           consent: data.get('consent') === 'on',
         },
       });

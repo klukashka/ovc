@@ -1,3 +1,4 @@
+import { registrationVersions } from '../src/legal/registration.ts';
 import { randomBytes } from 'node:crypto';
 
 import { expect, type Page } from '@playwright/test';
@@ -126,6 +127,7 @@ export async function registerTutor(
     password: account.password,
     language,
     timezone: 'Europe/Moscow',
+    ...registrationVersions,
     consent: true,
   });
   if (response.status !== 202) {

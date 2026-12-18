@@ -248,6 +248,14 @@ export const en: Resources = {
     stopStudying: 'Stop studying',
   },
   legal: {
+    cloud: 'Cloud hosting',
+    mail: 'Mail delivery',
+    changed: 'The documents have changed. Reload and read the new terms.',
+    operator: 'Operator',
+    address: 'Postal address',
+    email: 'Email',
+    loading: 'Loading operator details…',
+    unavailable: 'Operator details are unavailable. Do not submit personal data until they are published.',
     version: 'Version {version}, {date}',
   },
   fieldErrors: {

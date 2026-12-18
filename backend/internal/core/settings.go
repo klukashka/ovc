@@ -107,7 +107,7 @@ func VariableNames() []string {
 		varTestControl, varClock, varMeetingProvider, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
-		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varBankStorage, varPreviewDirectory, varRendererSocket,
+		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varOperatorAddress, varPublishOperator, varCloudProcessor, varMailProcessor, varBankStorage, varPreviewDirectory, varRendererSocket,
 	}, storageVariableNames()...)
 }
 
@@ -144,6 +144,7 @@ type Settings struct {
 	FieldKey              Secret
 	UnsubscribeKey        Secret
 	Operator              Operator
+	PublicOperator        PublicOperator
 	BankStorage           int64
 }
 
@@ -339,6 +340,11 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 	}
 
 	if process == ProcessAPI {
+		profile, err := publicOperatorFrom(lookup)
+		if err != nil {
+			problems = append(problems, err)
+		}
+		settings.PublicOperator = profile
 		presentation, err := presentationEndpointFrom(lookup, presentationProvider, settings.TestControl)
 		if err != nil {
 			problems = append(problems, err)

@@ -58,3 +58,5 @@ Copy the skeleton below into `NNNN-short-title.md` with the next free number, fi
 ## Consequences
 ## Where it is applied
 ```
+
+[ADR-0032: Eligibility and legal texts for the free public beta](0032-public-beta-eligibility.md) (wording pending owner review).

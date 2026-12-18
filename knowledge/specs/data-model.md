@@ -1003,3 +1003,7 @@ Program homework links store a program, lesson, issue and a draft/published disc
 A confirmed provider and subject pair identifies at most one OVC user. A provisional row holds a browser verification hash and has no sign-in authority. Email confirmation promotes it atomically subject to the confirmed binding uniqueness constraint. Purging the user cascades to these rows. External sign-in attempts bind hashed state and browser proof to the provider for five minutes. An unlinked sign-in produces a single-use hashed receipt with the same lifetime. A newer receipt replaces the previous one for the same provider subject. The user flag `password_setup_required` distinguishes an externally registered user who has yet to set an OVC password.
 
 The account retains the current external-login consent version and acceptance time separately from the original sign-up consent. Explicit acceptance is committed together with the provider binding.
+
+## Free public beta registration (ADR-0032, pending owner review)
+
+registration_acceptances holds one user_id with cascading deletion, terms_version and accepted_at. Consent remains in users. Neither age nor acceptance is exposed on profiles.

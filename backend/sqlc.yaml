@@ -10,6 +10,10 @@ sql:
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         overrides:
+          - column: registration_acceptances.user_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
           - column: finance_requests.caller_id
             go_type:
               import: ovc/backend/internal/domain

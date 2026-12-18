@@ -27,7 +27,7 @@ type studentSignUp struct {
 }
 
 func (form studentSignUp) body() string {
-	return fmt.Sprintf(`{"name":%s,"email":%s,"password":%s,"language":"en","timezone":"Europe/Moscow","consent":true}`,
+	return fmt.Sprintf(`{"name":%s,"email":%s,"password":%s,"language":"en","timezone":"Europe/Moscow","terms_version":"2026-12-18.2","consent_version":"2026-12-18.2","consent":true}`,
 		jsonText(studentAccountName), jsonText(form.Email), jsonText(newcomerPassword))
 }
 
@@ -581,7 +581,7 @@ func TestAcceptWithBearerAndSignUpFieldsIsRefused(t *testing.T) {
 
 	want := []string{
 		"body.name:not_allowed", "body.email:not_allowed", "body.password:not_allowed",
-		"body.language:not_allowed", "body.timezone:not_allowed", "body.consent:not_allowed",
+		"body.language:not_allowed", "body.timezone:not_allowed", "body.consent:not_allowed", "body.terms_version:not_allowed", "body.consent_version:not_allowed",
 	}
 	if refused.status != http.StatusUnprocessableEntity || code(t, refused) != "validation_failed" || !slices.Equal(fields(t, refused), want) {
 		t.Fatalf("sign-up fields with a bearer answered %d %s", refused.status, refused.body)
@@ -896,6 +896,13 @@ func TestInvitationSignUpReportsMissingFieldsAsRequired(t *testing.T) {
 	card := h.newCard(t, tutor, cardName, cardEmail)
 	link := linkToken(t, card.Invitation)
 	complete := studentSignUp{Email: newcomerEmail}.body()
+	for _, key := range []string{"terms_version", "consent_version"} {
+		stale := strings.Replace(complete, `"`+key+`":"2026-12-18.2"`, `"`+key+`":"old"`, 1)
+		result := h.postJSON(t, invitationPath+link+"/accept", stale, nil)
+		if result.status != http.StatusUnprocessableEntity || !slices.Equal(fields(t, result), []string{"body." + key + ":invalid"}) {
+			t.Fatal(result.status, result.body)
+		}
+	}
 	withoutTimezone := strings.Replace(complete, `,"timezone":"Europe/Moscow"`, "", 1)
 	withoutConsent := strings.Replace(complete, `"consent":true`, `"consent":false`, 1)
 	randomToken := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
@@ -908,7 +915,7 @@ func TestInvitationSignUpReportsMissingFieldsAsRequired(t *testing.T) {
 
 	want := []string{
 		"body.name:required", "body.email:required", "body.password:required",
-		"body.language:required", "body.timezone:required", "body.consent:required",
+		"body.language:required", "body.timezone:required", "body.consent:required", "body.terms_version:required", "body.consent_version:required",
 	}
 	if empty.status != http.StatusUnprocessableEntity || code(t, empty) != "validation_failed" || !slices.Equal(fields(t, empty), want) {
 		t.Fatalf("an empty sign-up answered %d %s", empty.status, empty.body)
@@ -919,7 +926,7 @@ func TestInvitationSignUpReportsMissingFieldsAsRequired(t *testing.T) {
 	if noConsent.status != http.StatusUnprocessableEntity || !slices.Equal(fields(t, noConsent), []string{"body.consent:required"}) {
 		t.Fatalf("a sign-up without consent answered %d %s", noConsent.status, noConsent.body)
 	}
-	if unknown.status != http.StatusConflict || code(t, unknown) != "invitation_invalid" {
+	if unknown.status != http.StatusUnprocessableEntity || code(t, unknown) != "validation_failed" || !slices.Equal(fields(t, unknown), want) {
 		t.Fatalf("an empty sign-up with an unknown token answered %d %s", unknown.status, unknown.body)
 	}
 	if h.hasher.Hashes() != before || h.mismatchCount(t, link) != 0 || h.userExists(t, newcomerEmail) || h.invitationPage(t, link).status != http.StatusOK {

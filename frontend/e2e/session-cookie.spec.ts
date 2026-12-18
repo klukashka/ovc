@@ -1,3 +1,4 @@
+import { registrationVersions } from '../src/legal/registration.ts';
 import { randomBytes } from 'node:crypto';
 
 import { expect, test, testNetAddress } from './fixtures.ts';
@@ -16,6 +17,7 @@ async function registerTutor(apiUrl: string, origin: string, email: string): Pro
       password,
       language: 'en',
       timezone: 'Europe/Moscow',
+      ...registrationVersions,
       consent: true,
     }),
   });

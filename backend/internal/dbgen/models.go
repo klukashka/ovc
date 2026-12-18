@@ -808,6 +808,12 @@ type ReadableProgramLesson struct {
 	GroupName      string
 }
 
+type RegistrationAcceptance struct {
+	UserID       domain.UserID
+	TermsVersion string
+	AcceptedAt   time.Time
+}
+
 type Relationship struct {
 	ID            domain.RelationshipID
 	TutorID       domain.UserID

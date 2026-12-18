@@ -1,3 +1,4 @@
+import { registrationVersions } from '../../legal/registration.ts';
 import type { TFunction } from 'i18next';
 import { type ReactElement, type ReactNode, type SyntheticEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -178,6 +179,7 @@ function formError(t: TFunction, error: ApiError | null, retryAfter: number | nu
   if (error === null) {
     return null;
   }
+  if (error.fieldCode('terms_version') || error.fieldCode('consent_version')) return t('legal.changed');
   if (error.code === 'tutor_code_invalid' || shownFields.some((field) => error.fieldCode(field) !== undefined)) {
     return t('errors.validation_failed');
   }
@@ -217,6 +219,7 @@ function SignUpForm({ accountRole }: { readonly accountRole: SignUpRole }): Reac
       email,
       language: isLanguage(language) ? language : ('ru' as const),
       timezone: browserTimezone(),
+      ...registrationVersions,
       consent: data.get('consent') === 'on',
       ...(accountRole === 'student' ? { tutor_code: stringField(data, 'tutor_code').trim() } : {}),
     };

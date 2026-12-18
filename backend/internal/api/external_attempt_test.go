@@ -84,7 +84,7 @@ func TestUnconfirmedExternalRegistrationKeepsTheSameSignInChoiceForNewAndTakenEm
 				return result
 			}
 			ticket := login().Ticket
-			form := accounts.Registration{Role: domain.RoleTutor, Name: "Test tutor", Email: newcomerEmail, Language: domain.LanguageEnglish, Timezone: "Europe/Moscow", Consent: true}
+			form := accounts.Registration{TermsVersion: domain.CurrentTermsVersion, ConsentVersion: string(domain.CurrentConsentVersion), Role: domain.RoleTutor, Name: "Test tutor", Email: newcomerEmail, Language: domain.LanguageEnglish, Timezone: "Europe/Moscow", Consent: true}
 			address := netip.MustParseAddr(homeAddress)
 
 			if err := h.accounts.RegisterExternal(ctx, form, ticket, address); err != nil {

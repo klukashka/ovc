@@ -7,9 +7,9 @@ import { createCard } from './tutoring.ts';
 const legalWording = /политик|соглашени|согласи|персональн|оферт|privacy|agreement|consent|personal data|offer/iu;
 
 const russianDocuments = [
-  { path: '/privacy', title: 'Политика конфиденциальности', firstSection: '1. Общие положения.' },
-  { path: '/consent', title: 'Согласие на обработку персональных данных', firstSection: '1. Кто даёт согласие.' },
-  { path: '/terms', title: 'Пользовательское соглашение', firstSection: '1. Стороны и акцепт.' },
+  { path: '/privacy', title: 'Политика конфиденциальности', firstSection: 'Кто отвечает за данные.' },
+  { path: '/consent', title: 'Согласие на обработку персональных данных', firstSection: 'Цели и сведения.' },
+  { path: '/terms', title: 'Пользовательское соглашение', firstSection: 'Участие в бесплатной бете.' },
 ] as const;
 
 async function textOutsideTheLegalLines(form: Locator): Promise<string> {
@@ -65,13 +65,13 @@ test.describe('legal documents in Russian', () => {
   test.use({ locale: 'ru-RU' });
 
   for (const document of russianDocuments) {
-    test(`legal › ${document.path} shows its title, version and draft text signed out`, async ({ page }) => {
+    test(`legal › ${document.path} shows its title, version and reviewed text signed out`, async ({ page }) => {
       await page.goto(document.path);
 
       await expect(page.getByRole('heading', { level: 1, name: document.title })).toBeVisible();
       await expect(page.getByText(/^Версия \d{4}-\d{2}-\d{2}\.\d+, /)).toBeVisible();
       await expect(page.getByRole('main').getByText(document.firstSection, { exact: true })).toBeVisible();
-      await expect(page.getByRole('main').getByText(/^Черновик\.$/)).toBeVisible();
+      await expect(page.getByRole('main').getByText(/Черновик|Текст для проверки/)).toHaveCount(0);
     });
   }
 
@@ -102,7 +102,7 @@ test.describe('legal documents in Russian', () => {
     await page.getByRole('button', { name: 'English' }).click();
 
     await expect(page.getByRole('heading', { level: 1, name: 'User agreement' })).toBeVisible();
-    await expect(page.getByRole('main').getByText('1. Parties and acceptance.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByText('Free beta.', { exact: true })).toBeVisible();
     await expect(page.getByRole('main').getByText(/The Russian text is the binding version\./)).toBeVisible();
     expect(navigations).toEqual([]);
   });
@@ -205,7 +205,7 @@ test.describe('legal documents in English', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
     await expect(page.getByText(/^Version \d{4}-\d{2}-\d{2}\.\d+, /)).toBeVisible();
-    await expect(page.getByRole('main').getByText('1. General provisions.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByText('Who handles information.', { exact: true })).toBeVisible();
   });
 });
 

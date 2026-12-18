@@ -110,7 +110,7 @@ func (r *router) signUp(ctx context.Context, input *registerInput) (*acceptedOut
 	if err := requireJSON(ctx, input.ContentType); err != nil {
 		return nil, err
 	}
-	err := r.auth.Accounts.Register(ctx, accounts.Registration{
+	err := r.auth.Accounts.Register(ctx, accounts.Registration{TermsVersion: input.Body.TermsVersion, ConsentVersion: input.Body.ConsentVersion,
 		Role: input.Body.Role, Name: input.Body.Name, Email: input.Body.Email, Password: input.Body.Password,
 		Language: input.Body.Language, Timezone: input.Body.Timezone, Consent: input.Body.Consent, TutorCode: input.Body.TutorCode,
 	}, clientAddress(ctx))

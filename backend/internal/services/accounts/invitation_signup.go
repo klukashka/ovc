@@ -22,6 +22,12 @@ func (s *Service) RegisterThroughInvitation(ctx context.Context, token string, r
 	if err := s.reserveRequestAddress(ctx, address, now); err != nil {
 		return err
 	}
+	if registration.TermsVersion == nil || registration.ConsentVersion == nil {
+		return &ValidationError{Fields: invitationSignUpProblems(registration)}
+	}
+	if err := checkAcceptance(*registration.TermsVersion, *registration.ConsentVersion); err != nil {
+		return err
+	}
 	check, err := s.deps.Tutoring.PrecheckInvitation(ctx, token, now)
 	if err != nil {
 		return err
@@ -50,6 +56,9 @@ func (s *Service) RegisterThroughInvitation(ctx context.Context, token string, r
 			Timezone: resolveZone(*registration.Timezone), Theme: domain.ThemeSystem, ConsentVersion: string(domain.CurrentConsentVersion), CreatedAt: now,
 		})
 		if err != nil || !inserted {
+			return err
+		}
+		if err := repos.Users.RecordAcceptance(ctx, user, domain.CurrentTermsVersion, now); err != nil {
 			return err
 		}
 		created = true
@@ -102,5 +111,8 @@ func invitationSignUpProblems(registration InvitationSignUp) []FieldProblem {
 	missing(fieldLanguage, registration.Language == nil)
 	missing(fieldTimezone, registration.Timezone == nil)
 	missing(fieldConsent, registration.Consent == nil || !*registration.Consent)
+
+	missing("body.terms_version", registration.TermsVersion == nil)
+	missing("body.consent_version", registration.ConsentVersion == nil)
 	return problems
 }

@@ -1,44 +1,28 @@
 ---
-version: 2026-12-15.1
-date: 2026-12-15
-status: draft
+version: 2026-12-18.2
+date: 2026-12-18
+status: reviewed
+reviewed: 2026-12-18
+reviews: knowledge/reviews/legal-text-consent-2026-12-18-a.md, knowledge/reviews/legal-text-consent-2026-12-18-b.md, knowledge/reviews/legal-text-consent-2026-12-18-c.md
 ---
 
-**Draft.** This text is a draft for review. It has not been checked against the law and is not published. The places marked "[verify: …]" need checking against the current editions of the laws; the operator fills in the fields in square brackets.
+The Russian text is the binding version.
 
-**Translation.** This is an English translation of the Russian consent text. The Russian text is the binding version.
+I consent to processing of my personal data by the individual identified in the OVC operator details on this page. I give this consent through a separate checkbox during sign-up. I accept the user agreement separately.
 
-**1. Who consents.**
+**Purposes and information.**
 
-- The person who signs up for the OVC service and ticks the consent box at sign-up. The consent is tied to the account created.
+- Registration, sign-in and access recovery use my name, email, password hash, language, time zone, sessions, consent timestamp and version.
+- Lesson organisation uses relationships, groups, schedule, attendance, fee and payment records, assignments, answers, results, messages, files and any photo I add.
+- Service notifications, support and exports use my address, settings, delivery results, requests and data I can access in OVC.
+- Account protection uses my IP address, technical sign-in events, session identifiers and access attempts.
 
-**2. Operator.**
+**Processing.**
 
-- The individual entrepreneur [full name], OGRNIP [OGRNIP], INN [INN], address [address].
+I authorise automated and manual collection, recording, organisation, accumulation, storage, correction, retrieval, use, disclosure within selected features, blocking, deletion and destruction. I authorise the operator to engage the providers identified on this page for hosting and backups in VK Cloud and service email delivery through Timeweb, limited to the information each task requires.
 
-**3. Purposes.**
+This consent excludes advertising, public dissemination of my personal data and recording of lessons. I consent on my own behalf. The [agreement](https://beta.ovcplatform.ru/terms) sets age conditions for students aged 14–17. My checkbox does not give consent on a legal representative’s behalf.
 
-- Signing up and signing in, lessons with tutors, the schedule and video lessons, chats and files, homework, service email, the export of one's own data and the service's security, as the privacy policy describes them.
+**Duration and withdrawal.**
 
-**4. Data.**
-
-- Name, email, password as a hash, language, timezone, profile photo, lesson details, messages and files, answers to assignments, technical sign-in data and IP addresses.
-
-- When you sign in through Yandex ID or VK ID, OVC processes the provider name and the account identifier it supplies. On first linking an existing account, OVC records the consent version and the date of acceptance.
-
-**5. Actions and methods.**
-
-- Collection, recording, organisation, accumulation, storage, correction, retrieval, use, transfer to processors, blocking, deletion and destruction, with and without automation.
-
-**6. Processors.**
-
-- [cloud provider, address], [mail provider, address], [conferencing host provider, address], on the operator's instruction. [verify: whether listing processors is required for a consent given electronically]
-
-**7. Term and withdrawal.**
-
-- The consent lasts until the purposes are reached or until it is withdrawn.
-- It can be withdrawn by deleting the account in the service's settings or by writing to [email address for requests]. Withdrawing the consent ends the use of the account. [verify: the effects of withdrawal and processing on other grounds]
-
-**8. Version.**
-
-- The version and date of this text are shown above it; at sign-up the service records the consent's version and the time it was given.
+For each purpose consent runs from confirmation until that purpose is achieved or I withdraw consent, whichever comes first. I can write to the operator’s email or postal address without deleting my account. The operator will stop processing based solely on consent and destroy the data within the statutory periods unless another lawful basis applies. Some features may become unavailable. The [policy](https://beta.ovcplatform.ru/privacy) describes retention and rights.

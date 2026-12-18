@@ -393,3 +393,7 @@ func (r Users) ConfirmedAmong(ctx context.Context, ids []domain.UserID) ([]domai
 	confirmed, err := r.queries.ListConfirmedUsers(ctx, uuids(ids))
 	return one(confirmed, err, "confirmed accounts")
 }
+
+func (r Users) RecordAcceptance(ctx context.Context, user domain.UserID, version string, at time.Time) error {
+	return done(r.queries.RecordRegistrationAcceptance(ctx, dbgen.RecordRegistrationAcceptanceParams{UserID: user, TermsVersion: version, AcceptedAt: at}), "record registration acceptance")
+}

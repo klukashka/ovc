@@ -1,3 +1,4 @@
+import { registrationVersions } from '../src/legal/registration.ts';
 import {
   type TestAccount,
   confirmationToken,
@@ -136,6 +137,7 @@ export async function signUpOnInvitation(
       password: student.password,
       language,
       timezone,
+      ...registrationVersions,
       consent: true,
     },
   );
@@ -227,6 +229,7 @@ export async function registerStudentWithCode(
     password: student.password,
     language,
     timezone: 'Europe/Moscow',
+    ...registrationVersions,
     consent: true,
     tutor_code: code,
   });

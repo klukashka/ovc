@@ -118,7 +118,17 @@ func migrate(ctx context.Context, settings core.Settings, logging *core.Logging)
 	return startup.Migrate(ctx, database.SQL, logging.Logger)
 }
 
+func checkPublicRegistration(settings core.Settings) error {
+	if !settings.TestControl && settings.MailBackend == core.MailBackendSMTP && settings.PublicOperator.Contact().IsZero() {
+		return errors.New("public registration requires published operator and processor details with SMTP")
+	}
+	return nil
+}
+
 func serve(ctx context.Context, settings core.Settings, logging *core.Logging) error {
+	if err := checkPublicRegistration(settings); err != nil {
+		return err
+	}
 	systemClock := clock.System{}
 	database, err := core.Connect(ctx, settings, logging.Logger, systemClock.Now)
 	if err != nil {
@@ -209,6 +219,8 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		return nil
 	})
 	options := api.Options{
+		PublicOperator: settings.PublicOperator,
+
 		Logger:       logging.Logger,
 		Now:          systemClock.Now,
 		NewRequestID: core.NewRandomID,

@@ -440,7 +440,7 @@ func TestExternalEmailConfirmationLiftsTheExistingProvisionalChat(t *testing.T) 
 		t.Fatal(err)
 	}
 	tutorCode := h.storedCode(t, requested).Display()
-	form := accounts.Registration{Role: domain.RoleStudent, Name: "Test student", Email: newcomerEmail, Language: domain.LanguageEnglish, Timezone: "Europe/Moscow", Consent: true, TutorCode: &tutorCode}
+	form := accounts.Registration{TermsVersion: domain.CurrentTermsVersion, ConsentVersion: string(domain.CurrentConsentVersion), Role: domain.RoleStudent, Name: "Test student", Email: newcomerEmail, Language: domain.LanguageEnglish, Timezone: "Europe/Moscow", Consent: true, TutorCode: &tutorCode}
 	if err := h.accounts.RegisterExternal(ctx, form, proof.Ticket, netip.MustParseAddr(homeAddress)); err != nil {
 		t.Fatal(err)
 	}

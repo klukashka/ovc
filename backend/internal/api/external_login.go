@@ -71,13 +71,16 @@ type externalSignUp struct {
 	ContentType string `header:"Content-Type"`
 	Ticket      string `cookie:"__Host-ovc_id_ticket"`
 	Body        struct {
-		Role      domain.Role     `json:"role" enum:"tutor,student"`
-		Name      string          `json:"name" maxLength:"400"`
-		Email     string          `json:"email" maxLength:"254"`
-		Language  domain.Language `json:"language" enum:"ru,en"`
-		Timezone  string          `json:"timezone"`
-		Consent   bool            `json:"consent"`
-		TutorCode *string         `json:"tutor_code,omitempty" maxLength:"64"`
+		Role domain.Role `json:"role" enum:"tutor,student"`
+
+		TermsVersion   string          `json:"terms_version" maxLength:"32"`
+		ConsentVersion string          `json:"consent_version" maxLength:"32"`
+		Name           string          `json:"name" maxLength:"400"`
+		Email          string          `json:"email" maxLength:"254"`
+		Language       domain.Language `json:"language" enum:"ru,en"`
+		Timezone       string          `json:"timezone"`
+		Consent        bool            `json:"consent"`
+		TutorCode      *string         `json:"tutor_code,omitempty" maxLength:"64"`
 	}
 }
 
@@ -200,7 +203,7 @@ func (r *router) externalRegister(ctx context.Context, in *externalSignUp) (*ext
 		return nil, err
 	}
 	body := in.Body
-	err := r.auth.Accounts.RegisterExternal(ctx, accounts.Registration{Role: body.Role, Name: body.Name, Email: body.Email, Language: body.Language, Timezone: body.Timezone, Consent: body.Consent, TutorCode: body.TutorCode}, in.Ticket, clientAddress(ctx))
+	err := r.auth.Accounts.RegisterExternal(ctx, accounts.Registration{TermsVersion: body.TermsVersion, ConsentVersion: body.ConsentVersion, Role: body.Role, Name: body.Name, Email: body.Email, Language: body.Language, Timezone: body.Timezone, Consent: body.Consent, TutorCode: body.TutorCode}, in.Ticket, clientAddress(ctx))
 	if err != nil {
 		return nil, r.flowError(ctx, "auth.external.register.failed", err)
 	}

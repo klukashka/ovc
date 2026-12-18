@@ -46,7 +46,7 @@ func (form signUp) body() string {
 	if form.TutorCode != "" {
 		code = `,"tutor_code":` + jsonText(form.TutorCode)
 	}
-	return fmt.Sprintf(`{"role":%s,"name":%s,"email":%s,"password":%s,"language":%s,"timezone":%s,"consent":%t%s}`,
+	return fmt.Sprintf(`{"role":%s,"name":%s,"email":%s,"password":%s,"language":%s,"timezone":%s,"terms_version":"2026-12-18.2","consent_version":"2026-12-18.2","consent":%t%s}`,
 		jsonText(form.Role), jsonText(form.Name), jsonText(form.Email), jsonText(form.Password), jsonText(form.Language),
 		jsonText(form.Timezone), form.Consent, code)
 }
@@ -848,5 +848,30 @@ func TestRegisterStoresUTCForAZoneNameThatIsNotCanonical(t *testing.T) {
 				t.Fatalf("answered %d %s; stored %+v, %v", result.status, result.body, user.Timezone, err)
 			}
 		})
+	}
+}
+
+func TestRegistrationRequiresCurrentTermsAndConsent(t *testing.T) {
+	h := newFlowHarness(t)
+	valid := tutorSignUp(newcomerEmail).body()
+	for _, change := range [][2]string{
+		{`"terms_version":"2026-12-18.2",`, ""},
+		{`"consent_version":"2026-12-18.2",`, ""},
+		{`"terms_version":"2026-12-18.2"`, `"terms_version":"old"`},
+		{`"consent_version":"2026-12-18.2"`, `"consent_version":"old"`},
+	} {
+		body := strings.Replace(valid, change[0], change[1], 1)
+		result := h.postJSON(t, "/api/v1/auth/register", body, nil)
+		if body == valid || result.status != http.StatusUnprocessableEntity || h.userExists(t, newcomerEmail) {
+			t.Fatalf("invalid acceptance %q: %d", change[0], result.status)
+		}
+	}
+	if result := h.register(t, tutorSignUp(newcomerEmail)); result.status != http.StatusAccepted {
+		t.Fatal(result.status)
+	}
+	var ok bool
+	err := h.database.Pool.QueryRow(t.Context(), `SELECT a.terms_version='2026-12-18.2' AND a.accepted_at=u.consent_at AND u.consent_version='2026-12-18.2' FROM users u JOIN registration_acceptances a ON u.id=a.user_id WHERE u.email=$1`, newcomerEmail).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("missing acceptance", err)
 	}
 }

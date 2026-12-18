@@ -63,3 +63,7 @@ The 30-day purge after deletion, the 7-day cleanup of unconfirmed accounts and t
 ## Synthetic rehearsal (2026-12-18, pending owner review)
 
 [ADR-0031](0031-private-rehearsal.md) applies only to the operator using synthetic data over loopback. This is not admission of users. Keep all draft markers and require reviewed documents for any actual deployment.
+
+## Free public beta (2026-12-18, pending owner review)
+
+[ADR-0032](0032-public-beta-eligibility.md) replaces the sole proprietor with an individual for this beta and sets the student eligibility rules. Other safeguards remain in force.

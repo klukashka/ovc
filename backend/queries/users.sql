@@ -176,3 +176,7 @@ SELECT deleted_at FROM users
 WHERE id = ANY (sqlc.arg(ids)::uuid[]) AND state = 'deleted' AND deleted_at IS NOT NULL
 ORDER BY deleted_at
 LIMIT 1;
+
+-- name: RecordRegistrationAcceptance :exec
+INSERT INTO registration_acceptances (user_id, terms_version, accepted_at)
+VALUES ($1, $2, $3);

@@ -85,15 +85,16 @@ func invalid(path string, code domain.FieldCode) error {
 }
 
 type Registration struct {
-	identityTicket string
-	Role           domain.Role
-	Name           string
-	Email          string
-	Password       string
-	Language       domain.Language
-	Timezone       string
-	Consent        bool
-	TutorCode      *string
+	TermsVersion, ConsentVersion string
+	identityTicket               string
+	Role                         domain.Role
+	Name                         string
+	Email                        string
+	Password                     string
+	Language                     domain.Language
+	Timezone                     string
+	Consent                      bool
+	TutorCode                    *string
 }
 
 type Confirmation struct {
@@ -102,12 +103,13 @@ type Confirmation struct {
 }
 
 type InvitationSignUp struct {
-	Name     *string
-	Email    *string
-	Password *string
-	Language *domain.Language
-	Timezone *string
-	Consent  *bool
+	TermsVersion, ConsentVersion *string
+	Name                         *string
+	Email                        *string
+	Password                     *string
+	Language                     *domain.Language
+	Timezone                     *string
+	Consent                      *bool
 }
 
 func (s *Service) Register(ctx context.Context, registration Registration, address netip.Addr) error {
@@ -119,6 +121,9 @@ func (s *Service) Register(ctx context.Context, registration Registration, addre
 	name := strings.TrimSpace(registration.Name)
 	if registration.Role == domain.RoleStudent {
 		return s.registerStudent(ctx, registration, name, email, address, now)
+	}
+	if err := checkAcceptance(registration.TermsVersion, registration.ConsentVersion); err != nil {
+		return err
 	}
 	if problems := registrationProblems(registration, name, email); len(problems) > 0 {
 		return &ValidationError{Fields: problems}
@@ -136,6 +141,9 @@ func (s *Service) Register(ctx context.Context, registration Registration, addre
 
 func (s *Service) registerStudent(ctx context.Context, registration Registration, name string, email string, address netip.Addr, now time.Time) error {
 	if err := s.reserveRequestAddress(ctx, address, now); err != nil {
+		return err
+	}
+	if err := checkAcceptance(registration.TermsVersion, registration.ConsentVersion); err != nil {
 		return err
 	}
 	if registration.TutorCode == nil {
@@ -180,6 +188,9 @@ func (s *Service) createAccount(ctx context.Context, registration Registration, 
 			Timezone: resolveZone(registration.Timezone), Theme: domain.ThemeSystem, ConsentVersion: string(domain.CurrentConsentVersion), CreatedAt: now,
 		})
 		if err != nil || !inserted {
+			return err
+		}
+		if err := repos.Users.RecordAcceptance(ctx, user, domain.CurrentTermsVersion, now); err != nil {
 			return err
 		}
 		created = true
@@ -743,4 +754,14 @@ func resolveZone(name string) string {
 		return fallbackZone
 	}
 	return location.String()
+}
+
+func checkAcceptance(terms, consent string) error {
+	if terms != domain.CurrentTermsVersion {
+		return invalid("body.terms_version", domain.FieldInvalid)
+	}
+	if consent != string(domain.CurrentConsentVersion) {
+		return invalid("body.consent_version", domain.FieldInvalid)
+	}
+	return nil
 }

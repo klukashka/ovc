@@ -738,3 +738,7 @@ T-19, T-36 and T-39 (pending owner review). Verify the exact loopback-only Compo
 ## FIN F5a tutor reads and writes
 
 Owner decision of 2026-12-18, pending owner review. T-5 and T-6 require verified tutor scope on group price, lesson finance, card history and fineable lessons, including cursor resolution. Student lesson responses omit finance data. T-14 covers names, email, notes, titles and ledger labels rendered as text. Lesson links use only the lesson identifier. T-52 and T-53 require the displayed destination and balance snapshot to survive live updates unchanged. Lost answers retain the original request and key in page memory. A refusal on a changed destination requires a new explicit submission. See the [finance contract](../knowledge/specs/api.md#finance).
+
+## Free public beta registration (ADR-0032, pending owner review)
+
+T-18, T-31 and T-14 apply. Eligibility is contractual and cannot prevent underage registration. Do not request or store age. Reject missing or stale versions before tutor code or invitation probes. Keep age and representative data out of profiles and diagnostics. Limit operator disclosure to explicit opt-in and public fields. Require separate review of abuse reports and existing accounts before rollout.

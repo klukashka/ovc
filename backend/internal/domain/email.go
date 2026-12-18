@@ -38,7 +38,9 @@ var unverifiedRecipientKinds = map[OutboxKind]bool{
 
 type ConsentVersion string
 
-const CurrentConsentVersion ConsentVersion = "2026-12-15.1"
+const CurrentConsentVersion ConsentVersion = "2026-12-18.2"
+
+const CurrentTermsVersion = "2026-12-18.2"
 
 const (
 	PasswordMinRunes = 10

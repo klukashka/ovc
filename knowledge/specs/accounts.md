@@ -184,7 +184,7 @@ The erasure marker's refusals, the merge's erasure and the 90-day revocation bel
   - every response that carries an invitation link or accepts one is sent with `Cache-Control: no-store`;
   - follows the [token page rules](../design/web/navigation.md#token-pages); the token stays in the page's memory and never travels in `next` or any other address.
 - **Accepting with a new account** (`POST /invitations/{token}/accept` without a bearer token), in this order:
-  1. the per-IP request slot, shared with sign-up, reset and resend;
+  1. the per-IP request slot, shared with sign-up, reset and resend, then check terms_version and consent_version before testing token usability;
   2. the token is usable and its tutor `active`, otherwise `409 invitation_invalid`;
   3. validation of the sign-up fields;
   4. the email binding: a card email must equal the sign-up email, normalised as for sign-up, and the link of an `ended` card is always a mismatch here; a mismatch is counted and refused with `409 invitation_email_mismatch` before any password is hashed;
@@ -468,3 +468,7 @@ From the task bank stage (implemented by change B4-a except `takedown` and `rest
   - **Taken-down imports:** a line whose source key names a `taken_down` task is skipped as `taken_down`, before its pictures are staged, and leaves the task's content and pending update unchanged.
   - **Run binding:** a run records the SHA-256 of its import file, and `--run` with another file, or with a run begun before B4-b, which recorded none, is refused with its own reason, so a resumed run never skips lines by another file's progress.
   - **Audits:** `takedown` writes `bank.takedown` and `restore` writes `bank.restore` just before `admin.command`; a legal takedown stopped after its state commit still writes `bank.takedown` with `kind`, the source key and its outcome, without counts. Its final step re-locks the task and tombstones the key only while the task is still legally taken down, so after a restore that ran during the batches the takedown is refused there as a task in the wrong state instead of leaving an unlisted task under a tombstone.
+
+## Free public beta registration (ADR-0032, pending owner review)
+
+The age rules are contractual only. Students aged 14–17 accept the representative clause through the terms, subject to the full capacity exception. No separate parental action. Do not request or store age. Reject stale versions before code and token checks. Existing accounts and synthetic seeds receive no fabricated record.

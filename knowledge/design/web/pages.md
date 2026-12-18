@@ -899,3 +899,7 @@ A tutor's program lesson lists linked homework, offers a picker for previously i
 FIN F5a, owner decision of 2026-12-18, pending owner review. After Lessons on a tutor's student card, Finances shows the signed total in words, the lesson price, an optional low-balance reminder and the latest 30 entries. Show the separate balances and their origins when several ledgers exist. Show more focuses the first new row. The payment and correction dialogs identify the chosen destination. Sharing a balance names the recipient and describes what happens to the debt or credit. Undo opens on Cancel. Only attendance can change a lesson charge.
 
 A cancelled lesson keeps its actions menu for fines only. The tutor can edit a lesson price until cancellation or the first attendance calculation. A whole-lesson absence uses one reason for all participants. Group details save the name and colour before the price. See the [dialog and focus rules](../../plans/fin-f5-ledger-tutor-ui.md#d4-the-dialogs-f5a).
+
+## Free public beta registration (ADR-0032, pending owner review)
+
+The linked user agreement contains eligibility and representative conditions. No form asks for age. Keep data consent distinct. Legal pages show public details from the operator endpoint and an unavailable notice when missing.
