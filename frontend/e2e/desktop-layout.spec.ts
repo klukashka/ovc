@@ -186,6 +186,46 @@ test.describe('panel limits and reset', (): void => {
     expect(width).toBe(224);
     await expect(separator).toBeFocused();
   });
+  test('a click during an arrow step restores sidebar transitions on the second frame', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+    await separator.focus();
+    await separator.evaluate((element): void => {
+      const frame = element.closest('[data-panel-frame]');
+      const sidebar = element.closest('aside');
+      if (frame === null || sidebar === null) throw new Error('missing_sidebar_frame');
+      element.addEventListener(
+        'pointerdown',
+        (): void => {
+          element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+          const started = frame.hasAttribute('data-panel-resizing');
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              const cleared = !frame.hasAttribute('data-panel-resizing');
+              const duration = getComputedStyle(sidebar).transitionDuration;
+              element.setAttribute('data-test-resize', JSON.stringify({ started, cleared, duration }));
+            });
+          });
+        },
+        { once: true },
+      );
+    });
+
+    await separator.click();
+
+    await expect(separator).toHaveAttribute(
+      'data-test-resize',
+      JSON.stringify({ started: true, cleared: true, duration: '0.2s' }),
+    );
+    await expect(separator).toHaveAttribute('aria-valuenow', '224');
+    await expect(page.locator('aside[data-frame-only]')).toHaveCSS('width', '224px');
+    await expect(page.getByRole('group', { name: 'Ширина боковой панели' })).toBeVisible();
+    await expect(separator).toBeFocused();
+  });
   test('with a stored 300 px sidebar at 1920 px the page starts at 300 px and Today keeps its 1440 px cap', async ({
     page,
     tutor,
