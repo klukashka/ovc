@@ -236,6 +236,59 @@ describe('mounted authoritative history refresh', () => {
     rig.stop();
   });
 
+  test('successive reconnects refresh the loaded boundary without expanding older history', async () => {
+    const rig = await fixture(1000);
+    try {
+      const initial = rig.data();
+      const before = rig.reads().length;
+      await editMessage(rig.api, message(951), 'Edited at the boundary');
+      await deleteMessage(rig.api, message(952).id);
+
+      rig.server.chat.addMessage(channelId, message(1001));
+      rig.receive({ kind: 'connected', reconnect: true });
+      await settled(rig, 1001);
+      const first = rig.data();
+      const afterFirst = rig.reads().length;
+      rig.server.chat.addMessage(channelId, message(1002));
+      rig.receive({ kind: 'connected', reconnect: true });
+      await settled(rig, 1002);
+      const second = rig.data();
+
+      expect(initial?.items).toHaveLength(50);
+      expect(initial?.next_cursor).toBe('951');
+      expect(first?.items.map((item) => item.seq)).toEqual(Array.from({ length: 51 }, (_, i) => 1001 - i));
+      expect(second?.items.map((item) => item.seq)).toEqual(Array.from({ length: 52 }, (_, i) => 1002 - i));
+      expect(first?.next_cursor).toBe(initial?.next_cursor);
+      expect(second?.next_cursor).toBe(initial?.next_cursor);
+      expect(second?.items.at(-1)?.body).toBe('Edited at the boundary');
+      expect(second?.items.at(-2)?.deleted).toBe(true);
+      expect(afterFirst - before).toBe(2);
+      expect(rig.reads().length - afterFirst).toBe(2);
+    } finally {
+      rig.stop();
+    }
+  });
+
+  test('loading older messages after reconnect keeps the entire tail of the last server page', async () => {
+    const rig = await fixture(73);
+    try {
+      rig.server.chat.addMessage(channelId, message(74));
+      rig.receive({ kind: 'connected', reconnect: true });
+      await settled(rig, 74);
+      const before = rig.reads().length;
+
+      const merged = await rig.owner.older(new AbortController().signal);
+
+      const reads = rig.reads().slice(before);
+      expect(reads).toHaveLength(1);
+      expect(reads[0]?.searchParams.get('cursor')).toBe('24');
+      expect(merged?.items.map((item) => item.seq)).toEqual(Array.from({ length: 74 }, (_, i) => 74 - i));
+      expect(merged?.next_cursor).toBeNull();
+    } finally {
+      rig.stop();
+    }
+  });
+
   test('reconnect reconciles an old edit and deletion outside the newest page', async () => {
     const rig = await fixture(120, true);
     await editMessage(rig.api, message(1), 'Changed while disconnected');
@@ -529,7 +582,9 @@ test('a new frame during a queued full read still performs a fresh follow-up whe
   });
 
   expect(rig.data()?.items.some((item) => item.seq === 121)).toBe(true);
-  expect(rig.data()?.items.at(-1)?.seq).toBe(1);
+  expect(rig.data()?.items.at(-1)?.seq).toBe(21);
+  expect(rig.data()?.next_cursor).toBe('21');
+  expect(rig.data()?.items.map((item) => item.seq)).toEqual(Array.from({ length: 101 }, (_, i) => 121 - i));
   expect(
     rig
       .reads()
