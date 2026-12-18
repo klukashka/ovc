@@ -25,14 +25,22 @@ var start = time.Date(2030, time.March, 10, 9, 0, 0, 0, time.UTC)
 
 const testJob domain.JobName = "test.hourly"
 
-type zeroRandom struct{}
+type zeroRandom struct {
+	started chan<- struct{}
+}
 
-func (zeroRandom) Read(buffer []byte) (int, error) {
+func (r zeroRandom) Read(buffer []byte) (int, error) {
 	clear(buffer)
+	select {
+	case r.started <- struct{}{}:
+	default:
+	}
 	return len(buffer), nil
 }
 
 type harness struct {
+	database *testdb.Database
+	claiming chan struct{}
 	logs     *bytes.Buffer
 	store    *repositories.Store
 	worker   *worker.Worker
@@ -48,11 +56,11 @@ func newHarness(t *testing.T, result func() error) *harness {
 
 func newHarnessWith(t *testing.T, source clock.Source, timing worker.Timing, result func(context.Context) error) *harness {
 	t.Helper()
-	pool := testdb.New(t).Pool
+	database := testdb.New(t)
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	h := &harness{logs: logs, store: repositories.NewStore(pool)}
-	queue := outbox.New(h.store, zeroRandom{}, logger)
+	h := &harness{database: database, claiming: make(chan struct{}, 1), logs: logs, store: repositories.NewStore(database.Pool)}
+	queue := outbox.New(h.store, zeroRandom{started: h.claiming}, logger)
 	perform := func(ctx context.Context, _ repositories.ClaimedOutboxRow, _ time.Time) (domain.OutboxDoneReason, error) {
 		h.performs.Add(1)
 		return domain.DoneSent, result(ctx)
@@ -188,6 +196,32 @@ func TestPanickingEffectCountsAsAFailedAttempt(t *testing.T) {
 	row := h.row(t)
 	if row.Status != domain.OutboxPending || row.Attempts != 1 || row.LastErrorCode == nil || !strings.Contains(h.logs.String(), "panic.recovered") {
 		t.Fatalf("status %s, attempts %d, code %v", row.Status, row.Attempts, row.LastErrorCode)
+	}
+}
+
+func TestShutdownCancelsClaimWaitingForPool(t *testing.T) {
+	h := newHarness(t, func() error { return nil })
+	h.insertDue(t, time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC))
+	release := h.database.HoldAllConnectionsBut(t, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stopped := core.Run(ctx, slog.New(slog.DiscardHandler), "worker-under-test", func() error { return h.worker.Run(ctx) })
+	select {
+	case <-h.claiming:
+	case <-time.After(laneDeadline):
+		t.Fatal("the worker did not request a lease token")
+	}
+
+	cancel()
+	release()
+	runErr := awaitResult(t, stopped)
+
+	row := h.row(t)
+	if runErr != nil || strings.Contains(h.logs.String(), `"msg":"outbox.claim.failed"`) {
+		t.Fatalf("shutdown reported a claim failure: %v", runErr)
+	}
+	if row.Status != domain.OutboxPending || row.Attempts != 0 || h.performs.Load() != 0 {
+		t.Fatalf("status %s, attempts %d, performed %d times", row.Status, row.Attempts, h.performs.Load())
 	}
 }
 

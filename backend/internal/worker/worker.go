@@ -327,10 +327,13 @@ func (w *Worker) claimIntoFreeSlots(loop *laneLoop) int {
 		loop.mode.abort()
 		return 0
 	}
-	claimContext, cancelClaim := context.WithTimeout(finishing, claimTimeout)
+	claimContext, cancelClaim := context.WithTimeout(loop.mode.stop, claimTimeout)
 	claims, err := w.outbox.Claim(claimContext, loop.lane.Name, free, now)
 	cancelClaim()
 	if err != nil {
+		if stopped := loop.mode.stop.Err(); stopped != nil && errors.Is(err, stopped) {
+			return 0
+		}
 		w.logger.LogAttrs(finishing, slog.LevelError, "outbox.claim.failed",
 			slog.String("lane", string(loop.lane.Name)), slog.String("kind", core.ErrorKind(err)))
 		loop.failure = err
