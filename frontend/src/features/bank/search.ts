@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useScheduler } from '../../app/clock.ts';
 import { useApiClient } from '../../lib/api/client.ts';
@@ -48,6 +48,20 @@ const superseded: SearchOutcome = { kind: 'superseded' };
 
 const expiryMarginMilliseconds = 30_000;
 const minimumRefreshMilliseconds = 30_000;
+
+export function useListFocus(showButton: RefObject<HTMLButtonElement | null>): RefObject<HTMLDivElement | null> {
+  const container = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = container.current;
+    const submit = showButton.current;
+    return (): void => {
+      if (list?.contains(document.activeElement) === true && submit?.isConnected === true) {
+        submit.focus();
+      }
+    };
+  }, [showButton]);
+  return container;
+}
 
 export function useBankSearch(): BankSearch {
   const client = useApiClient();
@@ -130,6 +144,9 @@ export function useBankSearch(): BankSearch {
   );
 
   const more = useCallback(async (): Promise<SearchOutcome> => {
+    if (pending.current?.load === 'search') {
+      return superseded;
+    }
     const current = shown.current;
     const cursor = current?.nextCursor ?? null;
     if (current === null || cursor === null) {

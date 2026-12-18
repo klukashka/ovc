@@ -40,7 +40,7 @@ import { useBasket } from './basket.ts';
 import { ConfirmBankPrompt } from './ConfirmBankPrompt.tsx';
 import { type PlaceField, choose, nodeName } from './nodes.ts';
 import { bankRefusalText } from './refusals.ts';
-import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
+import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch, useListFocus } from './search.ts';
 import { bankTextLoaders } from './texts.ts';
 
 const banks: readonly BankKind[] = ['shared', 'own'];
@@ -178,24 +178,29 @@ function AppliedFilters({
 
 function TaskList({
   results,
+  searching,
+  showButton,
   loadingMore,
   onMore,
   pictures,
 }: {
   readonly results: SearchResults;
+  readonly searching: boolean;
+  readonly showButton: RefObject<HTMLButtonElement | null>;
   readonly loadingMore: boolean;
   readonly onMore: () => void;
   readonly pictures: PictureRecovery;
 }): ReactElement {
   const { t } = useTranslation();
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const container = useListFocus(showButton);
   const { listRef, loadingMore: markLoadingMore } = useFocusOnFirstNewRow<HTMLOListElement>(
     results.tasks.length,
     ':scope > li [data-task-anchor]',
     loadingMore,
   );
   return (
-    <div className="flex flex-col items-start gap-4">
+    <div ref={container} className="flex flex-col items-start gap-4">
       <ol ref={listRef} aria-label={t('bank.tasks')} className="flex w-full flex-col">
         {results.tasks.map((view, index) => (
           <li key={view.id}>
@@ -218,6 +223,7 @@ function TaskList({
       {results.nextCursor === null ? null : (
         <ShowMoreButton
           busy={loadingMore}
+          blocked={searching}
           progress={{ shown: Math.min(results.tasks.length, results.total), total: results.total }}
           onMore={() => {
             markLoadingMore();
@@ -381,6 +387,8 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
           <TaskList
             key={listed.searchId}
             results={listed}
+            searching={loading === 'search'}
+            showButton={showButton}
             loadingMore={loading === 'more'}
             onMore={() => {
               void more().then((outcome) => {

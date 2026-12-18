@@ -33,7 +33,7 @@ import {
 } from './api.ts';
 import { BankFilters } from './BankFilters.tsx';
 import { bankRefusalText } from './refusals.ts';
-import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
+import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch, useListFocus } from './search.ts';
 import { TaskBlocks, firstPrompt, taskMetadata } from './TaskBlocks.tsx';
 import { bankTextLoaders } from './texts.ts';
 import type { TaskView } from './taskView.ts';
@@ -152,6 +152,8 @@ function SheetRow({
 
 function SheetList({
   results,
+  searching,
+  showButton,
   loadingMore,
   picks,
   fullHintId,
@@ -160,6 +162,8 @@ function SheetList({
   pictures,
 }: {
   readonly results: SearchResults;
+  readonly searching: boolean;
+  readonly showButton: RefObject<HTMLButtonElement | null>;
   readonly loadingMore: boolean;
   readonly picks: ReadonlySet<string>;
   readonly fullHintId: string;
@@ -168,6 +172,7 @@ function SheetList({
   readonly pictures: PictureRecovery;
 }): ReactElement {
   const { t } = useTranslation();
+  const container = useListFocus(showButton);
   const { listRef, loadingMore: markLoadingMore } = useFocusOnFirstNewRow<HTMLOListElement>(
     results.tasks.length,
     ':scope > li [data-task-anchor]',
@@ -175,7 +180,7 @@ function SheetList({
   );
   const full = picks.size >= picksLimit;
   return (
-    <div className="flex flex-col items-start gap-4">
+    <div ref={container} className="flex flex-col items-start gap-4">
       <ol ref={listRef} aria-label={t('bank.tasks')} className="flex w-full flex-col">
         {results.tasks.map((view, index) => (
           <li key={pickKey(view)}>
@@ -196,6 +201,7 @@ function SheetList({
       {results.nextCursor === null ? null : (
         <ShowMoreButton
           busy={loadingMore}
+          blocked={searching}
           progress={{ shown: Math.min(results.tasks.length, results.total), total: results.total }}
           onMore={() => {
             markLoadingMore();
@@ -403,6 +409,8 @@ function SheetContent({
               <SheetList
                 key={shown.searchId}
                 results={shown}
+                searching={loading === 'search'}
+                showButton={showButton}
                 loadingMore={loading === 'more'}
                 picks={picked}
                 fullHintId={fullHintId}
