@@ -728,3 +728,9 @@ The three local Codex review skills under `.agents/skills/` use synthetic data a
 ## FC after the Vite update (T-41)
 
 Owner decision of 2026-12-16, wording pending owner review. Dropping a test patch while rebuilding FC could silently remove a check. The [one-time FC decision](decisions/0018-targeted-checks-and-merge-gate.md#fc-after-the-vite-update) requires the external-login spec to match the integrated blob and the remaining seven patches to match the reviewed change. Verify the base and the complete browser inventory before accepting a fresh full gate. The previous failures remain recorded. No other change inherits this exception.
+
+## Closed beta operator disclosure (2026-12-18, pending owner review)
+
+T-14, T-18 and T-19 apply. An anonymous visitor can copy every published contact field. The API defaults to an empty profile even when invitation mail has a configured sender. Only explicit publication with a complete validated name, email and public correspondence address enables disclosure. The response excludes other settings and requests no storage. Render values as text outside Markdown. Never put real details in repository examples, frontend builds, CI artifacts or logs. Disabling publication cannot revoke copies already made.
+
+A student can misstate eligibility. The draft terms provide no technical age check or proof of representative permission. Legal review must resolve eligibility and pre-registration processing before use with minors.

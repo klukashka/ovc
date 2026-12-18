@@ -71,6 +71,8 @@ func AllReady(checks ...ReadinessCheck) ReadinessFunc {
 }
 
 type Options struct {
+	PublicOperator core.PublicOperator
+
 	Logger        *slog.Logger
 	Now           func() time.Time
 	NewRequestID  func() string
@@ -106,7 +108,8 @@ func newHandler(options Options, registerExtra func(*router)) (http.Handler, err
 	readiness := &sharedReadiness{check: options.Readiness, now: options.Now, logger: options.Logger}
 	downloads := options.Downloads.withDefaults()
 	routes := &router{
-		api: api, auth: options.Auth, files: options.Files, tutoring: options.Tutoring, schedule: options.Schedule, preferences: options.Preferences,
+		operator: options.PublicOperator,
+		api:      api, auth: options.Auth, files: options.Files, tutoring: options.Tutoring, schedule: options.Schedule, preferences: options.Preferences,
 		inbox: options.Inbox, chat: options.Chat, library: options.Library, bank: options.Bank, homework: options.Homework, exports: options.Exports, meetings: options.Meetings, uploads: options.Uploads.withDefaults(),
 		downloads: downloads, addresses: newAddressDownloads(downloads.PerAddress, downloads.ActivePerAddress), now: options.Now, logger: options.Logger,
 	}
@@ -195,6 +198,7 @@ type readyOutput struct {
 
 func (r *router) registerAll(readiness ReadinessFunc) {
 	r.registerHealth(readiness)
+	r.registerLegalOperator()
 	r.registerAuth()
 	r.registerTutoring()
 	r.registerSchedule()

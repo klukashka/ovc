@@ -209,6 +209,8 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		return nil
 	})
 	options := api.Options{
+		PublicOperator: settings.PublicOperator,
+
 		Logger:       logging.Logger,
 		Now:          systemClock.Now,
 		NewRequestID: core.NewRandomID,

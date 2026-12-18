@@ -1,6 +1,6 @@
 ---
-version: 2026-12-15.1
-date: 2026-12-15
+version: 2026-12-18.1
+date: 2026-12-18
 status: draft
 ---
 
@@ -10,7 +10,7 @@ status: draft
 
 **1. General provisions.**
 
-- This policy describes how the individual entrepreneur [full name], OGRNIP [OGRNIP], INN [INN], address [address] (the operator) processes the personal data of the users of the OVC service (the service).
+- This policy covers personal data processing in the free OVC closed beta. The operator is the individual identified at the top of this document.
 - The operator is the only operator of all personal data in the service, including the data tutors enter about their students. A tutor is a user of the service, not an operator, and the service does not process data on a tutor's behalf.
 - The current edition of the policy is always available on the service's privacy policy page. Its version and date are shown above the text.
 - The policy is issued under item 2 of part 1 and part 2 of article 18.1 of Federal Law No. 152-FZ "On Personal Data". [verify: the edition of article 18.1 and the requirements for publishing the policy on a website]
@@ -64,7 +64,7 @@ status: draft
 **8. The data subject's rights and how to use them.**
 
 - A user may obtain information about the processing, require correction, blocking or destruction of data, withdraw consent and complain to the authority that protects the rights of data subjects.
-- Requests go to [email address for requests]. The operator answers within 10 working days, extendable by 5 working days with notice. [verify: the response terms in the current edition of articles 14, 20 and 21]
+- Requests go to the operator’s email address shown at the top of this document. The operator answers within 10 working days, extendable by 5 working days with notice. [verify: the response terms in the current edition of articles 14, 20 and 21]
 - An account can be deleted in the service's settings.
 
 **9. A tutor's notes.**
@@ -73,7 +73,8 @@ status: draft
 
 **10. Minors.**
 
-- [The position on users aged 14 to 17 will be set by a separate decision.]
+- Tutors must be 18 or older and students at least 14. The user agreement sets out the conditions for students aged 14–17. OVC does not request a date of birth or passport at sign-up or verify age against identity documents.
+- Accepting the agreement does not by itself establish a lawful basis for processing a minor’s data. A legal representative may contact the operator about the child’s data before or after sign-up. Do not send identity documents in the first message. [verify: pre-invitation processing, authority checks and request handling]
 
 **11. Security measures.**
 

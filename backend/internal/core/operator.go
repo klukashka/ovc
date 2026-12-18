@@ -9,8 +9,10 @@ import (
 )
 
 const (
-	varOperatorName  = "OVC_OPERATOR_NAME"
-	varOperatorEmail = "OVC_OPERATOR_EMAIL"
+	varPublishOperator = "OVC_PUBLISH_OPERATOR"
+	varOperatorAddress = "OVC_OPERATOR_ADDRESS"
+	varOperatorName    = "OVC_OPERATOR_NAME"
+	varOperatorEmail   = "OVC_OPERATOR_EMAIL"
 
 	maximumOperatorNameRunes  = 200
 	maximumOperatorEmailBytes = 254
@@ -80,4 +82,35 @@ func operatorFrom(lookup Lookup) (Operator, error) {
 	name, _ := lookup(varOperatorName)
 	email, _ := lookup(varOperatorEmail)
 	return NewOperator(name, email)
+}
+
+type PublicOperator struct {
+	contact Operator
+	address string
+}
+
+func (p PublicOperator) Contact() Operator { return p.contact }
+func (p PublicOperator) Address() string   { return p.address }
+
+func publicOperatorFrom(lookup Lookup) (PublicOperator, error) {
+	enabled, err := boolOr(lookup, varPublishOperator, false, "true", "false")
+	if err != nil || !enabled {
+		return PublicOperator{}, err
+	}
+	name, _ := lookup(varOperatorName)
+	email, _ := lookup(varOperatorEmail)
+	address, _ := lookup(varOperatorAddress)
+	return NewPublicOperator(name, email, address)
+}
+
+func NewPublicOperator(name, email, address string) (PublicOperator, error) {
+	contact, err := NewOperator(name, email)
+	if err != nil {
+		return PublicOperator{}, err
+	}
+	address = strings.TrimSpace(address)
+	if !validOperatorName(address) {
+		return PublicOperator{}, &SettingsError{Variable: varOperatorAddress, Problem: "must be a nonempty single line of at most 200 characters"}
+	}
+	return PublicOperator{contact: contact, address: address}, nil
 }
