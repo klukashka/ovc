@@ -51,7 +51,7 @@ export class DraftSave {
   private generation = 0;
   private held = false;
   private status: DraftSaveStatus = 'idle';
-  private cancelTimer: () => void = () => undefined;
+  private cancelTimer: (() => void) | null = null;
   private readonly listeners = new Set<() => void>();
   private waiters: ((clean: boolean) => void)[] = [];
 
@@ -193,14 +193,14 @@ export class DraftSave {
   private arm(milliseconds: number): void {
     this.stopTimer();
     this.cancelTimer = this.options.scheduler.schedule(milliseconds, () => {
-      this.cancelTimer = (): void => undefined;
+      this.cancelTimer = null;
       this.flushNow();
     });
   }
 
   private stopTimer(): void {
-    this.cancelTimer();
-    this.cancelTimer = (): void => undefined;
+    this.cancelTimer?.();
+    this.cancelTimer = null;
   }
 
   private flushNow(): void {
@@ -282,6 +282,14 @@ export class DraftSave {
     }
     this.retained = null;
     this.failures = 0;
+    if (outcome.kind === 'invalid' && this.dirty) {
+      this.resolveWaiters(false);
+      this.setStatus('pending');
+      if (!this.held && this.cancelTimer === null) {
+        this.arm(draftSaveDelayMilliseconds);
+      }
+      return;
+    }
     switch (outcome.kind) {
       case 'saved':
         this.adoptSaved(outcome.submission);

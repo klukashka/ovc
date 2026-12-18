@@ -15,6 +15,36 @@ function body(feedback: string): DraftBody {
   return { feedback, items: [] };
 }
 
+function scoredDraft(points: number): DraftBody {
+  return {
+    feedback: '',
+    items: [
+      {
+        question_id: 'manual-1',
+        points,
+        override_points: null,
+        override_reason: null,
+        comment: '',
+        corrected_attachment_ids: [],
+      },
+    ],
+  };
+}
+
+function pointsRefusal(): SaveOutcome {
+  return {
+    kind: 'invalid',
+    error: apiErrorFrom(422, {
+      error: {
+        code: 'validation_failed',
+        message: 'Points must not exceed 5',
+        request_id: 'r',
+        fields: [{ path: 'body.items[0].points', code: 'invalid' }],
+      },
+    }),
+  };
+}
+
 function submissionAt(position: DraftPosition): ReviewSubmission {
   return {
     id: 'submission-1',
@@ -271,6 +301,95 @@ describe('review draft autosave', () => {
     expect(server.received).toHaveLength(0);
   });
 
+  test('a 422 with 100 ms left keeps the original deadline for the corrected score', async () => {
+    const { scheduler, server, save, refused } = setup({ revision: 2, version: 3 });
+    save.changed(scoredDraft(6));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    save.changed(scoredDraft(4));
+    scheduler.pass(draftSaveDelayMilliseconds - 100);
+
+    await server.pending(0).answer(pointsRefusal());
+    scheduler.pass(99);
+    const beforeDeadline = server.received.length;
+    scheduler.pass(1);
+    const atDeadline = server.received.length;
+    await server.pending(1).answer({ kind: 'saved', submission: submissionAt({ revision: 2, version: 4 }) });
+    scheduler.pass(draftSaveDelayMilliseconds * 3);
+
+    expect(beforeDeadline).toBe(1);
+    expect(atDeadline).toBe(2);
+    expect(refused).toHaveLength(0);
+    expect(server.received.map((entry) => entry.request)).toEqual([
+      { revision: 2, version: 3, saveId: 'save-1', body: scoredDraft(6) },
+      { revision: 2, version: 3, saveId: 'save-2', body: scoredDraft(4) },
+    ]);
+    expect(save.snapshot()).toBe('saved');
+    expect(save.unsaved).toBe(false);
+  });
+
+  test('a late 422 for six points out of five preserves the correction to four after its timer expires', async () => {
+    const { scheduler, server, save, refused } = setup({ revision: 2, version: 3 });
+    save.changed(scoredDraft(6));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    save.changed(scoredDraft(4));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    const beforeRefusal = server.received.length;
+
+    await server.pending(0).answer(pointsRefusal());
+    const pending = save.snapshot();
+    scheduler.pass(draftSaveDelayMilliseconds - 1);
+    const beforeDelay = server.received.length;
+    scheduler.pass(1);
+    await server.pending(1).answer({ kind: 'saved', submission: submissionAt({ revision: 2, version: 4 }) });
+    scheduler.pass(draftSaveDelayMilliseconds * 3);
+
+    expect(beforeRefusal).toBe(1);
+    expect(pending).toBe('pending');
+    expect(beforeDelay).toBe(1);
+    expect(refused).toHaveLength(0);
+    expect(server.received.map((entry) => entry.request)).toEqual([
+      { revision: 2, version: 3, saveId: 'save-1', body: scoredDraft(6) },
+      { revision: 2, version: 3, saveId: 'save-2', body: scoredDraft(4) },
+    ]);
+    expect(save.snapshot()).toBe('saved');
+    expect(save.unsaved).toBe(false);
+  });
+
+  test('a late 422 cannot authorize publishing and the correction waits for release', async () => {
+    const { scheduler, server, save, refused } = setup();
+    save.changed(scoredDraft(6));
+    const flushed = save.flush(true);
+    save.changed(scoredDraft(4));
+    save.hold();
+
+    await server.pending(0).answer(pointsRefusal());
+    scheduler.pass(draftSaveDelayMilliseconds * 3);
+    const held = server.received.length;
+    save.release();
+    scheduler.pass(draftSaveDelayMilliseconds);
+
+    await expect(flushed).resolves.toBe(false);
+    expect(held).toBe(1);
+    expect(refused).toHaveLength(0);
+    expect(server.received).toHaveLength(2);
+    expect(server.pending(1).request.body).toEqual(scoredDraft(4));
+  });
+
+  test('a late 422 cannot restart a stopped draft', async () => {
+    const { scheduler, server, save, refused } = setup();
+    save.changed(scoredDraft(6));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    save.changed(scoredDraft(4));
+    save.stop();
+
+    await server.pending(0).answer(pointsRefusal());
+    scheduler.pass(draftSaveDelayMilliseconds * 3);
+
+    expect(server.received).toHaveLength(1);
+    expect(refused).toHaveLength(0);
+    expect(save.snapshot()).toBe('stopped');
+  });
+
   test('a field refusal is reported and the next change saves again with a new identifier', async () => {
     const { scheduler, server, save, refused } = setup();
     save.changed(body('too long'));
@@ -281,10 +400,13 @@ describe('review draft autosave', () => {
 
     await server.pending(0).answer({ kind: 'invalid', error: invalid });
     const statusAfterRefusal = save.snapshot();
+    scheduler.pass(draftSaveDelayMilliseconds * 3);
+    const requestsBeforeEdit = server.received.length;
     save.changed(body('shorter'));
     scheduler.pass(draftSaveDelayMilliseconds);
 
     expect(statusAfterRefusal).toBe('refused');
+    expect(requestsBeforeEdit).toBe(1);
     expect(refused.map((entry) => entry.kind)).toEqual(['invalid']);
     expect(server.pending(1).request.saveId).toBe('save-2');
     expect(server.pending(1).request.body).toEqual(body('shorter'));
