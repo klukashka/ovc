@@ -4,6 +4,12 @@ Status: rewritten 2026-10-20 for the tutor-centric product and amended the same 
 
 The assets OVC protects, the actors who might threaten them, the trust boundaries, and the control that answers each threat, with a link to the specification that defines it. Every change that touches a trust boundary maps itself to the identifiers here and updates this file in the same change ([AGENTS.md](../AGENTS.md#security)).
 
+## Tutor cancellation and frozen rosters
+
+T-5 and T-21, updated 2026-12-18, pending owner review.
+
+An incorrect roster can expose a cancelled lesson to someone outside its audience. The cancellation transaction pairs only the lessons cancelled by the tutor's scoped write with the students in the locked, rechecked [current audience](../knowledge/specs/schedule.md#lessons-and-series). It freezes those pairs in one insert before signalling the change. An empty audience or a repeated cancellation produces no roster insert. The API tests check the exact membership of fifty group rosters, exclude a student outside the group and leave the preceding lesson untouched. The batch relies on the service to supply scoped pairs, since the insert itself does not check membership.
+
 ## Assets
 
 - Financial records: prices, entries, payment marks, receipts, income and expenses (planned).
