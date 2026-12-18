@@ -266,6 +266,83 @@ func TestReconnectBeforePendingReleaseRecoveryKeepsTheNewLease(t *testing.T) {
 	}
 }
 
+func (h *liveHarness) blockPendingRelease(t *testing.T, user domain.UserID, client *socketClient, failures int) func() {
+	t.Helper()
+	h.awaitAnnounced(t, 1, user, true)
+	release := h.holdRow(t, presenceRowLock, user.String())
+	if err := client.conn.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	h.waitForLockWaiters(t, 1)
+	h.cancelLockWaiters(t, 1)
+	h.awaitLogs(t, failures, `"msg":"presence.release.pending"`)
+	return release
+}
+
+func TestShutdownDrainsDelayedReleaseAfterAnotherReleaseFails(t *testing.T) {
+	t.Parallel()
+	h := newLiveHarness(t, liveTuning{lockContention: true, gateway: func(deps *realtime.Dependencies) {
+		deps.Scheduler = &manualScheduler{}
+		deps.Timing.PresenceTimeout = presenceTestBudget
+	}})
+	first, firstToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 1, firstPresenceEmail)
+	second, secondToken := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, secondPresenceEmail)
+	firstSocket := h.connect(t, firstToken)
+	secondSocket := h.connect(t, secondToken)
+	releaseFirst := h.blockPendingRelease(t, first, firstSocket, 1)
+	firstRow := h.contested
+	releaseSecond := h.blockPendingRelease(t, second, secondSocket, 2)
+	finished := make(chan struct{})
+
+	go func() {
+		defer close(finished)
+		h.gateway.Shutdown(t.Context())
+	}()
+	h.waitForLockWaiters(t, 1)
+	h.contested = firstRow
+	h.waitForLockWaiters(t, 1)
+	h.cancelLockWaiters(t, 1)
+	h.awaitLogs(t, 3, `"msg":"presence.release.pending"`)
+	releaseSecond()
+	<-finished
+	releaseFirst()
+	stored, found := h.presenceOf(t, second)
+	leases := h.countRows(t, "SELECT count(user_id) FROM user_presence_instances WHERE user_id = $1::uuid", second.String())
+
+	if !found || stored.OnlineUntil.After(authStart) || leases != 0 || h.gateway.Presence(second).Pending {
+		t.Fatalf("delayed release left %d leases and summary %+v", leases, stored)
+	}
+	if !h.gateway.Presence(first).Pending || h.countLogs(`"msg":"presence.shutdown.incomplete"`, `"unreleased_accounts":1`, `"kind":"sqlstate_57014"`) != 1 {
+		t.Fatal("shutdown lost the failed release or counted the delayed release as failed")
+	}
+}
+
+func TestShutdownStopsWaitingForBlockedReleaseOnCancellation(t *testing.T) {
+	t.Parallel()
+	timing := quietTiming()
+	timing.PresenceTimeout = presenceTestBudget
+	h, _ := newScheduledHarness(t, timing)
+	user, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 1, studentEmail)
+	release := h.blockPendingRelease(t, user, h.connect(t, token), 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	finished := make(chan struct{})
+
+	go func() {
+		defer close(finished)
+		h.gateway.Shutdown(ctx)
+	}()
+	h.waitForLockWaiters(t, 1)
+	cancel()
+	<-finished
+	h.awaitLogs(t, 1, `"msg":"presence.shutdown.incomplete"`)
+	release()
+
+	if !h.gateway.Presence(user).Pending || h.countLogs(`"msg":"presence.shutdown.incomplete"`, `"kind":"canceled"`, `"unreleased_accounts":1`) != 1 {
+		t.Fatal("canceled shutdown did not report the outstanding release")
+	}
+}
+
 func TestShutdownWithPendingPresenceReportsIncompleteRelease(t *testing.T) {
 	t.Parallel()
 	scheduler := &manualScheduler{}

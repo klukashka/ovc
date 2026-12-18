@@ -226,6 +226,7 @@ func (g *Gateway) ExtendPresence(ctx context.Context) error {
 	defer cancel()
 	g.mu.Lock()
 	targets := make(map[*account]uint64, len(g.accounts))
+	draining := g.closing
 	for user, found := range g.accounts {
 		if found.gone {
 			continue
@@ -237,25 +238,38 @@ func (g *Gateway) ExtendPresence(ctx context.Context) error {
 		}
 	}
 	g.mu.Unlock()
+	var failures []error
 	for found, target := range targets {
-		for {
-			g.mu.Lock()
-			done, err, changed := found.persisted >= target || found.gone, found.failed, found.changed
-			g.mu.Unlock()
-			if err != nil {
+		if err := g.waitForPresence(operation, found, target); err != nil {
+			if !draining {
 				return err
 			}
-			if done {
+			failures = append(failures, err)
+			if cause := operation.Err(); cause != nil {
+				if !errors.Is(err, cause) {
+					failures = append(failures, cause)
+				}
 				break
-			}
-			select {
-			case <-changed:
-			case <-operation.Done():
-				return operation.Err()
 			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
+}
+
+func (g *Gateway) waitForPresence(ctx context.Context, found *account, target uint64) error {
+	for {
+		g.mu.Lock()
+		done, err, changed := found.persisted >= target || found.gone, found.failed, found.changed
+		g.mu.Unlock()
+		if err != nil || done {
+			return err
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 func (g *Gateway) pendingPresenceLocked() int {
