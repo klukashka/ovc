@@ -95,6 +95,12 @@ interface PendingChipFocus {
   readonly from: string;
 }
 
+interface PendingRemoval {
+  readonly bank: BankKind;
+  readonly filters: SearchFilters;
+  readonly syncedDraft: SearchFilters | null;
+}
+
 function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
   switch (key) {
     case 'collection':
@@ -235,6 +241,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const { results, loading, search, more, refresh } = useBankSearch();
   const [draft, setDraft] = useState<SearchFilters>(noFilters);
   const [applied, setApplied] = useState<SearchFilters>(noFilters);
+  const pendingRemoval = useRef<PendingRemoval | null>(null);
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<BankRefusal | null>(null);
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
@@ -247,9 +254,15 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
 
   useEffect(() => {
     let active = true;
+    if (pendingRemoval.current?.bank !== bank) {
+      pendingRemoval.current = null;
+    }
     void search(bank, applied).then((outcome) => {
       if (!active || outcome.kind === 'superseded') {
         return;
+      }
+      if (pendingRemoval.current?.filters === applied) {
+        pendingRemoval.current = null;
       }
       setSettledBank(bank);
       if (outcome.kind === 'shown') {
@@ -275,10 +288,12 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       return;
     }
     setQueryProblem(null);
+    pendingRemoval.current = null;
     setApplied(applyVisibleFilters(bank, draft, applied));
   }
 
   function reset(): void {
+    pendingRemoval.current = null;
     setDraft(applyVisibleFilters(bank, noFilters, draft));
     setQueryProblem(null);
     setApplied(applyVisibleFilters(bank, noFilters, applied));
@@ -293,11 +308,15 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const busy = loading === 'search' || loading === 'refresh';
 
   function remove(key: FilterKey): void {
-    const listedFilters = listed?.filters ?? noFilters;
-    const remaining = withoutFilter(listedFilters, key);
+    const pending = pendingRemoval.current?.bank === bank ? pendingRemoval.current : null;
+    const base = pending === null ? (listed?.filters ?? noFilters) : visibleFilters(bank, pending.filters);
+    const remaining = withoutFilter(base, key);
     const next = applyVisibleFilters(bank, remaining, applied);
-    if (sameFilters(visibleFilters(bank, draft), listedFilters)) {
-      setDraft(applyVisibleFilters(bank, next, draft));
+    const follows = pending === null ? sameFilters(visibleFilters(bank, draft), base) : draft === pending.syncedDraft;
+    const syncedDraft = follows ? applyVisibleFilters(bank, next, draft) : null;
+    pendingRemoval.current = { bank, filters: next, syncedDraft };
+    if (syncedDraft !== null) {
+      setDraft(syncedDraft);
       setQueryProblem(null);
     }
     setApplied(next);

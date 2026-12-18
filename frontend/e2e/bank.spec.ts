@@ -396,6 +396,57 @@ test.describe('общий банк', () => {
     await expect(removeChip(page, 'Один вариант')).toHaveCount(0);
   });
 
+  test('two quick chip removals restore the full list', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    const count = page.getByText(/^Найдено \d/);
+    const fullCount = await count.innerText();
+    await choose(page, 'Предмет', bank.subject.name);
+    await choose(page, 'Тип блока', 'Один вариант');
+    await showButton(page).click();
+    await removeChip(page, 'Один вариант').waitFor();
+    const release = await held.hold(page, sharedSearch);
+
+    const first = page.waitForRequest(sharedSearch);
+    await removeChip(page, bank.subject.name).click();
+    await first;
+    const second = page.waitForRequest(sharedSearch);
+    await removeChip(page, 'Один вариант').click();
+    const request = await second;
+    await release();
+
+    expect(request.postData()).toBe('{}');
+    await expect(resetFilters(page)).toHaveCount(0);
+    await expect(count).toHaveText(fullCount);
+    await expect(page.getByLabel('Предмет', { exact: true })).toHaveValue('');
+    await expect(page.getByLabel('Тип блока', { exact: true })).toHaveValue('');
+    await expect(page.getByRole('search').getByRole('searchbox')).toBeFocused();
+  });
+
+  test('a draft edited between two chip removals stays out of the search', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+    const field = page.getByRole('search').getByRole('searchbox');
+    const release = await held.hold(page, sharedSearch);
+
+    const first = page.waitForRequest(sharedSearch);
+    await removeChip(page, bank.subject.name).click();
+    await first;
+    await field.fill('клетка');
+    const second = page.waitForRequest(sharedSearch);
+    await removeChip(page, 'Один вариант').click();
+    await second;
+    await release();
+
+    await expect(removeChip(page, `«${searchWord}»`)).toBeFocused();
+    await expect(removeChip(page, bank.subject.name)).toHaveCount(0);
+    await expect(removeChip(page, 'Один вариант')).toHaveCount(0);
+    await expect(field).toHaveValue('клетка');
+  });
+
   test('removing the last chip focuses the previous chip', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
