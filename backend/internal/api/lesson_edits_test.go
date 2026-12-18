@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/testdb"
 )
 
 const (
@@ -298,6 +299,64 @@ func TestCancellingFollowingEndsTheSeriesBeforeIt(t *testing.T) {
 	if stored := h.storedSeries(t, series); stored.Ended || *stored.EndDate != "2030-03-31" {
 		t.Fatalf("the series is %+v", stored)
 	}
+}
+
+func rosterInsertCalls(statements []testdb.Statement) int64 {
+	var calls int64
+	for _, statement := range statements {
+		query := strings.Join(strings.Fields(strings.ToLower(statement.Query)), " ")
+		if strings.Contains(query, "insert into lesson_roster") {
+			calls += statement.Calls
+		}
+	}
+	return calls
+}
+
+func TestCancellingFollowingFreezesFiftyGroupRostersInOneInsert(t *testing.T) {
+	h := newAuthHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	group := h.newGroup(t, token, groupName, h.activeCards(t, tutor, 11, 2))
+	h.linkedCard(t, tutor, 13, domain.RelationshipActive)
+	series := h.groupMondays(t, token, group.ID, 51)
+	if len(series.Lessons) != 51 {
+		t.Fatalf("created %d lessons, want 51", len(series.Lessons))
+	}
+	selected := series.Lessons[1].ID
+	window := testdb.WatchStatements(t, h.database)
+
+	first := decodeChanged(t, h.cancelCall(t, token, selected, "following", 1))
+	inserts := rosterInsertCalls(window.Executed(t))
+	retryWindow := testdb.WatchStatements(t, h.database)
+	repeated := decodeChanged(t, h.cancelCall(t, token, selected, "following", 1))
+	retryInserts := rosterInsertCalls(retryWindow.Executed(t))
+
+	if inserts != 1 || retryInserts != 0 {
+		t.Fatalf("roster inserts on cancellation and retry = %d and %d, want 1 and 0", inserts, retryInserts)
+	}
+	want := lessonIDs(series.Lessons[1:])
+	if !slices.Equal(lessonIDs(first.Lessons), want) || !slices.Equal(lessonIDs(repeated.Lessons), want) {
+		t.Fatalf("unexpected cancelled lessons on first call or retry: %v, %v", lessonIDs(first.Lessons), lessonIDs(repeated.Lessons))
+	}
+	h.cancelledBy(t, want, "tutor", authStart, domain.UserID{11}, domain.UserID{12})
+	earlier := series.Lessons[0].ID
+	if h.storedLesson(t, earlier).Status != "scheduled" || len(h.rosterOf(t, earlier)) != 0 {
+		t.Fatal("cancellation affected the preceding lesson")
+	}
+}
+
+func TestCancellingAnInvitedCardsLessonSkipsTheRosterInsert(t *testing.T) {
+	h := newAuthHarness(t)
+	token, _, lesson := h.invitedLesson(t)
+	window := testdb.WatchStatements(t, h.database)
+
+	result := h.cancelCall(t, token, lesson, "this", 1)
+	inserts := rosterInsertCalls(window.Executed(t))
+
+	decodeChanged(t, result)
+	if inserts != 0 {
+		t.Fatalf("empty audience caused %d roster inserts", inserts)
+	}
+	h.cancelledBy(t, []string{lesson}, "tutor", authStart)
 }
 
 func TestSeriesOperationsSendOneAggregatedEmailPerRecipient(t *testing.T) {
