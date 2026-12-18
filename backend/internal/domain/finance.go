@@ -36,3 +36,9 @@ const (
 	AttendanceAbsentCharged = "absent_charged"
 	AttendanceNotHeld       = "not_held"
 )
+
+type TransferID [16]byte
+
+func (id TransferID) String() string {
+	return formatUUID(id)
+}

@@ -33,9 +33,10 @@ func (s *Service) Charge(ctx context.Context, now time.Time) (int64, error) {
 		}
 		for attempt := range 2 {
 			var processed int64
+			var posted []repositories.LedgerEntry
 			err = s.store.WithTx(ctx, func(repos repositories.Repositories) error {
-				n, err := s.chargeLesson(ctx, repos, first.TutorID, first.LessonID, cards, now)
-				processed = n
+				n, entries, err := s.chargeLesson(ctx, repos, first.TutorID, first.LessonID, cards, now)
+				processed, posted = n, entries
 				return err
 			})
 			if errors.Is(err, errLinkChanged) {
@@ -47,6 +48,7 @@ func (s *Service) Charge(ctx context.Context, now time.Time) (int64, error) {
 			if err != nil {
 				return count, err
 			}
+			s.logEntries(ctx, posted)
 			count += processed
 			break
 		}
@@ -54,34 +56,35 @@ func (s *Service) Charge(ctx context.Context, now time.Time) (int64, error) {
 	return count, nil
 }
 
-func (s *Service) chargeLesson(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, lesson domain.LessonID, cards []domain.RelationshipID, now time.Time) (int64, error) {
+func (s *Service) chargeLesson(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, lesson domain.LessonID, cards []domain.RelationshipID, now time.Time) (int64, []repositories.LedgerEntry, error) {
 	if err := repos.Finance.ShareProfile(ctx, tutor); err != nil {
 		if errors.Is(err, repositories.ErrNotFound) {
-			return 0, nil
+			return 0, nil, nil
 		}
-		return 0, err
+		return 0, nil, err
 	}
 	account, err := repos.Users.ByID(ctx, tutor)
 	if errors.Is(err, repositories.ErrNotFound) || err == nil && account.State == domain.AccountDeleted {
-		return 0, nil
+		return 0, nil, nil
 	}
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	rows, err := s.lockAttendance(ctx, repos, tutor, lesson, cards)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	rows = slices.DeleteFunc(rows, func(row repositories.Attendance) bool {
 		return row.HandledAt != nil || row.Lesson.Status != domain.LessonEnded
 	})
 	if len(rows) == 0 {
-		return 0, nil
+		return 0, nil, nil
 	}
 	books, err := lockBooks(ctx, repos.Finance, rows)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
+	var entries []repositories.LedgerEntry
 	for _, row := range rows {
 		row.HandledAt = &now
 		row.HandledFree = row.Lesson.Free
@@ -96,18 +99,38 @@ func (s *Service) chargeLesson(ctx context.Context, repos repositories.Repositor
 			}
 		}
 		if err := repos.Finance.Handle(ctx, row); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		if billable(row) {
-			if _, err := s.chargeParticipant(ctx, repos.Finance, books, row, nil, now); err != nil {
-				return 0, err
+			charge, err := s.chargeParticipant(ctx, repos.Finance, books, row, nil, now)
+			if err != nil {
+				return 0, nil, err
 			}
+			entries = append(entries, charge)
 		}
 	}
-	return int64(len(rows)), nil
+	return int64(len(rows)), entries, signalEntries(ctx, repos, tutor, entries)
 }
 
 func (s *Service) lockAttendance(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, lesson domain.LessonID, cards []domain.RelationshipID) ([]repositories.Attendance, error) {
+	destinations, err := lockLinks(ctx, repos, tutor, cards)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := repos.Finance.LockAttendance(ctx, tutor, lesson, cards)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, ErrNotEditable
+	}
+	for i := range rows {
+		rows[i].Destination = destinations[rows[i].RelationshipID]
+	}
+	return rows, nil
+}
+
+func lockLinks(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, cards []domain.RelationshipID) (map[domain.RelationshipID]domain.RelationshipID, error) {
 	links, err := repos.Finance.ChargeLinks(ctx, tutor, cards)
 	if err != nil {
 		return nil, err
@@ -148,15 +171,5 @@ func (s *Service) lockAttendance(ctx context.Context, repos repositories.Reposit
 			id = *link.SuccessorID
 		}
 	}
-	rows, err := repos.Finance.LockAttendance(ctx, tutor, lesson, cards)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, ErrNotEditable
-	}
-	for i := range rows {
-		rows[i].Destination = destinations[rows[i].RelationshipID]
-	}
-	return rows, nil
+	return destinations, nil
 }

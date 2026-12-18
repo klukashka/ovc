@@ -225,7 +225,15 @@ func handOverFinance(ctx context.Context, repos repositories.Repositories, tutor
 			return err
 		}
 	}
-	return repos.Finance.HandOver(ctx, tutor, from, to, moved, merge)
+	ledgers, err := repos.Finance.HandOver(ctx, tutor, from, to, moved, merge)
+	if err != nil {
+		return err
+	}
+	signals := make([]domain.EntitySignal, 0, len(ledgers))
+	for _, id := range ledgers {
+		signals = append(signals, domain.EntitySignal{Users: []domain.UserID{tutor}, Entity: domain.EntityLedger, ID: domain.EntityID(id)})
+	}
+	return repos.Signals.Entities(ctx, signals)
 }
 
 func (s *Service) settleDiscardedFinance(ctx context.Context, repos repositories.Repositories, discarded []droppedLink, now time.Time) error {

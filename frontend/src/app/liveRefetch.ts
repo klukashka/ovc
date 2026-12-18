@@ -19,6 +19,8 @@ import type { RealtimeEvent } from '../lib/realtime/client.ts';
 import type { EntityKind } from '../lib/realtime/frames.ts';
 import { joinRequestCountKey } from './joinRequestCount.ts';
 
+const tutorFinanceKey = ['finance', 'tutor'] as const;
+
 function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
   switch (entity) {
     case 'relationship':
@@ -26,7 +28,9 @@ function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
     case 'join_request':
       return [joinRequestsKey, sentRequestsKey, tutorHomeKey, joinRequestCountKey];
     case 'lesson':
-      return [calendarKey, lessonKey(id), studentListsKey, studentCardsKey, groupsKey, homeKey];
+      return [calendarKey, lessonKey(id), studentListsKey, studentCardsKey, groupsKey, homeKey, tutorFinanceKey];
+    case 'ledger':
+      return [tutorFinanceKey];
     case 'channel':
       return [calendarKey, homeKey];
     case 'channel_pin':

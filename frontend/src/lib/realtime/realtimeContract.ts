@@ -10,6 +10,7 @@ export interface RealtimeContractSubject {
   readonly changeRelationship: () => Promise<void>;
   readonly changeChannel: () => Promise<void>;
   readonly pinMessage: () => Promise<void>;
+  readonly recordPayment: () => Promise<string>;
   readonly issueAssignment: () => Promise<void>;
   readonly assignmentStudent: () => Promise<{ readonly token: string; readonly submit: () => Promise<void> }>;
   readonly exchangeMessage: () => Promise<void>;
@@ -364,6 +365,21 @@ export const realtimeContract: Readonly<Record<string, RealtimeContractScenario>
 
       const frame = await connection.changeOfKind('channel_pin');
       check(frame.type === 'entity.changed' && frame.id !== '', 'expected a pin change naming its channel');
+    }),
+  'a payment signals the tutor with only the ledger identifier': (subject) =>
+    withConnection(subject, async (connection) => {
+      await connection.authenticated(await subject.token());
+
+      const ledger = await subject.recordPayment();
+
+      const frame = await connection.changeOfKind('ledger');
+      check(
+        frame.type === 'entity.changed' &&
+          frame.id === ledger &&
+          frame.issueId === undefined &&
+          frame.lessonIds === undefined,
+        'expected the changed ledger identifier alone',
+      );
     }),
   'an issued assignment arrives as entity.changed of kinds issue and submission, the issue naming its lesson': (
     subject,

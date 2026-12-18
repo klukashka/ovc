@@ -39,20 +39,20 @@ func (r Finance) open(ctx context.Context, tutor domain.UserID, card domain.Rela
 	return r.queries.OpenLedger(ctx, dbgen.OpenLedgerParams{ID: id, TutorID: tutor, OriginID: card, OpenedAt: at, Kind: string(kind)})
 }
 
-func (r Finance) HandOver(ctx context.Context, tutor domain.UserID, from, to domain.RelationshipID, moved []domain.LessonID, merge bool) error {
+func (r Finance) HandOver(ctx context.Context, tutor domain.UserID, from, to domain.RelationshipID, moved []domain.LessonID, merge bool) ([]domain.LedgerID, error) {
 	n, err := r.queries.SetFinanceSuccessor(ctx, dbgen.SetFinanceSuccessorParams{TutorID: tutor, SourceID: from, TargetID: to})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if n != 1 {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
 	pair, err := r.queries.LockFinanceSettingsPair(ctx, dbgen.LockFinanceSettingsPairParams{TutorID: tutor, SourceID: from, TargetID: to})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(pair) != 2 {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
 	source, target := pair[0], pair[1]
 	if source.RelationshipID != from {
@@ -64,7 +64,7 @@ func (r Finance) HandOver(ctx context.Context, tutor domain.UserID, from, to dom
 		err = r.queries.PreserveMovedPrices(ctx, dbgen.PreserveMovedPricesParams{TutorID: tutor, TargetID: &to, Price: price, LessonIds: uuids(moved)})
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	return r.queries.AttachPrivateLedgers(ctx, dbgen.AttachPrivateLedgersParams{TutorID: tutor, SourceID: from, TargetID: to})
 }

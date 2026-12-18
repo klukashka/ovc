@@ -360,6 +360,12 @@ func TestTutorCallingStudentRoutesGetsNotFound(t *testing.T) {
 type denialCase func(t *testing.T, h *authHarness) (outOfScope response, random response)
 
 var denialCases = map[string]denialCase{
+	"POST /api/v1/finance/students/{id}/payments":                   anotherTutorsMoney("payments"),
+	"POST /api/v1/finance/students/{id}/corrections":                anotherTutorsMoney("corrections"),
+	"POST /api/v1/finance/lessons/{id}/fines":                       anotherTutorsMoney("fines"),
+	"POST /api/v1/finance/entries/{id}/reverse":                     anotherTutorsMoney("reverse"),
+	"POST /api/v1/finance/students/{id}/carry-overs":                anotherTutorsMoney("carry-overs"),
+	"POST /api/v1/finance/carry-overs/{id}/undo":                    anotherTutorsMoney("undo"),
 	"PUT /api/v1/finance/lessons/{id}/attendance/{relationship_id}": anotherTutorsAttendance,
 	"GET /api/v1/finance/students/{id}":                             anotherTutorsFinance(http.MethodGet, "students", "", ""),
 	"GET /api/v1/finance/ledgers/{id}/entries":                      anotherTutorsFinance(http.MethodGet, "ledgers", "/entries", ""),

@@ -61,12 +61,12 @@ UPDATE lessons SET price_override = @price
 WHERE tutor_id = @tutor_id AND relationship_id = @target_id AND id = ANY(@lesson_ids::uuid[])
   AND NOT free AND price_override IS NULL;
 
--- name: AttachPrivateLedgers :exec
+-- name: AttachPrivateLedgers :many
 WITH locked AS (
     SELECT l.id FROM ledgers AS l WHERE l.tutor_id = @tutor_id AND l.attached_relationship_id = @source_id
     ORDER BY l.id FOR UPDATE
 )
-UPDATE ledgers SET attached_relationship_id = @target_id WHERE id IN (SELECT id FROM locked);
+UPDATE ledgers SET attached_relationship_id = @target_id WHERE id IN (SELECT id FROM locked) RETURNING id;
 
 -- name: LedgerBalances :many
 SELECT l.id, l.kind, l.origin_relationship_id, l.opened_at,

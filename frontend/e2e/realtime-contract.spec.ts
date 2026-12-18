@@ -1,6 +1,6 @@
 import { authFrame, closeCodes, parseServerFrame } from '../src/lib/realtime/frames.ts';
 import { type RealtimeContractSubject, realtimeContract } from '../src/lib/realtime/realtimeContract.ts';
-import type { TestAccount } from './accounts.ts';
+import { type TestAccount, testNetAddress } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import { expect, seedVerifiedUser, test } from './fixtures.ts';
 import { accountId, closeSockets, nodeSocketFactory } from './realtime.ts';
@@ -122,6 +122,37 @@ function realSubject(deployment: Deployment, tutor: TestAccount): RealtimeContra
         message_id: textField(sent, 'id'),
       });
       expect(pinned.status).toBe(204);
+    },
+    recordPayment: async (): Promise<string> => {
+      const token = await accessToken(deployment, tutor);
+      const { cardId } = await seedActiveStudent(deployment, tutor, 'Ученик для оплаты');
+      const path = `/finance/students/${cardId}`;
+      const card = await callApi(deployment, token, 'GET', path);
+      const ledger = textField(card, 'shared_ledger_id');
+      const payment = await fetch(`${deployment.apiUrl}/api/v1${path}/payments`, {
+        signal: AbortSignal.timeout(10_000),
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: deployment.origin,
+          'X-Forwarded-For': testNetAddress(),
+          Authorization: `Bearer ${token}`,
+          'Idempotency-Key': cardId,
+        },
+        body: JSON.stringify({
+          amount: 10000,
+          payment_date: '2030-03-10',
+          destination: {
+            kind: 'shared',
+            ledger_id: ledger,
+            shared_ledger_id: ledger,
+            recipient_account_id: textField(card, 'recipient_account_id'),
+            student_access: true,
+          },
+        }),
+      });
+      expect(payment.status).toBe(200);
+      return ledger;
     },
     issueAssignment: async (): Promise<void> => {
       await issueLinkedAssignment(deployment, tutor, 'Ученик для задания');

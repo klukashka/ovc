@@ -67,7 +67,7 @@ A change locks the row used by the job. Before handling, the job will apply the 
 
 ## Cancellation fines
 
-A tutor can fine a participant after cancellation. Offer the lesson's price as the initial amount and require a reason. Reject a participant outside the lesson with `404`. A cancellation caused by ending a relationship, archiving a group, withdrawing a card or deleting a tutor never applies a fine automatically. A `tutor_deleted` cancellation cannot be fined.
+A tutor can fine a participant after cancellation. Offer the lesson's price as the initial amount and require a reason. Reject a participant outside the lesson with `404`. A cancellation caused by ending a relationship, archiving a group, withdrawing a card or deleting a tutor never applies a fine automatically. A `tutor_deleted` cancellation cannot be fined. An individual cancellation with a frozen empty roster stays private regardless of timestamps. With no attendance record, equality of opening and cancellation times also keeps the fine private. The owning tutor can reverse a fine by its entry identifier even after withdrawal or student purge. Recheck the original cancellation, participant, ledger origin and current attachment. This exception grants no access to discarded card detail or other writes.
 
 The interface excludes a participant with an unreversed fine until the tutor reverses it. Two independent requests with different keys can still create two fines. Reverse the duplicate to correct it.
 
@@ -95,7 +95,7 @@ Reverse a charge, fine, payment or correction once. Only an attendance change ca
 
 **Carry-over** is a separate, explicit tutor decision to reveal a balance. Activation discloses no tutor-only entry. A forwarded invitation can reach an unintended account even after email confirmation. Show the linked account's name and email when recording a shared payment or correction or carrying over a balance. An accepting account can see still-scheduled lessons after activation and can incur future charges at the preserved price.
 
-1. Select one attached tutor-only ledger and send its displayed signed balance as the expected amount. A ledger outside the addressed relationship returns `404`. Reject a missing shared ledger, a missing linked account, an ineligible source or a stale amount with `409`. Re-read both balances under lock. Refresh the displayed balance after a conflict and require a fresh decision.
+1. Select one attached tutor-only ledger and send its displayed signed balance as the expected amount. A ledger outside the addressed relationship returns `404`. Reject a missing shared ledger, a missing linked account, an ineligible source or a stale amount with `409`. For both carry-over and undo, bind the displayed recipient and shared ledger to the request. Reject a change with `409 ledger_changed` before posting. Re-read both balances under lock. Refresh the displayed balance after a conflict and require a fresh decision.
 2. For credit, debit the private ledger and credit the shared ledger. For debt, debit the shared ledger and credit the private ledger. Each pair has equal positive magnitudes and one transfer identifier, with one leg of each kind. Commit both or neither. The relationship total is unchanged. Disclose no private history or lesson title. Later changes can justify another carry-over. The initial interface offers no partial transfer above the [limit](#limits).
 3. Undo a carry-over once with an equal opposite pair. Compare the shared balance with the displayed expected value. The outgoing leg uniquely references the original transfer. A stale amount, repeated undo or undo of an undo returns `409`.
 
@@ -216,7 +216,7 @@ The daily `finance.rejected_marks_cleanup` removes marks rejected more than 30 d
 
 Use identifier-only `entity.changed` frames. Select recipients under the relationship lock. Clients refetch authorized data.
 
-- `ledger` goes to the tutor on entry writes, hand-over and attendance changes. Once student finance is available, changes to the shared ledger also reach its active student. A tutor-only ledger never signals a student.
+- `ledger` goes to the tutor once per affected ledger per transaction on entry writes, hand-over and attendance changes. A mark without a destination ledger sends only a lesson change to the tutor. Replays and unchanged marks send nothing. Once student finance is available, changes to the shared ledger also reach its active student. A tutor-only ledger never signals a student.
 - `payment_mark` goes to the tutor and the active student who owns the mark on creation, deletion, confirmation, rejection and cleanup.
 - `finance_record` goes only to the owning tutor.
 

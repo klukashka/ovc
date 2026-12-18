@@ -24,7 +24,10 @@ func lockBooks(ctx context.Context, repo repositories.Finance, rows []repositori
 		cards[row.RelationshipID] = true
 		cards[row.Destination] = true
 	}
-	ids := slices.Collect(maps.Keys(cards))
+	return lockBooksForCards(ctx, repo, tutor, slices.Collect(maps.Keys(cards)))
+}
+
+func lockBooksForCards(ctx context.Context, repo repositories.Finance, tutor domain.UserID, ids []domain.RelationshipID) (lockedBooks, error) {
 	settings, err := repo.LockSettings(ctx, tutor, ids)
 	if err != nil {
 		return lockedBooks{}, err
@@ -50,12 +53,12 @@ func (s *Service) applyMark(ctx context.Context, repos repositories.Repositories
 	if err := repo.Mark(ctx, row); err != nil {
 		return nil, err
 	}
-	if row.HandledAt == nil || row.HandledPrice == nil {
-		return nil, nil
-	}
 	books, err := lockBooks(ctx, repo, []repositories.Attendance{row})
 	if err != nil {
 		return nil, err
+	}
+	if row.HandledAt == nil || row.HandledPrice == nil {
+		return nil, signalMark(ctx, repos, books, row)
 	}
 	current, err := repo.CurrentCharge(ctx, row)
 	if err != nil {
@@ -80,7 +83,10 @@ func (s *Service) applyMark(ctx context.Context, repos repositories.Repositories
 		}
 		entries = append(entries, charge)
 	}
-	return entries, nil
+	if len(entries) == 0 {
+		return nil, signalMark(ctx, repos, books, row)
+	}
+	return entries, signalEntries(ctx, repos, row.TutorID, entries)
 }
 
 func (s *Service) chargeParticipant(ctx context.Context, repo repositories.Finance, books lockedBooks, row repositories.Attendance, author *domain.UserID, now time.Time) (repositories.LedgerEntry, error) {
@@ -101,24 +107,29 @@ func (s *Service) chargeParticipant(ctx context.Context, repo repositories.Finan
 	return repo.Post(ctx, repositories.LessonEntry{ID: id, TutorID: row.TutorID, LedgerID: ledger.ID, Kind: "charge", Amount: *row.HandledPrice, LessonID: &row.LessonID, Participant: &row.RelationshipID, AuthorID: author, CreatedAt: now})
 }
 
-func (s *Service) destination(ctx context.Context, repo repositories.Finance, books lockedBooks, row repositories.Attendance, now time.Time) (repositories.ChargeLedger, error) {
+func existingDestination(books lockedBooks, row repositories.Attendance) *repositories.ChargeLedger {
 	var private *repositories.ChargeLedger
 	for _, l := range books.ledgers {
 		if l.OriginRelationshipID != row.RelationshipID {
 			continue
 		}
 		if l.Kind == string(domain.LedgerShared) && !row.TutorOnlyAtFreeze && !l.OpenedAt.After(row.Lesson.StartsAt) {
-			return l, nil
+			return &l
 		}
 		if l.Kind == string(domain.LedgerTutorOnly) {
 			private = &l
 		}
 	}
-	if private != nil {
-		if private.AttachedRelationshipID != row.Destination {
+	return private
+}
+
+func (s *Service) destination(ctx context.Context, repo repositories.Finance, books lockedBooks, row repositories.Attendance, now time.Time) (repositories.ChargeLedger, error) {
+	ledger := existingDestination(books, row)
+	if ledger != nil {
+		if ledger.Kind == string(domain.LedgerTutorOnly) && ledger.AttachedRelationshipID != row.Destination {
 			return repositories.ChargeLedger{}, errors.New("inconsistent private ledger attachment")
 		}
-		return *private, nil
+		return *ledger, nil
 	}
 	id, err := core.NewID[domain.LedgerID](s.random)
 	if err != nil {
