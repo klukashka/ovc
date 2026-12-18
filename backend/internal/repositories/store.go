@@ -82,6 +82,30 @@ func (s *Store) Repositories() Repositories {
 	return newRepositories(dbgen.New(s.pool), nil)
 }
 
+func (s *Store) ClaimOutbox(ctx, stop context.Context, claim OutboxClaim) ([]ClaimedOutboxRow, error) {
+	wait := stop
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		wait, cancel = context.WithDeadline(stop, deadline)
+		defer cancel()
+	}
+	conn, err := s.pool.Acquire(wait)
+	if err != nil {
+		if stopped := stop.Err(); stopped != nil && errors.Is(err, stopped) && ctx.Err() == nil {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("acquire outbox connection: %w", err)
+	}
+	defer conn.Release()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if stop.Err() != nil {
+		return nil, nil
+	}
+	return Outbox{queries: dbgen.New(conn)}.Claim(ctx, claim)
+}
+
 func (s *Store) WithTx(ctx context.Context, work func(Repositories) error) error {
 	hooks := &commitHooks{}
 	invalidations := newExportInvalidations()
