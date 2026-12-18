@@ -32,6 +32,20 @@ interface Attempt {
   readonly body: DraftBody;
 }
 
+function isNewer(candidate: DraftPosition, current: DraftPosition): boolean {
+  return (
+    candidate.revision > current.revision ||
+    (candidate.revision === current.revision && candidate.version > current.version)
+  );
+}
+
+export function newerDraft(cached: ReviewSubmission | undefined, saved: ReviewSubmission): ReviewSubmission {
+  if (cached === undefined) return saved;
+  if (cached.version > saved.version) return cached;
+  if (cached.draft === null) return saved;
+  return saved.draft !== null && isNewer(saved.draft, cached.draft) ? saved : cached;
+}
+
 export class DraftSave {
   private readonly options: DraftSaveOptions;
   private position: DraftPosition;
@@ -44,6 +58,7 @@ export class DraftSave {
   private dirty = false;
   private forced = false;
   private retained: Attempt | null = null;
+  private deferredPosition: DraftPosition | null = null;
   private sending = false;
   private stopped = false;
   private leaving = false;
@@ -95,10 +110,18 @@ export class DraftSave {
   }
 
   observed(position: DraftPosition): boolean {
-    if (this.stopped || this.sending) {
+    if (this.stopped) {
       return false;
     }
     if (position.revision === this.position.revision && position.version <= this.position.version) {
+      return false;
+    }
+    if (this.sending) {
+      const previous = this.deferredPosition;
+      if (previous !== null && previous.revision !== this.position.revision) return false;
+      if (previous === null || position.revision !== previous.revision || position.version > previous.version) {
+        this.deferredPosition = position;
+      }
       return false;
     }
     this.conflicted();
@@ -165,6 +188,7 @@ export class DraftSave {
   reloaded(position: DraftPosition, body: DraftBody): void {
     this.stopTimer();
     this.generation += 1;
+    this.deferredPosition = null;
     this.sending = false;
     this.position = position;
     this.latest = body;
@@ -257,6 +281,19 @@ export class DraftSave {
 
   private settle(outcome: SaveOutcome): void {
     this.sending = false;
+    const observed = this.deferredPosition;
+    if (outcome.kind !== 'retry') {
+      this.deferredPosition = null;
+    }
+    if (!this.stopped && outcome.kind === 'saved' && observed !== null) {
+      const saved = outcome.submission.draft;
+      if (saved === null || observed.revision !== saved.revision || observed.version > saved.version) {
+        this.retained = null;
+        this.dirty = true;
+        this.conflicted();
+        return;
+      }
+    }
     if (this.leaving && !this.stopped) {
       this.retained = outcome.kind === 'retry' ? this.retained : null;
       if (outcome.kind === 'saved') {

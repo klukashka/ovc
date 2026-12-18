@@ -71,7 +71,7 @@ import {
   emptyItem,
   withItem,
 } from './draft.ts';
-import { DraftSave, type DraftSaveStatus } from './draftSave.ts';
+import { DraftSave, type DraftSaveStatus, newerDraft } from './draftSave.ts';
 import { type QueueFilter, nextSubmissionKey, reviewSubmissionKey } from './keys.ts';
 import { QuestionAnswer } from './ReviewAnswer.tsx';
 
@@ -94,21 +94,6 @@ function reviewable(submission: ReviewSubmission): boolean {
 
 function storedFiles(submission: ReviewSubmission, question: string): readonly ReviewFile[] {
   return baseRevision(submission)?.items.get(question)?.correctedFiles ?? [];
-}
-
-function newerDraft(cached: ReviewSubmission | undefined, saved: ReviewSubmission): ReviewSubmission | undefined {
-  const savedDraft = saved.draft;
-  const cachedDraft = cached?.draft ?? null;
-  if (cached === undefined || cachedDraft === null) {
-    return saved;
-  }
-  if (savedDraft === null) {
-    return cached;
-  }
-  const newer =
-    savedDraft.revision > cachedDraft.revision ||
-    (savedDraft.revision === cachedDraft.revision && savedDraft.version > cachedDraft.version);
-  return newer ? saved : cached;
 }
 
 function earliestExpiry(submission: ReviewSubmission): number | null {
@@ -736,7 +721,7 @@ function ReviewForm({
   useEffect(() => {
     save.handle({
       onSaved: (saved) => {
-        queryClient.setQueryData(key, saved);
+        queryClient.setQueryData<ReviewSubmission>(key, (cached) => newerDraft(cached, saved));
         setErrors(new Map());
         setFeedbackError(undefined);
       },
