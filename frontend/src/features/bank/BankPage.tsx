@@ -90,9 +90,20 @@ function appliedChips(t: TFunction, nodes: readonly BankNode[], filters: SearchF
   ];
 }
 
-interface PendingChipFocus {
+interface ChipFocus {
   readonly index: number;
-  readonly from: string;
+}
+
+interface PendingRemoval {
+  readonly bank: BankKind;
+  readonly filters: SearchFilters;
+  readonly syncedDraft: SearchFilters | null;
+  readonly index: number;
+}
+
+interface SearchProblem {
+  readonly refusal: BankRefusal;
+  readonly keepFocus: boolean;
 }
 
 function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
@@ -113,37 +124,27 @@ function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
 function AppliedFilters({
   nodes,
   filters,
-  refusals,
+  focus,
   searchField,
   onRemove,
   onReset,
 }: {
   readonly nodes: readonly BankNode[];
   readonly filters: SearchFilters;
-  readonly refusals: number;
+  readonly focus: ChipFocus | null;
   readonly searchField: RefObject<HTMLInputElement | null>;
-  readonly onRemove: (key: FilterKey) => void;
+  readonly onRemove: (key: FilterKey, index: number) => void;
   readonly onReset: () => void;
 }): ReactElement | null {
   const { t } = useTranslation();
   const list = useRef<HTMLUListElement>(null);
-  const pendingFocus = useRef<PendingChipFocus | null>(null);
   const chips = appliedChips(t, nodes, filters);
-  const shownChips = chips.map((chip) => chip.key).join(' ');
 
   useLayoutEffect(() => {
-    const pending = pendingFocus.current;
-    if (pending === null || pending.from === shownChips) {
-      return;
-    }
-    pendingFocus.current = null;
+    if (focus === null) return;
     const removers = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]') ?? []);
-    (removers[pending.index] ?? removers.at(-1) ?? searchField.current)?.focus();
-  });
-
-  useLayoutEffect(() => {
-    pendingFocus.current = null;
-  }, [refusals]);
+    (removers[focus.index] ?? removers.at(-1) ?? searchField.current)?.focus();
+  }, [focus, searchField]);
 
   if (chips.length === 0) {
     return null;
@@ -157,8 +158,8 @@ function AppliedFilters({
               label={chip.label}
               removeLabel={t('bank.removeFilter', { name: chip.label })}
               onRemove={() => {
-                pendingFocus.current = { index, from: shownChips };
-                onRemove(chip.key);
+                list.current?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]')[index]?.focus();
+                onRemove(chip.key, index);
               }}
             />
           </li>
@@ -234,21 +235,42 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const [, setSearchParams] = useSearchParams();
   const { results, loading, search, more, refresh } = useBankSearch();
   const [draft, setDraft] = useState<SearchFilters>(noFilters);
-  const [applied, setApplied] = useState<SearchFilters>(noFilters);
+  const applied = useRef<SearchFilters>(noFilters);
+  const [searchRequest, setSearchRequest] = useState(0);
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
-  const [problem, setProblem] = useState<BankRefusal | null>(null);
+  const [problem, setProblem] = useState<SearchProblem | null>(null);
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
-  const [refusals, setRefusals] = useState(0);
+  const [chipFocus, setChipFocus] = useState<ChipFocus | null>(null);
+  const pendingRemoval = useRef<PendingRemoval | null>(null);
   const [settledBank, setSettledBank] = useState<BankKind | null>(null);
   const showButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const switching = results !== null && results.bank !== bank && settledBank !== bank;
   const { pictures, imageFailed, retry } = useAddressRefresh(switching ? null : results, refresh, setRefreshProblem);
 
+  function apply(filters: SearchFilters): void {
+    pendingRemoval.current = null;
+    applied.current = filters;
+    setSearchRequest((count) => count + 1);
+  }
+
   useEffect(() => {
     let active = true;
-    void search(bank, applied).then((outcome) => {
-      if (!active || outcome.kind === 'superseded') {
+    if (pendingRemoval.current?.bank !== bank) pendingRemoval.current = null;
+    const removal = pendingRemoval.current;
+    void search(bank, removal?.filters ?? applied.current).then((outcome) => {
+      if (!active || pendingRemoval.current !== removal) {
+        return;
+      }
+      pendingRemoval.current = null;
+      if (removal !== null && outcome.kind === 'shown') {
+        applied.current = removal.filters;
+        setChipFocus({ index: removal.index });
+        setDraft((current) =>
+          current === removal.syncedDraft ? applyVisibleFilters(bank, removal.filters, current) : current,
+        );
+      }
+      if (outcome.kind === 'superseded') {
         return;
       }
       setSettledBank(bank);
@@ -257,17 +279,16 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
         setRefreshProblem(null);
         return;
       }
-      setRefusals((count) => count + 1);
       if (outcome.refusal.error.status === 422 && outcome.refusal.error.fieldCode('q') !== undefined) {
         setQueryProblem(t('bank.enterWord'));
         return;
       }
-      setProblem(outcome.refusal);
+      setProblem({ refusal: outcome.refusal, keepFocus: removal !== null });
     });
     return (): void => {
       active = false;
     };
-  }, [bank, applied, search, t]);
+  }, [bank, searchRequest, search, t]);
 
   function show(): void {
     if (draft.query !== '' && draft.query.trim() === '') {
@@ -275,13 +296,13 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       return;
     }
     setQueryProblem(null);
-    setApplied(applyVisibleFilters(bank, draft, applied));
+    apply(applyVisibleFilters(bank, draft, applied.current));
   }
 
   function reset(): void {
     setDraft(applyVisibleFilters(bank, noFilters, draft));
     setQueryProblem(null);
-    setApplied(applyVisibleFilters(bank, noFilters, applied));
+    apply(applyVisibleFilters(bank, noFilters, applied.current));
   }
 
   const shown = results?.bank === bank ? results : null;
@@ -292,15 +313,15 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
     listed !== null && listed.bank === 'own' && listed.total === 0 && sameFilters(listed.filters, noFilters);
   const busy = loading === 'search' || loading === 'refresh';
 
-  function remove(key: FilterKey): void {
-    const listedFilters = listed?.filters ?? noFilters;
-    const remaining = withoutFilter(listedFilters, key);
-    const next = applyVisibleFilters(bank, remaining, applied);
-    if (sameFilters(visibleFilters(bank, draft), listedFilters)) {
-      setDraft(applyVisibleFilters(bank, next, draft));
-      setQueryProblem(null);
-    }
-    setApplied(next);
+  function remove(key: FilterKey, index: number): void {
+    const pending = pendingRemoval.current?.bank === bank ? pendingRemoval.current : null;
+    const base = pending === null ? (listed?.filters ?? noFilters) : visibleFilters(bank, pending.filters);
+    const remaining = withoutFilter(base, key);
+    const next = applyVisibleFilters(bank, remaining, applied.current);
+    const follows = pending === null ? sameFilters(visibleFilters(bank, draft), base) : draft === pending.syncedDraft;
+    pendingRemoval.current = { bank, filters: next, syncedDraft: follows ? draft : null, index };
+    if (follows) setQueryProblem(null);
+    setSearchRequest((count) => count + 1);
   }
 
   return (
@@ -333,12 +354,18 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       <AppliedFilters
         nodes={nodes}
         filters={listed?.filters ?? noFilters}
-        refusals={refusals}
+        focus={chipFocus}
         searchField={searchField}
         onRemove={remove}
         onReset={reset}
       />
-      {problem === null ? null : <FormAlert>{bankRefusalText(t, problem)}</FormAlert>}
+      {problem === null ? null : problem.keepFocus ? (
+        <p role="alert" className="text-danger">
+          {bankRefusalText(t, problem.refusal)}
+        </p>
+      ) : (
+        <FormAlert>{bankRefusalText(t, problem.refusal)}</FormAlert>
+      )}
       {refreshProblem === null && !imageFailed ? null : (
         <RefetchFailed error={refreshProblem?.error ?? asApiError(undefined)} onRetry={retry} />
       )}
@@ -385,7 +412,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
             onMore={() => {
               void more().then((outcome) => {
                 if (outcome.kind !== 'superseded') {
-                  setProblem(outcome.kind === 'refused' ? outcome.refusal : null);
+                  setProblem(outcome.kind === 'refused' ? { refusal: outcome.refusal, keepFocus: false } : null);
                 }
               });
             }}
