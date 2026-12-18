@@ -32,6 +32,8 @@ Behavior for FR-1, FR-2, FR-3 and FR-16. Decisions: [ADR-0005](../../docs/decisi
 
 ## Registration and email verification
 
+The free closed beta drafts (ADR-0024, pending review) describe eligibility in the terms only. Signup, invitation and external account creation collect no age or birth date. The separate consent version records neither age nor representative authorization. No change to the admitted audience takes effect through these drafts.
+
 - **Sign-up form:**
   - name, email, password (10 to 128 characters), language, and a consent checkbox for personal-data processing, which links the separate consent text; the consent version and time are recorded;
   - pressing the sign-up button accepts the user agreement, linked by one line under the button, on the sign-up page and on the invitation page alike; the checkbox never accepts it, and the interface carries no other legal wording ([ADR-0024](../../docs/decisions/0024-legal-documents-and-student-data.md), [legal documents](../design/web/pages.md#legal-documents), pending owner review; implemented by L1);

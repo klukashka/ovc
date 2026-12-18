@@ -1,6 +1,6 @@
 ---
-version: 2026-12-15.1
-date: 2026-12-15
+version: 2026-12-18.1
+date: 2026-12-18
 status: draft
 ---
 
@@ -10,11 +10,11 @@ status: draft
 
 **1. Who consents.**
 
-- The person who signs up for the OVC service and ticks the consent box at sign-up. The consent is tied to the account created.
+- Participants tick a separate box to consent to processing of their own data at sign-up. A statement by a student aged 14–17 about permission to use the service does not constitute parental consent to processing on the child’s behalf. [verify: when separate consent from a legal representative is required and how to check their authority]
 
 **2. Operator.**
 
-- The individual entrepreneur [full name], OGRNIP [OGRNIP], INN [INN], address [address].
+- The operator of the free OVC closed beta is an individual. Their name, address and email appear at the top of this document.
 
 **3. Purposes.**
 
@@ -37,7 +37,7 @@ status: draft
 **7. Term and withdrawal.**
 
 - The consent lasts until the purposes are reached or until it is withdrawn.
-- It can be withdrawn by deleting the account in the service's settings or by writing to [email address for requests]. Withdrawing the consent ends the use of the account. [verify: the effects of withdrawal and processing on other grounds]
+- It can be withdrawn by deleting the account in the service's settings or by writing to the operator’s email address shown at the top of this document. Withdrawing the consent ends the use of the account. [verify: the effects of withdrawal and processing on other grounds]
 
 **8. Version.**
 
