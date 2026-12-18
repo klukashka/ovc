@@ -143,6 +143,11 @@ func (j *Jobs) extend(ctx context.Context, id domain.SeriesID, now time.Time) (i
 		if err := repos.Lessons.SetMaterialisedUntil(ctx, id, through, now); err != nil {
 			return err
 		}
+		if audience.invited && len(ids) > 0 {
+			if err := repos.Finance.OpenPrivate(ctx, series.TutorID, *series.RelationshipID, now, j.service.deps.Random); err != nil {
+				return err
+			}
+		}
 		added, err := repos.LessonMaterials.CopyToLessons(ctx, id, ids, now)
 		if err != nil {
 			return err

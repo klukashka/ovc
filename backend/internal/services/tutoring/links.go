@@ -212,6 +212,9 @@ func (s *Service) OnEmailConfirmed(
 		if !activated {
 			return "", nil, fmt.Errorf("activate the locked relationship %s: %w", link.ID, repositories.ErrNotFound)
 		}
+		if err := s.openSharedLedger(ctx, repos, link.TutorID, link.ID); err != nil {
+			return "", nil, err
+		}
 		if err := relationshipChanged(ctx, repos, link, true); err != nil {
 			return "", nil, err
 		}
@@ -358,18 +361,20 @@ func (s *Service) removeLink(
 	if err := s.issueInvitation(ctx, repos, fresh, now); err != nil {
 		return repositories.Relationship{}, err
 	}
+	var dropped []droppedLink
 	if discarded.StudentID != nil && timing == settleEffectsNow {
 		drop := droppedLink{tutor: link.TutorID, to: fresh.ID, link: repositories.LinkStudent{Relationship: link.ID, Student: *discarded.StudentID}}
-		if err := s.discardLinkLessons(ctx, repos, drop, now); err != nil {
+		if err := s.discardLinkLessons(ctx, repos, &drop, now); err != nil {
 			return repositories.Relationship{}, err
 		}
+		dropped = append(dropped, drop)
 	}
 	if timing == settleEffectsNow {
 		if err := homework.ApplyLifecycle(ctx, repos, s.deps.Logger, []repositories.Relationship{link}, nil, false, domain.SubmissionCloseCauseRemoval, now); err != nil {
 			return repositories.Relationship{}, err
 		}
 	}
-	return fresh, nil
+	return fresh, s.settleDiscardedFinance(ctx, repos, dropped, now)
 }
 
 func (s *Service) logRemoved(ctx context.Context, link repositories.Relationship, cause removalCause) {
@@ -378,4 +383,12 @@ func (s *Service) logRemoved(ctx context.Context, link repositories.Relationship
 		attributes = append(attributes, slog.String("user_id", link.StudentID.String()))
 	}
 	s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "relationship.removed", attributes...)
+}
+
+func (s *Service) openSharedLedger(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, card domain.RelationshipID) error {
+	openedAt, err := s.deps.Clock.InstantWithin(ctx, repos.TestClock)
+	if err != nil {
+		return err
+	}
+	return repos.Finance.OpenShared(ctx, tutor, card, openedAt, s.deps.Random)
 }

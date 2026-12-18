@@ -40,6 +40,8 @@ For every other charge and for fines use the participant relationship's shared l
 
 Use a lesson's explicit free setting or its price override for every participant. These two options are mutually exclusive. Otherwise use the relationship default for a one-to-one lesson or the group's default per participant for a group lesson. Missing and free are distinct. Neither writes a charge. Show unpriced lessons separately. A later price change never backfills them. The tutor can make a correction.
 
+The tutor may edit the override and free flag after the lesson ends until any participant has a non-null `handled_at`, including handling without a price or for free. Cancellation closes editing immediately. Check the previous override and free flag under the lesson lock. Return `409` on stale or closed edits.
+
 A lesson becomes chargeable at `ended`, including when held outside video. The tutor's End action or the [status job](schedule.md#lesson-status-and-join-window) can end it. A cancelled lesson never earns an automatic charge.
 
 Each minute, immediately after `lessons.status`, `finance.charge` selects the oldest unhandled attendance rows of ended lessons, in batches of up to 100 rows. Use one transaction per lesson. Skip a missing tutor profile and a tutor deleted or being purged, leaving the work unhandled. Re-read the relationship and ledger attachment under the [locks](#integrity-lock-order-idempotency-scope). On change release the locks and retry once, then defer to the next pass.

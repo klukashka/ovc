@@ -25,6 +25,7 @@ import (
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
+	"ovc/backend/internal/services/finance"
 	"ovc/backend/internal/services/homework"
 	"ovc/backend/internal/services/library"
 	"ovc/backend/internal/services/meetings"
@@ -146,6 +147,10 @@ func NewHomework(
 		Store: repositories.NewStore(database.Pool), Clock: source, Random: random, Keys: keys, Addresses: fileService, Templates: libraryService,
 		Logger: logger,
 	}), nil
+}
+
+func NewFinance(logger *slog.Logger, database *core.Database, source clock.Source) *finance.Service {
+	return finance.New(repositories.NewStore(database.Pool), source, logger)
 }
 
 func NewSchedule(

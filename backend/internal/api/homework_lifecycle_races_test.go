@@ -348,6 +348,12 @@ func TestHomeworkLifecycleRacesHeldUploadCompletion(t *testing.T) {
 				written := upload.completeInBackground(nil)
 				held.awaitReached(t)
 				if !deletion {
+					result, err := h.database.Pool.Exec(t.Context(), `DELETE FROM ledgers l
+ WHERE l.kind='shared' AND l.origin_relationship_id=$1::uuid
+ AND NOT EXISTS (SELECT FROM ledger_entries e WHERE e.ledger_id=l.id)`, parties.card.ID)
+					if err != nil || result.RowsAffected() != 1 {
+						t.Fatalf("expected one empty shared ledger before preparing the provisional link: %v", err)
+					}
 					h.setRelationshipState(t, parties.card.ID, domain.RelationshipProvisional)
 				}
 				lifecycle := func() <-chan pendingAnswer {

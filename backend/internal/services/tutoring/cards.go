@@ -444,6 +444,9 @@ func (s *Service) insertCard(ctx context.Context, repos repositories.Repositorie
 	if err := repos.Relationships.Create(ctx, row); err != nil {
 		return repositories.Relationship{}, err
 	}
+	if err := repos.Finance.EnsureSettings(ctx, tutor, id); err != nil {
+		return repositories.Relationship{}, err
+	}
 	created, err := repos.Relationships.ForTutor(ctx, tutor, id)
 	if err != nil {
 		return repositories.Relationship{}, err

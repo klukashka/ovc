@@ -439,12 +439,14 @@ Every new or changed statement in `docs/` is marked pending owner review.
 | F2a | `feat/unverified-content-gate` | D1's provisional gate for every existing provisional link: the route check, each lesson-rule copy, suspended chat membership, the homework and notification predicates, the removal frame, the frontend's unconfirmed navigation, a test per surface, a rendered-screen review, and T-44 rewritten | met: authorization and relationship scope, frames and chat membership (T-6, T-21, T-23, T-29, T-44, T-53) | F1a, FC |
 | F2 | `feat/cards-without-account-lessons` | D1 (lessons on `invited` cards) and D2 for lessons: the scheduling rule, the calendar colour, merge and discard hand-over of future lessons, join requests | met: authorization, acceptance (T-7, T-44, T-53) | F2a |
 | F3 | `feat/cards-without-account-ui` | Scheduling and the card's lessons for a card without an account | not met unless its task plan finds otherwise | F2, F1b |
-| F4 | `feat/ledger-core` | D4 to D10 and D18 for the tutor: ledgers, prices, entries, the charge job, attendance marks, fines, payments, corrections, reversals, the carry-over, the hand-over and withdrawal of ledgers, the lock order, idempotency, balances, routes and frames | met: money records (T-52, T-53) | F2 |
-| F5 | `feat/ledger-tutor-ui` | The card's finance section, the payment, fine, correction, carry-over and attendance dialogs, the tutor's Finances page with balances | met: rendering of names, notes and amounts (T-14) | F4, F1b |
-| F6 | `feat/ledger-student-view` | D12 and D13 in the backend: the student's entries, marks, the receipt context, the three reference kinds, mint rules and limits, the 30-day deletion of rejected marks, the student purge effects | met: uploads, student scope (T-6, T-13, T-20, T-35) | F4 |
+| F4a | `feat/ledger-schema` | Settings, prices, ledgers, balances, attachment, hand-over, withdrawal and purge | met: money records (T-52, T-53) | F2 |
+| F4b | `feat/ledger-charging` | Attendance, charging, reversals on mark changes, idempotency and locking | met: money records (T-52, T-53) | F4a |
+| F4c | `feat/ledger-writes` | Payments, corrections, fines, reversals, carry-over and ledger frames | met: money records (T-52, T-53) | F4b |
+| F5 | `feat/ledger-tutor-ui` | The card's finance section, the payment, fine, correction, carry-over and attendance dialogs, the tutor's Finances page with balances | met: rendering of names, notes and amounts (T-14) | F4c, F1b |
+| F6 | `feat/ledger-student-view` | D12 and D13 in the backend: the student's entries, marks, the receipt context, the three reference kinds, mint rules and limits, the 30-day deletion of rejected marks, the student purge effects | met: uploads, student scope (T-6, T-13, T-20, T-35) | F4c |
 | F7 | `feat/ledger-student-ui` | The student's balance and mark dialog; the tutor's confirm and reject | met: uploads in a new flow, mark notes rendered to the tutor (T-14) | F6, F5 |
 | F8 | `feat/finance-reports` | D11 and D14: income, expenses, their receipts, the monthly report, backend and pages | met: receipts on records (T-13) | F5, F6 |
-| F9 | `feat/finance-reminders` | D15: the kinds, groups and codes, the cap, the daily per-timezone job, the templates, the settings toggles | met: email content and channel (T-17, T-31) | F4, F6 |
+| F9 | `feat/finance-reminders` | D15: the kinds, groups and codes, the cap, the daily per-timezone job, the templates, the settings toggles | met: email content and channel (T-17, T-31) | F4b, F6 |
 | F10 | `feat/lesson-private-notes` | D16 as the owner answers Q8 | met: note visibility in student schemas (T-6) | F1a, F1b, FC, F2 |
 | F11 | `feat/export-finance-sheets` | D17 | met: export (T-48) | F6, F8, F10 |
 | F12 | `feat/finance-journey` | D19 | not met | F7, F8, F9 |
@@ -488,7 +490,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
    - a discard test of a provisional link finds its future lessons on the new `invited` card and none cancelled `provisional_removed` (Q12 A);
    - a withdrawal test finds the card's future lessons cancelled `card_withdrawn`.
 6. **F3, F5 and F7:** each has Playwright tests of its dialogs' focus moves (`toBeFocused`) and a rendered-screen review section in its readiness report.
-7. **F4:**
+7. **F4:** [F4a](fin-f4-ledger-core.md) covers migration, attachment, withdrawal, balances and hand-over. F4b covers charging, later mark changes and their races. F4c covers explicit writes, threshold races, carry-over and the balance across all writes. F6 covers concurrent confirmations of a payment mark.
    - an integration test through the worker's `Tick(now)` past a lesson's end finds exactly one `charge` per participant, and a second `Tick` finds no more;
    - a cancelled lesson has none, and a fine writes one;
    - changing a mark twice leaves one unreversed charge;

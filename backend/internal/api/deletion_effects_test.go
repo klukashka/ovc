@@ -104,7 +104,9 @@ FROM relationships WHERE tutor_id = $1 AND display_name LIKE $3`, tutor, authSta
 func (h *authHarness) tutorRows(t *testing.T, tutor domain.UserID) map[string]int64 {
 	t.Helper()
 	queries := map[string]string{
-		"relationships": tutorRelationships, "invitations": tutorInvitations, "join requests": tutorJoinRequests,
+		"finance settings": "SELECT count(*) FROM relationship_finance WHERE tutor_id=$1::uuid",
+		"ledgers":          "SELECT count(*) FROM ledgers WHERE tutor_id=$1::uuid",
+		"relationships":    tutorRelationships, "invitations": tutorInvitations, "join requests": tutorJoinRequests,
 		"blocked students": tutorBlockedStudents, "groups": tutorGroups, "group members": tutorGroupMembers, "profile": tutorProfiles,
 		"notifications": tutorNotifications, "channels": tutorChannels, "channel members": tutorChannelMembers,
 	}
@@ -392,10 +394,10 @@ func TestPurgeOfTutorDeletesCardsNotesInvitationsRequestsAndGroupsInBatches(t *t
 	h.at(t, h.now(t).Add(time.Hour))
 	h.tick(t)
 
-	if before["relationships"] != 2*500+2 || before["invitations"] < 2*500+1 || before["groups"] != 1 || before["join requests"] != 1 || before["blocked students"] != 1 {
+	if before["finance settings"] != 1 || before["ledgers"] != 1 || before["relationships"] != 2*500+2 || before["invitations"] < 2*500+1 || before["groups"] != 1 || before["join requests"] != 1 || before["blocked students"] != 1 {
 		t.Fatalf("the seed is %v", before)
 	}
-	if kept["relationships"] != before["relationships"] || kept["profile"] != 1 {
+	if kept["ledgers"] != before["ledgers"] || kept["finance settings"] != before["finance settings"] || kept["relationships"] != before["relationships"] || kept["profile"] != 1 {
 		t.Fatalf("the tutor was purged before 30 days: %v", kept)
 	}
 	if left := h.tutorRows(t, parties.tutor); len(left) != 0 || h.userExists(t, tutorEmail) {
@@ -407,7 +409,7 @@ func TestPurgeOfTutorDeletesCardsNotesInvitationsRequestsAndGroupsInBatches(t *t
 	if before["notifications"] == 0 {
 		t.Fatalf("the seed holds no notification naming the tutor: %v", before)
 	}
-	if !strings.Contains(h.logs.String(), `"batches":12`) {
+	if !strings.Contains(h.logs.String(), `"batches":14`) {
 		t.Fatal("the tutor's purge did not run in batches of 500 rows")
 	}
 }

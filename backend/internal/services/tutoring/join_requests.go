@@ -592,6 +592,9 @@ func (s *Service) AcceptRequest(ctx context.Context, actor domain.TutorActor, id
 			if err := s.mirror(ctx, repos, domain.PathJoinAcceptance, directAudience(linked.ID), now); err != nil {
 				return err
 			}
+			if err := s.openSharedLedger(ctx, repos, tutor, linked.ID); err != nil {
+				return err
+			}
 			if err := relationshipChanged(ctx, repos, linked, true); err != nil {
 				return err
 			}
@@ -687,6 +690,9 @@ func (s *Service) linkFromRequest(
 		Colour: &colour, LinkedAt: &now, CreatedAt: now,
 	})
 	if err != nil {
+		return repositories.Relationship{}, "", err
+	}
+	if err := repos.Finance.EnsureSettings(ctx, tutor, id); err != nil {
 		return repositories.Relationship{}, "", err
 	}
 	created, err := repos.Relationships.ForTutor(ctx, tutor, id)

@@ -335,6 +335,9 @@ func (s *Service) applyStudentDeletion(ctx context.Context, repos repositories.R
 	if _, err := repos.Users.ClearReclaimDeadline(ctx, student, now); err != nil {
 		return nil, err
 	}
+	if err := s.settleDiscardedFinance(ctx, repos, decision.discarded, now); err != nil {
+		return nil, err
+	}
 	return func(ctx context.Context) {
 		for _, link := range decision.removed {
 			s.logRemoved(ctx, link, removedByStudent)
@@ -460,6 +463,9 @@ func (s *Service) OnAccountPurged(
 	if err := s.channels().ForgetMember(ctx, repos, user); err != nil {
 		return nil, err
 	}
+	if err := s.settleDiscardedFinance(ctx, repos, removals.discarded, now); err != nil {
+		return nil, err
+	}
 	return func(ctx context.Context) {
 		for _, done := range ended {
 			s.logEnded(ctx, done)
@@ -542,6 +548,7 @@ func (s *Service) PurgeTutorBatch(ctx context.Context, repos repositories.Reposi
 		return n, err
 	}
 	steps := []func(context.Context, domain.UserID, int32) (int64, error){
+		repos.Finance.PurgeTutorBatch,
 		repos.Lessons.DeleteRosterBatchOfTutor,
 		repos.Lessons.DeleteBatchOfTutor,
 		repos.Lessons.DeleteSeriesBatchOfTutor,

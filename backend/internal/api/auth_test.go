@@ -31,6 +31,7 @@ import (
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
+	"ovc/backend/internal/services/finance"
 	"ovc/backend/internal/services/homework"
 	"ovc/backend/internal/services/library"
 	"ovc/backend/internal/services/meetings"
@@ -339,6 +340,7 @@ func newAuthHarnessTimed(
 		Files:       fileService,
 		Tutoring:    tutoringService,
 		Schedule:    scheduleService,
+		Finance:     finance.New(store, shared, logger),
 		Preferences: preferences,
 		Inbox:       inbox,
 		Chat:        chatService,

@@ -83,6 +83,7 @@ type reclaimDecision struct {
 }
 
 type droppedLink struct {
+	moved []domain.LessonID
 	to    domain.RelationshipID
 	tutor domain.UserID
 	link  repositories.LinkStudent
@@ -425,7 +426,10 @@ func (s *Service) settleDecided(
 	if err := s.settleDecidedLessons(ctx, repos, path, decision, now); err != nil {
 		return err
 	}
-	return homework.ApplyLifecycle(ctx, repos, s.deps.Logger, decision.removed, nil, false, domain.SubmissionCloseCauseRemoval, now)
+	if err := homework.ApplyLifecycle(ctx, repos, s.deps.Logger, decision.removed, nil, false, domain.SubmissionCloseCauseRemoval, now); err != nil {
+		return err
+	}
+	return s.settleDiscardedFinance(ctx, repos, decision.discarded, now)
 }
 
 func (s *Service) settleDecidedLessons(ctx context.Context, repos repositories.Repositories, path domain.MembershipPath, decision *reclaimDecision, now time.Time) error {
@@ -435,8 +439,8 @@ func (s *Service) settleDecidedLessons(ctx context.Context, repos repositories.R
 		}
 	}
 	slices.SortFunc(decision.discarded, func(a, b droppedLink) int { return bytes.Compare(a.tutor[:], b.tutor[:]) })
-	for _, drop := range decision.discarded {
-		if err := s.discardLinkLessons(ctx, repos, drop, now); err != nil {
+	for i := range decision.discarded {
+		if err := s.discardLinkLessons(ctx, repos, &decision.discarded[i], now); err != nil {
 			return err
 		}
 	}
@@ -482,6 +486,9 @@ func (s *Service) keepLink(
 		return false, fmt.Errorf("keep the locked relationship %s: %w", link.ID, repositories.ErrNotFound)
 	}
 	if _, err := repos.Invitations.RevokeOpen(ctx, link.TutorID, link.ID, domain.RevokeLinked, now); err != nil {
+		return false, err
+	}
+	if err := s.openSharedLedger(ctx, repos, link.TutorID, link.ID); err != nil {
 		return false, err
 	}
 	decision.channels = append(decision.channels, link.ID)

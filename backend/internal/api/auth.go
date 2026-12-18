@@ -23,6 +23,7 @@ import (
 	"ovc/backend/internal/services/chat"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/services/files"
+	"ovc/backend/internal/services/finance"
 	"ovc/backend/internal/services/homework"
 	"ovc/backend/internal/services/library"
 	"ovc/backend/internal/services/meetings"
@@ -94,6 +95,7 @@ type router struct {
 	auth        Auth
 	files       *files.Service
 	tutoring    *tutoring.Service
+	finance     *finance.Service
 	schedule    *schedule.Service
 	preferences *notifications.Preferences
 	inbox       *notifications.Inbox

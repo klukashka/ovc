@@ -49,6 +49,7 @@ type audienceMember struct {
 }
 
 type jobAudience struct {
+	invited bool
 	members []audienceMember
 	active  bool
 }
@@ -86,7 +87,7 @@ func lockAudienceOf(
 			return jobAudience{}, false, err
 		}
 		if locked.State == domain.RelationshipInvited {
-			return jobAudience{active: true}, false, nil
+			return jobAudience{active: true, invited: true}, false, nil
 		}
 		if locked.StudentID == nil || (locked.State != domain.RelationshipActive && locked.State != domain.RelationshipProvisional) {
 			return jobAudience{}, false, nil

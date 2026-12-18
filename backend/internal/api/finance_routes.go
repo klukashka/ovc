@@ -1,0 +1,89 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"ovc/backend/internal/domain"
+	"ovc/backend/internal/services/finance"
+)
+
+const financePath = "/api/v1/finance"
+
+type financeInput struct {
+	ID string `path:"id"`
+}
+
+type financePatch[Body any] struct {
+	ID          string `path:"id"`
+	ContentType string `header:"Content-Type"`
+	Body        Body
+}
+
+type financeOutput[Body any] struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         Body
+}
+
+func (r *router) registerFinance() {
+	registerFinanceRead(r, "finance-card", "/students/{id}", r.finance.Card)
+	registerFinanceRead(r, "finance-entries", "/ledgers/{id}/entries", r.finance.Entries)
+	registerFinancePatch(r, "finance-settings", "/students/{id}/settings", r.finance.ChangeSettings)
+	registerFinancePatch(r, "finance-group-price", "/groups/{id}/price", r.finance.ChangeGroupPrice)
+	registerFinancePatch(r, "finance-lesson-price", "/lessons/{id}/price", r.finance.ChangeLessonPrice)
+}
+
+func registerFinanceRead[ID ~[16]byte, Out any](r *router, name, path string, read func(context.Context, domain.UserID, ID) (Out, error)) {
+	op := operation(name, http.MethodGet, financePath+path)
+	op.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, op, AudienceTutor, func(ctx context.Context, input *financeInput) (*financeOutput[Out], error) {
+		id, ok := domain.ParseUUID[ID](input.ID)
+		if !ok {
+			return nil, NewError(ctx, domain.ErrorNotFound)
+		}
+		body, err := read(ctx, principalFrom(ctx).UserID, id)
+		if err != nil {
+			return nil, r.financeError(ctx, err)
+		}
+		return &financeOutput[Out]{CacheControl: noStore, Body: body}, nil
+	})
+}
+
+func registerFinancePatch[ID ~[16]byte, In, Out any](r *router, name, path string, change func(context.Context, domain.TutorActor, ID, In) (Out, error)) {
+	op := operation(name, http.MethodPatch, financePath+path)
+	op.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict)
+	register(r, op, AudienceTutor, func(ctx context.Context, input *financePatch[In]) (*financeOutput[Out], error) {
+		if err := requireJSON(ctx, input.ContentType); err != nil {
+			return nil, err
+		}
+		id, ok := domain.ParseUUID[ID](input.ID)
+		if !ok {
+			return nil, NewError(ctx, domain.ErrorNotFound)
+		}
+		body, err := change(ctx, tutorActorFrom(ctx), id, input.Body)
+		if err != nil {
+			return nil, r.financeError(ctx, err)
+		}
+		return &financeOutput[Out]{CacheControl: noStore, Body: body}, nil
+	})
+}
+
+func (r *router) financeError(ctx context.Context, err error) error {
+	switch {
+	case errors.Is(err, finance.ErrNotFound):
+		return NewError(ctx, domain.ErrorNotFound)
+	case errors.Is(err, finance.ErrUnauthenticated):
+		return NewError(ctx, domain.ErrorUnauthenticated)
+	case errors.Is(err, finance.ErrConflict):
+		return NewError(ctx, domain.ErrorConflict)
+	case errors.Is(err, finance.ErrNotEditable):
+		return NewError(ctx, domain.ErrorNotEditable)
+	case errors.Is(err, finance.ErrInvalidPrice):
+		return validationRefusal(ctx, "body", domain.FieldInvalid)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return NewError(ctx, domain.ErrorServiceUnavailable)
+	default:
+		return r.internal(ctx, "finance.request.failed", err)
+	}
+}

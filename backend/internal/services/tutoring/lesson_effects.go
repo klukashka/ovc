@@ -1,6 +1,7 @@
 package tutoring
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"time"
@@ -177,17 +178,19 @@ func (s *Service) endLinkLessons(
 	return effects, err
 }
 
-func (s *Service) discardLinkLessons(ctx context.Context, repos repositories.Repositories, drop droppedLink, at time.Time) error {
+func (s *Service) discardLinkLessons(ctx context.Context, repos repositories.Repositories, drop *droppedLink, at time.Time) error {
 	if _, err := repos.Lessons.DeleteRosterRowsOfLinks(ctx, []repositories.LinkStudent{drop.link}); err != nil {
 		return err
 	}
-	return s.handOverLessons(ctx, repos, drop.tutor, drop.link.Relationship, drop.to, nil, at)
+	moved, err := s.handOverLessons(ctx, repos, drop.tutor, drop.link.Relationship, drop.to, nil, at)
+	drop.moved = moved
+	return err
 }
 
-func (s *Service) handOverLessons(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, from, to domain.RelationshipID, student *domain.UserID, at time.Time) error {
+func (s *Service) handOverLessons(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, from, to domain.RelationshipID, student *domain.UserID, at time.Time) ([]domain.LessonID, error) {
 	moved, err := schedule.HandOverFutureLessons(ctx, repos, tutor, from, to, at, s.deps.Random)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	recipients := []domain.UserID{tutor}
 	cause := "removal"
@@ -200,11 +203,45 @@ func (s *Service) handOverLessons(ctx context.Context, repos repositories.Reposi
 		signals = append(signals, domain.EntitySignal{Users: recipients, Entity: domain.EntityLesson, ID: domain.EntityID(lesson)})
 	}
 	if err := repos.Signals.Entities(ctx, signals); err != nil {
-		return err
+		return nil, err
 	}
 	repos.AfterCommit(ctx, func(ctx context.Context) {
 		s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "lessons.handed_over", slog.String("tutor_id", tutor.String()), slog.String("relationship_id", from.String()), slog.String("to_relationship_id", to.String()), slog.String("cause", cause), slog.Int("count", len(moved.Lessons)), slog.Int("series_split", moved.Series))
 	})
+	return moved.Lessons, nil
+}
+
+func handOverFinance(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, from, to domain.RelationshipID, moved []domain.LessonID, merge bool) error {
+	first, second := from, to
+	if bytes.Compare(first[:], second[:]) > 0 {
+		first, second = second, first
+	}
+	for _, id := range []domain.RelationshipID{first, second} {
+		if err := repos.Finance.EnsureSettings(ctx, tutor, id); err != nil {
+			return err
+		}
+	}
+	return repos.Finance.HandOver(ctx, tutor, from, to, moved, merge)
+}
+
+func (s *Service) settleDiscardedFinance(ctx context.Context, repos repositories.Repositories, discarded []droppedLink, now time.Time) error {
+	for _, drop := range discarded {
+		if err := handOverFinance(ctx, repos, drop.tutor, drop.link.Relationship, drop.to, drop.moved, false); err != nil {
+			return err
+		}
+		if len(drop.moved) == 0 {
+			continue
+		}
+		attached, err := repos.Finance.LedgerBalances(ctx, drop.tutor, drop.to)
+		if err != nil {
+			return err
+		}
+		if len(attached) == 0 {
+			if err := repos.Finance.OpenPrivate(ctx, drop.tutor, drop.to, now, s.deps.Random); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
