@@ -17,9 +17,10 @@ export { useFileDropGuard } from '../../lib/files/dropGuard.ts';
 
 export type FileQuestion = Extract<QuestionBlock, { readonly type: 'file' }>;
 
-type AlertReason = FileRefusal | 'tooMany' | 'storageFull' | 'busy' | 'failed';
+export type UploadFailure = FileRefusal | 'storageFull' | 'busy' | 'failed';
+type AlertReason = UploadFailure | 'tooMany';
 
-function uploadRefusal(error: ApiError): AlertReason {
+function uploadRefusal(error: ApiError): UploadFailure {
   switch (error.status) {
     case 507:
       return 'storageFull';
@@ -109,14 +110,16 @@ export function AnswerFiles({
   confirmed,
   onChange,
   onUploading,
+  onFailure,
 }: {
   readonly submissionId: string;
   readonly block: FileQuestion;
   readonly files: readonly AnswerFile[];
   readonly editable: boolean;
   readonly confirmed: boolean;
-  readonly onChange: (files: readonly AnswerFile[]) => void;
+  readonly onChange: (files: readonly AnswerFile[], added: readonly AnswerFile[]) => void;
   readonly onUploading: (uploading: boolean) => void;
+  readonly onFailure?: (reason: UploadFailure | null) => void;
 }): ReactElement {
   const { t, i18n } = useTranslation();
   const hintId = useId();
@@ -131,10 +134,12 @@ export function AnswerFiles({
   const list = useRef<HTMLUListElement>(null);
   const filesValue = useRef(files);
   const onChangeValue = useRef(onChange);
+  const failureHandler = useRef(onFailure);
   useEffect(() => {
     filesValue.current = files;
     onChangeValue.current = onChange;
-  }, [files, onChange]);
+    failureHandler.current = onFailure;
+  }, [files, onChange, onFailure]);
 
   useEffect(() => {
     function settle(): void {
@@ -154,13 +159,17 @@ export function AnswerFiles({
         } else if (item.state === 'failed' && item.error !== null) {
           const reason = uploadRefusal(item.error);
           queue.remove(item.key);
-          setAlert((previous) => ({ reason, attempt: (previous?.attempt ?? 0) + 1 }));
+          if (failureHandler.current === undefined) {
+            setAlert((previous) => ({ reason, attempt: (previous?.attempt ?? 0) + 1 }));
+          } else {
+            failureHandler.current(reason);
+          }
         }
       }
       if (added.length > 0) {
         const next = [...filesValue.current, ...added];
         filesValue.current = next;
-        onChangeValue.current(next);
+        onChangeValue.current(next, added);
       }
     }
     return queue.subscribe(settle);
@@ -210,6 +219,7 @@ export function AnswerFiles({
       }
     }
     setAlert(null);
+    onFailure?.(null);
     queue.add(chosen);
   }
 
@@ -232,7 +242,9 @@ export function AnswerFiles({
   }
 
   function remove(index: number): void {
-    onChange(files.filter((_, position) => position !== index));
+    const remainingFiles = files.filter((_, position) => position !== index);
+    filesValue.current = remainingFiles;
+    onChange(remainingFiles, []);
     setRemoved((previous) => ({ index, count: (previous?.count ?? 0) + 1 }));
   }
 

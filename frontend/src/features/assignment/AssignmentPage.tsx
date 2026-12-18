@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,8 +24,6 @@ import {
   primaryButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
-import { actionClass } from '../../components/ui/Actions.tsx';
-import { UndoIcon } from '../../components/ui/icons.tsx';
 import {
   DelayedLoading,
   LoadFailed,
@@ -41,6 +40,7 @@ import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import {
   type Answer,
+  type AnswerFile,
   type QuestionBlock,
   type SaveOutcome,
   type SentAnswer,
@@ -55,13 +55,13 @@ import {
   submissionKey,
   submitWork,
 } from './api.ts';
-import { AnswerFiles, useFileDropGuard } from './AnswerFiles.tsx';
+import { AnswerFiles, type UploadFailure, useFileDropGuard } from './AnswerFiles.tsx';
 import { AnswerAutosave, type Refusal } from './autosave.ts';
 import { firstFieldOf } from './focusQuestion.ts';
 import { SaveStatus } from './SaveStatus.tsx';
 import { DeadlineHint, ReclaimCue, StateLabel, TutorName, useNow } from './parts.tsx';
 import { OverallFeedback, QuestionReview, RevealedPart } from './ReviewParts.tsx';
-import { type Answering, StudentBlocks, questionNumbers } from './StudentBlocks.tsx';
+import { type Answering, RestoreAnswer, StudentBlocks, questionNumbers } from './StudentBlocks.tsx';
 import { assignmentTextLoaders } from './texts.ts';
 import { useSeenMarker } from './seenMarker.ts';
 
@@ -78,7 +78,7 @@ type FocusTarget =
 type FileRefusalReason = 'storageFull' | 'unavailable';
 
 interface FileRefusal {
-  readonly reason: FileRefusalReason;
+  readonly reason: FileRefusalReason | UploadFailure;
   readonly count: number;
 }
 
@@ -114,6 +114,50 @@ function withEntry(map: ReadonlyMap<string, Answer>, key: string, value: Answer)
 function withoutEntry(map: ReadonlyMap<string, Answer>, key: string): ReadonlyMap<string, Answer> {
   const next = new Map(map);
   next.delete(key);
+  return next;
+}
+
+interface Alternative {
+  readonly question: string;
+  readonly answer: Answer;
+}
+
+function editableQuestion(submission: Submission, id: string): boolean {
+  return ['not_started', 'draft', 'returned'].includes(submission.status) && submission.editable.has(id);
+}
+
+function alternatives(
+  previous: readonly Alternative[],
+  local: ReadonlyMap<string, Answer>,
+  fresh: Submission,
+  pending: ReadonlySet<string>,
+): readonly Alternative[] {
+  const next: Alternative[] = [];
+  for (const block of fresh.blocks.filter(isQuestion)) {
+    const current = fresh.answers.get(block.id) ?? emptyAnswer;
+    const candidates = previous.filter((entry) => entry.question === block.id);
+    const mine = local.get(block.id);
+    if (mine !== undefined) {
+      candidates.push({ question: block.id, answer: mine });
+    }
+    const stored = new Map(current.files.map((file) => [file.attachmentId, file]));
+    for (const entry of candidates) {
+      const files = entry.answer.files.flatMap((file) => {
+        const bound = stored.get(file.attachmentId);
+        return bound ?? (pending.has(file.attachmentId) ? [file] : []);
+      });
+      if (entry.answer.files.length > 0 && files.length === 0) {
+        continue;
+      }
+      const answer = { ...entry.answer, files };
+      if (
+        !sameAnswer(block, current, answer) &&
+        !next.some((other) => other.question === block.id && sameAnswer(block, other.answer, answer))
+      ) {
+        next.push({ question: block.id, answer });
+      }
+    }
+  }
   return next;
 }
 
@@ -316,9 +360,14 @@ function AssignmentForm({
   const now = useNow();
   const key = submissionKey(submission.id);
   const [local, setLocal] = useState<ReadonlyMap<string, Answer>>(new Map());
-  const [kept, setKept] = useState<ReadonlyMap<string, Answer>>(new Map());
+  const [kept, setKept] = useState<readonly Alternative[]>([]);
+  const localValue = useRef(local);
+  const arriving = useRef(new Map<string, readonly AnswerFile[]>());
+  const pendingUploads = useRef(new Set<string>());
+  const active = useRef(true);
   const [invalid, setInvalid] = useState<ReadonlyMap<string, ApiError>>(new Map());
   const [fileRefusals, setFileRefusals] = useState<ReadonlyMap<string, FileRefusal>>(new Map());
+  const [uploadFailures, setUploadFailures] = useState<ReadonlyMap<string, FileRefusal>>(new Map());
   const [pageRefusal, setPageRefusal] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadFailure, setLoadFailure] = useState<ApiError | null>(null);
@@ -372,15 +421,22 @@ function AssignmentForm({
   const displayed = useMemo((): ReadonlyMap<string, Answer> => {
     const answers = new Map(submission.answers);
     for (const [question, answer] of local) {
-      answers.set(question, answer);
+      if (editableQuestion(submission, question)) {
+        answers.set(question, answer);
+      }
     }
     return answers;
-  }, [submission.answers, local]);
+  }, [submission, local]);
   const displayedValue = useRef(displayed);
   const submissionValue = useRef(submission);
-  useEffect(() => {
+  useLayoutEffect(() => {
     displayedValue.current = displayed;
     submissionValue.current = submission;
+    for (const answer of submission.answers.values()) {
+      for (const file of answer.files) {
+        pendingUploads.current.delete(file.attachmentId);
+      }
+    }
   }, [displayed, submission]);
 
   const questions = useMemo(() => submission.blocks.filter(isQuestion), [submission.blocks]);
@@ -396,6 +452,8 @@ function AssignmentForm({
     return fresh;
   }, [queryClient, key, client, submission.id]);
 
+  const refusalHandler = useRef<(refusal: Refusal, sent: readonly SentAnswer[]) => void>(() => undefined);
+  const savedHandler = useRef<(saved: Submission, sent: readonly SentAnswer[]) => void>(() => undefined);
   const [autosave] = useState(
     () =>
       new AnswerAutosave({
@@ -407,21 +465,21 @@ function AssignmentForm({
             .filter(isQuestion)
             .filter((block) => ids.includes(block.id))
             .map((block) => ({ block, answer: displayedValue.current.get(block.id) ?? emptyAnswer })),
-        send: (request): Promise<SaveOutcome> => saveAnswers(client, submission.id, request),
+        send: (request): Promise<SaveOutcome> => {
+          const current = submissionValue.current;
+          if (
+            session.currentEpoch() !== sessionEpoch ||
+            request.answers.some(({ block }) => !editableQuestion(current, block.id))
+          ) {
+            return Promise.resolve({ kind: 'changed' });
+          }
+          if (request.version < current.version) {
+            return Promise.resolve({ kind: 'conflict' });
+          }
+          return saveAnswers(client, submission.id, request);
+        },
         onSaved: (saved, sent): void => {
-          void queryClient.cancelQueries({ queryKey: key });
-          queryClient.setQueryData(key, saved);
-          setPageRefusal(null);
-          setLocal((previous) => {
-            let next = previous;
-            for (const entry of sent) {
-              const current = next.get(entry.block.id);
-              if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
-                next = withoutEntry(next, entry.block.id);
-              }
-            }
-            return next;
-          });
+          savedHandler.current(saved, sent);
         },
         onSavedAfterLeaving: (saved): void => {
           if (session.currentEpoch() !== sessionEpoch) {
@@ -437,26 +495,34 @@ function AssignmentForm({
       }),
   );
   const status = useSyncExternalStore(autosave.subscribe, autosave.snapshot);
-  const refusalHandler = useRef<(refusal: Refusal, sent: readonly SentAnswer[]) => void>(() => undefined);
-  useEffect(() => {
-    refusalHandler.current = handleRefusal;
-  });
 
   function refuseFiles(sent: readonly SentAnswer[], reason: FileRefusalReason): void {
     const files = sent.filter(({ block, answer }) => {
       const current = displayedValue.current.get(block.id);
       return block.type === 'file' && answer.text === '' && current !== undefined && sameAnswer(block, current, answer);
     });
-    setLocal((previous) => {
-      let next = previous;
-      for (const entry of files) {
-        const current = next.get(entry.block.id);
-        if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
-          next = withoutEntry(next, entry.block.id);
+    let remaining = localValue.current;
+    const recoverable: Alternative[] = [];
+    for (const entry of files) {
+      if (reason === 'unavailable' && (files.length > 1 || entry.answer.files.length > 1)) {
+        for (const file of entry.answer.files) {
+          if (pendingUploads.current.has(file.attachmentId)) {
+            recoverable.push({ question: entry.block.id, answer: { ...emptyAnswer, files: [file] } });
+          }
         }
       }
-      return next;
-    });
+      const current = remaining.get(entry.block.id);
+      if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
+        remaining = withoutEntry(remaining, entry.block.id);
+      }
+    }
+    localValue.current = remaining;
+    if (recoverable.length > 0) {
+      const fresh = submissionValue.current;
+      const pending = new Set(pendingUploads.current);
+      setKept((previous) => alternatives([...previous, ...recoverable], new Map(), fresh, pending));
+    }
+    setLocal(remaining);
     autosave.forget(files.map((entry) => entry.block.id));
     setFileRefusals((previous) => {
       const next = new Map(previous);
@@ -470,19 +536,9 @@ function AssignmentForm({
   function handleRefusal(refusal: Refusal, sent: readonly SentAnswer[]): void {
     switch (refusal.kind) {
       case 'changed':
-        setLocal(new Map());
-        setKept(new Map());
-        setInvalid(new Map());
+        autosave.stop();
         onNotice('changed');
-        void reload().then(
-          (fresh) => {
-            autosave.reloaded(fresh.version);
-          },
-          () => {
-            autosave.reloaded(submissionValue.current.version);
-            void queryClient.invalidateQueries({ queryKey: key });
-          },
-        );
+        void loadLatest(true);
         return;
       case 'gone':
         refuseFiles(sent, 'unavailable');
@@ -511,17 +567,27 @@ function AssignmentForm({
   }, [autosave, submission.version]);
 
   useEffect(() => {
+    active.current = true;
     autosave.resume();
     return (): void => {
+      active.current = false;
       autosave.leave();
     };
   }, [autosave]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (gone) {
+      active.current = false;
+      arriving.current.clear();
+      pendingUploads.current.clear();
+      localValue.current = new Map();
+      displayedValue.current = new Map();
       autosave.drop();
+    } else if (!active.current) {
+      active.current = true;
+      autosave.reloaded(submission.version);
     }
-  }, [autosave, gone]);
+  }, [autosave, gone, submission.version]);
 
   useEffect(() => {
     const expiry = earliestExpiry(submission);
@@ -535,7 +601,15 @@ function AssignmentForm({
   }, [submission, scheduler, queryClient, key]);
 
   function change(block: QuestionBlock, answer: Answer): void {
-    setLocal((previous) => withEntry(previous, block.id, answer));
+    if (
+      !active.current ||
+      session.currentEpoch() !== sessionEpoch ||
+      !editableQuestion(submissionValue.current, block.id)
+    ) {
+      return;
+    }
+    localValue.current = withEntry(localValue.current, block.id, answer);
+    setLocal(localValue.current);
     setFileRefusals((previous) => {
       if (!previous.has(block.id)) {
         return previous;
@@ -556,24 +630,56 @@ function AssignmentForm({
     autosave.changed(block.id);
   }
 
-  async function loadLatest(): Promise<void> {
+  async function loadLatest(afterRefusal = false): Promise<void> {
     setLoading(true);
     setLoadFailure(null);
     try {
       const fresh = await reload();
-      const differing = new Map<string, Answer>();
-      for (const block of fresh.blocks.filter(isQuestion)) {
-        const mine = local.get(block.id);
-        if (mine !== undefined && !sameAnswer(block, mine, fresh.answers.get(block.id) ?? emptyAnswer)) {
-          differing.set(block.id, mine);
+      if (!active.current || session.currentEpoch() !== sessionEpoch) {
+        return;
+      }
+      const drafts = localValue.current;
+      const extra: Alternative[] = [];
+      const resume = new Map<string, Answer>();
+      for (const block of fresh.blocks) {
+        const added = arriving.current.get(block.id);
+        if (block.type !== 'file' || added === undefined) {
+          continue;
+        }
+        const stored = fresh.answers.get(block.id) ?? emptyAnswer;
+        const files = [
+          ...stored.files,
+          ...added.filter((file) => !stored.files.some((item) => item.attachmentId === file.attachmentId)),
+        ];
+        if (files.length === stored.files.length) {
+          continue;
+        }
+        if (editableQuestion(fresh, block.id) && stored.text === '' && files.length <= block.maxFiles) {
+          resume.set(block.id, { ...emptyAnswer, files });
+        } else {
+          extra.push({ question: block.id, answer: { ...emptyAnswer, files: added } });
         }
       }
-      setLocal(new Map());
-      setKept(differing);
+      arriving.current.clear();
+      submissionValue.current = fresh;
+      displayedValue.current = new Map([...fresh.answers, ...resume]);
+      localValue.current = resume;
+      setLocal(resume);
+      const pending = new Set(pendingUploads.current);
+      setKept((previous) => alternatives([...previous, ...extra], drafts, fresh, pending));
+      setInvalid(new Map());
       autosave.reloaded(fresh.version);
-      requestFocus({ kind: 'useOrHeading' });
+      for (const question of resume.keys()) {
+        autosave.changed(question);
+      }
+      if (!afterRefusal) {
+        requestFocus({ kind: 'useOrHeading' });
+      }
     } catch (thrown: unknown) {
       setLoadFailure(asApiError(thrown));
+      if (afterRefusal && active.current) {
+        autosave.conflicted();
+      }
     } finally {
       setLoading(false);
     }
@@ -593,6 +699,27 @@ function AssignmentForm({
     }
   }
 
+  useLayoutEffect(() => {
+    refusalHandler.current = handleRefusal;
+    savedHandler.current = (saved, sent): void => {
+      void queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData(key, saved);
+      setPageRefusal(null);
+      let next = localValue.current;
+      for (const entry of sent) {
+        for (const file of entry.answer.files) {
+          pendingUploads.current.delete(file.attachmentId);
+        }
+        const current = next.get(entry.block.id);
+        if (current !== undefined && sameAnswer(entry.block, current, entry.answer)) {
+          next = withoutEntry(next, entry.block.id);
+        }
+      }
+      localValue.current = next;
+      setLocal(next);
+    };
+  });
+
   async function confirmSubmit(): Promise<void> {
     setSubmitBusy(true);
     setSubmitFailure(null);
@@ -601,8 +728,9 @@ function AssignmentForm({
     switch (outcome.kind) {
       case 'submitted':
         queryClient.setQueryData(key, outcome.submission);
-        setLocal(new Map());
-        setKept(new Map());
+        localValue.current = new Map();
+        setLocal(localValue.current);
+        setKept([]);
         autosave.reloaded(outcome.submission.version);
         setSubmitOpen(false);
         onNotice('submitted');
@@ -639,8 +767,16 @@ function AssignmentForm({
 
   function below(block: QuestionBlock): ReactNode {
     const fileRefusal = fileRefusals.get(block.id);
+    const uploadFailure = uploadFailures.get(block.id);
     const problem = invalid.get(block.id);
-    const mine = kept.get(block.id);
+    const canRestore =
+      editableQuestion(submission, block.id) &&
+      !uploading.has(block.id) &&
+      status.kind !== 'conflict' &&
+      status.kind !== 'stopped' &&
+      !loading;
+    const current = displayed.get(block.id) ?? emptyAnswer;
+    const choices = kept.filter((entry) => entry.question === block.id);
     const revealed = submission.revealed?.get(block.id);
     const reviewItem = submission.review?.items.get(block.id);
     return (
@@ -653,33 +789,42 @@ function AssignmentForm({
             origin={window.location.origin}
           />
         )}
+        {uploadFailure === undefined ? null : (
+          <FormAlert key={`upload-${String(uploadFailure.count)}`}>
+            {t(`assignment.files.${uploadFailure.reason}`)}
+          </FormAlert>
+        )}
         {fileRefusal === undefined ? null : (
           <FormAlert key={fileRefusal.count}>{t(`assignment.files.${fileRefusal.reason}`)}</FormAlert>
         )}
         {problem === undefined ? null : (
           <p className="text-small text-danger">{t(`fieldErrors.${problem.fields[0]?.code ?? 'invalid'}`)}</p>
         )}
-        {mine === undefined ? null : (
-          <div className="flex flex-col items-start gap-1 rounded-md bg-hover p-3">
+        {choices.map((entry, index) => (
+          <div key={index} className="flex flex-col items-start gap-1 rounded-md bg-hover p-3">
             <p dir="auto" className="break-words">
-              {t('assignment.conflict.kept', { answer: answerText(block, mine) })}
+              {t('assignment.conflict.kept', { answer: answerText(block, entry.answer) })}
             </p>
-            <button
-              type="button"
-              data-use-answer=""
-              onClick={() => {
-                setKept((previous) => withoutEntry(previous, block.id));
-                change(block, mine);
-                requestFocus({ kind: 'useOrField', question: block.id });
-              }}
-              aria-label={t('assignment.conflict.use')}
-              className={actionClass}
-            >
-              <UndoIcon />
-              {t('assignment.conflict.useShort')}
-            </button>
+            {canRestore ? (
+              <RestoreAnswer
+                current={block.type === 'file' ? current : null}
+                mine={entry.answer}
+                onUse={() => {
+                  if (
+                    !editableQuestion(submissionValue.current, block.id) ||
+                    uploading.has(block.id) ||
+                    session.currentEpoch() !== sessionEpoch
+                  ) {
+                    return;
+                  }
+                  setKept((previous) => previous.filter((item) => item !== entry));
+                  change(block, entry.answer);
+                  requestFocus({ kind: 'useOrField', question: block.id });
+                }}
+              />
+            ) : null}
           </div>
-        )}
+        ))}
       </>
     );
   }
@@ -699,8 +844,45 @@ function AssignmentForm({
         files={answer.files}
         editable={writable && submission.editable.has(block.id)}
         confirmed={me.email_verified}
-        onChange={(files) => {
-          change(block, { ...answer, files });
+        onFailure={(reason) => {
+          if (!active.current || session.currentEpoch() !== sessionEpoch) {
+            return;
+          }
+          setUploadFailures((previous) => {
+            const next = new Map(previous);
+            if (reason === null) {
+              next.delete(block.id);
+            } else {
+              next.set(block.id, { reason, count: (previous.get(block.id)?.count ?? 0) + 1 });
+            }
+            return next;
+          });
+        }}
+        onChange={(files, added) => {
+          if (!active.current || session.currentEpoch() !== sessionEpoch) {
+            return;
+          }
+          if (added.length === 0) {
+            change(block, { ...emptyAnswer, files });
+            return;
+          }
+          for (const file of added) {
+            pendingUploads.current.add(file.attachmentId);
+          }
+          const current = displayedValue.current.get(block.id) ?? emptyAnswer;
+          if (autosave.snapshot().kind === 'stopped') {
+            arriving.current.set(block.id, [...(arriving.current.get(block.id) ?? []), ...added]);
+            return;
+          }
+          if (
+            !editableQuestion(submissionValue.current, block.id) ||
+            current.text !== '' ||
+            current.files.length + added.length > block.maxFiles
+          ) {
+            setKept((previous) => [...previous, { question: block.id, answer: { ...emptyAnswer, files: added } }]);
+            return;
+          }
+          change(block, { ...emptyAnswer, files: [...current.files, ...added] });
         }}
         onUploading={(busy) => {
           uploadingChanged(block.id, busy);
@@ -710,6 +892,13 @@ function AssignmentForm({
   };
 
   if (gone) {
+    if (local.size > 0 || kept.length > 0 || invalid.size > 0 || fileRefusals.size > 0 || uploadFailures.size > 0) {
+      setLocal(new Map());
+      setKept([]);
+      setInvalid(new Map());
+      setFileRefusals(new Map());
+      setUploadFailures(new Map());
+    }
     return <></>;
   }
 
