@@ -355,6 +355,53 @@ test.describe('лист «Из банка заданий» в конструкт
     expect(picks).toEqual([]);
   });
 
+  test('the sheet blocks paging during a search and restores focus before paging the new list', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    const more = sheet(page).getByRole('button', { name: 'Показать ещё', exact: true });
+    const submit = sheet(page).getByRole('search').getByRole('button', { name: 'Показать' });
+    await more.waitFor();
+    await choose(sheet(page), 'Предмет', bank.subject.name);
+    const path = '/api/v1/bank/shared/search';
+    const searches = requestsTo(page, path, 'POST');
+    const release = await held.hold(page, `**${path}`);
+    const started = page.waitForRequest(`**${path}`);
+    await submit.click();
+    await started;
+
+    await more.focus();
+    const blocked = await more.getAttribute('aria-disabled');
+    await more.press('Enter');
+    await release();
+
+    await expect(submit).toBeFocused();
+    await expect(sheet(page).getByText(`Найдено ${String(sharedTaskCount)} задания`, { exact: true })).toBeVisible();
+    expect(blocked).toBe('true');
+    expect(searches).toHaveLength(1);
+    expect(searches[0]?.postData()).toContain(bank.subject.id);
+    expect(searches[0]?.postData()).not.toContain('"cursor"');
+    await expect(more).toBeEnabled();
+  });
+
+  test('paging the filtered sheet moves focus to the first new checkbox', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    await openSheet(page);
+    await showSubject(page, bank);
+
+    await sheet(page).getByRole('button', { name: 'Показать ещё', exact: true }).click();
+
+    await expect(task(page, 21)).toBeFocused();
+  });
+
   test('at 20 checked tasks an unchecked task is unavailable and says why', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');

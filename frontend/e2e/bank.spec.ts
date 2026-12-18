@@ -513,6 +513,36 @@ test.describe('общий банк', () => {
     await expect(page.getByText(`Показано 20 из ${String(bank.fillerCount + 2)}`, { exact: true })).toBeVisible();
   });
 
+  test('a pending search blocks paging and returns focus from the replaced button to Show', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    const more = page.getByRole('button', { name: 'Показать ещё', exact: true });
+    await more.waitFor();
+    await choose(page, 'Предмет', bank.subject.name);
+    const searches = trackBankSearches(page);
+    const release = await held.hold(page, sharedSearch);
+    const started = page.waitForRequest(sharedSearch);
+    await showButton(page).click();
+    await started;
+
+    await more.focus();
+    const blocked = await more.getAttribute('aria-disabled');
+    await more.press('Enter');
+    await release();
+
+    await expect(removeChip(page, bank.subject.name)).toBeVisible();
+    await expect(showButton(page)).toBeFocused();
+    await expect(page.getByText(`Найдено ${String(bank.fillerCount + 2)} задания`)).toBeVisible();
+    expect(blocked).toBe('true');
+    expect(searches.requests).toEqual(['POST']);
+    searches.dispose();
+    await expect(more).toBeEnabled();
+  });
+
   test('"Show more" loads the next page and moves focus to the first new task heading', async ({
     page,
     deployment,
