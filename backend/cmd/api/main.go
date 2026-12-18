@@ -219,7 +219,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		Files:       fileService,
 		Tutoring:    tutoringService,
 		Schedule:    scheduleService,
-		Finance:     startup.NewFinance(logging.Logger, database, source),
+		Finance:     startup.NewFinance(logging.Logger, database, source, random),
 		Preferences: preferences,
 		Inbox:       startup.NewInbox(logging.Logger, database, source),
 		Chat:        chatService,

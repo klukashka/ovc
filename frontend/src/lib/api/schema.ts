@@ -799,6 +799,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/lessons/{id}/attendance/{relationship_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["finance-attendance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/lessons/{id}/price": {
         parameters: {
             query?: never;
@@ -2072,6 +2088,19 @@ export interface components {
             /** Format: int64 */
             expires_in: number;
         };
+        AttendanceChange: {
+            /** @enum {string} */
+            mark: "present" | "absent_free" | "absent_charged" | "not_held";
+            /** @enum {string|null} */
+            reason?: "tutor" | "illness" | "student_skip" | "holiday" | null;
+        };
+        AttendanceResult: {
+            entries: components["schemas"]["LedgerEntry"][];
+            /** @enum {string} */
+            mark: "present" | "absent_free" | "absent_charged" | "not_held";
+            /** @enum {string|null} */
+            reason: "tutor" | "illness" | "student_skip" | "holiday" | null;
+        };
         BankBasket: {
             /** Format: int64 */
             dropped: number;
@@ -2571,7 +2600,7 @@ export interface components {
         };
         ErrorBody: {
             /** @enum {string} */
-            code: "invalid_range" | "bad_request" | "unauthenticated" | "token_expired" | "invalid_signature" | "invalid_credentials" | "email_not_verified" | "account_blocked" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "lesson_overlap" | "lesson_not_live" | "outside_join_window" | "not_editable" | "answer_frozen" | "already_linked" | "student_exists" | "relationship_not_active" | "audience_not_active" | "role_mismatch" | "invitation_invalid" | "invitation_email_mismatch" | "relationship_not_provisional" | "email_erased" | "return_not_allowed" | "issue_has_submissions" | "channel_read_only" | "edit_window_passed" | "export_in_progress" | "gone" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "lesson_in_past" | "tutor_code_invalid" | "token_invalid" | "rate_limited" | "tutor_unavailable" | "internal" | "provider_unavailable" | "service_unavailable" | "quota_exceeded";
+            code: "invalid_range" | "bad_request" | "unauthenticated" | "token_expired" | "invalid_signature" | "invalid_credentials" | "email_not_verified" | "account_blocked" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "lesson_overlap" | "lesson_not_live" | "outside_join_window" | "idempotency_key_reused" | "not_editable" | "answer_frozen" | "already_linked" | "student_exists" | "relationship_not_active" | "audience_not_active" | "role_mismatch" | "invitation_invalid" | "invitation_email_mismatch" | "relationship_not_provisional" | "email_erased" | "return_not_allowed" | "issue_has_submissions" | "channel_read_only" | "edit_window_passed" | "export_in_progress" | "gone" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "lesson_in_past" | "tutor_code_invalid" | "token_invalid" | "rate_limited" | "tutor_unavailable" | "internal" | "provider_unavailable" | "service_unavailable" | "quota_exceeded";
             details?: components["schemas"]["ErrorDetails"];
             fields?: components["schemas"]["FieldError"][] | null;
             message: string;
@@ -10059,6 +10088,127 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "finance-attendance": {
+        parameters: {
+            query?: never;
+            header: {
+                "Content-Type"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                relationship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21343,6 +21493,10 @@ export const pathsApiV1ProgramsScopeIdLessonsLesson_idMaterialsPutParametersPath
 export const pathsApiV1ProgramsScopeIdLessonsLesson_idPublicationPostParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons/{lesson_id}/publication"]["post"]["parameters"]["path"]["scope"]> = ["students", "groups"];
 export const pathsApiV1StudentsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/students"]["get"]["parameters"]["query"]["state"]> = ["active", "invited", "ended", "lessons"];
 export const pathsApiV1UploadsPostParametersQueryContextValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/uploads"]["post"]["parameters"]["query"]["context"]> = ["avatar", "chat", "library", "prompt_image", "answer", "corrected"];
+export const attendanceChangeMarkValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AttendanceChange"]["mark"]> = ["present", "absent_free", "absent_charged", "not_held"];
+export const attendanceChangeReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AttendanceChange"]["reason"]> = ["tutor", "illness", "student_skip", "holiday"];
+export const attendanceResultMarkValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AttendanceResult"]["mark"]> = ["present", "absent_free", "absent_charged", "not_held"];
+export const attendanceResultReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AttendanceResult"]["reason"]> = ["tutor", "illness", "student_skip", "holiday"];
 export const bankBasketAdditionBankValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankBasketAddition"]["bank"]> = ["shared", "own"];
 export const bankBuildModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankBuild"]["mode"]> = ["basket", "draw", "full"];
 export const bankCheckResultResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BankCheckResult"]["result"]> = ["correct", "incorrect"];
@@ -21371,7 +21525,7 @@ export const channelLastMessageSender_label_kindValues: ReadonlyArray<FlattenedD
 export const channelTutorColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChannelTutor"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const emailConfirmedOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailConfirmed"]["outcome"]> = ["choice_required", "linked", "request_sent", "code_invalid"];
 export const emailPreferenceGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailPreference"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest"];
-export const errorBodyCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorBody"]["code"]> = ["invalid_range", "bad_request", "unauthenticated", "token_expired", "invalid_signature", "invalid_credentials", "email_not_verified", "account_blocked", "forbidden", "not_found", "method_not_allowed", "conflict", "lesson_overlap", "lesson_not_live", "outside_join_window", "not_editable", "answer_frozen", "already_linked", "student_exists", "relationship_not_active", "audience_not_active", "role_mismatch", "invitation_invalid", "invitation_email_mismatch", "relationship_not_provisional", "email_erased", "return_not_allowed", "issue_has_submissions", "channel_read_only", "edit_window_passed", "export_in_progress", "gone", "payload_too_large", "unsupported_media_type", "validation_failed", "lesson_in_past", "tutor_code_invalid", "token_invalid", "rate_limited", "tutor_unavailable", "internal", "provider_unavailable", "service_unavailable", "quota_exceeded"];
+export const errorBodyCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorBody"]["code"]> = ["invalid_range", "bad_request", "unauthenticated", "token_expired", "invalid_signature", "invalid_credentials", "email_not_verified", "account_blocked", "forbidden", "not_found", "method_not_allowed", "conflict", "lesson_overlap", "lesson_not_live", "outside_join_window", "idempotency_key_reused", "not_editable", "answer_frozen", "already_linked", "student_exists", "relationship_not_active", "audience_not_active", "role_mismatch", "invitation_invalid", "invitation_email_mismatch", "relationship_not_provisional", "email_erased", "return_not_allowed", "issue_has_submissions", "channel_read_only", "edit_window_passed", "export_in_progress", "gone", "payload_too_large", "unsupported_media_type", "validation_failed", "lesson_in_past", "tutor_code_invalid", "token_invalid", "rate_limited", "tutor_unavailable", "internal", "provider_unavailable", "service_unavailable", "quota_exceeded"];
 export const exportFailureValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Export"]["failure"]> = ["error", "too_long", "too_large", "withdrawn"];
 export const exportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Export"]["state"]> = ["queued", "building", "ready", "failed", "expired"];
 export const externalSignUpBodyLanguageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalSignUpBody"]["language"]> = ["ru", "en"];

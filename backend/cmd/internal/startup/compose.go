@@ -149,8 +149,8 @@ func NewHomework(
 	}), nil
 }
 
-func NewFinance(logger *slog.Logger, database *core.Database, source clock.Source) *finance.Service {
-	return finance.New(repositories.NewStore(database.Pool), source, logger)
+func NewFinance(logger *slog.Logger, database *core.Database, source clock.Source, random core.RandomSource) *finance.Service {
+	return finance.New(repositories.NewStore(database.Pool), source, logger, random)
 }
 
 func NewSchedule(
@@ -323,6 +323,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 	if err != nil {
 		return nil, err
 	}
+	financeJobs := finance.New(store, source, logger, random)
 	lessonJobs := schedule.NewJobs(scheduleService, schedule.DefaultJobSettings())
 	lanes := []worker.Lane{
 		{Name: domain.LaneProviderCall, Concurrency: providerLaneConcurrency, PerformMeetingRecovery: meetingService.Cleanup, Perform: lifecycle.CheckEndedHint},
@@ -350,6 +351,8 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		{Name: domain.JobHomeworkCleanup, Every: time.Minute, RunHomeworkCleanup: homework.Cleanup{Store: store, Random: random, Logger: logger}.Run},
 		{Name: domain.JobExpirePresence, Every: time.Minute, Run: chatService.ExpirePresence},
 		{Name: domain.JobLessonStatus, Every: time.Minute, Run: lessonJobs.EndDue},
+		{Name: domain.JobFinanceCharge, Every: time.Minute, Run: financeJobs.Charge},
+		{Name: domain.JobFinanceCleanup, Every: 24 * time.Hour, Run: financeJobs.CleanupRequests},
 		{Name: domain.JobLessonReminders, Every: time.Minute, Run: lessonJobs.QueueReminders},
 		{Name: domain.JobSeriesExtension, Every: time.Hour, OwnLoop: true, Run: lessonJobs.ExtendHorizons},
 		{Name: domain.JobExportsRecover, Every: time.Minute, Run: exportBuilder.Recover},

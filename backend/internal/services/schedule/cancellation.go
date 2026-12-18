@@ -80,7 +80,7 @@ func (s *Service) cancel(
 	}
 	students := write.audience.students()
 	for _, lesson := range cancelled {
-		if err := repos.Lessons.FreezeRoster(ctx, lesson, students, now); err != nil {
+		if err := repos.Lessons.FreezeInitialRoster(ctx, lesson, students, now); err != nil {
 			return writeOutcome{}, err
 		}
 	}

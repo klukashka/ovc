@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/schemas"
 	"ovc/backend/internal/services/finance"
 )
 
@@ -26,7 +27,19 @@ type financeOutput[Body any] struct {
 	Body         Body
 }
 
+type attendanceInput struct {
+	ID             string `path:"id"`
+	RelationshipID string `path:"relationship_id"`
+	ContentType    string `header:"Content-Type"`
+	IdempotencyKey string `header:"Idempotency-Key" required:"true" maxLength:"200" pattern:"^[!-~]+$"`
+	Body           schemas.AttendanceChange
+}
+
 func (r *router) registerFinance() {
+	op := operation("finance-attendance", http.MethodPut, financePath+"/lessons/{id}/attendance/{relationship_id}")
+	op.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict)
+	register(r, op, AudienceTutor, r.changeAttendance)
+
 	registerFinanceRead(r, "finance-card", "/students/{id}", r.finance.Card)
 	registerFinanceRead(r, "finance-entries", "/ledgers/{id}/entries", r.finance.Entries)
 	registerFinancePatch(r, "finance-settings", "/students/{id}/settings", r.finance.ChangeSettings)
@@ -79,6 +92,10 @@ func (r *router) financeError(ctx context.Context, err error) error {
 		return NewError(ctx, domain.ErrorConflict)
 	case errors.Is(err, finance.ErrNotEditable):
 		return NewError(ctx, domain.ErrorNotEditable)
+	case errors.Is(err, finance.ErrIdempotencyKeyReused):
+		return NewError(ctx, domain.ErrorIdempotencyKeyReused)
+	case errors.Is(err, finance.ErrAttendanceReason):
+		return validationRefusal(ctx, "body.reason", domain.FieldInvalid)
 	case errors.Is(err, finance.ErrInvalidPrice):
 		return validationRefusal(ctx, "body", domain.FieldInvalid)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
@@ -86,4 +103,20 @@ func (r *router) financeError(ctx context.Context, err error) error {
 	default:
 		return r.internal(ctx, "finance.request.failed", err)
 	}
+}
+
+func (r *router) changeAttendance(ctx context.Context, input *attendanceInput) (*financeOutput[schemas.AttendanceResult], error) {
+	if err := requireJSON(ctx, input.ContentType); err != nil {
+		return nil, err
+	}
+	lesson, validLesson := domain.ParseUUID[domain.LessonID](input.ID)
+	card, validCard := domain.ParseUUID[domain.RelationshipID](input.RelationshipID)
+	if !validLesson || !validCard {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
+	body, err := r.finance.ChangeAttendance(ctx, tutorActorFrom(ctx), lesson, card, input.IdempotencyKey, input.Body)
+	if err != nil {
+		return nil, r.financeError(ctx, err)
+	}
+	return &financeOutput[schemas.AttendanceResult]{CacheControl: noStore, Body: body}, nil
 }

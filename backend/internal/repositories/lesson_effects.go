@@ -135,8 +135,8 @@ func effectLessons[Row dbgen.CancelLessonsOfRelationshipsForEffectRow | dbgen.Ca
 	return lessons, nil
 }
 
-func (r Lessons) FreezeRosters(ctx context.Context, entries []RosterEntry, now time.Time) (int64, error) {
-	if len(entries) == 0 {
+func (r Lessons) FreezeRosters(ctx context.Context, ids []domain.LessonID, entries []RosterEntry, now time.Time) (int64, error) {
+	if len(ids) == 0 {
 		return 0, nil
 	}
 	lessons := make([]pgtype.UUID, 0, len(entries))
@@ -145,7 +145,9 @@ func (r Lessons) FreezeRosters(ctx context.Context, entries []RosterEntry, now t
 		lessons = append(lessons, pgtype.UUID{Bytes: entry.Lesson, Valid: true})
 		students = append(students, pgtype.UUID{Bytes: entry.Student, Valid: true})
 	}
-	rows, err := r.queries.FreezeEffectRosters(ctx, dbgen.FreezeEffectRostersParams{Now: now, LessonIds: lessons, StudentIds: students})
+	rows, err := r.queries.FreezeEffectRosters(ctx, dbgen.FreezeEffectRostersParams{
+		Now: now, FreezeIds: uuids(ids), LessonIds: lessons, StudentIds: students,
+	})
 	return counted(rows, err, "freeze the rosters of an audience change")
 }
 

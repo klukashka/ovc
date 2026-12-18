@@ -377,6 +377,15 @@ type FakeMeetingState struct {
 	Unavailable     bool
 }
 
+type FinanceRequest struct {
+	CallerID      domain.UserID
+	Route         string
+	Key           string
+	RequestSha256 []byte
+	ResultIds     []pgtype.UUID
+	CreatedAt     time.Time
+}
+
 type Folder struct {
 	ID             domain.FolderID
 	TutorID        domain.UserID
@@ -521,6 +530,7 @@ type Lesson struct {
 	PriceOverride       *int64
 	Free                bool
 	AttendanceWritten   bool
+	AttendanceExempt    bool
 }
 
 type LessonAttendance struct {

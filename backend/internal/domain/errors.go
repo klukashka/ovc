@@ -20,6 +20,7 @@ const (
 	ErrorLessonOverlap              ErrorCode = "lesson_overlap"
 	ErrorLessonNotLive              ErrorCode = "lesson_not_live"
 	ErrorOutsideJoinWindow          ErrorCode = "outside_join_window"
+	ErrorIdempotencyKeyReused       ErrorCode = "idempotency_key_reused"
 	ErrorNotEditable                ErrorCode = "not_editable"
 	ErrorAnswerFrozen               ErrorCode = "answer_frozen"
 	ErrorAlreadyLinked              ErrorCode = "already_linked"
@@ -73,6 +74,7 @@ var errorCatalogue = []errorDefinition{
 	{ErrorLessonOverlap, http.StatusConflict, "The lesson overlaps another lesson."},
 	{ErrorLessonNotLive, http.StatusConflict, "The lesson is not live."},
 	{ErrorOutsideJoinWindow, http.StatusConflict, "The lesson cannot be joined at this time."},
+	{ErrorIdempotencyKeyReused, http.StatusConflict, "This key was already used for a different request."},
 	{ErrorNotEditable, http.StatusConflict, "The resource can no longer be edited."},
 	{ErrorAnswerFrozen, http.StatusConflict, "The answer can no longer be changed."},
 	{ErrorAlreadyLinked, http.StatusConflict, "The student is already linked."},

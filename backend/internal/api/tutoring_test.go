@@ -360,11 +360,12 @@ func TestTutorCallingStudentRoutesGetsNotFound(t *testing.T) {
 type denialCase func(t *testing.T, h *authHarness) (outOfScope response, random response)
 
 var denialCases = map[string]denialCase{
-	"GET /api/v1/finance/students/{id}":            anotherTutorsFinance(http.MethodGet, "students", "", ""),
-	"GET /api/v1/finance/ledgers/{id}/entries":     anotherTutorsFinance(http.MethodGet, "ledgers", "/entries", ""),
-	"PATCH /api/v1/finance/students/{id}/settings": anotherTutorsFinance(http.MethodPatch, "students", "/settings", financeSettingsBody),
-	"PATCH /api/v1/finance/groups/{id}/price":      anotherTutorsFinance(http.MethodPatch, "groups", "/price", financeGroupBody),
-	"PATCH /api/v1/finance/lessons/{id}/price":     anotherTutorsFinance(http.MethodPatch, "lessons", "/price", financeLessonBody),
+	"PUT /api/v1/finance/lessons/{id}/attendance/{relationship_id}": anotherTutorsAttendance,
+	"GET /api/v1/finance/students/{id}":                             anotherTutorsFinance(http.MethodGet, "students", "", ""),
+	"GET /api/v1/finance/ledgers/{id}/entries":                      anotherTutorsFinance(http.MethodGet, "ledgers", "/entries", ""),
+	"PATCH /api/v1/finance/students/{id}/settings":                  anotherTutorsFinance(http.MethodPatch, "students", "/settings", financeSettingsBody),
+	"PATCH /api/v1/finance/groups/{id}/price":                       anotherTutorsFinance(http.MethodPatch, "groups", "/price", financeGroupBody),
+	"PATCH /api/v1/finance/lessons/{id}/price":                      anotherTutorsFinance(http.MethodPatch, "lessons", "/price", financeLessonBody),
 
 	"POST /api/v1/auth/external/{provider}/start":                        externalStartDenied,
 	"GET /api/v1/auth/external/{provider}/callback":                      externalCallbackDenied,

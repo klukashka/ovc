@@ -142,12 +142,18 @@ func (r Lessons) EndUnjoined(ctx context.Context, id domain.LessonID, endedBefor
 	return applied(rows, err, "end an unjoined lesson")
 }
 
-func (r Lessons) FreezeRoster(ctx context.Context, id domain.LessonID, students []domain.UserID, now time.Time) error {
-	if len(students) == 0 {
-		return nil
+func (r Lessons) FreezeInitialRoster(ctx context.Context, id domain.LessonID, students []domain.UserID, now time.Time) error {
+	entries := make([]RosterEntry, 0, len(students))
+	for _, student := range students {
+		entries = append(entries, RosterEntry{Lesson: id, Student: student})
 	}
-	_, err := r.queries.FreezeLessonRoster(ctx, dbgen.FreezeLessonRosterParams{LessonID: id, Students: uuids(students), Now: now})
-	return done(err, "freeze a lesson roster")
+	_, err := r.FreezeRosters(ctx, []domain.LessonID{id}, entries, now)
+	return err
+}
+
+func (r Lessons) AddLiveJoiner(ctx context.Context, id domain.LessonID, student domain.UserID, now time.Time) error {
+	err := r.queries.AddLiveJoiner(ctx, dbgen.AddLiveJoinerParams{LessonID: uuidOf(id), StudentID: uuidOf(student), Now: now})
+	return done(err, "add a live joiner to a lesson roster")
 }
 
 func (r Lessons) ReminderCandidates(ctx context.Context, query ReminderQuery) ([]ReminderCandidate, error) {

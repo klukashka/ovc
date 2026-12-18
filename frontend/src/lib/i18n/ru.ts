@@ -425,6 +425,7 @@ export const ru = {
     lesson_overlap: 'Урок пересекается с другим уроком.',
     lesson_not_live: 'Урок сейчас не идёт.',
     outside_join_window: 'Войти в урок сейчас нельзя.',
+    idempotency_key_reused: 'Этот ключ уже использован для другого запроса.',
     not_editable: 'Это уже нельзя изменить.',
     answer_frozen: 'Этот ответ уже нельзя изменить.',
     already_linked: 'Ученик уже связан с вами.',
