@@ -10,6 +10,79 @@ sql:
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         overrides:
+          - column: relationships.successor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+              pointer: true
+          - column: relationship_finance.relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+          - column: relationship_finance.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: ledgers.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: LedgerID
+          - column: ledgers.origin_relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+          - column: ledgers.attached_relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+          - column: ledgers.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: ledger_entries.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: LedgerEntryID
+          - column: ledger_entries.ledger_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: LedgerID
+          - column: ledger_entries.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: ledger_entries.author_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+              pointer: true
+          - column: ledger_entries.lesson_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: LessonID
+              pointer: true
+          - column: ledger_entries.participant_relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+              pointer: true
+          - column: ledger_entries.reversed_entry_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: LedgerEntryID
+              pointer: true
+          - column: lesson_attendance.lesson_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: LessonID
+          - column: lesson_attendance.relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+          - column: lesson_attendance.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
           - db_type: timestamptz
             go_type: time.Time
           - db_type: timestamptz

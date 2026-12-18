@@ -126,7 +126,7 @@ F4a's commit revises `fin.md` section 7 to put the three rows in place of F4, wi
 
 ### D2. Schema
 
-F4a's migration is numbered at the branch cut. F4b adds a second migration for the request table. Column names follow `data-model.md` as F1a writes it.
+Migration 66 opens a private ledger for each invited card with existing lessons. A replacement with moved lessons opens one only if it inherited none. F4b adds a second migration for the request table. Column names follow `data-model.md` as F1a writes it.
 
 **Same-tutor keys.** Every relationship, lesson and ledger that a finance row names is referenced through a composite foreign key `(id, tutor_id)`, so a row can never name another tutor's object. They reuse the existing keys:
 
@@ -154,7 +154,7 @@ The tables and columns:
   - a unique `(origin_relationship_id, kind)` key;
   - a CHECK that a `shared` ledger's origin equals its attachment.
 - **`ledger_entries`:**
-  - columns: `id`, `ledger_id`, `tutor_id`, `kind` (`charge`, `fine`, `payment`, `correction`, `transfer_out`, `transfer_in`, `reversal`), `amount bigint`, `direction` (`up` or `down`, corrections only), `lesson_id NULL`, `participant_relationship_id NULL`, `reversed_entry_id NULL`, `transfer_id uuid NULL`, `undoes_transfer_id uuid NULL`, `reason NULL` (D8's fixed list), `note NULL` (at most 500 characters), `note_visible bool`, `author_id NULL` (a foreign key to `users ON DELETE SET NULL`) and `created_at`.
+  - columns: `id`, `ledger_id`, `tutor_id`, `kind` (`charge`, `fine`, `payment`, `correction`, `transfer_out`, `transfer_in`, `reversal`), `amount bigint`, `direction` (`up` or `down`, corrections only), `lesson_id NULL`, `participant_relationship_id NULL`, `reversed_entry_id NULL`, `transfer_id uuid NULL`, `undoes_transfer_id uuid NULL`, `payment_date date NULL` required exactly for payments, `reason NULL` (D8's fixed list), `note NULL` (at most 500 characters), `note_visible bool`, `author_id NULL` (a foreign key to `users ON DELETE SET NULL`) and `created_at`.
   - CHECKs per kind:
     - `amount` is above 0, at most 100000000 kopecks for every kind except transfers, and at most 10000000000 kopecks for transfers;
     - `charge` and `fine` require `lesson_id` and `participant_relationship_id`;
@@ -184,7 +184,7 @@ Two closing notes on the migration:
 - **The purge switch.** The purge step sets the switch with its own allow-listed query, `SetFinancePurge` (`SELECT set_config('ovc.finance_purge', 'tutor', true)`), in the same transaction, before `PurgeTutorLedgerEntries`. The conventions test below refuses:
   - `ovc.finance_purge` anywhere except those two queries, their generated code under `internal/dbgen`, and F4a's migration;
   - `set_config` with a first argument that is not a literal;
-  - `set_config` anywhere except `SetFinancePurge` and the existing `SetLocalStatementTimeout` (`queries/messages.sql:97`).
+  - `set_config` anywhere except `SetFinancePurge` and the existing `SetLocalStatementTimeout` (`queries/messages.sql:97`) and the exact `SetLocalCustomPlans` in `queries/bank.sql` (also used in the bank measurement test). The generated copies must match too. The scanner excludes its own negative fixtures.
 - **Conventions test.** A conventions test scans `backend/queries`, every migration after F4a's, and Go source under `backend/internal`. It matches case-insensitive, whitespace-tolerant patterns for `UPDATE`, `DELETE`, `TRUNCATE` and `MERGE` naming `ledger_entries`, with or without a schema or alias, including inside a common table expression. It allows only the purge query `PurgeTutorLedgerEntries` and F4a's own migration.
 - **Integration tests** prove that the trigger refuses an update of `amount` and a delete outside the purge, and lets the purge and a user's deletion through.
 
@@ -201,13 +201,13 @@ Two closing notes on the migration:
   - the shared ledger's opening;
   - the hand-over;
   - attendance rows.
-- F4a adds a layer row for `internal/services/finance`, importing `internal/domain`, `internal/core`, `internal/repositories` and `internal/schemas`.
+- F4a adds a layer row for `internal/services/finance`, importing `internal/domain`, `internal/core`, `internal/repositories`, `internal/adapters` for the transaction clock and `internal/schemas`.
 
 ### D5. Hand-over on every path of F2's operation
 
-F2's `HandOverFutureLessons` returns the lessons it moved. Every caller of it (the eight discard paths of fact 7 and the merge) then calls `repositories.Finance.HandOver(from, to, at, movedLessons)` as a separate step in the same transaction.
+F2's `HandOverFutureLessons` returns the lessons it moved. Every caller of it (the eight discard paths of fact 7 and the merge) then calls `repositories.Finance.HandOver(ctx, tutor, from, to, movedLessons, merge)` as a separate step in the same transaction.
 
-- **Position.** The step is the last business write of the transition, just before its `withExports` export step. It therefore runs after the homework effects (`homework.ApplyLifecycle` at `tutoring/links.go:371`, `deletion.go:331` and `:454`, and `reclaim.go:428`), and after writes such as `ForgetPurgedStudent` (`deletion.go:457-461`).
+- **Position.** The tutoring helpers in `lesson_effects.go` retain the moved identifiers through the homework phase, including deferred settlement in `reclaim.go`. The step is the last business write of the transition, just before its `withExports` export step. It therefore runs after the homework effects (`homework.ApplyLifecycle` at `tutoring/links.go:371`, `deletion.go:331` and `:454`, and `reclaim.go:428`), and after writes such as `ForgetPurgedStudent` (`deletion.go:457-461`).
   - **Merge.** `mergeInto` (`acceptance.go:310-332`) runs no homework step, so there the finance step follows F2's lesson hand-over.
   - **Deferred effects.** On paths that settle effects later, the moved lessons reach the step from the same settlement: `settleDecidedLessons` (`reclaim.go:431`) and the deferred effects of the student's deletion and purge. Its settings and ledger locks therefore come after issues, submissions and review revisions, as `accounts.md:372` and `fin.md` D9 order them.
 - **Lessons.** The lessons it rewrites are the ones the transition already locked.
@@ -523,6 +523,8 @@ F4a, F4b and F4c merge in that order, one at a time. Each is gated before the ne
 - **Test budget:** about forty integration tests across three parts. Each part shares one seeded fixture per file and is checked against ADR-0026's CI budget before its gate.
 
 ## Owner decisions
+
+On 2026-12-18 the owner confirmed D2, D3 and D5 as amended for F2 and the existing bank query. D10 closes lesson price changes at cancellation or the first handled participant, even for a free or unpriced lesson. Compare the previous override and free flag under lock. Include API wiring, generated clients, route queries, SQL mappings, specifications and their tests in F4a.
 
 - **Q1:** A, decided by the owner on 2026-12-01: three changes F4a, F4b and F4c in that order. `fin.md` section 7 is revised in F4a's commit.
 - **Q2:** A, decided by the owner on 2026-12-01: idempotency keys are kept for 30 days in their own table and removed by a daily cleanup job.

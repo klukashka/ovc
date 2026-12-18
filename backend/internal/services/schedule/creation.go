@@ -62,6 +62,7 @@ type Created struct {
 }
 
 type audience struct {
+	invited        bool
 	relationship   *domain.RelationshipID
 	group          *domain.GroupID
 	students       []domain.UserID
@@ -255,7 +256,7 @@ func lockAudience(ctx context.Context, repos repositories.Repositories, tutor do
 			return audience{}, ErrAudienceNotActive
 		}
 		if locked.State != domain.RelationshipActive {
-			return audience{relationship: request.RelationshipID}, nil
+			return audience{relationship: request.RelationshipID, invited: locked.State == domain.RelationshipInvited}, nil
 		}
 		return audience{relationship: request.RelationshipID, students: []domain.UserID{*locked.StudentID}}, nil
 	}
@@ -468,6 +469,11 @@ func (s *Service) insert(
 	if len(rows.Items) > 0 {
 		if err := repos.Lessons.Create(ctx, rows); err != nil {
 			return Created{}, err
+		}
+		if target.invited {
+			if err := repos.Finance.OpenPrivate(ctx, tutor.ID, *target.relationship, now, s.deps.Random); err != nil {
+				return Created{}, err
+			}
 		}
 	}
 	if err := s.attachCreated(ctx, repos, tutor.ID, rows.SeriesID, ids, request.MaterialIDs, now); err != nil {

@@ -177,7 +177,7 @@ func (q *Queries) DeleteTutorGroupsBatch(ctx context.Context, arg DeleteTutorGro
 }
 
 const getTutorGroup = `-- name: GetTutorGroup :one
-SELECT id, tutor_id, name, colour, archived_at, create_key, created_at, updated_at FROM groups WHERE id = $1 AND tutor_id = $2
+SELECT id, tutor_id, name, colour, archived_at, create_key, created_at, updated_at, default_price FROM groups WHERE id = $1 AND tutor_id = $2
 `
 
 type GetTutorGroupParams struct {
@@ -197,12 +197,13 @@ func (q *Queries) GetTutorGroup(ctx context.Context, arg GetTutorGroupParams) (G
 		&i.CreateKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DefaultPrice,
 	)
 	return i, err
 }
 
 const getTutorGroupByCreateKey = `-- name: GetTutorGroupByCreateKey :one
-SELECT id, tutor_id, name, colour, archived_at, create_key, created_at, updated_at FROM groups WHERE tutor_id = $1 AND create_key = $2
+SELECT id, tutor_id, name, colour, archived_at, create_key, created_at, updated_at, default_price FROM groups WHERE tutor_id = $1 AND create_key = $2
 `
 
 type GetTutorGroupByCreateKeyParams struct {
@@ -222,6 +223,7 @@ func (q *Queries) GetTutorGroupByCreateKey(ctx context.Context, arg GetTutorGrou
 		&i.CreateKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DefaultPrice,
 	)
 	return i, err
 }
@@ -378,7 +380,7 @@ func (q *Queries) ListGroupMembers(ctx context.Context, arg ListGroupMembersPara
 }
 
 const listTutorGroups = `-- name: ListTutorGroups :many
-SELECT id, tutor_id, name, colour, archived_at, create_key, created_at, updated_at FROM groups WHERE tutor_id = $1 ORDER BY archived_at IS NOT NULL, created_at, id
+SELECT id, tutor_id, name, colour, archived_at, create_key, created_at, updated_at, default_price FROM groups WHERE tutor_id = $1 ORDER BY archived_at IS NOT NULL, created_at, id
 `
 
 func (q *Queries) ListTutorGroups(ctx context.Context, tutorID domain.UserID) ([]Group, error) {
@@ -399,6 +401,7 @@ func (q *Queries) ListTutorGroups(ctx context.Context, tutorID domain.UserID) ([
 			&i.CreateKey,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DefaultPrice,
 		); err != nil {
 			return nil, err
 		}
@@ -444,7 +447,7 @@ func (q *Queries) LockStudentDeletionGroups(ctx context.Context, studentID *doma
 }
 
 const lockTutorGroup = `-- name: LockTutorGroup :one
-SELECT id, tutor_id, name, colour, archived_at, create_key, created_at, updated_at FROM groups WHERE id = $1 AND tutor_id = $2 FOR UPDATE
+SELECT id, tutor_id, name, colour, archived_at, create_key, created_at, updated_at, default_price FROM groups WHERE id = $1 AND tutor_id = $2 FOR UPDATE
 `
 
 type LockTutorGroupParams struct {
@@ -464,6 +467,7 @@ func (q *Queries) LockTutorGroup(ctx context.Context, arg LockTutorGroupParams) 
 		&i.CreateKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DefaultPrice,
 	)
 	return i, err
 }

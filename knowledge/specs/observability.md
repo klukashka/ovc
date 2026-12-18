@@ -187,4 +187,4 @@ The document preview worker records `program.preview.failed` at WARN with the no
 
 ## Financial events
 
-From the finance stage (F4, F6, F9), log committed entry and mark writes at INFO with kind and identifiers only. Record counts, duration and error kind through `job.run` for charging and daily summaries, including deferred work and missed windows. Do not put amounts, balances, names, categories, notes, reasons, dates requested, receipt contents, filenames, URLs or idempotency keys in diagnostics. See [finance observability](finance.md#observability).
+F4a logs `finance.settings_changed` after commit with tutor and target identifiers only. From the finance stage (F4, F6, F9), log committed entry and mark writes at INFO with kind and identifiers only. Record counts, duration and error kind through `job.run` for charging and daily summaries, including deferred work and missed windows. Do not put amounts, balances, names, categories, notes, reasons, dates requested, receipt contents, filenames, URLs or idempotency keys in diagnostics. See [finance observability](finance.md#observability).

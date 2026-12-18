@@ -388,14 +388,15 @@ type Folder struct {
 }
 
 type Group struct {
-	ID         domain.GroupID
-	TutorID    domain.UserID
-	Name       string
-	Colour     domain.Colour
-	ArchivedAt *time.Time
-	CreateKey  *string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID           domain.GroupID
+	TutorID      domain.UserID
+	Name         string
+	Colour       domain.Colour
+	ArchivedAt   *time.Time
+	CreateKey    *string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DefaultPrice *int64
 }
 
 type GroupMember struct {
@@ -462,6 +463,35 @@ type JoinRequest struct {
 	CreatedAt          time.Time
 }
 
+type Ledger struct {
+	ID                     domain.LedgerID
+	TutorID                domain.UserID
+	Kind                   string
+	OriginRelationshipID   domain.RelationshipID
+	AttachedRelationshipID domain.RelationshipID
+	OpenedAt               time.Time
+}
+
+type LedgerEntry struct {
+	ID                        domain.LedgerEntryID
+	LedgerID                  domain.LedgerID
+	TutorID                   domain.UserID
+	Kind                      string
+	Amount                    int64
+	Direction                 *string
+	LessonID                  *domain.LessonID
+	ParticipantRelationshipID *domain.RelationshipID
+	ReversedEntryID           *domain.LedgerEntryID
+	TransferID                pgtype.UUID
+	UndoesTransferID          pgtype.UUID
+	PaymentDate               pgtype.Date
+	Reason                    *string
+	Note                      *string
+	NoteVisible               bool
+	AuthorID                  *domain.UserID
+	CreatedAt                 time.Time
+}
+
 type Lesson struct {
 	ID                  domain.LessonID
 	TutorID             domain.UserID
@@ -488,6 +518,21 @@ type Lesson struct {
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	MovedAt             *time.Time
+	PriceOverride       *int64
+	Free                bool
+	AttendanceWritten   bool
+}
+
+type LessonAttendance struct {
+	LessonID          domain.LessonID
+	RelationshipID    domain.RelationshipID
+	TutorID           domain.UserID
+	Mark              string
+	Reason            *string
+	HandledAt         *time.Time
+	HandledPrice      *int64
+	HandledFree       bool
+	TutorOnlyAtFreeze bool
 }
 
 type LessonMaterial struct {
@@ -772,6 +817,16 @@ type Relationship struct {
 	UpdatedAt     time.Time
 	EmailSetAt    *time.Time
 	EmailErasedAt *time.Time
+	SuccessorID   *domain.RelationshipID
+}
+
+type RelationshipFinance struct {
+	RelationshipID      domain.RelationshipID
+	TutorID             domain.UserID
+	DefaultPrice        *int64
+	LowBalanceThreshold *int64
+	TutorCrossedAt      *time.Time
+	StudentCrossedAt    *time.Time
 }
 
 type ReviewRevision struct {
