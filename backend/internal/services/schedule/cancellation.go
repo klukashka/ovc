@@ -79,10 +79,14 @@ func (s *Service) cancel(
 		return writeOutcome{}, err
 	}
 	students := write.audience.students()
+	entries := make([]repositories.RosterEntry, 0, len(cancelled)*len(students))
 	for _, lesson := range cancelled {
-		if err := repos.Lessons.FreezeRoster(ctx, lesson, students, now); err != nil {
-			return writeOutcome{}, err
+		for _, student := range students {
+			entries = append(entries, repositories.RosterEntry{Lesson: lesson, Student: student})
 		}
+	}
+	if _, err := repos.Lessons.FreezeRosters(ctx, entries, now); err != nil {
+		return writeOutcome{}, err
 	}
 	if err := signalLessons(ctx, repos, write.account.ID, students, cancelled); err != nil {
 		return writeOutcome{}, err
