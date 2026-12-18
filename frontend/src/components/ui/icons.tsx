@@ -124,6 +124,15 @@ export function ChatIcon(props: IconProps): ReactElement {
   );
 }
 
+export function WalletIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M14 7V5H3a1.5 1.5 0 0 1 0-3h9v3M1.5 3.5v9A1.5 1.5 0 0 0 3 14h11v-3" />
+      <path d="M14.5 7H11a2 2 0 0 0 0 4h3.5z" />
+    </Outline>
+  );
+}
+
 export function TutorIcon(props: IconProps): ReactElement {
   return (
     <Outline {...props}>

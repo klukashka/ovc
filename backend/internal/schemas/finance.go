@@ -204,3 +204,38 @@ type FinanceReceipt struct {
 	Address      string    `json:"address"`
 	ExpiresAt    time.Time `json:"expires_at"`
 }
+
+type FinanceBalanceSearch struct {
+	Q      string `json:"q,omitempty" maxLength:"200"`
+	Debt   int32  `json:"debt,omitempty" minimum:"0" maximum:"1"`
+	Cursor string `json:"cursor,omitempty" minLength:"1" maxLength:"128"`
+	Limit  int32  `json:"limit,omitempty" minimum:"1" maximum:"100"`
+}
+
+type FinanceBalanceSummary struct {
+	DebtTotal       int64 `json:"debt_total"`
+	DebtorCount     int64 `json:"debtor_count"`
+	PrepaidTotal    int64 `json:"prepaid_total"`
+	FormerDebtTotal int64 `json:"former_debt_total"`
+}
+
+type FinanceBalance struct {
+	Kind            string                    `json:"kind" enum:"student,former"`
+	RelationshipID  string                    `json:"relationship_id" format:"uuid"`
+	Name            *string                   `json:"name" nullable:"true"`
+	State           *domain.RelationshipState `json:"state" nullable:"true" enum:"invited,provisional,reclaim_pending,active,ended"`
+	Label           *domain.LabelKind         `json:"label" nullable:"true" enum:"withdrawn_student,former_student"`
+	Balance         int64                     `json:"balance"`
+	LastPaymentDate *string                   `json:"last_payment_date" format:"date" nullable:"true"`
+	DefaultPrice    *int64                    `json:"default_price" nullable:"true"`
+}
+
+type FinanceBalances struct {
+	Rows       []FinanceBalance       `json:"rows" nullable:"false"`
+	NextCursor *string                `json:"next_cursor" nullable:"true"`
+	Summary    *FinanceBalanceSummary `json:"summary"`
+}
+
+func (FinanceBalances) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	return nullableReferences(schema, "summary")
+}

@@ -28,6 +28,10 @@ const studentsPage = lazyPage(
 const studentCardPage = lazyPage(
   async () => (await import('../features/students/StudentCardPage.tsx')).StudentCardPage,
 );
+const financesPage = lazyPage(
+  async () => (await import('../features/finance/tutor/FinancesPage.tsx')).FinancesPage,
+  'fluid',
+);
 const groupsPage = lazyPage(async () => (await import('../features/groups/GroupsPage.tsx')).GroupsPage, 'fluid');
 const groupPage = lazyPage(async () => (await import('../features/groups/GroupPage.tsx')).GroupPage);
 const libraryPage = lazyPage(async () => (await import('../features/library/LibraryPage.tsx')).LibraryPage, 'fluid');
@@ -93,6 +97,7 @@ export const tutorPages: RouteObject[] = [
   page('/today', 'page.today', todayPage),
   page('/students', 'page.students', studentsPage),
   page('/students/:studentId', 'page.student', studentCardPage),
+  page('/finances', 'page.finances', financesPage),
   page('/groups', 'page.groups', groupsPage),
   page('/groups/:groupId', 'page.group', groupPage),
   page('/schedule/new', 'page.newLesson', newLessonPage),

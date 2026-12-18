@@ -738,3 +738,7 @@ T-19, T-36 and T-39 (pending owner review). Verify the exact loopback-only Compo
 ## FIN F5a tutor reads and writes
 
 Owner decision of 2026-12-18, pending owner review. T-5 and T-6 require verified tutor scope on group price, lesson finance, card history and fineable lessons, including cursor resolution. Student lesson responses omit finance data. T-14 covers names, email, notes, titles and ledger labels rendered as text. Lesson links use only the lesson identifier. T-52 and T-53 require the displayed destination and balance snapshot to survive live updates unchanged. Lost answers retain the original request and key in page memory. A refusal on a changed destination requires a new explicit submission. See the [finance contract](../knowledge/specs/api.md#finance).
+
+## FIN F5b tutor balances
+
+Owner decision of 2026-12-18, pending owner review. T-5, T-6 and T-34 apply to the [balance search](../knowledge/specs/api.md#finance). Scope rows, totals and pagination to the verified tutor. Keep names and cursors out of URLs and logs and prevent response caching. Render names as text (T-14). Discarded relationships have fixed labels and no contact details or links. T-52 and T-53 require counting each ledger only on its current card, including in the unfiltered summary.

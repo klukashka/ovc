@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/schemas"
@@ -53,6 +54,10 @@ func (r *router) registerFinance() {
 	registerMoneyWrite(r, "finance-reverse", "/entries/{id}/reverse", r.finance.Reverse)
 	registerMoneyWrite(r, "finance-carry-over", "/students/{id}/carry-overs", r.finance.CarryOver)
 	registerMoneyWrite(r, "finance-undo", "/carry-overs/{id}/undo", r.finance.Undo)
+
+	op = operation("finance-balances-search", http.MethodPost, financePath+"/balances/search")
+	op.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, op, AudienceTutor, r.financeBalances)
 
 	op = operation("finance-card-entries", http.MethodGet, financePath+"/students/{id}/entries")
 	op.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
@@ -188,4 +193,26 @@ func (r *router) financeCardEntries(ctx context.Context, input *financeCardEntri
 		return nil, r.financeError(ctx, err)
 	}
 	return &financeOutput[schemas.FinanceEntries]{CacheControl: noStore, Body: body}, nil
+}
+
+type financeBalancesInput struct {
+	ContentType string `header:"Content-Type"`
+	Body        schemas.FinanceBalanceSearch
+}
+
+func (r *router) financeBalances(ctx context.Context, input *financeBalancesInput) (*financeOutput[schemas.FinanceBalances], error) {
+	if err := requireJSON(ctx, input.ContentType); err != nil {
+		return nil, err
+	}
+	if strings.ContainsRune(input.Body.Q, 0) {
+		return nil, validationRefusal(ctx, "body.q", domain.FieldInvalid)
+	}
+	body, err := r.finance.Balances(ctx, principalFrom(ctx).UserID, input.Body)
+	if errors.Is(err, finance.ErrInvalidCursor) {
+		return nil, validationRefusal(ctx, "body.cursor", domain.FieldInvalid)
+	}
+	if err != nil {
+		return nil, r.financeError(ctx, err)
+	}
+	return &financeOutput[schemas.FinanceBalances]{CacheControl: noStore, Body: body}, nil
 }

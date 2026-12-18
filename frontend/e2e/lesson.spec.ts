@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { type TestAccount, seedAccount, signInThroughTheApi } from './accounts.ts';
+import { HeldRequests } from './held-requests.ts';
 import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import {
@@ -767,6 +768,38 @@ test.describe('lesson page for a tutor in Russian', () => {
 
     await expect(newLessonHeading(page)).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: cancelledNotice })).toBeFocused();
+  });
+
+  test('lesson › a price read in flight completes after ending a series and leaving the lesson', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const seed = await tutorAndStudent(deployment);
+    const series = await weeklySeries(deployment, seed, { relationship_id: seed.cardId }, await tomorrow(control.now));
+    const lesson = secondLessonOf(series);
+    await signInThroughTheApi(page, seed.maria);
+    const address = `**/api/v1/finance/lessons/${lesson.id}`;
+    const held = new HeldRequests();
+    const release = await held.hold(page, address);
+    try {
+      const [request] = await Promise.all([page.waitForRequest(address), page.goto(lessonAddress(lesson))]);
+      await openEndSeries(page);
+
+      await endSeriesDialog(page).getByRole('button', { name: 'Завершить серию' }).click();
+      await newLessonDialog(page).getByRole('button', { name: 'Изменить', exact: true }).waitFor();
+      await release();
+      const response = await request.response();
+      const finished = await response?.finished();
+      await page.goBack();
+
+      expect(response?.status()).toBe(200);
+      expect(finished).toBeNull();
+      await expect(newLessonHeading(page)).toHaveCount(0);
+      await expect(page.getByRole('status').filter({ hasText: cancelledNotice })).toBeFocused();
+    } finally {
+      await held.releaseAll();
+    }
   });
 
   test('lesson › New lesson left with Back after ending a series returns onto the cancelled notice', async ({
