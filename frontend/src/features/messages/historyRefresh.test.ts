@@ -154,6 +154,34 @@ async function settled(rig: Awaited<ReturnType<typeof fixture>>, seq: number): P
 }
 
 describe('mounted authoritative history refresh', () => {
+  test('successive full reads retain the loaded boundary and its older cursor', async () => {
+    const rig = await fixture(180);
+    const before = rig.reads().length;
+    const cursor = rig.data()?.next_cursor;
+    const key = messagesKey(channelId);
+
+    rig.server.chat.addMessage(channelId, message(181));
+    await rig.cache.invalidateQueries({ queryKey: key });
+    const first = rig.data();
+    const middle = rig.reads().length;
+    rig.server.chat.addMessage(channelId, message(182));
+    await rig.cache.invalidateQueries({ queryKey: key });
+    const second = rig.data();
+    const end = rig.reads().length;
+    const older = await rig.owner.older(new AbortController().signal);
+
+    expect(middle - before).toBe(2);
+    expect(end - middle).toBe(2);
+    expect(first?.items.map((item) => item.seq)).toEqual(Array.from({ length: 51 }, (_, index) => 181 - index));
+    expect(second?.items.map((item) => item.seq)).toEqual(Array.from({ length: 52 }, (_, index) => 182 - index));
+    expect(first?.next_cursor).toBe(cursor);
+    expect(second?.next_cursor).toBe(cursor);
+    expect(rig.reads().at(-1)?.searchParams.get('cursor')).toBe(cursor);
+    expect(older?.items.map((item) => item.seq)).toEqual(Array.from({ length: 102 }, (_, index) => 182 - index));
+    expect(older?.next_cursor).toBe('81');
+    rig.stop();
+  });
+
   test('a live new-message wave fetches after_seq without rereading loaded history', async () => {
     const rig = await fixture(150, true);
     const before = rig.reads().length;
@@ -528,8 +556,8 @@ test('a new frame during a queued full read still performs a fresh follow-up whe
     ).toBe(true);
   });
 
-  expect(rig.data()?.items.some((item) => item.seq === 121)).toBe(true);
-  expect(rig.data()?.items.at(-1)?.seq).toBe(1);
+  expect(rig.data()?.items.map((item) => item.seq)).toEqual(Array.from({ length: 101 }, (_, index) => 121 - index));
+  expect(rig.data()?.next_cursor).toBe('21');
   expect(
     rig
       .reads()
