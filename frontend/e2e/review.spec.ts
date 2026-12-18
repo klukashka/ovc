@@ -528,16 +528,19 @@ test.describe('the review screen', () => {
     await openReview(page, work.pavel, work.submissionId, { pageClock: true });
     await saveDraftFromAnotherTab(deployment, work.pavel, work.submissionId, 'From the other tab');
     await control.advance(1);
+    const feedback = page.getByRole('textbox', { name: 'Overall feedback' });
+    await feedback.fill('Local feedback');
     await enterPoints(page, '4');
     await skipVisibleSaveDelay(page);
     const notice = page.getByRole('alert').filter({ hasText: 'This changed elsewhere' });
     await expect(notice).toBeFocused();
     await expect(question(page, 3).getByRole('spinbutton', { name: 'Points' })).toHaveValue('4');
+    await expect(feedback).toHaveValue('Local feedback');
 
     await notice.getByRole('button', { name: 'Reload' }).click();
 
     await expect(page.getByRole('heading', { level: 1, name: pastSimple.title })).toBeFocused();
-    await expect(page.getByRole('textbox', { name: 'Overall feedback' })).toHaveValue('From the other tab');
+    await expect(feedback).toHaveValue('From the other tab');
   });
 
   test('work returned in another tab turns the screen read-only under the focused changed-meanwhile notice', async ({

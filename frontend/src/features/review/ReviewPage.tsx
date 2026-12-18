@@ -589,6 +589,10 @@ function ReviewForm({
       new DraftSave({
         scheduler,
         position: draftPosition(submission),
+        cachedPosition: () => {
+          const cached = queryClient.getQueryData<ReviewSubmission>(key);
+          return cached === undefined ? undefined : draftPosition(cached);
+        },
         body: draftBody(submission.questions, draft),
         newSaveId: (): string => crypto.randomUUID(),
         send: (request): Promise<SaveOutcome> => saveDraft(client, submission.id, request),
@@ -736,7 +740,7 @@ function ReviewForm({
   useEffect(() => {
     save.handle({
       onSaved: (saved) => {
-        queryClient.setQueryData(key, saved);
+        queryClient.setQueryData<ReviewSubmission>(key, (cached) => newerDraft(cached, saved));
         setErrors(new Map());
         setFeedbackError(undefined);
       },

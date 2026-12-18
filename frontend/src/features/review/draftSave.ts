@@ -1,7 +1,7 @@
 import { asApiError } from '../../lib/api/client.ts';
 import type { Scheduler } from '../../lib/api/session.ts';
 import type { DraftBody, ReviewSubmission, SaveOutcome, SaveRequest } from './api.ts';
-import type { DraftPosition } from './draft.ts';
+import { type DraftPosition, draftPosition } from './draft.ts';
 
 export const draftSaveDelayMilliseconds = 1000;
 
@@ -16,6 +16,7 @@ export type DraftRefusal = Exclude<SaveOutcome, { readonly kind: 'saved' | 'conf
 export interface DraftSaveOptions {
   readonly scheduler: Scheduler;
   readonly position: DraftPosition;
+  readonly cachedPosition: () => DraftPosition | undefined;
   readonly body: DraftBody;
   readonly newSaveId: () => string;
   readonly send: (request: SaveRequest) => Promise<SaveOutcome>;
@@ -32,9 +33,14 @@ interface Attempt {
   readonly body: DraftBody;
 }
 
+function conflictsWith(position: DraftPosition, observed: DraftPosition): boolean {
+  return observed.revision !== position.revision || observed.version > position.version;
+}
+
 export class DraftSave {
   private readonly options: DraftSaveOptions;
   private position: DraftPosition;
+  private deferredPosition: DraftPosition | undefined;
   private latest: DraftBody;
   private handlers: DraftSaveHandlers = {
     onSaved: () => undefined,
@@ -95,10 +101,17 @@ export class DraftSave {
   }
 
   observed(position: DraftPosition): boolean {
-    if (this.stopped || this.sending) {
+    if (this.stopped || !conflictsWith(this.position, position)) {
       return false;
     }
-    if (position.revision === this.position.revision && position.version <= this.position.version) {
+    if (this.sending) {
+      const previous = this.deferredPosition;
+      if (previous !== undefined && previous.revision !== this.position.revision) {
+        return false;
+      }
+      if (previous === undefined || conflictsWith(previous, position)) {
+        this.deferredPosition = position;
+      }
       return false;
     }
     this.conflicted();
@@ -165,6 +178,7 @@ export class DraftSave {
   reloaded(position: DraftPosition, body: DraftBody): void {
     this.stopTimer();
     this.generation += 1;
+    this.deferredPosition = undefined;
     this.sending = false;
     this.position = position;
     this.latest = body;
@@ -257,6 +271,23 @@ export class DraftSave {
 
   private settle(outcome: SaveOutcome): void {
     this.sending = false;
+    const observed = this.deferredPosition;
+    if (outcome.kind !== 'retry') {
+      this.deferredPosition = undefined;
+    }
+    if (!this.stopped && outcome.kind === 'saved') {
+      const saved = draftPosition(outcome.submission);
+      const cached = this.options.cachedPosition();
+      if (
+        (observed !== undefined && conflictsWith(saved, observed)) ||
+        (cached !== undefined && conflictsWith(saved, cached))
+      ) {
+        this.retained = null;
+        this.dirty = true;
+        this.conflicted();
+        return;
+      }
+    }
     if (this.leaving && !this.stopped) {
       this.retained = outcome.kind === 'retry' ? this.retained : null;
       if (outcome.kind === 'saved') {

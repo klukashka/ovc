@@ -71,7 +71,10 @@ interface Setup {
   readonly refused: DraftRefusal[];
 }
 
-function setup(position: DraftPosition = { revision: 1, version: 0 }): Setup {
+function setup(
+  position: DraftPosition = { revision: 1, version: 0 },
+  cachedPosition = (): DraftPosition | undefined => undefined,
+): Setup {
   const scheduler = manualScheduler();
   const server = new ReviewServer();
   const saved: ReviewSubmission[] = [];
@@ -81,6 +84,7 @@ function setup(position: DraftPosition = { revision: 1, version: 0 }): Setup {
   const save = new DraftSave({
     scheduler,
     position,
+    cachedPosition,
     body: body(''),
     newSaveId: (): string => {
       ids += 1;
@@ -249,6 +253,97 @@ describe('review draft autosave', () => {
 
     expect(conflicted).toBe(false);
     expect(save.snapshot()).toBe('saving');
+  });
+
+  test('a late save cannot replace a newer refetch or flush newer typing over it', async () => {
+    const { scheduler, server, save, saved } = setup({ revision: 1, version: 1 });
+    save.changed(body('my draft'));
+    const clean = save.flush();
+    save.changed(body('my latest input'));
+
+    save.observed({ revision: 1, version: 3 });
+    save.observed({ revision: 1, version: 2 });
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 2 }) });
+    scheduler.pass(draftSaveDelayMilliseconds);
+
+    expect(save.snapshot()).toBe('conflict');
+    expect(await clean).toBe(false);
+    expect(save.unsaved).toBe(true);
+    expect(saved).toHaveLength(0);
+    expect(server.received).toHaveLength(1);
+  });
+
+  test('the cache can advance before the page observes its new draft', async () => {
+    const cached = { revision: 1, version: 3 };
+    const { server, save, saved } = setup({ revision: 1, version: 1 }, () => cached);
+    save.changed(body('local'));
+    const clean = save.flush();
+
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 2 }) });
+
+    expect(await clean).toBe(false);
+    expect(save.snapshot()).toBe('conflict');
+    expect(saved).toHaveLength(0);
+  });
+
+  test('a refetch of the same save completes without conflict', async () => {
+    const { server, save, saved } = setup({ revision: 1, version: 1 });
+    const position = { revision: 1, version: 2 };
+    save.changed(body('local'));
+    const clean = save.flush();
+
+    save.observed(position);
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt(position) });
+
+    expect(await clean).toBe(true);
+    expect(save.snapshot()).toBe('saved');
+    expect(save.currentPosition).toEqual(position);
+    expect(saved).toHaveLength(1);
+  });
+
+  test('a different revision observed during a save conflicts even with a lower version', async () => {
+    const { server, save, saved } = setup({ revision: 1, version: 4 });
+    save.changed(body('local'));
+    const clean = save.flush();
+
+    save.observed({ revision: 2, version: 0 });
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 5 }) });
+
+    expect(await clean).toBe(false);
+    expect(save.snapshot()).toBe('conflict');
+    expect(saved).toHaveLength(0);
+  });
+
+  test('a retry keeps the newer position observed during the original save', async () => {
+    const { scheduler, server, save, saved } = setup({ revision: 1, version: 1 });
+    save.changed(body('local'));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    save.observed({ revision: 1, version: 3 });
+
+    await server.pending(0).answer({ kind: 'retry', retryAfterSeconds: null, error: networkError });
+    save.retryNow();
+    await server.pending(1).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 2 }) });
+
+    expect(server.pending(1).request).toEqual(server.pending(0).request);
+    expect(save.snapshot()).toBe('conflict');
+    expect(saved).toHaveLength(0);
+  });
+
+  test('a reload discards observations belonging to the prior save', async () => {
+    const { scheduler, server, save, saved } = setup({ revision: 1, version: 1 });
+    save.changed(body('before reload'));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    save.observed({ revision: 1, version: 3 });
+
+    save.reloaded({ revision: 2, version: 0 }, body('reloaded'));
+    save.changed(body('after reload'));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 2 }) });
+    await server.pending(1).answer({ kind: 'saved', submission: submissionAt({ revision: 2, version: 1 }) });
+
+    expect(saved).toHaveLength(1);
+    expect(save.snapshot()).toBe('saved');
+    expect(save.currentPosition).toEqual({ revision: 2, version: 1 });
   });
 
   test('a forced flush creates the draft when none exists and nothing changed', async () => {
