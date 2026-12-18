@@ -138,8 +138,16 @@ function cardRequest(subject: ContractSubject, token: string, path: string, body
   });
 }
 
-function studentListRequest(subject: ContractSubject, token: string, search: string): Request {
-  const query = new URLSearchParams({ state: 'invited', q: search });
+function studentListRequest(
+  subject: ContractSubject,
+  token: string,
+  search: string,
+  state: 'invited' | 'lessons' = 'invited',
+): Request {
+  const query = new URLSearchParams({ state, q: search });
+  if (state === 'lessons') {
+    query.set('no_lesson', '1');
+  }
   return new Request(`${subject.origin}/api/v1/students?${query.toString()}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -742,10 +750,19 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
       await subject.transport.send(cardRequest(subject, token, '', { display_name: `Unrelated ${suffix}` }));
 
       const found = await subject.transport.send(studentListRequest(subject, token, `searchable ${suffix}`));
+      const available = await subject.transport.send(
+        studentListRequest(subject, token, `searchable ${suffix}`, 'lessons'),
+      );
       const none = await subject.transport.send(studentListRequest(subject, token, `absent ${suffix}`));
       const tooLong = await subject.transport.send(studentListRequest(subject, token, 'a'.repeat(255)));
 
       check(found.status === 200, `expected 200, got ${String(found.status)}`);
+      check(available.status === 200, `expected 200 for the lesson filter, got ${String(available.status)}`);
+      const availableNames = listedNames(await available.json());
+      check(
+        availableNames.length === 1 && availableNames[0] === `Searchable ${suffix}`,
+        'expected the invited card without a lesson',
+      );
       const foundNames = listedNames(await found.json());
       check(
         foundNames.length === 1 && foundNames[0] === `Searchable ${suffix}`,
@@ -1644,6 +1661,32 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
     const current = await currentExport(subject, token);
     check(property(property(current, 'export'), 'state') === 'ready', 'expected the export to stay ready');
     check(typeof property(current, 'next_allowed_at') === 'string', 'expected the instant a new export may start');
+  },
+  'the tutor group list includes the seeded group and previews its member for the audience picker': async (subject) => {
+    const seeded = await subject.seedGroupWithMember();
+    const token = await accessToken(await subject.transport.login(subject.email, subject.password));
+
+    const listed = await callContract(subject, token, 'GET', '/groups');
+
+    check(listed.status === 200, `expected a group list, got ${String(listed.status)}`);
+    const matches = listOf(property(listed.body, 'groups')).filter((group) => property(group, 'id') === seeded.groupId);
+    check(matches.length === 1, 'expected the seeded group exactly once');
+    const group = matches[0];
+    checkKeys(
+      group,
+      ['id', 'name', 'colour', 'archived_at', 'member_count', 'members', 'next_lesson'],
+      'group summary',
+    );
+    check(property(group, 'member_count') === 1, 'expected one group member');
+    const members = listOf(property(group, 'members'));
+    check(
+      members.length === 1 && property(members[0], 'relationship_id') === seeded.relationshipId,
+      'expected the seeded member',
+    );
+    check(
+      property(group, 'archived_at') === null && property(group, 'next_lesson') === null,
+      'expected an active group without lessons',
+    );
   },
   'a group detail carries its members, archive state and the lesson counts of the archive confirmation': async (
     subject,

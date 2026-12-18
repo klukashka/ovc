@@ -53,7 +53,9 @@ interface RequestedChange {
 
 type GroupWrite = 'change' | 'archive' | 'unarchive';
 
-const groupPathPrefix = '/api/v1/groups/';
+const groupsPath = '/api/v1/groups';
+const groupPathPrefix = `${groupsPath}/`;
+const memberPreviewLimit = 5;
 const groupRoute = /^\/api\/v1\/groups\/[^/]+(?:\/(?:archive|unarchive))?$/;
 const palette: readonly Colour[] = ['clay', 'slate', 'moss', 'plum', 'ochre', 'teal', 'rust', 'ink'];
 const groupMemberLimit = 30;
@@ -218,11 +220,22 @@ export class FakeGroupServer {
   }
 
   handles(path: string): boolean {
-    return groupRoute.test(path);
+    return path === groupsPath || groupRoute.test(path);
   }
 
   async handle(request: Request, tutorId: string, now: number): Promise<Response> {
-    const route = new URL(request.url).pathname.slice(groupPathPrefix.length);
+    const path = new URL(request.url).pathname;
+    if (path === groupsPath) {
+      if (request.method !== 'GET') {
+        return fakeRefusal(405, 'method_not_allowed');
+      }
+      const groups = [...this.groups.values()]
+        .filter((group) => group.tutorId === tutorId)
+        .sort((left, right) => Number(left.archivedAt !== null) - Number(right.archivedAt !== null))
+        .map((group) => this.summaryOf(group));
+      return answer(200, { groups });
+    }
+    const route = path.slice(groupPathPrefix.length);
     const [encodedId = '', action] = route.split('/');
     const id = decodeURIComponent(encodedId);
     if (request.method === 'GET' && action === undefined) {
@@ -336,6 +349,16 @@ export class FakeGroupServer {
       colour: group.colour,
       archived_at: group.archivedAt,
       members: this.membersOf(group),
+    };
+  }
+
+  private summaryOf(group: StoredGroup): components['schemas']['GroupSummary'] {
+    const view = this.viewOf(group);
+    return {
+      ...view,
+      member_count: view.members.length,
+      members: view.members.slice(0, memberPreviewLimit),
+      next_lesson: group.nextLessons[0] ?? null,
     };
   }
 

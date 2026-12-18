@@ -251,13 +251,10 @@ func lockAudience(ctx context.Context, repos repositories.Repositories, tutor do
 		if err != nil {
 			return audience{}, err
 		}
-		if locked.State == domain.RelationshipInvited {
-			return audience{relationship: request.RelationshipID}, nil
-		}
-		if locked.State != domain.RelationshipActive && locked.State != domain.RelationshipProvisional || locked.StudentID == nil {
+		if !domain.CardCanScheduleLesson(locked.State) || (locked.State != domain.RelationshipInvited && locked.StudentID == nil) {
 			return audience{}, ErrAudienceNotActive
 		}
-		if locked.State == domain.RelationshipProvisional {
+		if locked.State != domain.RelationshipActive {
 			return audience{relationship: request.RelationshipID}, nil
 		}
 		return audience{relationship: request.RelationshipID, students: []domain.UserID{*locked.StudentID}}, nil

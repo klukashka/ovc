@@ -184,6 +184,7 @@ const studentListStates: Readonly<Record<string, ReadonlySet<StudentCard['state'
   active: new Set(['active', 'provisional', 'reclaim_pending']),
   invited: new Set(['invited']),
   ended: new Set(['ended']),
+  lessons: new Set(['invited', 'provisional', 'active']),
 };
 const homeListLimit = 50;
 const homePanelLimit = 5;
@@ -1886,7 +1887,7 @@ export class FakeAuthServer {
         .filter(
           (summary) =>
             !address.searchParams.has('no_lesson') ||
-            ((summary.state === 'active' || summary.state === 'provisional') && summary.next_lesson === null),
+            (studentListStates.lessons?.has(summary.state) === true && summary.next_lesson === null),
         )
         .reverse();
       const page = pageOf(newestFirst, address.searchParams);

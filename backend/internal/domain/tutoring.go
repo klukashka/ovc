@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -343,6 +344,7 @@ const (
 	CardFilterActive  CardFilter = "active"
 	CardFilterInvited CardFilter = "invited"
 	CardFilterEnded   CardFilter = "ended"
+	CardFilterLessons CardFilter = "lessons"
 )
 
 func (f CardFilter) States() ([]RelationshipState, bool) {
@@ -353,10 +355,20 @@ func (f CardFilter) States() ([]RelationshipState, bool) {
 		return []RelationshipState{RelationshipProvisional, RelationshipReclaimPending, RelationshipActive}, true
 	case CardFilterInvited:
 		return []RelationshipState{RelationshipInvited}, true
+	case CardFilterLessons:
+		return lessonCardStates(), true
 	case CardFilterEnded:
 		return []RelationshipState{RelationshipEnded}, true
 	}
 	return nil, false
+}
+
+func lessonCardStates() []RelationshipState {
+	return []RelationshipState{RelationshipInvited, RelationshipProvisional, RelationshipActive}
+}
+
+func CardCanScheduleLesson(state RelationshipState) bool {
+	return slices.Contains(lessonCardStates(), state)
 }
 
 func CardShowsAccount(state RelationshipState) bool {

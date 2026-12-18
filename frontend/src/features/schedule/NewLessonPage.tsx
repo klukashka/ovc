@@ -449,6 +449,7 @@ function NewLessonForm({
         >
           <FormStep number={1} title={t('newLessonForm.steps.who')} complete={whoComplete} doneText={doneText}>
             <AudiencePicker
+              purpose="lesson"
               chosen={audience}
               preselected={preselected}
               searchField={searchField}

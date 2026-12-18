@@ -318,7 +318,9 @@ function Filters({
 }
 
 function lessonShown(card: StudentCardSummary): boolean {
-  return card.next_lesson !== null || card.state === 'active' || card.state === 'provisional';
+  return (
+    card.next_lesson !== null || card.state === 'invited' || card.state === 'active' || card.state === 'provisional'
+  );
 }
 
 function rowNameLink(control: HTMLElement): HTMLElement | null {

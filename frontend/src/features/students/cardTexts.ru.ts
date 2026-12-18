@@ -18,6 +18,8 @@ export const studentCardTexts: StudentCardTexts = {
   liveNow: 'Идёт сейчас',
   openLesson: 'Открыть урок',
   openLessonShort: 'Урок',
+  noAccountLessons:
+    'У ученика ещё нет аккаунта. Эти уроки видите только вы; ученик увидит их после подтверждения email.',
   noLessons: 'Уроков нет',
   openWork: 'Открытых: {open}, нужно проверить: {checking}',
   noOpenWork: 'Открытых заданий нет',

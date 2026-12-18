@@ -469,6 +469,7 @@ function IssueForm({
               <p dir="auto">{preset.audience.name}</p>
             ) : (
               <AudiencePicker
+                purpose="assignment"
                 chosen={audience}
                 preselected={preset.audience ?? null}
                 groupsWithMembers
