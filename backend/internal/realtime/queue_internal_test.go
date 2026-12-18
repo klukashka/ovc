@@ -2,8 +2,57 @@ package realtime
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+func TestShutdownWaitsForTheSecondReleaseAfterTheFirstFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gateway := &Gateway{}
+		failure := errors.New("first release failed")
+		first := &account{presence: presence{revision: 1, failed: failure}}
+		second := &account{presence: presence{revision: 1, changed: make(chan struct{})}}
+		targets := []presenceTarget{{account: first, revision: 1}, {account: second, revision: 1}}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		result := make(chan error, 1)
+
+		go func() { result <- gateway.waitForPresenceTargets(ctx, targets, true) }()
+		synctest.Wait()
+		returnedEarly := len(result) != 0
+		gateway.mu.Lock()
+		second.persisted = second.revision
+		close(second.changed)
+		second.changed = make(chan struct{})
+		gateway.mu.Unlock()
+		err := <-result
+
+		if returnedEarly || !errors.Is(err, failure) || ctx.Err() != nil {
+			t.Fatalf("returned before second release: %t, result: %v, context: %v", returnedEarly, err, ctx.Err())
+		}
+	})
+}
+
+func TestShutdownRetainsReleaseFailureAtTheSharedDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gateway := &Gateway{}
+		failure := errors.New("first release failed")
+		first := &account{presence: presence{revision: 1, failed: failure}}
+		second := &account{presence: presence{revision: 1, changed: make(chan struct{})}}
+		targets := []presenceTarget{{account: first, revision: 1}, {account: second, revision: 1}}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+
+		err := gateway.waitForPresenceTargets(ctx, targets, true)
+
+		if !errors.Is(err, failure) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected the first failure and the shared deadline, got %v", err)
+		}
+	})
+}
 
 func filledQueue(frames int, size int) (*outbound, bool) {
 	queue := &outbound{}

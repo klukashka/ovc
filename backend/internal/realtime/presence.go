@@ -221,41 +221,64 @@ func (g *Gateway) extendOnSchedule(ctx context.Context) {
 	}
 }
 
+type presenceTarget struct {
+	account  *account
+	revision uint64
+}
+
 func (g *Gateway) ExtendPresence(ctx context.Context) error {
 	operation, cancel := context.WithTimeout(ctx, g.deps.Timing.PresenceTimeout)
 	defer cancel()
 	g.mu.Lock()
-	targets := make(map[*account]uint64, len(g.accounts))
+	targets := make([]presenceTarget, 0, len(g.accounts))
+	draining := g.closing
 	for user, found := range g.accounts {
 		if found.gone {
 			continue
 		}
 		if g.desiredPresenceLocked(found) || found.revision != found.persisted || found.announcePending {
 			found.revision++
-			targets[found] = found.revision
+			targets = append(targets, presenceTarget{account: found, revision: found.revision})
 			g.queuePresenceLocked(user, found)
 		}
 	}
 	g.mu.Unlock()
-	for found, target := range targets {
-		for {
-			g.mu.Lock()
-			done, err, changed := found.persisted >= target || found.gone, found.failed, found.changed
-			g.mu.Unlock()
-			if err != nil {
+	return g.waitForPresenceTargets(operation, targets, draining)
+}
+
+func (g *Gateway) waitForPresenceTargets(operation context.Context, targets []presenceTarget, draining bool) error {
+	var failures []error
+	for _, target := range targets {
+		if err := g.waitForPresence(operation, target.account, target.revision); err != nil {
+			if !draining {
 				return err
 			}
-			if done {
+			failures = append(failures, err)
+			if cause := operation.Err(); cause != nil {
+				if !errors.Is(err, cause) {
+					failures = append(failures, cause)
+				}
 				break
-			}
-			select {
-			case <-changed:
-			case <-operation.Done():
-				return operation.Err()
 			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
+}
+
+func (g *Gateway) waitForPresence(ctx context.Context, found *account, target uint64) error {
+	for {
+		g.mu.Lock()
+		done, err, changed := found.persisted >= target || found.gone, found.failed, found.changed
+		g.mu.Unlock()
+		if err != nil || done {
+			return err
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 func (g *Gateway) pendingPresenceLocked() int {
