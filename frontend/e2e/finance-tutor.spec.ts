@@ -14,6 +14,7 @@ import {
   createCard,
   createGroup,
   seedActiveStudent,
+  seedInvitedCards,
   signUpOnInvitation,
 } from './tutoring.ts';
 
@@ -586,7 +587,7 @@ test('finance › opening the tab shows the automatic debt for a handled lesson'
 }) => {
   const { card, lesson } = await pricedLesson(deployment, control, 'ended');
   await visit(page, card.tutor, `/students/${card.id}`);
-  const tab = page.getByRole('link', { name: 'Финансы', exact: true });
+  const tab = page.getByRole('main').getByRole('link', { name: 'Финансы', exact: true });
   await tab.focus();
 
   await page.keyboard.press('Enter');
@@ -933,4 +934,132 @@ test('finance › an outstanding fine excludes the participant from another fine
   await expect(dialog(page)).toContainText('Штраф уже начислен: 1 500 ₽');
   await expect(dialog(page).getByRole('option', { name: /Разговорная практика/ })).toHaveJSProperty('disabled', true);
   await expect(save(page)).toHaveCount(0);
+});
+
+async function balanceList(page: Page, deployment: Deployment): Promise<void> {
+  const tutor = await seedVerifiedUser(deployment, 'Мария');
+  const anna = await createCard(deployment, tutor, 'Анна', null);
+  const ivan = await createCard(deployment, tutor, 'Иван', null);
+  await privateCredit(deployment, tutor, anna.id);
+  await postEntry(deployment, await accessToken(deployment, tutor), `students/${ivan.id}/corrections`, ivan.id, {
+    amount: 50000,
+    direction: 'down',
+    note: 'Занятие',
+    destination: {
+      kind: 'tutor_only',
+      own_private: true,
+      shared_ledger_id: null,
+      recipient_account_id: null,
+      student_access: false,
+    },
+  });
+  await visit(page, tutor, '/finances');
+  await page.getByText('Показано: 2').waitFor();
+}
+
+test('balances › the debt chip keeps the summary across all students', async ({ page, deployment }) => {
+  await balanceList(page, deployment);
+
+  await button(page, 'С долгом').click();
+
+  await expect(page.getByText('Показано: 1')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Иван' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Анна' })).toHaveCount(0);
+  await expect(page.getByText('Долг всего: 500 ₽ у 1 ученика')).toBeVisible();
+  await expect(page.getByText('Предоплата всего: 1 500 ₽')).toBeVisible();
+  await expect(page).toHaveURL(/\/finances\?debt=1$/);
+});
+
+test('balances › Back restores the debtor and the prepaid student', async ({ page, deployment }) => {
+  await balanceList(page, deployment);
+  await button(page, 'С долгом').click();
+  await page.getByText('Показано: 1').waitFor();
+
+  await page.goBack();
+
+  await expect(page.getByText('Показано: 2')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Анна' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Иван' })).toBeVisible();
+  await expect(page).toHaveURL(/\/finances$/);
+});
+
+test('balances › name search keeps the query out of addresses and preserves global totals', async ({
+  page,
+  deployment,
+}) => {
+  await balanceList(page, deployment);
+  const addresses: string[] = [];
+  page.on('request', (request) => {
+    addresses.push(decodeURIComponent(request.url()));
+  });
+
+  await page.getByRole('searchbox', { name: 'Поиск по имени' }).fill('Анна');
+
+  await expect(page.getByText('Показано: 1')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Анна' })).toBeVisible();
+  await expect(page.getByText('Долг всего: 500 ₽ у 1 ученика')).toBeVisible();
+  await expect(page).toHaveURL(/\/finances$/);
+  expect(addresses.some((address) => address.endsWith('/finance/balances/search'))).toBe(true);
+  expect(addresses.some((address) => address.includes('Анна'))).toBe(false);
+});
+
+test('balances › a withdrawn invitation retains only a read-only anonymous balance', async ({ page, deployment }) => {
+  const tutor = await seedVerifiedUser(deployment, 'Мария');
+  const card = await createCard(deployment, tutor, 'Анна', null);
+  await privateCredit(deployment, tutor, card.id);
+  const token = await accessToken(deployment, tutor);
+  await signInThroughTheApi(page, tutor);
+  const traffic = trafficAfterReady(page, []);
+  await traffic.initialize();
+  await page.goto('/finances');
+  await expectRefetchedAfterTheSocketIsReady(traffic);
+  await page.getByRole('link', { name: 'Анна' }).waitFor();
+
+  const withdrawn = await callApi(deployment, token, 'DELETE', `/students/${card.id}`);
+
+  expect(withdrawn.status).toBe(204);
+  await expect(page.getByRole('heading', { name: 'Бывшие ученики' })).toBeVisible();
+  await expect(page.getByText('Приглашение отозвано')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('Анна');
+  await expect(page.locator('main a[href*="/students/"]')).toHaveCount(0);
+});
+
+test('balances › a student has no tutor section or balances request', async ({ page, deployment }) => {
+  const card = await linkedCard(deployment);
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/finance/balances')) reads.push(request.method());
+  });
+
+  await visit(page, card.student, '/finances');
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Страница не найдена' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Финансы' })).toHaveCount(0);
+  expect(reads).toEqual([]);
+});
+
+test('balances › More focuses the current Finances link on a phone', async ({ page, deployment }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await balanceList(page, deployment);
+
+  await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Ещё' }).click();
+
+  await expect(dialog(page).getByRole('link', { name: 'Финансы' })).toBeFocused();
+});
+
+test('balances › Show more focuses the first former student after thirty current cards', async ({
+  page,
+  deployment,
+}) => {
+  const tutor = await seedVerifiedUser(deployment, 'Мария');
+  const card = await createCard(deployment, tutor, 'Анна', null);
+  await privateCredit(deployment, tutor, card.id);
+  await callApi(deployment, await accessToken(deployment, tutor), 'DELETE', `/students/${card.id}`);
+  await seedInvitedCards(deployment, tutor, 30);
+  await visit(page, tutor, '/finances');
+
+  await button(page, 'Показать ещё').click();
+
+  await expect(page.getByText('Показано: 31')).toBeVisible();
+  await expect(page.getByText('Приглашение отозвано')).toBeFocused();
 });

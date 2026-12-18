@@ -101,7 +101,7 @@ Reverse a charge, fine, payment or correction once. Only an attendance change ca
 
 ## Balances and visibility
 
-A tutor sees the total over all attached ledgers and each ledger separately, with newest entries first. Show former students' nonzero totals as read-only rows. No card detail route opens a discarded card. See the [export exception](#export).
+A tutor sees the total over all attached ledgers and each ledger separately, with newest entries first. Show a former student’s read-only total if at least one attached ledger has a nonzero balance. When the ledgers offset each other, show zero in All and omit the row from With debt (FIN F5b, owner decision of 2026-12-18, pending owner review). No card detail route opens a discarded card. See the [export exception](#export).
 
 An `invited` card can have one-to-one lessons. Its tutor keeps reminders and room access. A provisional student receives no relationship content. The link itself remains manageable from My tutors. A roster frozen empty before activation stays empty. Confirmation cannot add the student to a live lesson. Existing provisional roster rows from before the access change stay hidden until activation.
 

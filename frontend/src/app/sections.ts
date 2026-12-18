@@ -4,6 +4,7 @@ import {
   type IconProps,
   CalendarIcon,
   FolderIcon,
+  WalletIcon,
   ChatIcon,
   GroupIcon,
   HomeIcon,
@@ -17,7 +18,17 @@ import {
 export type Role = 'tutor' | 'student';
 
 export type SectionKey =
-  'today' | 'home' | 'schedule' | 'students' | 'groups' | 'homework' | 'messages' | 'programs' | 'tutors' | 'settings';
+  | 'today'
+  | 'home'
+  | 'schedule'
+  | 'students'
+  | 'groups'
+  | 'homework'
+  | 'messages'
+  | 'finances'
+  | 'programs'
+  | 'tutors'
+  | 'settings';
 
 export interface Section {
   readonly key: SectionKey;
@@ -36,6 +47,7 @@ export const roleSections: Readonly<Record<Role, readonly Section[]>> = {
     { key: 'groups', to: '/groups', matches: ['/groups'], Icon: GroupIcon },
     { key: 'homework', to: '/homework/library', matches: ['/homework', '/bank'], Icon: TaskIcon },
     { key: 'messages', to: '/messages', matches: ['/messages'], Icon: ChatIcon },
+    { key: 'finances', to: '/finances', matches: ['/finances'], Icon: WalletIcon },
   ],
   student: [
     { key: 'home', to: '/home', matches: ['/home'], Icon: HomeIcon },
@@ -69,6 +81,6 @@ export const barSections: Readonly<Record<Role, readonly Section[]>> = {
 };
 
 export const sheetSections: Readonly<Record<Role, readonly Section[]>> = {
-  tutor: sectionsOf('tutor', ['students', 'groups']),
+  tutor: sectionsOf('tutor', ['students', 'groups', 'finances']),
   student: sectionsOf('student', ['programs', 'tutors']),
 };

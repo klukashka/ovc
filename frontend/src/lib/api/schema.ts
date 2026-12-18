@@ -767,6 +767,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/balances/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["finance-balances-search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/carry-overs/{id}/undo": {
         parameters: {
             query?: never;
@@ -2855,6 +2871,46 @@ export interface components {
             reason: "tutor" | "illness" | "student_skip" | "holiday" | null;
             /** Format: uuid */
             relationship_id: string;
+        };
+        FinanceBalance: {
+            /** Format: int64 */
+            balance: number;
+            /** Format: int64 */
+            default_price: number | null;
+            /** @enum {string} */
+            kind: "student" | "former";
+            /** @enum {string|null} */
+            label: "withdrawn_student" | "former_student" | null;
+            /** Format: date */
+            last_payment_date: string | null;
+            name: string | null;
+            /** Format: uuid */
+            relationship_id: string;
+            /** @enum {string|null} */
+            state: "invited" | "provisional" | "reclaim_pending" | "active" | "ended" | null;
+        };
+        FinanceBalanceSearch: {
+            cursor?: string;
+            /** Format: int32 */
+            debt?: number;
+            /** Format: int32 */
+            limit?: number;
+            q?: string;
+        };
+        FinanceBalanceSummary: {
+            /** Format: int64 */
+            debt_total: number;
+            /** Format: int64 */
+            debtor_count: number;
+            /** Format: int64 */
+            former_debt_total: number;
+            /** Format: int64 */
+            prepaid_total: number;
+        };
+        FinanceBalances: {
+            next_cursor: string | null;
+            rows: components["schemas"]["FinanceBalance"][];
+            summary: components["schemas"]["FinanceBalanceSummary"] | null;
         };
         FinanceCard: {
             /** Format: int64 */
@@ -10182,6 +10238,114 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "finance-balances-search": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Content-Type"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceBalanceSearch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceBalances"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22971,6 +23135,9 @@ export const externalSignUpBodyRoleValues: ReadonlyArray<FlattenedDeepRequired<c
 export const externalStartBodyChoiceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalStartBody"]["choice"]> = ["mail_ru", "ok_ru"];
 export const financeAttendanceMarkValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceAttendance"]["mark"]> = ["present", "absent_free", "absent_charged", "not_held"];
 export const financeAttendanceReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceAttendance"]["reason"]> = ["tutor", "illness", "student_skip", "holiday"];
+export const financeBalanceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceBalance"]["kind"]> = ["student", "former"];
+export const financeBalanceLabelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceBalance"]["label"]> = ["withdrawn_student", "former_student"];
+export const financeBalanceStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceBalance"]["state"]> = ["invited", "provisional", "reclaim_pending", "active", "ended"];
 export const financeEntryDirectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceEntry"]["direction"]> = ["up", "down"];
 export const financeEntryKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceEntry"]["kind"]> = ["charge", "fine", "payment", "correction", "transfer_out", "transfer_in", "reversal"];
 export const financeEntryLedger_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FinanceEntry"]["ledger_kind"]> = ["tutor_only", "shared"];

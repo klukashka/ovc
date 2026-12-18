@@ -72,3 +72,25 @@ export async function readFines(client: ApiClient, id: string, signal: AbortSign
   if (data === undefined) throw apiErrorFrom(response.status, error);
   return data.lessons;
 }
+
+export type Balance = Schema['FinanceBalance'];
+export type BalanceSummary = Schema['FinanceBalanceSummary'];
+
+export async function searchBalances(
+  client: ApiClient,
+  search: string,
+  debt: boolean,
+  cursor: string | null,
+  signal: AbortSignal,
+): Promise<Schema['FinanceBalances']> {
+  const { data, error, response } = await client.POST('/api/v1/finance/balances/search', {
+    body: {
+      ...(search === '' ? {} : { q: search }),
+      ...(debt ? { debt: 1 } : {}),
+      ...(cursor === null ? {} : { cursor }),
+    },
+    signal,
+  });
+  if (data === undefined) throw apiErrorFrom(response.status, error);
+  return data;
+}
