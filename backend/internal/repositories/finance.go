@@ -12,11 +12,12 @@ import (
 type Finance struct{ queries *dbgen.Queries }
 
 type LedgerBalance struct {
-	ID       domain.LedgerID
-	Kind     string
-	Origin   domain.RelationshipID
-	OpenedAt time.Time
-	Balance  int64
+	ID            domain.LedgerID
+	Kind          string
+	Origin        domain.RelationshipID
+	DiscardReason *domain.DiscardReason
+	OpenedAt      time.Time
+	Balance       int64
 }
 
 func (r Finance) EnsureSettings(ctx context.Context, tutor domain.UserID, card domain.RelationshipID) error {
@@ -76,7 +77,7 @@ func (r Finance) LedgerBalances(ctx context.Context, tutor domain.UserID, card d
 	}
 	balances := make([]LedgerBalance, 0, len(rows))
 	for _, row := range rows {
-		balances = append(balances, LedgerBalance{ID: row.ID, Kind: row.Kind, Origin: row.OriginRelationshipID, OpenedAt: row.OpenedAt, Balance: row.Balance})
+		balances = append(balances, LedgerBalance{ID: row.ID, Kind: row.Kind, Origin: row.OriginRelationshipID, DiscardReason: row.DiscardReason, OpenedAt: row.OpenedAt, Balance: row.Balance})
 	}
 	return balances, nil
 }

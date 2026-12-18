@@ -1,3 +1,4 @@
+import { tutorFinanceKey } from '../lib/api/financeKeys.ts';
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { type Scheduler, browserScheduler } from '../lib/api/session.ts';
@@ -18,8 +19,6 @@ import { myTutorsKey, sentRequestsKey } from '../features/tutors/api.ts';
 import type { RealtimeEvent } from '../lib/realtime/client.ts';
 import type { EntityKind } from '../lib/realtime/frames.ts';
 import { joinRequestCountKey } from './joinRequestCount.ts';
-
-const tutorFinanceKey = ['finance', 'tutor'] as const;
 
 function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
   switch (entity) {

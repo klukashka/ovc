@@ -33,6 +33,10 @@ func (h *authHarness) financeCalls(t *testing.T, p endingParties) []financeCall 
 		{http.MethodPatch, financeRoot + "lessons/" + lesson.ID + "/price", financeLessonBody},
 		{http.MethodGet, card, ""},
 		{http.MethodGet, financeRoot + "ledgers/" + ledger + "/entries", ""},
+		{http.MethodGet, financeRoot + "groups/" + p.group.ID + "/price", ""},
+		{http.MethodGet, financeRoot + "lessons/" + lesson.ID, ""},
+		{http.MethodGet, card + "/entries", ""},
+		{http.MethodGet, card + "/fineable-lessons", ""},
 	}
 }
 
@@ -143,6 +147,11 @@ func TestFinanceRoutesReturnTheDestinationAndKeepFinancialDetailsOutOfLogs(t *te
 		entries.Entries[0].PaymentDate == nil || *entries.Entries[0].PaymentDate != "2030-03-10" {
 		t.Fatal("the ledger does not match its card")
 	}
+	group := decodeInto[schemas.GroupPrice](t, answers[5])
+	lesson := decodeInto[schemas.FinanceLesson](t, answers[6])
+	if group.DefaultPrice == nil || *group.DefaultPrice != 97137462 || lesson.PriceOverride == nil || *lesson.PriceOverride != 23186745 || lesson.Free || !lesson.PriceEditable || len(lesson.Attendance) != 0 || len(lesson.FineableLessons) != 0 {
+		t.Fatal("scheduled lesson or group pricing does not reflect the tutor's edits")
+	}
 	logs := h.logs.String()[start:]
 	if strings.Count(logs, `"msg":"finance.settings_changed"`) != 3 {
 		t.Fatal("missing finance change record")
@@ -218,10 +227,12 @@ func TestWithdrawnCardHidesTheAttachedLedgerAndSettings(t *testing.T) {
 	path := financeRoot + "students/" + card.ID
 
 	read := h.send(t, http.MethodGet, path, "", jsonCall(token))
+	history := h.send(t, http.MethodGet, path+"/entries", "", jsonCall(token))
+	fines := h.send(t, http.MethodGet, path+"/fineable-lessons", "", jsonCall(token))
 	entries := h.send(t, http.MethodGet, financeRoot+"ledgers/"+ledger+"/entries", "", jsonCall(token))
 	write := h.send(t, http.MethodPatch, path+"/settings", financeSettingsBody, jsonCall(token))
 
-	for _, answer := range []response{read, entries, write} {
+	for _, answer := range []response{read, entries, write, history, fines} {
 		assertRefused(t, "withdrawn card", answer, http.StatusNotFound, "not_found")
 	}
 }

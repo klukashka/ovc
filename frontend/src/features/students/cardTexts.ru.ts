@@ -8,6 +8,7 @@ export const studentCardTexts: StudentCardTexts = {
   notesRetry: 'Попробовать ещё раз',
   sections: 'Разделы карточки',
   overview: 'Обзор',
+  finance: 'Финансы',
   lessons: 'Уроки',
   back: 'Все ученики',
   account: 'Аккаунт ученика',

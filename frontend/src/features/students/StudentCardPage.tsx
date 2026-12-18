@@ -1,3 +1,4 @@
+import { CardFinance, useFinanceHolds } from '../finance/tutor/CardFinance.tsx';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import {
@@ -959,10 +960,10 @@ export function StudentCardView({
   );
 }
 
-type CardTab = 'overview' | 'lessons' | 'homework' | 'program';
+type CardTab = 'finance' | 'overview' | 'lessons' | 'homework' | 'program';
 
 function cardTabOf(value: string | null): CardTab {
-  return value === 'lessons' || value === 'homework' || value === 'program' ? value : 'overview';
+  return value === 'finance' || value === 'lessons' || value === 'homework' || value === 'program' ? value : 'overview';
 }
 
 function cardTabAddress(cardId: string, tab: CardTab): string {
@@ -989,7 +990,7 @@ function CardTabs({
   readonly homeworkPending: boolean;
 }): ReactElement {
   const { t } = useTranslation();
-  const keys: CardTab[] = ['overview', 'lessons'];
+  const keys: CardTab[] = ['overview', 'lessons', 'finance'];
   if (homework) keys.push('homework');
   if (program) keys.push('program');
   return (
@@ -1145,6 +1146,7 @@ function CardWithLessons({
   readonly reloads: number;
   readonly handlers: CardHandlers;
 }): ReactElement {
+  const memory = useFinanceHolds();
   const program = card.state === 'active' && homework;
   const current = tab === 'program' && !program && !homeworkPending ? 'overview' : tab;
   const navigation = (
@@ -1170,7 +1172,11 @@ function CardWithLessons({
       <CardTiles card={card} />
       <CardColumns card={card} reloads={reloads} handlers={handlers}>
         {navigation}
-        <CardTabContent card={card} tab={current} homework={homework} />
+        {current === 'finance' ? (
+          <CardFinance id={card.id} memory={memory} />
+        ) : (
+          <CardTabContent card={card} tab={current} homework={homework} />
+        )}
       </CardColumns>
     </>
   );
@@ -1373,6 +1379,7 @@ export function StudentCardPage(): ReactElement {
     }
     return (
       <CardWithLessons
+        key={me.id + ':' + shown.id}
         card={shown}
         tab={tab}
         homework={homework}

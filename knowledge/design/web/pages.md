@@ -893,3 +893,9 @@ The active student card and the unarchived group card show Program beside Homewo
 The student sidebar places My programs between Homework and Messages. On phones the More sheet opens it. The catalog lists individual and group programs with readable published lessons. Selecting a program opens its lesson index.
 
 A tutor's program lesson lists linked homework, offers a picker for previously issued assignments, and opens the existing issue form for this audience. Submitting or cancelling returns to the same lesson. A student's published homework link opens their own submission. Both the submission and the tutor's issue detail link back to the applicable program lesson.
+
+## Tutor finance on cards and lessons
+
+FIN F5a, owner decision of 2026-12-18, pending owner review. After Lessons on a tutor's student card, Finances shows the signed total in words, the lesson price, an optional low-balance reminder and the latest 30 entries. Show the separate balances and their origins when several ledgers exist. Show more focuses the first new row. The payment and correction dialogs identify the chosen destination. Sharing a balance names the recipient and describes what happens to the debt or credit. Undo opens on Cancel. Only attendance can change a lesson charge.
+
+A cancelled lesson keeps its actions menu for fines only. The tutor can edit a lesson price until cancellation or the first attendance calculation. A whole-lesson absence uses one reason for all participants. Group details save the name and colour before the price. See the [dialog and focus rules](../../plans/fin-f5-ledger-tutor-ui.md#d4-the-dialogs-f5a).
