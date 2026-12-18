@@ -6,7 +6,7 @@ import { useCurrentMinute, useScheduler } from '../../app/clock.ts';
 import type { Language } from '../../lib/i18n/resources.ts';
 import type { CalendarItem } from './api.ts';
 import { formatGridDay, formatLongDay } from './calendarFormat.ts';
-import { type LocalDate, localDateOf, localMinutesOf, localTimeOf } from '../../lib/time/localDates.ts';
+import { type LocalDate, localDateOf, localInstant, localMinutesOf, localTimeOf } from '../../lib/time/localDates.ts';
 import { type CalendarRange, dayMinutes, daySegments } from './calendarTime.ts';
 import { type BlockLayout, LessonBlock } from './LessonParts.tsx';
 
@@ -160,6 +160,32 @@ function HoursAndNowLine({
   );
 }
 
+function SlotPreview({
+  slot,
+  timeZone,
+}: {
+  readonly slot: SelectedSlot;
+  readonly timeZone: string;
+}): ReactElement | null {
+  const start = localInstant(slot.date, minutesOf(slot.start), timeZone);
+  const end = start + slot.durationMinutes * 60_000;
+  const interval = { starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString() };
+  const [segment] = daySegments([interval], slot.date, timeZone, minimumBlockMinutes);
+  if (segment === undefined) {
+    return null;
+  }
+  return (
+    <div
+      aria-hidden="true"
+      data-part="selected-slot"
+      className="pointer-events-none absolute inset-x-0 rounded-md border-2 border-dashed border-accent bg-accent/10 px-1 text-small text-accent-text"
+      style={{ top: percent(segment.top), height: percent(segment.bottom - segment.top) }}
+    >
+      {localTimeOf(localMinutesOf(start, timeZone))}–{localTimeOf(localMinutesOf(end, timeZone))}
+    </div>
+  );
+}
+
 function DayColumn({
   day,
   items,
@@ -196,19 +222,7 @@ function DayColumn({
                 className="block h-10.5 w-full border-b border-border/50 hover:bg-surface"
               />
             ))}
-        {selected?.date === day ? (
-          <div
-            aria-hidden="true"
-            data-part="selected-slot"
-            className="pointer-events-none absolute inset-x-0 rounded-md border-2 border-dashed border-accent bg-accent/10 px-1 text-small text-accent-text"
-            style={{
-              top: percent(minutesOf(selected.start)),
-              height: percent(Math.min(selected.durationMinutes, dayMinutes - minutesOf(selected.start))),
-            }}
-          >
-            {selected.start}–{localTimeOf((minutesOf(selected.start) + selected.durationMinutes) % dayMinutes)}
-          </div>
-        ) : null}
+        {selected?.date === day ? <SlotPreview slot={selected} timeZone={timeZone} /> : null}
         {segments.map((segment) => (
           <div
             key={segment.item.id}

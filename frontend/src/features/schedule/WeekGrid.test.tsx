@@ -10,7 +10,7 @@ import type { CalendarItem } from './api.ts';
 import { rangeOf } from './calendarTime.ts';
 import { schedulePageTexts as englishSchedulePageTexts } from './schedulePageTexts.en.ts';
 import { schedulePageTexts as russianSchedulePageTexts } from './schedulePageTexts.ru.ts';
-import { WeekGrid, openingHour } from './WeekGrid.tsx';
+import { type SelectedSlot, WeekGrid, openingHour } from './WeekGrid.tsx';
 
 afterEach(() => {
   cleanup();
@@ -38,11 +38,12 @@ function shownWeek(): ReturnType<typeof rangeOf> {
 async function showWeek(
   items: readonly CalendarItem[],
   scheduler: ManualScheduler = manualScheduler(),
+  selected?: SelectedSlot,
 ): Promise<() => void> {
   const i18n = await createI18n('ru');
   i18n.addResourceBundle('en', 'translation', { schedulePage: englishSchedulePageTexts }, true, true);
   i18n.addResourceBundle('ru', 'translation', { schedulePage: russianSchedulePageTexts }, true, true);
-  const range = rangeOf('week', '2026-10-21', 'Europe/Berlin');
+  const range = rangeOf('week', selected?.date ?? '2026-10-21', 'Europe/Berlin');
   const router = createMemoryRouter(
     [
       {
@@ -55,6 +56,7 @@ async function showWeek(
             language="ru"
             today="2026-10-21"
             onSlot={null}
+            selected={selected}
           />
         ),
       },
@@ -115,6 +117,29 @@ function blockOf(title: string): HTMLElement {
 }
 
 describe('week grid', () => {
+  for (const [date, start, from, to, label, height] of [
+    ['2027-03-28', '01:30', '00:30', '01:30', '01:30–03:30', 120],
+    ['2027-03-28', '02:30', '01:30', '02:30', '03:30–04:30', 60],
+    ['2027-10-31', '02:30', '00:30', '01:30', '02:30–02:30', 30],
+    ['2027-03-21', '23:30', '22:30', '23:30', '23:30–00:30', 30],
+    ['2027-03-21', '10:30', '09:30', '10:30', '10:30–11:30', 60],
+  ] as const) {
+    test(`matches a saved Berlin lesson on ${date} at ${start}`, async () => {
+      const saved = lesson('s', 'Урок', `${date}T${from}:00Z`, `${date}T${to}:00Z`);
+      const selected = { date, start, durationMinutes: 60 };
+
+      await showWeek([saved], manualScheduler(), selected);
+
+      const preview = document.querySelector<HTMLElement>('[data-part="selected-slot"]');
+      const block = blockOf('Урок');
+      expect(preview?.textContent).toBe(label);
+      expect(within(block).getByRole('link').getAttribute('title')).toContain(label);
+      expect(preview?.style.top).toBe(block.style.top);
+      expect(preview?.style.height).toBe(block.style.height);
+      expect(block.style.height).toBe(`${String((height / (24 * 60)) * 100)}%`);
+    });
+  }
+
   test('opens one hour before the current time in the week that contains today, whatever its lessons', () => {
     const early = lesson('e', 'Ранний урок', '2026-10-21T05:00:00Z', '2026-10-21T06:00:00Z');
     const late = lesson('l', 'Поздний урок', '2026-10-21T19:00:00Z', '2026-10-21T20:00:00Z');
