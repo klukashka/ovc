@@ -48,10 +48,13 @@ func newHarness(t *testing.T, result func() error) *harness {
 
 func newHarnessWith(t *testing.T, source clock.Source, timing worker.Timing, result func(context.Context) error) *harness {
 	t.Helper()
-	pool := testdb.New(t).Pool
+	return newHarnessOn(testdb.New(t), source, timing, result)
+}
+
+func newHarnessOn(database *testdb.Database, source clock.Source, timing worker.Timing, result func(context.Context) error) *harness {
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	h := &harness{logs: logs, store: repositories.NewStore(pool)}
+	h := &harness{logs: logs, store: repositories.NewStore(database.Pool)}
 	queue := outbox.New(h.store, zeroRandom{}, logger)
 	perform := func(ctx context.Context, _ repositories.ClaimedOutboxRow, _ time.Time) (domain.OutboxDoneReason, error) {
 		h.performs.Add(1)
@@ -188,6 +191,89 @@ func TestPanickingEffectCountsAsAFailedAttempt(t *testing.T) {
 	row := h.row(t)
 	if row.Status != domain.OutboxPending || row.Attempts != 1 || row.LastErrorCode == nil || !strings.Contains(h.logs.String(), "panic.recovered") {
 		t.Fatalf("status %s, attempts %d, code %v", row.Status, row.Attempts, row.LastErrorCode)
+	}
+}
+
+func TestShutdownCancelsClaimWaitingForPool(t *testing.T) {
+	waiting := make(chan struct{}, 1)
+	database := testdb.NewObservedOutbox(t, waiting, nil)
+	h := newHarnessOn(database, clock.System{}, worker.DefaultTiming(), func(context.Context) error { return nil })
+	h.insertDue(t, time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC))
+	release := database.HoldAllConnectionsBut(t, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stopped := core.Run(ctx, slog.New(slog.DiscardHandler), "worker-under-test", func() error { return h.worker.Run(ctx) })
+	select {
+	case <-waiting:
+	case <-time.After(laneDeadline):
+		t.Fatal("the claim did not reach the exhausted pool")
+	}
+
+	cancel()
+	runErr := awaitResult(t, stopped)
+	release()
+
+	row := h.row(t)
+	if runErr != nil || strings.Contains(h.logs.String(), `"msg":"outbox.claim.failed"`) {
+		t.Fatalf("shutdown reported a claim failure: %v", runErr)
+	}
+	if row.Status != domain.OutboxPending || row.Attempts != 0 || h.performs.Load() != 0 {
+		t.Fatalf("status %s, attempts %d, performed %d times", row.Status, row.Attempts, h.performs.Load())
+	}
+}
+
+func TestShutdownDuringClaimSQL(t *testing.T) {
+	t.Run("finish the claim and run its effect", func(t *testing.T) {
+		shutdownDuringClaim(t, false)
+	})
+	t.Run("report a database failure even after shutdown", func(t *testing.T) {
+		shutdownDuringClaim(t, true)
+	})
+}
+
+func shutdownDuringClaim(t *testing.T, failSQL bool) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var started atomic.Int32
+	database := testdb.NewObservedOutbox(t, nil, func() {
+		started.Add(1)
+		cancel()
+	})
+	h := newHarnessOn(database, clock.System{}, worker.DefaultTiming(), func(context.Context) error { return nil })
+	h.insertDue(t, time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC))
+	if failSQL {
+		const overflow = `INSERT INTO outbox (id, lane, priority, kind, payload, idempotency_key, status, attempts, next_attempt_at, created_at)
+			SELECT $1, lane, priority, kind, payload, 'effect:overflow', status, 2147483647, next_attempt_at, created_at
+			FROM outbox WHERE id = $2`
+		if _, err := database.Pool.Exec(t.Context(), overflow, domain.OutboxID{2}, domain.OutboxID{1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stopped := core.Run(ctx, slog.New(slog.DiscardHandler), "worker-under-test", func() error { return h.worker.Run(ctx) })
+	runErr := awaitResult(t, stopped)
+
+	if started.Load() != 1 {
+		t.Fatalf("got %d claim queries, want one", started.Load())
+	}
+	row := h.row(t)
+	failed := strings.Contains(h.logs.String(), `"msg":"outbox.claim.failed"`)
+	if failSQL {
+		var failure interface{ SQLState() string }
+		if !errors.As(runErr, &failure) || failure.SQLState() != "22003" || !failed {
+			t.Fatalf("expected a reported PostgreSQL integer overflow during claim, got %v", runErr)
+		}
+		if row.Status != domain.OutboxPending || row.Attempts != 0 || h.performs.Load() != 0 {
+			t.Fatalf("status %s, attempts %d, performed %d times", row.Status, row.Attempts, h.performs.Load())
+		}
+		return
+	}
+	if runErr != nil || failed {
+		t.Fatalf("shutdown reported a claim failure: %v", runErr)
+	}
+	if row.Status != domain.OutboxDone || row.Attempts != 1 || h.performs.Load() != 1 {
+		t.Fatalf("status %s, attempts %d, performed %d times", row.Status, row.Attempts, h.performs.Load())
 	}
 }
 

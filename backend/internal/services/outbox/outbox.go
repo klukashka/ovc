@@ -39,11 +39,23 @@ func New(store *repositories.Store, random core.RandomSource, logger *slog.Logge
 }
 
 func (s *Service) Claim(ctx context.Context, lane domain.OutboxLane, limit int32, now time.Time) ([]Claim, error) {
+	return s.claim(ctx, lane, limit, now, s.store.Repositories().Outbox.Claim)
+}
+
+func (s *Service) ClaimForWorker(ctx, stop context.Context, lane domain.OutboxLane, limit int32, now time.Time) ([]Claim, error) {
+	return s.claim(ctx, lane, limit, now, func(ctx context.Context, claim repositories.OutboxClaim) ([]Row, error) {
+		return s.store.ClaimOutbox(ctx, stop, claim)
+	})
+}
+
+func (s *Service) claim(ctx context.Context, lane domain.OutboxLane, limit int32, now time.Time,
+	claimRows func(context.Context, repositories.OutboxClaim) ([]Row, error),
+) ([]Claim, error) {
 	lease, err := core.NewID[domain.LeaseToken](s.random)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.Repositories().Outbox.Claim(ctx, repositories.OutboxClaim{
+	rows, err := claimRows(ctx, repositories.OutboxClaim{
 		Lane: lane, Now: now, Limit: limit, Lease: lease, LeaseEnds: now.Add(LeaseDuration),
 	})
 	if err != nil {
