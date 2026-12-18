@@ -831,3 +831,57 @@ func TestOperatorIsTrimmedAndOnlyTheWorkerAndTheTestControlAPINeedIt(t *testing.
 		t.Fatalf("the API %v, ovc-admin %v and ovc-admin under test control %v needed the operator", apiErr, adminErr, controlledAdminErr)
 	}
 }
+
+func TestPublicOperatorRequiresExplicitPublicationAndCompleteDetails(t *testing.T) {
+	values := validValues()
+	values["OVC_OPERATOR_NAME"] = "Synthetic Operator"
+	values["OVC_OPERATOR_EMAIL"] = "contact@example.test"
+	values["OVC_OPERATOR_ADDRESS"] = "  Test Street  "
+	lookup := lookupFrom(values)
+
+	hidden, hiddenErr := core.Load(lookup, core.ProcessAPI)
+	values["OVC_PUBLISH_OPERATOR"] = "true"
+	visible, visibleErr := core.Load(lookup, core.ProcessAPI)
+
+	if hiddenErr != nil || visibleErr != nil {
+		t.Fatal(hiddenErr, visibleErr)
+	}
+	if hidden.PublicOperator != (core.PublicOperator{}) {
+		t.Fatal("published without opt-in")
+	}
+	profile := visible.PublicOperator
+	if profile.Contact().Name() != "Synthetic Operator" || profile.Contact().Email() != "contact@example.test" || profile.Address() != "Test Street" {
+		t.Fatal("unexpected public profile")
+	}
+}
+
+func TestInvalidPublicOperatorFailsClosed(t *testing.T) {
+	for key, value := range map[string]string{"OVC_PUBLISH_OPERATOR": "invalid", "OVC_OPERATOR_NAME": "", "OVC_OPERATOR_EMAIL": "invalid", "OVC_OPERATOR_ADDRESS": "private\nline"} {
+		t.Run(key, func(t *testing.T) {
+			values := validValues()
+			values["OVC_PUBLISH_OPERATOR"] = "true"
+			values["OVC_OPERATOR_NAME"] = "Synthetic Operator"
+			values["OVC_OPERATOR_EMAIL"] = "contact@example.test"
+			values["OVC_OPERATOR_ADDRESS"] = "Test Street"
+			values[key] = value
+
+			_, err := core.Load(lookupFrom(values), core.ProcessAPI)
+
+			if err == nil || !strings.Contains(err.Error(), key) || strings.Contains(err.Error(), "private") {
+				t.Fatal("expected a redacted configuration error")
+			}
+		})
+	}
+}
+
+func TestExampleAddressCannotBePublished(t *testing.T) {
+	values := validValues()
+	values["OVC_PUBLISH_OPERATOR"] = "true"
+	values["OVC_OPERATOR_ADDRESS"] = "REPLACE_WITH_PUBLIC_ADDRESS"
+
+	_, err := core.Load(lookupFrom(values), core.ProcessAPI)
+
+	if err == nil || !strings.Contains(err.Error(), "OVC_OPERATOR_ADDRESS") {
+		t.Fatal("accepted the example address")
+	}
+}

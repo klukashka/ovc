@@ -90,6 +90,7 @@ type Auth struct {
 }
 
 type router struct {
+	operator    core.PublicOperator
 	api         huma.API
 	auth        Auth
 	files       *files.Service

@@ -1,6 +1,6 @@
 ---
-version: 2026-11-26.1
-date: 2026-11-26
+version: 2026-12-18.1
+date: 2026-12-18
 status: draft
 ---
 
@@ -10,12 +10,12 @@ status: draft
 
 **1. Parties and acceptance.**
 
-- The agreement is made between the individual entrepreneur [full name], OGRNIP [OGRNIP], INN [INN] (the operator), and a user of the OVC service (the service).
-- The agreement is a public offer of the free use of the service. A user accepts it by pressing the button that creates the account, next to which the agreement is linked. Ticking the consent to the processing of personal data does not accept the agreement. [verify: articles 428, 435, 437 and 438 of the Civil Code and whether this form of acceptance suffices]
+- This agreement is between the individual running the OVC closed beta (the operator) and the invited participant (the user). The operator’s details appear at the top of this document.
+- By creating an account, the user accepts this agreement and confirms that they meet the conditions for their role and age. Consent to personal data processing is separate.
 
 **2. Subject.**
 
-- The operator provides free access to the service for tutors teaching students: video lessons, chats, the schedule and homework.
+- The OVC closed beta is free. There is no subscription, charge or automatic transition to a paid plan. Students and tutors arrange payment for lessons separately. Some features may be unavailable.
 - The service is not an educational organisation; the tutor teaches. [verify: the wording on the service's status]
 
 **3. Accounts.**
@@ -25,7 +25,7 @@ status: draft
 
 **4. The tutor's obligations.**
 
-- A tutor warrants that each student agreed to be invited and to the data the tutor enters about them.
+- By entering student data or sending an invitation, the tutor confirms that the student agrees to both the entry of their data and the invitation and meets the age conditions. Do not create cards for children under 14 in the closed beta.
 - A tutor keeps students' data in the service, enters no more than needed and puts no special categories of personal data in notes and chats without need.
 - Notes about a student are the student's personal data; the operator may disclose them to the student on a lawful request.
 - Content a tutor posts must be lawful.
@@ -38,7 +38,7 @@ status: draft
 **6. Content rules.**
 
 - Unlawful content, insults, harassment and unsolicited messages are prohibited.
-- Complaints go to [email address for requests]. The operator may block an account or remove content that breaks the agreement.
+- Complaints go to the operator’s email address shown at the top of this document. The operator may block an account or remove content that breaks the agreement.
 
 **7. Uploaded materials.**
 
@@ -67,9 +67,11 @@ status: draft
 
 **13. Minors.**
 
-- [The position on users aged 14 to 17 will be set by a separate decision.]
+- Tutors must be at least 18. Students aged 18 and over may participate independently. Children under 14 may not participate in the closed beta.
+- By accepting this agreement, students aged 14–17 confirm that their parent or other legal representative agrees to their use of OVC. Where separate permission is required, they must obtain it before using the service.
+- A student’s statement does not establish the representative’s authority. Contact the operator about a child’s participation or ending access. [verify: adequacy of the declaration and the procedure for minors]
 
 **14. Governing law and contacts.**
 
 - The law of the Russian Federation applies to the agreement. Disputes are resolved as the law provides.
-- Contact the operator at [email address for requests].
+- Contact the operator at the operator’s email address shown at the top of this document.

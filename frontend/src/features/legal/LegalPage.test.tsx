@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { legalDocumentNames, legalLanguages } from '../../legal/document.ts';
-import { LegalText } from './LegalPage.tsx';
+import { LegalText, OperatorContact } from './LegalPage.tsx';
 
 const allowedElements: ReadonlySet<string> = new Set(['DIV', 'P', 'STRONG', 'EM', 'CODE', 'UL', 'OL', 'LI', 'A', 'BR']);
 
@@ -39,4 +39,26 @@ describe('the legal texts', () => {
     expect(shown.flatMap((text) => text.hrefs).filter((href) => !href.startsWith('https:'))).toEqual([]);
     expect(shown.every((text) => text.paragraphs > 3)).toBe(true);
   });
+});
+
+test('operator details stay plain text and incomplete profiles disclose nothing', async () => {
+  const i18n = await createI18n('ru');
+  const data = { name: '<em>Example</em>', email: 'contact@example.test', address: '**Street**' };
+
+  const visible = render(
+    <I18nextProvider i18n={i18n}>
+      <OperatorContact data={data} />
+    </I18nextProvider>,
+  );
+  const hidden = render(
+    <I18nextProvider i18n={i18n}>
+      <OperatorContact data={{ ...data, address: '' }} />
+    </I18nextProvider>,
+  );
+
+  expect(visible.container.textContent).toContain(data.name);
+  expect(visible.container.textContent).toContain(data.address);
+  expect(visible.container.querySelector('em')).toBeNull();
+  expect(hidden.container.textContent).not.toContain(data.email);
+  expect(hidden.container.querySelector('[role="status"]')).not.toBeNull();
 });

@@ -248,6 +248,11 @@ export const en: Resources = {
     stopStudying: 'Stop studying',
   },
   legal: {
+    operator: 'Operator',
+    address: 'Postal address',
+    email: 'Email',
+    loading: 'Loading operator details…',
+    unavailable: 'Operator details are unavailable. Do not submit personal data until they are published.',
     version: 'Version {version}, {date}',
   },
   fieldErrors: {
