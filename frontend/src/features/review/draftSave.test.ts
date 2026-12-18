@@ -1,10 +1,18 @@
+import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, test } from 'vitest';
 
 import { apiErrorFrom } from '../../lib/api/client.ts';
 import { type ManualScheduler, manualScheduler } from '../../lib/api/fakeTransport.ts';
 import type { DraftBody, ReviewSubmission, SaveOutcome, SaveRequest } from './api.ts';
 import type { DraftPosition } from './draft.ts';
-import { DraftSave, type DraftRefusal, draftRetryDelaysMilliseconds, draftSaveDelayMilliseconds } from './draftSave.ts';
+import {
+  DraftSave,
+  type DraftRefusal,
+  draftRetryDelaysMilliseconds,
+  draftSaveDelayMilliseconds,
+  newerDraft,
+} from './draftSave.ts';
+import { reviewSubmissionKey } from './keys.ts';
 
 interface PendingSave {
   readonly request: SaveRequest;
@@ -63,6 +71,7 @@ class ReviewServer {
 }
 
 interface Setup {
+  readonly cache: QueryClient;
   readonly scheduler: ManualScheduler;
   readonly server: ReviewServer;
   readonly save: DraftSave;
@@ -72,6 +81,8 @@ interface Setup {
 }
 
 function setup(position: DraftPosition = { revision: 1, version: 0 }): Setup {
+  const cache = new QueryClient();
+  const key = reviewSubmissionKey('submission-1');
   const scheduler = manualScheduler();
   const server = new ReviewServer();
   const saved: ReviewSubmission[] = [];
@@ -87,19 +98,22 @@ function setup(position: DraftPosition = { revision: 1, version: 0 }): Setup {
       return `save-${String(ids)}`;
     },
     send: server.send,
+    cachedSubmission: () => cache.getQueryData<ReviewSubmission>(key),
   });
   save.handle({
     onSaved: (submission) => {
+      cache.setQueryData<ReviewSubmission>(key, (cached) => newerDraft(cached, submission));
       saved.push(submission);
     },
     onSavedAfterLeaving: (submission) => {
+      cache.setQueryData<ReviewSubmission>(key, (cached) => newerDraft(cached, submission));
       savedAfterLeaving.push(submission);
     },
     onRefused: (refusal) => {
       refused.push(refusal);
     },
   });
-  return { scheduler, server, save, saved, savedAfterLeaving, refused };
+  return { cache, scheduler, server, save, saved, savedAfterLeaving, refused };
 }
 
 const networkError = apiErrorFrom(0, undefined);
@@ -249,6 +263,142 @@ describe('review draft autosave', () => {
 
     expect(conflicted).toBe(false);
     expect(save.snapshot()).toBe('saving');
+  });
+
+  test('a late save cannot replace a newer cached draft', () => {
+    const cached = submissionAt({ revision: 1, version: 3 });
+    const saved = submissionAt({ revision: 1, version: 2 });
+
+    const result = newerDraft(cached, saved);
+
+    expect(result).toBe(cached);
+    expect(newerDraft(saved, cached)).toBe(cached);
+  });
+
+  test('a cached refetch blocks the publish flush before the page effect runs', async () => {
+    const { cache, server, save, saved } = setup({ revision: 1, version: 1 });
+    const latest = submissionAt({ revision: 1, version: 3 });
+    const key = reviewSubmissionKey(latest.id);
+    save.changed(body('mine'));
+    const clean = save.flush(true);
+
+    cache.setQueryData(key, latest);
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 2 }) });
+
+    await expect(clean).resolves.toBe(false);
+    expect(save.snapshot()).toBe('conflict');
+    expect(save.unsaved).toBe(true);
+    expect(saved).toHaveLength(0);
+    expect(cache.getQueryData(key)).toBe(latest);
+  });
+
+  test('a newer draft cached after a clean flush still blocks publication', async () => {
+    const { cache, save } = setup({ revision: 1, version: 2 });
+    const latest = submissionAt({ revision: 1, version: 3 });
+
+    const clean = await save.flush(true);
+    cache.setQueryData(reviewSubmissionKey(latest.id), latest);
+    const ready = save.canPublish();
+
+    expect(clean).toBe(true);
+    expect(ready).toBe(false);
+    expect(save.snapshot()).toBe('conflict');
+  });
+
+  test('a late save after leaving cannot revive a points-only publication', async () => {
+    const { cache, server, save, savedAfterLeaving } = setup({ revision: 2, version: 1 });
+    const stored = submissionAt({ revision: 2, version: 2 });
+    const published = { ...stored, draft: null, published: stored.draft };
+    const key = reviewSubmissionKey(stored.id);
+    save.changed(body('mine'));
+    save.leave();
+
+    cache.setQueryData(key, published);
+    await server.pending(0).answer({ kind: 'saved', submission: stored });
+
+    expect(newerDraft(published, stored)).toBe(published);
+    expect(cache.getQueryData(key)).toBe(published);
+    expect(savedAfterLeaving).toHaveLength(0);
+    expect(save.snapshot()).toBe('conflict');
+    expect(newerDraft(published, submissionAt({ revision: 3, version: 1 })).draft?.revision).toBe(3);
+  });
+
+  test('a newer refetch during a save blocks publication and keeps later typing unsaved', async () => {
+    const { scheduler, server, save, saved } = setup({ revision: 1, version: 1 });
+    save.changed(body('mine'));
+    const clean = save.flush();
+    save.changed(body('mine and more'));
+
+    save.observed({ revision: 1, version: 3 });
+    save.observed({ revision: 1, version: 2 });
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 2 }) });
+    scheduler.pass(draftSaveDelayMilliseconds * 2);
+
+    await expect(clean).resolves.toBe(false);
+    expect(save.snapshot()).toBe('conflict');
+    expect(save.unsaved).toBe(true);
+    expect(saved).toHaveLength(0);
+    expect(server.received).toHaveLength(1);
+  });
+
+  test('a different revision observed during a save conflicts even at a lower version', async () => {
+    const { server, save } = setup({ revision: 1, version: 4 });
+    save.changed(body('mine'));
+    const clean = save.flush();
+
+    save.observed({ revision: 2, version: 0 });
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 5 }) });
+
+    await expect(clean).resolves.toBe(false);
+    expect(save.snapshot()).toBe('conflict');
+    expect(save.unsaved).toBe(true);
+  });
+
+  test('a refetch matching the save response leaves the draft clean', async () => {
+    const { server, save, saved } = setup({ revision: 1, version: 1 });
+    const position = { revision: 1, version: 2 };
+    const stored = submissionAt(position);
+    save.changed(body('mine'));
+    const clean = save.flush();
+
+    save.observed(position);
+    await server.pending(0).answer({ kind: 'saved', submission: stored });
+
+    await expect(clean).resolves.toBe(true);
+    expect(save.snapshot()).toBe('saved');
+    expect(save.unsaved).toBe(false);
+    expect(saved).toEqual([stored]);
+  });
+
+  test('retrying the same save retains the newer observation until a definitive answer', async () => {
+    const { scheduler, server, save } = setup({ revision: 1, version: 1 });
+    save.changed(body('mine'));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    save.observed({ revision: 1, version: 3 });
+
+    await server.pending(0).answer({ kind: 'retry', retryAfterSeconds: null, error: networkError });
+    save.retryNow();
+    await server.pending(1).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 2 }) });
+
+    expect(server.pending(1).request).toEqual(server.pending(0).request);
+    expect(save.snapshot()).toBe('conflict');
+    expect(save.unsaved).toBe(true);
+  });
+
+  test('a newer refetch prevents a follow-up save when leaving with unsaved edits', async () => {
+    const { scheduler, server, save, savedAfterLeaving } = setup({ revision: 1, version: 1 });
+    save.changed(body('mine'));
+    scheduler.pass(draftSaveDelayMilliseconds);
+    save.observed({ revision: 1, version: 3 });
+    save.changed(body('mine and more'));
+    save.leave();
+
+    await server.pending(0).answer({ kind: 'saved', submission: submissionAt({ revision: 1, version: 2 }) });
+
+    expect(savedAfterLeaving).toHaveLength(0);
+    expect(server.received).toHaveLength(1);
+    expect(save.snapshot()).toBe('conflict');
+    expect(save.unsaved).toBe(true);
   });
 
   test('a forced flush creates the draft when none exists and nothing changed', async () => {
