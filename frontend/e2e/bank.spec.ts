@@ -513,6 +513,42 @@ test.describe('общий банк', () => {
     await expect(page.getByText(`Показано 20 из ${String(bank.fillerCount + 2)}`, { exact: true })).toBeVisible();
   });
 
+  test('"Show more" cannot interrupt a new search or reuse the previous cursor', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    await choose(page, 'Предмет', bank.subject.name);
+    await showButton(page).click();
+    await removeChip(page, bank.subject.name).waitFor();
+    const more = page.getByRole('button', { name: 'Показать ещё', exact: true });
+    await more.waitFor();
+    await chooseLine(page, bank, 1);
+    const release = await held.hold(page, sharedSearch);
+    const searches = trackBankSearches(page);
+    const requested = page.waitForRequest(sharedSearch);
+
+    try {
+      await showButton(page).click();
+      await requested;
+      await more.press('Enter');
+      const blocked = await more.isDisabled();
+      await release();
+      await page.getByText(`Показано 20 из ${String(bank.fillerCount)}`, { exact: true }).waitFor();
+      const beforePaging = [...searches.requests];
+      await more.click();
+
+      expect(blocked).toBe(true);
+      expect(beforePaging).toEqual(['POST']);
+      await expect(page.getByRole('heading', { level: 2, name: 'Задание 21', exact: true })).toBeFocused();
+      await expect(taskSection(page, 21)).toContainText('Линия 1');
+      await expect(more).toHaveCount(0);
+      expect(searches.requests).toEqual(['POST', 'POST']);
+    } finally {
+      searches.dispose();
+      await release();
+    }
+  });
+
   test('"Show more" loads the next page and moves focus to the first new task heading', async ({
     page,
     deployment,

@@ -130,6 +130,9 @@ export function useBankSearch(): BankSearch {
   );
 
   const more = useCallback(async (): Promise<SearchOutcome> => {
+    if (pending.current?.load === 'search') {
+      return superseded;
+    }
     const current = shown.current;
     const cursor = current?.nextCursor ?? null;
     if (current === null || cursor === null) {

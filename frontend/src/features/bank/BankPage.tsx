@@ -179,11 +179,13 @@ function AppliedFilters({
 function TaskList({
   results,
   loadingMore,
+  searching,
   onMore,
   pictures,
 }: {
   readonly results: SearchResults;
   readonly loadingMore: boolean;
+  readonly searching: boolean;
   readonly onMore: () => void;
   readonly pictures: PictureRecovery;
 }): ReactElement {
@@ -218,6 +220,7 @@ function TaskList({
       {results.nextCursor === null ? null : (
         <ShowMoreButton
           busy={loadingMore}
+          blocked={searching}
           progress={{ shown: Math.min(results.tasks.length, results.total), total: results.total }}
           onMore={() => {
             markLoadingMore();
@@ -382,6 +385,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
             key={listed.searchId}
             results={listed}
             loadingMore={loading === 'more'}
+            searching={loading === 'search'}
             onMore={() => {
               void more().then((outcome) => {
                 if (outcome.kind !== 'superseded') {
