@@ -736,7 +736,7 @@ func (s *Service) checkSplitOverlap(
 func (s *Service) queueSeriesChanged(
 	ctx context.Context, repos repositories.Repositories, write lessonWrite, audience jobAudience, affected []domain.LessonID, now time.Time,
 ) error {
-	if len(affected) == 0 {
+	if len(affected) == 0 || len(audience.members) == 0 {
 		return nil
 	}
 	operation, err := core.NewID[domain.OperationID](s.deps.Random)
@@ -747,6 +747,10 @@ func (s *Service) queueSeriesChanged(
 	for _, lesson := range affected[:min(len(affected), domain.SeriesChangeLessonLimit)] {
 		listed = append(listed, hexID(lesson))
 	}
+	batch := repositories.NewOutboxRows{
+		Lane: domain.LaneEmail, Priority: domain.PriorityNormal, Kind: domain.EventLessonSeriesChanged,
+		NextAttemptAt: now, CreatedAt: now, Rows: make([]repositories.QueuedOutboxRow, 0, len(audience.members)),
+	}
 	for _, target := range audience.students() {
 		key := domain.SeriesChangedKey(operation, target)
 		payload, err := encodeJSON(domain.SeriesChangedPayload{
@@ -755,13 +759,14 @@ func (s *Service) queueSeriesChanged(
 		if err != nil {
 			return err
 		}
-		if err := s.queueLessonEmail(ctx, repos, lessonEmail{
-			kind: domain.EventLessonSeriesChanged, priority: domain.PriorityNormal, payload: payload, key: key, now: now,
-		}); err != nil {
+		id, err := core.NewID[domain.OutboxID](s.deps.Random)
+		if err != nil {
 			return err
 		}
+		batch.Rows = append(batch.Rows, repositories.QueuedOutboxRow{ID: id, Payload: payload, IdempotencyKey: key})
 	}
-	return nil
+	_, err = repos.Outbox.InsertAll(ctx, batch)
+	return err
 }
 
 func (s *Service) signalCovered(ctx context.Context, repos repositories.Repositories, write lessonWrite) error {

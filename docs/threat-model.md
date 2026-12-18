@@ -4,6 +4,10 @@ Status: rewritten 2026-10-20 for the tutor-centric product and amended the same 
 
 The assets OVC protects, the actors who might threaten them, the trust boundaries, and the control that answers each threat, with a link to the specification that defines it. Every change that touches a trust boundary maps itself to the identifiers here and updates this file in the same change ([AGENTS.md](../AGENTS.md#security)).
 
+## Lesson series email delivery
+
+T-18 and T-20, updated 2026-12-18, pending owner review. A series edit or cancellation can expose lesson identifiers to an unintended recipient or multiply database work while the schedule is locked. The schedule transaction queues one batch for the current audience. Each student has a separate payload and a key scoped to the operation and recipient. Empty audiences, unchanged edits and repeated cancellations queue no email. The [dispatch checks](../knowledge/specs/notifications.md) still verify lesson visibility for each recipient. Batching reduces database calls while email volume still depends on audience size and remains subject to the daily cap.
+
 ## Assets
 
 - Financial records: prices, entries, payment marks, receipts, income and expenses (planned).
