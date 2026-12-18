@@ -259,7 +259,9 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       }
       setRefusals((count) => count + 1);
       if (outcome.refusal.error.status === 422 && outcome.refusal.error.fieldCode('q') !== undefined) {
-        setQueryProblem(t('bank.enterWord'));
+        if (searchField.current?.value === applied.query) {
+          setQueryProblem(t('bank.enterWord'));
+        }
         return;
       }
       setProblem(outcome.refusal);

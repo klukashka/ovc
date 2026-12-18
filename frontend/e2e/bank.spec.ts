@@ -30,6 +30,7 @@ import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
 import { HeldRequests } from './held-requests.ts';
 import {
+  afterTwoFrames,
   boxOf,
   liftByHandle,
   liftDistance,
@@ -258,6 +259,59 @@ test.describe('общий банк', () => {
 
     expect(shared).toEqual(expected);
     expect(copy).toEqual(expected);
+  });
+
+  test('a late search refusal leaves the corrected query and its focus intact', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    const field = page.getByRole('search').getByRole('searchbox');
+    const tasks = page.getByRole('list', { name: 'Задания', exact: true });
+    const release = await held.hold(page, sharedSearch);
+    diagnostics.expectFailure({ method: 'POST', path: searchPath, status: 422 });
+    await field.fill('!!!');
+    const posted = page.waitForRequest((request) => request.url().endsWith(searchPath) && request.method() === 'POST');
+    await showButton(page).click();
+    await posted;
+    await page.locator('div[aria-busy="true"]').filter({ has: tasks }).waitFor();
+    const response = page.waitForResponse(sharedSearch);
+
+    await field.fill(searchWord);
+    await release();
+    await page.locator('div[aria-busy="false"]').filter({ has: tasks }).waitFor();
+    await afterTwoFrames(page);
+
+    expect((await response).status()).toBe(422);
+    await expect(field).toHaveValue(searchWord);
+    await expect(field).toBeFocused();
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(field).not.toHaveAttribute('aria-describedby');
+    await expect(page.getByText('Введите слово для поиска.', { exact: true })).toHaveCount(0);
+  });
+
+  test('a refusal for the current search query describes the invalid field', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    const field = page.getByRole('search').getByRole('searchbox');
+    diagnostics.expectFailure({ method: 'POST', path: searchPath, status: 422 });
+    await field.fill('!!!');
+
+    await showButton(page).click();
+
+    await expect(field).toHaveValue('!!!');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(field).toHaveAccessibleDescription('Введите слово для поиска.');
+    await expect(page.getByText('Введите слово для поиска.', { exact: true })).toBeVisible();
+    await expect(showButton(page)).toBeFocused();
   });
 
   test('the icon-only search submit shows its accessible name on hover', async ({ page, deployment }) => {
