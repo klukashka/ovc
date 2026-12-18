@@ -728,3 +728,9 @@ The three local Codex review skills under `.agents/skills/` use synthetic data a
 ## FC after the Vite update (T-41)
 
 Owner decision of 2026-12-16, wording pending owner review. Dropping a test patch while rebuilding FC could silently remove a check. The [one-time FC decision](decisions/0018-targeted-checks-and-merge-gate.md#fc-after-the-vite-update) requires the external-login spec to match the integrated blob and the remaining seven patches to match the reviewed change. Verify the base and the complete browser inventory before accepting a fresh full gate. The previous failures remain recorded. No other change inherits this exception.
+
+## Operator-only rehearsal (T-19, T-36, T-39)
+
+Pending owner review, 2026-12-18. [ADR-0031](decisions/0031-private-rehearsal.md) trusts the dedicated host and its Docker administrators. Only the SSH operator may reach the loopback HTTPS listener. The database and storage listen on container loopback. Images are digest-pinned. Exclude generated credentials, TLS keys and cold snapshots from Git and the transfer bundle. Generate them only in the private deployment directory on the host. The local mail sink contains sensitive test links. Never log it or load real data. Keep test control off and reject test paths at the proxy. The SSH address exception and self-signed certificate end with this rehearsal.
+
+T-19, T-36 and T-39 (pending owner review). Verify the exact loopback-only Compose profile, initializer and proxy before launch. The rehearsal uses only a disposable test database, fake meetings and the local mail sink. A changed profile requires explicit review and new digests. Keep the bundle under operator control. Checksums detect drift and do not authenticate a hostile bundle.

@@ -38,6 +38,7 @@ One record per significant decision, in the MADR shape: context, decision, alter
 | [ADR-0028](0028-lessons-without-an-account.md) | Lessons without an account, provisional access and transfer of future lessons and ledgers (pending owner review) | accepted, 2026-12-15 |
 | [ADR-0029](0029-finance-ledger.md) | Append-only ledgers, charges, reversals and student payment marks (pending owner review) | accepted, 2026-12-15 |
 | [ADR-0030](0030-receipt-upload-cleanup-adoption.md) | Receipt uploads adopt the durable journal with a separate limit of 256 unresolved intents (pending owner review) | accepted, 2026-12-15 |
+| [ADR-0031](0031-private-rehearsal.md) | Operator-only rehearsal on VK Cloud (pending owner review) | accepted for preparation, 2026-12-18 |
 
 ## Writing a new record
 
