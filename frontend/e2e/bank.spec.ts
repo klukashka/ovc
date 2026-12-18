@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, registerTutor, seedAccount, signInThroughTheApi } from './accounts.ts';
 import { pictureFile } from './assignment.ts';
@@ -27,7 +27,7 @@ import {
   trackBankSearches,
 } from './bank-picture-outage.ts';
 import type { Deployment } from './deployment.ts';
-import { diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
+import { type PageDiagnostics, diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
 import { HeldRequests } from './held-requests.ts';
 import {
   boxOf,
@@ -38,6 +38,7 @@ import {
   placeholderTopReaches,
   tallViewport,
 } from './pointerDrag.ts';
+import { isCancellationText } from './request-failures.ts';
 
 const searchPath = '/api/v1/bank/shared/search';
 const ownSearchPath = '/api/v1/bank/own/search';
@@ -128,6 +129,29 @@ const searchWord = 'органоид';
 
 function removeChip(page: Page, name: string): Locator {
   return page.getByRole('button', { name: `Убрать фильтр: ${name}`, exact: true });
+}
+
+async function interruptSearch(
+  page: Page,
+  diagnostics: PageDiagnostics,
+  start: Locator,
+  next: Locator,
+): Promise<Request> {
+  const release = await held.hold(page, sharedSearch);
+  const started = page.waitForRequest(sharedSearch);
+  await start.click();
+  const first = await started;
+  const replacing = page.waitForRequest(sharedSearch);
+  await next.click();
+  const second = await replacing;
+  await release();
+  await first.response();
+  if (isCancellationText(first.failure()?.errorText ?? '')) {
+    diagnostics.expectAbortedRequest(/^\/api\/v1\/bank\/shared\/search$/);
+  }
+  const response = await second.response();
+  if (response?.status() !== 200) throw new Error('The replacement search did not succeed');
+  return second;
 }
 
 function resetFilters(page: Page): Locator {
@@ -396,6 +420,69 @@ test.describe('общий банк', () => {
     await expect(removeChip(page, 'Один вариант')).toHaveCount(0);
   });
 
+  test('two quick removals restore the full list', async ({ page, deployment, diagnostics }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    const count = page.getByText(/^Найдено \d/);
+    const initial = await count.innerText();
+    await choose(page, 'Предмет', bank.subject.name);
+    await choose(page, 'Тип блока', 'Один вариант');
+    await showButton(page).click();
+    await removeChip(page, 'Один вариант').waitFor();
+
+    await interruptSearch(page, diagnostics, removeChip(page, bank.subject.name), removeChip(page, 'Один вариант'));
+
+    await expect(resetFilters(page)).toHaveCount(0);
+    await expect(count).toHaveText(initial);
+    await expect(page.getByLabel('Предмет', { exact: true })).toHaveValue('');
+    await expect(page.getByLabel('Тип блока', { exact: true })).toHaveValue('');
+    await expect(page.getByRole('search').getByRole('searchbox')).toBeFocused();
+  });
+
+  test('two quick removals keep an unsubmitted query separate from the listed query', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+    const field = page.getByRole('search').getByRole('searchbox');
+    await field.fill('клетка');
+
+    await interruptSearch(page, diagnostics, removeChip(page, bank.subject.name), removeChip(page, 'Один вариант'));
+
+    await expect(removeChip(page, `«${searchWord}»`)).toBeFocused();
+    await expect(removeChip(page, bank.subject.name)).toHaveCount(0);
+    await expect(removeChip(page, 'Один вариант')).toHaveCount(0);
+    await expect(field).toHaveValue('клетка');
+  });
+
+  test('loading more cancels a pending removal before the next chip is removed', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    await choose(page, 'Предмет', bank.subject.name);
+    await page.getByRole('search').getByRole('searchbox').fill(searchWord);
+    await showButton(page).click();
+    await removeChip(page, `«${searchWord}»`).waitFor();
+    const more = page.getByRole('button', { name: 'Показать ещё', exact: true });
+    await interruptSearch(page, diagnostics, removeChip(page, bank.subject.name), more);
+    await page.getByRole('heading', { name: 'Задание 21', exact: true }).waitFor();
+
+    await removeChip(page, `«${searchWord}»`).click();
+
+    await expect(removeChip(page, `«${searchWord}»`)).toHaveCount(0);
+    await expect(removeChip(page, bank.subject.name)).toBeFocused();
+    await expect(page.getByText(`Найдено ${String(bank.fillerCount + 2)} задания`)).toBeVisible();
+  });
+
   test('removing the last chip focuses the previous chip', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
@@ -531,6 +618,43 @@ test.describe('общий банк', () => {
       page.getByRole('heading', { level: 2, name: `Задание ${String(bank.fillerCount + 2)}` }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0);
+  });
+
+  test('a refused removal announces the error and keeps focus on the pressed chip', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'));
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+    deployment.administer(['bank', 'nodes', 'retire', bank.subject.id]);
+    diagnostics.expectFailure({ method: 'POST', path: searchPath, status: 404 });
+    const chip = removeChip(page, 'Один вариант');
+    await chip.focus();
+
+    await chip.press('Enter');
+
+    await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+    await expect(chip).toBeFocused();
+    await expect(removeChip(page, bank.subject.name)).toBeVisible();
+  });
+
+  test('a refused pointer removal keeps focus on the clicked chip', async ({ page, deployment, diagnostics }) => {
+    const bank = await seedSharedBank(deployment, await seedVerifiedUser(deployment, 'Оператор'));
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+    deployment.administer(['bank', 'nodes', 'retire', bank.subject.id]);
+    diagnostics.expectFailure({ method: 'POST', path: searchPath, status: 404 });
+    const chip = removeChip(page, 'Один вариант');
+
+    await chip.click();
+
+    await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+    await expect(chip).toBeFocused();
+    await expect(removeChip(page, bank.subject.name)).toBeVisible();
   });
 
   test('after a refused chip removal, a search that changes the chips leaves focus on «Показать»', async ({
@@ -921,6 +1045,77 @@ test.describe('переключение банка', () => {
   function bankButton(page: Page, name: string): Locator {
     return page.getByRole('group', { name: 'Банк', exact: true }).getByRole('button', { name, exact: true });
   }
+
+  test('a bank switch keeps the filters and draft after pagination cancels a chip removal', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    const field = page.getByRole('search').getByRole('searchbox');
+    await choose(page, 'Предмет', bank.subject.name);
+    await field.fill(searchWord);
+    await showButton(page).click();
+    await removeChip(page, `«${searchWord}»`).waitFor();
+    await field.fill('клетка');
+    const more = page.getByRole('button', { name: 'Показать ещё', exact: true });
+    await interruptSearch(page, diagnostics, removeChip(page, bank.subject.name), more);
+    await page.getByRole('heading', { name: 'Задание 21', exact: true }).waitFor();
+    const release = await held.hold(page, ownSearch);
+    const switched = page.waitForRequest(
+      (request) => request.url().endsWith(ownSearchPath) && request.method() === 'POST',
+    );
+
+    await bankButton(page, 'Мой банк').click();
+    const request = await switched;
+    const filters: unknown = request.postDataJSON();
+    await release();
+    const response = await request.response();
+
+    expect(response?.status()).toBe(200);
+    expect(filters).toEqual({ subject_id: bank.subject.id, q: searchWord });
+    await expect(page.getByRole('heading', { name: 'Ничего не найдено' })).toBeVisible();
+    await expect(removeChip(page, bank.subject.name)).toBeVisible();
+    await expect(removeChip(page, `«${searchWord}»`)).toBeVisible();
+    await expect(field).toHaveValue('клетка');
+  });
+
+  test('removing a subject during a switch back keeps the shared collection, order and draft', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    const field = page.getByRole('search').getByRole('searchbox');
+    await choose(page, 'Коллекция', 'Не проверено');
+    await choose(page, 'Сортировка', 'Сначала ФИПИ');
+    await choose(page, 'Предмет', bank.subject.name);
+    await showButton(page).click();
+    await removeChip(page, 'Не проверено').waitFor();
+    await bankButton(page, 'Мой банк').click();
+    await page.getByRole('heading', { name: 'Ничего не найдено' }).waitFor();
+    await field.fill('клетка');
+
+    const request = await interruptSearch(
+      page,
+      diagnostics,
+      bankButton(page, 'Общий банк'),
+      removeChip(page, bank.subject.name),
+    );
+
+    expect(request.method()).toBe('POST');
+    expect(request.postDataJSON()).toEqual({ collection: 'pending', first: 'fipi' });
+    await expect(removeChip(page, bank.subject.name)).toHaveCount(0);
+    await expect(removeChip(page, 'Не проверено')).toBeVisible();
+    await expect(removeChip(page, 'Сначала ФИПИ')).toBeVisible();
+    await expect(taskSection(page, 1)).toBeVisible();
+    await expect(field).toHaveValue('клетка');
+    await expect(page.getByLabel('Предмет', { exact: true })).toHaveValue(bank.subject.id);
+  });
 
   function waitingList(page: Page): Locator {
     return page.locator('div[inert][aria-busy="true"]');
