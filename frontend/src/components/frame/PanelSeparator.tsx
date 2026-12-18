@@ -204,7 +204,6 @@ export function PanelSeparator({
         }}
         onPointerDown={(event): void => {
           if (event.button !== 0 || !event.isPrimary) return;
-          cancelAnimationFrame(releaseFrame.current);
           event.currentTarget.removeAttribute('data-keyboard-focus');
           event.currentTarget.focus({ preventScroll: true });
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -222,8 +221,11 @@ export function PanelSeparator({
         onPointerMove={(event): void => {
           const active = drag.current;
           if (active?.pointer !== event.pointerId) return;
-          if (!active.moved && Math.abs(event.clientX - active.x) <= 3) return;
-          active.moved = true;
+          if (!active.moved) {
+            if (Math.abs(event.clientX - active.x) <= 3) return;
+            cancelAnimationFrame(releaseFrame.current);
+            active.moved = true;
+          }
           active.width = boundedWidth(active.start + event.clientX - active.x, range);
           root.current?.setAttribute('data-panel-resizing', '');
           frameElement()?.classList.add('select-none');

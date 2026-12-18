@@ -167,6 +167,36 @@ test.describe('panel limits and reset', (): void => {
     await expect(narrower).toBeFocused();
     await expect(menu).toBeVisible();
   });
+  test('a click after an arrow step restores sidebar transitions on the second frame', async ({
+    page,
+    tutor,
+  }): Promise<void> => {
+    await page.clock.install();
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    const separator = page.getByRole('separator', { name: 'Ширина боковой панели' });
+    const frame = page.locator('[data-panel-frame]');
+    const sidebar = page.locator('aside[data-frame-only]');
+    await separator.focus();
+    await page.clock.pauseAt((await page.evaluate((): number => Date.now())) + 5000);
+
+    await page.keyboard.press('ArrowRight');
+    const box = await separator.boundingBox();
+    if (box === null) throw new Error('separator_has_no_box');
+    await page.mouse.click(box.x + box.width / 2, box.y + 120);
+    await page.clock.runFor(16);
+    const resizing = await frame.getAttribute('data-panel-resizing');
+    await page.clock.runFor(16);
+
+    expect(resizing).toBe('');
+    await expect(frame).not.toHaveAttribute('data-panel-resizing');
+    await expect(sidebar).toHaveCSS('transition-duration', '0.2s');
+    await expect(sidebar).toHaveCSS('width', '224px');
+    await expect(separator).toHaveAttribute('aria-valuenow', '224');
+    await expect(separator).toBeFocused();
+    await expect(page.getByRole('group', { name: 'Ширина боковой панели' })).toBeVisible();
+    expect(await page.evaluate((): string | null => localStorage.getItem('ovc.sidebarWidth'))).toBe('224');
+  });
   test('an arrow key step changes the sidebar width at once, without animation', async ({
     page,
     tutor,
