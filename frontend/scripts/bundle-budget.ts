@@ -373,7 +373,11 @@ export const studentPages: readonly string[] = [
   'src/features/program/MyProgramsPage.tsx',
 ];
 
-export const tutorOnlyFolders: readonly string[] = ['src/features/review/', 'src/features/homework/'];
+export const tutorOnlyFolders: readonly string[] = [
+  'src/features/review/',
+  'src/features/homework/',
+  'src/features/finance/tutor/',
+];
 
 export function pageOnlyModules(
   graph: ModuleGraph,

@@ -1,3 +1,4 @@
+import type { financeTexts } from '../../features/finance/tutor/texts.en.ts';
 import type { assignmentTexts } from '../../features/assignment/texts.en.ts';
 import type { bankTexts } from '../../features/bank/bankTexts.en.ts';
 import type { invitationPageTexts } from '../../features/auth/invitationTexts.en.ts';
@@ -9,6 +10,7 @@ import type { homeworkTexts } from '../../features/homework/texts.en.ts';
 import type { libraryTexts } from '../../features/library/texts.en.ts';
 import type { groupsTexts } from '../../features/groups/texts.en.ts';
 import type { recentUpdateTexts } from '../../features/home/recentUpdateTexts.en.ts';
+import type { lessonTexts } from '../../features/finance/tutor/lesson/texts.en.ts';
 import type { lessonPageTexts } from '../../features/schedule/lessonPageTexts.en.ts';
 import type { newLessonFormTexts } from '../../features/schedule/newLessonTexts.en.ts';
 import type { schedulePageTexts } from '../../features/schedule/schedulePageTexts.en.ts';
@@ -30,6 +32,7 @@ export type Shape<Tree> = { readonly [Key in keyof Tree]: Tree[Key] extends stri
 export type Resources = Shape<typeof ru>;
 
 export interface FeatureSections {
+  readonly finance: Shape<typeof financeTexts>;
   readonly welcome: Shape<typeof welcomeTexts>;
   readonly library: Shape<typeof libraryTexts>;
   readonly builder: Shape<typeof builderTexts>;
@@ -51,6 +54,7 @@ export interface FeatureSections {
   readonly studentList: Shape<typeof studentListTexts>;
   readonly joinRequests: Shape<typeof joinRequestTexts>;
   readonly newLessonForm: Shape<typeof newLessonFormTexts>;
+  readonly lessonFinance: Shape<typeof lessonTexts>;
   readonly lessonPage: Shape<typeof lessonPageTexts>;
   readonly accountPages: Shape<typeof accountPageTexts>;
   readonly studentInvitation: Shape<typeof studentInvitationTexts>;

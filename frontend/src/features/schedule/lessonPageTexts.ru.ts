@@ -21,6 +21,7 @@ export const lessonPageTexts: LessonPageTexts = {
   seriesZone: '{rule} (по времени {city})',
   seriesOffset: '{rule} (по {offset})',
   edit: 'Изменить урок',
+  fine: 'Начислить штраф…',
   cancel: 'Отменить урок',
   changed: 'Урок изменён',
   endSeries: 'Завершить эту серию и создать новую',
