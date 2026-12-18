@@ -282,6 +282,14 @@ export class DraftSave {
     }
     this.retained = null;
     this.failures = 0;
+    if (outcome.kind === 'invalid' && this.dirty) {
+      this.resolveWaiters(false);
+      this.setStatus('pending');
+      if (!this.held) {
+        this.arm(draftSaveDelayMilliseconds);
+      }
+      return;
+    }
     switch (outcome.kind) {
       case 'saved':
         this.adoptSaved(outcome.submission);
