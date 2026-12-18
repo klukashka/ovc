@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"ovc/backend/internal/adapters/clock"
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
@@ -25,14 +29,22 @@ var start = time.Date(2030, time.March, 10, 9, 0, 0, 0, time.UTC)
 
 const testJob domain.JobName = "test.hourly"
 
-type zeroRandom struct{}
+type zeroRandom struct {
+	started chan<- struct{}
+}
 
-func (zeroRandom) Read(buffer []byte) (int, error) {
+func (r zeroRandom) Read(buffer []byte) (int, error) {
 	clear(buffer)
+	select {
+	case r.started <- struct{}{}:
+	default:
+	}
 	return len(buffer), nil
 }
 
 type harness struct {
+	database *testdb.Database
+	claiming chan struct{}
 	logs     *bytes.Buffer
 	store    *repositories.Store
 	worker   *worker.Worker
@@ -48,11 +60,15 @@ func newHarness(t *testing.T, result func() error) *harness {
 
 func newHarnessWith(t *testing.T, source clock.Source, timing worker.Timing, result func(context.Context) error) *harness {
 	t.Helper()
-	pool := testdb.New(t).Pool
+	return newHarnessWithDatabase(t, testdb.New(t), source, timing, result)
+}
+
+func newHarnessWithDatabase(t *testing.T, database *testdb.Database, source clock.Source, timing worker.Timing, result func(context.Context) error) *harness {
+	t.Helper()
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	h := &harness{logs: logs, store: repositories.NewStore(pool)}
-	queue := outbox.New(h.store, zeroRandom{}, logger)
+	h := &harness{database: database, claiming: make(chan struct{}, 1), logs: logs, store: repositories.NewStore(database.Pool)}
+	queue := outbox.New(h.store, zeroRandom{started: h.claiming}, logger)
 	perform := func(ctx context.Context, _ repositories.ClaimedOutboxRow, _ time.Time) (domain.OutboxDoneReason, error) {
 		h.performs.Add(1)
 		return domain.DoneSent, result(ctx)
@@ -188,6 +204,109 @@ func TestPanickingEffectCountsAsAFailedAttempt(t *testing.T) {
 	row := h.row(t)
 	if row.Status != domain.OutboxPending || row.Attempts != 1 || row.LastErrorCode == nil || !strings.Contains(h.logs.String(), "panic.recovered") {
 		t.Fatalf("status %s, attempts %d, code %v", row.Status, row.Attempts, row.LastErrorCode)
+	}
+}
+
+func TestShutdownCancelsClaimWaitingForPool(t *testing.T) {
+	h := newHarness(t, func() error { return nil })
+	h.insertDue(t, time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC))
+	release := h.database.HoldAllConnectionsBut(t, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stopped := core.Run(ctx, slog.New(slog.DiscardHandler), "worker-under-test", func() error { return h.worker.Run(ctx) })
+	select {
+	case <-h.claiming:
+	case <-time.After(laneDeadline):
+		t.Fatal("the worker did not request a lease token")
+	}
+
+	cancel()
+	runErr := awaitResult(t, stopped)
+	release()
+
+	row := h.row(t)
+	if runErr != nil || strings.Contains(h.logs.String(), `"msg":"outbox.claim.failed"`) {
+		t.Fatalf("shutdown reported a claim failure: %v", runErr)
+	}
+	if row.Status != domain.OutboxPending || row.Attempts != 0 || h.performs.Load() != 0 {
+		t.Fatalf("status %s, attempts %d, performed %d times", row.Status, row.Attempts, h.performs.Load())
+	}
+}
+
+func TestShutdownDuringClaimSQL(t *testing.T) {
+	t.Run("finish the claim and run its effect", func(t *testing.T) {
+		shutdownDuringClaim(t, false)
+	})
+	t.Run("report a database failure even after shutdown", func(t *testing.T) {
+		shutdownDuringClaim(t, true)
+	})
+}
+
+type claimObserver struct {
+	stop    context.CancelFunc
+	started atomic.Bool
+}
+
+func (o *claimObserver) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.HasPrefix(data.SQL, "-- name: ClaimOutbox :many") {
+		o.started.Store(true)
+		o.stop()
+	}
+	return ctx
+}
+
+func (*claimObserver) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func shutdownDuringClaim(t *testing.T, failSQL bool) {
+	t.Helper()
+	run, stop := context.WithCancel(t.Context())
+	defer stop()
+	observer := &claimObserver{stop: stop}
+	database := testdb.New(t)
+	config := database.Pool.Config()
+	config.ConnConfig.Tracer = observer
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal("open observed worker pool")
+	}
+	t.Cleanup(pool.Close)
+	observed := &testdb.Database{Name: database.Name, Pool: pool}
+	h := newHarnessWithDatabase(t, observed, clock.System{}, worker.DefaultTiming(), func(context.Context) error { return nil })
+	h.insertDue(t, time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC))
+	if failSQL {
+		const overflow = `INSERT INTO outbox (id, lane, priority, kind, payload, idempotency_key, status, attempts, next_attempt_at, created_at)
+			SELECT $1, lane, priority, kind, payload, 'effect:overflow', status, 2147483647, next_attempt_at, created_at
+			FROM outbox WHERE id = $2`
+		if _, err := pool.Exec(t.Context(), overflow, domain.OutboxID{2}, domain.OutboxID{1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stopped := core.Run(run, slog.New(slog.DiscardHandler), "worker-under-test", func() error { return h.worker.Run(run) })
+	runErr := awaitResult(t, stopped)
+
+	if !observer.started.Load() {
+		t.Fatal("the worker stopped before ClaimOutbox started")
+	}
+	row := h.row(t)
+	if failSQL {
+		var failure *pgconn.PgError
+		if !errors.As(runErr, &failure) || failure.Code != "22003" {
+			t.Fatalf("expected a PostgreSQL integer overflow during claim, got %v", runErr)
+		}
+		if !strings.Contains(h.logs.String(), `"msg":"outbox.claim.failed"`) || h.performs.Load() != 0 {
+			t.Fatalf("claim failure: %v, performed %d times", runErr, h.performs.Load())
+		}
+		if row.Status != domain.OutboxPending || row.Attempts != 0 {
+			t.Fatalf("status %s, attempts %d", row.Status, row.Attempts)
+		}
+		return
+	}
+	if runErr != nil || strings.Contains(h.logs.String(), `"msg":"outbox.claim.failed"`) {
+		t.Fatalf("shutdown reported a claim failure: %v", runErr)
+	}
+	if row.Status != domain.OutboxDone || row.Attempts != 1 || h.performs.Load() != 1 {
+		t.Fatalf("status %s, attempts %d, performed %d times", row.Status, row.Attempts, h.performs.Load())
 	}
 }
 
