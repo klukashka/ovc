@@ -415,6 +415,7 @@ export const en: Resources = {
     lesson_overlap: 'The lesson overlaps another lesson.',
     lesson_not_live: 'The lesson is not live.',
     outside_join_window: 'You cannot join the lesson right now.',
+    idempotency_key_reused: 'This key was already used for a different request.',
     not_editable: 'This can no longer be changed.',
     answer_frozen: 'This answer can no longer be changed.',
     already_linked: 'The student is already linked to you.',

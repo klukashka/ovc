@@ -27,3 +27,12 @@ func ErasedLedgerLabel(reason *DiscardReason) LabelKind {
 	}
 	return ErasedCardLabel(reason)
 }
+
+type AttendanceMark string
+
+const (
+	AttendancePresent       = "present"
+	AttendanceAbsentFree    = "absent_free"
+	AttendanceAbsentCharged = "absent_charged"
+	AttendanceNotHeld       = "not_held"
+)

@@ -69,9 +69,11 @@ func (s *Service) cancelLessons(ctx context.Context, repos repositories.Reposito
 	if err != nil {
 		return lessonEffects{}, err
 	}
+	var ids []domain.LessonID
 	var entries []repositories.RosterEntry
 	signals := make([]domain.EntitySignal, 0, len(cancelled))
 	for _, lesson := range cancelled {
+		ids = append(ids, lesson.ID)
 		students := cancellation.audience.of(lesson)
 		for _, student := range students {
 			entries = append(entries, repositories.RosterEntry{Lesson: lesson.ID, Student: student})
@@ -79,7 +81,7 @@ func (s *Service) cancelLessons(ctx context.Context, repos repositories.Reposito
 		recipients := append([]domain.UserID{cancellation.scope.Tutor}, students...)
 		signals = append(signals, domain.EntitySignal{Users: recipients, Entity: domain.EntityLesson, ID: domain.EntityID(lesson.ID)})
 	}
-	if effects.frozen, err = repos.Lessons.FreezeRosters(ctx, entries, cancellation.at); err != nil {
+	if effects.frozen, err = repos.Lessons.FreezeRosters(ctx, ids, entries, cancellation.at); err != nil {
 		return lessonEffects{}, err
 	}
 	if err := repos.Signals.Entities(ctx, signals); err != nil {
@@ -140,6 +142,7 @@ func (s *Service) freezeUnderWay(
 	if err != nil {
 		return err
 	}
+	var ids []domain.LessonID
 	var entries []repositories.RosterEntry
 	for _, lesson := range lessons {
 		students := audience.of(lesson)
@@ -147,11 +150,12 @@ func (s *Service) freezeUnderWay(
 			continue
 		}
 		effects.underWay++
+		ids = append(ids, lesson.ID)
 		for _, student := range students {
 			entries = append(entries, repositories.RosterEntry{Lesson: lesson.ID, Student: student})
 		}
 	}
-	frozen, err := repos.Lessons.FreezeRosters(ctx, entries, at)
+	frozen, err := repos.Lessons.FreezeRosters(ctx, ids, entries, at)
 	effects.frozen += frozen
 	return err
 }

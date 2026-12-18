@@ -24,12 +24,19 @@ UPDATE lessons SET status = 'ended', ended_at = sqlc.arg(now)::timestamptz, upda
 WHERE id = @id AND status = 'scheduled'
     AND starts_at + make_interval(mins => duration_minutes) <= sqlc.arg(ended_before)::timestamptz;
 
--- name: FreezeLessonRoster :execrows
+-- name: AddLiveJoiner :exec
+WITH attendance AS (
+    INSERT INTO lesson_attendance (lesson_id, relationship_id, tutor_id, tutor_only_at_freeze)
+    SELECT lessons.id, card.id, lessons.tutor_id, false
+    FROM lessons
+    JOIN relationships AS card ON card.tutor_id = lessons.tutor_id AND card.student_id = sqlc.arg(student_id)::uuid
+    WHERE lessons.id = sqlc.arg(lesson_id)::uuid AND lessons.attendance_written
+        AND lessons.group_id IS NOT NULL AND card.state <> 'discarded'
+    ON CONFLICT (lesson_id, relationship_id) DO NOTHING
+)
 INSERT INTO lesson_roster (lesson_id, student_id, lesson_starts_at, added_at)
-SELECT lessons.id, frozen.student_id, lessons.starts_at, sqlc.arg(now)::timestamptz
-FROM lessons
-CROSS JOIN (SELECT unnest(sqlc.arg(students)::uuid[]) AS student_id) AS frozen
-WHERE lessons.id = @lesson_id
+SELECT lessons.id, sqlc.arg(student_id)::uuid, lessons.starts_at, sqlc.arg(now)::timestamptz
+FROM lessons WHERE lessons.id = sqlc.arg(lesson_id)::uuid
 ON CONFLICT (lesson_id, student_id) DO NOTHING;
 
 -- name: ListReminderCandidates :many

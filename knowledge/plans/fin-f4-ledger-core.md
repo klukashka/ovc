@@ -244,6 +244,7 @@ A table-driven integration test covers the nine paths: the eight discards and th
   `FreezeEffectRosters` likewise takes the lesson identifiers as a separate argument.
   - It gets only the identifiers of the lessons the effect freezes: the affected relationship's under-way lessons that `freezeUnderWay` already selects (`tutoring/lesson_effects.go:124-138`), and the lessons a discard cancels (`:182`), never every under-way lesson of the tutor.
   - It writes their attendance rows and sets their flag, as the tutor's cancel does. Cancelled lessons are never charged (`fin.md` D8). Their rows only give a later hand-entered fine its participant (D10).
+- **Deployment (owner decision 2026-12-18, pending owner review).** Stop old API and worker processes and drain their transactions before migration 67. Start only the updated processes afterwards. Migration 67 marks scheduled lessons with any existing roster rows as `attendance_exempt`. Completing their rosters does not set `attendance_written` or create attendance, even if purge has since removed every original roster row.
 - **The live join.** It keeps a separate method, `AddLiveJoiner`. It inserts the joiner's roster row, and the joiner's attendance row only `WHERE lessons.attendance_written`. It never sets the flag. A lesson frozen before F4b's deployment therefore never gets the flag or a lone late joiner's charge (`fin.md` D8).
 - **Tests.** One integration test per freeze point asserts the rows and the flag. Further tests cover an `invited` card's empty roster and a live join on a lesson without the flag.
 
@@ -251,7 +252,7 @@ A table-driven integration test covers the nine paths: the eight discards and th
 
 `finance.charge` runs right after `lessons.status` in `compose.go`.
 
-- **Selection.** It takes up to 100 unhandled attendance rows of `ended` lessons, oldest first, skipping lessons of tutors whose account is deleted or being purged. It runs one transaction per lesson, in the lock sequence of D9.
+- **Selection.** It takes up to 100 unhandled attendance rows of `ended` lessons, oldest first, skipping lessons of tutors whose account is deleted or being purged. It runs one transaction per lesson, in the lock sequence of D9. Never split a lesson across passes. Defer the whole next lesson if it would exceed the limit. If the oldest lesson alone exceeds 100 pending rows, process it alone in one transaction.
 - **Writes.** It writes the handled marker and the lesson's price at handling (an amount, none, or "free"), and a `charge` where the mark and price charge.
 - **Tutor re-check.** Under the profile lock, it re-reads the tutor's account. A missing profile row, or a tutor deleted or being purged, leaves the lesson unhandled and skipped.
 - **Retry.** It re-reads the relationship state and the ledger attachment under the locks. A change retries once, then defers with `finance.charge_deferred` at DEBUG. It logs counts through `job.run` and never an amount.

@@ -81,3 +81,14 @@ type LedgerEntries struct {
 	Card    FinanceCard   `json:"card"`
 	Entries []LedgerEntry `json:"entries" nullable:"false"`
 }
+
+type AttendanceChange struct {
+	Mark   domain.AttendanceMark `json:"mark" enum:"present,absent_free,absent_charged,not_held"`
+	Reason *string               `json:"reason,omitempty" nullable:"true" enum:"tutor,illness,student_skip,holiday"`
+}
+
+type AttendanceResult struct {
+	Mark    domain.AttendanceMark `json:"mark" enum:"present,absent_free,absent_charged,not_held"`
+	Reason  *string               `json:"reason" nullable:"true" enum:"tutor,illness,student_skip,holiday"`
+	Entries []LedgerEntry         `json:"entries" nullable:"false"`
+}

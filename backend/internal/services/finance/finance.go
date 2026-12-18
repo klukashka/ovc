@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"ovc/backend/internal/adapters/clock"
+	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/schemas"
@@ -20,13 +21,14 @@ var (
 )
 
 type Service struct {
+	random core.RandomSource
 	store  *repositories.Store
 	clock  clock.Source
 	logger *slog.Logger
 }
 
-func New(store *repositories.Store, source clock.Source, logger *slog.Logger) *Service {
-	return &Service{store: store, clock: source, logger: logger}
+func New(store *repositories.Store, source clock.Source, logger *slog.Logger, random core.RandomSource) *Service {
+	return &Service{store: store, clock: source, logger: logger, random: random}
 }
 
 func scoped(err error) error {
@@ -134,7 +136,7 @@ func (s *Service) ChangeLessonPrice(ctx context.Context, actor domain.TutorActor
 		if err != nil {
 			return false, err
 		}
-		if !sameID(lesson.GroupID, audience.GroupID) || !sameID(lesson.RelationshipID, audience.RelationshipID) {
+		if !sameValue(lesson.GroupID, audience.GroupID) || !sameValue(lesson.RelationshipID, audience.RelationshipID) {
 			return false, ErrConflict
 		}
 		if lesson.Status == domain.LessonCancelled {
@@ -151,6 +153,6 @@ func (s *Service) ChangeLessonPrice(ctx context.Context, actor domain.TutorActor
 	return change.LessonPrice, err
 }
 
-func sameID[ID ~[16]byte](a, b *ID) bool {
+func sameValue[ID comparable](a, b *ID) bool {
 	return a == b || a != nil && b != nil && *a == *b
 }

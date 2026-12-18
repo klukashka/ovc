@@ -329,23 +329,57 @@ func (q *Queries) EndLessonSeriesOfTutorForEffect(ctx context.Context, arg EndLe
 }
 
 const freezeEffectRosters = `-- name: FreezeEffectRosters :execrows
+WITH frozen AS (
+    UPDATE lessons SET attendance_written = NOT lessons.attendance_exempt
+    FROM (
+        SELECT locked.id FROM lessons AS locked
+        WHERE locked.id = ANY($2::uuid[])
+        ORDER BY locked.id
+        FOR UPDATE
+    ) AS selected
+    WHERE lessons.id = selected.id
+    RETURNING lessons.id, lessons.tutor_id, lessons.relationship_id, lessons.group_id, lessons.starts_at, lessons.attendance_written
+), members AS (
+    SELECT unnest($3::uuid[]) AS lesson_id, unnest($4::uuid[]) AS student_id
+), participants AS (
+    SELECT frozen.id AS lesson_id, frozen.relationship_id, frozen.tutor_id,
+        NOT EXISTS (SELECT 1 FROM members WHERE members.lesson_id = frozen.id)
+            AND NOT EXISTS (SELECT 1 FROM lesson_roster WHERE lesson_roster.lesson_id = frozen.id) AS tutor_only
+    FROM frozen
+    WHERE frozen.attendance_written AND frozen.relationship_id IS NOT NULL
+    UNION ALL
+    SELECT frozen.id, card.id, frozen.tutor_id, false
+    FROM frozen
+    JOIN members ON members.lesson_id = frozen.id
+    JOIN relationships AS card ON card.tutor_id = frozen.tutor_id AND card.student_id = members.student_id
+    WHERE frozen.attendance_written AND frozen.group_id IS NOT NULL AND card.state <> 'discarded'
+), attendance AS (
+    INSERT INTO lesson_attendance (lesson_id, relationship_id, tutor_id, tutor_only_at_freeze)
+    SELECT lesson_id, relationship_id, tutor_id, tutor_only FROM participants
+    ORDER BY lesson_id, relationship_id
+    ON CONFLICT (lesson_id, relationship_id) DO NOTHING
+)
 INSERT INTO lesson_roster (lesson_id, student_id, lesson_starts_at, added_at)
-SELECT lessons.id, frozen.student_id, lessons.starts_at, $1::timestamptz
-FROM (
-    SELECT unnest($2::uuid[]) AS lesson_id, unnest($3::uuid[]) AS student_id
-) AS frozen
-JOIN lessons ON lessons.id = frozen.lesson_id
+SELECT frozen.id, members.student_id, frozen.starts_at, $1::timestamptz
+FROM frozen
+JOIN members ON members.lesson_id = frozen.id
 ON CONFLICT (lesson_id, student_id) DO NOTHING
 `
 
 type FreezeEffectRostersParams struct {
 	Now        time.Time
+	FreezeIds  []pgtype.UUID
 	LessonIds  []pgtype.UUID
 	StudentIds []pgtype.UUID
 }
 
 func (q *Queries) FreezeEffectRosters(ctx context.Context, arg FreezeEffectRostersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, freezeEffectRosters, arg.Now, arg.LessonIds, arg.StudentIds)
+	result, err := q.db.Exec(ctx, freezeEffectRosters,
+		arg.Now,
+		arg.FreezeIds,
+		arg.LessonIds,
+		arg.StudentIds,
+	)
 	if err != nil {
 		return 0, err
 	}

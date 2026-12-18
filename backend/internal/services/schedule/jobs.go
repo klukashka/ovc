@@ -346,7 +346,7 @@ func (j *Jobs) endLesson(ctx context.Context, id domain.LessonID, endedBefore ti
 			return err
 		}
 		students := audience.students()
-		if err := repos.Lessons.FreezeRoster(ctx, id, students, now); err != nil {
+		if err := repos.Lessons.FreezeInitialRoster(ctx, id, students, now); err != nil {
 			return err
 		}
 		if _, err := repos.CloseCurrentMeetingForCleanup(ctx, id, domain.MeetingCloseStatusJob, cycle, now); err != nil {

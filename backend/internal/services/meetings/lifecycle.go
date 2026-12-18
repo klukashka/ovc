@@ -424,7 +424,7 @@ func (l *Lifecycle) tutorJoin(ctx context.Context, actor Actor, id domain.Lesson
 			if _, err := repos.Lessons.MarkLive(ctx, id, subject.Now); err != nil {
 				return err
 			}
-			if err := repos.Lessons.FreezeRoster(ctx, id, scope.students, subject.Now); err != nil {
+			if err := repos.Lessons.FreezeInitialRoster(ctx, id, scope.students, subject.Now); err != nil {
 				return err
 			}
 		}
@@ -574,7 +574,7 @@ func (l *Lifecycle) studentJoin(ctx context.Context, actor Actor, id domain.Less
 		return JoinTicket{}, err
 	}
 	roster := func(ctx context.Context, repos repositories.Repositories, now time.Time) error {
-		return repos.Lessons.FreezeRoster(ctx, id, []domain.UserID{actor.UserID}, now)
+		return repos.Lessons.AddLiveJoiner(ctx, id, actor.UserID, now)
 	}
 	if err := l.release(ctx, room, guard, roster); err != nil {
 		return JoinTicket{}, err

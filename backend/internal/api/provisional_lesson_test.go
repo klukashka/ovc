@@ -16,7 +16,7 @@ import (
 func (h *authHarness) historicalRoster(t *testing.T, student domain.UserID, lessons ...string) {
 	t.Helper()
 	for _, lesson := range lessons {
-		if err := h.store.Repositories().Lessons.FreezeRoster(t.Context(), identifierBytes(t, lesson), []domain.UserID{student}, h.now(t)); err != nil {
+		if err := h.store.Repositories().Lessons.AddLiveJoiner(t.Context(), identifierBytes(t, lesson), student, h.now(t)); err != nil {
 			t.Fatal(err)
 		}
 	}

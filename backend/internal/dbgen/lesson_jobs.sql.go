@@ -13,6 +13,33 @@ import (
 	"ovc/backend/internal/domain"
 )
 
+const addLiveJoiner = `-- name: AddLiveJoiner :exec
+WITH attendance AS (
+    INSERT INTO lesson_attendance (lesson_id, relationship_id, tutor_id, tutor_only_at_freeze)
+    SELECT lessons.id, card.id, lessons.tutor_id, false
+    FROM lessons
+    JOIN relationships AS card ON card.tutor_id = lessons.tutor_id AND card.student_id = $1::uuid
+    WHERE lessons.id = $3::uuid AND lessons.attendance_written
+        AND lessons.group_id IS NOT NULL AND card.state <> 'discarded'
+    ON CONFLICT (lesson_id, relationship_id) DO NOTHING
+)
+INSERT INTO lesson_roster (lesson_id, student_id, lesson_starts_at, added_at)
+SELECT lessons.id, $1::uuid, lessons.starts_at, $2::timestamptz
+FROM lessons WHERE lessons.id = $3::uuid
+ON CONFLICT (lesson_id, student_id) DO NOTHING
+`
+
+type AddLiveJoinerParams struct {
+	StudentID pgtype.UUID
+	Now       time.Time
+	LessonID  pgtype.UUID
+}
+
+func (q *Queries) AddLiveJoiner(ctx context.Context, arg AddLiveJoinerParams) error {
+	_, err := q.db.Exec(ctx, addLiveJoiner, arg.StudentID, arg.Now, arg.LessonID)
+	return err
+}
+
 const endLiveLesson = `-- name: EndLiveLesson :execrows
 UPDATE lessons SET status = 'ended', ended_at = $1::timestamptz, updated_at = $1::timestamptz
 WHERE id = $2 AND status = 'live'
@@ -108,29 +135,6 @@ type EndUnjoinedLessonParams struct {
 
 func (q *Queries) EndUnjoinedLesson(ctx context.Context, arg EndUnjoinedLessonParams) (int64, error) {
 	result, err := q.db.Exec(ctx, endUnjoinedLesson, arg.Now, arg.ID, arg.EndedBefore)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const freezeLessonRoster = `-- name: FreezeLessonRoster :execrows
-INSERT INTO lesson_roster (lesson_id, student_id, lesson_starts_at, added_at)
-SELECT lessons.id, frozen.student_id, lessons.starts_at, $1::timestamptz
-FROM lessons
-CROSS JOIN (SELECT unnest($2::uuid[]) AS student_id) AS frozen
-WHERE lessons.id = $3
-ON CONFLICT (lesson_id, student_id) DO NOTHING
-`
-
-type FreezeLessonRosterParams struct {
-	Now      time.Time
-	Students []pgtype.UUID
-	LessonID domain.LessonID
-}
-
-func (q *Queries) FreezeLessonRoster(ctx context.Context, arg FreezeLessonRosterParams) (int64, error) {
-	result, err := q.db.Exec(ctx, freezeLessonRoster, arg.Now, arg.Students, arg.LessonID)
 	if err != nil {
 		return 0, err
 	}
