@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -211,6 +212,111 @@ func TestTheLastSocketClosingReportsPendingUntilItsLeaseIsReleased(t *testing.T)
 	if !closed.OnlineUntil.Equal(authStart.Add(10*time.Second)) || !closed.LastSeenAt.Equal(authStart.Add(10*time.Second)) {
 		t.Fatalf("the closing wrote %+v", closed)
 	}
+}
+
+func failedOfflineAnnouncement(t *testing.T) (*liveHarness, endingParties) {
+	t.Helper()
+	timing := quietTiming()
+	h, scheduler := newScheduledHarness(t, timing)
+	parties := h.activeStudentInAGroup(t)
+	client := h.connect(t, parties.studentToken)
+	h.awaitAnnounced(t, 1, parties.student, true)
+	if err := client.conn.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	h.awaitRegistry(t, parties.student, 0)
+	h.awaitPresence(t, parties.student, authStart)
+	release := h.holdRow(t, presenceRowLock, parties.student.String())
+	scheduler.advance(timing.PresenceSettle)
+	h.waitForLockWaiters(t, 1)
+	h.cancelLockWaiters(t, 1)
+	h.awaitLogs(t, 1, `"msg":"presence.announce.failed"`)
+	release()
+	return h, parties
+}
+
+func TestOfflineAnnouncementRetryWaitsWithoutReleasingTheLeaseAgain(t *testing.T) {
+	t.Parallel()
+	h, parties := failedOfflineAnnouncement(t)
+	h.advance(t, time.Minute)
+	release := h.holdRow(t, presenceRowLock, parties.student.String())
+	waiting := make(chan error, 1)
+
+	go func() { waiting <- h.gateway.ExtendPresence(context.Background()) }()
+	h.waitForLockWaiters(t, 1)
+	pending := h.gateway.Presence(parties.student).Pending
+	h.cancelLockWaiters(t, 1)
+	retryErr := <-waiting
+	release()
+	err := h.gateway.ExtendPresence(t.Context())
+	stored, ok := h.presenceOf(t, parties.student)
+
+	if pending || retryErr == nil || err != nil {
+		t.Fatalf("lease pending = %t, blocked retry = %v, final retry = %v", pending, retryErr, err)
+	}
+	h.awaitAnnounced(t, 1, parties.student, false)
+	if !ok || !stored.LastSeenAt.Equal(authStart) || !stored.OnlineUntil.Equal(authStart) {
+		t.Fatalf("offline announcement changed the release time: %+v", stored)
+	}
+}
+
+func TestReconnectDuringOfflineRetryPreservesTheAnnouncementError(t *testing.T) {
+	t.Parallel()
+	h, parties := failedOfflineAnnouncement(t)
+	h.advance(t, time.Minute)
+	next := h.open(t)
+	release := h.holdRow(t, presenceRowLock, parties.student.String())
+	waiting := make(chan error, 1)
+
+	go func() { waiting <- h.gateway.ExtendPresence(t.Context()) }()
+	h.waitForLockWaiters(t, 1)
+	next.auth(t, parties.studentToken)
+	h.waitFor(t, "the reconnect to request a new lease", func() bool {
+		return h.gateway.Presence(parties.student).Pending
+	})
+	h.cancelLockWaiters(t, 1)
+	retryErr := <-waiting
+	release()
+
+	var cancelled interface{ SQLState() string }
+	if !errors.As(retryErr, &cancelled) || cancelled.SQLState() != "57014" {
+		t.Fatalf("expected the cancelled announcement query, got %T", retryErr)
+	}
+	next.expect(t, domain.FrameReady)
+	stored, ok := h.presenceOf(t, parties.student)
+	now := authStart.Add(time.Minute)
+	if !ok || !stored.LastSeenAt.Equal(now) || !stored.OnlineUntil.Equal(now.Add(domain.PresenceWindow)) {
+		t.Fatalf("concurrent reconnect did not establish a fresh lease: %+v", stored)
+	}
+}
+
+func TestReconnectAfterFailedOfflineAnnouncementPersistsTheNewLease(t *testing.T) {
+	t.Parallel()
+	h, parties := failedOfflineAnnouncement(t)
+	h.advance(t, time.Minute)
+
+	h.connect(t, parties.studentToken)
+
+	h.awaitAnnounced(t, 2, parties.student, true)
+	stored, ok := h.presenceOf(t, parties.student)
+	now := authStart.Add(time.Minute)
+	if !ok || !stored.LastSeenAt.Equal(now) || !stored.OnlineUntil.Equal(now.Add(domain.PresenceWindow)) {
+		t.Fatalf("reconnect did not establish a fresh lease: %+v", stored)
+	}
+}
+
+func TestShutdownRetriesTheOfflineAnnouncementWithoutMovingLastSeen(t *testing.T) {
+	t.Parallel()
+	h, parties := failedOfflineAnnouncement(t)
+	h.advance(t, time.Minute)
+
+	h.gateway.Shutdown(t.Context())
+
+	stored, ok := h.presenceOf(t, parties.student)
+	if !ok || !stored.LastSeenAt.Equal(authStart) || !stored.OnlineUntil.Equal(authStart) {
+		t.Fatalf("shutdown changed the release time: %+v", stored)
+	}
+	h.awaitAnnounced(t, 1, parties.student, false)
 }
 
 func TestAClockAdvanceKeepsConnectedAccountsOnline(t *testing.T) {

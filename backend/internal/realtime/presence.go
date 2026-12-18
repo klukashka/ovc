@@ -11,6 +11,11 @@ import (
 	"ovc/backend/internal/domain"
 )
 
+type announcementAttempt struct {
+	done <-chan struct{}
+	err  error
+}
+
 type presence struct {
 	revision        uint64
 	persisted       uint64
@@ -23,6 +28,7 @@ type presence struct {
 	settling        bool
 	settle          Timer
 	announcePending bool
+	retry           *announcementAttempt
 	gone            bool
 }
 
@@ -137,6 +143,10 @@ func (g *Gateway) writePresence(ctx context.Context, user domain.UserID) {
 		found.failed = announceErr
 		g.deps.Logger.LogAttrs(ctx, slog.LevelError, "presence.announce.failed", slog.String("kind", core.ErrorKind(announceErr)))
 	}
+	if found.retry != nil {
+		found.retry.err = found.failed
+		found.retry = nil
+	}
 	close(found.changed)
 	found.changed = make(chan struct{})
 	if found.revision != version {
@@ -222,25 +232,49 @@ func (g *Gateway) extendOnSchedule(ctx context.Context) {
 }
 
 func (g *Gateway) ExtendPresence(ctx context.Context) error {
+	type target struct {
+		revision     uint64
+		announcement *announcementAttempt
+	}
 	operation, cancel := context.WithTimeout(ctx, g.deps.Timing.PresenceTimeout)
 	defer cancel()
 	g.mu.Lock()
-	targets := make(map[*account]uint64, len(g.accounts))
+	targets := make(map[*account]target, len(g.accounts))
 	for user, found := range g.accounts {
 		if found.gone {
 			continue
 		}
-		if g.desiredPresenceLocked(found) || found.revision != found.persisted || found.announcePending {
+		switch {
+		case g.desiredPresenceLocked(found) || found.revision != found.persisted:
 			found.revision++
-			targets[found] = found.revision
-			g.queuePresenceLocked(user, found)
+			targets[found] = target{revision: found.revision}
+		case found.announcePending:
+			if found.retry == nil {
+				found.retry = &announcementAttempt{done: found.changed}
+			}
+			targets[found] = target{announcement: found.retry}
+		default:
+			continue
 		}
+		g.queuePresenceLocked(user, found)
 	}
 	g.mu.Unlock()
-	for found, target := range targets {
+	for found, goal := range targets {
+		if attempt := goal.announcement; attempt != nil {
+			select {
+			case <-attempt.done:
+				if attempt.err != nil {
+					return attempt.err
+				}
+				continue
+			case <-operation.Done():
+				return operation.Err()
+			}
+		}
 		for {
 			g.mu.Lock()
-			done, err, changed := found.persisted >= target || found.gone, found.failed, found.changed
+			err, changed := found.failed, found.changed
+			done := found.gone || found.persisted >= goal.revision
 			g.mu.Unlock()
 			if err != nil {
 				return err
