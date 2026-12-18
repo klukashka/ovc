@@ -21,6 +21,11 @@ const (
 	ErrorLessonNotLive              ErrorCode = "lesson_not_live"
 	ErrorOutsideJoinWindow          ErrorCode = "outside_join_window"
 	ErrorIdempotencyKeyReused       ErrorCode = "idempotency_key_reused"
+	ErrorLedgerChanged              ErrorCode = "ledger_changed"
+	ErrorSharedLedgerMissing        ErrorCode = "shared_ledger_missing"
+	ErrorAccountMissing             ErrorCode = "account_missing"
+	ErrorSourceNotPrivate           ErrorCode = "source_not_private"
+	ErrorBalanceChanged             ErrorCode = "balance_changed"
 	ErrorNotEditable                ErrorCode = "not_editable"
 	ErrorAnswerFrozen               ErrorCode = "answer_frozen"
 	ErrorAlreadyLinked              ErrorCode = "already_linked"
@@ -75,6 +80,11 @@ var errorCatalogue = []errorDefinition{
 	{ErrorLessonNotLive, http.StatusConflict, "The lesson is not live."},
 	{ErrorOutsideJoinWindow, http.StatusConflict, "The lesson cannot be joined at this time."},
 	{ErrorIdempotencyKeyReused, http.StatusConflict, "This key was already used for a different request."},
+	{ErrorLedgerChanged, http.StatusConflict, "The ledger details have changed. Refresh the card and choose again."},
+	{ErrorSharedLedgerMissing, http.StatusConflict, "This student has no shared ledger."},
+	{ErrorAccountMissing, http.StatusConflict, "No student account is linked to this card."},
+	{ErrorSourceNotPrivate, http.StatusConflict, "Choose a tutor-only ledger as the source."},
+	{ErrorBalanceChanged, http.StatusConflict, "The balance has changed. Refresh the card and check the amount."},
 	{ErrorNotEditable, http.StatusConflict, "The resource can no longer be edited."},
 	{ErrorAnswerFrozen, http.StatusConflict, "The answer can no longer be changed."},
 	{ErrorAlreadyLinked, http.StatusConflict, "The student is already linked."},

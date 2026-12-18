@@ -37,7 +37,8 @@ func TestTutorPurgeClearsFinanceInWholeLedgers(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := f.store.WithTx(ctx, func(repos repositories.Repositories) error {
-			return repos.Finance.HandOver(ctx, f.tutor, card, cards[i+1], nil, false)
+			_, err := repos.Finance.HandOver(ctx, f.tutor, card, cards[i+1], nil, false)
+			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +123,8 @@ func TestFinanceHandOverRejectsALiveSource(t *testing.T) {
 	}
 
 	err := f.store.WithTx(ctx, func(repos repositories.Repositories) error {
-		return repos.Finance.HandOver(ctx, f.tutor, from, to, nil, false)
+		_, err := repos.Finance.HandOver(ctx, f.tutor, from, to, nil, false)
+		return err
 	})
 
 	if !errors.Is(err, repositories.ErrNotFound) {

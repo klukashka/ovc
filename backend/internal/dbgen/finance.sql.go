@@ -13,12 +13,12 @@ import (
 	"ovc/backend/internal/domain"
 )
 
-const attachPrivateLedgers = `-- name: AttachPrivateLedgers :exec
+const attachPrivateLedgers = `-- name: AttachPrivateLedgers :many
 WITH locked AS (
     SELECT l.id FROM ledgers AS l WHERE l.tutor_id = $2 AND l.attached_relationship_id = $3
     ORDER BY l.id FOR UPDATE
 )
-UPDATE ledgers SET attached_relationship_id = $1 WHERE id IN (SELECT id FROM locked)
+UPDATE ledgers SET attached_relationship_id = $1 WHERE id IN (SELECT id FROM locked) RETURNING id
 `
 
 type AttachPrivateLedgersParams struct {
@@ -27,9 +27,24 @@ type AttachPrivateLedgersParams struct {
 	SourceID domain.RelationshipID
 }
 
-func (q *Queries) AttachPrivateLedgers(ctx context.Context, arg AttachPrivateLedgersParams) error {
-	_, err := q.db.Exec(ctx, attachPrivateLedgers, arg.TargetID, arg.TutorID, arg.SourceID)
-	return err
+func (q *Queries) AttachPrivateLedgers(ctx context.Context, arg AttachPrivateLedgersParams) ([]domain.LedgerID, error) {
+	rows, err := q.db.Query(ctx, attachPrivateLedgers, arg.TargetID, arg.TutorID, arg.SourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []domain.LedgerID
+	for rows.Next() {
+		var id domain.LedgerID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const clearTutorSuccessors = `-- name: ClearTutorSuccessors :execrows

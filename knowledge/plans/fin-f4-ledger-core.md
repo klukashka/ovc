@@ -359,7 +359,8 @@ The rules on every route:
   - the card shows no account (a deleted account);
   - the source is not a `tutor_only` ledger of this relationship;
   - the expected amount is stale.
-- **Fines.** A fine's participant is the lesson's relationship, for a one-to-one lesson, or one of its attendance rows. Otherwise it answers `404`.
+- **Carry-over checks (owner decision 2026-12-18, pending owner review).** Bind both directions to the displayed account and shared ledger. Reject a stale destination with `409 ledger_changed`. A zero or oversized transfer and a fine on an ineligible lesson return `409 not_editable`. See the [request fields](../specs/api.md#tutor-operations).
+- **Fines.** A fine's participant is the lesson's relationship, for a one-to-one lesson, or one of its attendance rows. Otherwise it answers `404`. An individual cancellation with a frozen empty roster stays private regardless of timestamps. With no attendance record, equality of opening and cancellation times also keeps the fine private. The owning tutor can reverse a fine by its entry identifier even after withdrawal or student purge. Recheck the original cancellation, participant, ledger origin and current attachment. This exception grants no access to discarded card detail or other writes.
 - **Marks.** The mark route on a lesson with no attendance rows (frozen before F4b, or not yet frozen) answers `409 not_editable`.
 - **Price fields.** No price field is added to any lesson schema that students receive (the calendar item, `GET /lessons/{id}`). The tutor reads and writes prices only through the finance routes. A contract test asserts that the student lesson schemas have no `price_override` or `free` field.
 
@@ -384,7 +385,7 @@ The rules on every route:
 
 ### D13. Frames (F4c)
 
-- A new `EntityKind` `ledger` carries the ledger's identifier and no amount. It goes to the tutor for every entry write, hand-over and mark change.
+- Owner decision 2026-12-18 (pending owner review). Notify only the tutor once per distinct ledger touched by entry writes, hand-over or attendance changes in a transaction. Send just the ledger identifier. If the attendance change has no destination ledger yet, send the tutor a lesson change with the lesson identifier instead. Do not open a ledger just to notify.
 - The frontend's `isEntityKind` and refetch mapping learn the kind.
 - No frame goes to a student in F4.
 
@@ -479,7 +480,7 @@ The integration tests run the real API server, the real worker through `Tick(now
 33. One test proves each ledger's balance over every kind, and that a carry-over and its undoing leave the relationship's total unchanged.
 34. A carry-over is refused for a `provisional` relationship, for a card with no account, and for a source ledger attached to another card of the same tutor. A payment naming that ledger answers `404`.
 35. Every route answers `404` to another tutor and to a student, and `403 account_blocked` for a blocked account at authentication or `401` for a revoked session, also on a replayed key.
-36. Every entry write, hand-over and mark change sends one `ledger` frame to the tutor and none to a student, observed through the real listener. No payload carries an amount.
+36. The real listener observes one `ledger` frame per affected ledger per transaction for the tutor only, with the lesson fallback of D13 for a mark without a ledger. Replays and refusals send none. No payload carries an amount.
 37. A test proves that no log record of the money routes carries an amount, a note, a name or an `Idempotency-Key` value.
 38. The race test of a carry-over against a payment on one of its ledgers passes. Each part's CI `change` run passes on its branch's one commit.
 

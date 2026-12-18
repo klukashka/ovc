@@ -420,6 +420,13 @@ From F4 the price override, the "free" flag and other participants' attendance a
 
 Require `Idempotency-Key` for rows marked **key** and for the student mark creation below. After authorization, resolve scope before lookup. Follow [finance integrity](finance.md#integrity-lock-order-idempotency-scope), including the 30-day retention, caller and route scope, canonical body and path hash and `409 idempotency_key_reused`. Replay reads the result afresh, returning `404` for a removed item. Never repeat the mutation or consume another rate slot.
 
+All six F4c POST operations return `200` with `entries` in write order. Use integer kopecks and the [finance limits](finance.md#limits).
+
+- Payments require `amount`, `payment_date` (calendar date YYYY-MM-DD) and `destination`. The note is optional.
+- Corrections require `amount`, `direction` (`up` or `down`), a nonblank `note` and `destination`. The optional `note_visible` defaults to false.
+- Fines require `participant_relationship_id`, `amount` and `reason` (`tutor`, `illness`, `student_skip` or `holiday`). The note is optional. A lesson without cancellation and a `tutor_deleted` cancellation return `409 not_editable` within scope. Send an empty object for reversal. An individual cancellation with a frozen empty roster stays private regardless of timestamps. With no attendance record, equality of opening and cancellation times also keeps the fine private. The owning tutor can reverse a fine by its entry identifier even after withdrawal or student purge. Recheck the original cancellation, participant, ledger origin and current attachment. This exception grants no access to discarded card detail or other writes.
+- Carry-over requires `source_ledger_id`. Undo takes the transfer identifier in the path. Both require `shared_ledger_id`, `recipient_account_id` and signed `expected_balance` for the source on carry-over or the shared ledger on undo. After resolving scope, compare the displayed ledger and account on a new write (`409 ledger_changed` on mismatch). A zero or oversized amount to transfer returns `409 not_editable`. Undo moves the original amount even if the expected shared balance is zero.
+
 For tutor payments and manual corrections require a `destination` object. The tutor card read supplies these values for each available choice.
 
 - Supply `kind` (`shared` or `tutor_only`) and exactly one of `ledger_id` for an existing attachment or `own_private: true` for this card's as yet unopened tutor-only ledger.

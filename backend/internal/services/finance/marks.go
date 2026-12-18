@@ -67,6 +67,7 @@ func (s *Service) ChangeAttendance(ctx context.Context, actor domain.TutorActor,
 		return result, err
 	}
 	var written bool
+	var posted []repositories.LedgerEntry
 	write := func(repos repositories.Repositories) error {
 		if err := s.lockTutor(ctx, repos, actor); err != nil {
 			if errors.Is(err, repositories.ErrNotFound) {
@@ -91,6 +92,7 @@ func (s *Service) ChangeAttendance(ctx context.Context, actor domain.TutorActor,
 		written = created && (row.Mark != string(change.Mark) || !sameValue(row.Reason, change.Reason))
 		result.Mark, result.Reason = domain.AttendanceMark(row.Mark), row.Reason
 		if written {
+			posted = entries
 			result.Mark, result.Reason = change.Mark, change.Reason
 		}
 		result.Entries = make([]schemas.LedgerEntry, 0, len(entries))
@@ -110,6 +112,7 @@ func (s *Service) ChangeAttendance(ctx context.Context, actor domain.TutorActor,
 		return schemas.AttendanceResult{}, scoped(err)
 	}
 	if written {
+		s.logEntries(ctx, posted)
 		s.logger.LogAttrs(ctx, slog.LevelInfo, "finance.mark_changed", slog.String("tutor_id", actor.UserID.String()), slog.String("lesson_id", lesson.String()), slog.String("relationship_id", card.String()))
 	}
 	return result, nil

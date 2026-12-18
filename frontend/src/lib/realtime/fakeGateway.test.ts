@@ -46,6 +46,10 @@ function fakeSubject(): RealtimeContractSubject {
       gateway.changed(tutor.id, 'channel_pin', 'channel-1');
       await Promise.resolve();
     },
+    recordPayment: (): Promise<string> => {
+      gateway.changed(tutor.id, 'ledger', 'ledger-1');
+      return Promise.resolve('ledger-1');
+    },
     issueAssignment: async (): Promise<void> => {
       gateway.changed(tutor.id, 'issue', 'issue-1', { lesson_ids: ['lesson-1'] });
       gateway.changed(tutor.id, 'submission', 'submission-1');
