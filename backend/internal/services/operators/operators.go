@@ -22,6 +22,7 @@ const (
 
 var (
 	ErrUnknownAccount  = errors.New("no account has this email")
+	ErrUnknownID       = errors.New("no account has this identifier")
 	ErrImpossibleState = errors.New("the account's state does not allow this change")
 	ErrWrongRole       = errors.New("the account does not have the role this command needs")
 	ErrInvalidQuota    = errors.New("a quota must be between 0 and 2^50 bytes")
@@ -249,4 +250,20 @@ func (s *Service) lock(ctx context.Context, repos repositories.Repositories, ema
 
 func userAttribute(user domain.UserID) slog.Attr {
 	return slog.String("user_id", user.String())
+}
+
+func (s *Service) HoldOptionalEmail(ctx context.Context, id domain.UserID) error {
+	return s.store.WithTx(ctx, func(repos repositories.Repositories) error {
+		target, err := repos.Users.LockCredentials(ctx, id)
+		if errors.Is(err, repositories.ErrNotFound) {
+			return ErrUnknownID
+		}
+		if err != nil {
+			return err
+		}
+		if target.State == domain.AccountDeleted {
+			return ErrImpossibleState
+		}
+		return repos.Preferences.Hold(ctx, id)
+	})
 }

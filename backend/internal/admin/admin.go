@@ -25,6 +25,8 @@ const (
 
 	usage = `usage:
   ovc-admin users list [--role tutor|student] [--email <substring>] [--state unverified|active|blocked|deleted]
+  ovc-admin mail hard-bounce <user-id>
+  ovc-admin mail complaint <user-id>
   ovc-admin users block <email>
   ovc-admin users unblock <email>
   ovc-admin users restore <email>
@@ -106,7 +108,7 @@ func subcommandOf(args []string) string {
 		return bankSubcommandOf(args)
 	}
 	switch subcommand := args[0] + " " + args[1]; subcommand {
-	case "users list", "users block", "users unblock", "users restore", "tutors set-quota", "uploads inspect", "uploads retry-cleanup", "meetings status", "meetings inspect", "meetings retry-cleanup":
+	case "mail hard-bounce", "mail complaint", "users list", "users block", "users unblock", "users restore", "tutors set-quota", "uploads inspect", "uploads retry-cleanup", "meetings status", "meetings inspect", "meetings retry-cleanup":
 		return subcommand
 	}
 	return "unknown"
@@ -151,6 +153,19 @@ func (c Command) dispatch(ctx context.Context, args []string) outcome {
 	switch subcommand {
 	case "meetings status", "meetings inspect", "meetings retry-cleanup":
 		return outcome{subcommand: subcommand, err: c.meeting(ctx, subcommand, rest)}
+	case "mail hard-bounce", "mail complaint":
+		if len(rest) != 1 {
+			return outcome{subcommand: subcommand, err: errUsage}
+		}
+		id, valid := domain.ParseUUID[domain.UserID](rest[0])
+		if !valid {
+			return outcome{subcommand: subcommand, err: errUsage}
+		}
+		err := c.Service.HoldOptionalEmail(ctx, id)
+		if err == nil {
+			c.write(c.Stdout, "done "+id.String())
+		}
+		return outcome{subcommand: subcommand, user: &id, err: err}
 	case "users list":
 		return outcome{subcommand: subcommand, err: c.list(ctx, rest)}
 	case "users block":
@@ -253,7 +268,7 @@ func (c Command) write(target io.Writer, line string) {
 	}
 }
 
-var refusals = []error{meetings.ErrRecoveryNotFound, meetings.ErrRecoveryRetryRefused, meetings.ErrRecoveryInput, operators.ErrUnknownAccount, operators.ErrImpossibleState, operators.ErrWrongRole, operators.ErrInvalidQuota, files.ErrNotFound, files.ErrUploadCleanupActive}
+var refusals = []error{meetings.ErrRecoveryNotFound, meetings.ErrRecoveryRetryRefused, meetings.ErrRecoveryInput, operators.ErrUnknownAccount, operators.ErrUnknownID, operators.ErrImpossibleState, operators.ErrWrongRole, operators.ErrInvalidQuota, files.ErrNotFound, files.ErrUploadCleanupActive}
 
 func refusal(err error) error {
 	for _, candidate := range refusals {
