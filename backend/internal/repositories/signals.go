@@ -17,6 +17,23 @@ func (r Signals) Notification(ctx context.Context, user domain.UserID, notificat
 	return r.send(ctx, domain.NotificationSignal{User: user, Notification: notification}, "notification signal")
 }
 
+func (r Signals) Notifications(ctx context.Context, signals []domain.NotificationSignal) error {
+	for chunk := range slices.Chunk(signals, domain.MaxSignalsPerStatement) {
+		payloads := make([]string, 0, len(chunk))
+		for _, signal := range chunk {
+			payload, err := domain.EncodeSignal(signal)
+			if err != nil {
+				return fmt.Errorf("notification signal: %w", err)
+			}
+			payloads = append(payloads, string(payload))
+		}
+		if err := r.queries.NotifySignals(ctx, dbgen.NotifySignalsParams{Channel: domain.SignalChannel, Payloads: payloads}); err != nil {
+			return done(err, "notification signals")
+		}
+	}
+	return nil
+}
+
 func (r Signals) Entity(ctx context.Context, users []domain.UserID, entity domain.EntityKind, id domain.EntityID) error {
 	return r.Entities(ctx, []domain.EntitySignal{{Users: users, Entity: entity, ID: id}})
 }

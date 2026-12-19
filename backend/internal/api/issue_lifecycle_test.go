@@ -1,11 +1,16 @@
 package api_test
 
 import (
+	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
+	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/repositories"
 )
 
 const endRelationship = "UPDATE relationships SET state = 'ended', ended_at = now(), ended_by = 'tutor' WHERE id = $1::uuid"
@@ -39,6 +44,128 @@ func TestIssueRacesEnding(t *testing.T) {
 	}
 	if count := h.countRows(t, "SELECT count(id) FROM submissions WHERE relationship_id = $1::uuid", single); count != 0 {
 		t.Fatalf("the ended card got %d submissions", count)
+	}
+}
+
+func TestWithdrawalSignalsOnlyNewNotificationOwners(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	parties := h.issueParties(t)
+	cards := h.activeCards(t, parties.tutor, 10, 20)
+	group := h.newGroup(t, parties.tutorToken, "Evening club", cards)
+	issue := h.issued(t, parties.tutorToken, issueJSON(parties.template.ID, toGroup(group.ID)))
+	existing := domain.UserID{18}
+	h.exec2(t, `INSERT INTO notifications
+		(id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
+		SELECT id, student_id, tutor_id, student_id, 'issue.withdrawn', id, relationship_id,
+			'issue.withdrawn:' || replace(id::text, '-', ''), issued_at
+		FROM submissions WHERE issue_id = $1::uuid AND student_id = $2::uuid`, issue.ID, existing.String())
+	frames := h.recordFrames(t)
+
+	result := h.withdrawIssue(t, parties.tutorToken, issue.ID)
+
+	h.mustAnswer(t, result, http.StatusOK)
+	sent := frames.settle(t, h)
+	if count := h.countRows(t, "SELECT count(*) FROM notifications WHERE event = $1", "issue.withdrawn"); count != 20 {
+		t.Fatalf("got %d withdrawal notifications, want 20", count)
+	}
+	checkWithdrawalOwners(t, h, issue.ID, existing, sent)
+}
+
+func checkWithdrawalOwners(t *testing.T, h *authHarness, issue string, existing domain.UserID, sent []sentFrame) {
+	t.Helper()
+	rows, err := h.database.Pool.Query(t.Context(), `SELECT n.id::text, s.student_id::text
+		FROM submissions s JOIN notifications n ON n.subject_id = s.id
+		WHERE s.issue_id = $1::uuid AND n.event = 'issue.withdrawn' AND n.user_id = s.student_id
+			AND n.student_id = s.student_id AND n.tutor_id = s.tutor_id AND n.relationship_id = s.relationship_id
+			AND n.idempotency_key = 'issue.withdrawn:' || replace(s.id::text, '-', '')`, issue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	expected := make(map[string]string)
+	for rows.Next() {
+		var id, student string
+		if err := rows.Scan(&id, &student); err != nil {
+			t.Fatal(err)
+		}
+		if student != existing.String() {
+			expected[id] = student
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(expected) != 19 {
+		t.Fatalf("matched %d new notifications to submissions, want 19", len(expected))
+	}
+	for _, frame := range sent {
+		if frame.kind != string(domain.FrameNotificationNew) {
+			continue
+		}
+		if expected[frame.id] != frame.to.String() {
+			t.Fatalf("unexpected notification %s for %s", frame.id, frame.to.String())
+		}
+		delete(expected, frame.id)
+	}
+	if len(expected) != 0 {
+		t.Fatalf("missing notification frames: %v", expected)
+	}
+}
+
+func TestStudentNotificationBatchUsesTwoQueriesAndRollsBack(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	ctx := t.Context()
+	trace := &tracedSchedule{}
+	logger := slog.New(slog.NewJSONHandler(trace, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	pool, err := core.OpenPool(ctx, core.Settings{DatabaseURL: h.database.URL, DBPoolSize: 2}, logger, func() time.Time { return authStart })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	queryCount := func() int {
+		trace.mutex.Lock()
+		defer trace.mutex.Unlock()
+		return strings.Count(trace.logs.String(), queryCompletedEvent)
+	}
+	students := make([]repositories.StudentNotification, 0, 20)
+	for i := byte(10); i < 30; i++ {
+		submission := domain.SubmissionID{i}
+		students = append(students, repositories.StudentNotification{
+			ID: domain.NotificationID{i}, Student: domain.UserID{i}, Submission: submission,
+			Relationship: domain.RelationshipID{0xc0, i}, IdempotencyKey: domain.IssueWithdrawnKey(submission),
+		})
+	}
+	frames := h.recordFrames(t)
+	rollback := errors.New("roll back after notification signals")
+	var queries, inserted int
+
+	err = repositories.NewStore(pool).WithTx(ctx, func(repos repositories.Repositories) error {
+		before := queryCount()
+		signals, err := repos.Notifications.InsertStudents(ctx, domain.UserID{1}, domain.NotificationIssueWithdrawn, students, authStart)
+		if err != nil {
+			return err
+		}
+		inserted = len(signals)
+		if err := repos.Signals.Notifications(ctx, signals); err != nil {
+			return err
+		}
+		queries = queryCount() - before
+		return rollback
+	})
+
+	if !errors.Is(err, rollback) {
+		t.Fatalf("expected deliberate rollback, got %v", err)
+	}
+	if inserted != 20 || queries != 2 {
+		t.Fatalf("inserted %d notifications in %d queries, want 20 in 2", inserted, queries)
+	}
+	if count := h.countRows(t, "SELECT count(*) FROM notifications WHERE event = $1", "issue.withdrawn"); count != 0 {
+		t.Fatalf("rollback left %d notifications", count)
+	}
+	if sent := frames.settle(t, h); len(sent) != 0 {
+		t.Fatalf("rollback delivered frames: %v", sent)
 	}
 }
 

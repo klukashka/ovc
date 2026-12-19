@@ -52,6 +52,7 @@ func (s *Service) announceCreated(
 func (s *Service) notifyStudents(
 	ctx context.Context, repos repositories.Repositories, tutor domain.UserID, event domain.NotificationEvent, recipients []recipient, now time.Time,
 ) error {
+	rows := make([]repositories.StudentNotification, 0, len(recipients))
 	for _, recipient := range recipients {
 		id, err := core.NewID[domain.NotificationID](s.deps.Random)
 		if err != nil {
@@ -61,23 +62,18 @@ func (s *Service) notifyStudents(
 		if event == domain.NotificationIssueWithdrawn {
 			key = domain.IssueWithdrawnKey(recipient.submission)
 		}
-		student, relationship := recipient.student, recipient.relationship
-		inserted, err := repos.Notifications.Insert(ctx, repositories.NewNotification{
-			ID: id, UserID: student, TutorID: &tutor, StudentID: &student, Event: event, SubjectID: domain.EntityID(recipient.submission),
-			RelationshipID: &relationship, IdempotencyKey: key, CreatedAt: now,
+		rows = append(rows, repositories.StudentNotification{
+			ID: id, Student: recipient.student, Submission: recipient.submission, Relationship: recipient.relationship, IdempotencyKey: key,
 		})
-		if err != nil {
-			return err
-		}
-		if !inserted {
-			continue
-		}
-		s.logNotificationAfterCommit(ctx, repos, event, student, id)
-		if err := repos.Signals.Notification(ctx, student, id); err != nil {
-			return err
-		}
 	}
-	return nil
+	inserted, err := repos.Notifications.InsertStudents(ctx, tutor, event, rows, now)
+	if err != nil {
+		return err
+	}
+	for _, signal := range inserted {
+		s.logNotificationAfterCommit(ctx, repos, event, signal.User, signal.Notification)
+	}
+	return repos.Signals.Notifications(ctx, inserted)
 }
 
 func signalIssue(
