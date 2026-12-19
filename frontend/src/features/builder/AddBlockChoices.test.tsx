@@ -4,7 +4,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { type AddBlockCapacity, AddBlockChoices } from './AddBlockChoices.tsx';
-import type { Block } from './blocks.ts';
+import { type Block, duplicateBlock, newMaterialBlock } from './blocks.ts';
+import { type DisplayEntries, noDisplayEntries, retainPickedEntries } from './display.ts';
 import { builderTexts } from './texts.ru.ts';
 
 afterEach(() => {
@@ -44,6 +45,82 @@ async function showAddBar(unavailable: boolean, chosen: Block['type'][], capacit
     </I18nextProvider>,
   );
 }
+
+function pickedAttachments(id: string, previous: DisplayEntries = noDisplayEntries): DisplayEntries {
+  const file = { filename: id, url: null, expiresAt: null };
+  return {
+    materials: new Map(previous.materials).set(id, {
+      ...file,
+      attachmentId: `attachment-${id}`,
+      title: id,
+      deleted: false,
+    }),
+    images: new Map(previous.images).set(id, { ...file, width: null, height: null }),
+    resources: new Map(previous.resources).set(id, {
+      attachment_id: id,
+      filename: id,
+      media_type: 'application/pdf',
+      size_bytes: 10,
+      width: null,
+      height: null,
+      url: '/resource',
+      expires_at: '2030-01-01T00:00:00Z',
+    }),
+  };
+}
+
+function picturedQuestion(imageId: string): Block {
+  return {
+    type: 'short_text',
+    id: 'question',
+    imageIds: [imageId],
+    resourceIds: [imageId],
+    prompt: 'Name this',
+    acceptedAnswers: [],
+    points: 1,
+    explanation: '',
+  };
+}
+
+describe('picked attachments in the block editor', () => {
+  test('replacing a material and a picture keeps only the current entries across repeated edits', () => {
+    let picked = noDisplayEntries;
+    const snapshots: DisplayEntries[] = [];
+
+    for (const id of ['first', 'second', 'last']) {
+      const blocks = [newMaterialBlock(id, () => 'material'), picturedQuestion(id)];
+      picked = retainPickedEntries(pickedAttachments(id, picked), blocks);
+      snapshots.push(picked);
+    }
+
+    expect(snapshots).toEqual([pickedAttachments('first'), pickedAttachments('second'), pickedAttachments('last')]);
+  });
+
+  test('copies retain shared attachments after the originals are removed', () => {
+    const picked = pickedAttachments('shared');
+    const originals = [newMaterialBlock('shared', () => 'material'), picturedQuestion('shared')];
+    const copies = originals.map((block) => duplicateBlock(block, () => `copy-${block.id}`));
+    const combined = retainPickedEntries(picked, [...originals, ...copies]);
+
+    const remaining = retainPickedEntries(combined, copies);
+
+    expect(remaining).toEqual(pickedAttachments('shared'));
+  });
+
+  test('removing the last reference releases each attachment independently', () => {
+    const picked = pickedAttachments('shared');
+    const question = picturedQuestion('shared');
+
+    const remaining = retainPickedEntries(picked, [question]);
+    const empty = retainPickedEntries(remaining, []);
+
+    expect(picked).toEqual(pickedAttachments('shared'));
+    expect(remaining.materials.size).toBe(0);
+    expect(remaining.images).toEqual(picked.images);
+    expect(remaining.resources).toEqual(picked.resources);
+    expect(empty).toEqual(noDisplayEntries);
+  });
+});
 
 describe('the add-block bar', () => {
   test('the add bar offers twelve buttons in three named groups, each described by its hint', async () => {

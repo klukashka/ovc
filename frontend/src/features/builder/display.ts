@@ -1,6 +1,7 @@
 import type { components } from '../../lib/api/schema.ts';
 import type { LibraryUpload } from '../library/upload.ts';
 import type { Template } from './autosave.ts';
+import { type Block, isQuestion } from './blocks.ts';
 
 export type ProblemCode = components['schemas']['TemplateProblem']['code'];
 
@@ -64,6 +65,40 @@ export function displayEntries(template: Pick<Template, 'blocks'>, previous: Dis
 }
 
 export const noDisplayEntries: DisplayEntries = { materials: new Map(), images: new Map(), resources: new Map() };
+
+function retainEntries<T>(entries: ReadonlyMap<string, T>, ids: ReadonlySet<string>): ReadonlyMap<string, T> {
+  let retained: Map<string, T> | undefined;
+  for (const id of entries.keys()) {
+    if (!ids.has(id)) {
+      retained ??= new Map(entries);
+      retained.delete(id);
+    }
+  }
+  return retained ?? entries;
+}
+
+export function retainPickedEntries(picked: DisplayEntries, blocks: readonly Block[]): DisplayEntries {
+  if (picked.materials.size === 0 && picked.images.size === 0 && picked.resources.size === 0) {
+    return picked;
+  }
+  const materialIds = new Set<string>();
+  const imageIds = new Set<string>();
+  const resourceIds = new Set<string>();
+  for (const block of blocks) {
+    if (block.type === 'material') materialIds.add(block.materialId);
+    if (isQuestion(block)) {
+      for (const id of block.imageIds) imageIds.add(id);
+    }
+    for (const id of block.resourceIds ?? []) resourceIds.add(id);
+  }
+  const materials = retainEntries(picked.materials, materialIds);
+  const images = retainEntries(picked.images, imageIds);
+  const resources = retainEntries(picked.resources, resourceIds);
+  if (materials === picked.materials && images === picked.images && resources === picked.resources) {
+    return picked;
+  }
+  return { materials, images, resources };
+}
 
 export function earliestExpiry(entries: DisplayEntries): number | null {
   const times = [...entries.materials.values(), ...entries.images.values()]

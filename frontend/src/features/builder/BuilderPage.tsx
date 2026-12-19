@@ -87,6 +87,7 @@ import {
   earliestExpiry,
   noDisplayEntries,
   problemsByBlock,
+  retainPickedEntries,
 } from './display.ts';
 import { focusId } from './fields.tsx';
 import { type ChosenMaterial, MaterialPicker } from './MaterialPicker.tsx';
@@ -538,7 +539,9 @@ function Editor({
   }
 
   function changeBlocks(change: (current: readonly Block[]) => readonly Block[]): void {
-    commit(titleValue.current, change(blocksValue.current));
+    const next = change(blocksValue.current);
+    setPicked((previous) => retainPickedEntries(previous, next));
+    commit(titleValue.current, next);
   }
 
   function reorderBlocks(from: number, to: number): void {
