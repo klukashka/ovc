@@ -100,7 +100,7 @@ export function MessageRow({
 }): ReactElement {
   const scheduler = useScheduler();
   const openMenu = useRef(onOpenMenu);
-  const rowPointerPending = useRef(false);
+  const pointer = useRef<'row' | 'menu' | null>(null);
   useLayoutEffect(() => {
     openMenu.current = onOpenMenu;
   }, [onOpenMenu]);
@@ -109,17 +109,6 @@ export function MessageRow({
   const cancelPress = useRef<() => void>(() => undefined);
   const pressedLong = useRef(false);
   const press = useRef<{ readonly id: number; readonly x: number; readonly y: number } | null>(null);
-  const pointer = useRef<{
-    readonly type: string;
-    readonly button: number;
-    readonly ctrl: boolean;
-    readonly shift: boolean;
-    readonly selected: boolean;
-    readonly anchor: Node | null;
-    readonly focus: Node | null;
-    readonly anchorOffset: number;
-    readonly focusOffset: number;
-  } | null>(null);
   const excluded = useCallback((target: EventTarget): boolean => {
     const interactive =
       target instanceof Element
@@ -150,13 +139,13 @@ export function MessageRow({
     if (rowElement === null || bubbleElement === null) return undefined;
     const bubbleNode: HTMLElement = bubbleElement;
     function pointerDown(): void {
-      rowPointerPending.current = true;
+      pointer.current = 'row';
     }
     function clearPointerPending(): void {
-      rowPointerPending.current = false;
+      pointer.current = null;
     }
     function keydown(event: KeyboardEvent): void {
-      rowPointerPending.current = false;
+      clearPointerPending();
       pressedLong.current = false;
       cancel();
       if (
@@ -169,22 +158,18 @@ export function MessageRow({
       }
     }
     function contextMenu(event: MouseEvent): void {
-      const pointerPending = rowPointerPending.current;
-      rowPointerPending.current = false;
       const recorded = pointer.current;
-      pointer.current = null;
+      clearPointerPending();
       if (event.target === rowElement) {
-        if (pointerPending || ('pointerType' in event && event.pointerType !== '') || openMenu.current === null) return;
+        if (recorded !== null || openMenu.current === null) return;
+        if ('pointerType' in event && event.pointerType !== '') return;
         event.preventDefault();
         openMenu.current();
         return;
       }
       if (!(event.target instanceof Node) || !bubbleNode.contains(event.target)) return;
       if (
-        recorded?.type !== 'mouse' ||
-        recorded.shift ||
-        recorded.selected ||
-        !(recorded.button === 2 || (recorded.button === 0 && recorded.ctrl)) ||
+        recorded !== 'menu' ||
         ('pointerType' in event && event.pointerType !== 'mouse') ||
         excluded(event.target) ||
         openMenu.current === null
@@ -195,11 +180,7 @@ export function MessageRow({
       if (
         selection?.isCollapsed === false &&
         bubbleNode.contains(selection.anchorNode) &&
-        bubbleNode.contains(selection.focusNode) &&
-        (selection.anchorNode !== recorded.anchor ||
-          selection.focusNode !== recorded.focus ||
-          selection.anchorOffset !== recorded.anchorOffset ||
-          selection.focusOffset !== recorded.focusOffset)
+        bubbleNode.contains(selection.focusNode)
       )
         selection.removeAllRanges();
       openMenu.current();
@@ -213,13 +194,13 @@ export function MessageRow({
     }
     rowElement.addEventListener('pointerdown', pointerDown, true);
     rowElement.addEventListener('keydown', keydown);
-    rowElement.addEventListener('click', clearPointerPending);
+    rowElement.addEventListener('click', clearPointerPending, true);
     rowElement.addEventListener('contextmenu', contextMenu);
     bubbleElement.addEventListener('click', click, true);
     return (): void => {
       rowElement.removeEventListener('pointerdown', pointerDown, true);
       rowElement.removeEventListener('keydown', keydown);
-      rowElement.removeEventListener('click', clearPointerPending);
+      rowElement.removeEventListener('click', clearPointerPending, true);
       rowElement.removeEventListener('contextmenu', contextMenu);
       bubbleElement.removeEventListener('click', click, true);
     };
@@ -247,6 +228,9 @@ export function MessageRow({
   return (
     <li
       ref={row}
+      onPointerCancelCapture={() => {
+        pointer.current = null;
+      }}
       data-row={message.id}
       data-seq={tracked ? message.seq : undefined}
       data-window-seq={tracked ? undefined : message.seq}
@@ -266,21 +250,17 @@ export function MessageRow({
           onPointerDown={(event) => {
             pressedLong.current = false;
             cancel();
-            const selection = window.getSelection();
-            pointer.current = {
-              type: event.pointerType,
-              button: event.button,
-              ctrl: event.ctrlKey,
-              shift: event.shiftKey,
-              selected: selectionIntersects(selection, event.currentTarget),
-              anchor: selection?.anchorNode ?? null,
-              focus: selection?.focusNode ?? null,
-              anchorOffset: selection?.anchorOffset ?? 0,
-              focusOffset: selection?.focusOffset ?? 0,
-            };
+            if (
+              event.pointerType === 'mouse' &&
+              !event.shiftKey &&
+              (event.button === 2 || (event.button === 0 && event.ctrlKey)) &&
+              !selectionIntersects(window.getSelection(), event.currentTarget)
+            )
+              pointer.current = 'menu';
             if (event.pointerType !== 'touch' || excluded(event.target) || onOpenMenu === null) return;
             press.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
             cancelPress.current = scheduler.schedule(500, () => {
+              pointer.current = null;
               pressedLong.current = true;
               onOpenMenu();
             });

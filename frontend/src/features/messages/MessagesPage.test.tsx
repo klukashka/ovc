@@ -3009,6 +3009,29 @@ describe('message actions', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reply' }));
   });
 
+  for (const ending of ['click', 'pointercancel'] as const) {
+    test(`a ${ending} clears the pending right press after the selected message is deleted`, async () => {
+      const { api, cache } = await fixture(2);
+      await findMessageText('Message 2');
+      selectText(messageText('Message 1'));
+      const bubble = bubbleOf('Message 2');
+      mousePress(bubble);
+      await deleteMessage(api, 'message-1');
+      await act(async () => {
+        await cache.invalidateQueries({ queryKey: messagesKey(channel.id) });
+      });
+      await findMessageText('Message deleted');
+
+      if (ending === 'click') fireEvent.click(bubble);
+      else fireEvent.pointerCancel(bubble, { pointerType: 'mouse' });
+      const allowed = fireEvent.contextMenu(bubble);
+
+      expect(bubbleOf('Message 2')).toBe(bubble);
+      expect(allowed).toBe(true);
+      expect(screen.queryByRole('button', { name: 'Reply' })).toBeNull();
+    });
+  }
+
   test('a Shift+right click on a bubble opens no message menu and is not prevented', async () => {
     await fixture();
     await findMessageText('Message 1');
