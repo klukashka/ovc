@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,60 @@ import (
 )
 
 var errClaimRefused = errors.New("the claim's database call failed")
+
+func TestTickStopsClaimingExportsAtTheSharedDeadline(t *testing.T) {
+	for _, scenario := range []struct {
+		name   string
+		budget time.Duration
+		want   int
+	}{
+		{name: "zero budget"},
+		{name: "budget expires during the first build", budget: worker.DefaultTiming().ClaimBudget, want: 1},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			var elapsed atomic.Int64
+			timing := worker.Timing{
+				Wall:        func() time.Time { return start.Add(time.Duration(elapsed.Load())) },
+				ClaimBudget: scenario.budget,
+			}
+			scheduling := scenario.budget / 2
+			jobs := []worker.Job{{Name: testJob, Every: time.Hour, Run: func(context.Context, time.Time) (int64, error) {
+				elapsed.Add(int64(scheduling))
+				return 0, nil
+			}}}
+			queued, calls := 2, 0
+			var finished atomic.Int32
+			claim := func(context.Context, time.Time, int) (func(context.Context) error, error) {
+				calls++
+				if queued == 0 {
+					return nil, nil
+				}
+				queued--
+				return func(ctx context.Context) error {
+					elapsed.Add(int64(scenario.budget - scheduling))
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					finished.Add(1)
+					return nil
+				}, nil
+			}
+			lane := worker.ClaimLane{Name: "export", Slots: 1, Poll: domain.ExportLanePoll, Claim: claim}
+			logger := slog.New(slog.DiscardHandler)
+			store := repositories.NewStore(testdb.New(t).Pool)
+			background := worker.New(logger, clock.System{}, outbox.New(store, zeroRandom{}, logger), nil, jobs, timing, lane)
+
+			err := background.Tick(context.Background(), start)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != scenario.want || queued != 2-scenario.want || int(finished.Load()) != scenario.want {
+				t.Fatalf("claims %d, queued %d, finished %d, want %d completed claims", calls, queued, finished.Load(), scenario.want)
+			}
+		})
+	}
+}
 
 type heldClaims struct {
 	mutex    sync.Mutex
