@@ -571,6 +571,27 @@ Added 2026-11-29 by the homework builder redesign (row R7b of the interface rewo
 
 Added 2026-12-03 by redesign R13; pending owner review. The add-block bar shows only fixed type labels, group captions and hints, reads no block content, and changes neither the editor's handling of keys, explanations and points nor the preview's student projection; T-9, T-30 and T-14 were examined and are unchanged.
 
+## Homework withdrawal notification recipients
+
+Pending owner review. At the browser–API WebSocket boundary (T-29, T-6 and T-44),
+matching notification identifiers to recipients by position could send one
+student's notification ID to another student. A conflict can omit an input row, and
+the database does not guarantee the order of returned rows.
+
+The withdrawal transaction selects students with readable submissions from the
+locked state before withdrawal. For each inserted row, the service uses the
+`id` and `user_id` from the same `RETURNING` row to signal `notification.new`
+only to that account. An idempotency conflict inserts no row and produces no
+signal. PostgreSQL releases the signals at commit. A rollback leaves neither
+the new rows nor their signals. These controls preserve the
+[notification rules](../knowledge/specs/notifications.md#channels) and
+[broadcaster addressing](../knowledge/specs/realtime-and-video.md#broadcaster).
+
+`TestWithdrawalBatchesNotificationsForTwentyStudents` checks each recipient and
+identifier as well as the total signal count. `TestWithdrawalSignalsOnlyNewNotifications`
+covers a batch with a conflicting row. `TestWithdrawalNotificationAndSignalRollBackTogether`
+checks that no recipient gets a signal after rollback.
+
 ## Slice 9 homework erasure and deletion
 
 Added 2026-11-12; pending owner review. T-5/T-6/T-21/T-29: relationship-scoped removal and bulk tutor closure follow all lesson effects and select final recipients from the locked previous state; a purged student receives no final submission frame. T-27: marking invalidates minting and serving for all three homework reference kinds, including previously minted addresses. T-20/T-34: cleanup rechecks existence and markers under the charged profile and ordered homework locks, deletes at most 500 rows of each kind per transaction, drains children before parents, and subtracts snapshot bytes exactly once. Student purge shares the per-kind 500-row deletion budgets across submissions; `TestStudentPurgeDrainsSeveralSubmissionsPerBatch` and `TestStudentPurgeSharesAnswerBudgetAndResumes` prove progress and resumability. Revision locks can exceed the deletion budget, as recorded in the slice 9 known limitations. Immediate unverified deletion returns retryable `503 service_unavailable` after 20 batch transactions, covered by `TestUnverifiedDeletionBatchBudgetIsRetryable`. Two indexed candidate probes do no mutation transaction on an empty run. One 20-second context bounds pool and lock waiting. Orphan submissions after immediate unverified deletion remain discoverable without users joins. Shared references retain their charges and objects. T-18/T-19: scheduler-owned counters describe committed work only, alongside a safe error kind on partial failure. T-44: `TestHomeworkNotificationVisibilityQueriesAgree` checks all six notification visibility queries for marked and discarded work; `TestReclaimPendingHidesWork` proves a stored read timestamp survives keep.

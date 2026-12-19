@@ -119,6 +119,64 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 	return result.RowsAffected(), nil
 }
 
+const insertStudentNotifications = `-- name: InsertStudentNotifications :many
+INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
+SELECT batch.id, batch.student_id, $1::uuid, batch.student_id, $2::text,
+    batch.subject_id, batch.relationship_id, batch.idempotency_key, $3::timestamptz
+FROM (
+    SELECT unnest($4::uuid[]) AS id, unnest($5::uuid[]) AS student_id,
+        unnest($6::uuid[]) AS subject_id, unnest($7::uuid[]) AS relationship_id,
+        unnest($8::text[]) AS idempotency_key
+) AS batch
+ON CONFLICT (idempotency_key) DO NOTHING
+RETURNING id, user_id
+`
+
+type InsertStudentNotificationsParams struct {
+	Tutor           pgtype.UUID
+	Kind            string
+	CreatedAt       time.Time
+	Ids             []pgtype.UUID
+	Students        []pgtype.UUID
+	Subjects        []pgtype.UUID
+	Relationships   []pgtype.UUID
+	IdempotencyKeys []string
+}
+
+type InsertStudentNotificationsRow struct {
+	ID     domain.NotificationID
+	UserID domain.UserID
+}
+
+func (q *Queries) InsertStudentNotifications(ctx context.Context, arg InsertStudentNotificationsParams) ([]InsertStudentNotificationsRow, error) {
+	rows, err := q.db.Query(ctx, insertStudentNotifications,
+		arg.Tutor,
+		arg.Kind,
+		arg.CreatedAt,
+		arg.Ids,
+		arg.Students,
+		arg.Subjects,
+		arg.Relationships,
+		arg.IdempotencyKeys,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InsertStudentNotificationsRow
+	for rows.Next() {
+		var i InsertStudentNotificationsRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotificationJoinRequests = `-- name: ListNotificationJoinRequests :many
 SELECT join_requests.id, join_requests.tutor_id, join_requests.student_id, join_requests.state, join_requests.suppressed,
     join_requests.expires_at, students.name AS student_name, students.state AS student_state, cards.display_name AS card_name

@@ -1,11 +1,15 @@
 package api_test
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/testdb"
 )
 
 const endRelationship = "UPDATE relationships SET state = 'ended', ended_at = now(), ended_by = 'tutor' WHERE id = $1::uuid"
@@ -39,6 +43,161 @@ func TestIssueRacesEnding(t *testing.T) {
 	}
 	if count := h.countRows(t, "SELECT count(id) FROM submissions WHERE relationship_id = $1::uuid", single); count != 0 {
 		t.Fatalf("the ended card got %d submissions", count)
+	}
+}
+
+func requireWithdrawalSignalCount(t *testing.T, frames []sentFrame, want int) {
+	t.Helper()
+	count := 0
+	for _, frame := range frames {
+		if frame.kind == string(domain.FrameNotificationNew) {
+			count++
+		}
+	}
+	if count != want {
+		t.Fatalf("got %d notification signals across all recipients, want %d", count, want)
+	}
+}
+
+func (h *authHarness) withdrawalNotificationID(t *testing.T, issue string, user domain.UserID) string {
+	t.Helper()
+	var id string
+	err := h.database.Pool.QueryRow(t.Context(), `SELECT n.id::text FROM notifications n
+ JOIN submissions s ON s.id = n.subject_id AND s.relationship_id = n.relationship_id
+ WHERE s.issue_id = $1::uuid AND s.student_id = $2::uuid AND n.user_id = s.student_id
+ AND n.student_id = s.student_id AND n.tutor_id = s.tutor_id AND n.event = 'issue.withdrawn'`, issue, user.String()).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestWithdrawalBatchesNotificationsForTwentyStudents(t *testing.T) {
+	h := newAuthHarness(t)
+	parties := h.issueParties(t)
+	cards := h.activeCards(t, parties.tutor, 10, 20)
+	group := h.newGroup(t, parties.tutorToken, "Evening club", cards)
+	issue := h.issued(t, parties.tutorToken, issueJSON(parties.template.ID, toGroup(group.ID)))
+	log := h.recordFrames(t)
+	window := testdb.WatchStatements(t, h.database)
+
+	answer := h.withdrawIssue(t, parties.tutorToken, issue.ID)
+	executed := window.Executed(t)
+	frames := log.settle(t, h)
+
+	h.mustAnswer(t, answer, http.StatusOK)
+	var inserts, batches, singles int64
+	for _, statement := range executed {
+		switch {
+		case strings.Contains(statement.Query, "INSERT INTO notifications"):
+			inserts += statement.Calls
+		case strings.Contains(statement.Query, "pg_notify") && strings.Contains(statement.Query, "unnest"):
+			batches += statement.Calls
+		case strings.Contains(statement.Query, "pg_notify"):
+			singles += statement.Calls
+		}
+	}
+	if inserts != 1 || batches != 2 || singles != 0 {
+		t.Fatalf("want one insert, one notification batch and one entity batch, got %d inserts, %d batches and %d single signals", inserts, batches, singles)
+	}
+	requireWithdrawalSignalCount(t, frames, 20)
+	for student := byte(10); student < 30; student++ {
+		user := domain.UserID{student}
+		id := h.withdrawalNotificationID(t, issue.ID, user)
+		if h.notificationEventRows(t, user, domain.NotificationIssueWithdrawn) != 1 || notificationFrames(frames, user) != 1 {
+			t.Fatalf("expected one notification and one signal for student %d", student)
+		}
+		for _, frame := range framesTo(frames, user) {
+			if frame.kind == string(domain.FrameNotificationNew) && frame.id != id {
+				t.Fatalf("wrong notification for student %d", student)
+			}
+		}
+	}
+}
+
+func TestWithdrawalSignalsOnlyNewNotifications(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	parties := h.issueParties(t)
+	cards := h.activeCards(t, parties.tutor, 10, 2)
+	group := h.newGroup(t, parties.tutorToken, "Evening club", cards)
+	issue := h.issued(t, parties.tutorToken, issueJSON(parties.template.ID, toGroup(group.ID)))
+	existing, fresh := domain.UserID{10}, domain.UserID{11}
+	submission, ok := domain.ParseUUID[domain.SubmissionID](h.submissionsOf(t, issue.ID)[0].id)
+	if !ok {
+		t.Fatal("invalid submission ID")
+	}
+	relationship, ok := domain.ParseUUID[domain.RelationshipID](cards[0])
+	if !ok {
+		t.Fatal("invalid relationship ID")
+	}
+	inserted, err := h.store.Repositories().Notifications.Insert(t.Context(), repositories.NewNotification{
+		ID: domain.NotificationID{1}, UserID: existing, StudentID: &existing, TutorID: &parties.tutor,
+		Event: domain.NotificationIssueWithdrawn, SubjectID: domain.EntityID(submission), RelationshipID: &relationship,
+		IdempotencyKey: domain.IssueWithdrawnKey(submission), CreatedAt: authStart,
+	})
+	if err != nil || !inserted {
+		t.Fatalf("seed withdrawal notification: %t, %v", inserted, err)
+	}
+	log := h.recordFrames(t)
+
+	answer := h.withdrawIssue(t, parties.tutorToken, issue.ID)
+	frames := log.settle(t, h)
+
+	h.mustAnswer(t, answer, http.StatusOK)
+	requireWithdrawalSignalCount(t, frames, 1)
+	if notificationFrames(frames, existing) != 0 || notificationFrames(frames, fresh) != 1 {
+		t.Fatalf("unexpected withdrawal signals: %v", frames)
+	}
+	freshID := h.withdrawalNotificationID(t, issue.ID, fresh)
+	for _, frame := range framesTo(frames, fresh) {
+		if frame.kind == string(domain.FrameNotificationNew) && frame.id != freshID {
+			t.Fatal("the sole withdrawal signal must identify the newly inserted row")
+		}
+	}
+	for _, user := range []domain.UserID{existing, fresh} {
+		if h.notificationEventRows(t, user, domain.NotificationIssueWithdrawn) != 1 {
+			t.Fatal("expected one stored withdrawal per student")
+		}
+	}
+	if h.countLogs(`"msg":"notification.created"`, `"event":"issue.withdrawn"`) != 1 {
+		t.Fatal("only the newly inserted notification should be logged")
+	}
+}
+
+func TestWithdrawalNotificationAndSignalRollBackTogether(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	log := h.recordFrames(t)
+	rollback := errors.New("roll back after sending notifications")
+	student := domain.UserID{10}
+	submission := domain.SubmissionID{1}
+	rows := []repositories.StudentNotification{{
+		ID: domain.NotificationID{1}, Student: student, Subject: domain.EntityID(submission),
+		Relationship: domain.RelationshipID{2}, IdempotencyKey: domain.IssueWithdrawnKey(submission),
+	}}
+
+	err := h.store.WithTx(t.Context(), func(repos repositories.Repositories) error {
+		inserted, err := repos.Notifications.InsertStudents(t.Context(), domain.UserID{1}, domain.NotificationIssueWithdrawn, authStart, rows)
+		if err != nil {
+			return err
+		}
+		if len(inserted) != 1 {
+			return errors.New("expected a new notification before rollback")
+		}
+		if err := repos.Signals.Notifications(t.Context(), inserted); err != nil {
+			return err
+		}
+		return rollback
+	})
+	frames := log.settle(t, h)
+
+	if !errors.Is(err, rollback) {
+		t.Fatalf("expected deliberate rollback, got %v", err)
+	}
+	requireWithdrawalSignalCount(t, frames, 0)
+	if h.notificationEventRows(t, student, domain.NotificationIssueWithdrawn) != 0 || notificationFrames(frames, student) != 0 {
+		t.Fatal("a rolled-back withdrawal left a notification or a signal")
 	}
 }
 
