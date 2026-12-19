@@ -48,7 +48,7 @@ type DigestEmails struct {
 }
 
 func NewDigestEmails(store *repositories.Store, tokens core.UnsubscribeTokens, publicURL string) (*DigestEmails, error) {
-	html, err := htmltemplate.New("digest.html").Option("missingkey=error").Parse(digestHTML)
+	html, err := htmltemplate.New("digest.html").Option("missingkey=error").Parse(layoutHTML + digestHTML)
 	if err != nil {
 		return nil, fmt.Errorf("parse digest HTML template: %w", err)
 	}
@@ -146,4 +146,8 @@ func (d *DigestEmails) render(recipient repositories.User, lines []digestLine, t
 		return Email{}, domain.PermanentEffect(fmt.Errorf("render digest text: %w", err))
 	}
 	return Email{To: recipient.Email, Subject: view.Subject, Text: plain.String(), HTML: html.String(), Unsubscribe: d.publicURL + unsubscribeAPIPath + "?token=" + url.QueryEscape(token)}, nil
+}
+
+func (v digestView) Category() string {
+	return core.EmailCategoriesFor(v.Language).Digest
 }

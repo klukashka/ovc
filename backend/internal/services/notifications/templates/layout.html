@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Subject}}</title>
+<style>
+@media only screen and (max-width:520px) {
+  .outer { padding:16px 10px !important }
+  .panel { padding:22px 20px !important }
+  h1 { font-size:24px !important }
+  .button { display:block !important; text-align:center; padding:12px 8px !important }
+}
+</style>
+</head>
+<body style="margin:0;background:#f5f1e8;color:#24221d">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f1e8">
+<tr><td class="outer" align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:544px;table-layout:fixed;font:16px/1.5 'Golos Text',Arial,sans-serif;color:#524e46;overflow-wrap:anywhere;word-break:break-word">
+<tr><td class="panel" style="padding:32px 38px;background:#ffffff;border:1px solid #ddd6c6;border-radius:10px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+<tr><td><img src="cid:ovc-logo" width="46" height="46" alt="OVC" style="display:block;color:#4f6815;font:bold 16px Arial,sans-serif"></td>
+<td align="right" style="font:14px Arial,sans-serif;color:#635d51">{{.Category}}</td></tr>
+</table>
+<div style="margin:24px 0;background:#f6f5eb;border-radius:8px;text-align:center">{{template "art" .}}</div>
+<h1 style="margin:0 0 15px;color:#24221d;font:normal 30px/1.28 Literata,Georgia,serif">{{template "heading" .}}</h1>
+{{template "content" .}}
+{{if .ActionURL}}<div style="margin-top:24px"><a href="{{.ActionURL}}" class="button" style="display:inline-block;background:#4f6815;color:#ffffff;text-decoration:none;font:bold 16px/24px Arial,sans-serif;border-radius:8px;padding:12px 22px">{{.Action}}</a></div>{{end}}
+<div style="margin-top:22px;padding-top:16px;border-top:1px solid #ddd6c6;color:#635d51;font-size:14px;line-height:1.5">{{template "footer" .}}</div>
+</td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+{{define "optional"}}<p>{{.Note}}</p><p>{{.UnsubscribeNote}} <a href="{{.UnsubscribeURL}}" style="color:#485f0f">{{.Unsubscribe}}</a></p>{{end}}
+{{define "details"}}<p style="font-weight:bold">{{.Title}}</p>
+{{range .Details}}<p style="margin:6px 0"><span style="color:#635d51">{{.Label}}:</span> <span style="color:#485f0f">{{.Value}}</span></p>
+{{end}}{{end}}

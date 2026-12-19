@@ -105,7 +105,7 @@ func compose(from string, message Message) ([]byte, error) {
 	if err := writePart(parts, "text/plain; charset=utf-8", message.Text); err != nil {
 		return nil, err
 	}
-	if err := writePart(parts, "text/html; charset=utf-8", message.HTML); err != nil {
+	if err := writeHTML(parts, message.HTML); err != nil {
 		return nil, err
 	}
 	if err := parts.Close(); err != nil {

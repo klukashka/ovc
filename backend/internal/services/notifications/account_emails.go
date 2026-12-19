@@ -19,6 +19,9 @@ import (
 	"ovc/backend/internal/repositories"
 )
 
+//go:embed templates/layout.html
+var layoutHTML string
+
 //go:embed templates/account.html
 var accountHTML string
 
@@ -28,6 +31,8 @@ var accountText string
 var errMalformedPayload = errors.New("the outbox payload is malformed")
 
 type accountView struct {
+	Welcome   bool
+	Security  bool
 	Language  domain.Language
 	Subject   string
 	Lines     []string
@@ -45,7 +50,7 @@ type AccountEmails struct {
 }
 
 func NewAccountEmails(store *repositories.Store, random core.RandomSource, publicURL string) (*AccountEmails, error) {
-	html, err := htmltemplate.New("account.html").Option("missingkey=error").Parse(accountHTML)
+	html, err := htmltemplate.New("account.html").Option("missingkey=error").Parse(layoutHTML + accountHTML)
 	if err != nil {
 		return nil, fmt.Errorf("parse the account email HTML template: %w", err)
 	}
@@ -203,7 +208,8 @@ func (a *AccountEmails) render(user repositories.User, event domain.OutboxKind, 
 	if !found {
 		return Email{}, domain.PermanentEffect(fmt.Errorf("%w: no %s text in %s", errUnknownKind, event, user.Language))
 	}
-	view := accountView{Language: user.Language, Subject: text.Subject, Lines: text.Lines, Action: text.Action, ActionURL: actionURL, Note: text.Note}
+	view := accountView{Welcome: event == domain.EventEmailConfirmation, Security: event == domain.EventPasswordReset || event == domain.EventSignUpDuplicate,
+		Language: user.Language, Subject: text.Subject, Lines: text.Lines, Action: text.Action, ActionURL: actionURL, Note: text.Note}
 	var html, plain bytes.Buffer
 	if err := a.html.Execute(&html, view); err != nil {
 		return Email{}, domain.PermanentEffect(fmt.Errorf("render the account email: %w", err))
@@ -231,4 +237,11 @@ func decodeID[ID ~[16]byte](text string) (ID, error) {
 	}
 	copy(id[:], decoded)
 	return id, nil
+}
+
+func (v accountView) Category() string {
+	if v.Welcome {
+		return core.EmailCategoriesFor(v.Language).Registration
+	}
+	return core.EmailCategoriesFor(v.Language).Account
 }

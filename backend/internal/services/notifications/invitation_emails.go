@@ -72,7 +72,7 @@ func NewRelationshipEmails(
 	if operator.IsZero() {
 		return nil, errOperatorMissing
 	}
-	html, err := htmltemplate.New("relationship.html").Option("missingkey=error").Parse(relationshipHTML)
+	html, err := htmltemplate.New("relationship.html").Option("missingkey=error").Parse(layoutHTML + relationshipHTML)
 	if err != nil {
 		return nil, fmt.Errorf("parse the relationship email HTML template: %w", err)
 	}
@@ -218,4 +218,8 @@ func (r *RelationshipEmails) operatorNotice(language domain.Language) (*operator
 		PolicyLead: text.PolicyLead, PolicyLinkText: text.PolicyLinkText, PolicyURL: r.publicURL + privacyPolicyPath,
 		PolicyTrailing: text.PolicyTrailing,
 	}, nil
+}
+
+func (v relationshipView) Category() string {
+	return core.EmailCategoriesFor(v.Language).Relationship
 }

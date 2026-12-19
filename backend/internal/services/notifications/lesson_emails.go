@@ -62,7 +62,7 @@ type LessonEmails struct {
 }
 
 func NewLessonEmails(store *repositories.Store, tokens core.UnsubscribeTokens, publicURL string) (*LessonEmails, error) {
-	html, err := htmltemplate.New("lesson.html").Option("missingkey=error").Parse(lessonHTML)
+	html, err := htmltemplate.New("lesson.html").Option("missingkey=error").Parse(layoutHTML + lessonHTML)
 	if err != nil {
 		return nil, fmt.Errorf("parse the lesson email HTML template: %w", err)
 	}
@@ -262,4 +262,8 @@ func safeName(name *string) string {
 		return ""
 	}
 	return core.EmailSafeText(*name)
+}
+
+func (v lessonView) Category() string {
+	return core.EmailCategoriesFor(v.Language).Lesson
 }

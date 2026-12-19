@@ -1,11 +1,6 @@
-<!doctype html>
-<html lang="{{.Language}}">
-  <body>
-    <h1>{{.Subject}}</h1>
-    <p>{{.Intro}}</p>
-    <ul>{{range .Channels}}<li>{{.Label}}: {{.Count}}</li>{{end}}</ul>
-    {{if .More}}<p>{{.More}}</p>{{end}}
-    <p><a href="{{.ActionURL}}">{{.Action}}</a></p>
-    <p><a href="{{.UnsubscribeURL}}">{{.Unsubscribe}}</a></p>
-  </body>
-</html>
+{{define "art"}}<img src="cid:ovc-digest" width="320" alt="" style="vertical-align:middle;width:100%;max-width:320px;height:auto">{{end}}
+{{define "heading"}}{{.Subject}}{{end}}
+{{define "content"}}<p>{{.Intro}}</p>
+<ul>{{range .Channels}}<li>{{.Label}}: {{.Count}}</li>{{end}}</ul>
+{{if .More}}<p>{{.More}}</p>{{end}}{{end}}
+{{define "footer"}}<a href="{{.UnsubscribeURL}}" style="color:#485f0f">{{.Unsubscribe}}</a>{{end}}

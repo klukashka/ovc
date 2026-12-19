@@ -46,7 +46,7 @@ type HomeworkEmails struct {
 }
 
 func NewHomeworkEmails(store *repositories.Store, tokens core.UnsubscribeTokens, publicURL string) (*HomeworkEmails, error) {
-	html, err := htmltemplate.New("homework.html").Option("missingkey=error").Parse(homeworkHTML)
+	html, err := htmltemplate.New("homework.html").Option("missingkey=error").Parse(layoutHTML + homeworkHTML)
 	if err != nil {
 		return nil, fmt.Errorf("parse the homework email HTML template: %w", err)
 	}
@@ -252,4 +252,8 @@ func (h *HomeworkEmails) execute(view homeworkView, recipient repositories.User,
 		To: recipient.Email, Subject: view.Subject, Text: plain.String(), HTML: html.String(),
 		Unsubscribe: h.publicURL + unsubscribeAPIPath + "?token=" + url.QueryEscape(token),
 	}, nil
+}
+
+func (v homeworkView) Category() string {
+	return core.EmailCategoriesFor(v.Language).Homework
 }

@@ -2,6 +2,17 @@ package core
 
 import "ovc/backend/internal/domain"
 
+type EmailCategories struct {
+	Registration, Account, Relationship, Lesson, Homework, Digest string
+}
+
+func EmailCategoriesFor(language domain.Language) EmailCategories {
+	if language == domain.LanguageRussian {
+		return EmailCategories{Registration: "Регистрация", Account: "Аккаунт", Relationship: "Обучение", Lesson: "Уроки", Homework: "Домашние задания", Digest: "Сообщения"}
+	}
+	return EmailCategories{Registration: "Registration", Account: "Account", Relationship: "Learning", Lesson: "Lessons", Homework: "Homework", Digest: "Messages"}
+}
+
 type EmailText struct {
 	Subject string
 	Lines   []string
@@ -36,8 +47,8 @@ var accountEmailTexts = map[domain.Language]map[domain.OutboxKind]EmailText{
 	domain.LanguageRussian: {
 		domain.EventEmailConfirmation: {
 			Subject: "Подтвердите email в OVC",
-			Lines:   []string{"Добро пожаловать в OVC.", "Подтвердите адрес электронной почты, чтобы завершить настройку аккаунта."},
-			Action:  "Подтвердить email",
+			Lines:   []string{"Добро пожаловать в OVC!", "Подтвердите адрес электронной почты, чтобы завершить регистрацию."},
+			Action:  "Подтвердить почту",
 			Note:    "Ссылка действует 24 часа и только один раз. Если вы не регистрировались в OVC, просто проигнорируйте это письмо.",
 		},
 		domain.EventPasswordReset: {

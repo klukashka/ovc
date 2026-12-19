@@ -1,12 +1,4 @@
-<!DOCTYPE html>
-<html lang="{{.Language}}">
-<head>
-<meta charset="utf-8">
-<title>{{.Subject}}</title>
-</head>
-<body style="font-family: Arial, sans-serif; line-height: 1.5; color: #1f2933;">
-{{range .Lines}}<p>{{.}}</p>
-{{end}}<p><a href="{{.ActionURL}}" style="color: #c2410c; font-weight: bold;">{{.Action}}</a></p>
-<p style="color: #52606d; font-size: 14px;">{{.Note}}</p>
-</body>
-</html>
+{{define "art"}}{{if .Security}}<img src="cid:ovc-security" width="320" alt="" style="vertical-align:middle;width:100%;max-width:320px;height:auto">{{else}}<img src="cid:ovc-account" width="320" alt="" style="vertical-align:middle;width:100%;max-width:320px;height:auto">{{end}}{{end}}
+{{define "heading"}}{{if .Welcome}}{{index .Lines 0}}{{else}}{{.Subject}}{{end}}{{end}}
+{{define "content"}}{{range $i, $line := .Lines}}{{if or $i (not $.Welcome)}}<p>{{$line}}</p>{{end}}{{end}}{{end}}
+{{define "footer"}}{{.Note}}{{end}}
