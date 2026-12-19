@@ -18,10 +18,17 @@ import {
   seedVerifiedUser,
   tableRows,
 } from './fixtures.ts';
+import { HeldRequests } from './held-requests.ts';
 import { createReadyTemplate, issueThroughTheApi, withdrawThroughTheApi } from './homework.ts';
 import { expectSettledAfterTheSocketIsReady, todayQueryPaths, trafficAfterReady } from './realtime.ts';
 import { answerTextAndSubmit, draftOf, returnFromAnotherTab, saveDraftFromAnotherTab, storedReview } from './review.ts';
-import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import {
+  type PageClockOption,
+  editInItsOwnSaveWindow,
+  installPageClock,
+  skipSaveDelay,
+  skipVisibleSaveDelay,
+} from './save-delay.ts';
 import { archiveGroup, createGroup, endRelationship, inSeedBatches, seedActiveStudent } from './tutoring.ts';
 
 interface ReviewWork {
@@ -538,6 +545,64 @@ test.describe('the review screen', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: pastSimple.title })).toBeFocused();
     await expect(page.getByRole('textbox', { name: 'Overall feedback' })).toHaveValue('From the other tab');
+  });
+
+  test('a comment typed during a conflict reload keeps focus and leaves autosave stopped', async ({
+    page,
+    browser,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const work = await submittedByAnna(deployment);
+    await openReview(page, work.pavel, work.submissionId, { pageClock: true });
+    const comment = question(page, 3).getByRole('textbox', { name: 'Comment' });
+    await comment.waitFor();
+    const otherContext = await browser.newContext({ baseURL: deployment.origin, ignoreHTTPSErrors: true });
+    try {
+      const other = await otherContext.newPage();
+      await diagnostics.watch(other);
+      await openReview(other, work.pavel, work.submissionId, { pageClock: true });
+      await other.getByRole('textbox', { name: 'Overall feedback' }).fill('From the other tab');
+      await savedAndTicked(other, control);
+    } finally {
+      await diagnostics.closeContext(otherContext);
+    }
+    expectConflictSave(diagnostics, work.submissionId);
+    await enterPoints(page, '4');
+    await skipVisibleSaveDelay(page);
+    const notice = page.getByRole('alert').filter({ hasText: 'This changed elsewhere' });
+    const reload = notice.getByRole('button', { name: 'Reload' });
+    await reload.waitFor();
+    const path = `/api/v1/submissions/${work.submissionId}`;
+    let saves = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'PUT' && new URL(request.url()).pathname === `${path}/review`) saves += 1;
+    });
+    const held = new HeldRequests();
+    const release = await held.hold(page, `**${path}`);
+    const requested = page.waitForRequest(`**${path}`);
+
+    try {
+      await Promise.all([requested, reload.click()]);
+      await notice.locator('button[aria-busy="true"]').waitFor();
+      await comment.fill('Keep this comment');
+    } finally {
+      await release();
+    }
+    const read = await requested;
+    const answer = await read.response();
+    await notice.locator('button[aria-busy="false"]').waitFor();
+    await skipSaveDelay(page);
+
+    expect(read.method()).toBe('GET');
+    expect(answer?.status()).toBe(200);
+    await expect(notice).toBeVisible();
+    await expect(reload).toBeEnabled();
+    await expect(comment).toHaveValue('Keep this comment');
+    await expect(comment).toBeFocused();
+    await expect(question(page, 3).getByRole('spinbutton', { name: 'Points' })).toHaveValue('4');
+    expect(saves).toBe(0);
   });
 
   test('work returned in another tab turns the screen read-only under the focused changed-meanwhile notice', async ({
