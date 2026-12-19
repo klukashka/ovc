@@ -533,6 +533,49 @@ test.describe('общий банк', () => {
     await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0);
   });
 
+  test('a search superseding a chip removal keeps focus on «Показать»', async ({ page, deployment, diagnostics }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+    let release = (): void => undefined;
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      sharedSearch,
+      async (route) => {
+        await resumed;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const [removal] = await Promise.all([page.waitForRequest(sharedSearch), removeChip(page, 'Один вариант').click()]);
+    await choose(page, 'Предмет', 'Любой предмет');
+    try {
+      const replacement = page.waitForResponse(sharedSearch);
+
+      await showButton(page).click();
+      const answer = await replacement;
+      await removeChip(page, bank.subject.name).waitFor({ state: 'detached' });
+      release();
+      const previous = await removal.response();
+
+      if (previous === null) {
+        expect(removal.failure()?.errorText).toMatch(/^(net::ERR_ABORTED|NS_BINDING_ABORTED|cancelled)$/);
+        diagnostics.expectAbortedRequest(/^\/api\/v1\/bank\/shared\/search$/);
+      } else {
+        expect(previous.status()).toBe(200);
+      }
+      expect(answer.status()).toBe(200);
+      await expect(removeChip(page, 'Один вариант')).toHaveCount(0);
+      await expect(removeChip(page, `«${searchWord}»`)).toBeVisible();
+      await expect(showButton(page)).toBeFocused();
+    } finally {
+      release();
+    }
+  });
+
   test('after a refused chip removal, a search that changes the chips leaves focus on «Показать»', async ({
     page,
     deployment,

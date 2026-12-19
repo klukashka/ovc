@@ -92,7 +92,8 @@ function appliedChips(t: TFunction, nodes: readonly BankNode[], filters: SearchF
 
 interface PendingChipFocus {
   readonly index: number;
-  readonly from: string;
+  readonly bank: BankKind;
+  readonly filters: SearchFilters;
 }
 
 function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
@@ -113,37 +114,29 @@ function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFilters {
 function AppliedFilters({
   nodes,
   filters,
-  refusals,
+  focusRequest,
   searchField,
   onRemove,
   onReset,
 }: {
   readonly nodes: readonly BankNode[];
   readonly filters: SearchFilters;
-  readonly refusals: number;
+  readonly focusRequest: PendingChipFocus | null;
   readonly searchField: RefObject<HTMLInputElement | null>;
-  readonly onRemove: (key: FilterKey) => void;
+  readonly onRemove: (key: FilterKey, index: number) => void;
   readonly onReset: () => void;
 }): ReactElement | null {
   const { t } = useTranslation();
   const list = useRef<HTMLUListElement>(null);
-  const pendingFocus = useRef<PendingChipFocus | null>(null);
   const chips = appliedChips(t, nodes, filters);
-  const shownChips = chips.map((chip) => chip.key).join(' ');
 
   useLayoutEffect(() => {
-    const pending = pendingFocus.current;
-    if (pending === null || pending.from === shownChips) {
+    if (focusRequest === null) {
       return;
     }
-    pendingFocus.current = null;
     const removers = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]') ?? []);
-    (removers[pending.index] ?? removers.at(-1) ?? searchField.current)?.focus();
-  });
-
-  useLayoutEffect(() => {
-    pendingFocus.current = null;
-  }, [refusals]);
+    (removers[focusRequest.index] ?? removers.at(-1) ?? searchField.current)?.focus();
+  }, [focusRequest, searchField]);
 
   if (chips.length === 0) {
     return null;
@@ -156,10 +149,7 @@ function AppliedFilters({
             <FilterChip
               label={chip.label}
               removeLabel={t('bank.removeFilter', { name: chip.label })}
-              onRemove={() => {
-                pendingFocus.current = { index, from: shownChips };
-                onRemove(chip.key);
-              }}
+              onRemove={() => onRemove(chip.key, index)}
             />
           </li>
         ))}
@@ -238,7 +228,8 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const [queryProblem, setQueryProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<BankRefusal | null>(null);
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
-  const [refusals, setRefusals] = useState(0);
+  const pendingFocus = useRef<PendingChipFocus | null>(null);
+  const [focusRequest, setFocusRequest] = useState<PendingChipFocus | null>(null);
   const [settledBank, setSettledBank] = useState<BankKind | null>(null);
   const showButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
@@ -247,17 +238,21 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
 
   useEffect(() => {
     let active = true;
+    const removal = pendingFocus.current;
+    pendingFocus.current = null;
     void search(bank, applied).then((outcome) => {
       if (!active || outcome.kind === 'superseded') {
         return;
       }
       setSettledBank(bank);
       if (outcome.kind === 'shown') {
+        if (removal?.bank === bank && removal.filters === applied) {
+          setFocusRequest(removal);
+        }
         setProblem(null);
         setRefreshProblem(null);
         return;
       }
-      setRefusals((count) => count + 1);
       if (outcome.refusal.error.status === 422 && outcome.refusal.error.fieldCode('q') !== undefined) {
         setQueryProblem(t('bank.enterWord'));
         return;
@@ -292,7 +287,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
     listed !== null && listed.bank === 'own' && listed.total === 0 && sameFilters(listed.filters, noFilters);
   const busy = loading === 'search' || loading === 'refresh';
 
-  function remove(key: FilterKey): void {
+  function remove(key: FilterKey, index: number): void {
     const listedFilters = listed?.filters ?? noFilters;
     const remaining = withoutFilter(listedFilters, key);
     const next = applyVisibleFilters(bank, remaining, applied);
@@ -300,6 +295,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       setDraft(applyVisibleFilters(bank, next, draft));
       setQueryProblem(null);
     }
+    pendingFocus.current = { index, bank, filters: next };
     setApplied(next);
   }
 
@@ -333,7 +329,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       <AppliedFilters
         nodes={nodes}
         filters={listed?.filters ?? noFilters}
-        refusals={refusals}
+        focusRequest={focusRequest}
         searchField={searchField}
         onRemove={remove}
         onReset={reset}
