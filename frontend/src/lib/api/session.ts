@@ -379,6 +379,22 @@ export class Session {
     }
   }
 
+  private async waitForRenewal(signal: AbortSignal): Promise<boolean> {
+    signal.throwIfAborted();
+    let onAbort = (): void => undefined;
+    const aborted = new Promise<null>((resolve) => {
+      onAbort = (): void => resolve(null);
+    });
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const result = await Promise.race([this.refresh(), aborted]);
+      signal.throwIfAborted();
+      return result?.kind === 'renewed';
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
+
   private async exchange(request: Request, upload: UploadTransfer | undefined): Promise<Response> {
     const retry = request.clone();
     const sentToken = this.token;
@@ -392,7 +408,7 @@ export class Session {
         return response;
       }
       const replaced = this.token !== null && this.token !== sentToken;
-      if ((replaced || (await this.refresh()).kind === 'renewed') && epoch === this.epoch) {
+      if ((replaced || (await this.waitForRenewal(retry.signal))) && epoch === this.epoch) {
         retry.signal.throwIfAborted();
         const retried = await this.deps.transport.send(this.withToken(retry), upload);
         return epoch === this.epoch ? this.watch(retried, epoch) : retried;

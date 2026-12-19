@@ -89,6 +89,83 @@ function observedLocks(): ObservedLocks {
 }
 
 describe('the session refresh', () => {
+  test('a request can stop waiting while another tab holds the refresh lock', async () => {
+    const locks = observedLocks();
+    const shared = browser(locks);
+    const session = await signedInTab(shared);
+    shared.server.advance(16 * 60);
+    const paused = shared.server.pauseRefreshes();
+    const holder = tab(shared).refresh();
+    await paused.answered;
+    const mark = shared.server.sentTokens.length;
+    const controller = new AbortController();
+
+    const request = session.authorizedFetch(`${origin}/api/v1/users/me`, { signal: controller.signal });
+    await locks.requested('ovc-refresh', 2);
+    const waiting = session.refresh();
+    controller.abort();
+
+    try {
+      await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+      expect(shared.server.refreshes).toBe(1);
+    } finally {
+      paused.resume();
+    }
+    expect((await holder).kind).toBe('renewed');
+    expect((await waiting).kind).toBe('renewed');
+    expect(sentSince(shared, mark)).toEqual(['fake-access-1']);
+    expect(shared.server.reuseDetected).toBe(false);
+  });
+
+  test('only the live request retries after a shared refresh', async () => {
+    const shared = browser();
+    const session = await signedInTab(shared);
+    shared.server.advance(16 * 60);
+    const paused = shared.server.pauseRefreshes();
+    const controller = new AbortController();
+    const mark = shared.server.sentTokens.length;
+
+    const request = session.authorizedFetch(`${origin}/api/v1/users/me`, { signal: controller.signal });
+    await paused.answered;
+    const live = readAccount(session);
+    controller.abort();
+
+    try {
+      await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+      paused.resume();
+    }
+    expect((await live).status).toBe(200);
+    expect(shared.server.refreshes).toBe(1);
+    expect(sentSince(shared, mark)).toEqual(['fake-access-1', 'fake-access-1', 'fake-access-2']);
+    expect(signedInAs(session)).toBe(first.id);
+  });
+
+  test('a late refresh failure reaches the live waiter after the request aborts', async () => {
+    const shared = browser();
+    const session = await signedInTab(shared);
+    shared.server.advance(16 * 60);
+    shared.server.failNextRefresh();
+    const paused = shared.server.pauseRefreshes();
+    const controller = new AbortController();
+    const mark = shared.server.sentTokens.length;
+
+    const request = session.authorizedFetch(`${origin}/api/v1/users/me`, { signal: controller.signal });
+    await paused.answered;
+    const live = settledOperation(session.refresh());
+    controller.abort();
+
+    try {
+      await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+      paused.resume();
+    }
+    expect(await live).toMatchObject({ failed: true, error: { status: 503, code: 'service_unavailable' } });
+    expect(shared.server.refreshes).toBe(1);
+    expect(sentSince(shared, mark)).toEqual(['fake-access-1']);
+    expect(signedInAs(session)).toBe(first.id);
+  });
+
   test('concurrent requests with an expired token share one refresh', async () => {
     const shared = browser();
     const session = await signedInTab(shared);

@@ -401,6 +401,14 @@ releases holds, removes only its owned handler and joins tracked callbacks; inco
 remains a failure. Negative controls must fail their named invariant, with native request-failure
 verification active and without diagnostic exemptions.
 
+### Request cancellation during shared refresh (pending owner review)
+
+After a `token_expired` response, cancelling a request stops its wait for the
+refresh lock or response and prevents its retry. The session keeps the shared
+refresh under the same cross-tab lock and timeout. Other waiters still receive
+the result, so cancellation cannot start a second rotation with the same
+refresh cookie (T-2). The request removes its abort listener when its wait ends.
+
 ### Discarded account-response ownership (pending owner review)
 
 The session consumes discarded account-response bodies in `loadMe` and `ownerOf`,
