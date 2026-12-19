@@ -38,6 +38,7 @@ import {
   placeholderTopReaches,
   tallViewport,
 } from './pointerDrag.ts';
+import { isCancellationText } from './request-failures.ts';
 
 const searchPath = '/api/v1/bank/shared/search';
 const ownSearchPath = '/api/v1/bank/own/search';
@@ -531,6 +532,33 @@ test.describe('общий банк', () => {
       page.getByRole('heading', { level: 2, name: `Задание ${String(bank.fillerCount + 2)}` }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0);
+  });
+
+  test('a search that supersedes a pending chip removal keeps focus on «Показать»', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openSharedBank(page, tutor);
+    await showSubjectTypeAndWord(page, bank);
+    const release = await held.hold(page, sharedSearch);
+    const [removal] = await Promise.all([page.waitForRequest(sharedSearch), removeChip(page, 'Один вариант').click()]);
+    await choose(page, 'Предмет', 'Любой предмет');
+
+    const [replacement] = await Promise.all([page.waitForRequest(sharedSearch), showButton(page).click()]);
+    await release();
+    const removedResponse = await removal.response();
+    if (removedResponse === null) diagnostics.expectAbortedRequest(/^\/api\/v1\/bank\/shared\/search$/);
+
+    if (removedResponse === null) expect(isCancellationText(removal.failure()?.errorText ?? '')).toBe(true);
+    else expect(removedResponse.ok()).toBe(true);
+    expect((await replacement.response())?.ok()).toBe(true);
+    await expect(removeChip(page, bank.subject.name)).toHaveCount(0);
+    await expect(removeChip(page, 'Один вариант')).toHaveCount(0);
+    await expect(removeChip(page, `«${searchWord}»`)).toBeVisible();
+    await expect(showButton(page)).toBeFocused();
   });
 
   test('after a refused chip removal, a search that changes the chips leaves focus on «Показать»', async ({
