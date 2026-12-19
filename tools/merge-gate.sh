@@ -2186,12 +2186,18 @@ ci_print_entry() {
 
 ci_rewritten_command() {
   local index="$1" command
+  ci_second_command=""
   command="${ci_entry_commands[index]}"
   case "${ci_entry_rules[index]}" in
     verbatim) ci_command="$command" ;;
     go-packages)
       [[ "$command" == *" ./..." ]] || fail "the entry $command does not end with ./..., so the shard's packages cannot replace it"
       ci_command="${command% ./...} $shard_packages"
+      if [[ "$shard_packages" == ovc/backend/internal/api ]]; then
+        local selection='^Test[A-L]'
+        ci_second_command="${command% ./...} -skip '$selection' $shard_packages"
+        ci_command="${command% ./...} -run '$selection' $shard_packages"
+      fi
       ;;
     e2e-shard) ci_command="$command --workers=$e2e_workers --shard=$shard_number/$(ci_job_shards e2e)" ;;
     history-range)
@@ -2373,19 +2379,25 @@ run_job() {
   for index in "${ci_job_entries[@]}"; do
     ci_rewritten_command "$index"
     directory="${ci_entry_directories[index]}"
-    if [[ -n "$failed" ]]; then
-      printf 'not run: %s: %s\n' "$directory" "$ci_command"
-      continue
+    local -a commands=("$ci_command")
+    if [[ -n "$ci_second_command" ]]; then
+      commands+=("$ci_second_command")
     fi
-    printf 'merge gate: running in %s: %s\n' "$directory" "$ci_command" >&2
-    started="$(now_seconds)"
-    status=0
-    (cd "$root/$directory" && exec env "${ci_unset_arguments[@]}" bash -c "$ci_command") </dev/null >&2 || status=$?
-    finished="$(now_seconds)"
-    printf 'exit %s: %s s: %s: %s\n' "$status" "$(elapsed_seconds "$started" "$finished")" "$directory" "$ci_command"
-    if [[ "$status" != 0 ]]; then
-      failed="$directory: $ci_command"
-    fi
+    for ci_command in "${commands[@]}"; do
+      if [[ -n "$failed" ]]; then
+        printf 'not run: %s: %s\n' "$directory" "$ci_command"
+        continue
+      fi
+      printf 'merge gate: running in %s: %s\n' "$directory" "$ci_command" >&2
+      started="$(now_seconds)"
+      status=0
+      (cd "$root/$directory" && exec env "${ci_unset_arguments[@]}" bash -c "$ci_command") </dev/null >&2 || status=$?
+      finished="$(now_seconds)"
+      printf 'exit %s: %s s: %s: %s\n' "$status" "$(elapsed_seconds "$started" "$finished")" "$directory" "$ci_command"
+      if [[ "$status" != 0 ]]; then
+        failed="$directory: $ci_command"
+      fi
+    done
   done
   after_head="$(in_repo rev-parse --verify "HEAD^{commit}")" || fail "the candidate checkout $root lost its commit during the job"
   after_changes="$(in_repo status --porcelain --untracked-files=all)" || fail "git status failed in the candidate checkout $root"

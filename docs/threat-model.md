@@ -746,3 +746,9 @@ T-18, T-31 and T-14 apply. Eligibility is contractual and cannot prevent underag
 ## FIN F5b tutor balances
 
 Owner decision of 2026-12-18, pending owner review. T-5, T-6 and T-34 apply to the [balance search](../knowledge/specs/api.md#finance). Scope rows, totals and pagination to the verified tutor. Keep names and cursors out of URLs and logs and prevent response caching. Render names as text (T-14). Discarded relationships have fixed labels and no contact details or links. T-52 and T-53 require counting each ledger only on its current card, including in the unfiltered summary.
+
+## CI coverage of the API package
+
+Owner decision of 2026-12-19, pending owner review. T-41 requires the [CI harness](development.md#continuous-integration) on main to choose the same fixed top-level expression for both halves of the isolated API shard. Neither the candidate nor workflow inputs supply a pattern. Run both halves sequentially, fail on either error and preserve the clean-tree checks. The harness test compares the sorted list of passing test and subtest names, including multiplicity, with an unfiltered run of the same fixture. The runner keeps race detection and the same job timeout.
+
+For these partitions only, the [one-run decision](decisions/0018-targeted-checks-and-merge-gate.md#one-github-gate-for-the-api-partitions) of 2026-12-19 (pending owner review) allows T-41 verification on GitHub with the previous harness. Neither unsuccessful local run establishes readiness. Verify the executable files against `3b2543e5`, require both fixture failure paths and check both real API processes in F6a.

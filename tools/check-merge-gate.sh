@@ -1350,11 +1350,34 @@ candidate_git init --quiet -b main
 candidate_git config user.name "Merge gate check"
 candidate_git config user.email "merge-gate-check@example.invalid"
 candidate_git config commit.gpgsign false
-printf 'module example.invalid/candidate\n\ngo 1.21\n' >"$candidate/backend/go.mod"
+printf 'module ovc/backend\n\ngo 1.21\n' >"$candidate/backend/go.mod"
 printf 'package api\n' >"$candidate/backend/internal/api/api.go"
+cat >"$candidate/backend/internal/api/partition_test.go" <<'GO'
+package api
+
+import (
+    "os"
+    "testing"
+)
+
+func TestAlpha(t *testing.T) {
+    t.Run("Zulu", func(t *testing.T) {})
+    if os.Getenv("FAIL_PART") == "first" { t.Fatal("first partition failure") }
+}
+
+func TestLimit(t *testing.T) {}
+func TestMiddle(t *testing.T) {}
+func Test_Outside(t *testing.T) {}
+
+func TestZulu(t *testing.T) {
+    t.Run("Alpha", func(t *testing.T) {})
+    if os.Getenv("FAIL_PART") == "second" { t.Fatal("second partition failure") }
+}
+GO
 printf 'package store\n' >"$candidate/backend/internal/store/store.go"
 printf '%s\n' '#!/usr/bin/env bash' \
   "printf '%s|%s|%s|%s|%s\\n' \"\${GITHUB_ENV-unset}\" \"\${GITHUB_PATH-unset}\" \"\${GITHUB_OUTPUT-unset}\" \"\${GITHUB_STEP_SUMMARY-unset}\" \"\$*\" >>\"$calls\"" \
+  'if [[ "$1" == go && "$2" == test ]]; then exec "$@" -v; fi' \
   >"$candidate/tools/dev-env.sh"
 printf '#!/usr/bin/env bash\n[[ ! -e "%s" ]]\n' "$tool_binaries_failure" >"$candidate/tools/check-tool-binaries.sh"
 printf '{\n  "name": "candidate",\n  "private": true,\n  "packageManager": "%s"\n}\n' "$repository_package_manager" >"$candidate/frontend/package.json"
@@ -1374,22 +1397,47 @@ sed 's|go test -race -count=1 ./[.][.][.]|go test -count=1 -run Candidate ./...|
 candidate_git add -- tools/merge-gate.sh
 candidate_git commit --quiet -m "Edit the candidate's gate script"
 candidate_base="$(candidate_git rev-parse HEAD~1)"
-printf 'example.invalid/candidate/internal/api\n' >"$shard_packages_file"
+printf 'ovc/backend/internal/api\n' >"$shard_packages_file"
 : >"$calls"
 
 run_candidate_job GITHUB_ENV="$work/github-env" GITHUB_PATH="$work/github-path" GITHUB_OUTPUT="$work/github-output" \
   GITHUB_STEP_SUMMARY="$work/github-summary" -- backend-tests --shard 1/3 --packages "$shard_packages_file"
 
 check "$status" "0" "run-job passes the backend test shard of a candidate whose own gate script differs"
-check "$(cat "$calls")" "unset|unset|unset|unset|go test -race -count=1 example.invalid/candidate/internal/api" \
-  "run-job runs the harness's Go test entry with the shard's packages, not the candidate's, without the step files in its environment"
-check "$(count_matching '^exit 0: [0-9]+[.][0-9] s: backend: [.][.]/tools/dev-env[.]sh go test -race -count=1 example[.]invalid/candidate/internal/api$')" "1" \
-  "run-job prints the entry with its exit status and seconds"
+api_call="unset|unset|unset|unset|go test -race -count=1"
+check "$(cat "$calls")" "$api_call -run ^Test[A-L] ovc/backend/internal/api
+$api_call -skip ^Test[A-L] ovc/backend/internal/api" \
+  "the API shard runs complementary selections with race detection and without step files"
+check "$(count_matching '^exit 0: [0-9]+[.][0-9] s: backend: [.][.]/tools/dev-env[.]sh go test -race -count=1 -(run|skip) .* ovc/backend/internal/api$')" "2" \
+  "run-job reports each API partition with status and seconds"
 contains "$output" "candidate: $(candidate_git rev-parse HEAD)" "run-job names the candidate commit"
 contains "$output" "candidate checkout after the job: unchanged" "run-job confirms the candidate checkout did not change"
 contains "$output" "result: passed" "run-job reports the passed job"
 check "$(count_matching '^exit 0: [0-9]+[.][0-9] s: [.]: tools/check-tool-binaries[.]sh$')" "1" \
   "run-job checks the pinned tools in bin/ before the backend test shard"
+
+api_passes() {
+  awk '$1 == "---" && $2 == "PASS:" { print $3 }' | LC_ALL=C sort
+}
+
+all_api="$(go -C "$candidate/backend" test -race -count=1 -v ovc/backend/internal/api)"
+expected_api="$(api_passes <<<"$all_api")"
+check "$(wc -l <<<"$expected_api" | tr -d ' ')" "7" "the unsplit fixture ran five tests and two subtests"
+check "$(api_passes <<<"$output")" "$expected_api" "the API partitions cover each test and subtest exactly once"
+
+for part in first second; do
+  : >"$calls"
+  run_candidate_job "FAIL_PART=$part" -- backend-tests --shard 1/3 --packages "$shard_packages_file"
+
+  check "$status" "1" "the $part partition can fail the job"
+  contains "$output" "$part partition failure" "the $part test failure reaches the job log"
+  if [[ "$part" == first ]]; then
+    check "$(cat "$calls")" "$api_call -run ^Test[A-L] ovc/backend/internal/api" "the second partition never starts after failure"
+    contains "$output" "not run: backend: ../tools/dev-env.sh go test -race -count=1 -skip" "the skipped command is reported"
+  else
+    contains "$output" "result: failed: backend: ../tools/dev-env.sh go test -race -count=1 -skip" "the job identifies the second partition"
+  fi
+done
 
 : >"$calls"
 : >"$tool_binaries_failure"
@@ -1467,7 +1515,7 @@ run_candidate_job -- backend-checks
 check "$status" "1" "run-job refuses a job with a range scan and no base"
 contains "$output" "needs --base" "the refusal names the missing base"
 
-printf 'example.invalid/candidate/internal/missing\n' >"$shard_packages_file"
+printf 'ovc/backend/internal/missing\n' >"$shard_packages_file"
 
 run_candidate_job -- backend-tests --shard 1/3 --packages "$shard_packages_file"
 
