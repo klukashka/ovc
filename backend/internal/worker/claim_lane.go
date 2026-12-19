@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"ovc/backend/internal/core"
+	"ovc/backend/internal/services/export"
 )
 
 type ClaimLane struct {
@@ -17,11 +18,12 @@ type ClaimLane struct {
 }
 
 type claimLoop struct {
-	worker  *Worker
-	lane    ClaimLane
-	free    chan int
-	done    chan error
-	running int
+	worker   *Worker
+	lane     ClaimLane
+	free     chan int
+	done     chan error
+	running  int
+	mayClaim func() bool
 }
 
 func newClaimLoop(w *Worker, lane ClaimLane) *claimLoop {
@@ -39,7 +41,15 @@ func (l *claimLoop) start(ctx context.Context, now time.Time) (bool, error) {
 	default:
 		return false, nil
 	}
-	build, err := l.lane.Claim(ctx, now, slot)
+	claimCtx := ctx
+	if l.mayClaim != nil {
+		if !l.mayClaim() {
+			l.free <- slot
+			return false, nil
+		}
+		claimCtx = export.WithClaimBudget(ctx, l.mayClaim)
+	}
+	build, err := l.lane.Claim(claimCtx, now, slot)
 	if err != nil || build == nil {
 		l.free <- slot
 		return false, err
@@ -69,10 +79,11 @@ func (l *claimLoop) inFlight() int {
 	return l.running
 }
 
-func (w *Worker) drainClaimLanes(ctx context.Context, now time.Time) error {
+func (w *Worker) drainClaimLanes(ctx context.Context, now time.Time, mayClaim func() bool) error {
 	var failures error
 	for _, lane := range w.claimLanes {
 		loop := newClaimLoop(w, lane)
+		loop.mayClaim = mayClaim
 		for {
 			started, err := loop.start(ctx, now)
 			if err != nil {

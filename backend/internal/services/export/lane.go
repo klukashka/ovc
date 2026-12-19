@@ -15,6 +15,12 @@ import (
 
 var ErrNothingToClaim = errors.New("no export can start now")
 
+type claimBudgetKey struct{}
+
+func WithClaimBudget(ctx context.Context, mayClaim func() bool) context.Context {
+	return context.WithValue(ctx, claimBudgetKey{}, mayClaim)
+}
+
 type Claim struct {
 	Export  repositories.Export
 	Build   domain.ExportBuildID
@@ -34,7 +40,11 @@ func (s *Service) ClaimBuild(ctx context.Context, now time.Time, slot int) (func
 }
 
 func (s *Service) Claim(ctx context.Context, now time.Time, slot int) (Claim, error) {
+	mayClaim, limited := ctx.Value(claimBudgetKey{}).(func() bool)
 	for {
+		if limited && !mayClaim() {
+			return Claim{}, ErrNothingToClaim
+		}
 		claim, retry, err := s.claimOnce(ctx, now)
 		if err != nil || !retry {
 			if err == nil {
