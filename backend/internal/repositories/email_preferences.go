@@ -49,3 +49,16 @@ func (r EmailPreferences) DisableForUsableAccount(ctx context.Context, user doma
 	}
 	return applied(rows, err, "disable email preference")
 }
+
+func (r EmailPreferences) Hold(ctx context.Context, id domain.UserID) error {
+	return done(r.queries.HoldOptionalEmail(ctx, id), "hold optional email")
+}
+
+func (r EmailPreferences) Held(ctx context.Context, id domain.UserID) (bool, error) {
+	held, err := r.queries.OptionalEmailHeld(ctx, id)
+	return one(held, err, "check optional email hold")
+}
+
+func (r EmailPreferences) Resume(ctx context.Context, id domain.UserID) error {
+	return done(r.queries.ResumeOptionalEmail(ctx, id), "resume optional email")
+}

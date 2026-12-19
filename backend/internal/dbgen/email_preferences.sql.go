@@ -40,6 +40,16 @@ func (q *Queries) DisableEmailPreferenceOfUsableAccount(ctx context.Context, arg
 	return result.RowsAffected(), nil
 }
 
+const holdOptionalEmail = `-- name: HoldOptionalEmail :exec
+INSERT INTO optional_email_holds (user_id) VALUES ($1)
+ON CONFLICT (user_id) DO NOTHING
+`
+
+func (q *Queries) HoldOptionalEmail(ctx context.Context, userID domain.UserID) error {
+	_, err := q.db.Exec(ctx, holdOptionalEmail, userID)
+	return err
+}
+
 const listEmailPreferences = `-- name: ListEmailPreferences :many
 SELECT email_group, enabled FROM email_preferences WHERE user_id = $1 ORDER BY email_group
 `
@@ -67,6 +77,26 @@ func (q *Queries) ListEmailPreferences(ctx context.Context, userID domain.UserID
 		return nil, err
 	}
 	return items, nil
+}
+
+const optionalEmailHeld = `-- name: OptionalEmailHeld :one
+SELECT EXISTS (SELECT 1 FROM optional_email_holds WHERE user_id = $1)
+`
+
+func (q *Queries) OptionalEmailHeld(ctx context.Context, userID domain.UserID) (bool, error) {
+	row := q.db.QueryRow(ctx, optionalEmailHeld, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const resumeOptionalEmail = `-- name: ResumeOptionalEmail :exec
+DELETE FROM optional_email_holds WHERE user_id = $1
+`
+
+func (q *Queries) ResumeOptionalEmail(ctx context.Context, userID domain.UserID) error {
+	_, err := q.db.Exec(ctx, resumeOptionalEmail, userID)
+	return err
 }
 
 const saveEmailPreference = `-- name: SaveEmailPreference :exec

@@ -82,6 +82,11 @@ func (p *Preferences) Save(ctx context.Context, principal accounts.Principal, ch
 				return err
 			}
 		}
+		if len(changes) > 0 {
+			if err := repos.Preferences.Resume(ctx, principal.UserID); err != nil {
+				return err
+			}
+		}
 		after, err := repos.Preferences.Of(ctx, principal.UserID)
 		saved = listedFor(principal.Role, after)
 		return err

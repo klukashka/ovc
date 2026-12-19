@@ -173,7 +173,12 @@ func (s *Service) preferenceOn(ctx context.Context, optional *Optional) (bool, e
 	if optional == nil {
 		return true, nil
 	}
-	preferences, err := s.dispatch.Store.Repositories().Preferences.Of(ctx, optional.Recipient)
+	preferencesRepo := s.dispatch.Store.Repositories().Preferences
+	held, err := preferencesRepo.Held(ctx, optional.Recipient)
+	if err != nil || held {
+		return false, err
+	}
+	preferences, err := preferencesRepo.Of(ctx, optional.Recipient)
 	if err != nil {
 		return false, err
 	}

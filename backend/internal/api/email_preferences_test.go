@@ -703,7 +703,13 @@ func TestPurgeDeletesEmailPreferences(t *testing.T) {
 			h.savePreferences(t, neighbourToken, `{"groups":[{"group":"results","enabled":false}]}`)
 			saved := h.storedPreferences(t, student)
 
+			if err := h.store.Repositories().Preferences.Hold(context.Background(), student); err != nil {
+				t.Fatal(err)
+			}
 			path.purge(t, h, token)
+			if held, err := h.store.Repositories().Preferences.Held(context.Background(), student); err != nil || held {
+				t.Fatal("hold survived purge", err)
+			}
 
 			if !slices.Equal(saved, []string{"message_digest:false"}) {
 				t.Fatalf("the preference was not saved before the purge: %v", saved)

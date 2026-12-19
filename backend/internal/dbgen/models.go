@@ -711,6 +711,10 @@ type Notification struct {
 	CreatedAt      time.Time
 }
 
+type OptionalEmailHold struct {
+	UserID domain.UserID
+}
+
 type Outbox struct {
 	ID             domain.OutboxID
 	Lane           domain.OutboxLane

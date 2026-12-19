@@ -528,6 +528,10 @@ sql:
               import: ovc/backend/internal/domain
               type: RelationshipID
               pointer: true
+          - column: optional_email_holds.user_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
           - column: email_preferences.user_id
             go_type:
               import: ovc/backend/internal/domain
