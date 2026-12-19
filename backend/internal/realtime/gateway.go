@@ -151,6 +151,7 @@ type Gateway struct {
 	instance      domain.PresenceInstanceID
 	presenceQueue chan domain.UserID
 	stopPresence  context.CancelFunc
+	writersClosed bool
 }
 
 func New(deps Dependencies) (*Gateway, error) {
@@ -253,14 +254,21 @@ func (g *Gateway) Shutdown(ctx context.Context) {
 	wait, cancel := context.WithTimeout(ctx, g.deps.Timing.ShutdownWait)
 	defer cancel()
 	g.mu.Lock()
+	if g.writersClosed {
+		g.mu.Unlock()
+		g.presenceRun.Wait()
+		return
+	}
 	g.closing = true
 	for s := range g.open {
 		g.closeLocked(s, domain.CloseShutdown, "shutdown")
 	}
-	for _, found := range g.accounts {
-		if found.settle != nil {
-			found.settle.Stop()
-			found.settling = false
+	for user, found := range g.accounts {
+		if found.announced {
+			found.announcePending = false
+		}
+		if found.revision != found.persisted || found.announcePending {
+			g.queuePresenceLocked(user, found)
 		}
 	}
 	stop := g.stop
@@ -271,20 +279,27 @@ func (g *Gateway) Shutdown(ctx context.Context) {
 		g.served.Wait()
 		g.loops.Wait()
 		g.rechecks.Wait()
-		if err := g.ExtendPresence(ctx); err != nil {
+		if err := g.drainPresence(ctx); err != nil {
 			g.deps.Logger.LogAttrs(ctx, slog.LevelError, "presence.shutdown.incomplete", slog.String("kind", core.ErrorKind(err)), slog.Int("unreleased_accounts", g.pendingPresence()))
 		}
-		g.stopPresence()
-		g.presenceRun.Wait()
 		close(finished)
 	})
 	select {
 	case <-finished:
 	case <-wait.Done():
-		g.stopPresence()
-		g.presenceRun.Wait()
 		g.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "realtime.shutdown.incomplete", slog.String("kind", core.ErrorKind(wait.Err())))
 	}
+	g.mu.Lock()
+	g.writersClosed = true
+	g.stopPresence()
+	for _, found := range g.accounts {
+		if found.settling {
+			found.settle.Stop()
+			found.settling = false
+		}
+	}
+	g.mu.Unlock()
+	g.presenceRun.Wait()
 }
 
 type Reservation struct {

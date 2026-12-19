@@ -64,7 +64,7 @@ func (g *Gateway) leaveLocked(s *socket, found *account) {
 }
 
 func (g *Gateway) queuePresenceLocked(user domain.UserID, found *account) {
-	if found.queued || found.persisting || found.gone {
+	if g.writersClosed || found.queued || found.persisting || found.gone {
 		return
 	}
 	found.queued = true
@@ -193,7 +193,10 @@ func (g *Gateway) persistFailed(ctx context.Context, accounts int, online bool, 
 }
 
 func (g *Gateway) announceLocked(user domain.UserID, found *account) {
-	if found.settling || g.closing || found.gone {
+	if g.writersClosed || found.settling || found.gone {
+		return
+	}
+	if g.closing && (found.revision != found.persisted || found.persisting || found.queued) {
 		return
 	}
 	online := g.liveLocked(found)
@@ -201,18 +204,54 @@ func (g *Gateway) announceLocked(user domain.UserID, found *account) {
 		return
 	}
 	found.announced = online
-	found.settling = true
 	found.announcePending = true
+	g.queuePresenceLocked(user, found)
+	if g.closing {
+		return
+	}
+	found.settling = true
 	found.settle = g.deps.Scheduler.AfterFunc(g.deps.Timing.PresenceSettle, func() {
 		g.mu.Lock()
 		defer g.mu.Unlock()
+		if !found.settling {
+			return
+		}
 		found.settling = false
-		if !g.closing && g.accounts[user] == found {
+		if g.accounts[user] == found {
 			g.announceLocked(user, found)
 		}
 		g.forgetLocked(user, found)
 	})
-	g.queuePresenceLocked(user, found)
+}
+
+func (g *Gateway) drainPresence(ctx context.Context) error {
+	g.mu.Lock()
+	targets := make([]*account, 0, len(g.accounts))
+	for _, found := range g.accounts {
+		targets = append(targets, found)
+	}
+	g.mu.Unlock()
+	var failure error
+	for _, found := range targets {
+		for {
+			g.mu.Lock()
+			busy := found.queued || found.persisting || (found.settling && found.announced && !found.gone && found.failed == nil)
+			err, changed := found.failed, found.changed
+			g.mu.Unlock()
+			if !busy {
+				if err != nil {
+					failure = err
+				}
+				break
+			}
+			select {
+			case <-changed:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+	return failure
 }
 
 func (g *Gateway) extendOnSchedule(ctx context.Context) {

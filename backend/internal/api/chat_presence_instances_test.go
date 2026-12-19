@@ -52,6 +52,88 @@ func (h *liveHarness) anotherInstance(t *testing.T) *liveHarness {
 	return sibling
 }
 
+func (h *liveHarness) shutdownWithPresence(t *testing.T, client *socketClient, user domain.UserID) <-chan struct{} {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.gateway.Shutdown(context.Background())
+	}()
+	client.expectClose(t, domain.CloseShutdown)
+	h.awaitRegistry(t, user, 0)
+	return done
+}
+
+func TestShutdownAnnouncesCommittedPresenceAfterDebounce(t *testing.T) {
+	t.Parallel()
+	for _, remaining := range []bool{false, true} {
+		t.Run(fmt.Sprintf("remaining=%t", remaining), func(t *testing.T) {
+			h, scheduler := newScheduledHarness(t, quietTiming())
+			other := h.anotherInstance(t)
+			parties := h.groupOfTwoStudents(t)
+			client := h.connect(t, parties.firstToken)
+			h.awaitAnnounced(t, 1, parties.first, true)
+			if remaining {
+				other.connect(t, parties.firstToken)
+				h.awaitAnnounced(t, 2, parties.first, true)
+			}
+			log := h.recordFrames(t)
+			settle := realtime.DefaultTiming().PresenceSettle
+
+			done := h.shutdownWithPresence(t, client, parties.first)
+			scheduler.advance(settle - time.Nanosecond)
+			early := presenceFrames(log.settle(t, h.authHarness))
+			select {
+			case <-done:
+				t.Fatal("shutdown returned during the debounce window")
+			default:
+			}
+			scheduler.advance(time.Nanosecond)
+			<-done
+			frames := presenceFrames(log.settle(t, h.authHarness))
+			stored, _ := h.presenceOf(t, parties.first)
+
+			if len(early) != 0 || stored.OnlineUntil.After(authStart) != remaining {
+				t.Fatalf("premature frames %v or wrong aggregate %+v", early, stored)
+			}
+			toTutor := framesTo(frames, parties.tutor)
+			if len(frames) != 1 || len(toTutor) != 1 || toTutor[0] != presenceFrame(remaining, parties.first) {
+				t.Fatalf("unexpected shutdown recipients or status: %v", frames)
+			}
+		})
+	}
+}
+
+func TestShutdownDrainsOtherAnnouncementsAfterDatabaseFailure(t *testing.T) {
+	t.Parallel()
+	h, scheduler := newScheduledHarness(t, quietTiming())
+	parties := h.groupOfTwoStudents(t)
+	first := h.connect(t, parties.firstToken)
+	second := h.connect(t, parties.secondToken)
+	h.awaitAnnounced(t, 1, parties.first, true)
+	h.awaitAnnounced(t, 1, parties.second, true)
+	log := h.recordFrames(t)
+
+	done := h.shutdownWithPresence(t, first, parties.first)
+	second.expectClose(t, domain.CloseShutdown)
+	h.awaitRegistry(t, parties.second, 0)
+	release := h.holdRow(t, presenceRowLock, parties.first.String())
+	scheduler.advance(realtime.DefaultTiming().PresenceSettle)
+	h.waitForLockWaiters(t, 1)
+	h.cancelLockWaiters(t, 1)
+	<-done
+	release()
+	frames := presenceFrames(log.settle(t, h.authHarness))
+
+	if h.countLogs(`"msg":"presence.announce.failed"`) != 1 || h.countLogs(`"msg":"presence.shutdown.incomplete"`) != 1 {
+		t.Fatal("shutdown did not report the failed announcement")
+	}
+	toTutor := framesTo(frames, parties.tutor)
+	if len(frames) != 1 || len(toTutor) != 1 || toTutor[0] != presenceFrame(false, parties.second) {
+		t.Fatalf("unexpected frames after announcement failure: %v", frames)
+	}
+}
+
 func TestPresenceRemainsOnlineWhileAnotherInstanceHasASocket(t *testing.T) {
 	t.Parallel()
 	h, scheduler := newScheduledHarness(t, quietTiming())
