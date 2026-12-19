@@ -3009,6 +3009,32 @@ describe('message actions', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reply' }));
   });
 
+  test.each(['click', 'pointercancel'] as const)(
+    '%s ends a menu gesture even when the selected message was deleted',
+    async (ending) => {
+      const { api, cache } = await fixture(2);
+      await findMessageText('Message 2');
+      selectText(messageText('Message 1'));
+      const bubble = bubbleOf('Message 2');
+      mousePress(bubble, { ctrlKey: true });
+      await deleteMessage(api, 'message-1');
+      await act(async () => {
+        await cache.invalidateQueries({ queryKey: messagesKey(channel.id) });
+      });
+      await findMessageText('Message deleted');
+
+      if (ending === 'click') fireEvent.click(bubble, { ctrlKey: true });
+      else fireEvent.pointerCancel(bubble, { pointerType: 'mouse' });
+      selectText(messageText('Message 2'));
+      const allowed = fireEvent.contextMenu(bubble);
+
+      expect(bubbleOf('Message 2')).toBe(bubble);
+      expect(allowed).toBe(true);
+      expect(window.getSelection()?.toString()).toBe('Message 2');
+      expect(screen.queryByRole('button', { name: 'Reply' })).toBeNull();
+    },
+  );
+
   test('a Shift+right click on a bubble opens no message menu and is not prevented', async () => {
     await fixture();
     await findMessageText('Message 1');
