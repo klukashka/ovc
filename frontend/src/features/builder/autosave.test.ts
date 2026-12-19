@@ -21,6 +21,7 @@ class TemplateServer {
   private version: number;
   private lastSaveId: string | null = null;
   private storedTitle = '';
+  private storedBlocks: Template['blocks'] = [];
 
   constructor(version: number) {
     this.version = version;
@@ -56,6 +57,11 @@ class TemplateServer {
     this.version += 1;
     this.lastSaveId = request.saveId;
     this.storedTitle = request.title;
+    this.storedBlocks = request.blocks.map((block) => {
+      const stored = { ...block };
+      delete stored.link_from;
+      return stored;
+    });
     return { kind: 'saved', template: this.template() };
   }
 
@@ -68,7 +74,7 @@ class TemplateServer {
       id: 'template-1',
       title: this.storedTitle,
       folder_id: null,
-      blocks: [],
+      blocks: this.storedBlocks,
       version: this.version,
       ready: false,
       problems: [{ block_id: null, code: 'no_blocks' }],
@@ -293,6 +299,54 @@ describe('template autosave', () => {
 
     expect(await flushed).toBe(true);
     expect(server.title).toBe('AB');
+  });
+
+  test('repeated additions and deletions retain only the blocks in the confirmed template', async () => {
+    const { scheduler, server, autosave } = setUp();
+    const ids = ['first', 'second', 'third'];
+    const snapshots: string[][] = [];
+    const known = ['stored-block', ...ids];
+
+    for (const id of ids) {
+      autosave.changed({ title: 'Draft', blocks: [{ id, type: 'instruction', text: id }] });
+      scheduler.pass(autosaveDelayMilliseconds);
+      const added = server.pending(server.received.length - 1);
+      await added.answer(server.apply(added.request));
+      snapshots.push(known.filter((key) => autosave.holds(key)));
+      autosave.changed(body('Draft'));
+      scheduler.pass(autosaveDelayMilliseconds);
+      const removed = server.pending(server.received.length - 1);
+      await removed.answer(server.apply(removed.request));
+      snapshots.push(known.filter((key) => autosave.holds(key)));
+    }
+
+    expect(snapshots).toEqual([['first'], [], ['second'], [], ['third'], []]);
+    expect(server.received).toHaveLength(6);
+  });
+
+  test('a lost copy response keeps the previous IDs until replay confirms the copy before its deletion', async () => {
+    const { scheduler, server, autosave } = setUp();
+    autosave.changed(duplicateBody('Copy'));
+    scheduler.pass(autosaveDelayMilliseconds);
+    const lost = server.pending(0);
+    server.apply(lost.request);
+    await lost.answer({ kind: 'uncertain', error: networkError });
+    const afterFailure = [autosave.holds('stored-block'), autosave.holds('copy')];
+
+    autosave.changed(body('Empty'));
+    scheduler.pass(autosaveDelayMilliseconds);
+    const replay = server.pending(1);
+    await replay.answer(server.apply(replay.request));
+    const afterReplay = [autosave.holds('stored-block'), autosave.holds('copy')];
+    const deletion = server.pending(2);
+    await deletion.answer(server.apply(deletion.request));
+
+    expect(afterFailure).toEqual([true, false]);
+    expect(replay.request).toEqual(lost.request);
+    expect(linkOf(replay)).toBe('stored-block');
+    expect(afterReplay).toEqual([false, true]);
+    expect(autosave.holds('stored-block')).toBe(false);
+    expect(autosave.holds('copy')).toBe(false);
   });
 
   test('the save after the one that stored a duplicate sends it without its link_from', async () => {
