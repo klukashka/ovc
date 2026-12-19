@@ -245,11 +245,13 @@ function Editor({
   nodes,
   arrival,
   onReload,
+  onReloaded,
 }: {
   readonly initial: OwnTask | null;
   readonly nodes: readonly BankNode[];
   readonly arrival: ArrivalState;
   readonly onReload: () => Promise<boolean>;
+  readonly onReloaded: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
@@ -262,6 +264,7 @@ function Editor({
   const addBlockId = `${prefix}-add-block`;
   const focus = useFocusRequests();
   const fieldProblems = useFieldProblems();
+  const editRevision = useRef(0);
   const [title, setTitle] = useState(initial?.title ?? '');
   const [place, setPlace] = useState<Place>(() => placeOf(initial));
   const [insertSlot, setInsertSlot] = useState<string | null>(null);
@@ -344,7 +347,21 @@ function Editor({
     void queryClient.invalidateQueries({ queryKey: ownTaskKey(savedId) });
   }
 
+  function recordEdit(): void {
+    editRevision.current += 1;
+  }
+
+  async function reloadConflict(): Promise<boolean> {
+    const revision = editRevision.current;
+    const loaded = await onReload();
+    if (loaded && revision === editRevision.current) {
+      onReloaded();
+    }
+    return loaded;
+  }
+
   function changeBlocks(change: (current: readonly Block[]) => readonly Block[]): void {
+    recordEdit();
     const next = change(blocksValue.current);
     blocksValue.current = next;
     setBlocks(next);
@@ -353,6 +370,7 @@ function Editor({
   }
 
   function changeTitle(value: string): void {
+    recordEdit();
     const next = cutToCodePoints(value, limits.title);
     setTitle(next);
     setNotice(null);
@@ -360,6 +378,7 @@ function Editor({
   }
 
   function changePlace(field: PlaceField, value: string | null): void {
+    recordEdit();
     const next = choose(place, field, value);
     setPlace(next);
     setNotice(null);
@@ -646,7 +665,7 @@ function Editor({
         })}
       />
       {alert === null ? null : <FormAlert key={alert.attempt}>{alert.message}</FormAlert>}
-      {conflict ? <ConflictNotice onReload={onReload} /> : null}
+      {conflict ? <ConflictNotice onReload={reloadConflict} /> : null}
       <div className="flex flex-col gap-1">
         <label htmlFor={titleId} className="text-strong">
           {t('bank.editor.title')}
@@ -673,7 +692,7 @@ function Editor({
       <div className="flex min-w-0 flex-col gap-4">
         <section aria-label={t('bank.editor.blocks')} className="flex min-w-0 flex-col gap-2">
           <div className="relative">
-            <div ref={listRef} className="flex flex-col">
+            <div ref={listRef} onInputCapture={recordEdit} className="flex flex-col">
               {blocks.map((block, index) => (
                 <Fragment key={block.id}>
                   <BlockCard
@@ -872,12 +891,9 @@ function EditorContent({
       arrival={epoch === 0 ? arrival : { saved: false, preview: false }}
       onReload={async () => {
         const reloaded = await task.refetch();
-        if (reloaded.data === undefined || reloaded.isError) {
-          return false;
-        }
-        onReloaded();
-        return true;
+        return reloaded.data !== undefined && !reloaded.isError;
       }}
+      onReloaded={onReloaded}
     />
   );
 }

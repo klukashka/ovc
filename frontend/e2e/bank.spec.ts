@@ -886,6 +886,64 @@ test.describe('мой банк', () => {
     await expect(page.getByLabel('Название', { exact: true })).toHaveValue('Чужой вариант');
   });
 
+  for (const edit of ['title', 'instruction', 'unconfirmed answer', 'invalid points'] as const) {
+    test(`a conflict reload preserves the ${edit} edited during the request until the next reload`, async ({
+      page,
+      deployment,
+      diagnostics,
+    }) => {
+      const bank = await sharedBank(deployment);
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      const task = await createOwnTask(deployment, tutor, 'Клетка', ownPlace(bank), 1);
+      const path = `/api/v1/bank/own/tasks/${task.id}`;
+      await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Клетка');
+      await renameOwnTask(deployment, tutor, task, 'Чужой вариант', ownPlace(bank), 1);
+      diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+      const save = page.getByRole('button', { name: 'Сохранить', exact: true });
+      await save.click();
+      const reload = page.getByRole('button', { name: 'Обновить', exact: true });
+      await reload.waitFor();
+      if (edit === 'unconfirmed answer' || edit === 'invalid points') {
+        await addBar(page).getByRole('button', { name: 'Добавить блок', exact: true }).click();
+        await addBar(page).getByRole('button', { name: 'Короткий ответ', exact: true }).click();
+      }
+      const short = editorBlock(page, '2. Короткий ответ');
+      const title = page.getByLabel('Название', { exact: true });
+      const instruction = editorBlock(page, '1. Инструкция').getByRole('textbox', { name: 'Текст', exact: true });
+      const field = {
+        title,
+        instruction,
+        'unconfirmed answer': short.getByLabel('Новый правильный ответ', { exact: true }),
+        'invalid points': short.getByLabel('Баллы', { exact: true }),
+      }[edit];
+      const value = edit === 'invalid points' ? '101' : 'Новый ввод';
+      const release = await held.hold(page, `**${path}`);
+
+      const [read] = await Promise.all([page.waitForRequest(`**${path}`), reload.click()]);
+      await reload.and(page.locator('[aria-busy="true"]')).waitFor();
+      await field.fill(value);
+      await release();
+
+      expect(read.method()).toBe('GET');
+      expect((await read.response())?.status()).toBe(200);
+      await expect(reload).toBeEnabled();
+      await expect(page.getByText('Задание изменили в другом месте. Обновите его, чтобы продолжить.')).toBeVisible();
+      await expect(page.getByText('Не удалось обновить задание. Попробуйте ещё раз.')).toHaveCount(0);
+      await expect(save).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Предпросмотр', exact: true })).toBeDisabled();
+      await expect(field).toHaveValue(value);
+      await expect(field).toBeFocused();
+      if (edit === 'invalid points') await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await reload.click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Чужой вариант', exact: true })).toBeFocused();
+      await expect(title).toHaveValue('Чужой вариант');
+      await expect(instruction).toHaveValue('Шаг 1.');
+      await expect(short).toHaveCount(0);
+      await expect(reload).toHaveCount(0);
+      await expect(save).toBeEnabled();
+    });
+  }
+
   test('a second successful «Обновить» also focuses the page heading', async ({ page, deployment, diagnostics }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
