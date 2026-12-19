@@ -247,7 +247,6 @@ export class TemplateAutosave {
 
   private settle(outcome: SaveOutcome): void {
     this.sending = false;
-    const sent = this.retained;
     if (this.stopped) {
       return;
     }
@@ -260,9 +259,7 @@ export class TemplateAutosave {
     switch (outcome.kind) {
       case 'saved':
         this.version = outcome.template.version;
-        for (const block of sent?.body.blocks ?? []) {
-          this.stored.add(block.id);
-        }
+        this.stored = new Set(outcome.template.blocks.map((block) => block.id));
         this.options.onSaved(outcome.template);
         this.afterSaved();
         return;
