@@ -100,6 +100,37 @@ describe('the session refresh', () => {
     expect(shared.server.refreshes).toBe(1);
   });
 
+  test('an aborted read stops waiting for the refresh lock while another read can still renew', async () => {
+    const locks = observedLocks();
+    const shared = browser(locks);
+    const session = await signedInTab(shared);
+    shared.server.advance(16 * 60);
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const holder = locks.request('ovc-refresh', () => gate);
+    const controller = new AbortController();
+    const mark = shared.server.sentTokens.length;
+    const pending = session.authorizedFetch(`${origin}/api/v1/users/me`, { signal: controller.signal });
+    await locks.requested('ovc-refresh', 2);
+    const other = readAccount(session);
+
+    controller.abort();
+    const outcome = await pending.catch((error: unknown): unknown => error);
+    const beforeRelease = shared.server.refreshes;
+    release();
+    await holder;
+    const answer = await other;
+
+    expect(outcome).toMatchObject({ name: 'AbortError' });
+    expect(beforeRelease).toBe(0);
+    expect(answer.status).toBe(200);
+    expect(shared.server.refreshes).toBe(1);
+    expect(sentSince(shared, mark)).toEqual(['fake-access-1', 'fake-access-1', 'fake-access-2']);
+    expect(signedInAs(session)).toBe(first.id);
+  });
+
   test('an unexpired revoked session ends after account refusal without a refresh', async () => {
     const shared = browser();
     const session = await signedInTab(shared);
@@ -573,10 +604,11 @@ describe('session', () => {
 });
 
 describe('authenticated upload lifetime', () => {
-  test('cancelling while token refresh is pending prevents the upload replay', async () => {
+  test.each([200, 503])('a cancelled upload settles before the shared refresh answers %i', async (status) => {
     const shared = browser();
     const session = await signedInTab(shared);
     shared.server.advance(16 * 60);
+    if (status === 503) shared.server.failNextRefresh();
     const paused = shared.server.pauseRefreshes();
     const controller = new AbortController();
     const body = new FormData();
@@ -591,12 +623,20 @@ describe('authenticated upload lifetime', () => {
     );
     const settled = upload.catch((error: unknown): unknown => error);
     await paused.answered;
+    const other = session.refresh();
 
     controller.abort();
-    paused.resume();
     const outcome = await settled;
+    paused.resume();
 
     expect(outcome).toBeInstanceOf(DOMException);
+    expect(outcome).toMatchObject({ name: 'AbortError' });
+    if (status === 503) {
+      await expect(other).rejects.toMatchObject({ status: 503, code: 'service_unavailable' });
+    } else {
+      await expect(other).resolves.toEqual({ kind: 'renewed' });
+    }
+    expect(shared.server.refreshes).toBe(1);
     expect(shared.server.sentTokens).toHaveLength(before + 1);
     expect(signedInAs(session)).toBe(first.id);
   });
