@@ -401,6 +401,16 @@ releases holds, removes only its owned handler and joins tracked callbacks; inco
 remains a failure. Negative controls must fail their named invariant, with native request-failure
 verification active and without diagnostic exemptions.
 
+### Cancellation while reading a protected API refusal (pending owner review)
+
+At the browser–API boundary (T-2 and T-29), the session checks the request signal
+after reading the initial 401 body and before acting on the refusal. If the caller
+aborts during that read, the request rejects with the abort reason. The interrupted
+read cannot trigger a token refresh, replay the request or end the session.
+For a current, uninterrupted request, `token_expired` still allows renewal and a
+retry. A refusal for a revoked session still signs the user out. The session epoch
+check prevents a late refusal from affecting a replacement session.
+
 ### Discarded account-response ownership (pending owner review)
 
 The session consumes discarded account-response bodies in `loadMe` and `ownerOf`,
