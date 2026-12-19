@@ -886,6 +886,59 @@ test.describe('мой банк', () => {
     await expect(page.getByLabel('Название', { exact: true })).toHaveValue('Чужой вариант');
   });
 
+  for (const scenario of [
+    { name: 'a conflict reload preserves a title edited during the request', edit: 'title' },
+    { name: 'a conflict reload preserves a block edited during the request', edit: 'block' },
+    { name: 'a conflict reload preserves both title and block edits during the request', edit: 'both' },
+    { name: 'reloading again without further edits replaces the local draft and focuses the heading', edit: 'retry' },
+  ]) {
+    test(scenario.name, async ({ page, deployment, diagnostics }) => {
+      const { edit } = scenario;
+      const bank = await sharedBank(deployment);
+      const tutor = await seedVerifiedUser(deployment, 'Павел');
+      const task = await createOwnTask(deployment, tutor, 'Клетка', ownPlace(bank), 1);
+      const path = `/api/v1/bank/own/tasks/${task.id}`;
+      await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Клетка');
+      const title = page.getByLabel('Название', { exact: true });
+      const block = editorBlock(page, '1. Инструкция').getByRole('textbox', { name: 'Текст', exact: true });
+      const save = page.getByRole('button', { name: 'Сохранить', exact: true });
+      const reload = page.getByRole('button', { name: 'Обновить', exact: true });
+      await title.fill('Мой вариант');
+      await renameOwnTask(deployment, tutor, task, 'Чужой вариант', ownPlace(bank), 1);
+      diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+      await save.click();
+      await reload.waitFor();
+      const release = await held.hold(page, `**${path}`);
+      const reading = page.waitForRequest(`**${path}`);
+
+      await reload.click();
+      const request = await reading;
+      if (edit !== 'block') await title.fill('Новое название');
+      if (edit !== 'title') await block.fill('Новая инструкция');
+      await release();
+      const response = await request.response();
+      if (edit === 'retry') await reload.click();
+
+      expect(request.method()).toBe('GET');
+      expect(response?.status()).toBe(200);
+      if (edit === 'retry') {
+        await expect(page.getByRole('heading', { level: 1, name: 'Чужой вариант', exact: true })).toBeFocused();
+        await expect(title).toHaveValue('Чужой вариант');
+        await expect(block).toHaveValue('Шаг 1.');
+        await expect(reload).toHaveCount(0);
+        await expect(save).toBeEnabled();
+        return;
+      }
+      await expect(reload).toHaveAttribute('aria-busy', 'false');
+      await expect(title).toHaveValue(edit === 'block' ? 'Мой вариант' : 'Новое название');
+      await expect(block).toHaveValue(edit === 'title' ? 'Шаг 1.' : 'Новая инструкция');
+      await expect(edit === 'title' ? title : block).toBeFocused();
+      await expect(page.getByRole('status').filter({ hasText: 'Задание изменили в другом месте' })).toBeVisible();
+      await expect(save).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Предпросмотр', exact: true })).toBeDisabled();
+    });
+  }
+
   test('a second successful «Обновить» also focuses the page heading', async ({ page, deployment, diagnostics }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');

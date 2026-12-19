@@ -203,9 +203,7 @@ function ConflictNotice({ onReload }: { readonly onReload: () => Promise<boolean
             setBusy(true);
             void onReload().then((reloaded) => {
               setBusy(false);
-              if (!reloaded) {
-                setFailed((count) => count + 1);
-              }
+              setFailed((count) => (reloaded ? 0 : count + 1));
             });
           }}
           className={primaryButtonClass}
@@ -244,12 +242,12 @@ function Editor({
   initial,
   nodes,
   arrival,
-  onReload,
+  onReloaded,
 }: {
   readonly initial: OwnTask | null;
   readonly nodes: readonly BankNode[];
   readonly arrival: ArrivalState;
-  readonly onReload: () => Promise<boolean>;
+  readonly onReloaded: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
@@ -285,6 +283,7 @@ function Editor({
   );
   const [busy, setBusy] = useState<SaveIntent | null>(null);
   const [conflict, setConflict] = useState(false);
+  const editRevision = useRef(0);
   const [alert, setAlert] = useState<{ readonly attempt: number; readonly message: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(arrival.saved ? t('bank.editor.saved') : null);
   const [creationKey] = useState(() => crypto.randomUUID());
@@ -344,8 +343,21 @@ function Editor({
     void queryClient.invalidateQueries({ queryKey: ownTaskKey(savedId) });
   }
 
+  async function reloadConflict(): Promise<boolean> {
+    const before = editRevision.current;
+    const reloaded = await savedQuery.refetch();
+    if (reloaded.data === undefined || reloaded.isError) {
+      return false;
+    }
+    if (editRevision.current === before) {
+      onReloaded();
+    }
+    return true;
+  }
+
   function changeBlocks(change: (current: readonly Block[]) => readonly Block[]): void {
     const next = change(blocksValue.current);
+    editRevision.current += 1;
     blocksValue.current = next;
     setBlocks(next);
     setNotice(null);
@@ -354,6 +366,7 @@ function Editor({
 
   function changeTitle(value: string): void {
     const next = cutToCodePoints(value, limits.title);
+    editRevision.current += 1;
     setTitle(next);
     setNotice(null);
     fieldProblems.edited('title', next.trim() === '' ? clientMessage(t, 'title') : undefined);
@@ -361,6 +374,7 @@ function Editor({
 
   function changePlace(field: PlaceField, value: string | null): void {
     const next = choose(place, field, value);
+    editRevision.current += 1;
     setPlace(next);
     setNotice(null);
     for (const entry of ['subjectId', 'sectionId', 'topicId'] as const) {
@@ -646,7 +660,7 @@ function Editor({
         })}
       />
       {alert === null ? null : <FormAlert key={alert.attempt}>{alert.message}</FormAlert>}
-      {conflict ? <ConflictNotice onReload={onReload} /> : null}
+      {conflict ? <ConflictNotice onReload={reloadConflict} /> : null}
       <div className="flex flex-col gap-1">
         <label htmlFor={titleId} className="text-strong">
           {t('bank.editor.title')}
@@ -870,14 +884,7 @@ function EditorContent({
       initial={creating ? null : (task.data ?? null)}
       nodes={nodes.data}
       arrival={epoch === 0 ? arrival : { saved: false, preview: false }}
-      onReload={async () => {
-        const reloaded = await task.refetch();
-        if (reloaded.data === undefined || reloaded.isError) {
-          return false;
-        }
-        onReloaded();
-        return true;
-      }}
+      onReloaded={onReloaded}
     />
   );
 }
