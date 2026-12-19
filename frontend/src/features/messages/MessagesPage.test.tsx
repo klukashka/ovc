@@ -2902,6 +2902,42 @@ describe('message actions', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reply' }));
   });
 
+  test('a cancelled press stops listening to its history pane before the next press', async () => {
+    const { clock } = await fixture();
+    await findMessageText('Message 1');
+    const bubble = bubbleOf('Message 1');
+    const pane = bubble.closest('[data-history-pane]');
+    if (pane === null) throw new Error('history pane is missing');
+    fireEvent.pointerDown(bubble, { pointerType: 'touch', pointerId: 1 });
+    fireEvent.scroll(pane);
+    rowOf('Message 1').setAttribute('data-history-pane', '');
+
+    fireEvent.pointerDown(bubble, { pointerType: 'touch', pointerId: 2 });
+    fireEvent.scroll(pane);
+    act(() => {
+      clock.pass(499);
+    });
+    const earlyMenu = screen.queryByRole('button', { name: 'Reply' });
+    act(() => {
+      clock.pass(1);
+    });
+
+    expect(earlyMenu).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reply' }));
+  });
+
+  test('unmounting the history cancels a pending long press', async () => {
+    const { clock } = await fixture();
+    await findMessageText('Message 1');
+    fireEvent.pointerDown(bubbleOf('Message 1'), { pointerType: 'touch', pointerId: 1 });
+    const pending = clock.pendingDelays();
+
+    cleanup();
+
+    expect(pending).toContain(500);
+    expect(clock.pendingDelays()).not.toContain(500);
+  });
+
   for (const cancellation of [
     { title: 'a touch press on a bubble that moves more than 10 px opens no menu after 500 ms', kind: 'move' },
     { title: 'a touch press on a bubble cancelled by the browser opens no menu after 500 ms', kind: 'cancel' },
