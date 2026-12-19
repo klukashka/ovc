@@ -1068,11 +1068,12 @@ test.describe('адреса картинок', () => {
     });
   });
 
-  for (const scenario of ['automatic', 'repeated', 'manual-after-repeated'] as const) {
+  for (const scenario of ['automatic', 'repeated', 'manual-after-repeated', 'rotated'] as const) {
     const names = {
       automatic: 'automatic refresh reloads a failed same-address picture once and preserves focus',
       repeated: 'a repeated same-address picture failure leaves manual Retry without an automatic loop',
       'manual-after-repeated': 'manual Retry recovers the same address after the automatic image retry also fails',
+      rotated: 'a new signed address does not restart automatic recovery for a failed picture',
     };
     test(names[scenario], async ({ page, deployment, diagnostics }) => {
       const bank = await sharedBank(deployment);
@@ -1119,6 +1120,7 @@ test.describe('адреса картинок', () => {
               expect(searches.requests).toHaveLength(1);
             } else {
               repeated = await holdBankPicture(page, transition);
+              if (scenario === 'rotated') await startPictureWindow(page, deployment);
               transition.record('release_requested', refresh);
               await releaseRefresh();
               transition.record('release_completed', refresh);
@@ -1129,7 +1131,7 @@ test.describe('адреса картинок', () => {
               transition.expectSameSocket();
               transition.record('fault_armed');
               const retry = page.getByRole('button', { name: 'Повторить', exact: true });
-              if (scenario === 'repeated') {
+              if (scenario === 'repeated' || scenario === 'rotated') {
                 await repeated.release();
                 await failed;
                 await outage.close();
@@ -1139,6 +1141,18 @@ test.describe('адреса картинок', () => {
                 await expectFailedBankPicture(picture(page));
                 await expect(retry).toBeVisible();
                 expect(searches.requests).toHaveLength(1);
+                if (scenario === 'rotated') {
+                  await expect(focusedSolution).toBeFocused();
+                  const renewed = (await picture(page).getAttribute('src')) ?? '';
+                  expect(new URL(renewed, page.url()).href === next.url()).toBe(true);
+
+                  await retry.click();
+
+                  await expectRecoveredBankPicture(picture(page), renewed);
+                  await expect(retry).toHaveCount(0);
+                  await expect(page.getByRole('heading', { level: 1, name: 'Банк заданий' })).toBeFocused();
+                  expect(searches.requests).toHaveLength(2);
+                }
               } else {
                 await repeated.release();
                 await failed;
@@ -1153,7 +1167,7 @@ test.describe('адреса картинок', () => {
                 await expect(retry).toHaveCount(0);
                 expect(searches.requests).toHaveLength(2);
               }
-              expect(sameAddress).toBe(true);
+              expect(sameAddress).toBe(scenario !== 'rotated');
               await expect(focusedSolution).toHaveAttribute('aria-expanded', 'true');
             }
           },

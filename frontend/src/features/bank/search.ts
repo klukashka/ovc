@@ -233,6 +233,10 @@ export function useAddressRefresh(
   useLayoutEffect(() => {
     if (current.current?.searchId !== results?.searchId) {
       attempted.current.clear();
+    } else {
+      for (const picture of attempted.current) {
+        if (!addresses.has(picture)) attempted.current.delete(picture);
+      }
     }
     current.current = results;
     currentAddresses.current = addresses;
@@ -300,8 +304,8 @@ export function useAddressRefresh(
           results,
           pictures: new Set(previous.results?.searchId === results.searchId ? previous.pictures : []).add(picture),
         }));
-        if (!attempted.current.has(address)) {
-          attempted.current.add(address);
+        if (!attempted.current.has(picture)) {
+          attempted.current.add(picture);
           retry();
         }
       },
@@ -310,6 +314,9 @@ export function useAddressRefresh(
           return;
         }
         const prefix = `${task}:`;
+        for (const picture of attempted.current) {
+          if (picture.startsWith(prefix)) attempted.current.delete(picture);
+        }
         currentAddresses.current = new Map(
           [...currentAddresses.current].filter(([picture]) => !picture.startsWith(prefix)),
         );
@@ -322,6 +329,7 @@ export function useAddressRefresh(
         if (!accepts(picture, address) || results === null) {
           return;
         }
+        attempted.current.delete(picture);
         setFailures((previous) => {
           if (previous.results?.searchId !== results.searchId || !previous.pictures.has(picture)) {
             return previous;
