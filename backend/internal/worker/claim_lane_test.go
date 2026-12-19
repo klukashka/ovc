@@ -7,18 +7,171 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"ovc/backend/internal/adapters/clock"
+	"ovc/backend/internal/adapters/storage"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
+	"ovc/backend/internal/services/accounts"
+	"ovc/backend/internal/services/export"
+	"ovc/backend/internal/services/files"
 	"ovc/backend/internal/services/outbox"
+	"ovc/backend/internal/services/tutoring"
 	"ovc/backend/internal/testdb"
+	"ovc/backend/internal/testhasher"
+	"ovc/backend/internal/teststorage"
 	"ovc/backend/internal/worker"
 )
 
 var errClaimRefused = errors.New("the claim's database call failed")
+
+func TestTickStopsClaimingExportsAtTheSharedDeadline(t *testing.T) {
+	for _, scenario := range []struct {
+		name   string
+		budget time.Duration
+		want   int
+	}{
+		{name: "zero budget"},
+		{name: "budget expires during the first build", budget: worker.DefaultTiming().ClaimBudget, want: 1},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			var elapsed atomic.Int64
+			timing := worker.Timing{
+				Wall:        func() time.Time { return start.Add(time.Duration(elapsed.Load())) },
+				ClaimBudget: scenario.budget,
+			}
+			scheduling := scenario.budget / 2
+			jobs := []worker.Job{{Name: testJob, Every: time.Hour, Run: func(context.Context, time.Time) (int64, error) {
+				elapsed.Add(int64(scheduling))
+				return 0, nil
+			}}}
+			queued, calls := 2, 0
+			var finished atomic.Int32
+			claim := func(context.Context, time.Time, int) (func(context.Context) error, error) {
+				calls++
+				if queued == 0 {
+					return nil, nil
+				}
+				queued--
+				return func(ctx context.Context) error {
+					elapsed.Add(int64(scenario.budget - scheduling))
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					finished.Add(1)
+					return nil
+				}, nil
+			}
+			lane := worker.ClaimLane{Name: "export", Slots: 1, Poll: domain.ExportLanePoll, Claim: claim}
+			logger := slog.New(slog.DiscardHandler)
+			store := repositories.NewStore(testdb.New(t).Pool)
+			background := worker.New(logger, clock.System{}, outbox.New(store, zeroRandom{}, logger), nil, jobs, timing, lane)
+
+			err := background.Tick(context.Background(), start)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != scenario.want || queued != 2-scenario.want || int(finished.Load()) != scenario.want {
+				t.Fatalf("claims %d, queued %d, finished %d, want %d completed claims", calls, queued, finished.Load(), scenario.want)
+			}
+		})
+	}
+}
+
+func queuedExport(t *testing.T, store *repositories.Store, id byte, email string, verified *time.Time) domain.ExportID {
+	t.Helper()
+	ctx := context.Background()
+	repos := store.Repositories()
+	hash, err := testhasher.New(1).Hash(ctx, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := domain.UserID{id}
+	if err := repos.Users.Create(ctx, repositories.NewUser{
+		ID: user, Role: domain.RoleStudent, State: domain.AccountActive, Email: email,
+		EmailVerifiedAt: verified, PasswordHash: hash, Name: "A student", Language: domain.LanguageEnglish,
+		Timezone: "Europe/Moscow", Theme: domain.ThemeSystem, ConsentVersion: "2026-10", ConsentAt: start, CreatedAt: start,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := repos.Exports.Insert(ctx, repositories.NewExport{
+		ID: domain.ExportID{id}, User: user, Language: domain.LanguageEnglish, Timezone: "Europe/Moscow",
+		RequestedAt: start.Add(time.Duration(id) * time.Second),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row.ID
+}
+
+func exportClaimService(t *testing.T, store *repositories.Store, logger *slog.Logger) *export.Service {
+	t.Helper()
+	local := teststorage.New(t)
+	source := clock.System{}
+	random := zeroRandom{}
+	cleanup := files.New(files.Dependencies{Store: store, Objects: local.Store, Clock: source, Random: random, Logger: logger})
+	deps := export.Dependencies{
+		Store: store, Clock: source, Wall: source.Now, Random: random, Logger: logger, Objects: local.Store,
+		Signer: storage.NewPresigner(local.Settings, local.Settings.Endpoint), Cleanup: cleanup,
+	}
+	effects := export.NewEffects(deps)
+	deps.Passwords = accounts.New(accounts.Dependencies{
+		Store: store, Clock: source, Random: random, Logger: logger, Avatars: cleanup, Uploads: cleanup, Exports: effects,
+		Tutoring: tutoring.New(tutoring.Dependencies{Store: store, Clock: source, Random: random, Logger: logger, Exports: effects}),
+	})
+	return export.New(deps)
+}
+
+func TestTickStopsClaimingWhenDeletingAnUnverifiedExportUsesTheBudget(t *testing.T) {
+	ctx := context.Background()
+	store := repositories.NewStore(testdb.New(t).Pool)
+	logger := slog.New(slog.DiscardHandler)
+	service := exportClaimService(t, store, logger)
+	first := queuedExport(t, store, 1, "first@example.org", nil)
+	second := queuedExport(t, store, 2, "second@example.org", &start)
+	now := start.Add(time.Minute)
+	exports := store.Repositories().Exports
+	budget := worker.DefaultTiming().ClaimBudget
+	timing := worker.Timing{ClaimBudget: budget, Wall: func() time.Time {
+		_, err := exports.ByID(ctx, first)
+		if errors.Is(err, repositories.ErrNotFound) {
+			return now.Add(budget)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now
+	}}
+	claim := func(ctx context.Context, at time.Time, slot int) (func(context.Context) error, error) {
+		build, err := service.ClaimBuild(ctx, at, slot)
+		if build != nil {
+			t.Fatal("claimed another export after the deadline")
+		}
+		return nil, err
+	}
+	lane := worker.ClaimLane{Name: "export", Slots: 1, Poll: domain.ExportLanePoll, Claim: claim}
+	background := worker.New(logger, clock.System{}, outbox.New(store, zeroRandom{}, logger), nil, nil, timing, lane)
+
+	err := background.Tick(ctx, now)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exports.ByID(ctx, first); !errors.Is(err, repositories.ErrNotFound) {
+		t.Fatalf("unverified owner's export: got %v, want not found", err)
+	}
+	row, err := exports.ByID(ctx, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.State != domain.ExportQueued || row.BuildID != nil {
+		t.Fatalf("second export: got %s, want queued without a build", row.State)
+	}
+}
 
 type heldClaims struct {
 	mutex    sync.Mutex

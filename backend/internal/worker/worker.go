@@ -84,17 +84,18 @@ type dispatch struct {
 func (w *Worker) Tick(ctx context.Context, now time.Time) error {
 	w.logger.LogAttrs(ctx, slog.LevelDebug, "worker.tick", slog.Time("now", now))
 	stopClaiming := w.timing.Wall().Add(w.timing.ClaimBudget)
+	mayClaim := func() bool { return w.timing.Wall().Before(stopClaiming) }
 	if err := w.schedule(ctx, now, w.jobs); err != nil {
 		return err
 	}
-	if err := w.drainClaimLanes(ctx, now); err != nil {
+	if err := w.drainClaimLanes(ctx, now, mayClaim); err != nil {
 		return err
 	}
 	stop, abort := context.WithCancel(ctx)
 	defer abort()
 	return w.runLanes(dispatch{
 		instant:      func(context.Context) (time.Time, error) { return now, nil },
-		mayClaim:     func() bool { return w.timing.Wall().Before(stopClaiming) },
+		mayClaim:     mayClaim,
 		untilDrained: true,
 		stop:         stop,
 		abort:        abort,

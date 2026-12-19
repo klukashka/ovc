@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"ovc/backend/internal/core"
+	"ovc/backend/internal/services/export"
 )
 
 type ClaimLane struct {
@@ -32,11 +33,15 @@ func newClaimLoop(w *Worker, lane ClaimLane) *claimLoop {
 	return loop
 }
 
-func (l *claimLoop) start(ctx context.Context, now time.Time) (bool, error) {
+func (l *claimLoop) start(ctx context.Context, now time.Time, mayClaim func() bool) (bool, error) {
 	var slot int
 	select {
 	case slot = <-l.free:
 	default:
+		return false, nil
+	}
+	if !mayClaim() {
+		l.free <- slot
 		return false, nil
 	}
 	build, err := l.lane.Claim(ctx, now, slot)
@@ -69,12 +74,13 @@ func (l *claimLoop) inFlight() int {
 	return l.running
 }
 
-func (w *Worker) drainClaimLanes(ctx context.Context, now time.Time) error {
+func (w *Worker) drainClaimLanes(ctx context.Context, now time.Time, mayClaim func() bool) error {
+	ctx = export.WithClaimBudget(ctx, mayClaim)
 	var failures error
 	for _, lane := range w.claimLanes {
 		loop := newClaimLoop(w, lane)
 		for {
-			started, err := loop.start(ctx, now)
+			started, err := loop.start(ctx, now, mayClaim)
 			if err != nil {
 				failures = errors.Join(failures, err)
 				break
@@ -122,7 +128,7 @@ func (w *Worker) runClaimLane(stop context.Context, lane ClaimLane) error {
 				}
 				return err
 			}
-			started, err := loop.start(builds, now)
+			started, err := loop.start(builds, now, func() bool { return true })
 			if err != nil && stop.Err() == nil {
 				loop.logFailure(stop, err)
 			}

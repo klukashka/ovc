@@ -33,7 +33,14 @@ func (s *Service) ClaimBuild(ctx context.Context, now time.Time, slot int) (func
 	return func(ctx context.Context) error { return s.Build(ctx, claim) }, nil
 }
 
+type claimBudgetKey struct{}
+
+func WithClaimBudget(ctx context.Context, mayClaim func() bool) context.Context {
+	return context.WithValue(ctx, claimBudgetKey{}, mayClaim)
+}
+
 func (s *Service) Claim(ctx context.Context, now time.Time, slot int) (Claim, error) {
+	mayClaim, _ := ctx.Value(claimBudgetKey{}).(func() bool)
 	for {
 		claim, retry, err := s.claimOnce(ctx, now)
 		if err != nil || !retry {
@@ -41,6 +48,9 @@ func (s *Service) Claim(ctx context.Context, now time.Time, slot int) (Claim, er
 				s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "export.build.started", exportAttribute(claim.Export.ID), buildAttribute(&claim.Build), slog.Int("slot", slot))
 			}
 			return claim, err
+		}
+		if mayClaim != nil && !mayClaim() {
+			return Claim{}, ErrNothingToClaim
 		}
 	}
 }
