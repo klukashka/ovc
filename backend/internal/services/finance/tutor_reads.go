@@ -148,7 +148,16 @@ func (s *Service) CardEntries(ctx context.Context, tutor domain.UserID, id domai
 			}
 			result.Entries = append(result.Entries, item)
 		}
-		return nil
+		targets := make(receiptTargets)
+		for i := range result.Entries {
+			item := &result.Entries[i]
+			if item.Kind == "payment" {
+				if err := targets.add(item.ID, &item.Receipt); err != nil {
+					return err
+				}
+			}
+		}
+		return s.populateReceipts(ctx, repos, domain.RoleTutor, tutor, domain.ReferenceLedgerEntry, targets)
 	})
 	return result, scoped(err)
 }

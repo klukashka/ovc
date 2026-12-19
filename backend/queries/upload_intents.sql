@@ -4,7 +4,7 @@ VALUES (@attachment_id, @storage_key, @capacity_class, @subject_kind, 'opening',
 
 -- name: ReserveUploadIntentCapacity :execrows
 UPDATE upload_intent_capacity SET used = used + 1, updated_at = @now
-WHERE capacity_class = @capacity_class AND used < CASE capacity_class WHEN 'chat' THEN 4096 WHEN 'export' THEN 256 ELSE 1024 END;
+WHERE capacity_class = @capacity_class AND used < CASE capacity_class WHEN 'chat' THEN 4096 WHEN 'export' THEN 256 WHEN 'receipt' THEN 256 ELSE 1024 END;
 
 -- name: ReleaseUploadIntentCapacity :execrows
 UPDATE upload_intent_capacity SET used = used - 1, updated_at = @now WHERE capacity_class = @capacity_class AND used > 0;

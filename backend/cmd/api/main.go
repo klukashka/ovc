@@ -182,7 +182,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	if err != nil {
 		return err
 	}
-	financeService, err := startup.NewFinance(logging.Logger, settings, database, source, random)
+	financeService, err := startup.NewFinance(logging.Logger, settings, database, source, random, fileService)
 	if err != nil {
 		return err
 	}

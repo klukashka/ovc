@@ -387,7 +387,7 @@ func (q *Queries) ReleaseUploadIntentCapacity(ctx context.Context, arg ReleaseUp
 
 const reserveUploadIntentCapacity = `-- name: ReserveUploadIntentCapacity :execrows
 UPDATE upload_intent_capacity SET used = used + 1, updated_at = $1
-WHERE capacity_class = $2 AND used < CASE capacity_class WHEN 'chat' THEN 4096 WHEN 'export' THEN 256 ELSE 1024 END
+WHERE capacity_class = $2 AND used < CASE capacity_class WHEN 'chat' THEN 4096 WHEN 'export' THEN 256 WHEN 'receipt' THEN 256 ELSE 1024 END
 `
 
 type ReserveUploadIntentCapacityParams struct {
