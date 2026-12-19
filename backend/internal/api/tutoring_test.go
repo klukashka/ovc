@@ -364,6 +364,7 @@ var denialCases = map[string]denialCase{
 	"POST /api/v1/finance/students/{id}/corrections":                anotherTutorsMoney("corrections"),
 	"POST /api/v1/finance/lessons/{id}/fines":                       anotherTutorsMoney("fines"),
 	"POST /api/v1/finance/entries/{id}/reverse":                     anotherTutorsMoney("reverse"),
+	"POST /api/v1/finance/entries/{id}/receipt":                     foreignPaymentReceipt,
 	"POST /api/v1/finance/students/{id}/carry-overs":                anotherTutorsMoney("carry-overs"),
 	"POST /api/v1/finance/carry-overs/{id}/undo":                    anotherTutorsMoney("undo"),
 	"PUT /api/v1/finance/lessons/{id}/attendance/{relationship_id}": anotherTutorsAttendance,

@@ -467,7 +467,7 @@ func (s *Service) OnAccountPurged(
 	if err := s.settleDiscardedFinance(ctx, repos, removals.discarded, now); err != nil {
 		return nil, err
 	}
-	if err := finance.OnStudentPurged(ctx, repos, user); err != nil {
+	if err := (finance.Purge{Random: s.deps.Random, Logger: s.deps.Logger}).OnStudentPurged(ctx, repos, user, now); err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context) {
@@ -539,6 +539,10 @@ func (s *Service) PurgeBatch(ctx context.Context, repos repositories.Repositorie
 		if err != nil || deleted > 0 {
 			return deleted, err
 		}
+		deleted, err = (finance.Purge{Random: s.deps.Random, Logger: s.deps.Logger}).StudentBatch(ctx, repos, user, s.purgeBatchRows(), now)
+		if err != nil || deleted > 0 {
+			return deleted, err
+		}
 		return chat.Release{Random: s.deps.Random, Logger: s.deps.Logger}.PurgeSenderBatch(ctx, repos, user, s.purgeBatchRows(), now)
 	}
 	return s.PurgeTutorBatch(ctx, repos, user, now)
@@ -552,6 +556,9 @@ func (s *Service) PurgeTutorBatch(ctx context.Context, repos repositories.Reposi
 		return n, err
 	}
 	steps := []func(context.Context, domain.UserID, int32) (int64, error){
+		func(ctx context.Context, tutor domain.UserID, batch int32) (int64, error) {
+			return (finance.Purge{Random: s.deps.Random, Logger: s.deps.Logger}).TutorBatch(ctx, repos, tutor, batch, now)
+		},
 		repos.Finance.PurgeTutorBatch,
 		repos.Lessons.DeleteRosterBatchOfTutor,
 		repos.Lessons.DeleteBatchOfTutor,

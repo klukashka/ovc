@@ -47,16 +47,17 @@ type ChatUpload struct {
 }
 
 type openUpload struct {
-	id         domain.AttachmentID
-	key        string
-	context    domain.AttachmentContext
-	channel    domain.ChannelID
-	submission domain.SubmissionID
-	tutor      domain.UserID
-	upload     storage.MultipartUploadID
-	created    time.Time
-	uploader   accounts.Principal
-	kinds      *kindPolicy
+	id           domain.AttachmentID
+	key          string
+	context      domain.AttachmentContext
+	channel      domain.ChannelID
+	relationship domain.RelationshipID
+	submission   domain.SubmissionID
+	tutor        domain.UserID
+	upload       storage.MultipartUploadID
+	created      time.Time
+	uploader     accounts.Principal
+	kinds        *kindPolicy
 }
 
 type storedContent struct {
@@ -197,6 +198,7 @@ func (s *Service) admitUpload(
 	if err := s.checkDailyActivation(ctx, repos, target.policy, opened, now); err != nil {
 		return err
 	}
+
 	open, err := repos.Attachments.CountOpenUploads(ctx, uploader, target.policy.counted, now, uploadingSince(now))
 	if err != nil {
 		return err
@@ -208,6 +210,11 @@ func (s *Service) admitUpload(
 	if retryAfter, admitted := target.hourly.take(uploader, now); !admitted {
 		s.rateLimited(ctx, opened, domain.RejectedHourlyCap, domain.LimitHourlyUploads)
 		return &ThrottledError{RetryAfter: retryAfter}
+	}
+	if target.policy.context == domain.ContextReceipt {
+		if err := s.checkReceiptAllowance(ctx, repos, opened, nil, reserved, now); err != nil {
+			return err
+		}
 	}
 	if daily, counted := target.policy.dailyCap(opened); counted {
 		day := utcDay(now)
@@ -398,7 +405,7 @@ func (s *Service) streamUpload(ctx context.Context, policy uploadPolicy, opened 
 	if err := finish(); err != nil {
 		return storedContent{}, false, err
 	}
-	if sink.size == 0 {
+	if sink.size == 0 || (opened.context == domain.ContextReceipt && !content.pixels.previewable()) {
 		return storedContent{}, false, ErrUnsupported
 	}
 	if err := sink.flush(); err != nil {
@@ -596,6 +603,11 @@ func (s *Service) exactChecks(ctx context.Context, repos repositories.Repositori
 		if total+size > daily {
 			s.rateLimited(ctx, opened, domain.RejectedDailyCap, domain.LimitAttachmentBytes)
 			return &ThrottledError{RetryAfter: max(day.Add(24*time.Hour).Sub(now), time.Second)}
+		}
+	}
+	if policy.context == domain.ContextReceipt {
+		if err := s.checkReceiptAllowance(ctx, repos, opened, &excluded, size, now); err != nil {
+			return err
 		}
 	}
 	if policy.answerBytes {

@@ -136,7 +136,7 @@ func TestStudentFinanceSchemaExcludesPrivateFields(t *testing.T) {
 		"StudentFinance":       "relationship_id balance entries next_cursor marks",
 		"StudentFinanceEntry":  "id kind created_at amount lesson_title starts_at group price attendance reason note mark_id reversed_entry_id receipt",
 		"PaymentMark":          "id paid_on amount note state reject_reason decided_at created_at payment_entry_id receipt",
-		"PaymentMarkCreate":    "amount paid_on note",
+		"PaymentMarkCreate":    "amount paid_on note receipt_upload_id",
 		"FinanceReceipt":       "attachment_id address expires_at",
 	}
 	var document struct {

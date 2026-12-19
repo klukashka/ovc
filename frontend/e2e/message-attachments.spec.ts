@@ -385,7 +385,9 @@ test('teaching settings › storage meter reports the server usage after a chat 
     .locator('input[type=file]')
     .setInputFiles({ name: 'usage.pdf', mimeType: 'application/pdf', buffer: documentBytes });
   await page.getByRole('list', { name: 'Attachments', exact: true }).getByText('Uploaded', { exact: true }).waitFor();
+  const settled = settledReadRefresh(page, channel);
   await send(page, 'Storage accounting');
+  await settled();
   await page.goto('/settings/teaching');
   const response = await callApi(deployment, await accessToken(deployment, tutor), 'GET', '/tutor/settings');
   const usage = response.body;

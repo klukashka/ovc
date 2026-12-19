@@ -53,7 +53,7 @@ type deleteAccountInput struct {
 }
 
 type uploadInput struct {
-	Context string `query:"context" enum:"avatar,chat,library,prompt_image,answer,corrected" required:"true"`
+	Context string `query:"context" enum:"avatar,chat,library,prompt_image,answer,corrected,receipt" required:"true"`
 	Scope   string `query:"scope" maxLength:"100"`
 }
 
@@ -191,6 +191,8 @@ func (r *router) upload(ctx context.Context, input *uploadInput) (*uploadOutput,
 		panic("an upload ran without its raw request")
 	}
 	switch uploaded := domain.AttachmentContext(input.Context); uploaded {
+	case domain.ContextReceipt:
+		return r.uploadReceipt(ctx, input, request)
 	case domain.ContextChat:
 		return r.uploadChat(ctx, input, request)
 	case domain.ContextLibrary, domain.ContextPromptImage:

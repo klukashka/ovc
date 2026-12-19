@@ -12,13 +12,15 @@ type EntityID [16]byte
 type ScopeKind string
 
 const (
-	ScopeChannel    ScopeKind = "channel"
-	ScopeSubmission ScopeKind = "submission"
+	ScopeRelationship ScopeKind = "relationship"
+	ScopeChannel      ScopeKind = "channel"
+	ScopeSubmission   ScopeKind = "submission"
 )
 
 type AttachmentContext string
 
 const (
+	ContextReceipt     AttachmentContext = "receipt"
 	ContextAvatar      AttachmentContext = "avatar"
 	ContextPromptImage AttachmentContext = "prompt_image"
 	ContextLibrary     AttachmentContext = "library"
@@ -40,6 +42,8 @@ const (
 type ReferenceKind string
 
 const (
+	ReferencePaymentMark   ReferenceKind = "payment_mark"
+	ReferenceLedgerEntry   ReferenceKind = "ledger_entry"
 	ReferenceMessage       ReferenceKind = "message"
 	ReferenceAnswer        ReferenceKind = "answer"
 	ReferenceReviewItem    ReferenceKind = "review_item"
@@ -89,12 +93,18 @@ const (
 )
 
 const (
-	LibraryMaxBytes            = 100_000_000
-	PromptImageMaxBytes        = 5_000_000
-	LibraryOpenUploadsPerTutor = 20
-	LibraryUploadsPerHour      = 60
-	LibraryKeyPrefix           = "library/"
-	PromptImageKeyPrefix       = "prompts/"
+	ReceiptOpenUploadsPerUser                      = 20
+	ReceiptUploadsPerHour                          = 60
+	ReceiptMaxBytes                                = 5_000_000
+	ReceiptAllowanceBytes                          = 25_000_000
+	ReceiptKeyPrefix                               = "receipts/"
+	UploadCapacityReceipt      UploadCapacityClass = "receipt"
+	LibraryMaxBytes                                = 100_000_000
+	PromptImageMaxBytes                            = 5_000_000
+	LibraryOpenUploadsPerTutor                     = 20
+	LibraryUploadsPerHour                          = 60
+	LibraryKeyPrefix                               = "library/"
+	PromptImageKeyPrefix                           = "prompts/"
 )
 
 const (
