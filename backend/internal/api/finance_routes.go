@@ -44,6 +44,8 @@ type moneyInput[Body any] struct {
 }
 
 func (r *router) registerFinance() {
+	r.registerStudentFinanceReads()
+	r.registerPaymentMarks()
 	op := operation("finance-attendance", http.MethodPut, financePath+"/lessons/{id}/attendance/{relationship_id}")
 	op.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict)
 	register(r, op, AudienceTutor, r.changeAttendance)

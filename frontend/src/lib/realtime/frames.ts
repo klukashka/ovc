@@ -3,6 +3,7 @@ export const entityKinds = [
   'join_request',
   'lesson',
   'ledger',
+  'payment_mark',
   'channel',
   'channel_pin',
   'issue',

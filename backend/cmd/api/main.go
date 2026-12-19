@@ -182,6 +182,10 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	if err != nil {
 		return err
 	}
+	financeService, err := startup.NewFinance(logging.Logger, settings, database, source, random)
+	if err != nil {
+		return err
+	}
 	preferences, err := startup.NewPreferences(logging.Logger, settings, database, source)
 	if err != nil {
 		return err
@@ -231,7 +235,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		Files:       fileService,
 		Tutoring:    tutoringService,
 		Schedule:    scheduleService,
-		Finance:     startup.NewFinance(logging.Logger, database, source, random),
+		Finance:     financeService,
 		Preferences: preferences,
 		Inbox:       startup.NewInbox(logging.Logger, database, source),
 		Chat:        chatService,

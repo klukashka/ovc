@@ -95,6 +95,13 @@ Each part is one branch and one commit, with a fresh standard reviewer and a fre
 
 Before F6a, measure the unpaginated response with many marks created across different UTC days for the same payment date. The limit of 55 receipt addresses does not bound the number of returned marks. Keep the agreed response until a separate decision changes pagination.
 
+On 2026-12-19 the [CI sizing probe](https://github.com/klukashka/ovc/actions/runs/50406425430) at `14bd3af0` measured uncompressed Go JSON for a synthetic one-day statement with ten payment entries. Ten marks created and confirmed per UTC day all named that same payment date. These are model sizes in bytes, not a handler measurement or an upper bound. Keep all marks and page only the entries.
+
+| Creation days | Marks | Note “Оплата” | 500 Cyrillic я | 500 escaped ampersands |
+|---|---|---|---|---|
+| 30 | 300 | 90,360 | 386,760 | 986,760 |
+| 366 | 3,660 | 1,081,561 | 4,697,641 | 12,017,641 |
+
 - **Route.** `GET /me/finance/tutors/{tutor_id}?from=&to=&cursor=`, with the audience `student` (an unverified account gets `403 email_not_verified`) and `no-store`.
   - It resolves the caller's relationship with that tutor and answers `404` unless the relationship is `active` (`fin.md` criterion 8). The tutor identifier is resolved only through the caller's own relationships.
   - `from` and `to` are dates in the student's timezone, at most 366 days apart. Without them, the last 30 days apply; the 30, 60 and 90-day choices are F7's.

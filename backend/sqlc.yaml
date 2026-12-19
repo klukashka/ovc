@@ -10,6 +10,31 @@ sql:
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         overrides:
+          - column: payment_marks.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: PaymentMarkID
+          - column: payment_marks.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: payment_marks.relationship_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: RelationshipID
+          - column: payment_marks.student_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: payment_marks.state
+            go_type:
+              import: ovc/backend/internal/domain
+              type: PaymentMarkState
+          - column: payment_marks.payment_entry_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: LedgerEntryID
+              pointer: true
           - column: registration_acceptances.user_id
             go_type:
               import: ovc/backend/internal/domain

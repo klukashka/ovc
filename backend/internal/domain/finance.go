@@ -42,3 +42,23 @@ type TransferID [16]byte
 func (id TransferID) String() string {
 	return formatUUID(id)
 }
+
+type PaymentMarkID [16]byte
+
+func (id PaymentMarkID) String() string {
+	return formatUUID(id)
+}
+
+type PaymentMarkState string
+
+const (
+	PaymentPending     PaymentMarkState = "pending"
+	PaymentConfirmed   PaymentMarkState = "confirmed"
+	PaymentRejected    PaymentMarkState = "rejected"
+	PurposePaymentMark RateLimitPurpose = "payment_mark"
+)
+
+type StudentActor struct {
+	UserID    UserID
+	SessionID SessionID
+}

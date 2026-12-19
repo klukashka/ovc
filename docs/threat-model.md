@@ -746,3 +746,9 @@ T-18, T-31 and T-14 apply. Eligibility is contractual and cannot prevent underag
 ## FIN F5b tutor balances
 
 Owner decision of 2026-12-18, pending owner review. T-5, T-6 and T-34 apply to the [balance search](../knowledge/specs/api.md#finance). Scope rows, totals and pagination to the verified tutor. Keep names and cursors out of URLs and logs and prevent response caching. Render names as text (T-14). Discarded relationships have fixed labels and no contact details or links. T-52 and T-53 require counting each ledger only on its current card, including in the unfiltered summary.
+
+## FIN F6a student ledger and payment marks
+
+Owner decision of 2026-12-19, pending owner review. T-6 and T-53 restrict [student reads](../knowledge/specs/api.md#student-operations) to active relationships and shared ledgers, including cursors. Keep tutor-only entries, group reasons and other participants out of the projection. T-21 and T-29 restrict student signals to identifiers of their shared ledger and marks while active. Ending a relationship stops student access and delivery, even when the tutor later confirms a pending mark.
+
+T-52 requires rechecking scope before replay, serializing decisions with deletion and posting one payment on confirmation. T-20 limits pending marks per relationship and daily creation per student. Under T-34, delete rejected marks after 30 days and purge student marks without removing posted amounts. Under T-18 keep amounts, notes, rejection reasons and request keys out of logs. Receipt files are outside F6a.
