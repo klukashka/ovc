@@ -1,4 +1,4 @@
-# OVC — Online Virtual Classroom
+# OVC
 
 A workspace for private tutors teaching adult students online: video lessons with a whiteboard and recordings, private and group chats, a schedule with weekly lessons, and homework built from self-checking tests and tasks the tutor checks. One student can study with several tutors in one account. Russian and English.
 

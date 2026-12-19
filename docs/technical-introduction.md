@@ -2,7 +2,7 @@
 
 Status: rewritten 2026-10-20 for the tutor-centric product, backend language changed to Go the same day; recordings marked as after the MVP on 2026-10-22 by the owner's decision; pending line-by-line owner review. Recordings and recording copies described below come after the MVP.
 
-OVC (Online Virtual Classroom) is a workspace for private tutors teaching adult students: video lessons with a whiteboard and recordings, chats, a schedule, and homework built from self-checking tests and tasks the tutor checks. This page explains the parts of the system, what they exchange, and why the boundaries sit where they do. What the product does for its users is in the [product overview](product.md); the detailed maps are in [knowledge/architecture/detailed.md](../knowledge/architecture/detailed.md); the behavior contracts are in [knowledge/specs/](../knowledge/README.md).
+OVC is a workspace for private tutors teaching adult students: video lessons with a whiteboard and recordings, chats, a schedule, and homework built from self-checking tests and tasks the tutor checks. This page explains the parts of the system, what they exchange, and why the boundaries sit where they do. What the product does for its users is in the [product overview](product.md); the detailed maps are in [knowledge/architecture/detailed.md](../knowledge/architecture/detailed.md); the behavior contracts are in [knowledge/specs/](../knowledge/README.md).
 
 ## The parts
 
