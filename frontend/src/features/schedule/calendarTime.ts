@@ -96,7 +96,7 @@ function placedOn<Item extends Timed>(
     if (start >= dayEnd || end <= dayStart) {
       return [];
     }
-    const top = start <= dayStart ? 0 : localMinutesOf(start, timeZone);
+    const top = localMinutesOf(Math.max(start, dayStart), timeZone);
     const ending = end >= dayEnd ? minutesPerDay : localMinutesOf(end, timeZone);
     const shownTop = Math.min(top, minutesPerDay - minimumMinutes);
     return [{ item, top: shownTop, bottom: Math.max(ending, shownTop + minimumMinutes) }];

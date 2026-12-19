@@ -6,8 +6,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { SchedulerContext } from '../../app/clock.ts';
 import { type ManualScheduler, manualScheduler } from '../../lib/api/fakeTransport.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
+import type { LocalDate } from '../../lib/time/localDates.ts';
 import type { CalendarItem } from './api.ts';
-import { rangeOf } from './calendarTime.ts';
+import { daySegments, rangeOf } from './calendarTime.ts';
 import { schedulePageTexts as englishSchedulePageTexts } from './schedulePageTexts.en.ts';
 import { schedulePageTexts as russianSchedulePageTexts } from './schedulePageTexts.ru.ts';
 import { WeekGrid, openingHour } from './WeekGrid.tsx';
@@ -38,25 +39,18 @@ function shownWeek(): ReturnType<typeof rangeOf> {
 async function showWeek(
   items: readonly CalendarItem[],
   scheduler: ManualScheduler = manualScheduler(),
+  today: LocalDate = '2026-10-21',
+  zone = 'Europe/Berlin',
 ): Promise<() => void> {
   const i18n = await createI18n('ru');
   i18n.addResourceBundle('en', 'translation', { schedulePage: englishSchedulePageTexts }, true, true);
   i18n.addResourceBundle('ru', 'translation', { schedulePage: russianSchedulePageTexts }, true, true);
-  const range = rangeOf('week', '2026-10-21', 'Europe/Berlin');
+  const range = rangeOf('week', today, zone);
   const router = createMemoryRouter(
     [
       {
         path: '*',
-        element: (
-          <WeekGrid
-            range={range}
-            items={items}
-            timeZone="Europe/Berlin"
-            language="ru"
-            today="2026-10-21"
-            onSlot={null}
-          />
-        ),
+        element: <WeekGrid range={range} items={items} timeZone={zone} language="ru" today={today} onSlot={null} />,
       },
     ],
     { initialEntries: ['/schedule'] },
@@ -150,6 +144,40 @@ describe('week grid', () => {
 
     expect(empty).toBe(8);
     expect(crossing).toBe(0);
+  });
+
+  test('the first hour after a skipped midnight starts at 01:00 and occupies one grid hour', async () => {
+    const first = lesson('a', 'Первый урок', '2027-04-29T22:00:00Z', '2027-04-29T23:00:00Z');
+    const day = '2027-04-30';
+    const zone = 'Africa/Cairo';
+
+    const segments = daySegments([first], day, zone, 30);
+    await showWeek([first], schedulerAt('2027-04-30T09:00:00Z'), day, zone);
+
+    expect(segments).toMatchObject([{ top: 60, bottom: 120 }]);
+    const block = blockOf(first.title);
+    expect(block.closest('[data-day]')?.getAttribute('data-day')).toBe(day);
+    expect(within(block).getByText('01:00–02:00')).toBeDefined();
+    expect((parseFloat(block.style.top) / 100) * 24 * 84).toBeCloseTo(84);
+    expect((parseFloat(block.style.height) / 100) * 24 * 84).toBeCloseTo(84);
+  });
+
+  test('an ordinary midnight still starts at the top of the day', () => {
+    const first = lesson('a', 'Полночь', '2027-04-28T22:00:00Z', '2027-04-28T23:00:00Z');
+
+    const segments = daySegments([first], '2027-04-29', 'Africa/Cairo', 30);
+
+    expect(segments).toMatchObject([{ top: 0, bottom: 60 }]);
+  });
+
+  test('a lesson spanning a skipped midnight resumes at the first valid local minute', () => {
+    const crossing = lesson('a', 'Ночной урок', '2027-04-29T21:30:00Z', '2027-04-29T22:30:00Z');
+
+    const before = daySegments([crossing], '2027-04-29', 'Africa/Cairo', 30);
+    const after = daySegments([crossing], '2027-04-30', 'Africa/Cairo', 30);
+
+    expect(before).toMatchObject([{ top: 1410, bottom: 1440 }]);
+    expect(after).toMatchObject([{ top: 60, bottom: 90 }]);
   });
 
   test("places lessons in the viewer's timezone across a daylight-saving change", async () => {
