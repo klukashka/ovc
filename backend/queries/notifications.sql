@@ -1,3 +1,15 @@
+-- name: InsertStudentNotifications :many
+INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
+SELECT students.id, students.user_id, sqlc.arg(tutor_id)::uuid, students.user_id, sqlc.arg(event)::text,
+    students.subject_id, students.relationship_id, students.idempotency_key, sqlc.arg(created_at)::timestamptz
+FROM (
+    SELECT unnest(sqlc.arg(ids)::uuid[]) AS id, unnest(sqlc.arg(user_ids)::uuid[]) AS user_id,
+        unnest(sqlc.arg(subject_ids)::uuid[]) AS subject_id, unnest(sqlc.arg(relationship_ids)::uuid[]) AS relationship_id,
+        unnest(sqlc.arg(idempotency_keys)::text[]) AS idempotency_key
+) AS students
+ON CONFLICT (idempotency_key) DO NOTHING
+RETURNING user_id, id;
+
 -- name: InsertNotification :execrows
 INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
 VALUES (@id, @user_id, @tutor_id, @student_id, @event, @subject_id, @relationship_id, @idempotency_key, @created_at)
