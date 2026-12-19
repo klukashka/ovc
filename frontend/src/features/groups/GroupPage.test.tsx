@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { CancelledError, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -9,8 +9,8 @@ import { type ApiClient, ApiClientContext, createApiClient } from '../../lib/api
 import { FakeAuthServer, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
-import { type GroupDetail, type GroupMember, fetchGroup } from './api.ts';
-import { AddBackNotice, ArchiveForm, MemberLabel, RemovalForm } from './GroupPage.tsx';
+import { type GroupDetail, type GroupMember, fetchGroup, groupKey, groupQuery } from './api.ts';
+import { AddBackNotice, ArchiveForm, ArchivedNotice, MemberLabel, RemovalForm } from './GroupPage.tsx';
 import { groupsTexts } from './texts.en.ts';
 
 const origin = 'https://ovc.example';
@@ -21,6 +21,7 @@ interface SeededGroup {
   readonly server: FakeAuthServer;
   readonly session: Session;
   readonly client: ApiClient;
+  readonly cache: QueryClient;
   readonly group: GroupDetail;
 }
 
@@ -51,7 +52,7 @@ async function seededGroup(members: readonly string[]): Promise<SeededGroup> {
   });
   await session.signIn(tutorEmail, password);
   const client = createApiClient(origin, session.authorizedFetch);
-  return { server, session, client, group: await fetchGroup(client, groupId) };
+  return { server, session, client, cache: new QueryClient(), group: await fetchGroup(client, groupId) };
 }
 
 async function show(seeded: SeededGroup, element: ReactElement): Promise<void> {
@@ -61,7 +62,7 @@ async function show(seeded: SeededGroup, element: ReactElement): Promise<void> {
     render(
       <SessionContext value={seeded.session}>
         <ApiClientContext value={seeded.client}>
-          <QueryClientProvider client={new QueryClient()}>
+          <QueryClientProvider client={seeded.cache}>
             <I18nextProvider i18n={i18n}>{element}</I18nextProvider>
           </QueryClientProvider>
         </ApiClientContext>
@@ -69,6 +70,48 @@ async function show(seeded: SeededGroup, element: ReactElement): Promise<void> {
     );
     await Promise.resolve();
   });
+}
+
+async function holdGroupRead(seeded: SeededGroup): Promise<{
+  readonly signals: readonly AbortSignal[];
+  readonly outcome: Promise<unknown>;
+  readonly release: () => Promise<void>;
+}> {
+  const signals: AbortSignal[] = [];
+  let resume = (): void => undefined;
+  const barrier = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  seeded.client.use({
+    async onResponse({ request, schemaPath }): Promise<void> {
+      if (request.method === 'GET' && schemaPath === '/api/v1/groups/{id}') {
+        signals.push(request.signal);
+        if (signals.length === 1) {
+          await barrier;
+        }
+      }
+    },
+  });
+  const first = seeded.cache.query({
+    queryKey: groupKey(seeded.group.id),
+    queryFn: groupQuery(seeded.client, seeded.group.id),
+    retry: false,
+  });
+  const outcome = first.then(
+    (detail): unknown => detail,
+    (failure: unknown): unknown => failure,
+  );
+  await waitFor(() => {
+    if (signals.length === 0) throw new Error('waiting for the first group response');
+  });
+  return {
+    signals,
+    outcome,
+    release: async () => {
+      resume();
+      await outcome;
+    },
+  };
 }
 
 function memberNamed(group: GroupDetail, name: string): GroupMember {
@@ -104,6 +147,76 @@ afterEach(() => {
 });
 
 describe('the reversal of a group change whose answer is unknown', () => {
+  test('Add back cancels a stale group read and caches the restored member after a lost response', async () => {
+    const seeded = await seededGroup(['Anna', 'Boris']);
+    const groupId = seeded.group.id;
+    const relationshipId = memberNamed(seeded.group, 'Boris').relationship_id;
+    await seeded.client.PATCH('/api/v1/groups/{id}', {
+      params: { path: { id: groupId } },
+      body: { remove: [relationshipId] },
+    });
+    await show(
+      seeded,
+      <AddBackNotice
+        groupId={groupId}
+        relationshipId={relationshipId}
+        name="Boris"
+        unavailable={false}
+        onBusy={() => undefined}
+        onChanged={() => undefined}
+      />,
+    );
+    const held = await holdGroupRead(seeded);
+    seeded.server.loseNextGroupWrite();
+
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Add back' }));
+      await screen.findByText(/^Back in the group:/);
+    } finally {
+      await held.release();
+    }
+
+    expect(await held.outcome).toBeInstanceOf(CancelledError);
+    expect(held.signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    const cached = seeded.cache.getQueryData<GroupDetail>(groupKey(groupId));
+    expect(cached?.members.map((member) => member.relationship_id)).toContain(relationshipId);
+  });
+
+  test('Undo cancels a stale group read and caches the unarchived group after a lost response', async () => {
+    const seeded = await seededGroup(['Anna']);
+    const groupId = seeded.group.id;
+    const recorded = calls();
+    await seeded.client.POST('/api/v1/groups/{id}/archive', { params: { path: { id: groupId } } });
+    await show(
+      seeded,
+      <ArchivedNotice
+        groupId={groupId}
+        handlers={{
+          onChanged: recorded.record('changed'),
+          onChangedElsewhere: recorded.record('changedElsewhere'),
+          onUnknownOutcome: recorded.record('unknownOutcome'),
+        }}
+        onRestored={recorded.record('restored')}
+      />,
+    );
+    const held = await holdGroupRead(seeded);
+    seeded.server.loseNextGroupWrite();
+
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => {
+        if (recorded.names.length === 0) throw new Error('waiting for the restoration outcome');
+      });
+    } finally {
+      await held.release();
+    }
+
+    expect(recorded.names).toEqual(['restored']);
+    expect(await held.outcome).toBeInstanceOf(CancelledError);
+    expect(held.signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    expect(seeded.cache.getQueryData<GroupDetail>(groupKey(groupId))?.archived_at).toBeNull();
+  });
+
   test('a removal whose answer is lost reports an unknown outcome, so the page offers no Add back', async () => {
     const seeded = await seededGroup(['Anna', 'Boris']);
     const recorded = calls();
