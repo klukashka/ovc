@@ -1868,14 +1868,17 @@ test.describe('the redesigned student card', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`/students/${cardId}`);
     const chat = page.getByRole('main').getByRole('link', { name: 'Messages', exact: true });
-    await chat.focus();
-    const hint = await page.locator('[data-tooltip]').innerText();
+    await expect(chat).toBeVisible();
+    await page.getByRole('heading', { level: 1, name: 'Chat Student', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(chat).toBeFocused();
+    const hint = page.locator('[data-tooltip]').filter({ hasText: /^Messages$/ });
+    await expect(hint).toBeVisible();
     const label = await chat.textContent();
     const icons = await chat.locator('svg[data-outline-icon]').count();
 
-    await chat.press('Enter');
+    await page.keyboard.press('Enter');
 
-    expect(hint).toBe('Messages');
     expect(label).toBe('');
     expect(icons).toBe(1);
     await expect(page).toHaveURL(/\/messages\/[0-9a-f-]+$/);
