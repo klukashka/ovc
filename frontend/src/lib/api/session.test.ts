@@ -789,6 +789,29 @@ async function accountBodyFixture(): Promise<{
   return { shared, session: await signedInTab(shared), bodies };
 }
 
+test('aborting a GET during the 401 body read keeps the session without refresh or replay', async () => {
+  const { shared, session, bodies } = await accountBodyFixture();
+  const body = new SignalAwareRefreshBodies({ hold: true });
+  const controller = new AbortController();
+  shared.server.advance(16 * 60);
+  bodies.arm(body);
+  const sent = shared.server.sentTokens.length;
+  const refreshes = shared.server.refreshes;
+  const epoch = session.currentEpoch();
+  const pending = session.authorizedFetch(`${origin}/api/v1/users/me`, { signal: controller.signal });
+  await body.headers;
+  await body.reading;
+
+  controller.abort();
+
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(body.snapshot()).toMatchObject({ active: 0, aborted: 1 });
+  expect(shared.server.sentTokens).toHaveLength(sent + 1);
+  expect(shared.server.refreshes).toBe(refreshes);
+  expect(session.currentEpoch()).toBe(epoch);
+  expect(signedInAs(session)).toBe(first.id);
+});
+
 test.each([
   ['loadMe', 200],
   ['loadMe', 401],

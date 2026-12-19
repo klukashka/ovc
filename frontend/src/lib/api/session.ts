@@ -387,9 +387,14 @@ export class Session {
     if (epoch !== this.epoch) {
       return response;
     }
-    if (response.status === 401 && (await errorOf(response.clone())).code === 'token_expired') {
+    if (response.status === 401) {
+      const refusal = await errorOf(response.clone());
+      request.signal.throwIfAborted();
       if (epoch !== this.epoch) {
         return response;
+      }
+      if (refusal.code !== 'token_expired') {
+        return this.watch(response, epoch);
       }
       const replaced = this.token !== null && this.token !== sentToken;
       if ((replaced || (await this.refresh()).kind === 'renewed') && epoch === this.epoch) {
