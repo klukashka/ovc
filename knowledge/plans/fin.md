@@ -444,12 +444,13 @@ Every new or changed statement in `docs/` is marked pending owner review.
 | F4c | `feat/ledger-writes` | Payments, corrections, fines, reversals, carry-over and ledger frames | met: money records (T-52, T-53) | F4b |
 | F5a | `feat/ledger-tutor-card` | Tutor card history and operations, lesson attendance and prices, group price and scoped reads | met: server scope, private amounts and names (T-5, T-6, T-14, T-52, T-53) | F4c, F1b |
 | F5b | `feat/ledger-tutor-finances` | Tutor balances search, page and navigation | met: server scope and balance disclosure (T-5, T-6, T-14, T-52, T-53) | F5a |
-| F6 | `feat/ledger-student-view` | D12 and D13 in the backend: the student's entries, marks, the receipt context, the three reference kinds, mint rules and limits, the 30-day deletion of rejected marks, the student purge effects | met: uploads, student scope (T-6, T-13, T-20, T-35) | F4c |
-| F7 | `feat/ledger-student-ui` | The student's balance and mark dialog; the tutor's confirm and reject | met: uploads in a new flow, mark notes rendered to the tutor (T-14) | F6, F5a |
-| F8 | `feat/finance-reports` | D11 and D14: income, expenses, their receipts, the monthly report, backend and pages | met: receipts on records (T-13) | F5a, F5b, F6 |
-| F9 | `feat/finance-reminders` | D15: the kinds, groups and codes, the cap, the daily per-timezone job, the templates, the settings toggles | met: email content and channel (T-17, T-31) | F4b, F6 |
+| F6a | `feat/ledger-student-read` | [Student ledger and marks](fin-f6-ledger-student-view.md), decisions, limits, signals, cleanup and purge without files | met: student scope and payment integrity (T-6, T-20, T-52, T-53) | F4c |
+| F6b | `feat/receipts` | Receipt admission, binding, minting, exclusion from exports and removal | met: uploads and downloads (T-13, T-35) | F6a |
+| F7 | `feat/ledger-student-ui` | The student's balance and mark dialog; the tutor's confirm and reject | met: uploads in a new flow, mark notes rendered to the tutor (T-14) | F6b, F5a |
+| F8 | `feat/finance-reports` | D11 and D14: income, expenses, their receipts, the monthly report, backend and pages | met: receipts on records (T-13) | F5a, F5b, F6b |
+| F9 | `feat/finance-reminders` | D15: the kinds, groups and codes, the cap, the daily per-timezone job, the templates, the settings toggles | met: email content and channel (T-17, T-31) | F4b, F6a |
 | F10 | `feat/lesson-private-notes` | D16 as the owner answers Q8 | met: note visibility in student schemas (T-6) | F1a, F1b, FC, F2 |
-| F11 | `feat/export-finance-sheets` | D17 | met: export (T-48) | F6, F8, F10 |
+| F11 | `feat/export-finance-sheets` | D17 | met: export (T-48) | F6b, F8, F10 |
 | F12 | `feat/finance-journey` | D19 | not met | F7, F8, F9 |
 | FB1 | `feat/bank-save-prefill` | Save to bank prefills the subject, section and topic of a block copied from the shared bank (finding FE-R5 of [the task bank stage's slice review](../reviews/bank-slice-review-2026-12-09.md#frontend-rendered-screens)); the change starts with its specification wording in `knowledge/design/web/` and the task bank specification, approved before code (the owner's answer of 2026-12-09, pending owner review) | not met unless its task plan finds otherwise | the previous stage closed (`BANK`, with BX), FC |
 | FB2 | `feat/bank-sheet-results-room` | The builder's bank sheet shows more than about 1.5 results at 1280 × 800, and its selects and the bank page's at 800 px leave no ragged gaps (finding FE-R6 of the same review); the change starts with its specification wording and, if it changes the sheet's layout, with a reference study `knowledge/research/ui-reference-<screen>-<date>.md` as `AGENTS.md` requires (the owner's answer of 2026-12-09, pending owner review) | not met unless its task plan finds otherwise | the previous stage closed (`BANK`, with BX), FC |
@@ -519,7 +520,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
    - a relationship reactivated through a merge, a join request or a new invitation keeps its shared ledger.
 8. **F6:**
    - another verified student of the same tutor, a verified student whose relationship is `reclaim_pending` or ended, and another verified tutor each get `404` on a ledger, entry, mark or receipt they do not own;
-   - a student gets `403` on recording a payment, writing a reversal or confirming their own mark;
+   - a student gets `404` on recording a payment, writing a reversal or confirming their own mark;
    - a student of an `active` relationship sees only their shared ledger: no entry of a tutor-only ledger in any answer, frame or export, including a reversal written today of a charge on a tutor-only ledger, and only the transfer of a carry-over;
    - an unverified student with a `provisional` link gets `403 email_not_verified` before scope checks on their own ledger route. A verified student with a `reclaim_pending` or ended link gets `404`;
    - a student addressing a tutor-only ledger or entry of their own relationship gets `404`;

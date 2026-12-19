@@ -48,6 +48,7 @@ func (s *Service) applyMark(ctx context.Context, repos repositories.Repositories
 	if row.Mark == mark && sameValue(row.Reason, reason) {
 		return nil, nil
 	}
+	markChanged := row.Mark != mark
 	row.Mark, row.Reason = mark, reason
 	repo := repos.Finance
 	if err := repo.Mark(ctx, row); err != nil {
@@ -58,7 +59,7 @@ func (s *Service) applyMark(ctx context.Context, repos repositories.Repositories
 		return nil, err
 	}
 	if row.HandledAt == nil || row.HandledPrice == nil {
-		return nil, signalMark(ctx, repos, books, row)
+		return nil, signalMark(ctx, repos, books, row, markChanged)
 	}
 	current, err := repo.CurrentCharge(ctx, row)
 	if err != nil {
@@ -84,7 +85,7 @@ func (s *Service) applyMark(ctx context.Context, repos repositories.Repositories
 		entries = append(entries, charge)
 	}
 	if len(entries) == 0 {
-		return nil, signalMark(ctx, repos, books, row)
+		return nil, signalMark(ctx, repos, books, row, markChanged)
 	}
 	return entries, signalEntries(ctx, repos, row.TutorID, entries)
 }

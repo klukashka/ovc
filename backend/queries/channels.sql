@@ -316,7 +316,9 @@ SELECT channel_id, tutor_id, read_only_since FROM active_channel_members
 WHERE channel_id = @channel_id AND user_id = @user_id;
 
 -- name: ListStudentDeletionTutors :many
-SELECT tutor_id FROM relationships WHERE student_id = @student_id
+SELECT tutor_id FROM relationships WHERE relationships.student_id = @student_id
+UNION
+SELECT tutor_id FROM payment_marks WHERE payment_marks.student_id = @student_id
 UNION
 SELECT channels.tutor_id FROM channels
 JOIN channel_members ON channel_members.channel_id = channels.id

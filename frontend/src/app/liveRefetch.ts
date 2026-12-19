@@ -1,4 +1,4 @@
-import { balancesKey, tutorFinanceKey } from '../lib/api/financeKeys.ts';
+import { balancesKey, studentFinanceKey, tutorFinanceKey } from '../lib/api/financeKeys.ts';
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { type Scheduler, browserScheduler } from '../lib/api/session.ts';
@@ -38,7 +38,8 @@ function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
     case 'lesson':
       return [calendarKey, lessonKey(id), studentListsKey, studentCardsKey, groupsKey, homeKey, tutorFinanceKey];
     case 'ledger':
-      return [tutorFinanceKey];
+    case 'payment_mark':
+      return [tutorFinanceKey, studentFinanceKey];
     case 'channel':
       return [calendarKey, homeKey];
     case 'channel_pin':

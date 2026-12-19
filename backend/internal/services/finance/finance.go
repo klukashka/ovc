@@ -21,14 +21,15 @@ var (
 )
 
 type Service struct {
+	keys   core.Keys
 	random core.RandomSource
 	store  *repositories.Store
 	clock  clock.Source
 	logger *slog.Logger
 }
 
-func New(store *repositories.Store, source clock.Source, logger *slog.Logger, random core.RandomSource) *Service {
-	return &Service{store: store, clock: source, logger: logger, random: random}
+func New(store *repositories.Store, source clock.Source, logger *slog.Logger, random core.RandomSource, keys core.Keys) *Service {
+	return &Service{store: store, clock: source, logger: logger, random: random, keys: keys}
 }
 
 func scoped(err error) error {

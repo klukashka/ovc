@@ -71,21 +71,24 @@ describe('the live refetch after a reconnect', () => {
   });
 });
 
-test.each(['ledger', 'lesson'] as const)('a %s change refreshes only the tutor side of finance', (entity) => {
-  const client = new QueryClient();
-  const tutor = ['finance', 'tutor', 'balances'];
-  const lesson = ['finance', 'tutor', 'lesson', 'a'];
-  const student = ['finance', 'student', 'a'];
-  for (const key of [tutor, lesson, student]) {
-    client.setQueryData(key, 1);
-  }
+test.each(['ledger', 'payment_mark', 'lesson'] as const)(
+  'a %s change refreshes the affected finance views',
+  (entity) => {
+    const client = new QueryClient();
+    const tutor = ['finance', 'tutor', 'balances'];
+    const lesson = ['finance', 'tutor', 'lesson', 'a'];
+    const student = ['finance', 'student', 'a'];
+    for (const key of [tutor, lesson, student]) {
+      client.setQueryData(key, 1);
+    }
 
-  liveRefetch(client)({ kind: 'entity', entity, id: 'a' });
+    liveRefetch(client)({ kind: 'entity', entity, id: 'a' });
 
-  expect(client.getQueryState(tutor)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(lesson)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(student)?.isInvalidated).toBe(false);
-});
+    expect(client.getQueryState(tutor)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(lesson)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(student)?.isInvalidated).toBe(entity !== 'lesson');
+  },
+);
 
 describe('chat event refetches', () => {
   test('bursts refetch unread and only the first channel page once, together with the affected history', async () => {

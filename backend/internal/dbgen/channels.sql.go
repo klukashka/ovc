@@ -802,7 +802,9 @@ func (q *Queries) ListRelationshipChatSummaries(ctx context.Context, arg ListRel
 }
 
 const listStudentDeletionTutors = `-- name: ListStudentDeletionTutors :many
-SELECT tutor_id FROM relationships WHERE student_id = $1
+SELECT tutor_id FROM relationships WHERE relationships.student_id = $1
+UNION
+SELECT tutor_id FROM payment_marks WHERE payment_marks.student_id = $1
 UNION
 SELECT channels.tutor_id FROM channels
 JOIN channel_members ON channel_members.channel_id = channels.id

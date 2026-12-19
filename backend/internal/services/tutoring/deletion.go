@@ -16,6 +16,7 @@ import (
 	"ovc/backend/internal/services/accounts"
 	"ovc/backend/internal/services/bank"
 	"ovc/backend/internal/services/chat"
+	"ovc/backend/internal/services/finance"
 	"ovc/backend/internal/services/homework"
 	"ovc/backend/internal/services/library"
 )
@@ -464,6 +465,9 @@ func (s *Service) OnAccountPurged(
 		return nil, err
 	}
 	if err := s.settleDiscardedFinance(ctx, repos, removals.discarded, now); err != nil {
+		return nil, err
+	}
+	if err := finance.OnStudentPurged(ctx, repos, user); err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context) {

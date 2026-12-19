@@ -14,6 +14,7 @@ const (
 const (
 	JobFinanceCharge   JobName = "finance.charge"
 	JobFinanceCleanup  JobName = "finance.requests_cleanup"
+	JobRejectedMarks   JobName = "finance.rejected_marks_cleanup"
 	JobLessonStatus    JobName = "lessons.status"
 	JobLessonReminders JobName = "lessons.reminders"
 	JobSeriesExtension JobName = "series.extend"

@@ -425,6 +425,7 @@ export const en: Resources = {
     lesson_overlap: 'The lesson overlaps another lesson.',
     lesson_not_live: 'The lesson is not live.',
     outside_join_window: 'You cannot join the lesson right now.',
+    too_many_pending: 'Five payments are already awaiting confirmation. Wait for your tutor to review them.',
     idempotency_key_reused: 'This key was already used for a different request.',
     ledger_changed: 'The ledger details have changed. Refresh the card and choose again.',
     shared_ledger_missing: 'This student has no shared ledger.',

@@ -25,6 +25,7 @@ const (
 	ErrorSharedLedgerMissing        ErrorCode = "shared_ledger_missing"
 	ErrorAccountMissing             ErrorCode = "account_missing"
 	ErrorSourceNotPrivate           ErrorCode = "source_not_private"
+	ErrorTooManyPending             ErrorCode = "too_many_pending"
 	ErrorBalanceChanged             ErrorCode = "balance_changed"
 	ErrorNotEditable                ErrorCode = "not_editable"
 	ErrorAnswerFrozen               ErrorCode = "answer_frozen"
@@ -84,6 +85,7 @@ var errorCatalogue = []errorDefinition{
 	{ErrorSharedLedgerMissing, http.StatusConflict, "This student has no shared ledger."},
 	{ErrorAccountMissing, http.StatusConflict, "No student account is linked to this card."},
 	{ErrorSourceNotPrivate, http.StatusConflict, "Choose a tutor-only ledger as the source."},
+	{ErrorTooManyPending, http.StatusConflict, "There are already five pending payment marks."},
 	{ErrorBalanceChanged, http.StatusConflict, "The balance has changed. Refresh the card and check the amount."},
 	{ErrorNotEditable, http.StatusConflict, "The resource can no longer be edited."},
 	{ErrorAnswerFrozen, http.StatusConflict, "The answer can no longer be changed."},

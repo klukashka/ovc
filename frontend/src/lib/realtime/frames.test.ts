@@ -41,6 +41,7 @@ describe('frames', () => {
     const accepted = [
       '{"type":"entity.changed","payload":{"kind":"lesson","id":"lesson-1"}}',
       '{"type":"entity.changed","payload":{"kind":"ledger","id":"ledger-1"}}',
+      '{"type":"entity.changed","payload":{"kind":"payment_mark","id":"payment_mark-1"}}',
       '{"type":"entity.changed","payload":{"kind":"issue","id":"issue-1","lesson_ids":["lesson-1","lesson-2"]}}',
       '{"type":"entity.changed","payload":{"kind":"submission","id":"submission-1","issue_id":"issue-1","lesson_ids":["lesson-1"]}}',
       '{"type":"entity.changed","payload":{"kind":"submission","id":"submission-1","lesson_ids":["lesson-1"]}}',
@@ -60,7 +61,9 @@ describe('frames', () => {
       '{"type":"entity.changed","payload":{"kind":"issue","id":"issue-1","lesson_ids":"lesson-1"}}',
       '{"type":"entity.changed","payload":{"kind":"submission","id":"submission-1","points":3}}',
       '{"type":"entity.changed","payload":{"kind":"ledger","id":"ledger-1","amount":5}}',
+      '{"type":"entity.changed","payload":{"kind":"payment_mark","id":"payment_mark-1","amount":5}}',
       '{"type":"entity.changed","payload":{"kind":"ledger","id":"ledger-1","lesson_ids":["lesson-1"]}}',
+      '{"type":"entity.changed","payload":{"kind":"payment_mark","id":"payment_mark-1","lesson_ids":["lesson-1"]}}',
     ];
 
     const parsed = accepted.map((text) => parseServerFrame(text));
@@ -69,6 +72,7 @@ describe('frames', () => {
     expect(parsed).toEqual([
       { type: 'entity.changed', kind: 'lesson', id: 'lesson-1' },
       { type: 'entity.changed', kind: 'ledger', id: 'ledger-1' },
+      { type: 'entity.changed', kind: 'payment_mark', id: 'payment_mark-1' },
       { type: 'entity.changed', kind: 'issue', id: 'issue-1', lessonIds: ['lesson-1', 'lesson-2'] },
       { type: 'entity.changed', kind: 'submission', id: 'submission-1', issueId: 'issue-1', lessonIds: ['lesson-1'] },
       { type: 'entity.changed', kind: 'submission', id: 'submission-1', lessonIds: ['lesson-1'] },

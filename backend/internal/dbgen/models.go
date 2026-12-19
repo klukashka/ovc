@@ -729,6 +729,21 @@ type Outbox struct {
 	CreatedAt      time.Time
 }
 
+type PaymentMark struct {
+	ID             domain.PaymentMarkID
+	TutorID        domain.UserID
+	RelationshipID domain.RelationshipID
+	StudentID      domain.UserID
+	PaidOn         pgtype.Date
+	Amount         int64
+	Note           *string
+	State          domain.PaymentMarkState
+	RejectReason   *string
+	DecidedAt      *time.Time
+	CreatedAt      time.Time
+	PaymentEntryID *domain.LedgerEntryID
+}
+
 type Program struct {
 	ID             domain.ProgramID
 	TutorID        domain.UserID
