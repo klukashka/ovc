@@ -18,10 +18,17 @@ import {
   seedVerifiedUser,
   tableRows,
 } from './fixtures.ts';
+import { HeldRequests } from './held-requests.ts';
 import { createReadyTemplate, issueThroughTheApi, withdrawThroughTheApi } from './homework.ts';
 import { expectSettledAfterTheSocketIsReady, todayQueryPaths, trafficAfterReady } from './realtime.ts';
 import { answerTextAndSubmit, draftOf, returnFromAnotherTab, saveDraftFromAnotherTab, storedReview } from './review.ts';
-import { type PageClockOption, editInItsOwnSaveWindow, installPageClock, skipVisibleSaveDelay } from './save-delay.ts';
+import {
+  type PageClockOption,
+  editInItsOwnSaveWindow,
+  installPageClock,
+  skipSaveDelay,
+  skipVisibleSaveDelay,
+} from './save-delay.ts';
 import { archiveGroup, createGroup, endRelationship, inSeedBatches, seedActiveStudent } from './tutoring.ts';
 
 interface ReviewWork {
@@ -539,6 +546,66 @@ test.describe('the review screen', () => {
     await expect(page.getByRole('heading', { level: 1, name: pastSimple.title })).toBeFocused();
     await expect(page.getByRole('textbox', { name: 'Overall feedback' })).toHaveValue('From the other tab');
   });
+
+  for (const scenario of [
+    { title: 'typing during conflict reload keeps the local comment and stops autosave', reloadAgain: false },
+    { title: 'a second reload without edits adopts the other draft and focuses the heading', reloadAgain: true },
+  ]) {
+    test(scenario.title, async ({ page, deployment, control, diagnostics }) => {
+      const work = await submittedByAnna(deployment);
+      expectConflictSave(diagnostics, work.submissionId);
+      await openReview(page, work.pavel, work.submissionId, { pageClock: true });
+      const other = await page.context().newPage();
+      await other.goto(`/homework/review/${work.submissionId}`);
+      const feedback = other.getByRole('textbox', { name: 'Overall feedback' });
+      await feedback.waitFor();
+      await page.bringToFront();
+      await feedback.fill('From the other tab');
+      await saveStatus(other).filter({ hasText: /^Saved$/ }).waitFor();
+      await control.advance(1);
+      await enterPoints(page, '4');
+      await skipVisibleSaveDelay(page);
+      const notice = page.getByRole('alert').filter({ hasText: 'This changed elsewhere' });
+      const reload = notice.getByRole('button', { name: 'Reload' });
+      await reload.waitFor();
+      const comment = question(page, 3).getByRole('textbox', { name: 'Comment' });
+      const path = `/api/v1/submissions/${work.submissionId}`;
+      let writes = 0;
+      page.on('request', (request) => {
+        if (request.method() === 'PUT' && new URL(request.url()).pathname === `${path}/review`) {
+          writes += 1;
+        }
+      });
+      const release = await new HeldRequests().hold(page, `**${path}`);
+      const reading = page.waitForRequest(`**${path}`);
+
+      try {
+        await reload.click();
+        await reading;
+        await comment.fill('Written during reload');
+      } finally {
+        await release();
+      }
+      const response = await (await reading).response();
+      await notice.locator('button[aria-busy="false"]').waitFor();
+      await skipSaveDelay(page);
+      if (scenario.reloadAgain) await reload.click();
+
+      expect(response?.status()).toBe(200);
+      if (scenario.reloadAgain) {
+        await expect(page.getByRole('heading', { level: 1, name: pastSimple.title })).toBeFocused();
+        await expect(page.getByRole('textbox', { name: 'Overall feedback' })).toHaveValue('From the other tab');
+        await expect(comment).toHaveValue('');
+        await expect(notice).toHaveCount(0);
+      } else {
+        await expect(notice).toBeVisible();
+        await expect(comment).toHaveValue('Written during reload');
+        await expect(comment).toBeFocused();
+        await expect(question(page, 3).getByRole('spinbutton', { name: 'Points' })).toHaveValue('4');
+      }
+      expect(writes).toBe(0);
+    });
+  }
 
   test('work returned in another tab turns the screen read-only under the focused changed-meanwhile notice', async ({
     page,

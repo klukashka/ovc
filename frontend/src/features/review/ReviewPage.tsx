@@ -784,10 +784,15 @@ function ReviewForm({
   }
 
   async function reloadConflict(): Promise<void> {
+    const beforeReload = draftValue.current;
     setReloading(true);
     setReloadFailure(null);
     try {
-      replaceDraft(await reload());
+      const fresh = await reload();
+      if (draftValue.current !== beforeReload) {
+        return;
+      }
+      replaceDraft(fresh);
       requestFocusHeading(true);
     } catch (thrown: unknown) {
       setReloadFailure(asApiError(thrown));
