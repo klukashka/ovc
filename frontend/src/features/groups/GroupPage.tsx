@@ -62,9 +62,9 @@ import {
   type Group,
   type GroupDetail,
   type GroupMember,
-  fetchGroup,
   groupKey,
   groupMemberLimit,
+  groupQuery,
   groupsKey,
   isGroupColour,
   memberCapReached,
@@ -167,7 +167,7 @@ export function AddBackNotice({
       await queryClient.cancelQueries({ queryKey: groupKey(groupId) });
       const fresh = await queryClient.query({
         queryKey: groupKey(groupId),
-        queryFn: () => fetchGroup(client, groupId),
+        queryFn: groupQuery(client, groupId),
         staleTime: 0,
         retry: false,
       });
@@ -1202,7 +1202,7 @@ function outcomeMessage(t: TFunction, outcome: GroupOutcome): string | null {
   return outcome.kind === 'unarchived' ? t('groups.unarchivedNotice') : null;
 }
 
-function ArchivedNotice({
+export function ArchivedNotice({
   groupId,
   handlers,
   onRestored,
@@ -1223,7 +1223,7 @@ function ArchivedNotice({
       await queryClient.cancelQueries({ queryKey: groupKey(groupId) });
       const fresh = await queryClient.query({
         queryKey: groupKey(groupId),
-        queryFn: () => fetchGroup(client, groupId),
+        queryFn: groupQuery(client, groupId),
         staleTime: 0,
         retry: false,
       });
@@ -1334,7 +1334,7 @@ export function GroupPage(): ReactElement {
   }
   const query = useQuery({
     queryKey: key,
-    queryFn: () => fetchGroup(client, groupId),
+    queryFn: groupQuery(client, groupId),
     retry: false,
   });
   const queryError = query.isError ? asApiError(query.error) : null;

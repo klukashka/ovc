@@ -387,15 +387,19 @@ export class Session {
     if (epoch !== this.epoch) {
       return response;
     }
-    if (response.status === 401 && (await errorOf(response.clone())).code === 'token_expired') {
+    if (response.status === 401) {
+      const refusal = await errorOf(response.clone());
       if (epoch !== this.epoch) {
         return response;
       }
-      const replaced = this.token !== null && this.token !== sentToken;
-      if ((replaced || (await this.refresh()).kind === 'renewed') && epoch === this.epoch) {
-        retry.signal.throwIfAborted();
-        const retried = await this.deps.transport.send(this.withToken(retry), upload);
-        return epoch === this.epoch ? this.watch(retried, epoch) : retried;
+      retry.signal.throwIfAborted();
+      if (refusal.code === 'token_expired') {
+        const replaced = this.token !== null && this.token !== sentToken;
+        if ((replaced || (await this.refresh()).kind === 'renewed') && epoch === this.epoch) {
+          retry.signal.throwIfAborted();
+          const retried = await this.deps.transport.send(this.withToken(retry), upload);
+          return epoch === this.epoch ? this.watch(retried, epoch) : retried;
+        }
       }
     }
     return epoch === this.epoch ? this.watch(response, epoch) : response;

@@ -855,6 +855,53 @@ test.each([401, 403] as const)(
   },
 );
 
+async function heldExpiredRead(): Promise<{
+  readonly shared: Browser;
+  readonly session: Session;
+  readonly body: SignalAwareRefreshBodies;
+  readonly controller: AbortController;
+  readonly pending: ReturnType<typeof settledOperation>;
+  readonly mark: number;
+}> {
+  const { shared, session, bodies } = await accountBodyFixture();
+  shared.server.advance(16 * 60);
+  const body = new SignalAwareRefreshBodies({ hold: true });
+  bodies.arm(body);
+  const controller = new AbortController();
+  const mark = shared.server.sentTokens.length;
+  const pending = settledOperation(session.authorizedFetch(`${origin}/api/v1/users/me`, { signal: controller.signal }));
+  await body.reading;
+  return { shared, session, body, controller, pending, mark };
+}
+
+test('aborting a 401 body read keeps the session without refreshing or replaying the request', async () => {
+  const { shared, session, body, controller, pending, mark } = await heldExpiredRead();
+
+  controller.abort();
+  const result = await pending;
+
+  expect(result.failed).toBe(true);
+  expect(result.error).toMatchObject({ name: 'AbortError' });
+  expect(body.snapshot()).toMatchObject({ active: 0, aborted: 1 });
+  expect(signedInAs(session)).toBe(first.id);
+  expect(shared.server.refreshes).toBe(0);
+  expect(sentSince(shared, mark)).toEqual(['fake-access-1']);
+});
+
+test('the next read after an aborted 401 uses the original token and refreshes once', async () => {
+  const { shared, session, controller, pending } = await heldExpiredRead();
+  controller.abort();
+  await pending;
+  const mark = shared.server.sentTokens.length;
+
+  const response = await readAccount(session);
+
+  expect(response.status).toBe(200);
+  expect(sentSince(shared, mark)).toEqual(['fake-access-1', 'fake-access-2']);
+  expect(shared.server.refreshes).toBe(1);
+  expect(signedInAs(session)).toBe(first.id);
+});
+
 function settledOperation(
   operation: Promise<unknown>,
 ): Promise<{ readonly failed: boolean; readonly error?: unknown }> {

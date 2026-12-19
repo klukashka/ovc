@@ -53,8 +53,15 @@ export async function fetchGroups(client: ApiClient): Promise<readonly GroupSumm
   return data.groups;
 }
 
-export async function fetchGroup(client: ApiClient, id: string): Promise<GroupDetail> {
-  const { data, error, response } = await client.GET('/api/v1/groups/{id}', { params: { path: { id } } });
+export function groupQuery(client: ApiClient, id: string): (context: { signal: AbortSignal }) => Promise<GroupDetail> {
+  return ({ signal }) => fetchGroup(client, id, signal);
+}
+
+export async function fetchGroup(client: ApiClient, id: string, signal?: AbortSignal): Promise<GroupDetail> {
+  const { data, error, response } = await client.GET('/api/v1/groups/{id}', {
+    params: { path: { id } },
+    ...(signal === undefined ? {} : { signal }),
+  });
   if (data === undefined) {
     throw apiErrorFrom(response.status, error);
   }
