@@ -3,6 +3,18 @@ INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id,
 VALUES (@id, @user_id, @tutor_id, @student_id, @event, @subject_id, @relationship_id, @idempotency_key, @created_at)
 ON CONFLICT (idempotency_key) DO NOTHING;
 
+-- name: InsertStudentNotifications :many
+INSERT INTO notifications (id, user_id, tutor_id, student_id, event, subject_id, relationship_id, idempotency_key, created_at)
+SELECT batch.id, batch.student_id, sqlc.arg(tutor)::uuid, batch.student_id, sqlc.arg(kind)::text,
+    batch.subject_id, batch.relationship_id, batch.idempotency_key, sqlc.arg(created_at)::timestamptz
+FROM (
+    SELECT unnest(sqlc.arg(ids)::uuid[]) AS id, unnest(sqlc.arg(students)::uuid[]) AS student_id,
+        unnest(sqlc.arg(subjects)::uuid[]) AS subject_id, unnest(sqlc.arg(relationships)::uuid[]) AS relationship_id,
+        unnest(sqlc.arg(idempotency_keys)::text[]) AS idempotency_key
+) AS batch
+ON CONFLICT (idempotency_key) DO NOTHING
+RETURNING id, user_id;
+
 -- name: DeleteNotificationsNaming :execrows
 DELETE FROM notifications WHERE user_id = @account_id OR tutor_id = @account_id OR student_id = @account_id;
 

@@ -20,6 +20,32 @@ type Notifications struct {
 	queries *dbgen.Queries
 }
 
+type StudentNotification struct {
+	ID             domain.NotificationID
+	Student        domain.UserID
+	Subject        domain.EntityID
+	Relationship   domain.RelationshipID
+	IdempotencyKey string
+}
+
+type InsertedNotification = dbgen.InsertStudentNotificationsRow
+
+func (r Notifications) InsertStudents(ctx context.Context, tutor domain.UserID, event domain.NotificationEvent, now time.Time, rows []StudentNotification) ([]InsertedNotification, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	params := dbgen.InsertStudentNotificationsParams{Tutor: uuidOf(tutor), Kind: string(event), CreatedAt: now}
+	for _, row := range rows {
+		params.Ids = append(params.Ids, uuidOf(row.ID))
+		params.Students = append(params.Students, uuidOf(row.Student))
+		params.Subjects = append(params.Subjects, uuidOf(row.Subject))
+		params.Relationships = append(params.Relationships, uuidOf(row.Relationship))
+		params.IdempotencyKeys = append(params.IdempotencyKeys, row.IdempotencyKey)
+	}
+	inserted, err := r.queries.InsertStudentNotifications(ctx, params)
+	return one(inserted, err, "insert student notifications")
+}
+
 func (r Notifications) Insert(ctx context.Context, row NewNotification) (bool, error) {
 	rows, err := r.queries.InsertNotification(ctx, row)
 	return applied(rows, err, "insert notification")
