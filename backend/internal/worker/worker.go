@@ -87,14 +87,15 @@ func (w *Worker) Tick(ctx context.Context, now time.Time) error {
 	if err := w.schedule(ctx, now, w.jobs); err != nil {
 		return err
 	}
-	if err := w.drainClaimLanes(ctx, now); err != nil {
+	mayClaim := func() bool { return w.timing.Wall().Before(stopClaiming) }
+	if err := w.drainClaimLanes(ctx, now, mayClaim); err != nil {
 		return err
 	}
 	stop, abort := context.WithCancel(ctx)
 	defer abort()
 	return w.runLanes(dispatch{
 		instant:      func(context.Context) (time.Time, error) { return now, nil },
-		mayClaim:     func() bool { return w.timing.Wall().Before(stopClaiming) },
+		mayClaim:     mayClaim,
 		untilDrained: true,
 		stop:         stop,
 		abort:        abort,
