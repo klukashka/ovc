@@ -35,6 +35,7 @@ import { DeleteMessageForm, MessageKeyContext } from './Conversation.tsx';
 import { chatTexts } from './texts.en.ts';
 import { MessagesPage } from './MessagesPage.tsx';
 import { MessageBody } from './MessageBody.tsx';
+import { MessageRow } from './MessageRow.tsx';
 
 const longestEmblemBlinkGap = (): number => 1;
 
@@ -2871,7 +2872,95 @@ async function reactionCount(api: ApiClient): Promise<number> {
   return response.data.items[0]?.reactions.length ?? 0;
 }
 
+class HistoryPane extends HTMLElement {
+  readonly scrollListeners = new Set<EventListenerOrEventListenerObject>();
+
+  override addEventListener(...args: Parameters<HTMLElement['addEventListener']>): void {
+    super.addEventListener(...args);
+    if (args[0] === 'scroll') this.scrollListeners.add(args[1]);
+  }
+
+  override removeEventListener(...args: Parameters<HTMLElement['removeEventListener']>): void {
+    super.removeEventListener(...args);
+    if (args[0] === 'scroll') this.scrollListeners.delete(args[1]);
+  }
+}
+
+customElements.define('message-history-test-pane', HistoryPane);
+
+function historyWithRows(count: number): {
+  readonly pane: HistoryPane;
+  readonly bubble: HTMLElement;
+  readonly clock: ReturnType<typeof manualScheduler>;
+  readonly opened: number[];
+  readonly unmount: () => void;
+} {
+  const pane = new HistoryPane();
+  pane.setAttribute('data-history-pane', '');
+  const container = pane.appendChild(document.createElement('ol'));
+  const clock = manualScheduler();
+  const opened: number[] = [];
+  const { unmount } = render(
+    <SchedulerContext value={clock}>
+      {Array.from({ length: count }, (_, index) => (
+        <MessageRow
+          key={index}
+          message={message(index + 1)}
+          place={{ day: 'Today', firstOfDay: false, firstOfGroup: false, lastOfGroup: false }}
+          texts={chatTexts}
+          language="en"
+          timeZone="UTC"
+          groupChat={false}
+          menu={null}
+          onOpenMenu={() => {
+            opened.push(index + 1);
+          }}
+          refresh={() => Promise.resolve(true)}
+          onJump={() => undefined}
+          peerReadSeq={null}
+        />
+      ))}
+    </SchedulerContext>,
+    { container },
+  );
+  const bubble = pane.querySelector<HTMLElement>('[data-bubble]');
+  if (bubble === null) throw new Error('history has no bubble');
+  return { pane, bubble, clock, opened, unmount };
+}
+
 describe('message actions', () => {
+  test('a thousand idle message rows add no scroll listeners to the history pane', () => {
+    const count = 1000;
+
+    const { pane } = historyWithRows(count);
+
+    expect(pane.querySelectorAll('[data-bubble]')).toHaveLength(count);
+    expect(pane.scrollListeners.size).toBe(0);
+  });
+
+  for (const ending of ['scroll', 'release', 'cancel', 'move', 'unmount', 'timeout'] as const) {
+    test(`the history scroll listener lasts only until long press ends by ${ending}`, () => {
+      const { pane, bubble, clock, opened, unmount } = historyWithRows(2);
+      fireEvent.pointerDown(bubble, { pointerType: 'touch', pointerId: 1, clientX: 20, clientY: 20 });
+      const pending = pane.scrollListeners.size;
+
+      if (ending === 'scroll') fireEvent.scroll(pane);
+      if (ending === 'release') fireEvent.pointerUp(bubble, { pointerId: 1 });
+      if (ending === 'cancel') fireEvent.pointerCancel(bubble, { pointerId: 1 });
+      if (ending === 'move') fireEvent.pointerMove(bubble, { pointerId: 1, clientX: 31, clientY: 20 });
+      if (ending === 'unmount') unmount();
+      const beforeTimeout = pane.scrollListeners.size;
+      act(() => {
+        clock.pass(500);
+      });
+
+      expect(pending).toBe(1);
+      expect(beforeTimeout).toBe(ending === 'timeout' ? 1 : 0);
+      expect(pane.scrollListeners.size).toBe(0);
+      expect(opened).toEqual(ending === 'timeout' ? [1] : []);
+    });
+  }
+
   test('clipboard refusal preserves focus', async () => {
     await fixture();
     const field = await typedComposer('Keep this draft');

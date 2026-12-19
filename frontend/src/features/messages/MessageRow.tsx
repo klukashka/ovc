@@ -106,7 +106,7 @@ export function MessageRow({
   }, [onOpenMenu]);
   const bubble = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLLIElement>(null);
-  const cancelPress = useRef<() => void>(() => undefined);
+  const cancelPress = useRef<(() => void) | null>(null);
   const pressedLong = useRef(false);
   const press = useRef<{ readonly id: number; readonly x: number; readonly y: number } | null>(null);
   const pointer = useRef<{
@@ -130,20 +130,14 @@ export function MessageRow({
     return interactive !== null && bubble.current?.contains(interactive) === true;
   }, []);
   const cancel = useCallback((): void => {
-    cancelPress.current();
+    cancelPress.current?.();
+    cancelPress.current = null;
     press.current = null;
   }, []);
+  useEffect(() => cancel, [cancel]);
   useEffect(() => {
-    const pane = bubble.current?.closest('[data-history-pane]');
-    pane?.addEventListener('scroll', cancel);
-    return (): void => {
-      cancelPress.current();
-      pane?.removeEventListener('scroll', cancel);
-    };
-  }, [cancel]);
-  useEffect(() => {
-    if (onOpenMenu === null) cancelPress.current();
-  }, [onOpenMenu]);
+    if (onOpenMenu === null) cancel();
+  }, [cancel, onOpenMenu]);
   useEffect(() => {
     const rowElement = row.current;
     const bubbleElement = bubble.current;
@@ -280,10 +274,17 @@ export function MessageRow({
             };
             if (event.pointerType !== 'touch' || excluded(event.target) || onOpenMenu === null) return;
             press.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-            cancelPress.current = scheduler.schedule(500, () => {
+            const pane = event.currentTarget.closest('[data-history-pane]');
+            pane?.addEventListener('scroll', cancel);
+            const stopTimer = scheduler.schedule(500, () => {
+              cancel();
               pressedLong.current = true;
               onOpenMenu();
             });
+            cancelPress.current = (): void => {
+              stopTimer();
+              pane?.removeEventListener('scroll', cancel);
+            };
           }}
           onPointerMove={(event) => {
             const start = press.current;
