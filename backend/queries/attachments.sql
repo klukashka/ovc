@@ -158,3 +158,31 @@ WHERE attachments.state = 'pending' AND attachments.context IN ('library', 'prom
 ORDER BY attachments.id
 LIMIT sqlc.arg(batch_size)
 FOR UPDATE OF attachments SKIP LOCKED;
+
+-- name: ReceiptAllowanceUse :one
+SELECT COALESCE(sum(CASE WHEN a.state = 'uploading' THEN a.reserved_bytes ELSE a.size_bytes END), 0)::bigint
+FROM attachments AS a
+WHERE a.context = 'receipt' AND a.state <> 'deleted'
+    AND a.uploader_id = sqlc.arg(student_id)::uuid AND a.scope_id = sqlc.arg(relationship_id)::uuid
+    AND (sqlc.narg(excluded)::uuid IS NULL OR a.id <> sqlc.narg(excluded)::uuid)
+    AND ((a.state = 'uploading' AND a.created_at > sqlc.arg(uploading_since)::timestamptz)
+        OR (a.state = 'pending' AND a.expires_at > sqlc.arg(now)::timestamptz)
+        OR (a.state = 'bound' AND EXISTS (
+            SELECT 1 FROM attachment_references AS ref JOIN payment_marks AS m ON m.id = ref.ref_id
+            WHERE ref.attachment_id = a.id AND ref.ref_kind = 'payment_mark' AND m.state IN ('pending', 'rejected')
+        )));
+
+-- name: ClaimUnbindableReceiptUploads :many
+SELECT a.id FROM attachments AS a
+WHERE a.state = 'pending' AND a.context = 'receipt'
+    AND NOT EXISTS (
+        SELECT 1 FROM relationships AS r
+        JOIN users AS uploader ON uploader.id = a.uploader_id
+        WHERE a.scope_kind = 'relationship' AND r.id = a.scope_id AND r.tutor_id = a.quota_tutor_id
+            AND uploader.state NOT IN ('blocked', 'deleted')
+            AND ((r.student_id = a.uploader_id AND r.state = 'active')
+                OR (r.tutor_id = a.uploader_id AND r.state <> 'discarded'))
+    )
+ORDER BY a.id
+LIMIT sqlc.arg(batch_size)
+FOR UPDATE OF a SKIP LOCKED;

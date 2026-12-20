@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"ovc/backend/internal/adapters/clock"
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/schemas"
+	"ovc/backend/internal/services/files"
 )
 
 var (
@@ -20,7 +22,12 @@ var (
 	ErrInvalidPrice    = errors.New("a free lesson cannot have an override")
 )
 
+type ReceiptSigner interface {
+	ReceiptAddress(domain.AttachmentID, files.DownloadReference, domain.Role, domain.UserID, domain.Disposition, time.Time) (files.DownloadAddress, error)
+}
+
 type Service struct {
+	files  ReceiptSigner
 	keys   core.Keys
 	random core.RandomSource
 	store  *repositories.Store
@@ -28,8 +35,8 @@ type Service struct {
 	logger *slog.Logger
 }
 
-func New(store *repositories.Store, source clock.Source, logger *slog.Logger, random core.RandomSource, keys core.Keys) *Service {
-	return &Service{store: store, clock: source, logger: logger, random: random, keys: keys}
+func New(store *repositories.Store, source clock.Source, logger *slog.Logger, random core.RandomSource, keys core.Keys, filesService ReceiptSigner) *Service {
+	return &Service{files: filesService, store: store, clock: source, logger: logger, random: random, keys: keys}
 }
 
 func scoped(err error) error {

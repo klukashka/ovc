@@ -93,6 +93,11 @@ func (r Attachments) ClaimUnbindableLibrary(ctx context.Context, batch int32) ([
 	return one(ids, err, "claim unbindable library uploads")
 }
 
+func (r Attachments) ClaimUnbindableReceipt(ctx context.Context, batch int32) ([]domain.AttachmentID, error) {
+	ids, err := r.queries.ClaimUnbindableReceiptUploads(ctx, batch)
+	return one(ids, err, "claim unbindable receipt uploads")
+}
+
 func (r Attachments) DownloadableChat(ctx context.Context, viewer domain.UserID, id domain.AttachmentID) (DownloadableFile, error) {
 	file, err := r.queries.GetDownloadableChatAttachment(ctx, dbgen.GetDownloadableChatAttachmentParams{
 		Viewer: pgtype.UUID{Bytes: viewer, Valid: true}, ID: id,
@@ -213,4 +218,13 @@ func (r Users) Delete(ctx context.Context, id domain.UserID) (bool, error) {
 func (r Attachments) NameUploading(ctx context.Context, id domain.AttachmentID, name string, now time.Time) error {
 	rows, err := r.queries.NameUploadingAttachment(ctx, dbgen.NameUploadingAttachmentParams{ID: id, Filename: name, Now: now})
 	return intentApplied(rows, err)
+}
+
+func (r Attachments) ReceiptAllowanceUse(ctx context.Context, student domain.UserID, card domain.RelationshipID, excluded *domain.AttachmentID, now, uploadingSince time.Time) (int64, error) {
+	params := dbgen.ReceiptAllowanceUseParams{StudentID: pgtype.UUID{Bytes: student, Valid: true}, RelationshipID: pgtype.UUID{Bytes: card, Valid: true}, Now: now, UploadingSince: uploadingSince}
+	if excluded != nil {
+		params.Excluded = pgtype.UUID{Bytes: *excluded, Valid: true}
+	}
+	total, err := r.queries.ReceiptAllowanceUse(ctx, params)
+	return one(total, err, "read student receipt allowance use")
 }

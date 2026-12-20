@@ -12,14 +12,14 @@ WHERE r.tutor_id = @tutor_id AND r.id IN (
 )
 ORDER BY r.id FOR SHARE;
 
--- name: DeleteRejectedMarks :many
-DELETE FROM payment_marks p WHERE p.id IN (
-    SELECT m.id FROM payment_marks m
-    WHERE m.tutor_id = @tutor_id AND m.state = 'rejected' AND m.decided_at < @before_at
-        AND m.relationship_id = ANY(sqlc.arg(cards)::uuid[])
-    ORDER BY m.id LIMIT 500 FOR UPDATE
-)
-RETURNING p.id, p.relationship_id, p.student_id;
+-- name: LockRejectedMarks :many
+SELECT m.id, m.relationship_id, m.student_id FROM payment_marks m
+WHERE m.tutor_id = @tutor_id AND m.state = 'rejected' AND m.decided_at < @before_at
+    AND m.relationship_id = ANY(sqlc.arg(cards)::uuid[])
+ORDER BY m.id LIMIT 500 FOR UPDATE;
+
+-- name: DeleteRejectedMarks :exec
+DELETE FROM payment_marks WHERE tutor_id = @tutor_id AND state = 'rejected' AND id = ANY(sqlc.arg(marks)::uuid[]);
 
 -- name: PurgeStudentMarks :exec
 DELETE FROM payment_marks WHERE id IN (

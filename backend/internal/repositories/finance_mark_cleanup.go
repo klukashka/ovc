@@ -18,7 +18,7 @@ func (r Finance) RejectedMarkTutors(ctx context.Context, before time.Time, skipp
 	return one(rows, err, "list tutors with expired rejected marks")
 }
 
-func (r Finance) DeleteRejectedMarks(ctx context.Context, tutor domain.UserID, before time.Time) ([]RemovedPaymentMark, error) {
+func (r Finance) LockRejectedMarks(ctx context.Context, tutor domain.UserID, before time.Time) ([]RemovedPaymentMark, error) {
 	cards, err := r.queries.LockRejectedMarkCards(ctx, dbgen.LockRejectedMarkCardsParams{TutorID: tutor, BeforeAt: &before})
 	if err != nil {
 		return nil, done(err, "lock expired rejected marks' relationships")
@@ -31,9 +31,9 @@ func (r Finance) DeleteRejectedMarks(ctx context.Context, tutor domain.UserID, b
 			readers[card.ID] = card.StudentID
 		}
 	}
-	rows, err := r.queries.DeleteRejectedMarks(ctx, dbgen.DeleteRejectedMarksParams{TutorID: tutor, BeforeAt: &before, Cards: uuids(ids)})
+	rows, err := r.queries.LockRejectedMarks(ctx, dbgen.LockRejectedMarksParams{TutorID: tutor, BeforeAt: &before, Cards: uuids(ids)})
 	if err != nil {
-		return nil, done(err, "delete expired rejected marks")
+		return nil, done(err, "lock expired rejected marks")
 	}
 	removed := make([]RemovedPaymentMark, 0, len(rows))
 	for _, row := range rows {
@@ -48,4 +48,8 @@ func (r Finance) DeleteRejectedMarks(ctx context.Context, tutor domain.UserID, b
 
 func (r Finance) PurgeStudentMarks(ctx context.Context, student domain.UserID) error {
 	return done(r.queries.PurgeStudentMarks(ctx, student), "purge student's payment marks")
+}
+
+func (r Finance) DeleteRejectedMarks(ctx context.Context, tutor domain.UserID, ids []domain.PaymentMarkID) error {
+	return done(r.queries.DeleteRejectedMarks(ctx, dbgen.DeleteRejectedMarksParams{TutorID: tutor, Marks: uuids(ids)}), "delete expired rejected marks")
 }
