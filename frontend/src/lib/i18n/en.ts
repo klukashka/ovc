@@ -133,7 +133,7 @@ export const en: Resources = {
     openSchedule: 'Open the schedule',
   },
   page: {
-    welcome: 'Lessons, homework and messages in one place',
+    welcome: 'From scheduling to reviewing homework',
     signIn: 'Sign in',
     signUp: 'Sign up',
     signUpTutor: 'Tutor sign-up',
@@ -182,6 +182,7 @@ export const en: Resources = {
     notFound: 'Page not found',
   },
   public: {
+    createAccount: 'Create an account',
     signIn: 'Sign in',
     signUp: 'Sign up',
   },
