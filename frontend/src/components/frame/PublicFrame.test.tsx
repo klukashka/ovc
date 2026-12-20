@@ -139,6 +139,23 @@ function signedInAccount(session: Session): string | null {
 }
 
 describe('PublicFrame theme switch', () => {
+  test('only the wide Welcome header links to tour sections', async () => {
+    const media = switchableMediaQueries([wideLayoutQuery]);
+    await showPublicFrame('signedOut', media.queries);
+    const nav = screen.getByRole('navigation', { name: 'Разделы страницы' });
+    const links = [...nav.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    screen.getByRole('link', { name: 'Возможности' }).focus();
+
+    act(() => {
+      media.match([]);
+    });
+
+    expect(links).toEqual(['#example', '#tools', '#start', '#faq']);
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'OVC' }));
+    expect(screen.queryByRole('navigation', { name: 'Разделы страницы' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Создать аккаунт' }).getAttribute('href')).toBe('/signup');
+  });
+
   test('the theme switch is absent while someone is signed in', async () => {
     await showPublicFrame();
 

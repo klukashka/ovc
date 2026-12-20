@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useScheduler } from '../../app/clock.ts';
 import { signInAddress } from '../../routes/access.ts';
 import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
-import { Link, Outlet, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 
 import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
 import { useApiClient } from '../../lib/api/client.ts';
@@ -34,7 +34,7 @@ function HomeLink(): ReactElement {
   );
 }
 
-function SignInLinks(): ReactElement {
+function SignInLinks({ welcome = false }: { readonly welcome?: boolean }): ReactElement {
   const { t } = useTranslation();
   return (
     <nav aria-label={t('frame.navigation')} className="flex items-center gap-1.5 tablet:gap-2">
@@ -42,7 +42,7 @@ function SignInLinks(): ReactElement {
         {t('public.signIn')}
       </Link>
       <Link to="/signup" className={`${primaryButtonClass} ${headerButtonSize}`}>
-        {t('public.signUp')}
+        {t(welcome ? 'welcomeNav.create' : 'public.signUp')}
       </Link>
     </nav>
   );
@@ -84,9 +84,44 @@ function useFocusKeptAcrossLayouts(wide: boolean): LayoutFocus {
   return { headerRef, recordLeavingFocus };
 }
 
+function returnFocusBeforeNavRemoval(nav: HTMLElement | null): (() => void) | undefined {
+  if (nav === null) return undefined;
+  return () => {
+    if (nav.contains(document.activeElement)) {
+      nav.closest('header')?.querySelector<HTMLAnchorElement>('a[href="/"]')?.focus();
+    }
+  };
+}
+
 function SignedOutHeader(): ReactElement {
+  const { t } = useTranslation();
+  const welcome = useLocation().pathname === '/';
   const wide = useMediaQuery(wideLayoutQuery);
   const { headerRef, recordLeavingFocus } = useFocusKeptAcrossLayouts(wide);
+  if (welcome) {
+    return (
+      <header id="top" ref={headerRef} className="welcome-header">
+        <LayoutFocusWitness key={wide ? 'wide' : 'narrow'} onLayoutLeft={recordLeavingFocus} />
+        <HomeLink />
+        {wide ? (
+          <nav ref={returnFocusBeforeNavRemoval} className="welcome-links" aria-label={t('welcomeNav.label')}>
+            {(['example', 'tools', 'start', 'faq'] as const).map((key) => (
+              <a key={key} href={'#' + key}>
+                {t(`welcomeNav.${key}`)}
+              </a>
+            ))}
+          </nav>
+        ) : (
+          <SignInLinks welcome />
+        )}
+        <div className="welcome-switches">
+          <LanguageSwitch />
+          <ThemeSwitch />
+        </div>
+        {wide ? <SignInLinks welcome /> : null}
+      </header>
+    );
+  }
   if (wide) {
     return (
       <header ref={headerRef} className={headerClass}>
