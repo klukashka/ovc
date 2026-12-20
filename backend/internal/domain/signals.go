@@ -39,20 +39,21 @@ const (
 type EntityKind string
 
 const (
-	EntityRelationship EntityKind = "relationship"
-	EntityJoinRequest  EntityKind = "join_request"
-	EntityPaymentMark  EntityKind = "payment_mark"
-	EntityLedger       EntityKind = "ledger"
-	EntityLesson       EntityKind = "lesson"
-	EntityChannel      EntityKind = "channel"
-	EntityChannelPin   EntityKind = "channel_pin"
-	EntityIssue        EntityKind = "issue"
-	EntitySubmission   EntityKind = "submission"
+	EntityRelationship  EntityKind = "relationship"
+	EntityJoinRequest   EntityKind = "join_request"
+	EntityPaymentMark   EntityKind = "payment_mark"
+	EntityLedger        EntityKind = "ledger"
+	EntityFinanceRecord EntityKind = "finance_record"
+	EntityLesson        EntityKind = "lesson"
+	EntityChannel       EntityKind = "channel"
+	EntityChannelPin    EntityKind = "channel_pin"
+	EntityIssue         EntityKind = "issue"
+	EntitySubmission    EntityKind = "submission"
 )
 
 func (k EntityKind) Valid() bool {
 	switch k {
-	case EntityRelationship, EntityJoinRequest, EntityLedger, EntityPaymentMark, EntityLesson, EntityChannel, EntityChannelPin, EntityIssue, EntitySubmission:
+	case EntityRelationship, EntityJoinRequest, EntityLedger, EntityPaymentMark, EntityFinanceRecord, EntityLesson, EntityChannel, EntityChannelPin, EntityIssue, EntitySubmission:
 		return true
 	}
 	return false

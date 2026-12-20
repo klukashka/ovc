@@ -332,3 +332,24 @@ func TestReceiptTokensBindTheViewerAndRoleWithoutPublishingTheirIdentifier(t *te
 		})
 	}
 }
+
+func TestFinanceRecordReceiptRequiresTutorGrant(t *testing.T) {
+	t.Parallel()
+	signer := codec(t, "download-signing-material-for-tests")
+	claims := referenceClaims(domain.ReferenceFinanceRecord, domain.DispositionInline)
+	viewer := domain.UserID{0x91, 0x22}
+
+	ref, ok := parseReference([]string{"finance_record:" + claims.Reference.Item.String()})
+	token, err := signer.receiptToken(claims, domain.RoleTutor, viewer)
+	parsed, parseErr := parseReceiptToken(token, tokenNow)
+	_, denied := signer.receiptToken(claims, domain.RoleStudent, viewer)
+	_, legacy := signer.mint(claims)
+
+	if !ok || ref != claims.Reference || err != nil || parseErr != nil || parsed != claims {
+		t.Fatal("finance record reference did not round trip")
+	}
+	raw := decodedToken(t, token)
+	if raw[0] != 3 || raw[17] != 11 || raw[referencePayloadBytes] != 1 || !errors.Is(denied, errUnmintableReference) || !errors.Is(legacy, errUnmintableReference) {
+		t.Fatal("finance records require a version 3 tutor grant with kind byte 11")
+	}
+}

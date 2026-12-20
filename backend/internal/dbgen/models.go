@@ -377,6 +377,19 @@ type FakeMeetingState struct {
 	Unavailable     bool
 }
 
+type FinanceRecord struct {
+	ID         domain.FinanceRecordID
+	TutorID    domain.UserID
+	Kind       string
+	Amount     int64
+	OccurredOn pgtype.Date
+	Category   string
+	Note       *string
+	Version    int32
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type FinanceRequest struct {
 	CallerID      domain.UserID
 	Route         string

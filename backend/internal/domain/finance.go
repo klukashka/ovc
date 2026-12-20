@@ -43,6 +43,14 @@ func (id TransferID) String() string {
 	return formatUUID(id)
 }
 
+type FinanceRecordID [16]byte
+
+func (id FinanceRecordID) String() string {
+	return formatUUID(id)
+}
+
+const PurposeFinanceRecord RateLimitPurpose = "finance_record"
+
 type PaymentMarkID [16]byte
 
 func (id PaymentMarkID) String() string {

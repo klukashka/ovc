@@ -168,6 +168,12 @@ const claimUnbindableReceiptUploads = `-- name: ClaimUnbindableReceiptUploads :m
 SELECT a.id FROM attachments AS a
 WHERE a.state = 'pending' AND a.context = 'receipt'
     AND NOT EXISTS (
+        SELECT 1 FROM users AS tutor
+        WHERE a.scope_kind IS NULL AND a.scope_id IS NULL
+            AND tutor.id = a.uploader_id AND tutor.id = a.quota_tutor_id
+            AND tutor.role = 'tutor' AND tutor.state = 'active'
+    )
+    AND NOT EXISTS (
         SELECT 1 FROM relationships AS r
         JOIN users AS uploader ON uploader.id = a.uploader_id
         WHERE a.scope_kind = 'relationship' AND r.id = a.scope_id AND r.tutor_id = a.quota_tutor_id
