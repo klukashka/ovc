@@ -73,7 +73,7 @@ The interface excludes a participant with an unreversed fine until the tutor rev
 
 ## Payments, corrections and reversals
 
-A tutor records a payment with amount, date (today by default) and optional private note. For payments and manual corrections default the form to the shared ledger when present, otherwise to the card's own tutor-only ledger. Allow explicit selection of an attached tutor-only ledger. The tutor may attach a receipt after recording. A failed attachment leaves the payment in place.
+A tutor records a payment with amount, date (today by default) and optional private note. For payments and manual corrections default the form to the shared ledger when present, otherwise to the card's own tutor-only ledger. Allow explicit selection of an attached tutor-only ledger. The tutor may attach a receipt after recording until reversal. Serialize the bind with reversal. A later reversal preserves access to an existing receipt under the same rules and allows authorized replay of the original bind. A failed attachment leaves the payment in place.
 
 Show the selected ledger and who will see the entry, even with one choice. For a private target identify the tutor as sole viewer. For shared entries show the linked name and email, including if access is suspended until reactivation. Never submit these display strings. Keep the displayed selection fixed during edits.
 

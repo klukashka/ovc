@@ -1,9 +1,8 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 
 import { type TestAccount, signInThroughTheApi, testNetAddress } from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import { type TestControl, diagnosedTest as test, expect, seedVerifiedUser, testControl } from './fixtures.ts';
-import { HeldRequests } from './held-requests.ts';
 import { accountId, expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import { cancelThisLesson, editThisLesson, localClock, localDate, scheduleLessonsWithIds } from './schedule.ts';
 import {
@@ -356,8 +355,15 @@ test('student finance › submitting during an upload waits for the receipt', as
   const p = await pair(deployment);
   await draft(page, p);
   const uploads = '**/api/v1/uploads?context=receipt*';
-  const held = new HeldRequests();
-  const release = await held.hold(page, uploads);
+  let release: () => void = () => undefined;
+  const resumed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const hold = async (route: Route): Promise<void> => {
+    await resumed;
+    await route.continue();
+  };
+  await page.route(uploads, hold);
   const submit = button(dialog(page), 'Отправить');
   const writes: string[] = [];
   page.on('request', (request) => {
@@ -370,13 +376,24 @@ test('student finance › submitting during an upload waits for the receipt', as
     await submit.click();
     await submit.and(page.locator('[aria-busy=true]')).waitFor();
     const beforeUpload = writes.length;
-    await release();
+    const replies = Promise.all([
+      page.waitForResponse(uploads, { timeout: 5000 }),
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1' + p.api + '/marks',
+        { timeout: 5000 },
+      ),
+    ]);
+    release();
 
+    const [[uploaded, recorded]] = await Promise.all([replies, expect(checkLink(page)).toBeVisible()]);
     expect(beforeUpload).toBe(0);
-    await expect(checkLink(page)).toBeVisible();
+    expect(uploaded.ok()).toBe(true);
+    expect(recorded.ok()).toBe(true);
     expect(writes).toEqual(['POST']);
   } finally {
-    await held.releaseAll();
+    release();
+    await page.unroute(uploads, hold);
   }
 });
 

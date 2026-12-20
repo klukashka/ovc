@@ -35,6 +35,37 @@ func TestBalanceSearchRequiresAConfirmedTutor(t *testing.T) {
 	assertRefused(t, "unconfirmed", pending, http.StatusForbidden, "email_not_verified")
 }
 
+func TestBalanceSearchCountsOnlyPendingMarksWithinTheTutorsRelationship(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	p := h.activeStudentInAGroup(t)
+	other, otherToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 3, "another@example.org")
+	foreign := h.linkedSignedIn(t, otherToken, p.studentToken, cardName, studentEmail)
+	unlinked := h.newCard(t, p.tutorToken, "Unlinked", "")
+	h.mustAnswer(t, createPaymentMark(other.String()).send(t, h, p.studentToken, "foreign"), http.StatusOK)
+	confirmed := h.pendingPaymentMark(t, p, "confirmed")
+	rejected := h.pendingPaymentMark(t, p, "rejected")
+	h.mustAnswer(t, paymentMarkDecision(confirmed.ID, "confirm").send(t, h, p.tutorToken, "confirm"), http.StatusOK)
+	h.mustAnswer(t, paymentMarkDecision(rejected.ID, "reject").send(t, h, p.tutorToken, "reject"), http.StatusOK)
+	h.pendingPaymentMark(t, p, "first")
+	h.pendingPaymentMark(t, p, "second")
+	h.ended(t, p.tutorToken, p.card.ID)
+
+	own := decodeInto[schemas.FinanceBalances](t, h.searchBalances(t, p.tutorToken, "{}"))
+	alternate := decodeInto[schemas.FinanceBalances](t, h.searchBalances(t, otherToken, "{}"))
+
+	if len(own.Rows) != 2 || len(alternate.Rows) != 1 || alternate.Rows[0].RelationshipID != foreign.ID || alternate.Rows[0].PendingMarks != 1 {
+		t.Fatal("payment mark counts crossed tutor boundaries")
+	}
+	counts := make(map[string]int64)
+	for _, row := range own.Rows {
+		counts[row.RelationshipID] = row.PendingMarks
+	}
+	if zero, ok := counts[unlinked.ID]; !ok || zero != 0 || counts[p.card.ID] != 2 {
+		t.Fatal("expected two pending marks on the ended relationship and none on the unlinked card")
+	}
+}
+
 func (h *authHarness) withdrawnBalance(t *testing.T, token, name, route string) string {
 	t.Helper()
 	card := h.newCard(t, token, name, "")
