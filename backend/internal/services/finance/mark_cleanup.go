@@ -10,10 +10,6 @@ import (
 	"ovc/backend/internal/repositories"
 )
 
-func OnStudentPurged(ctx context.Context, repos repositories.Repositories, student domain.UserID) error {
-	return repos.Finance.PurgeStudentMarks(ctx, student)
-}
-
 func (s *Service) CleanupRejectedMarks(ctx context.Context, now time.Time) (int64, error) {
 	bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -30,7 +26,7 @@ func (s *Service) CleanupRejectedMarks(ctx context.Context, now time.Time) (int6
 			if err := bounded.Err(); err != nil {
 				return total, errors.Join(append(failures, err)...)
 			}
-			count, err := s.cleanTutorMarks(bounded, tutor, before)
+			count, err := s.cleanTutorMarks(bounded, tutor, before, now)
 			if err != nil || count == 0 {
 				skipped = append(skipped, tutor)
 				if err != nil {
@@ -44,7 +40,7 @@ func (s *Service) CleanupRejectedMarks(ctx context.Context, now time.Time) (int6
 	}
 }
 
-func (s *Service) cleanTutorMarks(ctx context.Context, tutor domain.UserID, before time.Time) (int64, error) {
+func (s *Service) cleanTutorMarks(ctx context.Context, tutor domain.UserID, before, now time.Time) (int64, error) {
 	var count int64
 	err := s.store.WithTx(ctx, func(repos repositories.Repositories) error {
 		if err := repos.TutorProfiles.Lock(ctx, tutor); err != nil {
@@ -53,8 +49,18 @@ func (s *Service) cleanTutorMarks(ctx context.Context, tutor domain.UserID, befo
 			}
 			return err
 		}
-		marks, err := repos.Finance.DeleteRejectedMarks(ctx, tutor, before)
+		marks, err := repos.Finance.LockRejectedMarks(ctx, tutor, before)
 		if err != nil {
+			return err
+		}
+		ids := make([]domain.PaymentMarkID, 0, len(marks))
+		for _, mark := range marks {
+			ids = append(ids, mark.ID)
+		}
+		if err := s.removeMarkReceipts(ctx, repos, ids, now); err != nil {
+			return err
+		}
+		if err := repos.Finance.DeleteRejectedMarks(ctx, tutor, ids); err != nil {
 			return err
 		}
 		signals := make([]domain.EntitySignal, 0, len(marks))

@@ -236,12 +236,12 @@ The scope lock admits:
 - The mark's create takes an optional `receipt_upload_id`. It is bound with the same rule as answers: same uploader, context and scope, pending and unexpired, otherwise `404`. It gets a `payment_mark` reference.
 - At confirmation, the receipt gets a second reference, of kind `ledger_entry`, on the new payment.
 - `POST /finance/entries/{id}/receipt` lets the tutor bind their own receipt to a `payment` entry of their ledger, under an `Idempotency-Key` (`fin.md` Q6b A).
-  - The upload's `relationship` scope must equal the relationship that the entry's ledger is attached to.
+  - The request names `receipt_upload_id` and returns the current [receipt](../specs/files.md#receipt-addresses). The upload's `relationship` scope must equal the relationship that the entry's ledger is attached to.
   - An entry has at most one receipt, enforced by a unique partial index on `attachment_references (ref_id) WHERE ref_kind = 'ledger_entry'`. A second answers `409`.
 - **Who binds what.** Binding a pending upload always requires the caller to be the uploader. Carrying a mark's receipt over at confirmation is not a binding: it adds a second reference to a file that is already bound. A tutor cannot bind a student's pending upload in the same scope, nor a student the tutor's.
 - References never change an entry, which stays append-only (F4 D3).
 
-**Download kinds and mint rules** (`fin.md` D13). `payment_mark` and `ledger_entry` get the next two free kind bytes at F6b's branch cut, 7 and 8 at `5c32b828`, and the next one is reserved for F8's `finance_record`. If another stage lands first, the numbers move with it. Each registers a `referenceAuthorization` whose visible and servable queries implement D13:
+**Download kinds and mint rules** (`fin.md` D13). The owner approved [receipt-specific grants](../specs/files.md#receipt-addresses) with version 3, codes 9 and 10, and 11 reserved for F8. The receipt query supplies eligible accounts both for explicit minting and for serving, separately from the item-only authorization used for exports. Finance uses the exported signing operation of files and reference release of library. Apply D13 as follows:
 
 - **The tutor:** for both kinds, within the tutor's own relationships, as long as the reference exists.
 - **The student:**
@@ -352,7 +352,7 @@ Integration tests run the real API server, the real worker through `Tick(now)`, 
 20. The student mints a `payment_mark` address for their own pending mark, but not after its rejection, nor after the relationship ends. An address minted before the rejection answers `404` when served after it.
 21. The student mints a `ledger_entry` address for the tutor's receipt on a payment of their shared ledger. The student gets `404` when minting one for a payment on a tutor-only ledger of their own relationship.
 22. Another student and another tutor get `404` on minting either kind.
-23. The kind-byte test maps 7 and 8, and the `ref` parser accepts `payment_mark:` and `ledger_entry:`.
+23. The kind-byte test preserves BANK at 7 and 8 and maps payment marks and ledger entries to 9 and 10, and the `ref` parser accepts `payment_mark:` and `ledger_entry:`.
 24. Neither the tutor's export nor the student's export contains a receipt file, and both builds succeed with receipts present.
 25. A student purge leaves none of the student's receipts in storage or in `attachments`, keeps the tutor's own receipt on a payment, and leaves no `payment_mark` or `ledger_entry` reference to a deleted file.
 25a. A tutor purge with student-uploaded receipts bound to marks and entries completes. It leaves no receipt in storage or in `attachments`, and the tutor's `file_usage_bytes` reaches zero for them.

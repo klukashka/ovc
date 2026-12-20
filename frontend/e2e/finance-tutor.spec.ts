@@ -767,21 +767,38 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
   await dialog(page).getByRole('radio', { name: 'Бесплатно' }).check();
   const path = `/finance/lessons/${lesson}/price`;
   const address = `**/api/v1${path}`;
+  const events: string[] = [];
+  const record = (event: string): void => {
+    if (events.length < 40) events.push(event);
+  };
+  const observe = (url: string, event: string): void => {
+    const route = new URL(url).pathname;
+    if (route === `/api/v1${path}`) record(`price-${event}`);
+    if (route === `/api/v1/finance/lessons/${lesson}`) record(`read-${event}`);
+  };
+  page.on('request', (request) => observe(request.url(), 'start'));
+  page.on('response', (response) => observe(response.url(), String(response.status())));
+  page.on('requestfinished', (request) => observe(request.url(), 'end'));
+  page.on('requestfailed', (request) => observe(request.url(), 'failed'));
   const held = new HeldRequests();
   const release = await held.hold(page, address);
   diagnostics.expectFailure({ method: 'PATCH', path: `/api/v1${path}`, status: 409 });
   try {
     await Promise.all([page.waitForRequest(address), save(page).click()]);
+    record('other-start');
     const changed = await callApi(deployment, await accessToken(deployment, card.tutor), 'PATCH', path, {
       price_override: 55000,
       expected_price_override: null,
       free: false,
       expected_free: false,
     });
+    record(`other-${String(changed.status)}`);
     if (changed.status !== 200) throw new Error(`Updating the price answered ${String(changed.status)}`);
 
+    record('listen-and-release');
     const [read] = await Promise.all([page.waitForResponse(`**/api/v1/finance/lessons/${lesson}`), release()]);
 
+    record('received');
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Этот урок тем временем изменился. Проверьте данные.')).toBeFocused();
     expect(read.status()).toBe(200);
@@ -789,6 +806,7 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
     expect(saved).toMatchObject({ price_override: 55000, free: false });
     await expect(page.getByText('550 ₽')).toBeVisible();
   } finally {
+    process.stdout.write(`price-order ${test.info().project.name} ${events.join(' ')}\n`);
     await held.releaseAll();
   }
 });

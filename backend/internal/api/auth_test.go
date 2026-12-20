@@ -340,7 +340,7 @@ func newAuthHarnessTimed(
 		Files:       fileService,
 		Tutoring:    tutoringService,
 		Schedule:    scheduleService,
-		Finance:     finance.New(store, shared, logger, random, keys),
+		Finance:     finance.New(store, shared, logger, random, keys, fileService),
 		Preferences: preferences,
 		Inbox:       inbox,
 		Chat:        chatService,
