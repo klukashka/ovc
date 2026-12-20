@@ -23,6 +23,12 @@ For this installation only, amend the hosting and backup choices of ADR-0008 and
 
 Accept a clean, network-isolated restore on a separate Mac in place of the new-VM drill for this beta. Verify a non-empty file against its database reference and original digest. Use a common recovery point for files and database. The WAL timeout alone cannot bound combined data loss. Before reopening after a restore, reconcile later deletions and access changes, verify integrity and obtain an operator decision. Do not claim a full seven-day window until the oldest required point and its chain have been verified.
 
+### Incomplete uploads and disabled web push
+
+For the free beta only, replace the one-day bucket lifecycle requirement with an hourly cleanup service on the application VM. Limit it to the application file bucket. Abort an incomplete multipart upload by its key and upload ID only if it started more than 24 hours ago and every recorded part is also older than 24 hours. Check all pages of uploads and parts. Skip an upload if its age or part history is uncertain and report the failure. Never delete a completed object through this job. Keep the [application cleanup journal](0019-durable-upload-cleanup.md) in place. Monitor the timer, last successful run and service result. Alert support on failure and recovery. Before replacing this service, verify the new mechanism on a synthetic upload.
+
+While web push is disabled, require the public proxy to return HTTP 404 for `/sw.js` without serving the application page or caching the error. Before enabling push, remove this exception and verify the service worker, its cache and scope headers under the [pilot requirements](../roadmap.md#pilot-deployment) and [ADR-0015](0015-web-push.md).
+
 ### SSH access
 
 For the free beta only, the owner accepts SSH from changing source addresses instead of the named source addresses in ADR-0013. The operator has no fixed address. Keep public-key authentication, refuse root, password and keyboard-interactive login, and keep host firewall rate limiting on IPv4 and IPv6. This exception authorises no new accounts, keys, ports or agent access. It grants no public database access.
