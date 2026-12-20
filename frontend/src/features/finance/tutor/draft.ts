@@ -28,6 +28,7 @@ export interface Hold {
   readonly snapshot: Snapshot;
   readonly draft: Draft;
   readonly request: Request;
+  readonly receipt?: { readonly uploadId: string; readonly filename: string };
 }
 export function options(card: Card, carry: boolean): Ledger[] {
   return [...card.ledgers]

@@ -3030,6 +3030,8 @@ export interface components {
             /** Format: date */
             last_payment_date: string | null;
             name: string | null;
+            /** Format: int64 */
+            pending_marks: number;
             /** Format: uuid */
             relationship_id: string;
             /** @enum {string|null} */

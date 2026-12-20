@@ -16,6 +16,7 @@ const student: Balance = {
   name: '<b>x</b>',
   state: 'active',
   balance: -240000,
+  pending_marks: 2,
   label: null,
   last_payment_date: '2026-11-01',
   default_price: 150050,
@@ -47,6 +48,7 @@ test.each([true, false])(
     expect(screen.getByRole('link', { name: '<b>x</b>' }).getAttribute('href')).toBe(
       '/students/' + student.relationship_id + '?tab=finance',
     );
+    expect(screen.getByText('Ждут подтверждения: 2')).toBeDefined();
     expect(document.querySelector('b')).toBeNull();
     expect(screen.getByText('Долг ученика: 2 400 ₽')).toBeDefined();
     expect(screen.getByText(/1 500,50 ₽/u)).toBeDefined();
@@ -82,6 +84,7 @@ test('a former row ignores a stale name and has no card link', async () => {
   expect(screen.getByText('Ученик удалил аккаунт')).toBeDefined();
   expect(screen.getByText('Предоплата: 1 200 ₽')).toBeDefined();
   expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByText('Ждут подтверждения: 2')).toBeNull();
   expect(screen.queryByText('<b>x</b>')).toBeNull();
 });
 

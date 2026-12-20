@@ -909,6 +909,12 @@ The linked user agreement contains eligibility and representative conditions. No
 
 FIN F5b, owner decision of 2026-12-18, pending owner review. At `/finances`, show total debt, the number of debtors and total prepayments across all students. Keep former students’ debt separate. Name search and the debt filter change the rows and displayed count while the totals stay global. Only the debt filter belongs in browser history. Show the student’s name linked to their Finances tab, balance in words, last payment date and default price. Stack details below the name on phones. Show discarded cards with at least one nonzero ledger, even when their balances cancel, under Former students, using fixed labels without names or links. Load more in place. A ledger event refreshes the list.
 
+### Tutor payment reports
+
+FIN F7b, pending owner review. Show the pending count beside each student with outstanding reports on Finances. On the card, put pending reports and a collapsed list of rejections from the last 30 days above Entries. Show date, amount and plain text comments. Confirm names the shared recipient and email and opens on Cancel. Indicate suspended access for ended relationships and show the deletion notice when the recipient account has been deleted. Reject opens on the optional reason visible to the student. Return focus to the reports heading or Entries when the block disappears. If the report disappears while the dialog is open, focus the conflict notice.
+
+Allow one picture with a new payment or through Attach receipt on an unreversed payment without one. Open an existing receipt in a separate tab even after reversal. If the payment succeeds but attachment fails, focus the notice and keep the payment. Retry only the attachment.
+
 ## Student payments
 
 FIN F7a, owner decision of 2026-12-20, pending owner review. Under My tutors, `/tutors/{tutor_id}/payments` opens a single column with the tutor’s name, signed balance, explanation and Report a payment. Read the sign aloud in the accessible name. A negative balance is due and a positive balance is prepaid. A tutor or a student without an active relationship sees Not found.
