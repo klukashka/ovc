@@ -16,12 +16,13 @@ const (
 	receiptPayloadBytes       = referencePayloadBytes + 1
 	paymentMarkCode      byte = 9
 	ledgerEntryCode      byte = 10
+	financeRecordCode    byte = 11
 	tutorGrant           byte = 1
 	studentGrant         byte = 2
 )
 
 func receiptKind(kind domain.ReferenceKind) bool {
-	return kind == domain.ReferencePaymentMark || kind == domain.ReferenceLedgerEntry
+	return kind == domain.ReferencePaymentMark || kind == domain.ReferenceLedgerEntry || kind == domain.ReferenceFinanceRecord
 }
 
 func (s *Service) receiptForViewer(ctx context.Context, repos repositories.Repositories, viewer domain.UserID, id domain.AttachmentID, reference DownloadReference, request AddressRequest, now time.Time) (DownloadAddress, error) {
@@ -58,12 +59,26 @@ func (s *Service) ReceiptAddress(id domain.AttachmentID, reference DownloadRefer
 }
 
 func (t downloadTokens) receiptToken(claims downloadClaims, role domain.Role, viewer domain.UserID) (string, error) {
-	if !receiptKind(claims.Reference.Kind) || (role != domain.RoleTutor && role != domain.RoleStudent) || viewer == (domain.UserID{}) {
+	if (role != domain.RoleTutor && role != domain.RoleStudent) || viewer == (domain.UserID{}) {
 		return "", errUnmintableReference
 	}
-	code := paymentMarkCode
-	if claims.Reference.Kind == domain.ReferenceLedgerEntry {
+	var code byte
+	switch claims.Reference.Kind {
+	case domain.ReferencePaymentMark:
+		code = paymentMarkCode
+	case domain.ReferenceLedgerEntry:
 		code = ledgerEntryCode
+	case domain.ReferenceFinanceRecord:
+		if role != domain.RoleTutor {
+			return "", errUnmintableReference
+		}
+		code = financeRecordCode
+	case domain.ReferenceMessage, domain.ReferenceAnswer, domain.ReferenceReviewItem, domain.ReferenceMaterial,
+		domain.ReferenceTemplate, domain.ReferenceIssueSnapshot, domain.ReferenceLesson, domain.ReferenceSeries,
+		domain.ReferenceAvatar, domain.ReferenceBankTask, domain.ReferenceSharedTask:
+		return "", errUnmintableReference
+	default:
+		return "", errUnmintableReference
 	}
 	grant := tutorGrant
 	if role == domain.RoleStudent {
@@ -98,6 +113,11 @@ func parseReceiptToken(token string, now time.Time) (downloadClaims, error) {
 		claims.Reference.Kind = domain.ReferencePaymentMark
 	case ledgerEntryCode:
 		claims.Reference.Kind = domain.ReferenceLedgerEntry
+	case financeRecordCode:
+		if raw[referencePayloadBytes] != tutorGrant {
+			return downloadClaims{}, errDownloadTokenMalformed
+		}
+		claims.Reference.Kind = domain.ReferenceFinanceRecord
 	default:
 		return downloadClaims{}, errDownloadTokenMalformed
 	}

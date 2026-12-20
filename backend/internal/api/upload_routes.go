@@ -235,13 +235,16 @@ func earlyUploadRefusal(uploaded domain.AttachmentContext, principal accounts.Pr
 type admissionStart func(declared int64) (*files.UploadAdmission, error)
 
 func (r *router) uploadReceipt(ctx context.Context, input *uploadInput, request *http.Request) (*uploadOutput, error) {
-	if !request.URL.Query().Has("scope") {
-		return nil, fieldError(ctx, fieldScope, domain.FieldRequired)
-	}
-	text, found := strings.CutPrefix(input.Scope, "relationship:")
-	card, valid := domain.ParseUUID[domain.RelationshipID](text)
-	if !found || !valid {
-		return nil, fieldError(ctx, fieldScope, domain.FieldInvalid)
+	var card *domain.RelationshipID
+	if request.URL.Query().Has("scope") {
+		text, found := strings.CutPrefix(input.Scope, "relationship:")
+		id, valid := domain.ParseUUID[domain.RelationshipID](text)
+		if !found || !valid {
+			return nil, fieldError(ctx, fieldScope, domain.FieldInvalid)
+		}
+		card = &id
+	} else if principalFrom(ctx).Role != domain.RoleTutor {
+		return nil, NewError(ctx, domain.ErrorNotFound).withHeader("Connection", "close")
 	}
 	return r.uploadStreamed(ctx, domain.ContextReceipt, request, func(declared int64) (*files.UploadAdmission, error) {
 		return r.files.BeginReceiptUpload(ctx, principalFrom(ctx), card, declared)

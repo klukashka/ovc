@@ -51,8 +51,8 @@ The tutor can see balances (F5) but not what they earned or received in a month,
    - Attendance rows carry the mark and the handled price (F4 D2).
    - A lesson's price is its override, its "free" flag, the relationship's default, or the group's default per participant (`fin.md` D7, F4 D2).
 4. **F6b's receipts.**
-   - The `receipt` context and the `payment_mark` and `ledger_entry` kinds, which hold kind bytes 7 and 8.
-   - The next byte is reserved for `finance_record` (F6 D6).
+   - The `receipt` context and the `payment_mark` and `ledger_entry` kinds, which hold kind bytes 9 and 10.
+   - Byte 11 is reserved for `finance_record` (F6 D6).
    - The upload scope kind is `relationship`, but D14's records belong to no relationship.
 5. **F5b's page.** `/finances` lists balances, with a filter row. The tutor-only modules sit in `src/features/finance/tutor/` (F7 criterion 16e).
 6. **Limits.** Categories and notes are at most 500 characters (F1a Q6, `fin-f1a-contracts.md`). Amounts are at most 1,000,000.00 ₽ per record (`fin.md` D5).
@@ -95,17 +95,17 @@ The table is indexed by `(tutor_id, occurred_on, id)`.
 
 - **Changes.** The tutor can change and delete them. A change resolves the record in the caller's scope (`404`) before any write. It takes the tutor's profile lock and the record row, and checks the request's integer `version`. A stale version answers `409 conflict`.
 - **Retry after a lost answer.** `PATCH` and `DELETE` take no `Idempotency-Key`; the `version` check guards them instead. A retried `PATCH` whose earlier attempt succeeded gets that `409`. The dialog then follows the changed-meanwhile rule (D4), and the refetched list shows the tutor their own change.
-- **T-50.** F8a's threat-model update states that records are tutor-owned mutable notes outside T-50's append-only control. Editing a record changes past reports, and the export (F11) carries current values.
+- **T-52.** F8a's threat-model update states that records are tutor-owned mutable notes outside T-52's append-only control. Editing a record changes past reports, and the export (F11) carries current values.
 
 **Routes**, all tutor-only. Any other caller gets `404`, as F4 D10 does, and an unconfirmed tutor gets `403`.
 
-- `GET /finance/records?month=YYYY-MM&kind=&cursor=` lists the month's records, newest first, 50 a page.
+- `GET /finance/records?month=YYYY-MM&kind=&cursor=` lists the month's records, by descending occurrence date and then descending identifier, 50 a page.
 - `POST /finance/records` creates a record under an `Idempotency-Key` in F4's `finance_requests`. The hash covers the body, `receipt_upload_id` included.
   - A replay re-checks the scope.
   - It then answers the record as it is now, or `404` once it is deleted, as F6 defines for marks.
   - Records are capped at 100 per tutor per UTC day through `ReserveRateLimitSlotBelow`; the 101st answers `429`.
-- `PATCH /finance/records/{id}` changes a record.
-- `DELETE /finance/records/{id}` deletes a record.
+- `PATCH /finance/records/{id}` changes a record with the full form and version. Keep the picture unless the tutor supplies a replacement or sets `remove_receipt`. Refuse both together.
+- `DELETE /finance/records/{id}?version=…` deletes a record and returns 204. Creation returns 201 and updates return 200, both with the record.
 - `GET /finance/record-categories` lists the tutor's distinct categories, at most 50, most used first. They are suggestions for the category field.
 
 **Receipts.**
@@ -199,7 +199,7 @@ Past months can still change: a lesson ending near midnight on the last day is c
   Lessons that are charged or cancelled are not covered. The block says «ожидают начисления: n» for the ended ones.
 - **Price and participants:** this is F8a's own work item, since F4's approved plan has no resolver for future lessons.
   - **Price.** F8a extracts the price rule that F4b's charge job applies at handling into one shared function, as it exists at F8a's branch cut. The job and the forecast both call it, so the forecast cannot drift from the charge.
-    - **The refactor of F4b's charge job** is mapped under T-50. F4b's charge tests must pass unchanged.
+    - **The refactor of F4b's charge job** is mapped under T-52. F4b's charge tests must pass unchanged.
     - **Marks.** The projection applies the existing attendance marks, as the job does: an `ended` lesson's `absent_free` or `not_held` participant adds nothing.
   - **Participants.** A participant projection mirrors `FreezeInitialRoster`'s rules (F4 D6):
     - for a one-to-one lesson, the lesson's relationship whatever its state;
@@ -273,7 +273,7 @@ Past months can still change: a lesson ending near midnight on the last day is c
 
 - **Tier:** standard for F8a and F8b.
 - **Security trigger:** met for both.
-  - F8a: receipts on records in a tutor-only scope (T-13, T-35), a new download kind and its mint rules (T-27, T-41), tutor scope (T-5, T-6), retention and purge (T-34), money records and the refactor of the charge job's price function (T-50).
+  - F8a: receipts on records in a tutor-only scope (T-13, T-35), a new download kind and its mint rules (T-27, T-41), tutor scope (T-5, T-6), retention and purge (T-34), money records and the refactor of the charge job's price function (T-52).
   - F8b: rendering of categories and notes (T-14).
 - **Reviews.** This plan gets a security-profile planning reviewer before the owner's approval. Each part gets a fresh standard reviewer and a fresh security-profile reviewer.
 - **Threat model.** Each part updates `docs/threat-model.md` with its evidence.
@@ -312,7 +312,7 @@ Each test has one Act.
 6b. A create with the same key and a different body answers `409`.
 6c. A replayed create after the record was deleted answers `404`.
 6d. The 101st record of a UTC day answers `429`.
-7. Another tutor and a student get `404` on the records, the categories and the report. An unconfirmed tutor gets `403`.
+7. Another tutor gets only their own records, categories and report, and gets `404` on changes to another tutor’s record. Students get `404` on these routes. An unconfirmed tutor gets `403`.
 8. The tutor mints a record receipt's address.
 8a. Another tutor and a student get `404` on minting it.
 8b. Deleting the record releases the receipt and its quota charge.
@@ -346,18 +346,19 @@ Static previews in gitignored `backend/tmp/mockup/fin-f8/`, with synthetic data,
 ## Files
 
 - **F8a:**
-  - a migration: `finance_records`, the `finance_record` reference kind, its unique receipt index, and the entry indexes D3 names;
-  - `backend/queries/finance.sql`, `repositories/finance.go`, `services/finance/` (records, report);
+  - The owner clarified the file list on 2026-12-20, pending owner review. This part includes the generated sqlc and API client types, upload and download routes, the scoped refusal table, and the client parser, live refetch and their tests for the identifier-only frame.
+  - Migration 72: `finance_records`, the `finance_record` reference kind, its unique receipt index, and the entry indexes D3 names;
+  - `backend/queries/finance_records.sql`, `finance_record_purge.sql`, `finance_report.sql`, receipt and attachment queries, finance repositories, `services/finance/` (records, report);
   - `services/files/` (the receipt policy for the tutor-only scope, the kind, the authorization, the allowance's null-scope skip);
   - `services/finance/` (the shared price function, extracted from F4b's charge job);
   - `api/finance_routes.go`, `schemas/finance.go`, `domain/finance.go`, `domain/signals.go`;
-  - `tutoring/deletion.go`;
+  - the existing tutor purge steps in `services/finance/receipt_purge.go` and `repositories/finance.go`;
   - `knowledge/specs/api.md`, `knowledge/specs/accounts.md` (the lock position), `observability.md`;
   - `docs/threat-model.md`, `knowledge/plans/fin.md`;
   - tests.
 - **F8b:**
   - `frontend/src/features/finance/tutor/` (the tabs, the dialog, texts);
-  - `liveRefetch.ts`, `frames.ts`;
+  - use the frame and refresh support shipped in F8a;
   - `knowledge/design/web/pages.md`, `states.md`, `docs/threat-model.md`;
   - Playwright tests in `frontend/e2e/finance-tutor.spec.ts`.
 

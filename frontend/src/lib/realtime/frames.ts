@@ -4,6 +4,7 @@ export const entityKinds = [
   'lesson',
   'ledger',
   'payment_mark',
+  'finance_record',
   'channel',
   'channel_pin',
   'issue',

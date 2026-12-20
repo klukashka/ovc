@@ -792,3 +792,12 @@ For T-14, render names, comments, rejection reasons, lesson titles and file name
 Owner decision of 2026-12-20, pending owner review. For T-5, T-6, T-52 and T-53, scope pending counts to the tutor and relationship even after teaching ends. Name the shared recipient before confirmation. A missing or decided report closes the stale action. Keep the original key and payload for uncertain retries. For T-14 render comments and reasons as text.
 
 For T-13, T-20 and T-35, use the existing relationship-scoped receipt upload limits. Bind only after the payment succeeds under a separate key. A failed bind leaves exactly one payment. Serialize new binds with reversals and reject a new bind after reversal. For T-27 preserve authorized access to the existing receipt and open signed links with `noopener noreferrer`. Check counts in `finance_balances_test.go`, receipt refusal and replay in `finance_receipts_test.go` and tutor actions in `finance-marks.spec.ts`.
+
+## FIN F8a records and monthly reports
+
+Owner decision of 2026-12-20, pending owner review.
+
+- T-5 and T-6. Scope reports, category suggestions, cursors and mutations to the confirmed tutor. Send only the record identifier to that tutor after commit. See `TestFinanceRecordScopeAndValidation` and `TestFinanceRecordReplayReturnsCurrentValuesAndOnlyWritesSignalTheTutor`.
+- T-52. Income and expense records are mutable notes outside the append-only ledger. Edits change historical reports. Check versions on edits and deletions and limit new records to 100 per tutor per UTC day. The forecast shares the charge job’s price resolution. See `TestFinanceRecordDailyLimitAndPagination` and `TestFinanceForecastMatchesNextChargeTick`.
+- T-13, T-27, T-35 and T-41. Bind a tutor’s own receipt without a relationship. Mint version 3 links with kind 11 for that tutor only. Recheck ownership and the current binding at download. Exclude receipt files from exports. See `TestRecordReceiptOnlyMintedForOwner` and `TestRecordChangesRevokeOnlyReleasedPictures`.
+- T-34. Release receipts and quota before removing records during tutor purge. See `TestTutorPurgeReleasesRecordReceiptsOneAtATime`.

@@ -37,7 +37,7 @@ func (p Purge) TutorBatch(ctx context.Context, repos repositories.Repositories, 
 
 func (p Purge) release(ctx context.Context, repos repositories.Repositories, ids []domain.AttachmentID, now time.Time) (int64, error) {
 	var count int64
-	for _, kind := range []domain.ReferenceKind{domain.ReferencePaymentMark, domain.ReferenceLedgerEntry} {
+	for _, kind := range []domain.ReferenceKind{domain.ReferencePaymentMark, domain.ReferenceLedgerEntry, domain.ReferenceFinanceRecord} {
 		removed, err := repos.Finance.RemoveReceiptLinks(ctx, kind, ids)
 		if err != nil {
 			return 0, err

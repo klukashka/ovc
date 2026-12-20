@@ -20,12 +20,19 @@ type receiptBinding struct {
 	item     domain.EntityID
 }
 
+func (b receiptBinding) matchesScope(a repositories.Attachment) bool {
+	if b.kind == domain.ReferenceFinanceRecord {
+		return b.tutor == b.uploader && a.ScopeKind == nil && a.ScopeID == nil
+	}
+	return a.ScopeKind != nil && *a.ScopeKind == domain.ScopeRelationship && a.ScopeID != nil && *a.ScopeID == domain.EntityID(b.card)
+}
+
 func (s *Service) bindReceipt(ctx context.Context, repos repositories.Repositories, b receiptBinding) error {
 	a, err := repos.Attachments.Lock(ctx, b.upload)
 	if err != nil {
 		return err
 	}
-	if a.Context != domain.ContextReceipt || a.UploaderID == nil || *a.UploaderID != b.uploader || a.ScopeKind == nil || *a.ScopeKind != domain.ScopeRelationship || a.ScopeID == nil || *a.ScopeID != domain.EntityID(b.card) || a.QuotaTutorID == nil || *a.QuotaTutorID != b.tutor || a.State != domain.AttachmentPending || a.ExpiresAt == nil {
+	if a.Context != domain.ContextReceipt || a.UploaderID == nil || *a.UploaderID != b.uploader || !b.matchesScope(a) || a.QuotaTutorID == nil || *a.QuotaTutorID != b.tutor || a.State != domain.AttachmentPending || a.ExpiresAt == nil {
 		return ErrNotFound
 	}
 	if _, err := repos.UploadIntents.Lock(ctx, b.upload); err == nil {
