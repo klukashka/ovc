@@ -70,6 +70,63 @@ func TestOccurrenceDatesFollowWeekdaysFirstDateAndEnd(t *testing.T) {
 	}
 }
 
+func TestSeriesEndDateRespectsTheCalendarMonthLimit(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range seriesMonthLimits() {
+		limit := testCase.limit
+		next := limit.AddDays(1)
+		within := schedule.Series{First: testCase.first, Weekdays: []domain.Weekday{limit.Weekday()}, EndDate: &limit}
+		beyond := within
+		beyond.EndDate = &next
+
+		atLimit := within.Problems()
+		afterLimit := beyond.Problems()
+
+		if len(atLimit) != 0 || !slices.Equal(afterLimit, []schedule.Problem{schedule.ProblemEndDate}) {
+			t.Errorf("first %s: problems on %s: %v, on %s: %v", testCase.first, limit, atLimit, next, afterLimit)
+		}
+	}
+}
+
+func TestCountedSeriesCannotIncludeTheDayAfterTheCalendarMonthLimit(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range seriesMonthLimits() {
+		limit := testCase.limit
+		now := limit.Midnight()
+		within := schedule.Series{
+			First: testCase.first, Weekdays: []domain.Weekday{limit.Weekday(), limit.AddDays(1).Weekday()},
+			Start: at(10, 0), Zone: time.UTC, Count: 1,
+		}
+		beyond := within
+		beyond.Count = 2
+
+		one := within.Future(now)
+		two := beyond.Future(now)
+
+		if !one.CountFits || len(one.Occurrences) != 1 || one.Occurrences[0].Date != limit {
+			t.Errorf("first %s: expected one lesson on %s, got %+v", testCase.first, limit, one)
+		}
+		if two.CountFits || !slices.Equal(two.Occurrences, one.Occurrences) {
+			t.Errorf("first %s: expected no second lesson after %s, got %+v", testCase.first, limit, two)
+		}
+	}
+}
+
+type seriesMonthLimit struct {
+	first domain.LocalDate
+	limit domain.LocalDate
+}
+
+func seriesMonthLimits() []seriesMonthLimit {
+	return []seriesMonthLimit{
+		{date(2027, time.August, 31), date(2029, time.February, 28)},
+		{date(2026, time.August, 31), date(2028, time.February, 29)},
+		{date(2027, time.October, 31), date(2029, time.April, 30)},
+		{date(2027, time.July, 31), date(2029, time.January, 31)},
+		{date(2027, time.August, 15), date(2029, time.February, 15)},
+	}
+}
+
 func TestCountedSeriesSkipPastOccurrencesWithoutCountingThem(t *testing.T) {
 	t.Parallel()
 	series := schedule.Series{Weekdays: []domain.Weekday{1, 3}, First: date(2030, time.March, 4), Count: 3, Start: at(10, 0), Zone: zone(t, "Europe/Moscow")}
