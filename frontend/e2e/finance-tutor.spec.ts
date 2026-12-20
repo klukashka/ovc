@@ -762,16 +762,33 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
   diagnostics,
 }) => {
   const { card, lesson } = await pricedLesson(deployment, control, 'scheduled');
-  await visit(page, card.tutor, `/lessons/${lesson}`);
+  const details = `/api/v1/finance/lessons/${lesson}`;
+  await signInThroughTheApi(page, card.tutor);
+  const traffic = trafficAfterReady(page, []);
+  await traffic.initialize();
+  await page.goto(`/lessons/${lesson}`);
+  await expect(button(page, 'Изменить…')).toBeVisible();
+  await expectRefetchedAfterTheSocketIsReady(traffic);
   await button(page, 'Изменить…').click();
   await dialog(page).getByRole('radio', { name: 'Бесплатно' }).check();
   const path = `/finance/lessons/${lesson}/price`;
   const address = `**/api/v1${path}`;
-  const held = new HeldRequests();
-  const release = await held.hold(page, address);
+  let reach: () => void = () => undefined;
+  const intercepted = new Promise<void>((resolve) => {
+    reach = resolve;
+  });
+  let release: () => void = () => undefined;
+  const resumed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(address, async (route) => {
+    reach();
+    await resumed;
+    await route.continue();
+  });
   diagnostics.expectFailure({ method: 'PATCH', path: `/api/v1${path}`, status: 409 });
   try {
-    await Promise.all([page.waitForRequest(address), save(page).click()]);
+    await Promise.all([intercepted, save(page).click()]);
     const changed = await callApi(deployment, await accessToken(deployment, card.tutor), 'PATCH', path, {
       price_override: 55000,
       expected_price_override: null,
@@ -780,7 +797,22 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
     });
     if (changed.status !== 200) throw new Error(`Updating the price answered ${String(changed.status)}`);
 
-    const [read] = await Promise.all([page.waitForResponse(`**/api/v1/finance/lessons/${lesson}`), release()]);
+    let conflictSeen = false;
+    const responses = Promise.all([
+      page.waitForResponse((response) => {
+        if (response.request().method() !== 'PATCH') return false;
+        if (new URL(response.url()).pathname !== `/api/v1${path}`) return false;
+        conflictSeen = true;
+        return true;
+      }),
+      page.waitForResponse(
+        (response) =>
+          conflictSeen && response.request().method() === 'GET' && new URL(response.url()).pathname === details,
+      ),
+    ]);
+    release();
+    const [conflict, read] = await responses;
+    expect(conflict.status()).toBe(409);
 
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Этот урок тем временем изменился. Проверьте данные.')).toBeFocused();
@@ -789,7 +821,8 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
     expect(saved).toMatchObject({ price_override: 55000, free: false });
     await expect(page.getByText('550 ₽')).toBeVisible();
   } finally {
-    await held.releaseAll();
+    release();
+    await page.unroute(address);
   }
 });
 

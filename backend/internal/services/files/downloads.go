@@ -109,6 +109,10 @@ func (s *Service) referencedAddress(ctx context.Context, viewer domain.UserID, i
 		return DownloadAddress{}, err
 	}
 	repos := s.deps.Store.Repositories()
+	reference, valid := parseReference(request.References)
+	if valid && receiptKind(reference.Kind) {
+		return s.receiptForViewer(ctx, repos, viewer, id, reference, request, now)
+	}
 	var visible []visibleReference
 	for _, authorization := range s.references {
 		found, err := authorization.visible(ctx, repos, viewer, id, now)
@@ -117,10 +121,12 @@ func (s *Service) referencedAddress(ctx context.Context, viewer domain.UserID, i
 		}
 		visible = append(visible, found...)
 	}
+	if len(visible) == 0 && !valid && len(request.References) > 0 {
+		return s.receiptForViewer(ctx, repos, viewer, id, DownloadReference{}, request, now)
+	}
 	if len(visible) == 0 || len(request.References) == 0 {
 		return DownloadAddress{}, ErrNotFound
 	}
-	reference, valid := parseReference(request.References)
 	if !valid {
 		return DownloadAddress{}, ErrInvalidReference
 	}
@@ -207,6 +213,9 @@ func (s *Service) download(ctx context.Context, id domain.AttachmentID, token st
 		return Download{}, err
 	}
 	claims, err := s.tokens.verify(token, now)
+	if viewer == nil && receiptTokenLength(token) {
+		claims, err = parseReceiptToken(token, now)
+	}
 	if errors.Is(err, errDownloadTokenExpired) {
 		return Download{}, s.refusedDownload(ctx, id, domain.RefusedExpired)
 	}
@@ -216,13 +225,13 @@ func (s *Service) download(ctx context.Context, id domain.AttachmentID, token st
 	if claims.Attachment != id {
 		return Download{}, s.refusedDownload(ctx, id, domain.RefusedToken, referenceKindAttribute(claims.Reference.Kind))
 	}
-	if _, authorized := s.authorizationOf(claims.Reference.Kind); claims.Reference.Kind != domain.ReferenceMessage && !authorized {
+	if _, authorized := s.authorizationOf(claims.Reference.Kind); claims.Reference.Kind != domain.ReferenceMessage && !authorized && !receiptKind(claims.Reference.Kind) {
 		return Download{}, s.refusedDownload(ctx, id, domain.RefusedToken, referenceKindAttribute(claims.Reference.Kind))
 	}
 	opening, cancelCause := context.WithCancelCause(ctx)
 	cancel := func() { cancelCause(context.Canceled) }
 	deadline := time.AfterFunc(s.deps.Downloads.Open, func() { cancelCause(context.DeadlineExceeded) })
-	download, err := s.openDownload(opening, id, claims, cancel, now, viewer)
+	download, err := s.openDownload(opening, id, claims, cancel, now, viewer, token)
 	if err != nil {
 		deadline.Stop()
 		cause := context.Cause(opening)
@@ -304,7 +313,7 @@ func (b *timedDownloadBody) Close() error {
 }
 
 func (s *Service) openDownload(
-	ctx context.Context, id domain.AttachmentID, claims downloadClaims, cancel context.CancelFunc, now time.Time, viewer *domain.UserID,
+	ctx context.Context, id domain.AttachmentID, claims downloadClaims, cancel context.CancelFunc, now time.Time, viewer *domain.UserID, token string,
 ) (Download, error) {
 	kind := referenceKindAttribute(claims.Reference.Kind)
 	var file repositories.ServableFile
@@ -314,6 +323,8 @@ func (s *Service) openDownload(
 			return Download{}, s.refusedDownload(ctx, id, domain.RefusedToken, kind)
 		}
 		file, err = s.ExportableFile(ctx, s.deps.Store.Repositories(), *viewer, id, claims.Reference, now)
+	} else if receiptKind(claims.Reference.Kind) {
+		file, err = s.verifiedReceipt(ctx, claims, token)
 	} else {
 		file, err = s.servableFile(ctx, s.deps.Store.Repositories(), id, claims.Reference, now)
 	}

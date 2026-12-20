@@ -174,7 +174,7 @@ Infrastructure adapters that keep their own state in PostgreSQL, namely the data
 | `internal/adapters/meeting` | `internal/domain`, `internal/core` |
 | `internal/services` | `internal/domain`, `internal/core`, `internal/repositories`, `internal/adapters`, `internal/schemas`, `internal/exportformat` (from E1b, for `internal/services/export`, pending owner review) |
 | `internal/services/meetings` | `internal/domain`, `internal/core`, `internal/repositories`, `internal/adapters`, `internal/services/outbox` (exported typed recovery outcome only) |
-| `internal/services/finance` | `internal/domain`, `internal/core`, `internal/repositories`, `internal/adapters`, `internal/schemas` |
+| `internal/services/finance` | `internal/domain`, `internal/core`, `internal/repositories`, `internal/adapters`, `internal/schemas`, `internal/services/files` (receipt signing), `internal/services/library` (reference release) |
 | `internal/services/schedule` | `internal/domain`, `internal/domain/schedule`, `internal/core`, `internal/repositories`, `internal/adapters`, `internal/schemas` |
 | `internal/realtime` | `internal/domain`, `internal/core`, `internal/schemas`, `internal/services`, `internal/adapters` (the listener interface) |
 | `internal/api` | `internal/domain`, `internal/core`, `internal/schemas`, `internal/services`, `internal/realtime` |

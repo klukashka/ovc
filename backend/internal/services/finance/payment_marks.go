@@ -91,9 +91,15 @@ func (s *Service) CreatePaymentMark(ctx context.Context, actor domain.StudentAct
 	}
 	var mark repositories.PaymentMark
 	var replay bool
+	var result schemas.PaymentMark
 	err = s.store.WithTx(ctx, func(repos repositories.Repositories) error {
 		if err := s.lockMarkStudent(ctx, repos, actor); err != nil {
 			return err
+		}
+		if body.ReceiptUploadID != nil {
+			if err := repos.TutorProfiles.Lock(ctx, tutor); err != nil {
+				return err
+			}
 		}
 		card, err := repos.Finance.LockMarkCreationCard(ctx, actor.UserID, tutor)
 		if err != nil {
@@ -106,6 +112,10 @@ func (s *Service) CreatePaymentMark(ctx context.Context, actor domain.StudentAct
 		if replay {
 			if mark.StudentID != actor.UserID {
 				return ErrNotFound
+			}
+			result = paymentMark(mark)
+			if mark.State == domain.PaymentPending {
+				return s.populateReceipts(ctx, repos, domain.RoleStudent, actor.UserID, domain.ReferencePaymentMark, receiptTargets{domain.EntityID(mark.ID): &result.Receipt})
 			}
 			return nil
 		}
@@ -126,6 +136,22 @@ func (s *Service) CreatePaymentMark(ctx context.Context, actor domain.StudentAct
 		if err != nil {
 			return err
 		}
+		result = paymentMark(mark)
+		if body.ReceiptUploadID != nil {
+			upload, ok := domain.ParseUUID[domain.AttachmentID](*body.ReceiptUploadID)
+			if !ok {
+				return ErrNotFound
+			}
+			binding := receiptBinding{tutor: tutor, uploader: actor.UserID, card: card, upload: upload, kind: domain.ReferencePaymentMark, item: domain.EntityID(mark.ID)}
+			if err := s.bindReceipt(ctx, repos, binding); err != nil {
+				return err
+			}
+			receipt, err := s.receiptAddress(upload, binding.kind, binding.item, domain.RoleStudent, actor.UserID, now)
+			if err != nil {
+				return err
+			}
+			result.Receipt = &receipt
+		}
 		return savePaymentMark(ctx, repos, request, hash, mark, now)
 	})
 	if err != nil {
@@ -134,7 +160,7 @@ func (s *Service) CreatePaymentMark(ctx context.Context, actor domain.StudentAct
 	if !replay {
 		s.logPaymentMark(ctx, "finance.mark_created", mark)
 	}
-	return paymentMark(mark), nil
+	return result, nil
 }
 
 func (s *Service) reserveMark(ctx context.Context, repos repositories.Repositories, student, tutor domain.UserID, card domain.RelationshipID, now time.Time) error {
@@ -167,8 +193,17 @@ func (s *Service) reserveMark(ctx context.Context, repos repositories.Repositori
 
 func (s *Service) DeletePaymentMark(ctx context.Context, actor domain.StudentActor, id domain.PaymentMarkID) error {
 	var mark repositories.PaymentMark
-	err := s.store.WithTx(ctx, func(repos repositories.Repositories) error {
+	write := func(repos repositories.Repositories) error {
 		if err := s.lockMarkStudent(ctx, repos, actor); err != nil {
+			return err
+		}
+		quotaTutor, err := repos.Finance.MarkReceiptTutor(ctx, actor.UserID, id)
+		hasReceipt := err == nil
+		if hasReceipt {
+			if err := repos.TutorProfiles.Lock(ctx, quotaTutor); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, repositories.ErrNotFound) {
 			return err
 		}
 		card, err := repos.Finance.LockMarkDeletionCard(ctx, actor.UserID, id)
@@ -182,11 +217,30 @@ func (s *Service) DeletePaymentMark(ctx context.Context, actor domain.StudentAct
 		if mark.State != domain.PaymentPending {
 			return ErrNotEditable
 		}
+		if hasReceipt {
+			if quotaTutor != card.TutorID {
+				return errLinkChanged
+			}
+			now, err := s.clock.InstantWithin(ctx, repos.TestClock)
+			if err != nil {
+				return err
+			}
+			if err := s.removeMarkReceipts(ctx, repos, []domain.PaymentMarkID{id}, now); err != nil {
+				return err
+			}
+		}
 		if err := repos.Finance.DeletePaymentMark(ctx, actor.UserID, id); err != nil {
 			return err
 		}
 		return signalPaymentMark(ctx, repos, mark)
-	})
+	}
+	err := s.store.WithTx(ctx, write)
+	if errors.Is(err, errLinkChanged) {
+		err = s.store.WithTx(ctx, write)
+	}
+	if errors.Is(err, errLinkChanged) {
+		return ErrConflict
+	}
 	if err != nil {
 		return scoped(err)
 	}

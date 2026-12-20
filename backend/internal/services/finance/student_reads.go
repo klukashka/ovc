@@ -86,7 +86,19 @@ func (s *Service) StudentHistory(ctx context.Context, student, tutor domain.User
 			return err
 		}
 		result.Marks = paymentMarks(marks)
-		return nil
+		if err := s.markReceipts(ctx, repos, domain.RoleStudent, student, result.Marks); err != nil {
+			return err
+		}
+		targets := make(receiptTargets)
+		for i := range result.Entries {
+			item := &result.Entries[i]
+			if item.Kind == "payment" {
+				if err := targets.add(item.ID, &item.Receipt); err != nil {
+					return err
+				}
+			}
+		}
+		return s.populateReceipts(ctx, repos, domain.RoleStudent, student, domain.ReferenceLedgerEntry, targets)
 	})
 	return result, scoped(err)
 }
@@ -172,7 +184,7 @@ func (s *Service) TutorPaymentMarks(ctx context.Context, tutor domain.UserID, id
 			return err
 		}
 		result.Marks = paymentMarks(rows)
-		return nil
+		return s.markReceipts(ctx, repos, domain.RoleTutor, tutor, result.Marks)
 	})
 	return result, scoped(err)
 }
