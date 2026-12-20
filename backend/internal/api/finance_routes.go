@@ -53,6 +53,7 @@ func (r *router) registerFinance() {
 	registerMoneyWrite(r, "finance-payment", "/students/{id}/payments", r.finance.Payment)
 	registerMoneyWrite(r, "finance-correction", "/students/{id}/corrections", r.finance.Correction)
 	registerMoneyWrite(r, "finance-fine", "/lessons/{id}/fines", r.finance.Fine)
+	registerMoneyWrite(r, "finance-payment-receipt", "/entries/{id}/receipt", r.finance.BindPaymentReceipt)
 	registerMoneyWrite(r, "finance-reverse", "/entries/{id}/reverse", r.finance.Reverse)
 	registerMoneyWrite(r, "finance-carry-over", "/students/{id}/carry-overs", r.finance.CarryOver)
 	registerMoneyWrite(r, "finance-undo", "/carry-overs/{id}/undo", r.finance.Undo)
@@ -74,10 +75,10 @@ func (r *router) registerFinance() {
 	registerFinancePatch(r, "finance-lesson-price", "/lessons/{id}/price", r.finance.ChangeLessonPrice)
 }
 
-func registerMoneyWrite[ID ~[16]byte, In any](r *router, name, path string, write func(context.Context, domain.TutorActor, ID, string, In) (schemas.MoneyResult, error)) {
+func registerMoneyWrite[ID ~[16]byte, In, Out any](r *router, name, path string, write func(context.Context, domain.TutorActor, ID, string, In) (Out, error)) {
 	op := operation(name, http.MethodPost, financePath+path)
 	op.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict)
-	register(r, op, AudienceTutor, func(ctx context.Context, input *moneyInput[In]) (*financeOutput[schemas.MoneyResult], error) {
+	register(r, op, AudienceTutor, func(ctx context.Context, input *moneyInput[In]) (*financeOutput[Out], error) {
 		if err := requireJSON(ctx, input.ContentType); err != nil {
 			return nil, err
 		}
@@ -89,7 +90,7 @@ func registerMoneyWrite[ID ~[16]byte, In any](r *router, name, path string, writ
 		if err != nil {
 			return nil, r.financeError(ctx, err)
 		}
-		return &financeOutput[schemas.MoneyResult]{CacheControl: noStore, Body: body}, nil
+		return &financeOutput[Out]{CacheControl: noStore, Body: body}, nil
 	})
 }
 

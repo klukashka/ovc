@@ -136,6 +136,7 @@ type Service struct {
 	hourly         *hourlyUploads
 	libraryHourly  *hourlyUploads
 	homeworkHourly *hourlyUploads
+	receiptHourly  *hourlyUploads
 	tokens         downloadTokens
 	references     []referenceAuthorization
 	recoveryMutex  sync.Mutex
@@ -152,6 +153,7 @@ func New(dependencies Dependencies) *Service {
 		deps: dependencies, gate: newGate(), decodes: newDecodeBudget(decodeBudgetBytes),
 		avatarReads: make(chan struct{}, avatarReadSlots), downloads: make(chan struct{}, downloadSlots), programPages: make(chan struct{}, 2),
 		hourly: newHourlyUploads(domain.ChatUploadsPerHour), libraryHourly: newHourlyUploads(domain.LibraryUploadsPerHour),
+		receiptHourly:  newHourlyUploads(domain.ReceiptUploadsPerHour),
 		homeworkHourly: newHourlyUploads(domain.HomeworkUploadsPerHour), tokens: downloadTokens{keys: dependencies.Keys},
 		references: []referenceAuthorization{
 			materialAuthorization{}, templateAuthorization{}, lessonAuthorization{}, issueSnapshotAuthorization{}, answerAuthorization{}, reviewItemAuthorization{},
@@ -585,7 +587,7 @@ func (s *Service) PurgeUploadsOf(ctx context.Context, repos repositories.Reposit
 }
 
 var deletableKeyPrefixes = []string{
-	domain.AvatarKeyPrefix, domain.ChatKeyPrefix, domain.LibraryKeyPrefix, domain.PromptImageKeyPrefix, domain.AnswerKeyPrefix,
+	domain.ReceiptKeyPrefix, domain.AvatarKeyPrefix, domain.ChatKeyPrefix, domain.LibraryKeyPrefix, domain.PromptImageKeyPrefix, domain.AnswerKeyPrefix,
 	domain.CorrectedKeyPrefix,
 }
 
@@ -650,6 +652,7 @@ func (s *Service) ExpirePending(ctx context.Context, now time.Time) (int64, erro
 	var expired int64
 	sweeps := []func(context.Context, repositories.Repositories, time.Time) (int, error){
 		s.expireBatch, s.expireAgedUploadingBatch, s.expireUnbindableBatch, s.expireUnbindableLibraryBatch, s.expireUnbindableHomeworkBatch,
+		s.expireUnbindableReceiptBatch,
 	}
 	for _, sweep := range sweeps {
 		for range expireRounds {
@@ -689,6 +692,14 @@ func (s *Service) expireUnbindableBatch(ctx context.Context, repos repositories.
 
 func (s *Service) expireUnbindableLibraryBatch(ctx context.Context, repos repositories.Repositories, now time.Time) (int, error) {
 	ids, err := repos.Attachments.ClaimUnbindableLibrary(ctx, expireBatch)
+	if err != nil {
+		return 0, err
+	}
+	return len(ids), s.discardAll(ctx, repos, ids, now)
+}
+
+func (s *Service) expireUnbindableReceiptBatch(ctx context.Context, repos repositories.Repositories, now time.Time) (int, error) {
+	ids, err := repos.Attachments.ClaimUnbindableReceipt(ctx, expireBatch)
 	if err != nil {
 		return 0, err
 	}

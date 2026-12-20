@@ -164,6 +164,42 @@ func (q *Queries) ClaimUnbindableLibraryUploads(ctx context.Context, batchSize i
 	return items, nil
 }
 
+const claimUnbindableReceiptUploads = `-- name: ClaimUnbindableReceiptUploads :many
+SELECT a.id FROM attachments AS a
+WHERE a.state = 'pending' AND a.context = 'receipt'
+    AND NOT EXISTS (
+        SELECT 1 FROM relationships AS r
+        JOIN users AS uploader ON uploader.id = a.uploader_id
+        WHERE a.scope_kind = 'relationship' AND r.id = a.scope_id AND r.tutor_id = a.quota_tutor_id
+            AND uploader.state NOT IN ('blocked', 'deleted')
+            AND ((r.student_id = a.uploader_id AND r.state = 'active')
+                OR (r.tutor_id = a.uploader_id AND r.state <> 'discarded'))
+    )
+ORDER BY a.id
+LIMIT $1
+FOR UPDATE OF a SKIP LOCKED
+`
+
+func (q *Queries) ClaimUnbindableReceiptUploads(ctx context.Context, batchSize int32) ([]domain.AttachmentID, error) {
+	rows, err := q.db.Query(ctx, claimUnbindableReceiptUploads, batchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []domain.AttachmentID
+	for rows.Next() {
+		var id domain.AttachmentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const completeUpload = `-- name: CompleteUpload :execrows
 UPDATE attachments
 SET state = 'pending', media_type = $1::text, size_bytes = $2::bigint,
@@ -658,6 +694,41 @@ func (q *Queries) NameUploadingAttachment(ctx context.Context, arg NameUploading
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const receiptAllowanceUse = `-- name: ReceiptAllowanceUse :one
+SELECT COALESCE(sum(CASE WHEN a.state = 'uploading' THEN a.reserved_bytes ELSE a.size_bytes END), 0)::bigint
+FROM attachments AS a
+WHERE a.context = 'receipt' AND a.state <> 'deleted'
+    AND a.uploader_id = $1::uuid AND a.scope_id = $2::uuid
+    AND ($3::uuid IS NULL OR a.id <> $3::uuid)
+    AND ((a.state = 'uploading' AND a.created_at > $4::timestamptz)
+        OR (a.state = 'pending' AND a.expires_at > $5::timestamptz)
+        OR (a.state = 'bound' AND EXISTS (
+            SELECT 1 FROM attachment_references AS ref JOIN payment_marks AS m ON m.id = ref.ref_id
+            WHERE ref.attachment_id = a.id AND ref.ref_kind = 'payment_mark' AND m.state IN ('pending', 'rejected')
+        )))
+`
+
+type ReceiptAllowanceUseParams struct {
+	StudentID      pgtype.UUID
+	RelationshipID pgtype.UUID
+	Excluded       pgtype.UUID
+	UploadingSince time.Time
+	Now            time.Time
+}
+
+func (q *Queries) ReceiptAllowanceUse(ctx context.Context, arg ReceiptAllowanceUseParams) (int64, error) {
+	row := q.db.QueryRow(ctx, receiptAllowanceUse,
+		arg.StudentID,
+		arg.RelationshipID,
+		arg.Excluded,
+		arg.UploadingSince,
+		arg.Now,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const recordMultipartUpload = `-- name: RecordMultipartUpload :execrows

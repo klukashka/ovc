@@ -149,12 +149,12 @@ func NewHomework(
 	}), nil
 }
 
-func NewFinance(logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source, random core.RandomSource) (*finance.Service, error) {
+func NewFinance(logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source, random core.RandomSource, fileService *files.Service) (*finance.Service, error) {
 	keys, err := core.DeriveKeys(settings.JWTSecret)
 	if err != nil {
 		return nil, err
 	}
-	return finance.New(repositories.NewStore(database.Pool), source, logger, random, keys), nil
+	return finance.New(repositories.NewStore(database.Pool), source, logger, random, keys, fileService), nil
 }
 
 func NewSchedule(
@@ -327,7 +327,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 	if err != nil {
 		return nil, err
 	}
-	financeJobs := finance.New(store, source, logger, random, keys)
+	financeJobs := finance.New(store, source, logger, random, keys, fileService)
 	lessonJobs := schedule.NewJobs(scheduleService, schedule.DefaultJobSettings())
 	lanes := []worker.Lane{
 		{Name: domain.LaneProviderCall, Concurrency: providerLaneConcurrency, PerformMeetingRecovery: meetingService.Cleanup, Perform: lifecycle.CheckEndedHint},

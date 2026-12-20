@@ -799,6 +799,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/entries/{id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["finance-payment-receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/entries/{id}/reverse": {
         parameters: {
             query?: never;
@@ -4060,12 +4076,18 @@ export interface components {
             note?: string | null;
             /** Format: date */
             paid_on: string;
+            /** Format: uuid */
+            receipt_upload_id?: string | null;
         };
         PaymentMarkReject: {
             reason?: string | null;
         };
         PaymentMarks: {
             marks: components["schemas"]["PaymentMark"][];
+        };
+        PaymentReceiptCreate: {
+            /** Format: uuid */
+            receipt_upload_id: string;
         };
         PinRequest: {
             message_id: string;
@@ -10628,6 +10650,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MoneyResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "finance-payment-receipt": {
+        parameters: {
+            query?: never;
+            header: {
+                "Content-Type"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentReceiptCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReceipt"];
                 };
             };
             /** @description Bad Request */
@@ -23355,7 +23497,7 @@ export interface operations {
     "uploads-create": {
         parameters: {
             query: {
-                context: "avatar" | "chat" | "library" | "prompt_image" | "answer" | "corrected";
+                context: "avatar" | "chat" | "library" | "prompt_image" | "answer" | "corrected" | "receipt";
                 scope?: string;
             };
             header?: never;
@@ -24140,7 +24282,7 @@ export const pathsApiV1ProgramsScopeIdLessonsLesson_idHomeworkPutParametersPathS
 export const pathsApiV1ProgramsScopeIdLessonsLesson_idMaterialsPutParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons/{lesson_id}/materials"]["put"]["parameters"]["path"]["scope"]> = ["students", "groups"];
 export const pathsApiV1ProgramsScopeIdLessonsLesson_idPublicationPostParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons/{lesson_id}/publication"]["post"]["parameters"]["path"]["scope"]> = ["students", "groups"];
 export const pathsApiV1StudentsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/students"]["get"]["parameters"]["query"]["state"]> = ["active", "invited", "ended", "lessons"];
-export const pathsApiV1UploadsPostParametersQueryContextValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/uploads"]["post"]["parameters"]["query"]["context"]> = ["avatar", "chat", "library", "prompt_image", "answer", "corrected"];
+export const pathsApiV1UploadsPostParametersQueryContextValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/uploads"]["post"]["parameters"]["query"]["context"]> = ["avatar", "chat", "library", "prompt_image", "answer", "corrected", "receipt"];
 export const attendanceChangeMarkValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AttendanceChange"]["mark"]> = ["present", "absent_free", "absent_charged", "not_held"];
 export const attendanceChangeReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AttendanceChange"]["reason"]> = ["tutor", "illness", "student_skip", "holiday"];
 export const attendanceResultMarkValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AttendanceResult"]["mark"]> = ["present", "absent_free", "absent_charged", "not_held"];
