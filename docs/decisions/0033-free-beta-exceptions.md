@@ -1,0 +1,52 @@
+# ADR-0033: Free public beta operating exceptions
+
+- Status: owner decision, 2026-12-20, wording pending owner review
+- Reviewed: scope approved by the owner on 2026-12-20, final text pending
+- Decider: project owner
+- Related: [data residency](0008-hosting-and-data-residency.md), [pilot deployment](0013-pilot-deployment.md), [registration](0032-public-beta-eligibility.md), [release criteria](../roadmap.md#before-the-pilot)
+
+## Context
+
+The free beta run by an individual uses an existing installation. The pilot design assumes a different infrastructure, an empty initial database and a longer recovery window. Recreating a test account could discard genuine acceptance history. This record specifies the transition and its limits. Public activation is a separate owner decision.
+
+## Decision
+
+These exceptions are confined to this free beta. Review them at a change of operator, provider, data scope or recovery design. They expire when the free beta ends or the individual entrepreneur takes over, whichever comes first. The owner must close or replace each exception before relying on it beyond that boundary.
+
+### Existing account
+
+Allow one existing verified tutor controlled by the owner to continue as an ordinary tutor under [ADR-0032](0032-public-beta-eligibility.md). Immediately before opening registration, repeat the [aggregate checks](../../knowledge/reviews/free-beta-readiness-47db979b.md#account-transition). Require the same owner-controlled account, current separate consent and agreement records with valid timestamps, ordinary quotas, no additional privileges and no live test or student data. Leave historical deletion markers to the normal cleanup process. Preserve existing acceptance records without copying, backdating or inferring consent. If any condition fails, keep registration closed and prepare a clean database or obtain a separate transition decision. Do not delete or promote an account as part of the check.
+
+### Hosting, backups and recovery
+
+For this installation only, amend the hosting and backup choices of ADR-0008 and ADR-0013. Use VK Cloud for the application, private object storage and a separate private backup bucket. Use daily encrypted PostgreSQL base backups, native WAL archiving and hourly encrypted file checkpoints. Retain seven days plus the base and segments needed at the start of the window. Check archive backlog and free space. Keep recovery access outside the VM. Explicitly accept the common provider failure risk.
+
+Accept a clean, network-isolated restore on a separate Mac in place of the new-VM drill for this beta. Verify a non-empty file against its database reference and original digest. Use a common recovery point for files and database. The WAL timeout alone cannot bound combined data loss. Before reopening after a restore, reconcile later deletions and access changes, verify integrity and obtain an operator decision. Do not claim a full seven-day window until the oldest required point and its chain have been verified.
+
+### SSH access
+
+For the free beta only, the owner accepts SSH from changing source addresses instead of the named source addresses in ADR-0013. The operator has no fixed address. Keep public-key authentication, refuse root, password and keyboard-interactive login, and keep host firewall rate limiting on IPv4 and IPv6. This exception authorises no new accounts, keys, ports or agent access. It grants no public database access.
+
+The operator verifies these controls at cutover and after access changes. If a control fails or a key is suspected compromised, use the provider console to restrict access and revoke affected keys before resuming remote administration. Before this exception expires, test a private management path or named sources and emergency console access before removing the existing route.
+
+### Mail and logs
+
+Allow Timeweb SMTP with manual handling of authenticated permanent bounces and complaints in place of automated intake. The owner checks delivery failures and support reports daily, confirms source, event time and affected account, and applies the [operator procedure](../../knowledge/specs/accounts.md) once. Reject stale or duplicate reports. Never use a complaint to block login. If reliable receipt or suppression fails, suspend optional mail until resolved. Confirm the reporting channel and provider terms before launch. Domain authentication and delivery checks still apply.
+
+Defer final operational evidence of host journal retention and provider log rotation until the commercial transition. Before activation, confirm that the mail contract meets the 30-day cap in [ADR-0024](0024-legal-documents-and-student-data.md). Keep existing minimisation, disclosure and retention obligations. This grants no extension of any retention limit. Resolve conflicting contract terms or an observed overrun before processing affected data. Keep credentials, message bodies and private records out of audit evidence.
+
+### Release process and disabled features
+
+Defer removal of the pre-release tooling until the commercial transition. This scheduling exception does not grant permission to use stacked gates, relaxed reruns or reduced review after the first real user. Apply the stricter rules of [ADR-0011](0011-tiered-verification.md) and [ADR-0018](0018-targeted-checks-and-merge-gate.md) at that boundary. Keep the full security review, change checks, exact-tree gate and explicit owner approval for merging. Keep real video, recording, web push and external sign-in disabled pending their own decisions. The [private rehearsal](0031-private-rehearsal.md) remains isolated.
+
+## Alternatives considered
+
+A fresh database remains the fallback if eligibility changes. The original pilot infrastructure remains an option for the next release. Automatic provider feedback would reduce operator workload but requires a verified event source.
+
+## Consequences
+
+The owner tracks the [open checks](../../knowledge/reviews/free-beta-readiness-47db979b.md#activation-checklist) before switching traffic. If a condition ceases to hold, stop the affected operation, preserve evidence and reassess the exception. These decisions do not authorise unrestricted rollout or replace review of the final texts.
+
+## Where it is applied
+
+The [roadmap](../roadmap.md#before-the-pilot) identifies the beta scope. This decision changes neither runtime configuration nor verification permissions.
