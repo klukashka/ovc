@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"ovc/backend/internal/dbgen"
 	"ovc/backend/internal/domain"
 )
@@ -23,6 +25,46 @@ type Notifications struct {
 func (r Notifications) Insert(ctx context.Context, row NewNotification) (bool, error) {
 	rows, err := r.queries.InsertNotification(ctx, row)
 	return applied(rows, err, "insert notification")
+}
+
+type StudentNotification struct {
+	ID             domain.NotificationID
+	Student        domain.UserID
+	Submission     domain.SubmissionID
+	Relationship   domain.RelationshipID
+	IdempotencyKey string
+}
+
+func (r Notifications) InsertStudents(
+	ctx context.Context, tutor domain.UserID, event domain.NotificationEvent, students []StudentNotification, now time.Time,
+) ([]domain.NotificationSignal, error) {
+	if len(students) == 0 {
+		return nil, nil
+	}
+	params := dbgen.InsertStudentNotificationsParams{
+		TutorID: uuidOf(tutor), Event: string(event), CreatedAt: now,
+		Ids:             make([]pgtype.UUID, len(students)),
+		UserIds:         make([]pgtype.UUID, len(students)),
+		SubjectIds:      make([]pgtype.UUID, len(students)),
+		RelationshipIds: make([]pgtype.UUID, len(students)),
+		IdempotencyKeys: make([]string, len(students)),
+	}
+	for i, student := range students {
+		params.Ids[i] = uuidOf(student.ID)
+		params.UserIds[i] = uuidOf(student.Student)
+		params.SubjectIds[i] = uuidOf(student.Submission)
+		params.RelationshipIds[i] = uuidOf(student.Relationship)
+		params.IdempotencyKeys[i] = student.IdempotencyKey
+	}
+	rows, err := r.queries.InsertStudentNotifications(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("insert student notifications: %w", err)
+	}
+	signals := make([]domain.NotificationSignal, 0, len(rows))
+	for _, row := range rows {
+		signals = append(signals, domain.NotificationSignal{User: row.UserID, Notification: row.ID})
+	}
+	return signals, nil
 }
 
 func (r Notifications) DeleteNaming(ctx context.Context, account domain.UserID) (int64, error) {
