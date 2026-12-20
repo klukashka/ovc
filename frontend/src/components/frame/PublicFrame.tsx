@@ -2,6 +2,7 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
+  createContext,
   useCallback,
   useLayoutEffect,
   useRef,
@@ -11,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useScheduler } from '../../app/clock.ts';
 import { signInAddress } from '../../routes/access.ts';
 import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
-import { Link, Outlet, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 
 import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
 import { useApiClient } from '../../lib/api/client.ts';
@@ -34,7 +35,7 @@ function HomeLink(): ReactElement {
   );
 }
 
-function SignInLinks(): ReactElement {
+function SignInLinks({ welcome = false }: { readonly welcome?: boolean }): ReactElement {
   const { t } = useTranslation();
   return (
     <nav aria-label={t('frame.navigation')} className="flex items-center gap-1.5 tablet:gap-2">
@@ -42,7 +43,7 @@ function SignInLinks(): ReactElement {
         {t('public.signIn')}
       </Link>
       <Link to="/signup" className={`${primaryButtonClass} ${headerButtonSize}`}>
-        {t('public.signUp')}
+        {t(welcome ? 'public.createAccount' : 'public.signUp')}
       </Link>
     </nav>
   );
@@ -84,32 +85,38 @@ function useFocusKeptAcrossLayouts(wide: boolean): LayoutFocus {
   return { headerRef, recordLeavingFocus };
 }
 
-function SignedOutHeader(): ReactElement {
+export const WelcomeLinksContext = createContext<HTMLDivElement | null>(null);
+
+function SignedOutHeader({ setLinks }: { readonly setLinks: (target: HTMLDivElement | null) => void }): ReactElement {
+  const welcome = useLocation().pathname === '/';
   const wide = useMediaQuery(wideLayoutQuery);
   const { headerRef, recordLeavingFocus } = useFocusKeptAcrossLayouts(wide);
-  if (wide) {
-    return (
-      <header ref={headerRef} className={headerClass}>
-        <LayoutFocusWitness key="wide" onLayoutLeft={recordLeavingFocus} />
-        <HomeLink />
-        <LanguageSwitch />
-        <ThemeSwitch />
-        <SignInLinks />
-      </header>
-    );
-  }
+  const narrowClass = 'mx-auto flex w-full max-w-page flex-wrap items-center px-4 py-4 tablet:px-8';
   return (
-    <header ref={headerRef} className="mx-auto flex w-full max-w-page flex-wrap items-center px-4 py-4 tablet:px-8">
-      <LayoutFocusWitness key="narrow" onLayoutLeft={recordLeavingFocus} />
+    <header
+      id={welcome ? 'top' : undefined}
+      ref={headerRef}
+      className={welcome ? 'welcome-header' : wide ? headerClass : narrowClass}
+    >
+      <LayoutFocusWitness key={wide ? 'wide' : 'narrow'} onLayoutLeft={recordLeavingFocus} />
       <HomeLink />
-      <SignInLinks />
-      <div className="flex w-full">
-        <div className="flex items-center rounded-sm bg-hover p-0.5">
-          <LanguageSwitch placement="strip" />
-          <span aria-hidden="true" className="mx-1 h-6 w-px bg-border-strong" />
-          <ThemeSwitch placement="strip" />
+      {welcome ? <div ref={setLinks} className="contents" /> : null}
+      {wide ? null : <SignInLinks welcome={welcome} />}
+      {welcome || wide ? (
+        <div className={welcome ? 'welcome-switches' : 'contents'}>
+          <LanguageSwitch />
+          <ThemeSwitch />
         </div>
-      </div>
+      ) : (
+        <div className="flex w-full">
+          <div className="flex items-center rounded-sm bg-hover p-0.5">
+            <LanguageSwitch placement="strip" />
+            <span aria-hidden="true" className="mx-1 h-6 w-px bg-border-strong" />
+            <ThemeSwitch placement="strip" />
+          </div>
+        </div>
+      )}
+      {wide ? <SignInLinks welcome={welcome} /> : null}
     </header>
   );
 }
@@ -128,6 +135,7 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
     undefined,
     () => signInPageReadyOrLimit(scheduler),
   );
+  const [links, setLinks] = useState<HTMLDivElement | null>(null);
   const [languageNotSaved, setLanguageNotSaved] = useState(false);
   const latestLanguageSave = useRef(0);
   const previousLanguageSave = useRef<Promise<void>>(Promise.resolve());
@@ -186,7 +194,7 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
           </ActionButton>
         </header>
       ) : (
-        <SignedOutHeader />
+        <SignedOutHeader setLinks={setLinks} />
       )}
       {signedIn && languageNotSaved ? (
         <p role="alert" className="mx-auto w-full max-w-page px-4 text-small text-danger tablet:px-8 desktop:px-14">
@@ -203,7 +211,7 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
         tabIndex={-1}
         className="mx-auto w-full max-w-page px-4 py-10 outline-none tablet:px-8 desktop:px-14"
       >
-        {children ?? <Outlet />}
+        <WelcomeLinksContext value={links}>{children ?? <Outlet />}</WelcomeLinksContext>
       </main>
     </div>
   );

@@ -15,6 +15,7 @@ import { type FakeAccountSeed, FakeAuthServer, manualScheduler, memoryLocks } fr
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
 import { memoryPreferenceStore } from '../../lib/preferences/store.ts';
+import { WelcomePage } from '../../features/welcome/WelcomePage.tsx';
 import { PublicFrame } from './PublicFrame.tsx';
 
 afterEach(() => {
@@ -70,6 +71,7 @@ function switchableMediaQueries(matching: readonly string[]): {
 async function showPublicFrame(
   account: 'signedIn' | 'signedOut' = 'signedIn',
   queries: MediaQueries = fixedMediaQueries([]),
+  welcome = false,
 ): Promise<ShownFrame> {
   const server = new FakeAuthServer();
   server.addAccount(firstAccount);
@@ -84,7 +86,10 @@ async function showPublicFrame(
     await session.signIn(firstAccount.email, firstAccount.password);
   }
   const i18n = await createI18n('ru');
-  const router = createMemoryRouter([{ path: '/', element: <PublicFrame /> }], { initialEntries: ['/'] });
+  const router = createMemoryRouter(
+    [{ path: '/', element: <PublicFrame>{welcome ? <WelcomePage /> : null}</PublicFrame> }],
+    { initialEntries: ['/'] },
+  );
   render(
     <MediaQueriesContext value={queries}>
       <PreferencesContext value={memoryPreferenceStore()}>
@@ -139,6 +144,23 @@ function signedInAccount(session: Session): string | null {
 }
 
 describe('PublicFrame theme switch', () => {
+  test('only the wide Welcome header links to tour sections', async () => {
+    const media = switchableMediaQueries([wideLayoutQuery]);
+    await showPublicFrame('signedOut', media.queries, true);
+    const nav = await screen.findByRole('navigation', { name: 'Разделы страницы' });
+    const links = [...nav.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    screen.getByRole('link', { name: 'Возможности' }).focus();
+
+    act(() => {
+      media.match([]);
+    });
+
+    expect(links).toEqual(['#example', '#tools', '#start', '#faq']);
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'OVC' }));
+    expect(screen.queryByRole('navigation', { name: 'Разделы страницы' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Создать аккаунт' }).getAttribute('href')).toBe('/signup');
+  });
+
   test('the theme switch is absent while someone is signed in', async () => {
     await showPublicFrame();
 

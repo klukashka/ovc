@@ -6,37 +6,131 @@ Recording states apply once recordings land [after the MVP](../../../docs/roadma
 
 ## Welcome
 
-Redesign R10, pending owner review. The heading is the global `page.welcome` text; every other row belongs to the lazy `welcome` section. The footer uses the existing legal page titles. The video wording has unverified live conferencing checks until tested against a real BigBlueButton server.
+The public tour uses local examples only. Its title joins the three headline lines with spaces. The frame loads the section links with its base catalogue. The legal links reuse the document titles.
 
-| Key | English | Русский |
-|---|---|---|
-| `page.welcome` | Lessons, homework and messages in one place | Уроки, задания и общение в одном месте |
-| `welcome.intro` | A workspace for private tutors who teach adults. | Рабочее место для частных репетиторов, которые занимаются со взрослыми. |
+| Key | English | Russian |
+| --- | --- | --- |
+| `page.welcome` | From scheduling to reviewing homework | От расписания до проверки домашней работы |
+| `welcome.close` | Close | Закрыть |
+| `welcome.dismiss` | Got it | Понятно |
 | `welcome.primary` | Create an account | Создать аккаунт |
-| `welcome.capabilities` | Capabilities | Возможности |
-| `welcome.video` | Video lessons in the browser, with the lesson presentation. | Видеоуроки в браузере, с презентацией урока. |
-| `welcome.chats` | Direct and group chats with files. | Личные и групповые чаты с файлами. |
-| `welcome.schedule` | One-off lessons and weekly series, with email reminders to students. | Разовые уроки и еженедельные серии, напоминания ученикам на почту. |
-| `welcome.homework` | Self-checking tests and tasks you review. | Тесты, которые проверяются сами, и задания на проверку. |
-| `welcome.students` | Students and groups; a student can study with several tutors. | Ученики и группы; ученик может заниматься у нескольких репетиторов. |
-| `welcome.data` | Export your own data as one archive. | Выгрузка своих данных одним архивом. |
-| `welcome.steps` | How to start | Как начать |
-| `welcome.step1` | Create a tutor account. | Создайте аккаунт репетитора. |
-| `welcome.step2` | Invite a student by link or give them your code. | Пригласите ученика по ссылке или дайте ему код. |
-| `welcome.step3` | Schedule a lesson and teach it in the browser. | Назначьте урок и проведите его в браузере. |
-| `welcome.questions` | Questions | Вопросы |
-| `welcome.question1` | Who is OVC for? | Кому подходит OVC? |
-| `welcome.answer1` | Private tutors who teach adult students. | Частным репетиторам, которые занимаются со взрослыми учениками. |
-| `welcome.question2` | How does a student join? | Как ученику присоединиться? |
-| `welcome.answer2` | Through the tutor's invitation, or with the tutor's code at sign-up. | По приглашению репетитора или с его кодом при регистрации. |
-| `welcome.question3` | Where are the service's documents? | Где прочитать документы сервиса? |
-| `welcome.answer3` | Their links are at the bottom of the page. | Ссылки на них — внизу страницы. |
-| `welcome.example` | Example lesson | Пример урока |
-| `welcome.exampleTitle` | Conversation practice | Разговорная практика |
-| `welcome.exampleTime` | Wednesday, 18:00 | Среда, 18:00 |
-| `welcome.exampleDuration` | 60 minutes | 60 минут |
-| `welcome.exampleParticipant` | Student | Ученик |
+| `welcome.kicker` | For private tutors | Для частных репетиторов |
+| `welcome.first` | From scheduling | От расписания |
+| `welcome.second` | to reviewing | до проверки |
+| `welcome.third` | homework | домашней работы |
+| `welcome.intro` | Teach online in your browser and assign homework. OVC grades quizzes so you can focus on giving feedback. | Проводите видеоуроки в браузере и задавайте домашнюю работу. OVC проверит тесты, а вы сможете прокомментировать решения учеников. |
+| `welcome.explore` | View example | Посмотреть пример |
+| `welcome.sample` | Example | Пример |
+| `welcome.join` | I'm a student. How do I join? | Я ученик. Как присоединиться? |
+| `welcome.today` | Today | Сегодня |
+| `welcome.date` | Wednesday, April 16 | Среда, 16 апреля |
+| `welcome.mon` | Mon | Пн |
+| `welcome.tue` | Tue | Вт |
+| `welcome.wed` | Wed | Ср |
+| `welcome.thu` | Thu | Чт |
+| `welcome.fri` | Fri | Пт |
+| `welcome.sat` | Sat | Сб |
+| `welcome.sun` | Sun | Вс |
+| `welcome.initials` | SM | СМ |
+| `welcome.meeting` | 18:00 – 19:00 · Sasha Mironov | 18:00 – 19:00 · Саша Миронов |
+| `welcome.mathTitle` | Quadratic equations | Квадратные уравнения |
+| `welcome.attention` | Needs attention | Требует внимания |
+| `welcome.waiting` | 2 submissions to review | 2 работы ждут проверки |
+| `welcome.unread` | 1 unread chat | 1 непрочитанный чат |
+| `welcome.caption` | Sample tutor dashboard | Пример кабинета репетитора |
+| `welcome.example` | How a lesson works | Как проходит занятие |
+| `welcome.description` | See how Sasha explores a topic in class and corrects a mistake at home. | Посмотрите, как Саша разбирает тему на уроке и исправляет ошибку дома. |
+| `welcome.subject` | Subject | Предмет |
+| `welcome.math` | Math | Математика |
+| `welcome.english` | English | Английский |
+| `welcome.stages` | Lesson stage | Этап занятия |
+| `welcome.lesson` | Video lesson | Видеоурок |
+| `welcome.lessonBody` | Open the lesson from your calendar. Share a presentation and work through an example on the whiteboard. | Откройте урок из расписания. Покажите презентацию и разберите пример на общей доске. |
+| `welcome.assignment` | Assignment | Задание |
+| `welcome.assignmentBody` | Choose exercises from the task bank or create your own. Set a due date. | Выберите упражнения из банка или составьте свои. Назначьте срок сдачи. |
+| `welcome.review` | Review | Проверка |
+| `welcome.reviewBody` | The quiz has already been graded. Comment on the solution and return it to your student. | Ответы на тест уже проверены. Оставьте комментарий к решению и верните работу ученику. |
+| `welcome.student` | Student view | У ученика |
+| `welcome.studentBody` | Sasha reads your feedback, corrects the written answer and resubmits the work. | Саша увидит ваш комментарий, исправит письменный ответ и отправит работу ещё раз. |
+| `welcome.steps` | Start with one student | Начните с одного ученика |
+| `welcome.step1` | Create an account | Создайте аккаунт |
+| `welcome.stepBody1` | Choose the tutor role and verify your email address. | Выберите роль репетитора и подтвердите адрес электронной почты. |
+| `welcome.step2` | Invite a student | Пригласите ученика |
+| `welcome.stepBody2` | Discuss participation using the OVC guide. Once the student agrees, send an invitation or your code. | Обсудите участие с учеником по памятке OVC. После согласия отправьте приглашение или свой код. |
+| `welcome.step3` | Schedule a lesson | Назначьте урок |
+| `welcome.stepBody3` | Choose a date and time. When it's time to teach, open the lesson from Today. | Выберите день и время. Когда придёт время занятия, откройте урок со страницы «Сегодня». |
+| `welcome.questions` | Before your first lesson | Вопросы перед первым уроком |
+| `welcome.question1` | Why choose OVC? | Почему стоит выбрать OVC? |
+| `welcome.answer1` | Teach and chat with students in one place. Open a video lesson with a shared whiteboard from your calendar. Pick exercises from the task bank or create your own with the assignment builder. OVC grades quizzes and shows which submissions need your feedback. | В OVC репетитор ведёт занятия и переписку с учениками в одном месте. Из расписания вы сразу переходите на видеоурок с общей доской. Для домашней работы можно выбрать готовые упражнения из банка заданий или создать свои в конструкторе. OVC проверяет тесты и показывает, какие работы ждут вашего комментария. |
+| `welcome.question2` | Do students need an account? | Нужен ли ученику аккаунт? |
+| `welcome.answer2` | Yes. Students can follow an invitation link or enter a tutor code at sign-up. Existing users can add the code in their account. Students need to verify their email before joining lessons. | Да. Ученик открывает приглашение или вводит код репетитора при регистрации. Если аккаунт уже есть, код можно ввести в кабинете. Для доступа к урокам нужно подтвердить почту. |
+| `welcome.question3` | Can I teach a group? | Можно заниматься с группой? |
+| `welcome.answer3` | Yes. Create a group, schedule a shared lesson and assign homework to everyone. All members can see messages and files in the group chat. | Да. Объедините учеников в группу, назначьте общее занятие и выдайте задание всей группе. В групповом чате сообщения и файлы видят все участники. |
+| `welcome.question4` | Which answers does OVC grade automatically? | Какие ответы OVC проверяет сам? |
+| `welcome.answer4` | Examples include multiple-choice and matching questions. You review written solutions and files. You can return an assignment for revision if it includes manually graded tasks and you haven't enabled immediate answer reveal. | Например, вопросы с выбором ответа и задания на соответствие. Письменные решения и файлы проверяете вы. Вернуть работу на доработку можно, если в ней есть задания для ручной проверки и вы не включили показ ответов сразу после сдачи. |
+| `welcome.question5` | Can I use my own materials? | Можно использовать свои материалы? |
+| `welcome.answer5` | Yes. Upload presentations, create your own assignments in the library and share files in chat. | Да. Загружайте презентации к уроку, создавайте собственные задания в библиотеке и делитесь файлами в чате. |
+| `welcome.question6` | Can I receive payments through OVC? | Можно получать деньги через OVC? |
+| `welcome.answer6` | You arrange payment directly with your student. OVC helps you track payments but does not process them. | Вы договариваетесь об оплате напрямую с учеником. OVC помогает вести учёт и не принимает платежи за занятия. |
+| `welcome.question7` | Can I export my data? | Можно выгрузить свои данные? |
+| `welcome.answer7` | Yes. Download an archive of your data, including your lesson calendar in iCalendar format. | Да, вы можете скачать архив своих данных. В него входит календарь ваших занятий в формате iCalendar. |
+| `welcome.graph` | The parabola crosses the x-axis at 1 and 3 | Парабола пересекает ось в точках 1 и 3 |
+| `welcome.roots` | Roots of an equation | Корни уравнения |
+| `welcome.mathQuestion` | Choose the roots of x² − 4x + 3 = 0. | Выберите корни уравнения x² − 4x + 3 = 0. |
+| `welcome.mathAnswer` | 1 and 3 | 1 и 3 |
+| `welcome.mathPrompt` | Show how you factored the expression. | Покажите, как вы разложили выражение на множители. |
+| `welcome.mathHint` | Check the sign before 1. What should the product of the constant terms be? | Проверь знак перед единицей. Каким должно быть произведение свободных членов? |
+| `welcome.englishTitle` | Talking about a trip | Рассказываем о поездке |
+| `welcome.englishQuestion` | Choose the past tense of go. | Выберите прошедшую форму глагола go. |
+| `welcome.englishPrompt` | Describe what you saw on your trip yesterday. | Напишите, что вы увидели в поездке вчера. |
+| `welcome.englishHint` | Yesterday tells us the trip has already happened. Use the past tense of see. | Слово yesterday показывает, что поездка уже состоялась. Поставь глагол see в прошедшее время. |
+| `welcome.feedback` | Tutor feedback | Комментарий репетитора |
+| `welcome.shared` | Shared whiteboard · 2 participants | Общая доска · 2 участника |
+| `welcome.choice` | 01 · Multiple choice · Auto-graded | 01 · Выбор ответа · Автопроверка |
+| `welcome.written` | 02 · Written answer · Graded by you | 02 · Письменный ответ · Проверяете вы |
+| `welcome.deadline` | Sasha Mironov · Due Friday at 18:00 | Саша Миронов · Срок до пятницы, 18:00 |
+| `welcome.submission` | Sasha’s work | Работа Саши |
+| `welcome.correct` | Correct · Auto-graded | Верно · Проверено автоматически |
+| `welcome.freeText` | 02 · Written answer | 02 · Письменный ответ |
+| `welcome.revision` | Revision requested · Written answer | На доработке · Письменный ответ |
+| `welcome.improved` | Sasha’s revised answer | Исправленный ответ Саши |
+| `welcome.room` | Lesson room | Комната урока |
+| `welcome.homework` | Homework | Домашнее задание |
+| `welcome.checking` | Awaiting review | На проверке |
+| `welcome.account` | Student dashboard | Кабинет ученика |
+| `welcome.total` | {step} of 4 | {step} из 4 |
+| `welcome.nextAssignment` | View assignment | К заданию |
+| `welcome.nextReview` | Review work | Как проверить |
+| `welcome.nextStudent` | Student view | Что увидит ученик |
+| `welcome.nextLesson` | Back to the lesson | К началу урока |
+| `welcome.features` | Less admin between lessons | Меньше рутины между уроками |
+| `welcome.bank` | Task bank | Банк заданий |
+| `welcome.bankBody` | Find exercises by topic or exam question number. Add your own from your private bank to tailor the set to a student. | Найдите упражнения по теме или номеру задания на экзамене. Добавьте свои задачи из личного банка и соберите подборку для ученика. |
+| `welcome.builder` | Assignment builder | Конструктор домашних работ |
+| `welcome.builderBody` | Combine a quiz, a written response and a file upload. Save the template and reuse it with other students or a whole group. | Объедините тест, письменный ответ и задание с файлом. Сохраните шаблон и выдавайте его другим ученикам или целой группе. |
+| `welcome.auto` | Automatic grading | Автопроверка тестов |
+| `welcome.autoBody` | OVC grades quiz answers so you can focus on how students reached their answers. Leave feedback and send work back for revision. | Когда вы открываете работу, тест уже проверен. Разберите ход решения, укажите на ошибку и попросите ученика её исправить. |
+| `welcome.schedule` | Scheduling and reminders | Расписание и напоминания |
+| `welcome.scheduleBody` | Schedule a whole course at once. Reschedule one lesson without changing the rest. OVC sends lesson reminders. | Запланируйте занятия на весь курс. Если ученик попросит перенести один урок, остальные останутся на своих местах. OVC напомнит о встрече. |
+| `welcome.chat` | Private and group chats | Личные и групповые чаты |
+| `welcome.chatBody` | Share slides with a group and discuss a mistake privately with one student. Files stay in the conversation. | Отправьте презентацию всей группе, а разбор ошибки — лично ученику. Файлы останутся в переписке. |
+| `welcome.payment` | Payment tracking | Учёт оплат |
+| `welcome.paymentBody` | Check each student’s balance and lesson history. Students can report a payment and attach a receipt for you to confirm. | Сверяйте баланс ученика с историей занятий. Ученик может отметить оплату и приложить чек, а вы — подтвердить её. |
+| `welcome.joinTitle` | How to join your tutor | Как присоединиться к репетитору |
+| `welcome.joinBody` | Follow the invitation link. If you have a code, register as a student and enter it. Already have an account? Add the code under My tutors. | Откройте ссылку из приглашения. Если у вас код, выберите регистрацию ученика и введите его. Уже есть аккаунт? Добавьте код в разделе «Мои репетиторы». |
+| `welcome.chatTitle` | Sample chat | Пример переписки |
+| `welcome.from1` | Sasha · 17:42 | Саша · 17:42 |
+| `welcome.message1` | Hi! Are we meeting at six today? | Здравствуйте! Сегодня занимаемся в шесть? |
+| `welcome.from2` | You · 17:44 | Вы · 17:44 |
+| `welcome.message2` | Yes, at 18:00. Open the lesson from your calendar. | Да, в 18:00. Открой урок из расписания. |
+| `welcome.from3` | Sasha · 17:45 | Саша · 17:45 |
+| `welcome.message3` | Found it, thanks! | Вижу урок, спасибо! |
 | `welcome.documents` | Documents | Документы |
+| `welcome.past` | Past Simple | Past Simple |
+| `welcome.sentence` | Yesterday we | Yesterday we |
+| `welcome.beach` | to the beach. | to the beach. |
+| `welcome.mistake` | Yesterday I see the sea. | Yesterday I see the sea. |
+| `welcome.correction` | Yesterday I saw the sea. | Yesterday I saw the sea. |
 
 ## Lessons
 
