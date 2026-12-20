@@ -89,6 +89,48 @@ func TestPaymentReceiptBindsOnceByUploaderAndReplays(t *testing.T) {
 	}
 }
 
+func TestReversedPaymentRefusesNewReceipt(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	p := h.activeStudentInAGroup(t)
+	entry := h.sharedReceiptPayment(t, p)
+	upload := h.uploadReceipt(t, p.tutorToken, p.card.ID)
+	reverseMoney(entry).post(t, h, p.tutorToken, "reverse")
+	before := h.usage(t, p.tutor)
+
+	result := h.bindReceipt(t, p.tutorToken, entry, upload, "new-receipt")
+
+	assertRefused(t, "reversed payment", result, http.StatusConflict, "conflict")
+	if h.countRows(t, "SELECT count(*) FROM attachment_references WHERE ref_kind='ledger_entry' AND ref_id=$1::uuid", entry) != 0 || h.usage(t, p.tutor) != before {
+		t.Fatal("refused receipt changed payment references or storage usage")
+	}
+}
+
+func TestReversedPaymentKeepsReceiptAndReplaysBinding(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	p := h.activeStudentInAGroup(t)
+	entry := h.sharedReceiptPayment(t, p)
+	upload := h.uploadReceipt(t, p.tutorToken, p.card.ID)
+	first := h.bindReceipt(t, p.tutorToken, entry, upload, moneyKey)
+	h.mustAnswer(t, first, http.StatusOK)
+	original := decodeInto[schemas.FinanceReceipt](t, first)
+	before := h.usage(t, p.tutor)
+	reverseMoney(entry).post(t, h, p.tutorToken, "reverse")
+
+	previous := h.fetch(t, original.Address, nil)
+	replay := h.bindReceipt(t, p.tutorToken, entry, upload, moneyKey)
+
+	h.mustAnswer(t, replay, http.StatusOK)
+	receipt := decodeInto[schemas.FinanceReceipt](t, replay)
+	if previous.status != http.StatusOK || receipt.AttachmentID != upload || h.fetch(t, receipt.Address, nil).status != http.StatusOK {
+		t.Fatal("reversal made the original or replayed receipt inaccessible")
+	}
+	if h.countRows(t, "SELECT count(*) FROM attachment_references WHERE ref_kind='ledger_entry' AND ref_id=$1::uuid", entry) != 1 || h.usage(t, p.tutor) != before {
+		t.Fatal("reversal or replay changed payment references or storage usage")
+	}
+}
+
 func TestMarkReceiptRequiresSameRelationshipAndStudent(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
