@@ -10,6 +10,14 @@ sql:
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         overrides:
+          - column: finance_records.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: FinanceRecordID
+          - column: finance_records.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
           - column: payment_marks.id
             go_type:
               import: ovc/backend/internal/domain

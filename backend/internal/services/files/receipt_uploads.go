@@ -59,8 +59,12 @@ func receiptPolicy() uploadPolicy {
 		class: domain.UploadCapacityReceipt, kinds: kindPolicy{allowed: []fileKind{kindJPEG, kindPNG, kindWebP}}}
 }
 
-func (s *Service) BeginReceiptUpload(ctx context.Context, principal accounts.Principal, card domain.RelationshipID, declared int64) (*UploadAdmission, error) {
-	return s.beginUpload(ctx, uploadTarget{policy: receiptPolicy(), scope: receiptScope{card: card}, hourly: s.receiptHourly}, principal, declared)
+func (s *Service) BeginReceiptUpload(ctx context.Context, principal accounts.Principal, card *domain.RelationshipID, declared int64) (*UploadAdmission, error) {
+	var scope uploadScope = ownLibraryScope{}
+	if card != nil {
+		scope = receiptScope{card: *card}
+	}
+	return s.beginUpload(ctx, uploadTarget{policy: receiptPolicy(), scope: scope, hourly: s.receiptHourly}, principal, declared)
 }
 
 func (s *Service) checkReceiptAllowance(ctx context.Context, repos repositories.Repositories, opened openUpload, excluded *domain.AttachmentID, size int64, now time.Time) error {

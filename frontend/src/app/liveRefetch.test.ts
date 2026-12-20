@@ -651,3 +651,17 @@ test('a join request change invalidates the Students count', () => {
   receive.cancel();
   client.clear();
 });
+
+test('a finance record change invalidates only tutor finance queries', () => {
+  const client = new QueryClient();
+  const report = ['finance', 'tutor', 'report'];
+  const records = ['finance', 'tutor', 'records'];
+  const student = ['finance', 'student', 'a'];
+  for (const key of [report, records, student]) client.setQueryData(key, 1);
+
+  liveRefetch(client)({ kind: 'entity', entity: 'finance_record', id: 'a' });
+
+  expect(client.getQueryState(report)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(records)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(student)?.isInvalidated).toBe(false);
+});

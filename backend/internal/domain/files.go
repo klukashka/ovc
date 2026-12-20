@@ -44,6 +44,7 @@ type ReferenceKind string
 const (
 	ReferencePaymentMark   ReferenceKind = "payment_mark"
 	ReferenceLedgerEntry   ReferenceKind = "ledger_entry"
+	ReferenceFinanceRecord ReferenceKind = "finance_record"
 	ReferenceMessage       ReferenceKind = "message"
 	ReferenceAnswer        ReferenceKind = "answer"
 	ReferenceReviewItem    ReferenceKind = "review_item"

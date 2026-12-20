@@ -360,6 +360,8 @@ func TestTutorCallingStudentRoutesGetsNotFound(t *testing.T) {
 type denialCase func(t *testing.T, h *authHarness) (outOfScope response, random response)
 
 var denialCases = map[string]denialCase{
+	"PATCH /api/v1/finance/records/{id}":                            anotherTutorsRecord(http.MethodPatch),
+	"DELETE /api/v1/finance/records/{id}":                           anotherTutorsRecord(http.MethodDelete),
 	"POST /api/v1/finance/students/{id}/payments":                   anotherTutorsMoney("payments"),
 	"POST /api/v1/finance/students/{id}/corrections":                anotherTutorsMoney("corrections"),
 	"POST /api/v1/finance/lessons/{id}/fines":                       anotherTutorsMoney("fines"),

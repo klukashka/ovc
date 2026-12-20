@@ -90,6 +90,9 @@ func (r Finance) PurgeTutorBatch(ctx context.Context, tutor domain.UserID, batch
 	if n, err := q.PurgeTutorMarks(ctx, dbgen.PurgeTutorMarksParams{TutorID: tutor, BatchSize: batch}); n != 0 || err != nil {
 		return n, err
 	}
+	if n, err := q.PurgeTutorFinanceRecords(ctx, dbgen.PurgeTutorFinanceRecordsParams{TutorID: tutor, BatchSize: batch}); n != 0 || err != nil {
+		return n, err
+	}
 	if err := q.SetFinancePurge(ctx); err != nil {
 		return 0, err
 	}

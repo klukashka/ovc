@@ -47,6 +47,8 @@ function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
         tutorFinanceKey,
         studentFinanceKey,
       ];
+    case 'finance_record':
+      return [tutorFinanceKey];
     case 'ledger':
     case 'payment_mark':
       return [tutorFinanceKey, studentFinanceKey];
