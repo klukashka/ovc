@@ -72,6 +72,9 @@ func decidePaymentMark[B any](ctx context.Context, s *Service, actor domain.Tuto
 			}
 			entries = []repositories.LedgerEntry{entry}
 			decision.PaymentEntryID = &entry.ID
+			if err := s.carryReceipt(ctx, repos, mark.ID, entry.ID, now); err != nil {
+				return err
+			}
 			if err := signalEntries(ctx, repos, tutor, entries); err != nil {
 				return err
 			}

@@ -13,46 +13,18 @@ import (
 	"ovc/backend/internal/domain"
 )
 
-const deleteRejectedMarks = `-- name: DeleteRejectedMarks :many
-DELETE FROM payment_marks p WHERE p.id IN (
-    SELECT m.id FROM payment_marks m
-    WHERE m.tutor_id = $1 AND m.state = 'rejected' AND m.decided_at < $2
-        AND m.relationship_id = ANY($3::uuid[])
-    ORDER BY m.id LIMIT 500 FOR UPDATE
-)
-RETURNING p.id, p.relationship_id, p.student_id
+const deleteRejectedMarks = `-- name: DeleteRejectedMarks :exec
+DELETE FROM payment_marks WHERE tutor_id = $1 AND state = 'rejected' AND id = ANY($2::uuid[])
 `
 
 type DeleteRejectedMarksParams struct {
-	TutorID  domain.UserID
-	BeforeAt *time.Time
-	Cards    []pgtype.UUID
+	TutorID domain.UserID
+	Marks   []pgtype.UUID
 }
 
-type DeleteRejectedMarksRow struct {
-	ID             domain.PaymentMarkID
-	RelationshipID domain.RelationshipID
-	StudentID      domain.UserID
-}
-
-func (q *Queries) DeleteRejectedMarks(ctx context.Context, arg DeleteRejectedMarksParams) ([]DeleteRejectedMarksRow, error) {
-	rows, err := q.db.Query(ctx, deleteRejectedMarks, arg.TutorID, arg.BeforeAt, arg.Cards)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DeleteRejectedMarksRow
-	for rows.Next() {
-		var i DeleteRejectedMarksRow
-		if err := rows.Scan(&i.ID, &i.RelationshipID, &i.StudentID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) DeleteRejectedMarks(ctx context.Context, arg DeleteRejectedMarksParams) error {
+	_, err := q.db.Exec(ctx, deleteRejectedMarks, arg.TutorID, arg.Marks)
+	return err
 }
 
 const lockRejectedMarkCards = `-- name: LockRejectedMarkCards :many
@@ -86,6 +58,45 @@ func (q *Queries) LockRejectedMarkCards(ctx context.Context, arg LockRejectedMar
 	for rows.Next() {
 		var i LockRejectedMarkCardsRow
 		if err := rows.Scan(&i.ID, &i.StudentID, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRejectedMarks = `-- name: LockRejectedMarks :many
+SELECT m.id, m.relationship_id, m.student_id FROM payment_marks m
+WHERE m.tutor_id = $1 AND m.state = 'rejected' AND m.decided_at < $2
+    AND m.relationship_id = ANY($3::uuid[])
+ORDER BY m.id LIMIT 500 FOR UPDATE
+`
+
+type LockRejectedMarksParams struct {
+	TutorID  domain.UserID
+	BeforeAt *time.Time
+	Cards    []pgtype.UUID
+}
+
+type LockRejectedMarksRow struct {
+	ID             domain.PaymentMarkID
+	RelationshipID domain.RelationshipID
+	StudentID      domain.UserID
+}
+
+func (q *Queries) LockRejectedMarks(ctx context.Context, arg LockRejectedMarksParams) ([]LockRejectedMarksRow, error) {
+	rows, err := q.db.Query(ctx, lockRejectedMarks, arg.TutorID, arg.BeforeAt, arg.Cards)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockRejectedMarksRow
+	for rows.Next() {
+		var i LockRejectedMarksRow
+		if err := rows.Scan(&i.ID, &i.RelationshipID, &i.StudentID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

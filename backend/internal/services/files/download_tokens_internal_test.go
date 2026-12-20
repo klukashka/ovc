@@ -292,3 +292,43 @@ func TestReferenceParameterNamesOneAddressableKindAndAUUID(t *testing.T) {
 		})
 	}
 }
+
+func TestReceiptTokensBindTheViewerAndRoleWithoutPublishingTheirIdentifier(t *testing.T) {
+	t.Parallel()
+	signer := codec(t, "download-signing-material-for-tests")
+	viewer := domain.UserID{0x91, 0x22}
+	for kind, code := range map[domain.ReferenceKind]byte{domain.ReferencePaymentMark: 9, domain.ReferenceLedgerEntry: 10} {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			claims := referenceClaims(kind, domain.DispositionInline)
+			params := []string{string(kind) + ":" + claims.Reference.Item.String()}
+
+			ref, ok := parseReference(params)
+			student, err := signer.receiptToken(claims, domain.RoleStudent, viewer)
+			tutor, tutorErr := signer.receiptToken(claims, domain.RoleTutor, viewer)
+			other, otherErr := signer.receiptToken(claims, domain.RoleStudent, domain.UserID{0x92})
+			parsed, parseErr := parseReceiptToken(student, tokenNow)
+			_, expired := parseReceiptToken(student, claims.ExpiresAt)
+			_, legacy := signer.mint(claims)
+			_, verifyLegacy := signer.verify(student, tokenNow)
+
+			if !ok || ref != claims.Reference || err != nil || tutorErr != nil || otherErr != nil || parseErr != nil || parsed != claims {
+				t.Fatal("receipt reference did not round trip")
+			}
+			if !errors.Is(expired, errDownloadTokenExpired) || !errors.Is(legacy, errUnmintableReference) || !errors.Is(verifyLegacy, errDownloadTokenMalformed) {
+				t.Fatal("receipt token used outside the authorized layout or lifetime")
+			}
+			raw := decodedToken(t, student)
+			if len(raw) != referencePayloadBytes+1+32 || raw[0] != 3 || raw[17] != code || raw[referencePayloadBytes] != 2 || decodedToken(t, tutor)[referencePayloadBytes] != 1 {
+				t.Fatal("wrong receipt token layout")
+			}
+			if student == other || student == tutor || string(raw[:receiptPayloadBytes]) != string(decodedToken(t, other)[:receiptPayloadBytes]) {
+				t.Fatal("viewer binding must affect the signature alone")
+			}
+			legacyPayload := append([]byte{2}, raw[1:referencePayloadBytes]...)
+			if _, err := signer.verify(sealed(signer, legacyPayload), tokenNow); !errors.Is(err, errDownloadTokenMalformed) {
+				t.Fatal("version 2 accepted a receipt code")
+			}
+		})
+	}
+}
