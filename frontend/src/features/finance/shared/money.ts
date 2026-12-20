@@ -15,3 +15,8 @@ export function formatMoney(kopecks: number, locale: string): string {
 export function moneyInput(kopecks: number | null): string {
   return kopecks === null ? '' : (kopecks / 100).toFixed(kopecks % 100 === 0 ? 0 : 2).replace('.', ',');
 }
+
+export function signedMoney(kopecks: number, locale: string): string {
+  const sign = kopecks < 0 ? '−' : kopecks > 0 ? '+' : '';
+  return sign + formatMoney(Math.abs(kopecks), locale);
+}

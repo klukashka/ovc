@@ -1404,6 +1404,25 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
     );
     checkEachKeys(items, issueItemKeys, 'an upcoming deadline');
   },
+  'student balances list only active relationships of the caller and are hidden from tutors': async (subject) => {
+    const seeded = await subject.seedStudentHome();
+    const student = await accessToken(await subject.transport.login(seeded.email, seeded.password));
+    const tutor = await accessToken(await subject.transport.login(subject.email, subject.password));
+
+    const own = await callContract(subject, student, 'GET', '/me/finance/tutors');
+    const hidden = await callContract(subject, tutor, 'GET', '/me/finance/tutors');
+
+    check(own.status === 200, 'expected student balances');
+    checkKeys(own.body, ['tutors'], 'student balances');
+    const rows = listOf(property(own.body, 'tutors'));
+    check(rows.length === 1, 'expected only the active tutor');
+    checkEachKeys(rows, ['relationship_id', 'tutor_id', 'balance'], 'a student balance');
+    check(property(rows[0], 'relationship_id') === seeded.relationshipId, 'expected the current relationship');
+    check(typeof property(rows[0], 'tutor_id') === 'string', 'expected a tutor id');
+    check(property(rows[0], 'balance') === 0, 'expected a new ledger with a zero balance');
+    check(hidden.status === 404 && refusalCode(hidden) === 'not_found', 'expected balances hidden from a tutor');
+  },
+
   'the student home holds exactly the student parts without points, and a tutor filter outside the current tutors is not_found':
     async (subject) => {
       const seeded = await subject.seedStudentHome();
