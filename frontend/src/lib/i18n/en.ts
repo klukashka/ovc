@@ -132,8 +132,16 @@ export const en: Resources = {
     noLessonsThisWeek: 'No lessons in the next seven days',
     openSchedule: 'Open the schedule',
   },
+  welcomeNav: {
+    create: 'Create account',
+    label: 'Page sections',
+    example: 'Sample lesson',
+    tools: 'Features',
+    start: 'Get started',
+    faq: 'FAQ',
+  },
   page: {
-    welcome: 'Lessons, homework and messages in one place',
+    welcome: 'From scheduling to reviewing homework',
     signIn: 'Sign in',
     signUp: 'Sign up',
     signUpTutor: 'Tutor sign-up',

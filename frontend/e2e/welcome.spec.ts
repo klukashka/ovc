@@ -15,65 +15,40 @@ import { accessToken, callApi, createCard, signUpOnInvitation } from './tutoring
 
 test.use({ locale: 'ru-RU' });
 
-const russianHeading = 'Уроки, задания и общение в одном месте';
-const englishHeading = 'Lessons, homework and messages in one place';
+const russianHeading = 'От расписания до проверки домашней работы';
+const englishHeading = 'From scheduling to reviewing homework';
 const approvedCopy = {
   ru: [
-    'Рабочее место для частных репетиторов, которые занимаются со взрослыми.',
-    'Создать аккаунт',
-    'Возможности',
-    'Видеоуроки в браузере, с презентацией урока.',
-    'Личные и групповые чаты с файлами.',
-    'Разовые уроки и еженедельные серии, напоминания ученикам на почту.',
-    'Тесты, которые проверяются сами, и задания на проверку.',
-    'Ученики и группы; ученик может заниматься у нескольких репетиторов.',
-    'Выгрузка своих данных одним архивом.',
-    'Как начать',
-    'Создайте аккаунт репетитора.',
-    'Пригласите ученика по ссылке или дайте ему код.',
-    'Назначьте урок и проведите его в браузере.',
-    'Вопросы',
-    'Кому подходит OVC?',
-    'Частным репетиторам, которые занимаются со взрослыми учениками.',
-    'Как ученику присоединиться?',
-    'По приглашению репетитора или с его кодом при регистрации.',
-    'Где прочитать документы сервиса?',
-    'Ссылки на них — внизу страницы.',
-    'Пример урока',
-    'Разговорная практика',
-    'Среда, 18:00',
-    '60 минут',
-    'Ученик',
+    'Для частных репетиторов',
+    'Пример кабинета репетитора',
+    'Как проходит занятие',
+    'Меньше рутины между уроками',
+    'Банк заданий',
+    'Конструктор домашних работ',
+    'Автопроверка тестов',
+    'Расписание и напоминания',
+    'Личные и групповые чаты',
+    'Учёт оплат',
+    'Начните с одного ученика',
+    'Вопросы перед первым уроком',
+    'Почему стоит выбрать OVC?',
   ],
   en: [
-    'A workspace for private tutors who teach adults.',
-    'Create an account',
-    'Capabilities',
-    'Video lessons in the browser, with the lesson presentation.',
-    'Direct and group chats with files.',
-    'One-off lessons and weekly series, with email reminders to students.',
-    'Self-checking tests and tasks you review.',
-    'Students and groups; a student can study with several tutors.',
-    'Export your own data as one archive.',
-    'How to start',
-    'Create a tutor account.',
-    'Invite a student by link or give them your code.',
-    'Schedule a lesson and teach it in the browser.',
-    'Questions',
-    'Who is OVC for?',
-    'Private tutors who teach adult students.',
-    'How does a student join?',
-    "Through the tutor's invitation, or with the tutor's code at sign-up.",
-    "Where are the service's documents?",
-    'Their links are at the bottom of the page.',
-    'Example lesson',
-    'Conversation practice',
-    'Wednesday, 18:00',
-    '60 minutes',
-    'Student',
+    'For private tutors',
+    'Sample tutor dashboard',
+    'How a lesson works',
+    'Less admin between lessons',
+    'Task bank',
+    'Assignment builder',
+    'Automatic grading',
+    'Scheduling and reminders',
+    'Private and group chats',
+    'Payment tracking',
+    'Start with one student',
+    'Before your first lesson',
+    'Why choose OVC?',
   ],
 };
-
 async function releaseAndSettle(page: Page, held: HeldPageModule): Promise<void> {
   held.release();
   await pageSettled(page);
@@ -81,7 +56,7 @@ async function releaseAndSettle(page: Page, held: HeldPageModule): Promise<void>
 
 async function openWelcome(page: Page): Promise<void> {
   await page.goto('/');
-  await page.getByRole('heading', { level: 2, name: 'Как начать', exact: true }).waitFor();
+  await page.getByRole('heading', { level: 2, name: 'Начните с одного ученика', exact: true }).waitFor();
   await pageSettled(page);
 }
 
@@ -100,7 +75,11 @@ for (const language of ['ru', 'en'] as const) {
 
       await page.goto('/');
       await page
-        .getByRole('heading', { level: 2, name: language === 'ru' ? 'Как начать' : 'How to start', exact: true })
+        .getByRole('heading', {
+          level: 2,
+          name: language === 'ru' ? 'Начните с одного ученика' : 'Start with one student',
+          exact: true,
+        })
         .waitFor();
       await pageSettled(page);
 
@@ -115,17 +94,18 @@ for (const language of ['ru', 'en'] as const) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(
         language === 'ru' ? russianHeading : englishHeading,
       );
-      const primary = page.getByRole('link', {
-        name: language === 'ru' ? 'Создать аккаунт' : 'Create an account',
+      const primary = main.getByRole('link', {
+        name: language === 'ru' ? 'Создать аккаунт' : 'Create account',
         exact: true,
       });
-      await expect(primary).toHaveAttribute('href', '/signup');
-      await expect(main.locator('a.bg-accent')).toHaveCount(1);
+      await expect(primary).toHaveCount(2);
+      for (const link of await primary.all()) await expect(link).toHaveAttribute('href', '/signup');
+      await expect(main.locator('a.bg-accent')).toHaveCount(2);
       expect(
         await main
           .locator('footer a')
           .evaluateAll((links): (string | null)[] => links.map((link): string | null => link.getAttribute('href'))),
-      ).toEqual(['/privacy', '/consent', '/terms']);
+      ).toEqual(['#top', '/privacy', '/consent', '/terms']);
       await expect(page.locator('a[href^="http"], a[href^="//"], a[href^="mailto:"]')).toHaveCount(0);
       const visibleCopy = await page.evaluate((): string =>
         [
@@ -147,7 +127,7 @@ for (const language of ['ru', 'en'] as const) {
 test('welcome Create an account opens the account choice and focuses its heading', async ({ page }): Promise<void> => {
   await openWelcome(page);
 
-  await page.getByRole('link', { name: 'Создать аккаунт', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Создать аккаунт', exact: true }).first().click();
 
   await expect(page).toHaveURL('/signup');
   await expect(page.getByRole('heading', { level: 1, name: 'Регистрация', exact: true })).toBeFocused();
@@ -169,7 +149,7 @@ test("the public header's sign-up is a primary button link to /signup and sign-i
 
   await openWelcome(page);
 
-  const signUp = banner.getByRole('link', { name: 'Зарегистрироваться', exact: true });
+  const signUp = banner.getByRole('link', { name: 'Создать аккаунт', exact: true });
   const signIn = banner.getByRole('link', { name: 'Войти', exact: true });
   await expect(signUp).toHaveAttribute('href', '/signup');
   await expect(signUp).toContainClass('bg-accent');
@@ -177,17 +157,101 @@ test("the public header's sign-up is a primary button link to /signup and sign-i
   await expect(signIn).toContainClass('border-border-strong');
 });
 
-test('the hero offers Create account and Sign in', async ({ page }): Promise<void> => {
-  const main = page.getByRole('main');
-
+test('the hero opens the sample lesson', async ({ page }): Promise<void> => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await openWelcome(page);
 
-  const createAccount = main.getByRole('link', { name: 'Создать аккаунт', exact: true });
-  const signIn = main.getByRole('link', { name: 'Войти', exact: true });
-  await expect(createAccount).toHaveAttribute('href', '/signup');
-  await expect(createAccount).toContainClass('bg-accent');
-  await expect(signIn).toHaveAttribute('href', '/login');
-  await expect(signIn).toContainClass('border-border-strong');
+  await page.getByRole('link', { name: 'Посмотреть пример' }).click();
+
+  await expect(page.locator('#example')).toBeInViewport();
+});
+
+for (const [subject, title] of [
+  ['Математика', 'Квадратные уравнения'],
+  ['Английский', 'Рассказываем о поездке'],
+] as const) {
+  test(`the sample lesson cycles through four stages in ${subject}`, async ({ page }): Promise<void> => {
+    await openWelcome(page);
+    const demo = page.locator('#example [aria-live]');
+    const stages: string[] = [];
+
+    await page.getByRole('button', { name: subject, exact: true }).click();
+    for (let i = 0; i < 4; i++) {
+      stages.push(await demo.innerText());
+      await page.locator('#example .next').click();
+    }
+
+    expect(stages).toEqual(
+      ['Комната урока', 'Домашнее задание', 'На проверке', 'Кабинет ученика'].map((label) =>
+        expect.stringContaining(label),
+      ),
+    );
+    await expect(demo).toContainText(title);
+  });
+}
+
+test('review shortcut selects and focuses review', async ({ page }): Promise<void> => {
+  await openWelcome(page);
+
+  await page.getByRole('button', { name: '2 работы ждут проверки' }).click();
+
+  await expect(page.locator('#example')).toBeFocused();
+  await expect(page.locator('#example [aria-live]')).toContainText('На проверке');
+});
+
+test('language change keeps the selected example and stage', async ({ page }): Promise<void> => {
+  await openWelcome(page);
+  await page.getByRole('button', { name: 'Английский', exact: true }).click();
+  await page.getByRole('button', { name: '2 работы ждут проверки' }).click();
+
+  await page.getByRole('banner').getByRole('button', { name: 'English', exact: true }).click();
+
+  const demo = page.locator('#example [aria-live]');
+  await expect(page.getByText('3 of 4', { exact: true })).toBeVisible();
+  await expect(demo).toContainText('Awaiting review');
+  await expect(demo).toContainText('Yesterday I see the sea.');
+});
+
+for (const name of ['Я ученик. Как присоединиться?', '1 непрочитанный чат']) {
+  test(`the example dialog for ${name} focuses dismissal`, async ({ page }): Promise<void> => {
+    await openWelcome(page);
+
+    await page.getByRole('button', { name, exact: true }).click();
+
+    await expect(page.getByRole('button', { name: 'Понятно' })).toBeFocused();
+  });
+  test(`closing the example dialog restores focus to ${name}`, async ({ page }): Promise<void> => {
+    await openWelcome(page);
+    const opener = page.getByRole('button', { name, exact: true });
+    await opener.click();
+
+    const dismissal = name === '1 непрочитанный чат' ? 'Закрыть' : 'Понятно';
+    await page.getByRole('dialog').getByRole('button', { name: dismissal, exact: true }).click();
+
+    await expect(opener).toBeFocused();
+  });
+}
+
+test('the welcome headline keeps its three lines at standard text size', async ({ page }): Promise<void> => {
+  await openWelcome(page);
+  await page.evaluate(async (): Promise<void> => {
+    await document.fonts.ready;
+  });
+  const lines: number[] = [];
+  const widths = [320, 360, 800, 1024, 1280, 1440, 1920];
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 850 });
+    lines.push(
+      await page
+        .locator('.headline')
+        .evaluate((el): number =>
+          Math.round(el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight)),
+        ),
+    );
+  }
+
+  expect(lines).toEqual(widths.map(() => 3));
 });
 
 for (const legalPage of [
@@ -257,7 +321,7 @@ test('a root next is ignored for an anonymous visitor', async ({ page }): Promis
   const address = '/?next=%2Fschedule';
 
   await page.goto(address);
-  await page.getByRole('heading', { level: 2, name: 'Как начать', exact: true }).waitFor();
+  await page.getByRole('heading', { level: 2, name: 'Начните с одного ученика', exact: true }).waitFor();
   await pageSettled(page);
 
   await expect(page).toHaveURL(address);
@@ -274,13 +338,13 @@ test('a root next is ignored for a signed-in tutor', async ({ page, tutor }): Pr
 
 test('welcome language change keeps focus on the language button', async ({ page }): Promise<void> => {
   await openWelcome(page);
-  const english = page.getByRole('button', { name: 'English', exact: true });
+  const english = page.getByRole('banner').getByRole('button', { name: 'English', exact: true });
   await english.focus();
 
   await english.press('Enter');
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(englishHeading);
-  await expect(page.getByRole('heading', { level: 2, name: 'How to start', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Start with one student', exact: true })).toBeVisible();
   await expect(english).toBeFocused();
   await expect(english).toHaveAttribute('aria-pressed', 'true');
 });
@@ -490,7 +554,7 @@ for (const width of [360, 320]) {
 test('the phone header tabs from the links to the language and theme', async ({ page, browserName }): Promise<void> => {
   await page.setViewportSize({ width: 360, height: 800 });
   await openWelcome(page);
-  await page.getByRole('banner').getByRole('link', { name: 'Зарегистрироваться', exact: true }).focus();
+  await page.getByRole('banner').getByRole('link', { name: 'Создать аккаунт', exact: true }).focus();
 
   await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
 

@@ -1,82 +1,268 @@
-import { type ReactElement, useId } from 'react';
+import { type ReactElement, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-
-import { linkClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { EmblemSlot } from '../../components/frame/EmblemSlot.tsx';
+import { CloseButton } from '../../components/ui/CloseButton.tsx';
+import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { asApiError } from '../../lib/api/client.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
-import { signInAddress } from '../../routes/access.ts';
 import { welcomeTextLoaders } from './welcomeTexts.ts';
+import { LessonTour, type Stage, type Subject } from './LessonTour.tsx';
+import { TourIcon } from './TourIcon.tsx';
+import './welcome.css';
 
-function WelcomeContent(): ReactElement {
+function Signup(): ReactElement {
   const { t } = useTranslation();
-  const exampleLabelId = useId();
+  return (
+    <Link to="/signup" className="btn bg-accent">
+      {t('welcome.primary')}
+      <TourIcon name="right" />
+    </Link>
+  );
+}
+
+function Dashboard({
+  subject,
+  onReview,
+  onChat,
+}: {
+  readonly subject: Subject;
+  readonly onReview: () => void;
+  readonly onChat: (button: HTMLButtonElement) => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <div className="scene">
+      <svg className="curves" viewBox="0 0 550 460" preserveAspectRatio="none" aria-hidden="true">
+        <g fill="none" stroke="currentColor" strokeOpacity=".25">
+          {Array.from({ length: 20 }, (_, index) => (
+            <g key={index}>
+              <ellipse cx="22" cy="440" rx={25 + index * 18} ry={48 + index * 15} transform="rotate(-30 22 440)" />
+              <ellipse cx="525" cy="-45" rx={54 + index * 17} ry={65 + index * 13} transform="rotate(28 525 -45)" />
+            </g>
+          ))}
+        </g>
+      </svg>
+      <div className="dash">
+        <div className="bar">
+          <h2>{t('welcome.today')}</h2>
+          <small>{t('welcome.date')}</small>
+        </div>
+        <div className="week">
+          {(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const).map((day, i) => (
+            <div key={day} className={day === 'wed' ? 'on' : ''}>
+              {t(`welcome.${day}`)}
+              <b>{14 + i}</b>
+            </div>
+          ))}
+        </div>
+        <div className="lesson">
+          <div className="avatar">{t('welcome.initials')}</div>
+          <div>
+            <small>{t('welcome.meeting')}</small>
+            <strong>{t(subject === 'math' ? 'welcome.mathTitle' : 'welcome.englishTitle')}</strong>
+          </div>
+          <TourIcon name="camera" />
+        </div>
+        <div className="smallcap">{t('welcome.attention')}</div>
+        <button type="button" className="linebtn" onClick={onReview}>
+          <TourIcon name="check" />
+          {t('welcome.waiting')}
+          <TourIcon name="chev" />
+        </button>
+        <button
+          type="button"
+          className="linebtn"
+          onClick={(event) => {
+            onChat(event.currentTarget);
+          }}
+        >
+          <TourIcon name="chat" />
+          {t('welcome.unread')}
+          <TourIcon name="chev" />
+        </button>
+      </div>
+      <span className="caption">{t('welcome.caption')}</span>
+    </div>
+  );
+}
+
+function Details(): ReactElement {
+  const { t } = useTranslation();
+  const features = [
+    ['bank', 'books'],
+    ['builder', 'edit'],
+    ['auto', 'check'],
+    ['schedule', 'calendar'],
+    ['chat', 'chat'],
+    ['payment', 'wallet'],
+  ] as const;
   return (
     <>
-      <div className="grid min-w-0 gap-6 desktop:grid-cols-2">
-        <div className="flex min-w-0 flex-col items-start gap-6">
-          <p className="text-body-phone text-text-muted tablet:text-body">{t('welcome.intro')}</p>
-          <div className="flex flex-wrap gap-3">
-            <Link to="/signup" className={primaryButtonClass}>
-              {t('welcome.primary')}
-            </Link>
-            <Link to={signInAddress} className={quietButtonClass}>
-              {t('public.signIn')}
-            </Link>
-          </div>
+      <section id="tools" className="wrap pad">
+        <h2>{t('welcome.features')}</h2>
+        <div className="cols">
+          {features.map(([key, icon]) => (
+            <article key={key}>
+              <TourIcon name={icon} />
+              <h3>{t(`welcome.${key}`)}</h3>
+              <p>{t(`welcome.${key}Body`)}</p>
+            </article>
+          ))}
         </div>
-        <section
-          aria-labelledby={exampleLabelId}
-          className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-6"
-        >
-          <p id={exampleLabelId} className="text-small text-text-muted">
-            {t('welcome.example')}
-          </p>
-          <p className="font-serif text-heading">{t('welcome.exampleTitle')}</p>
-          <p>{t('welcome.exampleTime')}</p>
-          <p>{t('welcome.exampleDuration')}</p>
-          <p>{t('welcome.exampleParticipant')}</p>
+      </section>
+      <div className="band">
+        <section id="start" className="wrap pad">
+          <h2>{t('welcome.steps')}</h2>
+          <ol className="cols">
+            {(['1', '2', '3'] as const).map((key) => (
+              <li key={key}>
+                <span className="number">{key}</span>
+                <h3>{t(`welcome.step${key}`)}</h3>
+                <p>{t(`welcome.stepBody${key}`)}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="actions">
+            <Signup />
+          </div>
         </section>
       </div>
-      <section className="flex flex-col gap-4">
-        <h2 className="font-serif text-heading">{t('welcome.capabilities')}</h2>
-        <ul className="grid gap-4 desktop:grid-cols-2">
-          {(['video', 'chats', 'schedule', 'homework', 'students', 'data'] as const).map((key): ReactElement => (
-            <li key={key} className="rounded-lg border border-border p-4">
-              {t(`welcome.${key}`)}
-            </li>
+      <section id="faq" className="wrap pad faq">
+        <h2>{t('welcome.questions')}</h2>
+        <div>
+          {(['1', '2', '3', '4', '5', '6', '7'] as const).map((key) => (
+            <details key={key} open={key === '1'}>
+              <summary>{t(`welcome.question${key}`)}</summary>
+              <p>{t(`welcome.answer${key}`)}</p>
+            </details>
           ))}
-        </ul>
+        </div>
       </section>
-      <section className="flex flex-col gap-4">
-        <h2 className="font-serif text-heading">{t('welcome.steps')}</h2>
-        <ol className="flex list-decimal flex-col gap-3 pl-6">
-          {(['step1', 'step2', 'step3'] as const).map((key): ReactElement => (
-            <li key={key}>{t(`welcome.${key}`)}</li>
-          ))}
-        </ol>
-      </section>
-      <section className="flex flex-col gap-4">
-        <h2 className="font-serif text-heading">{t('welcome.questions')}</h2>
-        {(['1', '2', '3'] as const).map((key): ReactElement => (
-          <div key={key} className="flex flex-col gap-2">
-            <h3 className="text-strong">{t(`welcome.question${key}`)}</h3>
-            <p className="text-text-muted">{t(`welcome.answer${key}`)}</p>
-          </div>
-        ))}
-      </section>
-      <footer className="border-t border-border pt-4">
-        <nav aria-label={t('welcome.documents')} className="flex flex-wrap gap-x-6 gap-y-2">
-          {(['privacy', 'consent', 'terms'] as const).map((legalPage): ReactElement => (
-            <Link key={legalPage} to={`/${legalPage}`} className={linkClass}>
-              {t(`page.${legalPage}`)}
+      <div className="rule"></div>
+      <footer>
+        <nav className="wrap foot" aria-label={t('welcome.documents')}>
+          <a className="brand" href="#top">
+            <EmblemSlot unread={null} />
+          </a>
+          {(['privacy', 'consent', 'terms'] as const).map((key) => (
+            <Link key={key} to={`/${key}`}>
+              {t(`page.${key}`)}
             </Link>
           ))}
         </nav>
       </footer>
     </>
+  );
+}
+
+function WelcomeContent(): ReactElement {
+  const { t } = useTranslation();
+  const [subject, setSubject] = useState<Subject>('math');
+  const [stage, setStage] = useState<Stage>('lesson');
+  const [panel, setPanel] = useState<'join' | 'chat' | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const example = useRef<HTMLElement>(null);
+  return (
+    <div className="welcome">
+      <section className="wrap hero">
+        <div className="intro">
+          <div className="kicker">{t('welcome.kicker')}</div>
+          <div aria-hidden="true" className="headline">
+            {t('welcome.first')}
+            <br />
+            {t('welcome.second')} <span>{t('welcome.third')}</span>
+          </div>
+          <p>{t('welcome.intro')}</p>
+          <div className="actions">
+            <Signup />
+            <a
+              href="#example"
+              className="link"
+              onClick={() => {
+                setStage('lesson');
+              }}
+            >
+              <span className="full">{t('welcome.explore')}</span>
+              <span className="short">{t('welcome.sample')}</span>
+              <TourIcon name="down" />
+            </a>
+          </div>
+          <button
+            type="button"
+            className="helper"
+            onClick={(event) => {
+              opener.current = event.currentTarget;
+              setPanel('join');
+            }}
+          >
+            {t('welcome.join')}
+            <TourIcon name="chev" />
+          </button>
+        </div>
+        <Dashboard
+          subject={subject}
+          onReview={() => {
+            setStage('review');
+            example.current?.focus();
+            example.current?.scrollIntoView();
+          }}
+          onChat={(button) => {
+            opener.current = button;
+            setPanel('chat');
+          }}
+        />
+      </section>
+      <div className="band">
+        <section ref={example} id="example" tabIndex={-1} className="wrap pad">
+          <LessonTour subject={subject} stage={stage} setStage={setStage} setSubject={setSubject} />
+        </section>
+      </div>
+      <Details />
+      <ModalDialog
+        open={panel !== null}
+        busy={false}
+        labelledBy="welcome-panel"
+        returnFocus={opener}
+        initialFocus={close}
+        onClose={() => {
+          setPanel(null);
+        }}
+      >
+        <div className="bar">
+          <h2 id="welcome-panel">{t(panel === 'chat' ? 'welcome.chatTitle' : 'welcome.joinTitle')}</h2>
+          <CloseButton
+            label={t('welcome.close')}
+            onClick={() => {
+              setPanel(null);
+            }}
+          />
+        </div>
+        {panel === 'chat' ? (
+          (['1', '2', '3'] as const).map((key) => (
+            <p className="dialogue" key={key}>
+              <b>{t(`welcome.from${key}`)}</b>
+              {t(`welcome.message${key}`)}
+            </p>
+          ))
+        ) : (
+          <p className="my-4">{t('welcome.joinBody')}</p>
+        )}
+        <button
+          type="button"
+          ref={close}
+          className="btn"
+          onClick={() => {
+            setPanel(null);
+          }}
+        >
+          {t('welcome.dismiss')}
+        </button>
+      </ModalDialog>
+    </div>
   );
 }
 
