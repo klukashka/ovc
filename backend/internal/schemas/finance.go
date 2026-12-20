@@ -226,6 +226,7 @@ type FinanceBalance struct {
 	State           *domain.RelationshipState `json:"state" nullable:"true" enum:"invited,provisional,reclaim_pending,active,ended"`
 	Label           *domain.LabelKind         `json:"label" nullable:"true" enum:"withdrawn_student,former_student"`
 	Balance         int64                     `json:"balance"`
+	PendingMarks    int64                     `json:"pending_marks"`
 	LastPaymentDate *string                   `json:"last_payment_date" format:"date" nullable:"true"`
 	DefaultPrice    *int64                    `json:"default_price" nullable:"true"`
 }

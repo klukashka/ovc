@@ -11,7 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { ActionMenu, type MenuItem } from '../../../components/ui/ActionMenu.tsx';
 import { returnFocusTo } from '../../../components/ui/Dialog.tsx';
-import { primaryButtonClass, quietButtonClass } from '../../../components/ui/Form.tsx';
+import { linkClass, primaryButtonClass, quietButtonClass } from '../../../components/ui/Form.tsx';
 import { MoreIcon } from '../../../components/ui/icons.tsx';
 import { FocusedNotice, LiveNotice } from '../../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../../components/ui/LoadState.tsx';
@@ -29,33 +29,42 @@ import { Operation, type Outcome } from './Operation.tsx';
 import { Details, ledgerLabel } from './Presentation.tsx';
 import { financeTextLoaders } from './texts.ts';
 
+import { MarkAction, type Selection, type MarkResult, useMarkMemory } from './MarkAction.tsx';
+import { PaymentMarks, usePaymentMarks } from './PaymentMarks.tsx';
+
 function RowMenu({
   entry,
   choose,
+  attach,
 }: {
   readonly entry: Entry;
+  readonly attach: (choice: Selection) => void;
   readonly choose: (ref: RefObject<HTMLButtonElement | null>) => void;
 }): ReactElement | null {
   const { t } = useTranslation();
   const button = useRef<HTMLButtonElement>(null);
   const charge = entry.kind === 'charge' && entry.lesson_id !== null;
-  if (!charge && !entry.can_undo) return null;
-  const action = charge ? 'attendance' : entry.kind === 'transfer_out' ? 'undo' : 'reverse';
+  const items: MenuItem[] = [];
+  if (entry.kind === 'payment' && entry.receipt === null && entry.reversed_at === null)
+    items.push({
+      label: t('finance.attachTitle') + '…',
+      onChoose: (): void => {
+        attach({ kind: 'attach', id: entry.id, amount: entry.signed_amount, opener: button });
+      },
+    });
+  if (charge || entry.can_undo) {
+    const action = charge ? 'attendance' : entry.kind === 'transfer_out' ? 'undo' : 'reverse';
+    items.push({
+      label: t(`finance.${action}`) + '…',
+      danger: !charge,
+      onChoose: (): void => {
+        choose(button);
+      },
+    });
+  }
+  if (items.length === 0) return null;
   return (
-    <ActionMenu
-      label={t('finance.entryMenu')}
-      buttonRef={button}
-      unavailable={false}
-      items={[
-        {
-          label: t(`finance.${action}`) + '…',
-          danger: !charge,
-          onChoose: (): void => {
-            choose(button);
-          },
-        },
-      ]}
-    >
+    <ActionMenu label={t('finance.entryMenu')} buttonRef={button} unavailable={false} items={items}>
       <MoreIcon />
     </ActionMenu>
   );
@@ -67,9 +76,14 @@ interface Current {
 }
 export function useFinanceHolds(): {
   readonly operations: readonly [ReadonlyMap<string, Hold>, Dispatch<SetStateAction<ReadonlyMap<string, Hold>>>];
+  readonly marks: ReturnType<typeof useMarkMemory>;
   readonly attendance: ReturnType<typeof useAttendanceHolds>;
 } {
-  return { operations: useState<ReadonlyMap<string, Hold>>(new Map()), attendance: useAttendanceHolds() };
+  return {
+    marks: useMarkMemory(),
+    operations: useState<ReadonlyMap<string, Hold>>(new Map()),
+    attendance: useAttendanceHolds(),
+  };
 }
 export function CardFinance({
   id,
@@ -84,10 +98,17 @@ export function CardFinance({
   const texts = useFeatureTexts('finance', financeTextLoaders);
   const key = [...tutorFinanceKey, 'card', id];
   const account = useQuery({ queryKey: key, queryFn: ({ signal }) => readCard(client, id, signal), retry: false });
+  const pending = usePaymentMarks(id, 'pending');
+  const rejected = usePaymentMarks(id, 'rejected');
+  const marksHeading = useRef<HTMLHeadingElement>(null);
+  const [choice, setChoice] = useState<Selection | null>(null);
+  const after = useRef<{ result: MarkResult; choice: Selection } | null>(null);
   const history = useInfiniteQuery({
     queryKey: [...key, 'entries'],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => readEntries(client, id, pageParam, signal),
+    refetchInterval: 240000,
+    refetchOnWindowFocus: true,
     getNextPageParam: (page) => page.next_cursor,
     retry: false,
   });
@@ -120,14 +141,41 @@ export function CardFinance({
       restore.current = null;
     }
   }, [current]);
+  useEffect(() => {
+    const target = after.current;
+    if (choice !== null || target === null) return;
+    after.current = null;
+    if (target.result === 'cancel') returnFocusTo(target.choice.opener.current);
+    if (target.result === 'saved_pay' || target.result === 'rejectedMark')
+      (marksHeading.current ?? heading.current)?.focus();
+    if (target.result === 'attached') {
+      const link = listRef.current?.querySelector<HTMLAnchorElement>(
+        '[data-receipt="' + CSS.escape(target.choice.id) + '"]',
+      );
+      (link ?? heading.current)?.focus();
+    }
+  }, [choice, listRef]);
+  function selectMark(selection: Selection): void {
+    setNotice(null);
+    setChoice(selection);
+  }
+  function finishMark(result: MarkResult): void {
+    if (choice === null) return;
+    after.current = { choice, result };
+    setChoice(null);
+    if (result !== 'cancel')
+      setNotice({ message: t(`finance.${result}`), focus: result === 'changed' || result === 'reused' });
+  }
   if (!texts.ready)
     return texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />;
   const card = account.data;
-  const error = account.error ?? history.error ?? fines.error;
+  const error = account.error ?? history.error ?? fines.error ?? pending.error ?? rejected.error;
   function retry(): void {
     void account.refetch();
     void history.refetch();
     void fines.refetch();
+    void pending.refetch();
+    void rejected.refetch();
   }
   if (error !== null && (card === undefined || [401, 403, 404].includes(asApiError(error).status)))
     return <LoadFailed error={asApiError(error)} onRetry={retry} />;
@@ -244,6 +292,12 @@ export function CardFinance({
           ))}
         </ul>
       ) : null}
+      <PaymentMarks
+        pending={pending.data ?? []}
+        rejected={rejected.data ?? []}
+        heading={marksHeading}
+        choose={selectMark}
+      />
       <h3 ref={heading} tabIndex={-1} className="text-heading">
         {t('finance.entries')}
       </h3>
@@ -271,6 +325,17 @@ export function CardFinance({
                     entry.payment_date === null ? me.timezone : 'UTC',
                   )}
                 </p>
+                {entry.kind === 'payment' && entry.receipt !== null ? (
+                  <a
+                    data-receipt={entry.id}
+                    className={linkClass + ' min-w-11'}
+                    href={entry.receipt.address}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t('finance.receipt')}
+                  </a>
+                ) : null}
                 <Details
                   title={entry.lesson_title}
                   id={entry.lesson_id}
@@ -292,6 +357,7 @@ export function CardFinance({
                 {money(entry.signed_amount)}
               </span>
               <RowMenu
+                attach={selectMark}
                 entry={entry}
                 choose={(opener) => {
                   if (entry.kind === 'charge' && entry.lesson_id !== null) {
@@ -335,6 +401,19 @@ export function CardFinance({
               return next;
             });
           }}
+        />
+      )}
+      {choice === null ? null : (
+        <MarkAction
+          choice={choice}
+          card={card}
+          memory={memory.marks}
+          finish={finishMark}
+          vanished={
+            choice.kind === 'attach'
+              ? !entries.some((entry) => entry.id === choice.id && entry.receipt === null && entry.reversed_at === null)
+              : !pending.data?.some((mark) => mark.id === choice.id)
+          }
         />
       )}
       <AttendanceDialog

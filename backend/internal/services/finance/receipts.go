@@ -121,6 +121,13 @@ func (s *Service) BindPaymentReceipt(ctx context.Context, actor domain.TutorActo
 			if hasReceipt {
 				return nil, ErrConflict
 			}
+			reversed, err := repos.Finance.Reversed(ctx, tutor, id)
+			if err != nil {
+				return nil, err
+			}
+			if reversed {
+				return nil, ErrConflict
+			}
 			binding := receiptBinding{tutor: tutor, uploader: tutor, card: card, upload: upload, kind: domain.ReferenceLedgerEntry, item: item}
 			if err := s.bindReceipt(ctx, repos, binding); err != nil {
 				return nil, err

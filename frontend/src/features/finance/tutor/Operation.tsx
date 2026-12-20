@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactElement, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type ReactElement, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ModalDialog } from '../../../components/ui/Dialog.tsx';
 import {
@@ -19,7 +19,8 @@ import { localDateOf } from '../../../lib/time/localDates.ts';
 import { formatDateTime } from '../../../lib/format/dates.ts';
 import { formatMoney, moneyInput } from '../shared/money.ts';
 import { MoneyField } from '../shared/MoneyField.tsx';
-import { submit } from './api.ts';
+import { ReceiptField, useReceipt } from '../shared/ReceiptField.tsx';
+import { bindReceipt, submit } from './api.ts';
 import { type Draft, type Snapshot, type Hold, initial, options, fineKey, prepare } from './draft.ts';
 import { ledgerLabel, Recipient } from './Presentation.tsx';
 
@@ -56,13 +57,35 @@ export function Operation({
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return (): void => {
+      mounted.current = false;
+    };
+  }, []);
+  function isMounted(): boolean {
+    return mounted.current;
+  }
   const retry = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const first = useRef<HTMLInputElement>(null);
   const selection = useRef<HTMLSelectElement>(null);
   const title = useId();
-  const locked = held !== undefined;
+  const receipt = useReceipt(
+    card?.relationship_id ?? '',
+    {
+      file: t('finance.receipt'),
+      remove: t('finance.receiptRemove'),
+      size: t('finance.receiptSize'),
+      type: t('finance.receiptType'),
+      limit: t('finance.receiptLimit'),
+    },
+    held?.receipt?.filename,
+    held?.receipt?.uploadId,
+  );
+  const locked = held !== undefined && !busy;
   const destructive = kind === 'reverse' || kind === 'undo';
   const targets = card === null ? [] : options(card, kind === 'carry');
   const target = targets.find((l) => l.id === d.target);
@@ -121,32 +144,64 @@ export function Operation({
       void cache.invalidateQueries({ queryKey: tutorFinanceKey });
     };
     try {
-      await submit(client, request.id, request.key, request.write);
-      remember(undefined);
-      refresh();
-      finish({ message: t(`finance.saved_${kind}`), focus: false });
-    } catch (thrown) {
-      const err = asApiError(thrown);
-      if (err.status === 0 || err.status >= 500) {
-        remember({ snapshot: held?.snapshot ?? snapshot, draft: d, request });
+      let selected = held?.receipt;
+      if (kind === 'pay' && held === undefined) {
+        const uploadId = await receipt.wait();
+        if (uploadId === null || !isMounted()) return;
+        if (uploadId !== undefined && receipt.name !== undefined) selected = { uploadId, filename: receipt.name };
+      }
+      const pending: Hold = {
+        snapshot: held?.snapshot ?? snapshot,
+        draft: d,
+        request,
+        ...(selected === undefined ? {} : { receipt: selected }),
+      };
+      if (kind === 'pay') remember(pending);
+      let entryId: string | undefined;
+      try {
+        entryId = await submit(client, request.id, request.key, request.write);
+      } catch (thrown) {
+        if (!isMounted()) return;
+        const err = asApiError(thrown);
+        if (err.status === 0 || err.status >= 500) {
+          remember(pending);
+          setError(err);
+          return;
+        }
+        remember(undefined);
+        if (err.status === 404 || (err.status === 409 && !(kind === 'carry' && err.code === 'not_editable'))) {
+          refresh();
+          const message =
+            err.code === 'idempotency_key_reused'
+              ? t('finance.reused')
+              : err.code === 'balance_changed'
+                ? t('finance.changedBalance')
+                : err.code === 'ledger_changed'
+                  ? t('finance.changedLedger')
+                  : t('finance.changed');
+          finish({ message, focus: true });
+          return;
+        }
         setError(err);
         return;
       }
+      if (!isMounted()) return;
       remember(undefined);
-      if (err.status === 404 || (err.status === 409 && !(kind === 'carry' && err.code === 'not_editable'))) {
-        refresh();
-        const message =
-          err.code === 'idempotency_key_reused'
-            ? t('finance.reused')
-            : err.code === 'balance_changed'
-              ? t('finance.changedBalance')
-              : err.code === 'ledger_changed'
-                ? t('finance.changedLedger')
-                : t('finance.changed');
-        finish({ message, focus: true });
-        return;
+      let warning: string | undefined;
+      if (selected !== undefined) {
+        if (entryId === undefined) warning = t('finance.bindFailed');
+        else {
+          try {
+            await bindReceipt(client, entryId, selected.uploadId, crypto.randomUUID());
+          } catch (thrown) {
+            const { status } = asApiError(thrown);
+            warning = t(status === 0 || status >= 500 ? 'finance.bindUncertain' : 'finance.bindFailed');
+          }
+        }
       }
-      setError(err);
+      if (!isMounted()) return;
+      refresh();
+      finish({ message: warning ?? t(`finance.saved_${kind}`), focus: warning !== undefined });
     } finally {
       running.current = false;
       setBusy(false);
@@ -402,6 +457,7 @@ export function Operation({
               )}
             </>
           ) : null}
+          {kind === 'pay' && card !== null ? <ReceiptField receipt={receipt} /> : null}
         </fieldset>
         <div className="flex flex-wrap gap-2">
           {allowed ? (

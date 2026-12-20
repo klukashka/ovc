@@ -93,6 +93,9 @@ export function BalanceRow({
             {row.name}
           </Link>
         )}
+        {!former && row.pending_marks > 0 ? (
+          <span className="block text-small text-info">{t('finance.pendingMarks', { count: row.pending_marks })}</span>
+        ) : null}
         {phone ? (
           <span className="flex flex-col gap-1 text-small text-text-muted">
             {balance}

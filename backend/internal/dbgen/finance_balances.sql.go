@@ -78,6 +78,8 @@ WITH ledger_totals AS (
 SELECT s.debt_total, s.debtor_count, s.prepaid_total, s.former_debt_total,
     COALESCE(p.id::text, '')::text AS relationship_id, p.display_name, p.discard_reason, p.default_price,
     COALESCE(p.state, '')::text AS state, COALESCE(p.balance, 0)::bigint AS balance,
+    (SELECT count(*) FROM payment_marks m
+     WHERE m.tutor_id = $1 AND m.relationship_id = p.id AND m.state = 'pending') AS pending_marks,
     COALESCE(p.last_payment_date, '')::text AS last_payment_date
 FROM summary s LEFT JOIN page p ON true
 ORDER BY p.discarded_at NULLS FIRST, p.sort_name, p.id
@@ -106,6 +108,7 @@ type SearchFinanceBalancesRow struct {
 	DefaultPrice    *int64
 	State           string
 	Balance         int64
+	PendingMarks    int64
 	LastPaymentDate string
 }
 
@@ -139,6 +142,7 @@ func (q *Queries) SearchFinanceBalances(ctx context.Context, arg SearchFinanceBa
 			&i.DefaultPrice,
 			&i.State,
 			&i.Balance,
+			&i.PendingMarks,
 			&i.LastPaymentDate,
 		); err != nil {
 			return nil, err
