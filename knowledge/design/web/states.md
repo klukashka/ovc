@@ -692,3 +692,11 @@ From the finance stage (F2a), retain the banner, resend action and the no-link m
 ## Tutor finance writes
 
 FIN F5a, pending owner review. A lost response locks the submitted values and offers Retry with the same key and body. Closing the dialog retains that request in page memory. A stale account or balance closes the dialog, refreshes the view and focuses a notice. Never switch recipients under an open form. Successful operations announce the result and restore the opener, or focus the entries heading after reversal. Keep saved attendance rows distinct from failures. If group details saved before a price refusal, identify the remaining price change.
+
+## Student payments
+
+FIN F7a, pending owner review. Pending marks show Awaiting confirmation. Rejected marks show Rejected and the tutor's reason as text. Neither changes the balance. Deletion of a pending mark opens on Cancel. After deletion, announce removal and focus the Payments heading. After sending a mark, announce success and return to Report a payment. Escape and Cancel restore the opener.
+
+Focus the receipt error for unsupported formats, files above 5 MB and upload refusals. The upload limit message covers both upload frequency or count and the 25 MB allowance per tutor. Unsent files expire within 24 hours. Remove restores focus to the file input. Closing or removing a file does not release server quota immediately.
+
+Focus the dialog alert for the sixth pending mark or eleventh daily mark. After a lost answer, lock the values, focus Retry and retain the key and body for this relationship on the page, including across dialog closure. Retry sends that request unchanged. A definitive refusal releases the key. A reused key or vanished subject closes the dialog, refreshes history and focuses a notice.

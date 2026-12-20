@@ -121,6 +121,11 @@ export const studentPages: RouteObject[] = [
   page('/homework/:submissionId', 'page.assignment', assignmentPage),
   page('/programs', 'page.programs', programsPage),
   page('/programs/:programId', 'page.programs', programsPage),
+  page(
+    '/tutors/:tutorId/payments',
+    'page.tutors',
+    lazyPage(async () => (await import('../features/tutors/PaymentsPage.tsx')).PaymentsPage),
+  ),
   page('/tutors', 'page.tutors', myTutorsPage),
 ];
 

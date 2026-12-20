@@ -32,6 +32,8 @@ export const myTutorsTexts: MyTutorsTexts = {
     materialEditError: 'Не удалось изменить материалы. Проверьте версию урока и формат файла.',
     detach: 'Убрать из урока',
   },
+  balance: 'Баланс: {amount}',
+  payments: 'Оплаты',
   openProgram: 'Открыть программу',
   messageTutor: 'Написать репетитору · {name}',
   noProfileDetails: 'Репетитор пока не указал предметы и описание.',

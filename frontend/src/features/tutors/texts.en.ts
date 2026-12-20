@@ -30,6 +30,8 @@ export const myTutorsTexts = {
     materialEditError: 'Could not update materials. Check the lesson version and file format.',
     detach: 'Remove from lesson',
   },
+  balance: 'Balance: {amount}',
+  payments: 'Payments',
   openProgram: 'Open program',
   messageTutor: 'Message tutor · {name}',
   noProfileDetails: 'This tutor hasn’t added subjects or a description yet.',

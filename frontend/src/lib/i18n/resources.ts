@@ -1,3 +1,4 @@
+import type { paymentsTexts } from '../../features/tutors/payments.en.ts';
 import type { financeTexts } from '../../features/finance/tutor/texts.en.ts';
 import type { assignmentTexts } from '../../features/assignment/texts.en.ts';
 import type { bankTexts } from '../../features/bank/bankTexts.en.ts';
@@ -32,6 +33,7 @@ export type Shape<Tree> = { readonly [Key in keyof Tree]: Tree[Key] extends stri
 export type Resources = Shape<typeof ru>;
 
 export interface FeatureSections {
+  readonly payments: Shape<typeof paymentsTexts>;
   readonly finance: Shape<typeof financeTexts>;
   readonly welcome: Shape<typeof welcomeTexts>;
   readonly library: Shape<typeof libraryTexts>;

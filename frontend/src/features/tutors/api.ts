@@ -2,6 +2,7 @@ import { type ApiClient, apiErrorFrom } from '../../lib/api/client.ts';
 import type { components } from '../../lib/api/schema.ts';
 
 export type MyTutor = components['schemas']['MyTutor'];
+export type StudentFinanceTutor = components['schemas']['StudentFinanceTutor'];
 export type SentJoinRequest = components['schemas']['SentJoinRequest'];
 export type SentJoinRequestPage = components['schemas']['SentJoinRequestPage'];
 
@@ -11,6 +12,14 @@ export const sentRequestsKey = ['join-requests', 'sent'] as const;
 
 export async function fetchMyTutors(client: ApiClient): Promise<readonly MyTutor[]> {
   const { data, error, response } = await client.GET('/api/v1/tutors');
+  if (data === undefined) {
+    throw apiErrorFrom(response.status, error);
+  }
+  return data.tutors;
+}
+
+export async function fetchTutorBalances(client: ApiClient): Promise<readonly StudentFinanceTutor[]> {
+  const { data, error, response } = await client.GET('/api/v1/me/finance/tutors');
   if (data === undefined) {
     throw apiErrorFrom(response.status, error);
   }

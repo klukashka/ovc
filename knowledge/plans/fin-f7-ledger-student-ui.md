@@ -1,4 +1,4 @@
-# Task plan: F7, the student's balance and payment marks, and the tutor's confirm and reject (`feat/ledger-student-ui`)
+# Task plan: F7, the student's balance and payment marks, and the tutor's confirm and reject
 
 Status: approved by the owner on 2026-12-01 with the answers under Owner decisions. Each part is implemented as its own change when the finance stage reaches it.
 
@@ -12,9 +12,9 @@ Written against `main` at `5c32b828` ("Add the redesign rows R12 to R17 from the
 
 Every line reference is rechecked on the `main` the branch is cut from. Statements this change adds to `docs/` stay pending owner review.
 
-- **Plan row:** F7 of the [finance stage plan](fin.md#7-changes-in-order) (`fin.md:429`): "The student's balance and mark dialog; the tutor's confirm and reject". The trigger is met: uploads in a new flow, and mark notes rendered to the tutor (T-14).
+- **Plan rows:** F7a and F7b of the [finance stage plan](fin.md#7-changes-in-order). The trigger is met: uploads in a new flow, and mark notes rendered to the tutor (T-14).
 - **Acceptance:** `fin.md` criterion 6 asks for Playwright focus tests (`toBeFocused`) and a rendered-screen review.
-- **Reference study:** [`ui-reference-finance-2026-12-01.md`](../research/ui-reference-finance-2026-12-01.md), screens 4 and 5 and its questions on balance wording and the student's payment mark. Both screens rest on fewer than three independent designs read first-party, and the study says so. The mark and its rejected state have no first-party precedent.
+- **Reference study:** [`ui-reference-finance-2026-12-01.md`](../research/ui-reference-finance-2026-12-01.md), screens 4 and 5 and its questions on balance wording and the student's payment mark. The [addendum of 2026-12-20](../research/ui-reference-finance-2026-12-01.md#f7-addendum-checked-2026-12-20) supplements the original study for both student screens.
 
 ## The owner's chosen layouts
 
@@ -76,7 +76,7 @@ After F6, the backend serves a student's shared ledger, payment marks with recei
    - 5 pending marks;
    - 10 marks a day;
    - JPEG, PNG or WebP receipts of at most 5 MB;
-   - a 25 MB per-student allowance counting pending and rejected receipts only.
+   - a 25 MB allowance per student and relationship counting open uploads and receipts bound to pending and rejected marks.
 
 ## Decisions
 
@@ -119,7 +119,7 @@ F7 keeps D12's sign and adds one explanatory line under the headline: «Мину
     - A correction shows its note only when the tutor made it visible.
     - A carry-over shows «Перенос баланса» with no ledger names.
     - A reversal shows «Отмена записи», linked to its entry.
-- **Paging.** Each tab pages its entries 50 at a time with Show more. The unpaged marks of the range are merged into «Оплаты» only down to the oldest loaded entry, and the rest appear as Show more loads further pages, so the list stays in date order.
+- **Paging.** Each tab pages its entries 50 at a time with Show more. The unpaged marks of the range are merged into «Оплаты» only down to the oldest loaded entry, and the rest appear as Show more loads further pages, so the list stays in date order. Both tabs share the entry cursor. Keep Show more on an empty tab while a cursor remains, since later pages can contain matching entries.
 - **Empty.** «За этот период записей нет.»
 - **Live updates.** The final `queriesOf` mapping:
   - `ledger` refetches `['finance', 'tutor']` and `['finance', 'student']`;
@@ -139,17 +139,17 @@ F7 keeps D12's sign and adds one explanatory line under the headline: «Мину
   - «Чек», optional: a file button accepting `image/jpeg,image/png,image/webp`.
 - **The receipt field.**
   - **Upload.** Choosing a file starts its upload intent at once, through the existing upload client pattern, with the scope `relationship` and the relationship identifier from F6's answer (D8a). The field shows the file's name as text, a progress bar, and «Убрать».
-  - **«Убрать» and closing the dialog** free nothing on the server. No route deletes an upload intent, so a dropped pending receipt counts against the student's 25 MB allowance and the tutor's quota until it expires after 24 hours (`files.md:121`, `:130`). The 25 MB refusal therefore says «Достигнут лимит 25 МБ для чеков у этого репетитора. Неотправленные файлы освободятся в течение суток.» (T-20, Risks).
+  - **«Убрать» and closing the dialog** free nothing on the server. No route deletes an upload intent, so a dropped pending receipt counts against the student's 25 MB allowance and the tutor's quota until it expires after 24 hours (`files.md:121`, `:130`). The upload API returns the same `429` for the open count, hourly rate and byte allowance. The field therefore says «Достигнут лимит загрузок или лимит 25 МБ для чеков у этого репетитора. Неотправленные файлы освободятся в течение суток.» (T-20, Risks).
   - **Refusals.** Client-side checks refuse a type outside the three and a size over 5 MB, with field errors. The server's refusals map to the same field:
     - «Можно приложить JPEG, PNG или WebP.»;
     - «Файл больше 5 МБ.»;
-    - the 25 MB refusal worded as above.
+    - the shared upload limit message above for `429`.
   - **Pending upload.** Submitting while the upload runs waits for it, with the submit `aria-busy`.
   - **No preview.** The picture is never rendered inline: it is the student's own file, and the tutor sees it only through a download.
 - **Key lifecycle.** As F5 D4: one `Idempotency-Key` per open, held across lost answers.
 - **Refusals.**
   - A `409 too_many_pending` shows «У вас уже 5 отметок ждут подтверждения. Дождитесь ответа репетитора.» as the dialog's alert.
-  - A `429` shows «Сегодня можно отметить не больше 10 оплат.».
+  - A `429` on creating a mark shows «Сегодня можно отметить не больше 10 оплат.».
 - **Success.** The dialog closes, «Отметка отправлена репетитору.» is announced, and focus returns to «Отметить оплату».
 
 ### D6. The tutor's marks (F7b)
@@ -232,7 +232,7 @@ The rows add to F5's focus table, whose rows also apply unchanged to F7's dialog
 | Open «Прикрепить чек…» | the file button |
 | Attach a receipt | the entry's «Чек» link, with «Чек прикреплён.» announced |
 | A changed-meanwhile refusal (the mark was already decided or deleted, `409`/`404`) | the changed-meanwhile notice (F5 Q6 A: holding the live refetch so that the click reaches a stale state is not "observing an in-flight state", the only purpose ADR-0009 item 9 allows; the live close of criterion 21 is tested instead) |
-| A limit refusal (`409 too_many_pending`, `429`) | the dialog's alert |
+| A mark creation limit refusal (`409 too_many_pending`, `429`) | the dialog's alert |
 | A `422` that the client's checks leave no way to produce (F5 Q6 A) | the dialog's alert |
 | A refused receipt file | the receipt field's error |
 | A lost answer (F5 Q6 A) | «Повторить» |
@@ -274,12 +274,12 @@ Each Playwright test has one Act. Each focus row of D7 that is not marked has it
 12. A rejected mark shows «Отклонено» with its reason as literal text. Proved with a reason containing `<b>x</b>`.
 13. A student whose relationship ended gets the not-found state at `/tutors/{tutor_id}/payments`.
 14. The student's pages send no request to a tutor `/finance/` path, observed through Playwright request events without interception.
-15. Opening a receipt's «Чек» link opens the minted address in a new page, which answers `200`.
+15. In CI, check the receipt link's `target="_blank"` and `rel="noopener noreferrer"`. Fetch its exact same-origin address without credentials or redirects and check `200`, the PNG signature and the file response headers. In the local rendered review click the link and check that the new tab opens that address, answers `200` and displays the image. The browser's standalone image viewer can trigger CSP errors under the file policy. Keep that policy and strict browser diagnostics intact (owner decision 2026-12-20).
 16. A component test proves that names, the reason, the comment and the file name render as text (T-14).
 16a. A rejected mark on the student's page shows no «Чек».
 16b. A correction with `note_visible=false` shows no note on the student's page.
 16c. A tutor opening `/tutors/{tutor_id}/payments` gets the not-found page.
-16d. The student's «Занятия» tab shows a lesson's new title after the tutor renames it, through the live refetch.
+16d. Only future lessons can be renamed. Two Playwright tests cover this criterion. Renaming a future lesson triggers a successful student history read through the live WebSocket update while «Занятия» remains selected. A lesson renamed before it ends and subsequently charged appears under its final title, with the old title absent.
 16e. CI's bundle check passes for the entry chunk and for the existing first-load budget «a student's Home», which F7a must not grow beyond its limit. Each readiness report records both sizes. The payments page is a lazy route with no first-load budget of its own.
     - `PaymentsPage.tsx` is listed in `studentPages` of `frontend/scripts/bundle-budget.ts`.
     - The finance code is split so the student page reaches no tutor-only module (T-6):
@@ -345,16 +345,18 @@ Static previews in gitignored `backend/tmp/mockup/fin-f7/`, with synthetic data,
 ## Files
 
 - **F7a:**
-  - `frontend/src/features/tutors/` (the balance on rows, `PaymentsPage.tsx`, `MarkDialog.tsx`, texts);
-  - `frontend/src/features/finance/shared/` (shared money pieces, receipt field, key prefixes), with F5a's modules moved into `shared/` and `tutor/`;
+  - `frontend/src/features/tutors/` (`TutorList.tsx`, `api.ts`, `PaymentsPage.tsx`, `PaymentHistory.tsx`, `PaymentHistory.test.tsx`, `PaymentRange.tsx`, `MarkDialog.tsx`, `RemoveMark.tsx`, tutor and payment texts);
+  - `frontend/src/lib/i18n/resources.ts` (the payments section);
+  - `frontend/src/lib/api/fakeTransport.ts` and `transportContract.ts` (student balances);
+  - `frontend/src/features/finance/shared/` (`money.ts`, `ReceiptField.tsx`), reusing the existing split and the prefixes in `lib/api/financeKeys.ts`;
   - `frontend/scripts/bundle-budget.ts` (`studentPages`, `tutorOnlyFolders`);
-  - when D6a lands in F7a: `backend/internal/schemas/finance.go`, `backend/queries/finance.sql`, `services/finance`, `services/files` (minting in the list answers), `knowledge/specs/api.md`, `knowledge/specs/files.md` and their tests;
+  - F6b already supplies the relationship and receipt fields, so the conditional D6a backend changes are unnecessary;
   - `router.tsx`;
-  - `liveRefetch.ts`;
+  - `liveRefetch.ts` and `liveRefetch.test.ts`;
   - the Playwright `frontend/e2e/finance-student.spec.ts`;
   - `knowledge/design/web/pages.md`, `states.md`;
   - `docs/threat-model.md`;
-  - `knowledge/plans/fin.md` (the two rows).
+  - `knowledge/plans/fin.md` (the two rows), this plan and `knowledge/research/ui-reference-finance-2026-12-01.md` (the addendum).
 - **F7b:**
   - `frontend/src/features/finance/tutor/` (the marks block, dialogs, receipt field on the payment dialog);
   - `FinancesPage.tsx`;
@@ -376,7 +378,9 @@ F7a, then F7b. Each is gated before the next is cut. Nothing is deployed between
 
 ## Owner decisions
 
-All decided by the owner on 2026-12-01, each answered A:
+On 2026-12-20 the owner approved the two tests for criterion 16d, the common upload limit message, Show more on an empty tab with a cursor, registration of the payments translations and the live refetch and balance transport tests (pending owner review).
+
+The owner chose A for each of the following decisions on 2026-12-01:
 
 - **Q1:** the balance and payments live on My tutors, with an «Оплаты» page per tutor.
 - **Q2:** a signed balance with the explanatory line, read as within `fin.md` D12.

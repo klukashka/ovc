@@ -73,7 +73,7 @@ describe('the live refetch after a reconnect', () => {
 
 test.each(['ledger', 'payment_mark', 'lesson'] as const)(
   'a %s change refreshes the affected finance views',
-  (entity) => {
+  async (entity) => {
     const client = new QueryClient();
     const tutor = ['finance', 'tutor', 'balances'];
     const lesson = ['finance', 'tutor', 'lesson', 'a'];
@@ -81,14 +81,49 @@ test.each(['ledger', 'payment_mark', 'lesson'] as const)(
     for (const key of [tutor, lesson, student]) {
       client.setQueryData(key, 1);
     }
+    const observer = new QueryObserver(client, {
+      queryKey: student,
+      staleTime: Infinity,
+      queryFn: (): Promise<number> => Promise.resolve(2),
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
 
     liveRefetch(client)({ kind: 'entity', entity, id: 'a' });
 
     expect(client.getQueryState(tutor)?.isInvalidated).toBe(true);
     expect(client.getQueryState(lesson)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(student)?.isInvalidated).toBe(entity !== 'lesson');
+    expect(client.getQueryState(student)?.fetchStatus).toBe('fetching');
+    await eventually(() => {
+      expect(client.getQueryData(student)).toBe(2);
+    });
+    unsubscribe();
   },
 );
+
+test('a relationship change refreshes My tutors and active student finances and evicts inactive balances', async () => {
+  const client = new QueryClient();
+  const tutors = ['tutors'];
+  const balances = ['finance', 'student', 'balances'];
+  const detail = ['finance', 'student', 'a'];
+  for (const key of [tutors, balances, detail]) {
+    client.setQueryData(key, 1);
+  }
+  const observer = new QueryObserver(client, {
+    queryKey: detail,
+    staleTime: Infinity,
+    queryFn: (): Promise<number> => Promise.resolve(2),
+  });
+  const unsubscribe = observer.subscribe(() => undefined);
+
+  liveRefetch(client)({ kind: 'entity', entity: 'relationship', id: 'a' });
+
+  expect(client.getQueryState(tutors)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(balances)).toBeUndefined();
+  await eventually(() => {
+    expect(client.getQueryData(detail)).toBe(2);
+  });
+  unsubscribe();
+});
 
 describe('chat event refetches', () => {
   test('bursts refetch unread and only the first channel page once, together with the affected history', async () => {
