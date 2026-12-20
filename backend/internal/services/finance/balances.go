@@ -77,6 +77,7 @@ func balanceItem(row repositories.FinanceBalance) schemas.FinanceBalance {
 		return item
 	}
 	item.Kind = studentBalance
+	item.PendingMarks = row.PendingMarks
 	item.State = &state
 	item.Name = row.DisplayName
 	item.DefaultPrice = row.DefaultPrice

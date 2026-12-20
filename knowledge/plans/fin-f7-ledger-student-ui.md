@@ -156,12 +156,12 @@ F7 keeps D12's sign and adds one explanatory line under the headline: «Мину
 
 - **The block.** The card's Finances tab shows «Отметки ученика» above the entries whenever a mark is pending or was rejected within 30 days.
   - **A pending mark:** the date, amount, the student's comment as text, «Чек» when present, «Подтвердить», and «Отклонить…».
-  - **Rejected marks:** listed under the collapsed group «Отклонённые (n)», with their reason.
-- **«Подтвердить»** opens a confirmation dialog. It names the amount and the linked account's display name and email (`fin.md:137`, T-51), says «Оплата будет записана на баланс, который видит ученик.», and opens on Cancel. Confirming writes the payment.
+  - **Rejected marks:** selected by decision time over the last 30 days and listed under the collapsed group «Отклонённые (n)», with their reason.
+- **«Подтвердить»** opens a confirmation dialog. It names the amount and the linked account's display name and email (`fin.md:137`, T-53), says «Оплата будет записана на баланс, который видит ученик.», and opens on Cancel. For ended relationships show suspended access instead of claiming visibility. Replace missing recipient details after account deletion with a deletion notice. Confirming writes the payment.
 - **«Отклонить…»** asks for an optional reason (at most 500 characters), with the hint «Ученик увидит причину.», and focus on the reason.
-- **Receipts on payments.**
+- **Receipts on payments.** Owner clarification for F7b, pending owner review. Serialize attachment with reversal. Refuse a new bind after reversal with `409 conflict`. Keep an earlier receipt readable under the same access checks and allow authorized replay of its successful bind.
   - A payment entry with a receipt shows «Чек».
-  - A payment entry without one has «Прикрепить чек…» in its menu, a dialog with the same file field as D5 (F6 D6).
+  - Only an unreversed payment without one has «Прикрепить чек…» in its menu, a dialog with the same file field as D5 (F6 D6).
   - F5a's payment dialog gains the same optional «Чек» field, which makes saving a two-write flow:
     1. **The payment** is written under its own key, as F5 D4 defines.
     2. **The bind.** Only after the payment's answer, or its replay after «Повторить», gives the entry identifier, `POST /finance/entries/{id}/receipt` binds the receipt under a second key. The bind key is not held: a failed bind closes the dialog (step 4), and a retry goes through «Прикрепить чек…» with a new key. A bind that did commit then answers `409`, and the refetch shows «Чек».
@@ -249,7 +249,7 @@ The rows add to F5's focus table, whose rows also apply unchanged to F7's dialog
 - **Tier:** standard for F7a and F7b.
 - **Security trigger:** met for both.
   - **F7a:** student uploads (T-13, T-35), the mark and upload limits (T-20), receipt addresses and the referrer (T-27, `files.md`), student scope in the frontend (T-6) and text rendering (T-14).
-  - **F7b:** mark notes and names rendered to the tutor (T-14), the confirm dialog's linked account (T-51, which F1a adds to the threat model), the tutor's uploads (T-13) and a new field on F5b's route (T-5, T-6).
+  - **F7b:** mark notes and names rendered to the tutor (T-14), the confirm dialog's linked account (T-53), the tutor's uploads (T-13) and a new field on F5b's route (T-5, T-6).
 - **Reviews.** This plan gets a security-profile planning reviewer before the owner's approval. Each part gets a fresh standard reviewer and a fresh security-profile reviewer.
 - **Threat model.** Each part updates `docs/threat-model.md` with its evidence.
 - **Change checks:**
@@ -301,7 +301,7 @@ Each Playwright test has one Act. Each focus row of D7 that is not marked has it
 21a. Saving a payment with a receipt whose upload has expired writes the payment, and focuses «Оплата записана, чек не прикреплён.».
     - In Arrange, the receipt is uploaded, then the shared fake clock is advanced past 24 hours.
     - Arrange then waits, with a deadline, for the signed-in account menu button to be visible after the clock jump, and for the date field to hold the chosen date. It asserts nothing.
-22. «Прикрепить чек…» on a payment without a receipt attaches one, and the entry shows «Чек».
+22. «Прикрепить чек…» on an unreversed payment without a receipt attaches one, and the entry shows «Чек». Reversal removes the attach action but keeps that link. The API tests cover refusal after reversal and replay of a previous bind.
 23. The payment dialog's «Чек» field attaches the receipt to the new payment.
 24. The Finances page row shows «Ждут подтверждения: 1» for a student with one pending mark.
 25. An integration test proves that `pending_marks` counts only the caller's own students and only pending marks, including those of an ended relationship.
@@ -360,7 +360,8 @@ Static previews in gitignored `backend/tmp/mockup/fin-f7/`, with synthetic data,
 - **F7b:**
   - `frontend/src/features/finance/tutor/` (the marks block, dialogs, receipt field on the payment dialog);
   - `FinancesPage.tsx`;
-  - `backend/queries/finance.sql`, `services/finance`, `schemas/finance.go` and tests for `pending_marks`;
+  - `backend/queries/finance_balances.sql`, generated dbgen and client types, `services/finance`, `schemas/finance.go` and tests for `pending_marks`;
+  - `services/finance/receipts.go` and `finance_receipts_test.go` for reversed payments, plus `knowledge/specs/api.md` and `knowledge/specs/finance.md`;
   - `pages.md`;
   - `docs/threat-model.md`;
   - Playwright tests.
@@ -373,7 +374,7 @@ F7a, then F7b. Each is gated before the next is cut. Nothing is deployed between
 
 - **A student misreads a signed balance.** The explanatory line, the spelled-out accessible name, and Q2 leave the wording to the owner.
 - **Receipts show card digits or bank names.** They are never rendered inline, are opened only through short-lived addresses, never enter an export, and are deleted with rejected marks after 30 days.
-- **A confirmation to the wrong account (T-51).** The confirm dialog names the linked account.
+- **A confirmation to the wrong account (T-53).** The confirm dialog names the linked account.
 - **Test budget.** About 25 Playwright tests, sharing the finance fixtures with F5. They are consolidated into journeys if the budget is threatened.
 
 ## Owner decisions
