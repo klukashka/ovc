@@ -5,7 +5,7 @@ import { expectDangerConfirmation } from './dangerActions.ts';
 import type { Deployment } from './deployment.ts';
 import { type TestControl, diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { HeldRequests } from './held-requests.ts';
-import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
+import { accountId, expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import { cancelThisLesson, localClock, localDate, scheduleLessonsWithIds } from './schedule.ts';
 import {
   acceptSignedIn,
@@ -62,16 +62,17 @@ async function openCard(page: Page, deployment: Deployment, withCredit = false):
   return card;
 }
 
-async function postEntry(
+async function financeWrite(
   deployment: Deployment,
   token: string,
   path: string,
   key: string,
   body: unknown,
+  method: 'POST' | 'PUT' = 'POST',
 ): Promise<unknown> {
   const response = await fetch(`${deployment.apiUrl}/api/v1/finance/${path}`, {
     signal: AbortSignal.timeout(10_000),
-    method: 'POST',
+    method,
     headers: {
       'Content-Type': 'application/json',
       Origin: deployment.origin,
@@ -81,8 +82,18 @@ async function postEntry(
     },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`Posting an entry answered ${String(response.status)}`);
-  const result: unknown = await response.json();
+  if (!response.ok) throw new Error(`Writing finance data answered ${String(response.status)}`);
+  return response.json();
+}
+
+async function postEntry(
+  deployment: Deployment,
+  token: string,
+  path: string,
+  key: string,
+  body: unknown,
+): Promise<unknown> {
+  const result = await financeWrite(deployment, token, path, key, body);
   if (typeof result !== 'object' || result === null || !('entries' in result) || !Array.isArray(result.entries)) {
     throw new Error('Missing entries');
   }
@@ -1073,4 +1084,500 @@ test('balances › Show more focuses the first former student after thirty curre
 
   await expect(page.getByText('Показано: 31')).toBeVisible();
   await expect(page.getByText('Приглашение отозвано')).toBeFocused();
+});
+
+function identifier(value: unknown, key: string): string {
+  if (typeof value === 'object' && value !== null && key in value) {
+    const id = (value as Record<string, unknown>)[key];
+    if (typeof id === 'string') return id;
+  }
+  throw new Error(`Missing finance field ${key}`);
+}
+
+async function seedReport(
+  deployment: Deployment,
+  control: TestControl,
+): Promise<{ tutor: TestAccount; month: string; previous: string }> {
+  const now = await control.now();
+  const end = new Date(localDate(now, zone) + 'T12:00:00Z');
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  if (end.getTime() - now < 60000) end.setUTCMonth(end.getUTCMonth() + 2, 0);
+  const previous = [
+    'январе',
+    'феврале',
+    'марте',
+    'апреле',
+    'мае',
+    'июне',
+    'июле',
+    'августе',
+    'сентябре',
+    'октябре',
+    'ноябре',
+    'декабре',
+  ][end.getUTCMonth()];
+  if (previous === undefined) throw new Error('Invalid month');
+  await control.advance(Math.floor((end.getTime() - now) / 1000));
+  const last = localDate(end.getTime(), zone);
+  const first = localDate(end.getTime() + 86400000, zone);
+  const card = await linkedCard(deployment);
+  const { tutor, id } = card;
+  const path = `students/${id}`;
+  const price = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', `/finance/${path}/settings`, {
+    default_price: 35000,
+    expected_default_price: null,
+    low_balance_threshold: null,
+    expected_low_balance_threshold: null,
+  });
+  if (price.status !== 200) throw new Error('Cannot set the report lesson price');
+  async function lesson(date: string, start: string): Promise<string> {
+    const [result] = await scheduleLessonsWithIds(deployment, tutor, {
+      relationship_id: id,
+      title: 'Практика',
+      date,
+      start,
+      duration_minutes: 60,
+    });
+    if (result === undefined) throw new Error('Missing report lesson');
+    return result.id;
+  }
+  const old = await lesson(last, '18:00');
+  await lesson(first, '00:00');
+  const missed = await lesson(first, '02:00');
+  const cancelled = await lesson(first, '05:00');
+  await cancelThisLesson(deployment, tutor, cancelled);
+  await control.advance(5 * 3600);
+  await control.tick();
+  await control.advance(8 * 3600);
+  await control.tick();
+  const token = await accessToken(deployment, tutor);
+  for (const [lessonId, mark] of [
+    [old, 'absent_free'],
+    [missed, 'not_held'],
+  ] as const) {
+    await financeWrite(
+      deployment,
+      token,
+      `lessons/${lessonId}/attendance/${id}`,
+      lessonId,
+      { mark, reason: 'illness' },
+      'PUT',
+    );
+  }
+  const { body } = await callApi(deployment, token, 'GET', `/finance/${path}`);
+  const shared_ledger_id = identifier(body, 'shared_ledger_id');
+  const destination = { kind: 'tutor_only', shared_ledger_id, recipient_account_id: null, student_access: true };
+  const paid = await postEntry(deployment, token, `${path}/payments`, 'payment', {
+    amount: 57283619,
+    payment_date: first,
+    destination: { ...destination, own_private: true },
+  });
+  const ledger_id = identifier(paid, 'ledger_id');
+  await postEntry(deployment, token, `${path}/carry-overs`, 'transfer', {
+    source_ledger_id: ledger_id,
+    shared_ledger_id,
+    recipient_account_id: await accountId(deployment, card.student),
+    expected_balance: 57283619,
+  });
+  const adjusted = await postEntry(deployment, token, `${path}/corrections`, 'adjust', {
+    amount: 57283619,
+    direction: 'down',
+    note: 'Ошибка',
+    destination: { ...destination, ledger_id },
+  });
+  await postEntry(deployment, token, `entries/${identifier(adjusted, 'id')}/reverse`, 'reverse', {});
+  await postEntry(deployment, token, `lessons/${cancelled}/fines`, 'fine', {
+    participant_relationship_id: id,
+    reason: 'illness',
+    amount: 23186745,
+  });
+  await financeWrite(deployment, token, 'records', 'income', {
+    kind: 'income',
+    amount: 12000,
+    occurred_on: first,
+    category: 'Материалы',
+  });
+  await financeWrite(deployment, token, 'records', 'expense', {
+    kind: 'expense',
+    amount: 90000000,
+    occurred_on: first,
+    category: 'Аренда',
+  });
+  return { tutor, month: first.slice(0, 7), previous };
+}
+
+const monthBoundaryTest = test.extend({ clockMovedFarAhead: true });
+
+monthBoundaryTest(
+  'report › each figure compares the mixed month to the preceding month',
+  async ({ page, deployment, control }) => {
+    const { tutor, month, previous } = await seedReport(deployment, control);
+    await signInThroughTheApi(page, tutor);
+
+    await page.goto(`/finances?tab=report&month=${month}`);
+
+    await expect(page.getByText('меньше нуля', { exact: true })).toBeVisible();
+    const same = `Столько же, сколько в ${previous}`;
+    for (const [name, value, change] of [
+      ['Заработано', '232 217,45 ₽', `На 232 217,45 ₽ больше, чем в ${previous}`],
+      ['Получено', '572 836,19 ₽', `На 572 836,19 ₽ больше, чем в ${previous}`],
+      ['Прочие доходы', '120 ₽', `На 120 ₽ больше, чем в ${previous}`],
+      ['Расходы', '900 000 ₽', `На 900 000 ₽ больше, чем в ${previous}`],
+      ['Итого', '-327 043,81 ₽', `На 327 043,81 ₽ меньше, чем в ${previous}`],
+      ['Проведено уроков', '1', same],
+      ['Отменено', '1', `На 1 больше, чем в ${previous}`],
+      ['Нагрузка, ч', '1,0', same],
+      ['Корректировки вверх', '0 ₽', same],
+      ['Корректировки вниз', '0 ₽', same],
+    ] as const) {
+      const tile = page.locator('dl > div').filter({ has: page.getByText(name, { exact: true }) });
+      await expect(tile.locator('dd > span')).toHaveText([value, change]);
+    }
+  },
+);
+
+const forecast = 'Прогноз до конца месяца';
+const previousMonth = 'Предыдущий месяц';
+
+async function currentReport(page: Page, deployment: Deployment, control: TestControl): Promise<string> {
+  const month = localDate(await control.now(), zone).slice(0, 7);
+  await visit(page, await seedVerifiedUser(deployment, 'Мария'), `/finances?tab=report&month=${month}`);
+  await page.getByRole('heading', { name: forecast }).waitFor();
+  return month;
+}
+
+test('report › switching to the past announces the month, keeps focus and hides the forecast', async ({
+  page,
+  deployment,
+  control,
+}) => {
+  const month = await currentReport(page, deployment, control);
+  const past = new Date(month + '-01T12:00:00Z');
+  past.setUTCDate(0);
+  const label = new Intl.DateTimeFormat('ru', { month: 'long', timeZone: 'UTC' }).format(past);
+
+  await button(page, previousMonth).click();
+
+  await expect(button(page, previousMonth)).toBeFocused();
+  await expect(page).toHaveURL(`/finances?tab=report&month=${past.toISOString().slice(0, 7)}`);
+  await expect(page.locator('h2[aria-live=polite]')).toHaveText(`${label} ${String(past.getUTCFullYear())}`);
+  await expect(page.getByText('За этот месяц нет записей.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: forecast })).toHaveCount(0);
+});
+
+test('report › Back restores the current month and forecast', async ({ page, deployment, control }) => {
+  const month = await currentReport(page, deployment, control);
+  await button(page, previousMonth).click();
+  await page.getByRole('heading', { name: forecast }).waitFor({ state: 'hidden' });
+
+  await page.goBack();
+
+  await expect(page).toHaveURL(`/finances?tab=report&month=${month}`);
+  await expect(page.getByRole('heading', { name: forecast })).toBeVisible();
+});
+
+const addRecord = 'Добавить запись';
+const recordChanged = 'Данные изменились. Проверьте их и попробуйте снова.';
+const recordCategory = 'Материалы';
+
+async function openRecords(
+  page: Page,
+  deployment: Deployment,
+  control: TestControl,
+): Promise<{
+  token: string;
+  path: string;
+  body: { occurred_on: string; kind: string; category: string; amount: number };
+}> {
+  const tutor = await seedVerifiedUser(deployment, 'Мария');
+  const token = await accessToken(deployment, tutor);
+  const occurred_on = localDate(await control.now(), zone);
+  const body = { occurred_on, kind: 'expense', category: recordCategory, amount: 25000 };
+  const record = await financeWrite(deployment, token, 'records', 'materials', body);
+  const path = `/finance/records/${identifier(record, 'id')}`;
+  await signInThroughTheApi(page, tutor);
+  const traffic = trafficAfterReady(page, []);
+  await traffic.initialize();
+  await page.goto(`/finances?tab=records&month=${occurred_on.slice(0, 7)}`);
+  await expectRefetchedAfterTheSocketIsReady(traffic);
+  await button(page, entryMenu).waitFor();
+  return { token, path, body };
+}
+
+test('records › opening a new record focuses the income radio', async ({ page, deployment }) => {
+  await visit(page, await seedVerifiedUser(deployment, 'Мария'), '/finances');
+  await page.getByRole('link', { name: 'Доходы и расходы' }).click();
+
+  await button(page, addRecord).click();
+
+  await expect(dialog(page).getByRole('radio', { name: 'Доход' })).toBeFocused();
+});
+
+test('records › saving an expense returns focus and displays its receipt and literal category', async ({
+  page,
+  deployment,
+  control,
+}) => {
+  const date = localDate(await control.now(), zone);
+  await visit(page, await seedVerifiedUser(deployment, 'Мария'), `/finances?tab=records&month=${date.slice(0, 7)}`);
+  await button(page, addRecord).click();
+  await dialog(page).getByRole('radio', { name: 'Расход' }).check();
+  await amount(page).fill('250');
+  await dialog(page).getByLabel('Дата').fill(date);
+  await dialog(page).getByLabel('Категория').fill('<b>x</b>');
+  await dialog(page).getByLabel('Заметка').fill('<i>текст</i>');
+  await dialog(page)
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'receipt.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+
+  await save(page).click();
+
+  await expect(button(page, addRecord)).toBeFocused();
+  await expect(status(page, 'Запись сохранена.')).toBeVisible();
+  const expense = page.getByRole('row').filter({ hasText: '<b>x</b>' });
+  await expect(expense).toContainText('−250 ₽');
+  await expect(expense).toContainText('<i>текст</i>');
+  await expect(expense.getByRole('link', { name: 'Чек' })).toBeVisible();
+});
+
+test('records › editing an expense focuses its selected kind', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+
+  await choose(page, entryMenu, 'Изменить');
+
+  await expect(dialog(page).getByRole('radio', { name: 'Расход' })).toBeFocused();
+});
+
+test('records › saving an edit focuses the updated row menu', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+  await choose(page, entryMenu, 'Изменить');
+  await dialog(page).getByLabel('Категория').fill('Аренда');
+
+  await save(page).click();
+
+  await expect(status(page, 'Сохранено.')).toBeVisible();
+  await expect(button(page.getByRole('row').filter({ hasText: 'Аренда' }), entryMenu)).toBeFocused();
+});
+
+test('records › deletion opens on Cancel', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+
+  await choose(page, entryMenu, 'Удалить');
+
+  await expect(button(dialog(page), 'Отмена')).toBeFocused();
+});
+
+test('records › confirming deletion removes the row and focuses the heading', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+  await choose(page, entryMenu, 'Удалить');
+
+  await button(dialog(page), 'Удалить').click();
+
+  await expect(page.getByRole('heading', { name: 'Записи', exact: true })).toBeFocused();
+  await expect(status(page, 'Запись удалена.')).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: recordCategory })).toHaveCount(0);
+});
+
+for (const action of [addRecord, 'Изменить', 'Удалить']) {
+  for (const dismiss of ['Escape', 'Отмена']) {
+    test(`records › ${dismiss} in ${action} returns to the opener`, async ({ page, deployment, control }) => {
+      await openRecords(page, deployment, control);
+      if (action === addRecord) await button(page, addRecord).click();
+      else await choose(page, entryMenu, action);
+      await dialog(page).waitFor();
+
+      if (dismiss === 'Escape') await page.keyboard.press('Escape');
+      else await button(dialog(page), 'Отмена').click();
+
+      await expect(button(page, action === addRecord ? addRecord : entryMenu)).toBeFocused();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+  }
+}
+
+test('records › a concurrent edit preserves the dialog version and focuses the conflict notice', async ({
+  page,
+  deployment,
+  control,
+  diagnostics,
+}) => {
+  const { token, path, body } = await openRecords(page, deployment, control);
+  await choose(page, entryMenu, 'Изменить');
+  await amount(page).fill('350');
+  const changed = await callApi(deployment, token, 'PATCH', path, { ...body, category: 'Аренда', version: 1 });
+  if (changed.status !== 200) throw new Error(`Changing a record answered ${String(changed.status)}`);
+  await page.getByRole('row', { includeHidden: true }).filter({ hasText: 'Аренда' }).waitFor({ state: 'attached' });
+  diagnostics.expectFailure({ method: 'PATCH', path: `/api/v1${path}`, status: 409 });
+
+  const [response, refreshed] = await Promise.all([
+    page.waitForResponse(`**/api/v1${path}`),
+    page.waitForResponse(
+      (read) => read.request().method() === 'GET' && new URL(read.url()).pathname === '/api/v1/finance/records',
+    ),
+    save(page).click(),
+  ]);
+
+  expect(response.status()).toBe(409);
+  expect(refreshed.status()).toBe(200);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(status(page, recordChanged)).toBeFocused();
+  await expect(page.getByRole('row').filter({ hasText: 'Аренда' })).toContainText('−250 ₽');
+});
+
+for (const action of ['Изменить', 'Удалить']) {
+  test(`records › live removal during ${action} focuses the changed notice`, async ({ page, deployment, control }) => {
+    const { token, path } = await openRecords(page, deployment, control);
+    await choose(page, entryMenu, action);
+    await dialog(page).waitFor();
+
+    const removed = await callApi(deployment, token, 'DELETE', `${path}?version=1`);
+
+    expect(removed.status).toBe(204);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(status(page, recordChanged)).toBeFocused();
+    await expect(page.getByRole('row').filter({ hasText: recordCategory })).toHaveCount(0);
+  });
+}
+
+test('records › changing the kind under an expense filter focuses the heading when the row leaves', async ({
+  page,
+  deployment,
+  control,
+}) => {
+  await openRecords(page, deployment, control);
+  await button(page, 'Расходы').click();
+  await choose(page, entryMenu, 'Изменить');
+  await dialog(page).getByRole('radio', { name: 'Доход', exact: true }).check();
+
+  await save(page).click();
+
+  await expect(status(page, 'Сохранено.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Записи', exact: true })).toBeFocused();
+  await expect(page.getByRole('row').filter({ hasText: recordCategory })).toHaveCount(0);
+});
+
+test('records › old months remain editable outside the report window', async ({ page, deployment, control }) => {
+  const { token, body } = await openRecords(page, deployment, control);
+  await financeWrite(deployment, token, 'records', 'old', { ...body, occurred_on: '2001-03-04', category: 'Архив' });
+  const field = page.getByLabel('Месяц записей');
+  await field.focus();
+  await field.fill('2001-03');
+  await field.blur();
+  await page.getByRole('row').filter({ hasText: 'Архив' }).waitFor();
+
+  await choose(page, entryMenu, 'Изменить');
+  await dialog(page).getByLabel('Категория').fill('Исправлено');
+
+  await save(page).click();
+
+  await expect(page.getByRole('row').filter({ hasText: 'Исправлено' })).toContainText('−250 ₽');
+});
+
+test('records › Enter keeps focus on the selected month', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+  const field = page.getByLabel('Месяц записей');
+  await field.focus();
+  await field.fill('2001-03');
+
+  await field.press('Enter');
+
+  await expect(page).toHaveURL('/finances?tab=records&month=2001-03');
+  await expect(field).toBeFocused();
+});
+
+test('records › leaving an archived month returns to the current report', async ({ page, deployment, control }) => {
+  const { body } = await openRecords(page, deployment, control);
+  const field = page.getByLabel('Месяц записей');
+  await field.focus();
+  await field.fill('2001-03');
+  await field.blur();
+  await page.getByText('За этот месяц нет записей.', { exact: true }).waitFor();
+  await button(page, previousMonth).click();
+  await page.waitForURL('**/*month=2001-02');
+  await page.getByText('За этот месяц нет записей.', { exact: true }).waitFor();
+
+  await page.getByRole('link', { name: 'Отчёт', exact: true }).click();
+
+  await expect(page).toHaveURL('/finances?tab=report&month=' + body.occurred_on.slice(0, 7));
+});
+
+function writeBarrier(): { wait: Promise<void>; release: () => void } {
+  let release: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { wait, release };
+}
+
+test('records › an earlier create reply cannot clear the next pending retry', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+  const address = '**/api/v1/finance/records';
+  const firstWrite = writeBarrier();
+  const nextWrite = writeBarrier();
+  const keys: string[] = [];
+  const refreshed = (): Promise<Response> =>
+    page.waitForResponse(
+      (reply) => reply.request().method() === 'GET' && new URL(reply.url()).pathname === '/api/v1/finance/records',
+    );
+  for (const label of ['Следующий месяц', previousMonth]) {
+    await Promise.all([refreshed(), button(page, label).click()]);
+  }
+  await page.route(address, async (route) => {
+    const key = route.request().headers()['idempotency-key'];
+    if (key !== undefined) {
+      keys.push(key);
+      if (keys.length === 1) await firstWrite.wait;
+      if (keys.length === 3) await nextWrite.wait;
+    }
+    await route.continue();
+  });
+  async function startCreate(category: string): Promise<void> {
+    await button(page, addRecord).click();
+    await amount(page).fill('100');
+    await dialog(page).getByLabel('Категория').fill(category);
+    await Promise.all([page.waitForRequest(address), save(page).click()]);
+  }
+  async function reopen(): Promise<void> {
+    await Promise.all([refreshed(), page.goBack()]);
+    await button(page, addRecord).click();
+  }
+  try {
+    await startCreate('Первая');
+    await reopen();
+    await button(dialog(page), 'Повторить').click();
+    await dialog(page).waitFor({ state: 'hidden' });
+    await startCreate('Вторая');
+
+    const afterFirst = refreshed();
+    firstWrite.release();
+    await afterFirst;
+    await reopen();
+
+    await button(dialog(page), 'Повторить').waitFor();
+    const restoredCategory = await dialog(page).getByLabel('Категория').inputValue();
+    await button(dialog(page), 'Повторить').click();
+    await dialog(page).waitFor({ state: 'hidden' });
+    const last = page.waitForResponse(address);
+    nextWrite.release();
+    await last;
+
+    expect(restoredCategory).toBe('Вторая');
+    expect(keys).toHaveLength(4);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).toBe(keys[3]);
+    expect(keys[0]).not.toBe(keys[2]);
+    for (const label of ['Первая', 'Вторая'])
+      await expect(page.getByRole('row').filter({ hasText: label })).toHaveCount(1);
+  } finally {
+    firstWrite.release();
+    nextWrite.release();
+    await page.unroute(address);
+  }
 });
