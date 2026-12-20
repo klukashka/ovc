@@ -762,7 +762,13 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
   diagnostics,
 }) => {
   const { card, lesson } = await pricedLesson(deployment, control, 'scheduled');
-  await visit(page, card.tutor, `/lessons/${lesson}`);
+  const details = `/api/v1/finance/lessons/${lesson}`;
+  await signInThroughTheApi(page, card.tutor);
+  const traffic = trafficAfterReady(page, []);
+  await traffic.initialize();
+  await page.goto(`/lessons/${lesson}`);
+  await expect(button(page, 'Изменить…')).toBeVisible();
+  await expectRefetchedAfterTheSocketIsReady(traffic);
   await button(page, 'Изменить…').click();
   await dialog(page).getByRole('radio', { name: 'Бесплатно' }).check();
   const path = `/finance/lessons/${lesson}/price`;
@@ -780,7 +786,21 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
     });
     if (changed.status !== 200) throw new Error(`Updating the price answered ${String(changed.status)}`);
 
-    const [read] = await Promise.all([page.waitForResponse(`**/api/v1/finance/lessons/${lesson}`), release()]);
+    let conflictSeen = false;
+    const [conflict, read] = await Promise.all([
+      page.waitForResponse((response) => {
+        if (response.request().method() !== 'PATCH') return false;
+        if (new URL(response.url()).pathname !== `/api/v1${path}`) return false;
+        conflictSeen = true;
+        return true;
+      }),
+      page.waitForResponse(
+        (response) =>
+          conflictSeen && response.request().method() === 'GET' && new URL(response.url()).pathname === details,
+      ),
+      release(),
+    ]);
+    expect(conflict.status()).toBe(409);
 
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Этот урок тем временем изменился. Проверьте данные.')).toBeFocused();

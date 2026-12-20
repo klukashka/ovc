@@ -86,7 +86,7 @@ func parseReference(values []string) (DownloadReference, bool) {
 		return DownloadReference{}, false
 	}
 	kind := domain.ReferenceKind(kindText)
-	if !slices.Contains(addressableKinds, kind) {
+	if !slices.Contains(addressableKinds, kind) && !receiptKind(kind) {
 		return DownloadReference{}, false
 	}
 	item, valid := domain.ParseUUID[domain.EntityID](itemText)
@@ -125,15 +125,19 @@ func (t downloadTokens) mint(claims downloadClaims) (string, error) {
 		payload = append(payload, claims.Attachment[:]...)
 		payload = append(payload, code)
 	}
+	payload = appendDownloadTail(payload, claims)
+	payload = append(payload, t.keys.DownloadMAC(payload)...)
+	return base64.RawURLEncoding.EncodeToString(payload), nil
+}
+
+func appendDownloadTail(payload []byte, claims downloadClaims) []byte {
 	payload = append(payload, claims.Reference.Item[:]...)
 	payload = binary.BigEndian.AppendUint64(payload, unsigned(claims.ExpiresAt.Unix()))
 	disposition := dispositionAttachment
 	if claims.Disposition == domain.DispositionInline {
 		disposition = dispositionInline
 	}
-	payload = append(payload, disposition)
-	payload = append(payload, t.keys.DownloadMAC(payload)...)
-	return base64.RawURLEncoding.EncodeToString(payload), nil
+	return append(payload, disposition)
 }
 
 func tokenLengthAllowed(text string) bool {
@@ -179,6 +183,10 @@ func (t downloadTokens) verify(text string, now time.Time) (downloadClaims, erro
 		claims.Reference.Kind = kind
 		rest = rest[1:]
 	}
+	return parseDownloadTail(claims, rest, now)
+}
+
+func parseDownloadTail(claims downloadClaims, rest []byte, now time.Time) (downloadClaims, error) {
 	copy(claims.Reference.Item[:], rest[:downloadIDBytes])
 	expiry := binary.BigEndian.Uint64(rest[downloadIDBytes : downloadIDBytes+downloadExpiryBytes])
 	switch rest[downloadIDBytes+downloadExpiryBytes] {

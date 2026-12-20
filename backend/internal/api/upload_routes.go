@@ -203,6 +203,8 @@ func rawFileName(part *multipart.Part) string {
 
 func streamedUploadLimit(uploaded domain.AttachmentContext) (int64, bool) {
 	switch uploaded {
+	case domain.ContextReceipt:
+		return domain.ReceiptMaxBytes, true
 	case domain.ContextChat:
 		return domain.ChatMaxBytes, true
 	case domain.ContextLibrary:
@@ -231,6 +233,20 @@ func earlyUploadRefusal(uploaded domain.AttachmentContext, principal accounts.Pr
 }
 
 type admissionStart func(declared int64) (*files.UploadAdmission, error)
+
+func (r *router) uploadReceipt(ctx context.Context, input *uploadInput, request *http.Request) (*uploadOutput, error) {
+	if !request.URL.Query().Has("scope") {
+		return nil, fieldError(ctx, fieldScope, domain.FieldRequired)
+	}
+	text, found := strings.CutPrefix(input.Scope, "relationship:")
+	card, valid := domain.ParseUUID[domain.RelationshipID](text)
+	if !found || !valid {
+		return nil, fieldError(ctx, fieldScope, domain.FieldInvalid)
+	}
+	return r.uploadStreamed(ctx, domain.ContextReceipt, request, func(declared int64) (*files.UploadAdmission, error) {
+		return r.files.BeginReceiptUpload(ctx, principalFrom(ctx), card, declared)
+	})
+}
 
 func (r *router) uploadChat(ctx context.Context, input *uploadInput, request *http.Request) (*uploadOutput, error) {
 	channel, valid := parseChannelScope(input.Scope)
