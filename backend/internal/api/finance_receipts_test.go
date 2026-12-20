@@ -221,9 +221,10 @@ func TestBothExportsExcludeReceipts(t *testing.T) {
 	p := h.activeStudentInAGroup(t)
 	m := h.markWithReceipt(t, p, moneyKey)
 	h.mustAnswer(t, paymentMarkDecision(m.ID, "confirm").send(t, h, p.tutorToken, "confirm"), http.StatusOK)
+	record := h.expenseWithReceipt(t, p.tutorToken)
 	_, student := h.studentArchiveOf(t, exportAccount{id: p.student, token: p.studentToken, email: studentEmail, password: accountPassword})
 	_, tutor := h.tutorArchiveOf(t, exportAccount{id: p.tutor, token: p.tutorToken, email: tutorEmail, password: accountPassword})
-	for _, secret := range []string{"private-receipt.png", m.Receipt.AttachmentID, m.Receipt.Address, "receipts/", `"receipt"`} {
+	for _, secret := range []string{"private-receipt.png", m.Receipt.AttachmentID, m.Receipt.Address, recordPictureName, record.Receipt.AttachmentID, record.Receipt.Address, "receipts/", `"receipt"`} {
 		if student.holdsText(secret) || tutor.holdsAnywhere(secret) || strings.Contains(strings.Join(student.entryNames(), "\n"), secret) || strings.Contains(strings.Join(tutor.entryNames(), "\n"), secret) {
 			t.Fatal("receipt surfaced in export")
 		}

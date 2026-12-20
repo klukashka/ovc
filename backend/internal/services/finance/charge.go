@@ -88,16 +88,7 @@ func (s *Service) chargeLesson(ctx context.Context, repos repositories.Repositor
 	for _, row := range rows {
 		row.HandledAt = &now
 		row.HandledFree = row.Lesson.Free
-		if !row.HandledFree {
-			switch {
-			case row.Lesson.PriceOverride != nil:
-				row.HandledPrice = row.Lesson.PriceOverride
-			case row.Lesson.GroupID != nil:
-				row.HandledPrice = row.Lesson.GroupPrice
-			default:
-				row.HandledPrice = books.settings[row.RelationshipID].DefaultPrice
-			}
-		}
+		row.HandledPrice = lessonPrice(row.Lesson.Free, row.Lesson.PriceOverride, row.Lesson.GroupID, row.Lesson.GroupPrice, books.settings[row.RelationshipID].DefaultPrice)
 		if err := repos.Finance.Handle(ctx, row); err != nil {
 			return 0, nil, err
 		}
@@ -172,4 +163,17 @@ func lockLinks(ctx context.Context, repos repositories.Repositories, tutor domai
 		}
 	}
 	return destinations, nil
+}
+
+func lessonPrice(free bool, override *int64, group *domain.GroupID, groupPrice, cardPrice *int64) *int64 {
+	switch {
+	case free:
+		return nil
+	case override != nil:
+		return override
+	case group != nil:
+		return groupPrice
+	default:
+		return cardPrice
+	}
 }
