@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Response } from '@playwright/test';
 
 import { type TestAccount, newTestAccount, seedAccount, signInThroughTheApi, testNetAddress } from './accounts.ts';
 import { expectDangerConfirmation } from './dangerActions.ts';
@@ -767,11 +767,18 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
   await dialog(page).getByRole('radio', { name: 'Бесплатно' }).check();
   const path = `/finance/lessons/${lesson}/price`;
   const address = `**/api/v1${path}`;
-  const held = new HeldRequests();
-  const release = await held.hold(page, address);
+  const reads: Response[] = [];
+  const collectRead = (response: Response): void => {
+    if (
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === `/api/v1/finance/lessons/${lesson}`
+    ) {
+      reads.push(response);
+    }
+  };
+  page.on('response', collectRead);
   diagnostics.expectFailure({ method: 'PATCH', path: `/api/v1${path}`, status: 409 });
   try {
-    await Promise.all([page.waitForRequest(address), save(page).click()]);
     const changed = await callApi(deployment, await accessToken(deployment, card.tutor), 'PATCH', path, {
       price_override: 55000,
       expected_price_override: null,
@@ -780,16 +787,18 @@ test('finance › a concurrent price edit closes the stale lesson dialog onto th
     });
     if (changed.status !== 200) throw new Error(`Updating the price answered ${String(changed.status)}`);
 
-    const [read] = await Promise.all([page.waitForResponse(`**/api/v1/finance/lessons/${lesson}`), release()]);
-
+    const [stale] = await Promise.all([page.waitForResponse(address), save(page).click()]);
+    expect(stale.request().method()).toBe('PATCH');
+    expect(stale.status()).toBe(409);
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Этот урок тем временем изменился. Проверьте данные.')).toBeFocused();
-    expect(read.status()).toBe(200);
-    const saved: unknown = await read.json();
-    expect(saved).toMatchObject({ price_override: 55000, free: false });
-    await expect(page.getByText('550 ₽')).toBeVisible();
+    await expect(page.getByText('550 ₽', { exact: true })).toBeVisible();
+    const prices: unknown[] = await Promise.all(
+      reads.filter((read) => read.status() === 200).map((read) => read.json()),
+    );
+    expect(prices).toContainEqual(expect.objectContaining({ price_override: 55000, free: false }));
   } finally {
-    await held.releaseAll();
+    page.off('response', collectRead);
   }
 });
 
