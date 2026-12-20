@@ -446,12 +446,13 @@ Every new or changed statement in `docs/` is marked pending owner review.
 | F5b | `feat/ledger-tutor-finances` | Tutor balances search, page and navigation | met: server scope and balance disclosure (T-5, T-6, T-14, T-52, T-53) | F5a |
 | F6a | `feat/ledger-student-read` | [Student ledger and marks](fin-f6-ledger-student-view.md), decisions, limits, signals, cleanup and purge without files | met: student scope and payment integrity (T-6, T-20, T-52, T-53) | F4c |
 | F6b | `feat/receipts` | Receipt admission, binding, minting, exclusion from exports and removal | met: uploads and downloads (T-13, T-35) | F6a |
-| F7 | `feat/ledger-student-ui` | The student's balance and mark dialog; the tutor's confirm and reject | met: uploads in a new flow, mark notes rendered to the tutor (T-14) | F6b, F5a |
-| F8 | `feat/finance-reports` | D11 and D14: income, expenses, their receipts, the monthly report, backend and pages | met: receipts on records (T-13) | F5a, F5b, F6b |
+| F7a | `feat/ledger-student-page` | [Student balances, history and payment marks](fin-f7-ledger-student-ui.md) with receipt uploads and links | met: student scope, text, limits and receipts (T-6, T-13, T-14, T-20, T-27, T-35, T-52) | F6b, F5a, F1b |
+| F7b | `feat/ledger-marks-tutor` | Tutor decisions on marks, receipt attachments and pending counts | met: tutor scope, mark notes, receipts and linked accounts (T-5, T-13, T-14, T-27, T-35, T-53) | F7a, F5b |
+| F8 | `feat/finance-reports` | D11 and D14: income, expenses, their receipts, the monthly report, backend and pages | met: receipts on records (T-13) | F5a, F5b, F6b, F7b |
 | F9 | `feat/finance-reminders` | D15: the kinds, groups and codes, the cap, the daily per-timezone job, the templates, the settings toggles | met: email content and channel (T-17, T-31) | F4b, F6a |
 | F10 | `feat/lesson-private-notes` | D16 as the owner answers Q8 | met: note visibility in student schemas (T-6) | F1a, F1b, FC, F2 |
 | F11 | `feat/export-finance-sheets` | D17 | met: export (T-48) | F6b, F8, F10 |
-| F12 | `feat/finance-journey` | D19 | not met | F7, F8, F9 |
+| F12 | `feat/finance-journey` | D19 | not met | F7b, F8, F9 |
 | FB1 | `feat/bank-save-prefill` | Save to bank prefills the subject, section and topic of a block copied from the shared bank (finding FE-R5 of [the task bank stage's slice review](../reviews/bank-slice-review-2026-12-09.md#frontend-rendered-screens)); the change starts with its specification wording in `knowledge/design/web/` and the task bank specification, approved before code (the owner's answer of 2026-12-09, pending owner review) | not met unless its task plan finds otherwise | the previous stage closed (`BANK`, with BX), FC |
 | FB2 | `feat/bank-sheet-results-room` | The builder's bank sheet shows more than about 1.5 results at 1280 × 800, and its selects and the bank page's at 800 px leave no ragged gaps (finding FE-R6 of the same review); the change starts with its specification wording and, if it changes the sheet's layout, with a reference study `knowledge/research/ui-reference-<screen>-<date>.md` as `AGENTS.md` requires (the owner's answer of 2026-12-09, pending owner review) | not met unless its task plan finds otherwise | the previous stage closed (`BANK`, with BX), FC |
 | FB3 | `feat/chat-list-sender-is-tutor` | The chat list's last message carries a `sender_is_tutor` flag from the API, and the row's label uses it instead of matching the tutor's display name (finding FE-C4 of [the task bank stage's slice review](../reviews/bank-slice-review-2026-12-09.md#frontend-carried) and its known-limitations row); the change starts with its specification wording in the API and messaging specifications, approved before code (the owner's answer of 2026-12-09, pending owner review) | not met unless its task plan finds otherwise | the previous stage closed (`BANK`, with BX), FC |
@@ -461,7 +462,7 @@ At most three changes run at once (slice 10 plan, D4). F10 may run beside F4 to 
 
 ## 8. Acceptance criteria
 
-1. Section 7 holds 21 rows: `grep -c '^| F' knowledge/plans/fin.md` prints 21. Every row's task plan names this plan.
+1. Section 7 holds 26 rows. `grep -c '^| F' knowledge/plans/fin.md` prints 26. Every row's task plan names this plan.
 2. **F1a:**
    - `docs/requirements/functional.md` holds `FR-19`;
    - `docs/decisions/` holds ADR-0028, ADR-0029 and ADR-0030, each pending owner review;

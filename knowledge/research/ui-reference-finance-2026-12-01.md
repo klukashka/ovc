@@ -218,3 +218,17 @@ These findings might change a `fin.md` decision; none is decided here.
 38. [Weekify: what a student sees about money](weekify-student-money-2026-11-30.md) — repository record — read 2026-12-01; its own facts keep their check dates.
 39. `robots.txt` of `help.tutorcruncher.com`, `intercom.help`, `teachworks.com`, `www.tutorbird.com`, `gettingstarted.tutorbird.com`, `www.mymusicstaff.com`, `www.wise.live`, `wise-app.gitbook.io`, `www.fresha.com`, `www.zoho.com`, `creativeitem.com` and `info.edusuite.asia` — FP — checked 2026-12-01; `www.wise.live/knowledgebase/sitemap.xml` was read to find the Wise articles.
 40. Web searches with generic product and feature words (balances, payments, attendance, notes, reports, reminders, offline payment proof) — secondhand search summaries — checked 2026-12-01; every fact marked secondhand comes from them.
+
+## F7 addendum, checked 2026-12-20
+
+First-party public pages checked after reading each host's robots.txt, without an account. These observations describe the interfaces on the date of review. The [F7 plan](../plans/fin-f7-ledger-student-ui.md) retains layout A.
+
+### Reporting an external payment
+
+- [Splitz, Settle Up](https://trysplitz.com/help/fewest-payments/) separates the external payment from the payer's report and asks the recipient to confirm the latter. Keep the tutor's name visible when reporting and leave bank transfer controls outside OVC.
+- [Infask, manual transfer](https://infask.com/help/manual-payment-proof) combines evidence upload with an explicit declaration by the payer. The resulting order waits for review. Give the student a visible pending state and make the receipt optional because the tutor can verify a transfer independently.
+- [BracketIQ, installment proof](https://bracket-iq.com/help/payment-plans-and-proof) distinguishes the amount due from a submitted receipt. The host accepts the evidence before credit is applied. In OVC a pending mark leaves the signed balance unchanged. Show a rejection reason alongside the mark and avoid suggesting another transfer.
+
+### Student balance
+
+[Stetson University, student dashboard guide](https://www.stetson.edu/administration/bursar/media/student-dashboard-guide.pdf) adds a third independent design to section 4. The student chooses a term and can expand its account detail to inspect transactions and balances. Keep a period selector and the balance above the details. Private lessons span terms, so use rolling ranges or explicit dates and keep the overall balance independent of the selected history.

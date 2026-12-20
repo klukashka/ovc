@@ -81,6 +81,7 @@ const cardPathPrefix = '/api/v1/students/';
 const calendarPath = '/api/v1/calendar';
 const issuesPath = '/api/v1/issues';
 const templatePathPrefix = '/api/v1/library/templates/';
+const studentBalancesPath = '/api/v1/me/finance/tutors';
 const financeLessonPrefix = '/api/v1/finance/lessons/';
 const lessonPathPrefix = '/api/v1/lessons/';
 const joinRequestsPath = '/api/v1/join-requests';
@@ -445,7 +446,8 @@ function fakeAudienceRefusal(method: string, path: string, caller: Me): Response
     path.startsWith('/api/v1/library') ||
     path.startsWith('/api/v1/tutor/') ||
     path === issuesPath;
-  if ((tutorOnly && caller.role !== 'tutor') || (path === '/api/v1/tutors' && caller.role !== 'student')) {
+  const studentOnly = path === '/api/v1/tutors' || path === studentBalancesPath;
+  if ((tutorOnly && caller.role !== 'tutor') || (studentOnly && caller.role !== 'student')) {
     return refusal(404, 'not_found');
   }
   const unverifiedOK =
@@ -662,6 +664,7 @@ export class FakeAuthServer {
     this.groupCandidate(tutorId, relationshipId),
   );
   private readonly library = new FakeLibraryServer();
+  private readonly financeTutorIds = new Map<string, string>();
   private readonly tutors = new Map<string, components['schemas']['MyTutor'][]>();
   private readonly templateCounts = new Map<string, number>();
   private failingTemplateReads = 0;
@@ -840,6 +843,12 @@ export class FakeAuthServer {
 
   seedTutors(email: string, tutors: components['schemas']['MyTutor'][]): void {
     this.tutors.set(this.account(email).me.id, tutors);
+    for (const tutor of tutors) {
+      if (!this.financeTutorIds.has(tutor.relationship_id)) {
+        const suffix = String(this.financeTutorIds.size + 1).padStart(12, '0');
+        this.financeTutorIds.set(tutor.relationship_id, `00000000-0000-4000-b000-${suffix}`);
+      }
+    }
   }
 
   advance(seconds: number): void {
@@ -1644,6 +1653,19 @@ export class FakeAuthServer {
     }
     if ((path === exportsPath || path.startsWith(`${exportsPath}/`)) && caller !== undefined) {
       return this.answerExport(request, caller, path);
+    }
+    if (path === studentBalancesPath && request.method === 'GET') {
+      if (caller === undefined) return refusal(401, 'unauthenticated');
+      const tutors = (this.tutors.get(caller.id) ?? [])
+        .filter((row) => row.state === 'active')
+        .map((row): components['schemas']['StudentFinanceTutor'] => {
+          const id = this.financeTutorIds.get(row.relationship_id);
+          if (id === undefined) throw new Error('Missing seeded finance tutor');
+          return { tutor_id: id, relationship_id: row.relationship_id, balance: 0 };
+        });
+      const response = json(200, { tutors });
+      response.headers.set('Cache-Control', 'no-store');
+      return response;
     }
     if (path === '/api/v1/tutors' && request.method === 'GET') {
       const invalid = this.refusedToken(token);

@@ -20,9 +20,11 @@ import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { LoadFailed } from '../../components/ui/LoadState.tsx';
 import { paletteDotClass } from '../../components/ui/palette.ts';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
+import { studentFinanceKey } from '../../lib/api/financeKeys.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate } from '../../lib/format/dates.ts';
-import { type MyTutor, fetchMyTutors, myTutorsKey } from './api.ts';
+import { signedMoney } from '../finance/shared/money.ts';
+import { type MyTutor, type StudentFinanceTutor, fetchMyTutors, fetchTutorBalances, myTutorsKey } from './api.ts';
 
 export function useMyTutors(): UseQueryResult<readonly MyTutor[]> {
   const client = useApiClient();
@@ -147,12 +149,15 @@ export function TutorList({
 
 function TutorCell({
   tutor,
+  finance,
   endedOnNarrow = false,
 }: {
   readonly tutor: MyTutor;
+  readonly finance?: StudentFinanceTutor | undefined;
   readonly endedOnNarrow?: boolean;
 }): ReactElement {
   const { t } = useTranslation();
+  const me = useSignedInAccount();
   const profile = tutor.tutor;
   const ended = useEndedText(tutor);
   return (
@@ -185,6 +190,17 @@ function TutorCell({
           )}
         </div>
       </details>
+      {tutor.state === 'active' && finance && (
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-small">
+          <span>{t('myTutors.balance', { amount: signedMoney(finance.balance, me.language) })}</span>
+          <Link
+            to={`/tutors/${encodeURIComponent(finance.tutor_id)}/payments`}
+            className="inline-flex items-center text-accent-text hover:underline max-desktop:min-h-11"
+          >
+            {t('myTutors.payments')}
+          </Link>
+        </div>
+      )}
       {endedOnNarrow && ended && <p className={narrowOnlyClass}>{ended}</p>}
       {endedOnNarrow && <MessagesLink tutor={tutor} className={narrowOnlyClass + ' mt-1'} />}
     </th>
@@ -224,6 +240,15 @@ export function CurrentTutorTable({
   readonly onStopStudying: (tutor: MyTutor) => void;
 }): ReactElement {
   const { t } = useTranslation();
+  const client = useApiClient();
+  const me = useSignedInAccount();
+  const balances = useQuery({
+    queryKey: [...studentFinanceKey, 'balances'],
+    queryFn: () => fetchTutorBalances(client),
+    enabled: me.role === 'student' && tutors.some((tutor) => tutor.state === 'active'),
+    retry: false,
+  });
+  const byRelationship = new Map(balances.data?.map((row) => [row.relationship_id, row]));
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   useFocusAfterRemovedRow(
     bodyRef,
@@ -236,6 +261,7 @@ export function CurrentTutorTable({
   ];
   return (
     <div className="max-tablet:[&_table]:block max-tablet:[&_thead]:sr-only max-tablet:[&_tbody]:block">
+      {balances.isError && <TutorsLoadFailed query={balances} />}
       <DataTable label={label} columns={columns} bodyRef={bodyRef}>
         {tutors.map((tutor) => (
           <tr
@@ -243,7 +269,7 @@ export function CurrentTutorTable({
             data-row={tutor.relationship_id}
             className={tableRowClass + ' max-tablet:flex max-tablet:flex-col'}
           >
-            <TutorCell tutor={tutor} />
+            <TutorCell tutor={tutor} finance={byRelationship.get(tutor.relationship_id)} />
             <td className={endCellClass}>
               <span className="flex items-center justify-end gap-2 max-tablet:justify-start">
                 {tutor.state === 'active' && (

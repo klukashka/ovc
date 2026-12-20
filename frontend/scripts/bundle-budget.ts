@@ -369,6 +369,7 @@ export const studentPages: readonly string[] = [
   'src/features/assignment/AssignmentPage.tsx',
   'src/features/assignment/HomeworkPage.tsx',
   'src/features/home/HomePage.tsx',
+  'src/features/tutors/PaymentsPage.tsx',
   'src/features/tutors/MyTutorsPage.tsx',
   'src/features/program/MyProgramsPage.tsx',
 ];

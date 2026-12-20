@@ -32,11 +32,21 @@ function queriesOf(entity: EntityKind, id: string): readonly QueryKey[] {
         calendarKey,
         homeKey,
         balancesKey,
+        studentFinanceKey,
       ];
     case 'join_request':
       return [joinRequestsKey, sentRequestsKey, tutorHomeKey, joinRequestCountKey];
     case 'lesson':
-      return [calendarKey, lessonKey(id), studentListsKey, studentCardsKey, groupsKey, homeKey, tutorFinanceKey];
+      return [
+        calendarKey,
+        lessonKey(id),
+        studentListsKey,
+        studentCardsKey,
+        groupsKey,
+        homeKey,
+        tutorFinanceKey,
+        studentFinanceKey,
+      ];
     case 'ledger':
     case 'payment_mark':
       return [tutorFinanceKey, studentFinanceKey];
@@ -118,6 +128,7 @@ export function liveRefetch(
         }
         if (event.entity === 'relationship') {
           queryClient.removeQueries({ queryKey: balancesKey, type: 'inactive' });
+          queryClient.removeQueries({ queryKey: studentFinanceKey, type: 'inactive' });
         }
         for (const queryKey of queriesOf(event.entity, event.id)) {
           void queryClient.invalidateQueries({ queryKey });
