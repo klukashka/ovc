@@ -34,7 +34,7 @@ class RecordingSocket implements WebSocketLike {
 }
 
 function factoryOver(socket: RecordingSocket): {
-  readonly close: (code: number) => void;
+  readonly close: (code: number, abortConnecting?: boolean) => void;
   readonly opens: () => number;
 } {
   let opens = 0;
@@ -78,6 +78,21 @@ test('closing a connecting socket drops its message and close handlers', () => {
   created.close(clientClose);
 
   expect(socket.closes).toEqual([]);
+  expect(socket.onclose).toBeNull();
+  expect(socket.onmessage).toBeNull();
+});
+
+test('the ready deadline aborts a pending upgrade immediately and ignores a late open', () => {
+  const socket = new RecordingSocket(connecting);
+  const created = factoryOver(socket);
+
+  created.close(clientClose, true);
+  const closesWhileConnecting = [...socket.closes];
+  socket.opened();
+
+  expect(closesWhileConnecting).toEqual([clientClose]);
+  expect(socket.closes).toEqual([clientClose]);
+  expect(created.opens()).toBe(0);
   expect(socket.onclose).toBeNull();
   expect(socket.onmessage).toBeNull();
 });

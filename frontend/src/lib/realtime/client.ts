@@ -11,6 +11,7 @@ import {
 import type { RealtimeSocket, SocketFactory } from './socket.ts';
 
 export const tokenMarginMilliseconds = 30_000;
+const readyWithinMilliseconds = 10_000;
 export const pingEveryMilliseconds = 30_000;
 export const pongWithinMilliseconds = 10_000;
 export const firstBackoffMilliseconds = 1_000;
@@ -67,6 +68,7 @@ export interface ClientDependencies {
 
 interface Connection {
   readonly socket: RealtimeSocket;
+  readonly cancelDeadline: () => void;
   sentToken: string;
   ready: boolean;
 }
@@ -171,7 +173,17 @@ export class RealtimeClient {
         }
       },
     });
-    this.connection = { socket, sentToken: token, ready: false };
+    const cancelDeadline = this.deps.scheduler.schedule(readyWithinMilliseconds, () => {
+      if (!current() || this.connection?.ready !== false) {
+        return;
+      }
+      this.forget();
+      socket.close(closeCodes.client, true);
+      if (this.ownsCurrentEpoch()) {
+        this.reconnectLater(backoffCapMilliseconds);
+      }
+    });
+    this.connection = { socket, cancelDeadline, sentToken: token, ready: false };
   }
 
   private receive(text: string): void {
@@ -249,6 +261,7 @@ export class RealtimeClient {
     if (connection === null || connection.ready || !this.ownsCurrentEpoch()) {
       return;
     }
+    connection.cancelDeadline();
     connection.ready = true;
     this.deps.onReadiness?.(true);
     this.schedulePing();
@@ -345,6 +358,7 @@ export class RealtimeClient {
 
   private forget(): void {
     const wasReady = this.connection?.ready === true;
+    this.connection?.cancelDeadline();
     this.connection = null;
     this.generation += 1;
     this.awaitedPong = null;
