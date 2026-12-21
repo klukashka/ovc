@@ -136,6 +136,112 @@ func TestChannelListIsScopedOrderedAndLabelledByRole(t *testing.T) {
 	}
 }
 
+func assertLastSenderIsTutor(t *testing.T, item channelItem, want bool) {
+	t.Helper()
+	last := decodedAs[struct {
+		SenderIsTutor *bool `json:"sender_is_tutor"`
+	}](t, item.LastMessage)
+	if last.SenderIsTutor == nil || *last.SenderIsTutor != want {
+		t.Fatalf("last message %s, want sender_is_tutor=%t", item.LastMessage, want)
+	}
+}
+
+func TestChannelLastMessageSenderIsTutor(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                                    string
+		tutor, own, removeMessage, removeMember bool
+	}{
+		{name: "namesake"},
+		{name: "namesake own", own: true},
+		{name: "tutor", tutor: true},
+		{name: "tutor own", tutor: true, own: true},
+		{name: "deleted message", tutor: true, removeMessage: true},
+		{name: "deleted co-member", removeMember: true},
+		{name: "deleted tutor in direct history", tutor: true, removeMember: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newFlowHarness(t)
+			world := h.exportWorld(t)
+			channel := h.groupChannel(t, world.group.ID).ID
+			if tc.removeMessage || (tc.tutor && tc.removeMember) {
+				channel = h.directChannel(t, world.firstCard.ID).ID
+			}
+			h.setAccount(t, world.tutor.id, "Alex", domain.LanguageEnglish)
+			h.setAccount(t, world.second.id, "Alex", domain.LanguageEnglish)
+			author := world.second
+			if tc.tutor {
+				author = world.tutor
+			}
+			sender := author.token
+			viewer := world.first.token
+			if tc.own {
+				viewer = sender
+			}
+			message := h.sent(t, sender, channel, "From Alex")
+			if tc.removeMessage {
+				h.mustAnswer(t, h.deleteMessage(t, sender, message.ID), http.StatusNoContent)
+			}
+			if tc.removeMember {
+				h.mustAnswer(t, h.deleteMe(t, sender, author.password), http.StatusNoContent)
+			}
+
+			listResult, page := h.channelList(t, viewer, "")
+			detailResult, detail := h.channelCall(t, viewer, channel)
+
+			h.mustAnswer(t, listResult, http.StatusOK)
+			h.mustAnswer(t, detailResult, http.StatusOK)
+			listed, found := itemOf(page, channel)
+			if !found {
+				t.Fatal("channel missing from list")
+			}
+			for _, item := range []channelItem{listed, detail} {
+				assertLastSenderIsTutor(t, item, tc.tutor && !tc.removeMember)
+				if tc.removeMember {
+					last := decodedAs[struct {
+						Kind string `json:"sender_label_kind"`
+					}](t, item.LastMessage)
+					if last.Kind != "deleted_user" {
+						t.Fatalf("deleted sender kind = %q", last.Kind)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestDeletedTutorGroupIsAbsentFromStudentChannels(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	world := h.exportWorld(t)
+	group := h.groupChannel(t, world.group.ID).ID
+	h.sent(t, world.tutor.token, group, "From the tutor")
+	h.mustAnswer(t, h.deleteMe(t, world.tutor.token, world.tutor.password), http.StatusNoContent)
+
+	listResult, page := h.channelList(t, world.first.token, "")
+	detailResult, _ := h.channelCall(t, world.first.token, group)
+
+	h.mustAnswer(t, listResult, http.StatusOK)
+	h.mustAnswer(t, detailResult, http.StatusNotFound)
+	if _, found := itemOf(page, group); found {
+		t.Fatal("deleted tutor's group still listed")
+	}
+}
+
+func TestEmptyChannelHasNoLastSender(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	world := h.exportWorld(t)
+	group := h.groupChannel(t, world.group.ID).ID
+
+	result, empty := h.channelCall(t, world.first.token, group)
+
+	h.mustAnswer(t, result, http.StatusOK)
+	if string(empty.LastMessage) != "null" {
+		t.Fatal("empty channel has a last message")
+	}
+}
+
 func TestUnreadChannelsAreCountedForTheCallerOnly(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)

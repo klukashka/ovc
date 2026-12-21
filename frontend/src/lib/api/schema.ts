@@ -2934,6 +2934,7 @@ export interface components {
             own: boolean;
             peer_read: boolean | null;
             preview: string | null;
+            sender_is_tutor: boolean;
             sender_label: string | null;
             /** @enum {string|null} */
             sender_label_kind: "deleted_user" | null;

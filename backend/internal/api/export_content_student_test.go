@@ -294,6 +294,11 @@ func TestStudentExportLabelsGroupChat(t *testing.T) {
 
 	_, archive := h.studentArchiveOf(t, h.signedInAgain(t, world.first))
 
+	history, found := archive.historyOf(world.groupChat)
+	if !found {
+		t.Fatal("group channel missing from student export")
+	}
+	assertLastSenderIsTutor(t, decodedAs[channelItem](t, history.Channel), true)
 	own, mate, tutor := archive.messageRow("My own message"), archive.messageRow("A mate's message"), archive.messageRow("The tutor's message")
 	if own == nil || own[2] != "You" {
 		t.Errorf("the student's own message row is %q", own)
