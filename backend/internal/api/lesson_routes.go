@@ -87,6 +87,11 @@ func (r *router) registerSchedule() {
 	get.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
 	register(r, get, AudienceUnverifiedTutorOK, r.lesson)
 
+	note := operation("lessons-private-note", http.MethodPut, lessonsPath+"/{id}/private-note")
+	note.DefaultStatus = http.StatusNoContent
+	note.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests)
+	register(r, note, AudienceTutor, r.saveLessonPrivateNote)
+
 	edit := operation("lessons-update", http.MethodPatch, lessonsPath+"/{id}")
 	edit.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
 	register(r, edit, AudienceTutor, r.editLesson)
@@ -213,6 +218,30 @@ func linkedIssuesBody(issues []schedule.LinkedIssue) []schemas.LessonIssue {
 		body = append(body, item)
 	}
 	return body
+}
+
+type lessonPrivateNoteInput struct {
+	ID          string `path:"id"`
+	ContentType string `header:"Content-Type"`
+	Body        schemas.LessonPrivateNote
+}
+
+type lessonPrivateNoteOutput struct {
+	CacheControl string `header:"Cache-Control"`
+}
+
+func (r *router) saveLessonPrivateNote(ctx context.Context, input *lessonPrivateNoteInput) (*lessonPrivateNoteOutput, error) {
+	if err := requireJSON(ctx, input.ContentType); err != nil {
+		return nil, err
+	}
+	id, valid := domain.ParseUUID[domain.LessonID](input.ID)
+	if !valid {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
+	if err := r.schedule.SavePrivateNote(ctx, tutorActorFrom(ctx), id, input.Body.Note); err != nil {
+		return nil, r.scheduleError(ctx, "lessons.private_note.failed", err)
+	}
+	return &lessonPrivateNoteOutput{CacheControl: noStore}, nil
 }
 
 func (r *router) editLesson(ctx context.Context, input *editLessonInput) (*createdLessonsOutput, error) {
@@ -361,7 +390,8 @@ func lessonBody(lesson schedule.Lesson) schemas.LessonDetail {
 		}
 	}
 	body := schemas.LessonDetail{
-		ID: lesson.ID.String(), Title: lesson.Title, Description: lesson.Description, StartsAt: lesson.StartsAt, EndsAt: lesson.EndsAt(),
+		PrivateNote: lesson.PrivateNote,
+		ID:          lesson.ID.String(), Title: lesson.Title, Description: lesson.Description, StartsAt: lesson.StartsAt, EndsAt: lesson.EndsAt(),
 		DurationMinutes: lesson.DurationMinutes, Status: lesson.Status, TookPlace: lesson.TookPlace, Timezone: lesson.Timezone, Version: lesson.Version,
 		CancelledAt: utc(lesson.CancelledAt), OtherTimezone: lesson.OtherTimezone, Audience: audience, Tutor: tutorLabelBody(lesson.Tutor),
 		ChannelID: optionalChannel(lesson.ChannelID), RoomOpen: lesson.RoomOpen, EmbedAllowed: lesson.EmbedAllowed,

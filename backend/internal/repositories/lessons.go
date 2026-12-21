@@ -267,6 +267,16 @@ func (r Lessons) ListedRelationshipTutor(
 	return one(tutor, err, "a relationship the student lists")
 }
 
+func (r Lessons) LockForPrivateNote(ctx context.Context, tutor domain.UserID, id domain.LessonID) error {
+	row, err := r.queries.LockLessonForPrivateNote(ctx, dbgen.LockLessonForPrivateNoteParams{ID: id, TutorID: tutor})
+	_, err = one(row, err, "a writable lesson of a tutor")
+	return err
+}
+
+func (r Lessons) SavePrivateNote(ctx context.Context, tutor domain.UserID, id domain.LessonID, note string) error {
+	return r.queries.SaveLessonPrivateNote(ctx, dbgen.SaveLessonPrivateNoteParams{ID: id, TutorID: tutor, PrivateNote: note})
+}
+
 func (r Lessons) TutorViews(ctx context.Context, tutor domain.UserID, ids []domain.LessonID) ([]TutorLessonView, error) {
 	if len(ids) == 0 {
 		return nil, nil

@@ -233,9 +233,7 @@ FOR UPDATE;
 SELECT id, series_id, occurrence_date, relationship_id, status, starts_at
 FROM lessons
 WHERE tutor_id = @tutor_id AND (
-    series_id = ANY(sqlc.arg(series_ids)::uuid[])
-    OR (series_id IS NULL AND relationship_id = sqlc.arg(source_id)::uuid
-        AND status = 'scheduled' AND starts_at > sqlc.arg(at_time)::timestamptz)
+    series_id = ANY(sqlc.arg(series_ids)::uuid[]) OR relationship_id = sqlc.arg(source_id)::uuid
 )
 ORDER BY id
 FOR UPDATE;
@@ -244,3 +242,25 @@ FOR UPDATE;
 UPDATE lessons SET relationship_id = sqlc.arg(target_id)::uuid, version = version + 1, updated_at = sqlc.arg(at_time)::timestamptz
 WHERE tutor_id = @tutor_id AND relationship_id = sqlc.arg(source_id)::uuid
     AND id = ANY(sqlc.arg(ids)::uuid[]) AND status = 'scheduled' AND starts_at > sqlc.arg(at_time)::timestamptz;
+
+-- name: EraseLeftBehindNotes :exec
+UPDATE lessons SET private_note = ''
+FROM (
+    SELECT locked.id FROM lessons AS locked
+    WHERE locked.tutor_id = @tutor_id AND locked.relationship_id = sqlc.arg(source_id)::uuid
+        AND locked.private_note <> ''
+    ORDER BY locked.id
+    FOR UPDATE
+) AS erased
+WHERE lessons.id = erased.id;
+
+-- name: ErasePurgedStudentNotes :exec
+UPDATE lessons SET private_note = ''
+FROM (
+    SELECT locked.id FROM lessons AS locked
+    JOIN relationships AS card ON card.id = locked.relationship_id AND card.tutor_id = locked.tutor_id
+    WHERE card.student_id = sqlc.arg(student_id)::uuid AND locked.private_note <> ''
+    ORDER BY locked.id
+    FOR UPDATE OF locked
+) AS erased
+WHERE lessons.id = erased.id;

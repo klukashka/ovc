@@ -56,6 +56,7 @@ const liveLesson: LessonDetail = {
   series: null,
   version: 1,
   cancelled_at: null,
+  private_note: null,
   other_timezone: null,
   audience: { kind: 'one_to_one', label: 'Anna', label_kind: null, colour: 'moss', members: null },
   tutor: { name: 'Maria', colour: 'moss' },

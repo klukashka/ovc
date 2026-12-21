@@ -800,3 +800,7 @@ Focus the dialog alert for the sixth pending mark or eleventh daily mark. After 
 FIN F8b, pending owner review. Keep focus on the month button and announce the new month. Show an empty message for an empty month. A failed initial read offers Retry. On refresh failure keep the loaded rows and show a retry notice.
 
 Focus the selected kind on add or edit and Cancel on delete. Escape or Cancel restores the opener. After saving, announce success and focus Add for a new record or the menu of an edited record. When the row leaves the displayed month, filter or loaded pages, focus the list heading instead. After deletion announce removal and focus the heading. Keep the version from dialog open. On conflict or live disappearance close the dialog, refetch and focus the changed-data notice. A lost create response keeps the submitted values and key for Retry. Do not reuse an upload from a student payment.
+
+## Private lesson notes
+
+Save after one second of inactivity or on blur. Use one in-memory queue per lesson and session across internal navigation. Keep the latest draft while a write is pending and restore a failed draft with Retry on return. Clear the queue on session change. Keep local edits during refresh. Announce success politely without moving focus. On failure keep the draft and offer Retry, returning focus to the textarea.

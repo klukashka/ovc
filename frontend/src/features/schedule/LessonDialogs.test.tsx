@@ -44,6 +44,7 @@ const moscowLesson: LessonDetail = {
   series: null,
   version: 1,
   cancelled_at: null,
+  private_note: '',
   other_timezone: null,
   audience: { kind: 'one_to_one', label: 'Анна', label_kind: null, colour: 'moss', members: [] },
   tutor: null,

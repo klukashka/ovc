@@ -680,6 +680,9 @@ func (s *Service) WithdrawCard(ctx context.Context, actor domain.TutorActor, id 
 		if err != nil {
 			return err
 		}
+		if err := repos.Lessons.EraseLeftBehindNotes(ctx, tutor, id); err != nil {
+			return err
+		}
 		effects.series = series
 		withdrawn = true
 		return cardChanged(ctx, repos, tutor, id)

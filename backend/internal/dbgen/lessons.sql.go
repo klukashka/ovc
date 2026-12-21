@@ -1504,7 +1504,7 @@ func (q *Queries) ListTutorCalendarAfter(ctx context.Context, arg ListTutorCalen
 }
 
 const listTutorLessonViews = `-- name: ListTutorLessonViews :many
-SELECT
+SELECT lessons.private_note,
     lessons.id, lessons.title, lessons.description, lessons.starts_at, lessons.duration_minutes, lessons.status, (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone,
     lessons.series_id, lessons.occurrence_date, lessons.version, lessons.cancelled_at, lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
@@ -1527,6 +1527,7 @@ type ListTutorLessonViewsParams struct {
 }
 
 type ListTutorLessonViewsRow struct {
+	PrivateNote       string
 	ID                domain.LessonID
 	Title             string
 	Description       *string
@@ -1561,6 +1562,7 @@ func (q *Queries) ListTutorLessonViews(ctx context.Context, arg ListTutorLessonV
 	for rows.Next() {
 		var i ListTutorLessonViewsRow
 		if err := rows.Scan(
+			&i.PrivateNote,
 			&i.ID,
 			&i.Title,
 			&i.Description,
@@ -1695,6 +1697,29 @@ func (q *Queries) ListTutorSeriesBeyondHorizon(ctx context.Context, arg ListTuto
 	return items, nil
 }
 
+const lockLessonForPrivateNote = `-- name: LockLessonForPrivateNote :one
+SELECT lessons.id FROM lessons
+WHERE lessons.id = $1 AND lessons.tutor_id = $2
+    AND (lessons.relationship_id IS NULL OR EXISTS (
+        SELECT 1 FROM relationships AS card
+        WHERE card.id = lessons.relationship_id AND card.tutor_id = lessons.tutor_id
+            AND card.state <> 'discarded'
+    ))
+FOR UPDATE OF lessons
+`
+
+type LockLessonForPrivateNoteParams struct {
+	ID      domain.LessonID
+	TutorID domain.UserID
+}
+
+func (q *Queries) LockLessonForPrivateNote(ctx context.Context, arg LockLessonForPrivateNoteParams) (domain.LessonID, error) {
+	row := q.db.QueryRow(ctx, lockLessonForPrivateNote, arg.ID, arg.TutorID)
+	var id domain.LessonID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockTutorGroupForLesson = `-- name: LockTutorGroupForLesson :one
 SELECT id, archived_at FROM groups WHERE id = $1 AND tutor_id = $2 FOR SHARE
 `
@@ -1776,6 +1801,21 @@ func (q *Queries) LockTutorRelationshipsForLesson(ctx context.Context, arg LockT
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveLessonPrivateNote = `-- name: SaveLessonPrivateNote :exec
+UPDATE lessons SET private_note = $1 WHERE id = $2 AND tutor_id = $3
+`
+
+type SaveLessonPrivateNoteParams struct {
+	PrivateNote string
+	ID          domain.LessonID
+	TutorID     domain.UserID
+}
+
+func (q *Queries) SaveLessonPrivateNote(ctx context.Context, arg SaveLessonPrivateNoteParams) error {
+	_, err := q.db.Exec(ctx, saveLessonPrivateNote, arg.PrivateNote, arg.ID, arg.TutorID)
+	return err
 }
 
 const tutorHasLessonStarting = `-- name: TutorHasLessonStarting :one

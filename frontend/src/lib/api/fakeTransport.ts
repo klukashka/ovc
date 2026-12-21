@@ -440,6 +440,7 @@ function fakeAudienceRefusal(method: string, path: string, caller: Me): Response
     path === '/api/v1/students' ||
     path.startsWith(cardPathPrefix) ||
     path.startsWith(financeLessonPrefix) ||
+    (path.startsWith(lessonPathPrefix) && path.endsWith('/private-note')) ||
     path === joinRequestsPath ||
     path === `${joinRequestsPath}/count` ||
     path.startsWith('/api/v1/groups') ||
@@ -1693,7 +1694,7 @@ export class FakeAuthServer {
       return this.lessonFinance(path.slice(financeLessonPrefix.length), caller);
     }
     if (path.startsWith(lessonPathPrefix)) {
-      return this.answerLesson(request.method, path.slice(lessonPathPrefix.length), token);
+      return this.answerLesson(request, path.slice(lessonPathPrefix.length), caller);
     }
     if (path === emailPreferencesPath) {
       return this.answerPreferences(request, token);
@@ -2245,22 +2246,27 @@ export class FakeAuthServer {
     return json(200, result);
   }
 
-  private async answerLesson(method: string, route: string, token: string): Promise<Response> {
-    const refused = this.refusedToken(token);
-    if (refused !== null) {
-      return refused;
-    }
+  private async answerLesson(request: Request, route: string, caller: Me | undefined): Promise<Response> {
+    if (caller === undefined) return refusal(401, 'unauthenticated');
     const [id = '', action] = route.split('/');
+    const noteWrite = request.method === 'PUT' && action === 'private-note';
+    const body: unknown = noteWrite ? await request.json() : null;
+    const note = typeof body === 'object' && body !== null && 'note' in body ? body.note : undefined;
+    if (noteWrite && (typeof note !== 'string' || Array.from(note).length > 2000)) {
+      return fieldRefusal('body.note', 'invalid');
+    }
     const lesson = this.lessons.get(id);
-    const accountId = this.sessionOf(token)?.accountId ?? '';
-    if (lesson?.members.includes(accountId) !== true) {
+    if (lesson?.members.includes(caller.id) !== true) {
       return refusal(404, 'not_found');
     }
-    if (method === 'GET' && action === undefined) {
+    if (request.method === 'GET' && action === undefined) {
       this.lessonDetailReads.set(id, this.lessonReads(id) + 1);
-      return json(200, lesson.detail);
+      return json(200, { ...lesson.detail, private_note: caller.role === 'tutor' ? lesson.detail.private_note : null });
     }
-    if (method !== 'POST' || (action !== 'join' && action !== 'end' && action !== 'restart-room')) {
+    if (
+      !noteWrite &&
+      (request.method !== 'POST' || (action !== 'join' && action !== 'end' && action !== 'restart-room'))
+    ) {
       return refusal(405, 'method_not_allowed');
     }
     this.lessonWriteReceived();
@@ -2271,6 +2277,17 @@ export class FakeAuthServer {
       return planned.retryAfterSeconds === null
         ? refusal(planned.status, planned.code)
         : refusalRetryingAfter(planned.status, planned.code, planned.retryAfterSeconds);
+    }
+    if (typeof note === 'string') {
+      const current = this.lessons.get(id);
+      const kind = current?.detail.audience.label_kind;
+      if (current === undefined || kind === 'removed_student' || kind === 'former_student')
+        return refusal(404, 'not_found');
+      if (Array.from(note).some((char) => char !== '\n' && char !== '\t' && /\p{Cc}/u.test(char))) {
+        return fieldRefusal('body.note', 'invalid');
+      }
+      this.lessons.set(id, { ...current, detail: { ...current.detail, private_note: note } });
+      return new Response(null, { status: 204 });
     }
     return action === 'end' ? this.endLesson(id) : this.openFakeRoom(id);
   }
