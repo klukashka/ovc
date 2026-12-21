@@ -139,7 +139,7 @@ export const ru = {
     openSchedule: 'Открыть расписание',
   },
   page: {
-    welcome: 'Уроки, задания и общение в одном месте',
+    welcome: 'От расписания до проверки домашней работы',
     signIn: 'Вход',
     signUp: 'Регистрация',
     signUpTutor: 'Регистрация репетитора',
@@ -188,6 +188,7 @@ export const ru = {
     notFound: 'Страница не найдена',
   },
   public: {
+    createAccount: 'Создать аккаунт',
     signIn: 'Войти',
     signUp: 'Зарегистрироваться',
   },
