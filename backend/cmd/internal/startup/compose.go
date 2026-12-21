@@ -240,12 +240,7 @@ func NewMailer(logger *slog.Logger, settings core.Settings, database *core.Datab
 
 func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source, mailer mail.Mailer, random core.RandomSource, objects storage.Store) (*worker.Worker, error) {
 	store := repositories.NewStore(database.Pool)
-	provider, err := NewMeetingProvider(ctx, logger, database, source, random, "")
-	if err != nil {
-		return nil, err
-	}
-	meetingService := meetings.New(store, provider, domain.MeetingProviderFake, logger)
-	lifecycle, err := NewLifecycle(logger, settings, database, source, random, provider, meetings.NoPresentations{}, nil)
+	video, err := NewMeetingServices(ctx, logger, settings, database, source, random, core.ProcessWorker, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +329,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 	financeJobs := finance.New(store, source, logger, random, keys, fileService, settings.FinanceStudentLowBalanceEmails)
 	lessonJobs := schedule.NewJobs(scheduleService, schedule.DefaultJobSettings())
 	lanes := []worker.Lane{
-		{Name: domain.LaneProviderCall, Concurrency: providerLaneConcurrency, PerformMeetingRecovery: meetingService.Cleanup, Perform: lifecycle.CheckEndedHint},
+		{Name: domain.LaneProviderCall, Concurrency: providerLaneConcurrency, PerformMeetingRecovery: video.recovery.Cleanup, Perform: video.Lifecycle.CheckEndedHint},
 		{Name: domain.LaneEmail, Concurrency: emailLaneConcurrency, Perform: notifier.Deliver},
 		{Name: domain.LaneStorageDelete, Concurrency: deleteLaneConcurrency, Perform: fileService.DeleteObject},
 	}
@@ -412,32 +407,82 @@ func NewRealtime(
 	return Realtime{Gateway: gateway, Listener: adapter}, nil
 }
 
-func NewLifecycle(
+type MeetingServices struct {
+	Lifecycle *meetings.Lifecycle
+	TestRoom  *meeting.SharedFake
+	recovery  *meetings.Service
+}
+
+func NewMeetingServices(ctx context.Context, logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source, random core.RandomSource, process core.Process, embed *core.Switch) (MeetingServices, error) {
+	if settings.MeetingProvider != core.MeetingProviderFake {
+		return MeetingServices{}, errors.New("meeting provider unavailable before remote verification")
+	}
+	var origin string
+	if process == core.ProcessAPI {
+		origin = settings.Presentation
+	}
+	initCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	shared, err := meeting.NewSharedFakeReceivingPresentations(initCtx, database.Pool, source, random, logger, meeting.DefaultFakeLimits(), origin)
+	if err != nil {
+		return MeetingServices{}, err
+	}
+	var presentations meetings.PresentationSigner = meetings.NoPresentations{}
+	var provider meeting.Provider = shared
+	if process == core.ProcessAPI {
+		presentations = NewPresentations(settings)
+		provider, err = NewJoinProvider(settings, shared)
+		if err != nil {
+			return MeetingServices{}, err
+		}
+	}
+	video, err := composeMeetings(logger, settings, database, source, random, provider, presentations, embed)
+	if err != nil {
+		return MeetingServices{}, err
+	}
+	if settings.TestControl && process == core.ProcessAPI {
+		video.TestRoom = shared
+	}
+	return video, nil
+}
+
+func composeMeetings(
 	logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source, random core.RandomSource, provider meeting.Provider,
 	presentations meetings.PresentationSigner, embed *core.Switch,
-) (*meetings.Lifecycle, error) {
+) (MeetingServices, error) {
+	var kind domain.MeetingProvider
+	switch client := provider.(type) {
+	case *meeting.SharedFake:
+		if client != nil {
+			kind = domain.MeetingProviderFake
+		}
+	case *meeting.NavigableFake:
+		if client != nil && settings.TestControl {
+			kind = domain.MeetingProviderFake
+		}
+	case *meeting.BigBlueButton:
+		if client != nil && !settings.TestControl && embed == nil {
+			kind = domain.MeetingProviderBBB
+		}
+	}
+	if kind == "" || core.MeetingProvider(kind) != settings.MeetingProvider {
+		return MeetingServices{}, errors.New("meeting provider does not match configuration")
+	}
 	keys, err := core.DeriveKeys(settings.JWTSecret)
 	if err != nil {
-		return nil, err
+		return MeetingServices{}, err
 	}
 	store := repositories.NewStore(database.Pool)
 	timing := meetings.DefaultRoomTiming()
 	rooms := meetings.NewRooms(meetings.RoomDependencies{
-		Store: store, Provider: provider, Presentations: presentations, Kind: domain.MeetingProviderFake, Clock: source, Random: random, Logger: logger,
+		Store: store, Provider: provider, Presentations: presentations, Kind: kind, Clock: source, Random: random, Logger: logger,
 		Monotonic: clock.System{}.Now, Timing: timing,
 	})
-	return meetings.NewLifecycle(meetings.LifecycleDependencies{
+	lifecycle := meetings.NewLifecycle(meetings.LifecycleDependencies{
 		Rooms: rooms, Store: store, Provider: provider, Clock: source, Random: random, Keys: keys, Logger: logger,
-		Enabled: settings.TestControl, Embed: embed, ProviderCall: timing.ProviderCall,
-	}), nil
-}
-
-func NewMeetingProvider(
-	ctx context.Context, logger *slog.Logger, database *core.Database, source clock.Source, random core.RandomSource, presentationOrigin string,
-) (*meeting.SharedFake, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	return meeting.NewSharedFakeReceivingPresentations(ctx, database.Pool, source, random, logger, meeting.DefaultFakeLimits(), presentationOrigin)
+		Enabled: settings.TestControl || kind == domain.MeetingProviderBBB, Embed: embed, ProviderCall: timing.ProviderCall,
+	})
+	return MeetingServices{Lifecycle: lifecycle, recovery: meetings.New(store, provider, kind, logger)}, nil
 }
 
 func NewPresentations(settings core.Settings) *storage.Presigner {

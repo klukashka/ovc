@@ -201,15 +201,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	if err != nil {
 		return err
 	}
-	provider, err := startup.NewMeetingProvider(ctx, logging.Logger, database, source, random, settings.Presentation)
-	if err != nil {
-		return err
-	}
-	joinProvider, err := startup.NewJoinProvider(settings, provider)
-	if err != nil {
-		return err
-	}
-	lifecycle, err := startup.NewLifecycle(logging.Logger, settings, database, source, random, joinProvider, startup.NewPresentations(settings), embed)
+	video, err := startup.NewMeetingServices(ctx, logging.Logger, settings, database, source, random, core.ProcessAPI, embed)
 	if err != nil {
 		return err
 	}
@@ -243,7 +235,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		Bank:        bankService,
 		Homework:    homeworkService,
 		Exports:     exportService,
-		Meetings:    lifecycle,
+		Meetings:    video.Lifecycle,
 		Realtime:    live.Gateway,
 		DocsEnabled: settings.APIDocsEnabled,
 		Auth:        api.Auth{IdentityProviders: providers, Accounts: accountService, PublicOrigin: settings.PublicURL, TrustedProxies: settings.TrustedProxies},
@@ -272,7 +264,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		}
 		routes := testcontrol.New(testcontrol.Dependencies{
 			Logger: logging.Logger, Clock: shared, Worker: background, Sink: sink, Realtime: live.Gateway,
-			Seeder: seeder, Room: provider, Embed: embed, FramingOrigin: settings.PublicURL,
+			Seeder: seeder, Room: video.TestRoom, Embed: embed, FramingOrigin: settings.PublicURL,
 		})
 		options.Mount = func(mux *http.ServeMux) {
 			routes.Mount(mux)
