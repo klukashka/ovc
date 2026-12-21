@@ -18,6 +18,7 @@ export const emailSettingsTexts: EmailSettingsTexts = {
     message_digest: 'Непрочитанные сообщения',
     low_balance: 'Низкий баланс',
     payment_marks: 'Отметки об оплате',
+    morning_summary: 'Утренняя сводка',
   },
   hints: {
     lesson_reminders: 'Перед началом каждого урока.',
@@ -28,5 +29,6 @@ export const emailSettingsTexts: EmailSettingsTexts = {
     message_digest: 'Сводка сообщений, которые вы не прочитали.',
     low_balance: 'Когда баланс ученика опускается ниже порога.',
     payment_marks: 'Когда ученик отмечает оплату.',
+    morning_summary: 'Каждый день около 8:00: уроки на сегодня и сколько учеников ниже порога.',
   },
 };

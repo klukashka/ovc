@@ -16,6 +16,7 @@ export const emailSettingsTexts = {
     message_digest: 'Unread messages',
     low_balance: 'Low balance',
     payment_marks: 'Payment marks',
+    morning_summary: 'Morning summary',
   },
   hints: {
     lesson_reminders: 'Before each lesson starts.',
@@ -26,5 +27,7 @@ export const emailSettingsTexts = {
     message_digest: 'A summary of messages you have not read.',
     low_balance: 'When a student’s balance falls below the threshold.',
     payment_marks: 'When a student marks a payment.',
+    morning_summary:
+      'Every day around 8:00 AM: today’s lessons and how many students are below their balance threshold.',
   },
 };

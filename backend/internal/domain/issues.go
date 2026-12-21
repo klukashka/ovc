@@ -183,8 +183,8 @@ func DailyEmailCap(group EmailGroup) (RateLimitPurpose, int32) {
 		return PurposeLowBalanceEmails, 10
 	case EmailGroupPaymentMarks:
 		return PurposePaymentMarkEmails, 10
-	case EmailGroupMessageDigest:
-		panic("uncapped message digest")
+	case EmailGroupMessageDigest, EmailGroupMorningSummary:
+		panic("uncapped email group")
 	}
 	panic("unsupported capped email group")
 }

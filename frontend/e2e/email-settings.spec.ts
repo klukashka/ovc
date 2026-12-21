@@ -18,12 +18,15 @@ async function enabledGroups(deployment: Deployment, account: TestAccount): Prom
   return JSON.stringify(answer.body);
 }
 
-function tutorPreferences(off?: 'submissions' | 'lesson_reminders' | 'low_balance'): string {
+function tutorPreferences(off?: 'submissions' | 'lesson_reminders' | 'low_balance', morningSummary = false): string {
   return JSON.stringify({
-    groups: ['lesson_reminders', 'submissions', 'message_digest', 'low_balance', 'payment_marks'].map((group) => ({
-      group,
-      enabled: group !== off,
-    })),
+    groups: [
+      ...['lesson_reminders', 'submissions', 'message_digest', 'low_balance', 'payment_marks'].map((group) => ({
+        group,
+        enabled: group !== off,
+      })),
+      { group: 'morning_summary', enabled: morningSummary },
+    ],
     student_low_balance_available: false,
   });
 }
@@ -64,7 +67,9 @@ test("settings › email switches show the role's groups and save", async ({ pag
   await submissions.focus();
   await page.keyboard.press('Space');
 
-  await expect(switches).toHaveCount(5);
+  await expect(switches).toHaveCount(6);
+  await expect(switches.nth(5)).toHaveAccessibleName('Утренняя сводка');
+  await expect(switches.nth(5)).toHaveAttribute('aria-checked', 'false');
   await expect(switches.nth(0)).toHaveAccessibleName('Напоминания об уроках');
   await expect(switches.nth(1)).toHaveAccessibleName('Сданные работы');
   await expect(switches.nth(2)).toHaveAccessibleName('Непрочитанные сообщения');
@@ -92,6 +97,27 @@ test('settings › saving a money preference keeps focus on its switch', async (
   await expect(lowBalance).toHaveAttribute('aria-busy', 'false');
   await expect(lowBalance).toBeFocused();
   expect(await enabledGroups(deployment, account)).toBe(tutorPreferences('low_balance'));
+});
+
+test('settings › opting in to the morning summary saves only that switch and keeps focus', async ({
+  page,
+  deployment,
+}) => {
+  const account = await seedVerifiedUser(deployment, 'Утренняя сводка');
+  await signInThroughTheApi(page, account);
+  await page.goto('/settings/notifications');
+  const summary = page.getByRole('switch', { name: 'Утренняя сводка' });
+  await summary.focus();
+
+  await page.keyboard.press('Space');
+
+  await expect(summary).toHaveAccessibleDescription(
+    'Каждый день около 8:00: уроки на сегодня и сколько учеников ниже порога.',
+  );
+  await expect(summary).toHaveAttribute('aria-checked', 'true');
+  await expect(summary).toHaveAttribute('aria-busy', 'false');
+  await expect(summary).toBeFocused();
+  expect(await enabledGroups(deployment, account)).toBe(tutorPreferences(undefined, true));
 });
 
 async function atColumnWidth(page: Page, control: Locator): Promise<boolean> {

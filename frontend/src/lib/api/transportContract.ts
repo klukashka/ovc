@@ -1042,18 +1042,18 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
     );
     const tampered = await subject.transport.send(unsubscribeRequest(subject, 'GET', `${unsubscribeToken}x`));
 
-    const allOn =
-      '{"groups":[{"group":"lesson_reminders","enabled":true},{"group":"submissions","enabled":true},{"group":"message_digest","enabled":true},{"group":"low_balance","enabled":true},{"group":"payment_marks","enabled":true}],"student_low_balance_available":false}';
-    check(before === allOn, `expected the tutor's five groups on, got ${before}`);
+    const defaults =
+      '{"groups":[{"group":"lesson_reminders","enabled":true},{"group":"submissions","enabled":true},{"group":"message_digest","enabled":true},{"group":"low_balance","enabled":true},{"group":"payment_marks","enabled":true},{"group":"morning_summary","enabled":false}],"student_low_balance_available":false}';
+    check(before === defaults, `expected only the morning summary off for the tutor, got ${before}`);
     check(preview.status === 200, `expected 200, got ${String(preview.status)}`);
     check(JSON.stringify(await preview.json()) === '{"group":"lesson_reminders"}', 'expected exactly the group');
-    check(afterPreview === allOn, `expected the preview to change nothing, got ${afterPreview}`);
+    check(afterPreview === defaults, `expected the preview to change nothing, got ${afterPreview}`);
     check(applied.status === 204, `expected 204, got ${String(applied.status)}`);
     check(
       afterPost.includes('{"group":"lesson_reminders","enabled":false}'),
       `expected lesson reminders off, got ${afterPost}`,
     );
-    check(saved === allOn, `expected the save to answer the full list, got ${saved}`);
+    check(saved === defaults, `expected the save to answer the full list, got ${saved}`);
     check(tampered.status === 422, `expected 422, got ${String(tampered.status)}`);
     check((await errorCode(tampered)) === 'token_invalid', 'expected token_invalid');
   },
