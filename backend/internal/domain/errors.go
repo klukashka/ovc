@@ -19,6 +19,7 @@ const (
 	ErrorConflict                   ErrorCode = "conflict"
 	ErrorLessonOverlap              ErrorCode = "lesson_overlap"
 	ErrorLessonNotLive              ErrorCode = "lesson_not_live"
+	ErrorTutorRoomBusy              ErrorCode = "tutor_room_busy"
 	ErrorOutsideJoinWindow          ErrorCode = "outside_join_window"
 	ErrorIdempotencyKeyReused       ErrorCode = "idempotency_key_reused"
 	ErrorLedgerChanged              ErrorCode = "ledger_changed"
@@ -79,6 +80,7 @@ var errorCatalogue = []errorDefinition{
 	{ErrorConflict, http.StatusConflict, "The resource has changed; reload it and try again."},
 	{ErrorLessonOverlap, http.StatusConflict, "The lesson overlaps another lesson."},
 	{ErrorLessonNotLive, http.StatusConflict, "The lesson is not live."},
+	{ErrorTutorRoomBusy, http.StatusConflict, "Another lesson room is still active or closing."},
 	{ErrorOutsideJoinWindow, http.StatusConflict, "The lesson cannot be joined at this time."},
 	{ErrorIdempotencyKeyReused, http.StatusConflict, "This key was already used for a different request."},
 	{ErrorLedgerChanged, http.StatusConflict, "The ledger details have changed. Refresh the card and choose again."},

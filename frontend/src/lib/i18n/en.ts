@@ -424,6 +424,7 @@ export const en: Resources = {
     conflict: 'The data has changed. Reload the page and try again.',
     lesson_overlap: 'The lesson overlaps another lesson.',
     lesson_not_live: 'The lesson is not live.',
+    tutor_room_busy: 'End the video session in your other lesson. If you already ended it, try again shortly.',
     outside_join_window: 'You cannot join the lesson right now.',
     too_many_pending: 'Five payments are already awaiting confirmation. Wait for your tutor to review them.',
     idempotency_key_reused: 'This key was already used for a different request.',
