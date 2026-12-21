@@ -152,6 +152,9 @@ func (s *Service) CreatePaymentMark(ctx context.Context, actor domain.StudentAct
 			}
 			result.Receipt = &receipt
 		}
+		if err := s.notifyPaymentMark(ctx, repos, tutor, card, id, now); err != nil {
+			return err
+		}
 		return savePaymentMark(ctx, repos, request, hash, mark, now)
 	})
 	if err != nil {

@@ -85,7 +85,7 @@ func (s *Service) manual(ctx context.Context, tutor domain.UserID, card domain.R
 					return nil, ErrLedgerChanged
 				}
 			}
-			return s.post(ctx, repos.Finance, tutor, now, target, books, record, record.Direction != nil && *record.Direction == "down", date)
+			return s.post(ctx, repos, tutor, now, target, books, record, record.Direction != nil && *record.Direction == "down", date)
 		}, nil
 	}
 }
@@ -131,7 +131,7 @@ func (s *Service) Reverse(ctx context.Context, actor domain.TutorActor, id domai
 				return nil, ErrNotEditable
 			}
 			debit := original.Kind == "payment" || original.Direction != nil && *original.Direction == "up"
-			return s.post(ctx, repo, tutor, now, target, books, repositories.MoneyEntry{Kind: "reversal", Amount: original.Amount, ReversedEntryID: &id}, debit, nil)
+			return s.post(ctx, repos, tutor, now, target, books, repositories.MoneyEntry{Kind: "reversal", Amount: original.Amount, ReversedEntryID: &id}, debit, nil)
 		}, nil
 	})
 }
@@ -178,7 +178,7 @@ func (s *Service) Fine(ctx context.Context, actor domain.TutorActor, lesson doma
 				return nil, err
 			}
 			record := repositories.MoneyEntry{Kind: "fine", Amount: body.Amount, LessonID: &lesson, ParticipantRelationshipID: &card, Reason: &body.Reason, Note: body.Note}
-			return s.post(ctx, repos.Finance, tutor, now, target, books, record, true, nil)
+			return s.post(ctx, repos, tutor, now, target, books, record, true, nil)
 		}, nil
 	})
 }

@@ -93,7 +93,7 @@ func (s *Service) chargeLesson(ctx context.Context, repos repositories.Repositor
 			return 0, nil, err
 		}
 		if billable(row) {
-			charge, err := s.chargeParticipant(ctx, repos.Finance, books, row, nil, now)
+			charge, err := s.chargeParticipant(ctx, repos, books, row, nil, now)
 			if err != nil {
 				return 0, nil, err
 			}

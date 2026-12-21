@@ -24,13 +24,19 @@ const eventTexts = {
   'group.archived': 'recentUpdates.groupArchived',
   'issue.withdrawn': 'recentUpdates.issueWithdrawn',
   'export.ready': 'recentUpdates.exportReady',
+  low_balance: 'recentUpdates.lowBalance',
+  payment_marked: 'recentUpdates.paymentMarked',
   'export.failed': 'recentUpdates.exportFailed',
 } as const satisfies Readonly<Record<RecentUpdate['event'], string>>;
 
-function linkAddress(link: NonNullable<RecentUpdate['link']>): string {
+function isFinance(event: RecentUpdate['event']): boolean {
+  return event === 'low_balance' || event === 'payment_marked';
+}
+
+function linkAddress(link: NonNullable<RecentUpdate['link']>, event: RecentUpdate['event']): string {
   switch (link.kind) {
     case 'student_card':
-      return `/students/${encodeURIComponent(link.id)}`;
+      return `/students/${encodeURIComponent(link.id)}${isFinance(event) ? '?tab=finance' : ''}`;
     case 'join_requests':
       return '/students';
     case 'my_tutors':
@@ -66,8 +72,14 @@ function RowContent({
           : t(`lesson.${item.label_kind}`)));
   return (
     <>
-      <span className="text-small text-text-muted">{t(eventTexts[item.event])}</span>
-      {label === null ? null : (
+      {isFinance(item.event) ? (
+        <bdi className="min-w-0 break-words text-strong">
+          {t(eventTexts[item.event], { name: label ?? t('lesson.former_student') })}
+        </bdi>
+      ) : (
+        <span className="text-small text-text-muted">{t(eventTexts[item.event])}</span>
+      )}
+      {isFinance(item.event) || label === null ? null : (
         <span className="flex min-w-0 items-center gap-1.5 text-strong">
           {item.colour === null || item.label_deleted ? null : (
             <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[item.colour]}`} />
@@ -136,7 +148,10 @@ export function RecentUpdates({
                   <RowContent item={item} me={me} now={now} />
                 </div>
               ) : (
-                <Link to={linkAddress(item.link)} className={`${rowClass} hover:bg-hover focus-visible:bg-hover`}>
+                <Link
+                  to={linkAddress(item.link, item.event)}
+                  className={`${rowClass} hover:bg-hover focus-visible:bg-hover`}
+                >
                   <RowContent item={item} me={me} now={now} />
                 </Link>
               )}

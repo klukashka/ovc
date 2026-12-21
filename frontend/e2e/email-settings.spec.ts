@@ -18,12 +18,15 @@ async function enabledGroups(deployment: Deployment, account: TestAccount): Prom
   return JSON.stringify(answer.body);
 }
 
-const tutorGroupsOn =
-  '{"groups":[{"group":"lesson_reminders","enabled":true},{"group":"submissions","enabled":true},{"group":"message_digest","enabled":true}]}';
-const submissionsOff =
-  '{"groups":[{"group":"lesson_reminders","enabled":true},{"group":"submissions","enabled":false},{"group":"message_digest","enabled":true}]}';
-const lessonRemindersOff =
-  '{"groups":[{"group":"lesson_reminders","enabled":false},{"group":"submissions","enabled":true},{"group":"message_digest","enabled":true}]}';
+function tutorPreferences(off?: 'submissions' | 'lesson_reminders' | 'low_balance'): string {
+  return JSON.stringify({
+    groups: ['lesson_reminders', 'submissions', 'message_digest', 'low_balance', 'payment_marks'].map((group) => ({
+      group,
+      enabled: group !== off,
+    })),
+    student_low_balance_available: false,
+  });
+}
 
 function recordAddresses(page: Page): string[] {
   const addresses: string[] = [];
@@ -61,7 +64,7 @@ test("settings › email switches show the role's groups and save", async ({ pag
   await submissions.focus();
   await page.keyboard.press('Space');
 
-  await expect(switches).toHaveCount(3);
+  await expect(switches).toHaveCount(5);
   await expect(switches.nth(0)).toHaveAccessibleName('Напоминания об уроках');
   await expect(switches.nth(1)).toHaveAccessibleName('Сданные работы');
   await expect(switches.nth(2)).toHaveAccessibleName('Непрочитанные сообщения');
@@ -70,7 +73,25 @@ test("settings › email switches show the role's groups and save", async ({ pag
   await expect(submissions).toHaveAttribute('aria-busy', 'false');
   await expect(switches.nth(0)).toHaveAttribute('aria-checked', 'true');
   await expect(submissions).toBeFocused();
-  expect(await enabledGroups(deployment, account)).toBe(submissionsOff);
+  expect(await enabledGroups(deployment, account)).toBe(tutorPreferences('submissions'));
+});
+
+test('settings › saving a money preference keeps focus on its switch', async ({ page, deployment }) => {
+  const account = await seedVerifiedUser(deployment, 'Письма о балансе');
+  await signInThroughTheApi(page, account);
+  await page.goto('/settings/notifications');
+  const lowBalance = page.getByRole('switch', { name: 'Низкий баланс' });
+  await lowBalance.focus();
+
+  await page.keyboard.press('Space');
+
+  await expect(page.getByRole('heading', { name: 'Деньги' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Отметки об оплате' })).toHaveAttribute('aria-checked', 'true');
+  await expect(lowBalance).toHaveAccessibleDescription('Когда баланс ученика опускается ниже порога.');
+  await expect(lowBalance).toHaveAttribute('aria-checked', 'false');
+  await expect(lowBalance).toHaveAttribute('aria-busy', 'false');
+  await expect(lowBalance).toBeFocused();
+  expect(await enabledGroups(deployment, account)).toBe(tutorPreferences('low_balance'));
 });
 
 async function atColumnWidth(page: Page, control: Locator): Promise<boolean> {
@@ -106,7 +127,7 @@ test.describe('on a phone', () => {
     expect(confirmAtFullWidth).toBe(true);
     expect(await atColumnWidth(page, page.getByRole('link', { name: 'All email settings' }))).toBe(true);
     expect(groupLineBeforeConfirming).toBe(1);
-    expect(preferencesBeforeConfirming).toBe(tutorGroupsOn);
+    expect(preferencesBeforeConfirming).toBe(tutorPreferences());
     await expect(result).toBeFocused();
     await expect(confirm).toHaveCount(0);
     await expect(page.getByText('Emails: Lesson reminders')).toBeVisible();
@@ -114,7 +135,7 @@ test.describe('on a phone', () => {
       'href',
       '/settings/notifications',
     );
-    expect(await enabledGroups(deployment, account)).toBe(lessonRemindersOff);
+    expect(await enabledGroups(deployment, account)).toBe(tutorPreferences('lesson_reminders'));
   });
 });
 

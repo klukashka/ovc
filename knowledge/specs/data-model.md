@@ -1007,3 +1007,7 @@ The account retains the current external-login consent version and acceptance ti
 ## Free public beta registration (ADR-0032, pending owner review)
 
 registration_acceptances holds one user_id with cascading deletion, terms_version and accepted_at. Consent remains in users. Neither age nor acceptance is exposed on profiles.
+
+## Finance reminders (F9a)
+
+Migration 73 extends the preference groups with `low_balance` and `payment_marks` and the notification events with `low_balance` and `payment_marked`. Rollback deletes those preferences and notifications before restoring the checks. Missing preferences for these groups default to enabled. Delivery to students additionally requires the deployment flag.

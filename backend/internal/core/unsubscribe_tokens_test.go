@@ -104,7 +104,7 @@ func TestUnsubscribeTokenRoundTripsAndRefusesTampering(t *testing.T) {
 		"two parts":               strings.Join(strings.Split(minted, ".")[:2], "."),
 		"a short payload":         replacedPart(minted, 1, base64.RawURLEncoding.EncodeToString(make([]byte, 24))),
 		"a truncated mac":         replacedPart(minted, 2, strings.Split(minted, ".")[2][:42]),
-		"an unknown group":        referenceUnsubscribeToken(t, sentinelUnsubscribeSecret, unsubscribePayload(unsubscribeUser, 7, expiry)),
+		"an unknown group":        referenceUnsubscribeToken(t, sentinelUnsubscribeSecret, unsubscribePayload(unsubscribeUser, 255, expiry)),
 		"an expiry beyond int64":  referenceUnsubscribeToken(t, sentinelUnsubscribeSecret, unsubscribePayload(unsubscribeUser, homeworkCode, 1<<63)),
 		"an oversized token text": minted + strings.Repeat("A", 200),
 	}
@@ -124,7 +124,7 @@ func TestUnsubscribeTokenRoundTripsAndRefusesTampering(t *testing.T) {
 	}
 	pinned := map[domain.EmailGroup]byte{
 		domain.EmailGroupLessonReminders: 1, domain.EmailGroupLessonChanges: 2, domain.EmailGroupHomework: 3,
-		domain.EmailGroupResults: 4, domain.EmailGroupSubmissions: 5, domain.EmailGroupMessageDigest: 6,
+		domain.EmailGroupResults: 4, domain.EmailGroupSubmissions: 5, domain.EmailGroupMessageDigest: 6, domain.EmailGroupLowBalance: 7, domain.EmailGroupPaymentMarks: 8,
 	}
 	for group, want := range pinned {
 		if got, known := group.TokenCode(); !known || got != want {

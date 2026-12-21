@@ -6,14 +6,14 @@ import { errorMessage, quietButtonClass } from '../../components/ui/Form.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { type ApiClient, type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
-import { type SessionState, useSession } from '../../lib/api/session.ts';
+import { type SessionState, useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { emailSettingsTextLoaders } from './emailSettingsTexts.ts';
 import { SettingsLayout } from './SettingsLayout.tsx';
 import { settingsTextLoaders } from './settingsTexts.ts';
 
-type EmailPreferences = components['schemas']['EmailPreferences'];
+type EmailPreferences = components['schemas']['EmailPreferencesView'];
 type EmailPreference = components['schemas']['EmailPreference'];
 type EmailGroup = EmailPreference['group'];
 
@@ -56,6 +56,7 @@ function withSavedGroup(
   }
   const answer = saved.groups.find((preference) => preference.group === group);
   return {
+    student_low_balance_available: saved.student_low_balance_available,
     groups: current.groups.map((preference) =>
       preference.group === group && answer !== undefined ? answer : preference,
     ),
@@ -64,11 +65,13 @@ function withSavedGroup(
 
 function EmailSwitch({
   preference,
+  hint,
   saving,
   onToggle,
   ref,
 }: {
   readonly preference: EmailPreference;
+  readonly hint: string;
   readonly saving: boolean;
   readonly onToggle: () => void;
   readonly ref: Ref<HTMLButtonElement>;
@@ -84,7 +87,7 @@ function EmailSwitch({
           {t(`emailSettings.groups.${group}`)}
         </span>
         <span id={hintId} className="text-small text-text-muted">
-          {t(`emailSettings.hints.${group}`)}
+          {hint}
         </span>
       </div>
       <button
@@ -141,6 +144,8 @@ function EmailSwitches({ preferences }: { readonly preferences: EmailPreferences
   const client = useApiClient();
   const queryClient = useQueryClient();
   const session = useSession();
+  const me = useSignedInAccount();
+  const { t } = useTranslation();
   const [pending, setPending] = useState<ReadonlyMap<EmailGroup, boolean>>(new Map());
   const [failed, setFailed] = useState<ReadonlyMap<EmailGroup, FailedSave>>(new Map());
   const switches = useRef(new Map<EmailGroup, HTMLButtonElement>());
@@ -174,14 +179,23 @@ function EmailSwitches({ preferences }: { readonly preferences: EmailPreferences
     save(failure.preference);
   }
 
-  return (
-    <>
+  function hint(group: EmailGroup): string {
+    if (group !== 'low_balance' || me.role !== 'student') {
+      return t(`emailSettings.hints.${group}`);
+    }
+    const description = t('emailSettings.studentLowBalance');
+    return preferences.student_low_balance_available ? description : `${description} ${t('emailSettings.notSending')}`;
+  }
+
+  function list(groups: readonly EmailPreference[]): ReactElement {
+    return (
       <ul className="flex flex-col divide-y divide-border border-y border-border">
-        {preferences.groups.map((stored) => {
+        {groups.map((stored) => {
           const wanted = pending.get(stored.group);
           return (
             <EmailSwitch
               key={stored.group}
+              hint={hint(stored.group)}
               preference={{ group: stored.group, enabled: wanted ?? stored.enabled }}
               saving={wanted !== undefined}
               ref={(element) => {
@@ -198,6 +212,23 @@ function EmailSwitches({ preferences }: { readonly preferences: EmailPreferences
           );
         })}
       </ul>
+    );
+  }
+
+  function isMoney({ group }: EmailPreference): boolean {
+    return group === 'low_balance' || group === 'payment_marks';
+  }
+
+  const money = preferences.groups.filter(isMoney);
+  return (
+    <>
+      {list(preferences.groups.filter((item) => !isMoney(item)))}
+      {money.length > 0 && (
+        <>
+          <h3 className="text-strong">{t('emailSettings.money')}</h3>
+          {list(money)}
+        </>
+      )}
       {preferences.groups.map((stored) => {
         const failure = failed.get(stored.group);
         return failure === undefined ? null : (
