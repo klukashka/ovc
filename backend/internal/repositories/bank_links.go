@@ -34,8 +34,9 @@ type BankItemKey struct {
 }
 
 type BankLinkSource struct {
-	Block      domain.EntityID
-	SourceName string
+	Block         domain.EntityID
+	SourceName    string
+	SourceTopicID *domain.BankNodeID
 }
 
 type NewBankLink struct {
@@ -175,12 +176,16 @@ func (r Bank) ItemCopyKeys(ctx context.Context, item BankLinkItem) ([]BankItemKe
 func (r Bank) LinkSources(ctx context.Context, item BankLinkItem) ([]BankLinkSource, error) {
 	rows, err := r.queries.ListBankLinkSources(ctx, dbgen.ListBankLinkSourcesParams{ItemKind: string(item.Kind), ItemID: itemUUID(item)})
 	return convertRows(rows, err, "the item's bank link sources", func(row dbgen.ListBankLinkSourcesRow) BankLinkSource {
-		return BankLinkSource{Block: row.BlockID.Bytes, SourceName: row.SourceName}
+		source := BankLinkSource{Block: row.BlockID.Bytes, SourceName: row.SourceName}
+		if item.Kind == domain.BankLinkTemplate && row.State == domain.SharedTaskListed {
+			source.SourceTopicID = &row.TopicID
+		}
+		return source
 	})
 }
 
-func (r Bank) LinkSourcesOfItems(ctx context.Context, kind domain.BankLinkItemKind, items []domain.EntityID) (map[domain.EntityID]map[string]string, error) {
-	sources := map[domain.EntityID]map[string]string{}
+func (r Bank) LinkSourcesOfItems(ctx context.Context, kind domain.BankLinkItemKind, items []domain.EntityID) (map[domain.EntityID]map[string]BankLinkSource, error) {
+	sources := map[domain.EntityID]map[string]BankLinkSource{}
 	if len(items) == 0 {
 		return sources, nil
 	}
@@ -191,9 +196,10 @@ func (r Bank) LinkSourcesOfItems(ctx context.Context, kind domain.BankLinkItemKi
 	for _, row := range rows {
 		item := domain.EntityID(row.ItemID.Bytes)
 		if sources[item] == nil {
-			sources[item] = map[string]string{}
+			sources[item] = map[string]BankLinkSource{}
 		}
-		sources[item][domain.EntityID(row.BlockID.Bytes).String()] = row.SourceName
+		source := BankLinkSource{Block: row.BlockID.Bytes, SourceName: row.SourceName}
+		sources[item][source.Block.String()] = source
 	}
 	return sources, nil
 }

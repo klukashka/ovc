@@ -199,14 +199,14 @@ func (SourceLinks) RemoveLinks(ctx context.Context, repos repositories.Repositor
 	return err
 }
 
-func (SourceLinks) LinkSources(ctx context.Context, repos repositories.Repositories, item repositories.BankLinkItem) (map[string]string, error) {
+func (SourceLinks) LinkSources(ctx context.Context, repos repositories.Repositories, item repositories.BankLinkItem) (map[string]repositories.BankLinkSource, error) {
 	rows, err := repos.Bank.LinkSources(ctx, item)
 	if err != nil {
 		return nil, err
 	}
-	sources := make(map[string]string, len(rows))
+	sources := make(map[string]repositories.BankLinkSource, len(rows))
 	for _, row := range rows {
-		sources[row.Block.String()] = row.SourceName
+		sources[row.Block.String()] = row
 	}
 	return sources, nil
 }

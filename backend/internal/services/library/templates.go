@@ -42,11 +42,12 @@ type TemplateMaterial struct {
 
 type TemplateBlock struct {
 	domain.TemplateBlock
-	Material   *TemplateMaterial
-	Images     []TemplateFile
-	Resources  []TemplateFile
-	Linked     bool
-	SourceName *string
+	Material      *TemplateMaterial
+	Images        []TemplateFile
+	Resources     []TemplateFile
+	Linked        bool
+	SourceName    *string
+	SourceTopicID *domain.BankNodeID
 }
 
 type Template struct {

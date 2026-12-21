@@ -708,7 +708,15 @@ function Editor({
     setSavedToBank(null);
     const clean = await autosave.flush();
     if (clean) {
-      setSaveTarget({ templateId: initial.id, blockId: block.id, position: index + 1, prompt: blockPrompt(block) });
+      const saved = queryClient.getQueryData<Template>(templateKey(initial.id));
+      const source = saved?.blocks.find((entry) => entry.id === block.id);
+      setSaveTarget({
+        templateId: initial.id,
+        blockId: block.id,
+        position: index + 1,
+        prompt: blockPrompt(block),
+        sourceTopicId: source?.source_topic_id ?? null,
+      });
     } else if (autosave.snapshot().kind === 'blankTitle') {
       focus(titleId);
     }

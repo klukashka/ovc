@@ -12,6 +12,7 @@ import {
   sectionChoices,
   selectedNumbers,
   sharedChoices,
+  sourcePlace,
   subjectChoices,
   topicChoices,
 } from './nodes.ts';
@@ -55,6 +56,43 @@ function line(part: number, number: number): StructureLine {
 }
 
 const ids = (nodes: readonly BankNode[]): readonly string[] => nodes.map((entry) => entry.id);
+
+describe('Save to bank defaults', () => {
+  test('prefers the shared topic and only the exam required by its section', () => {
+    const nodes = [...tree, node('exam-topic', 'topic', 'oge-only')];
+
+    const ordinary = sourcePlace(nodes, 'organelles', chosen);
+    const specific = sourcePlace(nodes, 'exam-topic', chosen);
+
+    expect(ordinary).toEqual({
+      ...emptyPlace,
+      subjectId: 'biology',
+      sectionId: 'cells',
+      topicId: 'organelles',
+    });
+    expect(specific).toEqual({
+      ...emptyPlace,
+      subjectId: 'biology',
+      sectionId: 'oge-only',
+      topicId: 'exam-topic',
+      examId: 'oge',
+    });
+  });
+
+  test('keeps the previous choice for an absent or unavailable source path', () => {
+    const nodes = [...tree, node('old', 'section', 'biology', 'retired-exam'), node('old-topic', 'topic', 'old')];
+    const withoutSubject = nodes.filter((entry) => entry.id !== 'biology');
+    const topics = [null, 'missing', 'retired-topic', 'old-topic'];
+
+    const unavailable = topics.map((topic) => sourcePlace(nodes, topic, chosen));
+    const orphan = sourcePlace(withoutSubject, 'organelles', chosen);
+
+    for (const result of unavailable) {
+      expect(result).toEqual(chosen);
+    }
+    expect(orphan).toEqual(chosen);
+  });
+});
 
 describe('the bank taxonomy cascade', () => {
   test('offers only the subjects that are not retired', () => {

@@ -64,6 +64,9 @@ func TestBankPicksCopySharedBlocksWithFreshIdentifiersAndLinks(t *testing.T) {
 		t.Fatalf("the picked template is %+v", picked)
 	}
 	for index, block := range picked.Blocks {
+		if block.SourceTopicID == nil || *block.SourceTopicID != bankTopic {
+			t.Errorf("the copied block %d lacks its shared topic", index)
+		}
 		if block.ID == blockID(61, byte(index+1)) || !block.BankLinked || block.SourceName == nil || *block.SourceName != fixtureSourceName {
 			t.Errorf("the copied block %d is %+v", index, block)
 		}
@@ -74,6 +77,38 @@ func TestBankPicksCopySharedBlocksWithFreshIdentifiersAndLinks(t *testing.T) {
 	}
 	if h.liveLinks(t, templateLink, picked.ID) != 2 || h.copyKeys(t, templateLink, picked.ID) != 1 {
 		t.Error("the pick did not hold one link per copied block and one key per scored block")
+	}
+}
+
+func TestTemplateOmitsSourceTopicForUnverifiedOwner(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	fixture, picked := h.pickedFixture(t, 61)
+	h.exec2(t, "UPDATE users SET state = 'unverified', email_verified_at = NULL, unverified_since = $2 WHERE id = $1::uuid",
+		fixture.tutor.String(), h.now(t).Format(time.RFC3339Nano))
+	token := h.relogin(t, tutorEmail)
+
+	answer := h.templateAnswer(t, token, picked.ID, "")
+
+	h.mustAnswer(t, answer, http.StatusOK)
+	current := decodeLibrary[templateBody](t, answer)
+	if len(current.Blocks) != 2 || !current.Blocks[0].BankLinked || strings.Contains(answer.body, "source_topic_id") {
+		t.Error("an unverified owner must see the link without the shared topic")
+	}
+}
+
+func TestTemplateOmitsSourceTopicAfterTakedown(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	fixture, picked := h.pickedFixture(t, 61)
+	h.takeDownShared(t, fixture.shared, domain.SharedTaskTakedownOrdinary)
+
+	answer := h.templateAnswer(t, fixture.token, picked.ID, "")
+
+	h.mustAnswer(t, answer, http.StatusOK)
+	current := decodeLibrary[templateBody](t, answer)
+	if len(current.Blocks) != 2 || !current.Blocks[0].BankLinked || strings.Contains(answer.body, "source_topic_id") {
+		t.Error("a taken-down source must keep its link without a topic hint")
 	}
 }
 
@@ -193,6 +228,9 @@ func TestSaveToBankKeepsTheBlocksLink(t *testing.T) {
 	if task.Title != "Saved" || len(task.Blocks) != 1 || !task.Blocks[0].BankLinked || task.Blocks[0].ID == picked.Blocks[0].ID {
 		t.Fatalf("the saved task is %+v", task)
 	}
+	if task.Blocks[0].SourceTopicID != nil {
+		t.Error("a saved own task exposed the template hint")
+	}
 	if h.liveLinks(t, taskLink, task.ID) != 1 || h.copyKeys(t, taskLink, task.ID) != 1 {
 		t.Error("the saved block lost its link or key")
 	}
@@ -294,6 +332,9 @@ func TestLinkFromGivesTheNewBlockTheLinkAndKey(t *testing.T) {
 
 	if len(saved.Blocks) != 2 || !saved.Blocks[1].BankLinked || h.liveLinks(t, templateLink, picked.ID) != 2 || h.copyKeys(t, templateLink, picked.ID) != 2 {
 		t.Fatalf("the duplicated block did not inherit the link: %+v", saved.Blocks)
+	}
+	if topic := saved.Blocks[1].SourceTopicID; topic == nil || *topic != bankTopic {
+		t.Error("the duplicated block did not inherit the source topic")
 	}
 	if warned := h.bankWarningOf(t, fixture.token, picked.ID); !slices.Equal(warned, []string{blocks[0].ID, blockID(75, 9)}) {
 		t.Errorf("the inherited key warns about %v", warned)
@@ -508,7 +549,7 @@ func TestAnIssuedSnapshotOfALinkedTemplateCarriesNoLink(t *testing.T) {
 	student := h.submissionAnswer(t, parties.studentToken, submissionOf(t, h, issue.ID, parties.student)).body
 	tutor := h.issueDetailAnswer(t, parties.tutorToken, issue.ID).body
 	for name, body := range map[string]string{"the snapshot": snapshot, "the student's work": student, "the tutor's issue": tutor} {
-		for _, mark := range []string{"bank_linked", "source_name", fixtureSourceName, shared} {
+		for _, mark := range []string{"bank_linked", "source_name", "source_topic_id", fixtureSourceName, shared} {
 			if strings.Contains(body, mark) {
 				t.Errorf("%s carries %q", name, mark)
 			}

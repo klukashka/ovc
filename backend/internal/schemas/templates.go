@@ -89,6 +89,7 @@ type TemplateBlock struct {
 	Explanation       *string                    `json:"explanation,omitempty"`
 	BankLinked        bool                       `json:"bank_linked,omitempty"`
 	SourceName        *string                    `json:"source_name,omitempty"`
+	SourceTopicID     *string                    `json:"source_topic_id,omitempty" format:"uuid"`
 }
 
 type TemplateProblem struct {

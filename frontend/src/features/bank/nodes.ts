@@ -26,6 +26,23 @@ function offered(nodes: readonly BankNode[], kind: BankNode['kind'], parentId: s
   return nodes.filter((node) => node.kind === kind && !node.retired && node.parent_id === parentId);
 }
 
+export function sourcePlace(nodes: readonly BankNode[], topicId: string | null, fallback: Place): Place {
+  if (topicId === null) return fallback;
+  const topic = nodes.find((node) => node.id === topicId && node.kind === 'topic' && !node.retired);
+  if (topic === undefined) return fallback;
+  const section = nodes.find((node) => node.id === topic.parent_id && node.kind === 'section' && !node.retired);
+  if (section === undefined || !subjectChoices(nodes).some((node) => node.id === section.parent_id)) return fallback;
+  const place = {
+    ...emptyPlace,
+    subjectId: section.parent_id,
+    sectionId: section.id,
+    topicId,
+    examId: section.exam_id,
+  };
+  if (place.examId !== null && !examChoices(nodes, place).some((node) => node.id === place.examId)) return fallback;
+  return place;
+}
+
 export function subjectChoices(nodes: readonly BankNode[]): readonly BankNode[] {
   return offered(nodes, 'subject', null);
 }

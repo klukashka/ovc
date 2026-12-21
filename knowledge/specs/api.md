@@ -302,6 +302,8 @@ From the task bank stage ([task bank](homework.md#task-bank), [ADR-0027](../../d
 - **Taxonomy names:** every task carries its nodes' names in the caller's language, retired nodes included.
 - **The denial table** gains every bank route with a student, an unconfirmed tutor, a second tutor's own-bank tasks, basket entries and templates, a shared task that is `unlisted` or taken down, and a deleted own task; the audience test lists every new operation.
 
+Only the confirmed owning tutor's template responses include the optional block field `source_topic_id` (UUID), for an active link to a listed shared task as defined in [Source links](homework.md#source-links). It is absent from request schemas, own-bank tasks and student responses (FIN FB1, pending owner review).
+
 `BankTask` is `{bank: shared | own, id, subject, exam, section, topic, part, line, blocks}` with each node as `{id, name}` or `null`, plus `source_name` for a shared task and `{title, folder_id, version, source_names}` for an own task. In a shared bank search answer and a shared task read the blocks follow the student content schema; an own task read answers the tutor's [block schema](homework.md#block-schema) with keys and with `bank_linked` on linked blocks.
 
 | Method | Path | Who | Request | Success | Refusals |

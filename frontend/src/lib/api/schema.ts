@@ -5026,6 +5026,8 @@ export interface components {
             /** @enum {string} */
             scoring?: "all_or_nothing" | "partial" | "one_error";
             source_name?: string;
+            /** Format: uuid */
+            source_topic_id?: string;
             structure?: components["schemas"]["StructuredQuestion"];
             text?: string;
             tolerance?: string;
