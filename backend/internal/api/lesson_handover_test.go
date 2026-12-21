@@ -83,6 +83,8 @@ func TestAMergeMovesTheCardsFutureLessonsAndSeriesToTheKeptCard(t *testing.T) {
 	m := h.prepareLessonMerge(t, domain.RelationshipActive)
 	past := h.lessonAt(t, m.tutorToken, m.source, firstLessonDate, "14:00")
 	future := h.lessonAt(t, m.tutorToken, m.source, "2030-03-14", "14:00")
+	h.seedPrivateLessonNote(t, m.tutorToken, past, "Erase on merge")
+	h.seedPrivateLessonNote(t, m.tutorToken, future, "Keep on merge")
 	started := h.mondays(t, m.tutorToken, m.source, 3)
 	whole := h.scheduled(t, m.tutorToken, oneOffFor(m.source, "2030-03-13", "14:00").weekly([]int{3}, 2))
 	h.tickAt(t, firstLessonEnd.Add(31*time.Minute))
@@ -94,6 +96,8 @@ func TestAMergeMovesTheCardsFutureLessonsAndSeriesToTheKeptCard(t *testing.T) {
 	result := h.acceptSignedIn(t, m.studentToken, m.link)
 
 	h.checkMergedLessons(t, m, result, frames.settle(t, h), future, started.Lessons[1].ID, started.Lessons[2].ID, whole.Lessons[0].ID, whole.Lessons[1].ID)
+	h.checkCardLessonNote(t, past, m.source, "")
+	h.checkCardLessonNote(t, future, m.kept, "Keep on merge")
 	for _, id := range []string{past, started.Lessons[0].ID} {
 		view := decodeLesson(t, h.lessonPage(t, m.tutorToken, id))
 		if view.Status != "ended" || presentOrAbsent(view.Audience.LabelKind) != "removed_student" || view.Audience.RelationshipID != nil {

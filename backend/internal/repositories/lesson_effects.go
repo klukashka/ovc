@@ -277,7 +277,7 @@ func (r Lessons) LockForHandOver(
 		ids[i], byID[row.ID] = row.ID, &series[i]
 	}
 	lessons, err := r.queries.LockLessonsForHandOver(ctx, dbgen.LockLessonsForHandOverParams{
-		TutorID: tutor, SourceID: optionalUUID(&source), AtTime: at, SeriesIds: uuids(ids),
+		TutorID: tutor, SourceID: optionalUUID(&source), SeriesIds: uuids(ids),
 	})
 	if err != nil {
 		return nil, nil, done(err, "lock lessons for a hand-over")
@@ -285,10 +285,15 @@ func (r Lessons) LockForHandOver(
 	var singles []domain.LessonID
 	for _, row := range lessons {
 		if row.SeriesID == nil {
-			singles = append(singles, row.ID)
+			if row.Status == domain.LessonScheduled && row.StartsAt.After(at) {
+				singles = append(singles, row.ID)
+			}
 			continue
 		}
 		parent := byID[*row.SeriesID]
+		if parent == nil {
+			continue
+		}
 		parent.Occurrences = append(parent.Occurrences, HandOverOccurrence{
 			ID: row.ID, Date: localDate(row.OccurrenceDate), Status: row.Status, StartsAt: row.StartsAt,
 			OnSource: row.RelationshipID != nil && *row.RelationshipID == source,
@@ -311,4 +316,14 @@ func (r Lessons) HandOver(ctx context.Context, tutor domain.UserID, source, targ
 		return errors.New("a locked lesson was not handed over")
 	}
 	return nil
+}
+
+func (r Lessons) EraseLeftBehindNotes(ctx context.Context, tutor domain.UserID, source domain.RelationshipID) error {
+	return done(r.queries.EraseLeftBehindNotes(ctx, dbgen.EraseLeftBehindNotesParams{
+		TutorID: tutor, SourceID: optionalUUID(&source),
+	}), "erase notes of lessons left on a discarded card")
+}
+
+func (r Lessons) ErasePurgedStudentNotes(ctx context.Context, student domain.UserID) error {
+	return done(r.queries.ErasePurgedStudentNotes(ctx, optionalUUID(&student)), "erase lesson notes of a purged student")
 }

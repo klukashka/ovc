@@ -31,6 +31,7 @@ type TutorLabel struct {
 }
 
 type Lesson struct {
+	PrivateNote     *string
 	ID              domain.LessonID
 	Title           string
 	Description     *string
@@ -175,7 +176,8 @@ func (s *Service) tutorViews(ctx context.Context, repos repositories.Repositorie
 			cardColour: row.CardColour, groupName: row.GroupName, groupColour: row.GroupColour,
 		}
 		lesson := Lesson{
-			ID: row.ID, Title: row.Title, Description: row.Description, StartsAt: row.StartsAt.UTC(), DurationMinutes: int(row.DurationMinutes),
+			PrivateNote: &row.PrivateNote,
+			ID:          row.ID, Title: row.Title, Description: row.Description, StartsAt: row.StartsAt.UTC(), DurationMinutes: int(row.DurationMinutes),
 			Status: row.Status, TookPlace: row.TookPlace, Timezone: row.Timezone, SeriesID: row.SeriesID, Version: row.Version, CancelledAt: row.CancelledAt,
 			Audience: source.audience(), RoomOpen: row.RoomOpen, EmbedAllowed: s.deps.Embed.On(),
 		}

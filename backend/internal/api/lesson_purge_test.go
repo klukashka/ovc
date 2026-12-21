@@ -36,6 +36,8 @@ SELECT gen_random_uuid(), tutor_id, group_id, weekdays, local_start, duration_mi
 FROM lesson_series WHERE id = $1::uuid`, original.Series.ID)
 	h.exec2(t, "UPDATE lessons SET series_id = (SELECT id FROM lesson_series WHERE split_from_series_id = $1::uuid) WHERE id = $2::uuid",
 		original.Series.ID, original.Lessons[3].ID)
+	const note = "Lesson note for purge"
+	h.seedPrivateLessonNote(t, parties.tutorToken, original.Lessons[0].ID, note)
 	h.cancelWithRoster(t, original.Lessons[0].ID, parties.student, parties.otherStudent)
 	h.seedFutureLessons(t, parties.tutor, parties.card, 600)
 	before := h.scheduleRows(t, parties.tutor)
@@ -45,6 +47,9 @@ FROM lesson_series WHERE id = $1::uuid`, original.Series.ID)
 	h.at(t, h.now(t).Add(domain.DeletedAccountRetention))
 	h.tick(t)
 
+	if h.countRows(t, "SELECT count(*) FROM lessons WHERE private_note = $1", note) != 0 {
+		t.Error("a private lesson note survived its tutor's purge")
+	}
 	if before != [3]int64{604, 2, 2} {
 		t.Fatalf("the seed holds lessons, series and roster rows %v", before)
 	}

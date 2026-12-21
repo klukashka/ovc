@@ -819,6 +819,8 @@ func TestStudentExportMatchesTheRoutes(t *testing.T) {
 	t.Parallel()
 	h := newExportPagedHarness(t, 1)
 	world := h.richStudentWorld(t)
+	const note = "Private lesson outline"
+	h.seedPrivateLessonNote(t, world.tutor.token, world.lesson, note)
 	another := h.workTemplate(t, world.tutor.token, "Another work", instructionBlock(blockID(82, 1), "Read"))
 	h.issueTemplate(t, world.tutor.token, another, toCard(world.firstCard.ID), studentExportPolicy, nil)
 	if err := h.objects.Delete(context.Background(), h.storageKeyOf(t, world.chatFile)); err != nil {
@@ -848,6 +850,17 @@ func TestStudentExportMatchesTheRoutes(t *testing.T) {
 		lessons = append(lessons, json.RawMessage(h.lessonPage(t, token, id).body))
 	}
 	assertSameItems(t, "lessons", archive.data.Lessons, lessons, "issues")
+	if !slices.Contains(listed, world.lesson) || archive.holdsText(note) {
+		t.Error("the student's archive must include the lesson without its private note")
+	}
+	for _, raw := range archive.data.Lessons {
+		if string(decodedAs[map[string]json.RawMessage](t, raw)["private_note"]) != "null" {
+			t.Error("the student's lesson must have a literal null private_note in data.json")
+		}
+	}
+	if rows := archive.sheets["Lessons"]; len(rows) < 2 || len(rows[0]) != 11 || slices.Contains(archive.cellTexts(), "Notes and plan") {
+		t.Error("the student's Lessons sheet must retain its eleven public columns")
+	}
 	channels := h.routePaged(t, token, channelsRoute, "items")
 	exportedChannels := make([]json.RawMessage, 0, len(archive.data.Messages))
 	for _, history := range archive.data.Messages {

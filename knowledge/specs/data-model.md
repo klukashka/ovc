@@ -238,6 +238,7 @@ The rollbacks of the slice 8 library migrations refuse to drop rows, so a rollba
 
 | Column | Notes |
 |---|---|
+| `private_note` | Non-null text, initially empty, up to 2,000 characters. Owned by the tutor and scoped to this occurrence. |
 | `id` | |
 | `tutor_id` | references the tutor profile, `ON DELETE RESTRICT` |
 | `series_id` | nullable; references the series |

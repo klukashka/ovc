@@ -123,7 +123,7 @@ func TutorExportColumns(sheet ExportSheet) []ExportColumn {
 		return []ExportColumn{
 			{Key: "title"}, {Key: "starts_at", Date: true}, {Key: "ends_at", Date: true}, {Key: "status"}, {Key: "took_place"}, {Key: "timezone"},
 			{Key: "audience.label"}, {Key: "audience.members.label"}, {Key: "description"}, {Key: "cancelled_at", Date: true}, {Key: "series_id"},
-			{Key: "materials.path"},
+			{Key: "materials.path"}, {Key: "private_note"},
 		}
 	case ExportSheetSeries:
 		return []ExportColumn{
@@ -213,7 +213,7 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetGroupMembers: {Title: "Group members", Headers: []string{"Group", "Name on the card", "Account name", "Added (%s)"}},
 			ExportSheetLessons: {Title: "Lessons", Headers: []string{
 				"Title", "Starts (%s)", "Ends (%s)", "Status", "Took place", "Lesson timezone", "Audience", "Members", "Description", "Cancelled (%s)",
-				"Series", "Materials",
+				"Series", "Materials", "Notes and plan",
 			}},
 			ExportSheetSeries: {Title: "Series", Headers: []string{
 				"Series", "Weekdays", "Start", "Duration in minutes", "Timezone", "First date", "End date", "Count",
@@ -295,7 +295,7 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetGroupMembers: {Title: "Участники групп", Headers: []string{"Группа", "Имя в карточке", "Имя аккаунта", "Добавлен (%s)"}},
 			ExportSheetLessons: {Title: "Уроки", Headers: []string{
 				"Название", "Начало (%s)", "Конец (%s)", "Статус", "Состоялся", "Часовой пояс урока", "Участники", "Состав", "Описание",
-				"Отменён (%s)", "Серия", "Материалы",
+				"Отменён (%s)", "Серия", "Материалы", "Заметки и план",
 			}},
 			ExportSheetSeries: {Title: "Серии", Headers: []string{
 				"Серия", "Дни недели", "Начало", "Длительность в минутах", "Часовой пояс", "Первая дата", "Последняя дата", "Количество",

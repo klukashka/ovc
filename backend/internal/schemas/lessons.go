@@ -61,7 +61,12 @@ type LessonTutor struct {
 	Colour *domain.Colour `json:"colour" enum:"clay,slate,moss,plum,ochre,teal,rust,ink" nullable:"true"`
 }
 
+type LessonPrivateNote struct {
+	Note string `json:"note" maxLength:"2000"`
+}
+
 type LessonDetail struct {
+	PrivateNote     *string             `json:"private_note" nullable:"true"`
 	ID              string              `json:"id" format:"uuid"`
 	Title           string              `json:"title"`
 	Description     *string             `json:"description" nullable:"true"`

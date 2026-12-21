@@ -73,28 +73,30 @@ func ErasedCardLabel(reason *DiscardReason) LabelKind {
 }
 
 const (
-	LessonTitleMaxRunes       = 120
-	LessonDescriptionMaxRunes = 2000
-	LessonMinDuration         = 15
-	LessonMaxDuration         = 240
-	LessonDurationStep        = 5
-	SeriesMaxCount            = 100
-	SeriesMaxMonths           = 18
-	SeriesHorizon             = 12 * 7 * 24 * time.Hour
-	OpenSeriesCapPerTutor     = 100
-	FutureLessonCapPerTutor   = 3000
-	LessonWritesPerHour       = 120
-	LessonMaterialsMax        = 20
-	OverlapListLimit          = 20
-	CalendarItemLimit         = 1000
-	CardNextLessonCount       = 3
-	GroupNextLessonCount      = 5
-	CalendarMaxRange          = 62 * 24 * time.Hour
-	CalendarRangeMargin       = 24 * time.Hour
-	LessonMaxDurationSpan     = LessonMaxDuration * time.Minute
-	PurposeLessonWrites       = RateLimitPurpose("lesson_writes_hour")
-	LessonWriteWindow         = time.Hour
-	MaxISOWeekday             = 7
+	LessonTitleMaxRunes            = 120
+	LessonDescriptionMaxRunes      = 2000
+	LessonMinDuration              = 15
+	LessonMaxDuration              = 240
+	LessonDurationStep             = 5
+	SeriesMaxCount                 = 100
+	SeriesMaxMonths                = 18
+	SeriesHorizon                  = 12 * 7 * 24 * time.Hour
+	OpenSeriesCapPerTutor          = 100
+	FutureLessonCapPerTutor        = 3000
+	LessonPrivateNoteWritesPerHour = 600
+	PurposeLessonPrivateNoteWrites = RateLimitPurpose("lesson_private_note_writes")
+	LessonWritesPerHour            = 120
+	LessonMaterialsMax             = 20
+	OverlapListLimit               = 20
+	CalendarItemLimit              = 1000
+	CardNextLessonCount            = 3
+	GroupNextLessonCount           = 5
+	CalendarMaxRange               = 62 * 24 * time.Hour
+	CalendarRangeMargin            = 24 * time.Hour
+	LessonMaxDurationSpan          = LessonMaxDuration * time.Minute
+	PurposeLessonWrites            = RateLimitPurpose("lesson_writes_hour")
+	LessonWriteWindow              = time.Hour
+	MaxISOWeekday                  = 7
 )
 
 type Weekday int16

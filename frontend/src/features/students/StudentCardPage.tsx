@@ -82,7 +82,7 @@ import {
 } from './api.ts';
 import { GroupDots } from './GroupDots.tsx';
 import { InvitationLink } from './InvitationLink.tsx';
-import { type AutosaveStatus, useAutosave } from './notesAutosave.ts';
+import { type AutosaveStatus, useAutosave } from '../shared/notesAutosave.ts';
 import { StateBadge } from './StateBadge.tsx';
 
 const cardNewLessonOpener = 'card-new-lesson';

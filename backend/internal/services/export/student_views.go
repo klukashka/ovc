@@ -66,7 +66,7 @@ func lessonBody(lesson schedule.Lesson, path filePaths) schemas.StudentExportLes
 		ID: lesson.ID.String(), Title: lesson.Title, Description: lesson.Description, StartsAt: lesson.StartsAt, EndsAt: lesson.EndsAt(),
 		DurationMinutes: lesson.DurationMinutes, Status: lesson.Status, TookPlace: lesson.TookPlace, Timezone: lesson.Timezone, Version: lesson.Version,
 		CancelledAt: utcOf(lesson.CancelledAt), OtherTimezone: lesson.OtherTimezone, Audience: audience, RoomOpen: lesson.RoomOpen,
-		EmbedAllowed: lesson.EmbedAllowed, Materials: []schemas.LessonMaterial{},
+		EmbedAllowed: lesson.EmbedAllowed, PrivateNote: nil, Materials: []schemas.LessonMaterial{},
 	}
 	if lesson.Tutor != nil {
 		detail.Tutor = &schemas.LessonTutor{Name: lesson.Tutor.Name, Colour: lesson.Tutor.Colour}

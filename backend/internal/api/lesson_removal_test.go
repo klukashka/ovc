@@ -46,6 +46,8 @@ func TestEveryDiscardOfAProvisionalLinkHandsItsLessonsToTheNewCard(t *testing.T)
 			link := path.link(t, h)
 			series := h.effectSeries(t, link.tutorToken, link.card)
 			oneOff := h.lessonAt(t, link.tutorToken, link.card, effectSeriesDate, "14:00")
+			past := h.pastLessonWithNote(t, link.card)
+			h.seedPrivateLessonNote(t, link.tutorToken, oneOff, "Keep on replacement")
 			token := path.ready(t, h, link)
 			recipient := link.student
 			if path.deleted {
@@ -64,6 +66,8 @@ func TestEveryDiscardOfAProvisionalLinkHandsItsLessonsToTheNewCard(t *testing.T)
 			}
 			fresh := h.onlyNewCard(t, link.tutor)
 			h.checkReplacementLessons(t, fresh, series, oneOff)
+			h.checkCardLessonNote(t, past, link.card, "")
+			h.checkCardLessonNote(t, oneOff, fresh, "Keep on replacement")
 			for _, lesson := range append(lessonIDs(series.Lessons), oneOff) {
 				if hasFrame(sent, link.student, domain.EntityLesson, lesson) || !hasFrame(sent, link.tutor, domain.EntityLesson, lesson) {
 					t.Fatalf("lesson %s, tutor frames %v, student frames %v", lesson, framesTo(sent, link.tutor), framesTo(sent, link.student))

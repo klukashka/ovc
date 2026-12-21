@@ -173,7 +173,7 @@ test.describe('the HTTP authentication transport against the real backend', () =
         },
         unsubscribeToken: (): Promise<string> => unsubscribeTokenFromAReminder(deployment, control, account),
         seedTwoLessons: async (): Promise<SeededLessons> => {
-          const { cardId } = await seedActiveStudent(deployment, account, 'Contract student');
+          const { cardId, student } = await seedActiveStudent(deployment, account, 'Contract student');
           const date = addDays(localDate(await control.now(), 'Europe/Moscow'), 1);
           const lesson = { relationship_id: cardId, title: 'Lesson', date, duration_minutes: 60 };
           const [laterStart] = await scheduleLessons(deployment, account, { ...lesson, start: '12:00' });
@@ -183,6 +183,7 @@ test.describe('the HTTP authentication transport against the real backend', () =
           }
           const hour = 60 * 60 * 1_000;
           return {
+            student: { email: student.email, password: student.password },
             from: new Date(Date.parse(earlierStart) - hour).toISOString(),
             to: new Date(Date.parse(laterStart) + 2 * hour).toISOString(),
             laterStart,

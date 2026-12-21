@@ -120,6 +120,8 @@ func TestTutorFiltersPaymentMarksAfterRelationshipEnds(t *testing.T) {
 }
 
 type financeContractNode struct {
+	Type       json.RawMessage                `json:"type"`
+	Required   []string                       `json:"required"`
 	Ref        string                         `json:"$ref"`
 	Properties map[string]financeContractNode `json:"properties"`
 	Items      *financeContractNode           `json:"items"`
@@ -153,6 +155,17 @@ func TestStudentFinanceSchemaExcludesPrivateFields(t *testing.T) {
 	if err := json.Unmarshal(encoded, &document); err != nil {
 		t.Fatal(err)
 	}
+	for _, name := range []string{"LessonView", "LessonDetail"} {
+		schema := document.Components.Schemas[name]
+		var kinds []string
+		if err := json.Unmarshal(schema.Properties["private_note"].Type, &kinds); err != nil {
+			t.Fatalf("%s.private_note type: %v", name, err)
+		}
+		slices.Sort(kinds)
+		if !slices.Contains(schema.Required, "private_note") || !slices.Equal(kinds, []string{"null", "string"}) {
+			t.Errorf("%s.private_note must be a required nullable string", name)
+		}
+	}
 	seen := map[string]bool{}
 	var walk func(string, financeContractNode, bool)
 	walk = func(name string, node financeContractNode, finance bool) {
@@ -174,7 +187,11 @@ func TestStudentFinanceSchemaExcludesPrivateFields(t *testing.T) {
 				}
 			} else {
 				switch field {
-				case "price_override", "free", "default_price", "attendance", "handled_price", "handled_free", "participant_relationship_id", "participants", "private_note", "income", "tutor_note", "ledger_id", "note_visible":
+				case "private_note":
+					if name != "LessonView" && name != "LessonDetail" {
+						t.Errorf("unexpected field %s.%s", name, field)
+					}
+				case "price_override", "free", "default_price", "attendance", "handled_price", "handled_free", "participant_relationship_id", "participants", "income", "tutor_note", "ledger_id", "note_visible":
 					t.Errorf("unexpected field %s.%s", name, field)
 				}
 			}

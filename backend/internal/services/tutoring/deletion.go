@@ -455,6 +455,9 @@ func (s *Service) OnAccountPurged(
 	for _, item := range ended {
 		endedLinks = append(endedLinks, item.link)
 	}
+	if err := repos.Lessons.ErasePurgedStudentNotes(ctx, user); err != nil {
+		return nil, err
+	}
 	if err := homework.ApplyLifecycle(ctx, repos, s.deps.Logger, removed, endedLinks, true, domain.SubmissionCloseCauseStudentPurged, now); err != nil {
 		return nil, err
 	}

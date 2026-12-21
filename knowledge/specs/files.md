@@ -378,7 +378,7 @@ Dates and times are written in UTC in `data.json` and `calendar.ics`, and in the
 
 ### Finance export
 
-From the finance stage (F10) the tutor's Lessons sheet gains the private note. JSON lesson detail gains `private_note` under version 1, a string for the tutor and literal `null` for the student. The student sheet has no such column.
+From the finance stage (F10) the tutor's Lessons sheet gains the private note. JSON lesson detail gains `private_note` under version 1, a string for the tutor and literal `null` for the student. The student sheet has no such column. Apply the same spreadsheet formula protection to lesson notes as to card notes.
 
 From F11, both roles use `format_version` 2 with the following additions. Keep integer kopecks in JSON. Write exact numeric rouble cells with two decimals without converting through floating point. Convert instants in the account's timezone. Payment and record dates have no time. Use quote-prefixed inline text for all user strings.
 

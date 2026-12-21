@@ -69,6 +69,7 @@ export interface SeededSharedStudent {
 }
 
 export interface SeededLessons {
+  readonly student: { readonly email: string; readonly password: string };
   readonly from: string;
   readonly to: string;
   readonly laterStart: string;
@@ -615,7 +616,7 @@ function checkRetryAfter(response: Response): void {
   check(/^[1-9][0-9]*$/.test(header), `expected a positive Retry-After, got ${JSON.stringify(header)}`);
 }
 
-type ContractMethod = 'GET' | 'POST' | 'PATCH';
+type ContractMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
 
 interface ContractAnswer {
   readonly status: number;
@@ -636,16 +637,23 @@ async function callContract(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
   );
-  return { status: response.status, body: await bodyOf(response) };
+  return { status: response.status, body: response.status === 204 ? null : await bodyOf(response) };
 }
 
-async function seededLessonFinance(subject: ContractSubject): Promise<{ token: string; path: string }> {
+async function seededLesson(
+  subject: ContractSubject,
+): Promise<{ token: string; path: string; student: SeededLessons['student'] }> {
   const seeded = await subject.seedTwoLessons();
   const token = await accessToken(await subject.transport.login(subject.email, subject.password));
   const read = await subject.transport.send(calendarRequest(subject, token, { from: seeded.from, to: seeded.to }));
   const id = property(listOf(property(await bodyOf(read), 'items'))[0], 'id');
   if (typeof id !== 'string') throw new Error('expected a calendar lesson id');
-  return { token, path: `/finance/lessons/${encodeURIComponent(id)}` };
+  return { token, path: `/lessons/${encodeURIComponent(id)}`, student: seeded.student };
+}
+
+async function seededLessonFinance(subject: ContractSubject): Promise<{ token: string; path: string }> {
+  const { token, path } = await seededLesson(subject);
+  return { token, path: `/finance${path}` };
 }
 
 function refusalCode(answer: ContractAnswer): unknown {
@@ -893,6 +901,39 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
         starts[1] === Date.parse(seeded.laterStart),
       `expected the two seeded lessons earliest first, got starts ${JSON.stringify(starts)}`,
     );
+  },
+
+  'only the tutor reads a saved lesson note and the lesson version stays unchanged': async (subject) => {
+    const { token, path, student } = await seededLesson(subject);
+    const before = await callContract(subject, token, 'GET', path);
+    const note = 'Practice\n<b>x</b>';
+
+    const saved = await callContract(subject, token, 'PUT', `${path}/private-note`, { note });
+
+    check(saved.status === 204, 'expected a successful note write');
+    const own = await callContract(subject, token, 'GET', path);
+    check(property(own.body, 'private_note') === note, 'expected a stored lesson note');
+    check(property(own.body, 'version') === property(before.body, 'version'), 'note changed the lesson version');
+    const learner = await accessToken(await subject.transport.login(student.email, student.password));
+    const view = await callContract(subject, learner, 'GET', path);
+    check(view.status === 200 && property(view.body, 'private_note') === null, 'expected a null student note');
+  },
+
+  'a lesson note rejects a control character at body.note': async (subject) => {
+    const { token, path } = await seededLesson(subject);
+
+    const result = await callContract(subject, token, 'PUT', `${path}/private-note`, { note: 'Bell \u0007' });
+
+    check(result.status === 422 && problemsOf(result).includes('body.note:invalid'), 'expected an invalid note');
+  },
+
+  'a lesson member cannot write the tutor note': async (subject) => {
+    const { path, student } = await seededLesson(subject);
+    const token = await accessToken(await subject.transport.login(student.email, student.password));
+
+    const result = await callContract(subject, token, 'PUT', `${path}/private-note`, { note: '' });
+
+    check(result.status === 404, 'expected a hidden tutor route');
   },
 
   'the tutor reads the editable price of a newly scheduled lesson': async (subject) => {
