@@ -96,8 +96,8 @@ const unsubscribePath = '/api/v1/unsubscribe';
 const unsubscribePreviewPath = '/api/v1/unsubscribe/preview';
 
 const emailGroupsOf: Readonly<Record<Me['role'], readonly EmailGroup[]>> = {
-  tutor: ['lesson_reminders', 'submissions', 'message_digest'],
-  student: ['lesson_reminders', 'lesson_changes', 'homework', 'results', 'message_digest'],
+  tutor: ['lesson_reminders', 'submissions', 'message_digest', 'low_balance', 'payment_marks'],
+  student: ['lesson_reminders', 'lesson_changes', 'homework', 'results', 'message_digest', 'low_balance'],
 };
 
 interface UnsubscribeGrant {
@@ -2408,7 +2408,10 @@ export class FakeAuthServer {
       return refusal(405, 'method_not_allowed');
     }
     const disabled = this.disabledGroups.get(accountId);
-    return json(200, { groups: groups.map((group) => ({ group, enabled: !(disabled?.has(group) ?? false) })) });
+    return json(200, {
+      groups: groups.map((group) => ({ group, enabled: !(disabled?.has(group) ?? false) })),
+      student_low_balance_available: false,
+    });
   }
 
   private answerUnsubscribe(request: Request, path: string): Response {

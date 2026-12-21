@@ -64,38 +64,39 @@ const (
 )
 
 const (
-	varYandexIDClient   = "OVC_YANDEX_ID_CLIENT_ID"
-	varVKIDClient       = "OVC_VK_ID_CLIENT_ID"
-	varPreviewDirectory = "OVC_PROGRAM_PREVIEW_DIR"
-	varRendererSocket   = "OVC_PROGRAM_RENDERER_SOCKET"
-	varHTTPAddr         = "OVC_HTTP_ADDR"
-	varDatabaseURL      = "OVC_DATABASE_URL"
-	varDBPoolSize       = "OVC_DB_POOL_SIZE"
-	varLogLevel         = "OVC_LOG_LEVEL"
-	varLogFormat        = "OVC_LOG_FORMAT"
-	varAPIDocsEnabled   = "OVC_API_DOCS_ENABLED"
-	varTestControl      = "OVC_TEST_CONTROL"
-	varClock            = "OVC_CLOCK"
-	varMeetingProvider  = "OVC_MEETING_PROVIDER"
-	varMailBackend      = "OVC_MAIL_BACKEND"
-	varPublicURL        = "OVC_PUBLIC_URL"
-	varFakeRoomOrigin   = "OVC_FAKE_ROOM_ORIGIN"
-	varSMTPHost         = "OVC_SMTP_HOST"
-	varSMTPPort         = "OVC_SMTP_PORT"
-	varSMTPTLS          = "OVC_SMTP_TLS"
-	varSMTPUsername     = "OVC_SMTP_USERNAME"
-	varSMTPPassword     = "OVC_SMTP_PASSWORD"
-	varMailFrom         = "OVC_MAIL_FROM"
-	varJWTSecret        = "OVC_JWT_SECRET"
-	varAccessTTL        = "OVC_ACCESS_TOKEN_TTL_SECONDS"
-	varRefreshTTL       = "OVC_REFRESH_TOKEN_TTL_SECONDS"
-	varTrustedProxies   = "OVC_TRUSTED_PROXY_CIDRS"
-	varTestDatabaseURL  = "OVC_TEST_DATABASE_ADMIN_URL"
-	varFileQuota        = "OVC_DEFAULT_FILE_QUOTA_BYTES"
-	varRecordingQuota   = "OVC_DEFAULT_RECORDING_QUOTA_BYTES"
-	varFieldKey         = "OVC_FIELD_ENCRYPTION_KEY"
-	varUnsubscribeKey   = "OVC_UNSUBSCRIBE_SIGNING_SECRET"
-	varBankStorage      = "OVC_BANK_STORAGE_BYTES"
+	varYandexIDClient    = "OVC_YANDEX_ID_CLIENT_ID"
+	varVKIDClient        = "OVC_VK_ID_CLIENT_ID"
+	varPreviewDirectory  = "OVC_PROGRAM_PREVIEW_DIR"
+	varRendererSocket    = "OVC_PROGRAM_RENDERER_SOCKET"
+	varHTTPAddr          = "OVC_HTTP_ADDR"
+	varDatabaseURL       = "OVC_DATABASE_URL"
+	varDBPoolSize        = "OVC_DB_POOL_SIZE"
+	varLogLevel          = "OVC_LOG_LEVEL"
+	varLogFormat         = "OVC_LOG_FORMAT"
+	varStudentLowBalance = "OVC_FINANCE_STUDENT_LOW_BALANCE_EMAILS"
+	varAPIDocsEnabled    = "OVC_API_DOCS_ENABLED"
+	varTestControl       = "OVC_TEST_CONTROL"
+	varClock             = "OVC_CLOCK"
+	varMeetingProvider   = "OVC_MEETING_PROVIDER"
+	varMailBackend       = "OVC_MAIL_BACKEND"
+	varPublicURL         = "OVC_PUBLIC_URL"
+	varFakeRoomOrigin    = "OVC_FAKE_ROOM_ORIGIN"
+	varSMTPHost          = "OVC_SMTP_HOST"
+	varSMTPPort          = "OVC_SMTP_PORT"
+	varSMTPTLS           = "OVC_SMTP_TLS"
+	varSMTPUsername      = "OVC_SMTP_USERNAME"
+	varSMTPPassword      = "OVC_SMTP_PASSWORD"
+	varMailFrom          = "OVC_MAIL_FROM"
+	varJWTSecret         = "OVC_JWT_SECRET"
+	varAccessTTL         = "OVC_ACCESS_TOKEN_TTL_SECONDS"
+	varRefreshTTL        = "OVC_REFRESH_TOKEN_TTL_SECONDS"
+	varTrustedProxies    = "OVC_TRUSTED_PROXY_CIDRS"
+	varTestDatabaseURL   = "OVC_TEST_DATABASE_ADMIN_URL"
+	varFileQuota         = "OVC_DEFAULT_FILE_QUOTA_BYTES"
+	varRecordingQuota    = "OVC_DEFAULT_RECORDING_QUOTA_BYTES"
+	varFieldKey          = "OVC_FIELD_ENCRYPTION_KEY"
+	varUnsubscribeKey    = "OVC_UNSUBSCRIBE_SIGNING_SECRET"
+	varBankStorage       = "OVC_BANK_STORAGE_BYTES"
 
 	minimumTrustedIPv4Bits = 8
 	minimumTrustedIPv6Bits = 32
@@ -103,7 +104,7 @@ const (
 
 func VariableNames() []string {
 	return append([]string{
-		varHTTPAddr, varDatabaseURL, varDBPoolSize, varLogLevel, varLogFormat, varAPIDocsEnabled,
+		varHTTPAddr, varDatabaseURL, varDBPoolSize, varLogLevel, varLogFormat, varAPIDocsEnabled, varStudentLowBalance,
 		varTestControl, varClock, varMeetingProvider, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
@@ -114,38 +115,39 @@ func VariableNames() []string {
 type Lookup func(name string) (string, bool)
 
 type Settings struct {
-	YandexIDClient        string
-	VKIDClient            string
-	ProgramPreviewDir     string
-	ProgramRendererSocket string
-	Process               Process
-	HTTPAddr              string
-	DatabaseURL           Secret
-	DBPoolSize            int32
-	LogLevel              slog.Level
-	LogFormat             LogFormat
-	APIDocsEnabled        bool
-	TestControl           bool
-	Clock                 ClockMode
-	MeetingProvider       MeetingProvider
-	MailBackend           MailBackend
-	PublicURL             string
-	FakeRoomOrigin        string
-	SMTP                  SMTPSettings
-	MailFrom              string
-	JWTSecret             Secret
-	AccessTokenTTL        time.Duration
-	RefreshTokenTTL       time.Duration
-	TrustedProxies        []netip.Prefix
-	TutorQuotas           TutorQuotas
-	Storage               StorageSettings
-	Presentation          string
-	ExportEndpoint        string
-	FieldKey              Secret
-	UnsubscribeKey        Secret
-	Operator              Operator
-	PublicOperator        PublicOperator
-	BankStorage           int64
+	YandexIDClient                 string
+	VKIDClient                     string
+	ProgramPreviewDir              string
+	ProgramRendererSocket          string
+	Process                        Process
+	HTTPAddr                       string
+	DatabaseURL                    Secret
+	DBPoolSize                     int32
+	LogLevel                       slog.Level
+	LogFormat                      LogFormat
+	APIDocsEnabled                 bool
+	FinanceStudentLowBalanceEmails bool
+	TestControl                    bool
+	Clock                          ClockMode
+	MeetingProvider                MeetingProvider
+	MailBackend                    MailBackend
+	PublicURL                      string
+	FakeRoomOrigin                 string
+	SMTP                           SMTPSettings
+	MailFrom                       string
+	JWTSecret                      Secret
+	AccessTokenTTL                 time.Duration
+	RefreshTokenTTL                time.Duration
+	TrustedProxies                 []netip.Prefix
+	TutorQuotas                    TutorQuotas
+	Storage                        StorageSettings
+	Presentation                   string
+	ExportEndpoint                 string
+	FieldKey                       Secret
+	UnsubscribeKey                 Secret
+	Operator                       Operator
+	PublicOperator                 PublicOperator
+	BankStorage                    int64
 }
 
 type TutorQuotas struct {
@@ -271,6 +273,11 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 		problems = append(problems, err)
 	}
 	settings.APIDocsEnabled = docs
+	studentEmails, err := boolOr(lookup, varStudentLowBalance, false, "true", "false")
+	if err != nil {
+		problems = append(problems, err)
+	}
+	settings.FinanceStudentLowBalanceEmails = studentEmails
 
 	testControl, err := boolOr(lookup, varTestControl, false, "1", "0")
 	if err != nil {

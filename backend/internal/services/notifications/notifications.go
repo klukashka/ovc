@@ -19,6 +19,7 @@ import (
 const releaseTimeout = 5 * time.Second
 
 var (
+	errBalanceLimit        = errors.New("balance reminder limit reached")
 	errUnknownKind         = errors.New("no email is defined for this kind")
 	errRecipientUnreported = errors.New("the email builder reported no recipient")
 	errDuplicateKind       = errors.New("two email builders share one kind")
@@ -33,9 +34,10 @@ type Email struct {
 }
 
 type Optional struct {
-	Recipient domain.UserID
-	Group     domain.EmailGroup
-	Capped    bool
+	Recipient   domain.UserID
+	Group       domain.EmailGroup
+	Capped      bool
+	BalanceCard *domain.RelationshipID
 }
 
 type Recipient struct {
@@ -190,7 +192,7 @@ func (s *Service) preferenceOn(ctx context.Context, optional *Optional) (bool, e
 	return true, nil
 }
 
-func (s *Service) reserve(ctx context.Context, optional *Optional, now time.Time) (*repositories.RateLimitSlot, bool, error) {
+func (s *Service) reserve(ctx context.Context, optional *Optional, now time.Time) ([]repositories.RateLimitSlot, bool, error) {
 	if optional == nil || !optional.Capped {
 		return nil, true, nil
 	}
@@ -200,23 +202,55 @@ func (s *Service) reserve(ctx context.Context, optional *Optional, now time.Time
 		Purpose: purpose, WindowStart: window,
 		Subject: s.dispatch.Keys.ThrottleSubject(string(purpose), optional.Recipient.String()),
 	}
-	reserved, err := s.dispatch.Store.Repositories().RateLimits.ReserveBelow(ctx, repositories.DailySlot{
-		Purpose: slot.Purpose, Subject: slot.Subject, WindowStart: slot.WindowStart, Below: limit,
+	daily := repositories.DailySlot{Purpose: slot.Purpose, Subject: slot.Subject, WindowStart: slot.WindowStart, Below: limit}
+	if optional.BalanceCard == nil {
+		reserved, err := s.dispatch.Store.Repositories().RateLimits.ReserveBelow(ctx, daily)
+		if err != nil || !reserved {
+			return nil, false, err
+		}
+		return []repositories.RateLimitSlot{slot}, true, nil
+	}
+	card := slot
+	card.Subject = s.dispatch.Keys.ThrottleSubject(string(purpose), optional.Recipient.String()+":"+optional.BalanceCard.String())
+	err := s.dispatch.Store.WithTx(ctx, func(repos repositories.Repositories) error {
+		for _, reservation := range []repositories.DailySlot{daily, {Purpose: purpose, Subject: card.Subject, WindowStart: window, Below: 1}} {
+			ok, err := repos.RateLimits.ReserveBelow(ctx, reservation)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errBalanceLimit
+			}
+		}
+		return nil
 	})
-	if err != nil || !reserved {
+	if errors.Is(err, errBalanceLimit) {
+		return nil, false, nil
+	}
+	if err != nil {
 		return nil, false, err
 	}
-	return &slot, true, nil
+	return []repositories.RateLimitSlot{slot, card}, true, nil
 }
 
-func (s *Service) release(ctx context.Context, slot *repositories.RateLimitSlot) error {
-	if slot == nil {
+func (s *Service) release(ctx context.Context, slots []repositories.RateLimitSlot) error {
+	if len(slots) == 0 {
 		return nil
 	}
 	releasing, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
-	_, err := s.dispatch.Store.Repositories().RateLimits.Release(releasing, *slot)
-	return err
+	if len(slots) == 1 {
+		_, err := s.dispatch.Store.Repositories().RateLimits.Release(releasing, slots[0])
+		return err
+	}
+	return s.dispatch.Store.WithTx(releasing, func(repos repositories.Repositories) error {
+		for _, slot := range slots {
+			if _, err := repos.RateLimits.Release(releasing, slot); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Service) messageID(idempotencyKey string, identity string) string {

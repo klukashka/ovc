@@ -133,6 +133,6 @@ The [finance plan](../plans/fin.md) keeps OVC as the sole operator under [ADR-00
 - [verify] Basis for lessons and financial records of people never invited to OVC ([ADR-0028](../../docs/decisions/0028-lessons-without-an-account.md#consequences)).
 - [verify] Notice under article 18 part 3 of 152-FZ where the card has no email address ([ADR-0028](../../docs/decisions/0028-lessons-without-an-account.md#consequences)).
 - [verify] Personal and banking details visible on receipt images ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).
-- [verify] Whether low-balance reminders fall under 230-FZ ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).
+- [verify] Whether low-balance reminders fall under 230-FZ and which contact hours in the debtor’s local time and daily, weekly and monthly frequency limits would apply before enabling student delivery ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).
 - [verify] How to distinguish payment history from a fiscal receipt ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).
 - [verify] Whether tutors need longer retention for tax records ([ADR-0029](../../docs/decisions/0029-finance-ledger.md#consequences)).

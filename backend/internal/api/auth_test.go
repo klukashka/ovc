@@ -252,6 +252,14 @@ func newAuthHarnessTimed(
 	objectsFor func(*teststorage.Storage) storage.Store, exportTiming export.Timing, hooks ...optionsHook,
 ) *authHarness {
 	t.Helper()
+	return newAuthHarnessConfigured(t, database, trusted, newHandler, objectsFor, exportTiming, core.Settings{}, hooks...)
+}
+
+func newAuthHarnessConfigured(
+	t *testing.T, database *testdb.Database, trusted []netip.Prefix, newHandler func(api.Options) (http.Handler, error),
+	objectsFor func(*teststorage.Storage) storage.Store, exportTiming export.Timing, settings core.Settings, hooks ...optionsHook,
+) *authHarness {
+	t.Helper()
 	random := randomPerTest(t)
 	logs := &safeBuffer{}
 	logger := slog.New(core.NewContextHandler(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
@@ -295,7 +303,10 @@ func newAuthHarnessTimed(
 	if err != nil {
 		t.Fatal(err)
 	}
-	preferences := notifications.NewPreferences(notifications.PreferenceDependencies{Store: store, Clock: shared, Tokens: links, Keys: keys, Logger: logger})
+	preferences := notifications.NewPreferences(notifications.PreferenceDependencies{
+		Store: store, Clock: shared, Tokens: links, Keys: keys, Logger: logger,
+		FinanceStudentLowBalanceEmails: settings.FinanceStudentLowBalanceEmails,
+	})
 	inbox := notifications.NewInbox(notifications.InboxDependencies{Store: store, Clock: shared, Logger: logger})
 	reads := &manualScheduler{}
 	chatService := chat.New(chat.Dependencies{
@@ -340,7 +351,7 @@ func newAuthHarnessTimed(
 		Files:       fileService,
 		Tutoring:    tutoringService,
 		Schedule:    scheduleService,
-		Finance:     finance.New(store, shared, logger, random, keys, fileService),
+		Finance:     finance.New(store, shared, logger, random, keys, fileService, settings.FinanceStudentLowBalanceEmails),
 		Preferences: preferences,
 		Inbox:       inbox,
 		Chat:        chatService,
@@ -390,8 +401,12 @@ func newAuthHarnessTimed(
 	if err != nil {
 		t.Fatal(err)
 	}
+	financeEmails, err := notifications.NewFinanceEmails(store, links, publicOrigin, settings.FinanceStudentLowBalanceEmails)
+	if err != nil {
+		t.Fatal(err)
+	}
 	builders, err := notifications.Combine(
-		accountEmails.Builders(), relationshipEmails.Builders(), lessonEmails.Builders(), digestEmails.Builders(), homeworkEmails.Builders(),
+		accountEmails.Builders(), relationshipEmails.Builders(), lessonEmails.Builders(), digestEmails.Builders(), homeworkEmails.Builders(), financeEmails.Builders(),
 	)
 	if err != nil {
 		t.Fatal(err)

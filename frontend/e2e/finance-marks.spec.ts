@@ -137,6 +137,20 @@ function link(page: Page): Locator {
   return payment(page).getByRole('link', { name: 'Чек', exact: true });
 }
 
+test('tutor marks › a payment update opens the card’s Finances tab', async ({ page, deployment }) => {
+  const p = await pair(deployment);
+  await mark(p);
+  await signInThroughTheApi(page, p.tutor);
+  await page.goto('/today');
+  const updates = page.getByRole('region', { name: 'Последние события' });
+
+  await updates.getByRole('link', { name: /Анна: отметка об оплате/ }).click();
+
+  await expect(page).toHaveURL('/students/' + p.id + '?tab=finance');
+  await expect(marks(page)).toBeVisible();
+  await expect(button(page, confirm)).toBeVisible();
+});
+
 test('tutor marks › pending comments are literal text', async ({ page, deployment }) => {
   const p = await pair(deployment);
   await mark(p, true);

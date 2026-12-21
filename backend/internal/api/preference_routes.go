@@ -29,7 +29,7 @@ var errMalformedUnsubscribeForm = errors.New("the unsubscribe form is malformed"
 
 type emailPreferencesOutput struct {
 	CacheControl string `header:"Cache-Control"`
-	Body         schemas.EmailPreferences
+	Body         schemas.EmailPreferencesView
 }
 
 type emailPreferencesInput struct {
@@ -84,7 +84,7 @@ func (r *router) emailPreferences(ctx context.Context, _ *struct{}) (*emailPrefe
 	if err != nil {
 		return nil, r.flowError(ctx, "email_preferences.read_failed", err)
 	}
-	return &emailPreferencesOutput{CacheControl: noStore, Body: preferencesBody(listed)}, nil
+	return &emailPreferencesOutput{CacheControl: noStore, Body: r.preferencesBody(listed)}, nil
 }
 
 func (r *router) saveEmailPreferences(ctx context.Context, input *emailPreferencesInput) (*emailPreferencesOutput, error) {
@@ -99,7 +99,7 @@ func (r *router) saveEmailPreferences(ctx context.Context, input *emailPreferenc
 	if err != nil {
 		return nil, r.flowError(ctx, "email_preferences.update_failed", err)
 	}
-	return &emailPreferencesOutput{CacheControl: noStore, Body: preferencesBody(saved)}, nil
+	return &emailPreferencesOutput{CacheControl: noStore, Body: r.preferencesBody(saved)}, nil
 }
 
 func (r *router) previewUnsubscribe(ctx context.Context, input *unsubscribeInput) (*unsubscribePreviewOutput, error) {
@@ -189,8 +189,8 @@ func multipartFields(body []byte, boundary string) (url.Values, error) {
 	}
 }
 
-func preferencesBody(listed []notifications.EmailPreference) schemas.EmailPreferences {
-	body := schemas.EmailPreferences{Groups: make([]schemas.EmailPreference, 0, len(listed))}
+func (r *router) preferencesBody(listed []notifications.EmailPreference) schemas.EmailPreferencesView {
+	body := schemas.EmailPreferencesView{StudentLowBalanceAvailable: r.preferences.StudentLowBalanceAvailable(), Groups: make([]schemas.EmailPreference, 0, len(listed))}
 	for _, preference := range listed {
 		body.Groups = append(body.Groups, schemas.EmailPreference{Group: preference.Group, Enabled: preference.Enabled})
 	}
