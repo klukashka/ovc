@@ -30,6 +30,14 @@ WITH current_meeting AS MATERIALIZED (
 UPDATE meetings SET state = 'open', create_time = sqlc.arg(create_time), updated_at = sqlc.arg(now)
 FROM evidence WHERE meetings.id = evidence.meeting_id;
 
+-- name: MeetingStudentSeatState :one
+SELECT count(seat_number) AS occupied, coalesce(bool_or(participant_id = @participant_id), false)::boolean AS admitted
+FROM meeting_student_seats WHERE meeting_id = @meeting_id;
+
+-- name: InsertMeetingStudentSeat :exec
+INSERT INTO meeting_student_seats (meeting_id, seat_number, participant_id)
+VALUES (@meeting_id, @seat_number, @participant_id);
+
 -- name: RecordMeetingFirstJoin :execrows
 UPDATE meetings SET first_join_at = sqlc.arg(now), updated_at = sqlc.arg(now)
 WHERE meetings.lesson_id = sqlc.arg(lesson_id) AND meetings.id = sqlc.arg(id) AND meetings.provider_meeting_id = sqlc.arg(provider_meeting_id)

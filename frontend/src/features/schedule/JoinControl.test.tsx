@@ -141,6 +141,7 @@ interface ShownControls {
 }
 
 interface ControlsSetup {
+  readonly language?: 'ru' | 'en';
   readonly role?: 'tutor' | 'student';
   readonly rows?: readonly ControlRow[];
   readonly minutesBeforeStart?: number;
@@ -151,6 +152,7 @@ function rowOf(lesson: JoinLesson, showsOpensAt = true): ControlRow {
 }
 
 async function showControls({
+  language = 'ru',
   role = 'tutor',
   rows = [rowOf(first)],
   minutesBeforeStart = 5,
@@ -169,7 +171,7 @@ async function showControls({
   await session.signIn(email, password);
   const scheduler = manualScheduler();
   scheduler.suspend(Date.parse(firstDetail.starts_at) - minutesBeforeStart * minute);
-  const i18n = await createI18n('ru');
+  const i18n = await createI18n(language);
   const tabs = new RoomTabs();
   const queryClient = new QueryClient();
   const tree = (shown: readonly ControlRow[]): ReactElement => (
@@ -332,6 +334,23 @@ describe('joining through the control', () => {
     const alert = await screen.findByRole('alert');
 
     expect(alert.textContent).toBe('Войти в урок сейчас нельзя.');
+    expect(shown.tabs.only().closed).toBe(true);
+    expect(shown.tabs.only().visited).toEqual([]);
+    expect(document.activeElement).toBe(pressed);
+  });
+
+  test.each([
+    ['ru', 'Подключиться', 'Все 10 мест для учеников заняты. Обратитесь к преподавателю.'],
+    ['en', 'Join', 'All 10 student seats are taken. Contact your tutor.'],
+  ] as const)('a full room returns focus to the student in %s', async (language, label, message) => {
+    const shown = await showControls({ role: 'student', rows: [rowOf(firstLive)], language });
+    shown.server.refuseNextLessonWrite(409, 'meeting_full');
+    const pressed = button(label);
+    pressed.focus();
+
+    fireEvent.click(pressed);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(shown.tabs.only().closed).toBe(true);
     expect(shown.tabs.only().visited).toEqual([]);
     expect(document.activeElement).toBe(pressed);

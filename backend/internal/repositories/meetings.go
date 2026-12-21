@@ -209,6 +209,23 @@ func (r Meetings) Participant(ctx context.Context, lesson domain.LessonID, accou
 	return one(row, err, "get a lesson participant")
 }
 
+func (r Meetings) AdmitStudentUnderLessonLock(ctx context.Context, meeting domain.MeetingID, student domain.ParticipantID) (bool, error) {
+	state, err := r.queries.MeetingStudentSeatState(ctx, dbgen.MeetingStudentSeatStateParams{MeetingID: meeting, ParticipantID: &student})
+	if err != nil {
+		return false, done(err, "check student seats in a meeting")
+	}
+	if state.Admitted {
+		return true, nil
+	}
+	if state.Occupied < 0 || state.Occupied >= domain.MeetingStudentLimit {
+		return false, nil
+	}
+	err = r.queries.InsertMeetingStudentSeat(ctx, dbgen.InsertMeetingStudentSeatParams{
+		MeetingID: meeting, SeatNumber: int16(state.Occupied) + 1, ParticipantID: &student,
+	})
+	return err == nil, done(err, "reserve a meeting seat for a student")
+}
+
 func (r Meetings) DeleteParticipantsOf(ctx context.Context, account domain.UserID) (int64, error) {
 	rows, err := r.queries.DeleteAccountParticipants(ctx, account)
 	return counted(rows, err, "delete lesson participants of an account")

@@ -439,6 +439,7 @@ func (b *BigBlueButton) createValues(requested domain.Meeting) url.Values {
 	return url.Values{
 		"meetingID":                            {requested.ID.String()},
 		"name":                                 {requested.Name},
+		"maxParticipants":                      {strconv.Itoa(domain.MeetingStudentLimit + 1)},
 		"record":                               {"false"},
 		"autoStartRecording":                   {"false"},
 		"allowStartStopRecording":              {"false"},
