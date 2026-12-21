@@ -1043,8 +1043,8 @@ export const authTransportContract: Readonly<Record<string, ContractScenario>> =
     const tampered = await subject.transport.send(unsubscribeRequest(subject, 'GET', `${unsubscribeToken}x`));
 
     const allOn =
-      '{"groups":[{"group":"lesson_reminders","enabled":true},{"group":"submissions","enabled":true},{"group":"message_digest","enabled":true}]}';
-    check(before === allOn, `expected the tutor's three groups on, got ${before}`);
+      '{"groups":[{"group":"lesson_reminders","enabled":true},{"group":"submissions","enabled":true},{"group":"message_digest","enabled":true},{"group":"low_balance","enabled":true},{"group":"payment_marks","enabled":true}],"student_low_balance_available":false}';
+    check(before === allOn, `expected the tutor's five groups on, got ${before}`);
     check(preview.status === 200, `expected 200, got ${String(preview.status)}`);
     check(JSON.stringify(await preview.json()) === '{"group":"lesson_reminders"}', 'expected exactly the group');
     check(afterPreview === allOn, `expected the preview to change nothing, got ${afterPreview}`);

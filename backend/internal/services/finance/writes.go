@@ -93,10 +93,10 @@ func lockCardBooks(ctx context.Context, repo repositories.Finance, tutor domain.
 	return lockBooksForCards(ctx, repo, tutor, []domain.RelationshipID{card})
 }
 
-func (s *Service) post(ctx context.Context, repo repositories.Finance, tutor domain.UserID, now time.Time, ledger repositories.ChargeLedger, books lockedBooks, record repositories.MoneyEntry, debit bool, date *time.Time) ([]repositories.LedgerEntry, error) {
+func (s *Service) post(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, now time.Time, ledger repositories.ChargeLedger, books lockedBooks, record repositories.MoneyEntry, debit bool, date *time.Time) ([]repositories.LedgerEntry, error) {
 	settings := books.settings[ledger.AttachedRelationshipID]
 	if debit && settings.LowBalanceThreshold != nil {
-		if err := stampCharge(ctx, repo, ledger, settings, record.Amount, now); err != nil {
+		if err := s.stampCharge(ctx, repos, ledger, settings, record.Amount, now); err != nil {
 			return nil, err
 		}
 	}
@@ -105,7 +105,7 @@ func (s *Service) post(ctx context.Context, repo repositories.Finance, tutor dom
 		return nil, err
 	}
 	record.ID, record.AuthorID, record.TutorID, record.LedgerID, record.CreatedAt = id, &tutor, tutor, ledger.ID, now
-	row, err := repo.PostMoney(ctx, record, nil, nil, date)
+	row, err := repos.Finance.PostMoney(ctx, record, nil, nil, date)
 	if err != nil {
 		return nil, err
 	}

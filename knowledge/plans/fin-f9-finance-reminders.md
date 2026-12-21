@@ -70,7 +70,7 @@ Each kind needs its own email preference group, an unsubscribe code, a daily cap
 - **F9a `feat/finance-reminders`:** low balance and payment marked. Their groups, codes, rows, emails, caps, audience checks and the settings and Recent updates texts.
 - **F9b `feat/finance-morning-summary`:** the morning summary group, job, marker and email.
 
-Each is one branch and one commit with both reviewers. F9a's commit revises `fin.md` section 7.
+Each is one branch and one commit with both reviewers. F9a's commit revises `fin.md` section 7. Migration 73, SQL, the API, worker, generated client and criteria 12 and 13 cover codes 1 through 8 in F9a. F9b extends them through 9 and introduces the off default in D2. Both settings responses include `student_low_balance_available` for the delivery hint. A student can save the switch independently of delivery availability.
 
 ### D2. Groups and codes
 
@@ -102,7 +102,7 @@ The new groups are appended to `emailGroupTokenOrder`, never inserted. Their cod
   - The flag stays false until the owner enables it after the lawyer's review of 230-FZ (`fin.md:409`). That review includes contact hours and weekly and monthly frequency in the debtor's local time, which F1a's `[verify]` item gains.
   - Until then, the student emails of `fin.md` criterion 10 are proved by tests that build the services with the typed field set. That is how integration tests already build `core.Settings` literals (`api/api_test.go:141`). No test reads or sets the environment variable.
 
-**Idempotency.** The email key and the Recent updates row key are both `finance.low_balance:<recipient>:<relationship>:<UTC date>`. So there is at most one email and one row per relationship, recipient and UTC day.
+**Idempotency.** The email key and the Recent updates row key are both `finance.low_balance:<recipient>:<relationship>:<UTC date>`. This limits enqueue and Recent updates by UTC date of crossing. At dispatch also reserve one slot per recipient and card per UTC day of delivery in the same transaction as the recipient cap. Release both on send failure. Test delayed crossings spanning midnight and retry after a failed send.
 
 **Refining F4 D11.** F4 D11 says "F9 reads the stamps". F9 instead produces inside F4b's crossing transaction, which also writes the stamp. F4's plan gets a later-decision note.
 

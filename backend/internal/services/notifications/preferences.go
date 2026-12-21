@@ -26,11 +26,12 @@ const (
 )
 
 type PreferenceDependencies struct {
-	Store  *repositories.Store
-	Clock  clock.Source
-	Tokens core.UnsubscribeTokens
-	Keys   core.Keys
-	Logger *slog.Logger
+	FinanceStudentLowBalanceEmails bool
+	Store                          *repositories.Store
+	Clock                          clock.Source
+	Tokens                         core.UnsubscribeTokens
+	Keys                           core.Keys
+	Logger                         *slog.Logger
 }
 
 type Preferences struct {
@@ -45,6 +46,8 @@ type EmailPreference struct {
 	Group   domain.EmailGroup
 	Enabled bool
 }
+
+func (p *Preferences) StudentLowBalanceAvailable() bool { return p.deps.FinanceStudentLowBalanceEmails }
 
 func (p *Preferences) Of(ctx context.Context, principal accounts.Principal) ([]EmailPreference, error) {
 	stored, err := p.deps.Store.Repositories().Preferences.Of(ctx, principal.UserID)

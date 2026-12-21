@@ -29,6 +29,8 @@ Behavior for FR-13 and the worker that delivers it. Decisions: [ADR-0006](../../
 | `recording.held_quota` (after the MVP) | tutor | yes | yes | required |
 | `recording.failed` (after the MVP) | tutor | yes | no | — |
 | `messages.digest` (slice 6) | a member with unread messages who has been offline for 10 minutes, at most every 30 minutes | — | yes | `message_digest` |
+| `low_balance` | tutor and eligible student, each on their own crossing | Recent updates for tutor only | yes | `low_balance` |
+| `payment_marked` | tutor of the pending mark | Recent updates | yes | `payment_marks` |
 | `export.requested` (interface rework stage) | the account that requested an export, at its confirmed address | — | yes | required |
 | `export.ready`, `export.failed` (interface rework stage) | the export's owner while the owner is `active`; `export.failed` also when an invalidation withdraws a `building` or `ready` export | Recent updates | no | — |
 
@@ -73,7 +75,7 @@ Behavior for FR-13 and the worker that delivers it. Decisions: [ADR-0006](../../
 
 | Role | Events |
 |---|---|
-| Tutor | `invitation.accepted`, `relationship.ended`, `export.ready`, `export.failed` |
+| Tutor | `invitation.accepted`, `relationship.ended`, `export.ready`, `export.failed`, `low_balance`, `payment_marked` |
 | Student | `join_request.accepted`, `join_request.declined`, `relationship.ended`, `group.archived`, `issue.withdrawn`, `export.ready`, `export.failed` |
 
 - **Window and bound:** creation strictly after the current server-clock instant minus 14 days, newest first by `(created_at, id)`, at most ten rows. A row exactly 14 days old is excluded. The list is empty rather than `null` when no rows qualify; it has no cursor or separate total.
@@ -244,11 +246,11 @@ Slice 6. The bookkeeping lives in `digest_pending`, `digest_state` and the membe
 Slice 4 stores preferences, mints and verifies tokens, and serves the routes and pages; the worker mints tokens from slice 5, when the first optional email carries them, and the test control route that minted them for tests in slice 4 is removed then, so tests read tokens from the emails in the sink.
 
 - **Preference groups** per role, listed in this fixed order and all on by default:
-  - tutors: `lesson_reminders`, `submissions`, `message_digest`;
-  - students: `lesson_reminders`, `lesson_changes`, `homework`, `results`, `message_digest`.
+  - tutors: `lesson_reminders`, `submissions`, `message_digest`, `low_balance`, `payment_marks`;
+  - students: `lesson_reminders`, `lesson_changes`, `homework`, `results`, `message_digest`, `low_balance`.
 - **Routes:** `GET /users/me/email-preferences` and `PUT /users/me/email-preferences` use `{groups: [{group, enabled}]}`, listing the caller's role's groups in that order, one schema for both roles. `PUT` takes a partial list and answers the full one; a group of the other role answers `422 validation_failed` with `not_allowed`, and a group named twice with `invalid`. A save writes one row per named group and locks the account's row and checks the session again first ([locks and the session re-check](accounts.md#locks-and-the-session-re-check)). Both answer with `Cache-Control: no-store`. A successful nonempty save also clears the optional email hold in this transaction. An empty list cannot clear it.
 - **Unsubscribe token:**
-  - `v1.<payload>.<mac>`, each part in unpadded base64url: the payload is the account identifier (16 bytes), the group (1 byte: 1 `lesson_reminders`, 2 `lesson_changes`, 3 `homework`, 4 `results`, 5 `submissions`, 6 `message_digest`; these codes never change while tokens that carry them can be valid) and the expiry (8 bytes, Unix seconds, big-endian); the MAC is an untruncated HMAC-SHA-256 over the payload under a key derived by HKDF-SHA-256 from `OVC_UNSUBSCRIBE_SIGNING_SECRET` with the info string `unsubscribe`, so the purpose is bound to the key;
+  - `v1.<payload>.<mac>`, each part in unpadded base64url: the payload is the account identifier (16 bytes), the group (1 byte: 1 `lesson_reminders`, 2 `lesson_changes`, 3 `homework`, 4 `results`, 5 `submissions`, 6 `message_digest`, 7 `low_balance`, 8 `payment_marks`; these codes never change while tokens that carry them can be valid) and the expiry (8 bytes, Unix seconds, big-endian); the MAC is an untruncated HMAC-SHA-256 over the payload under a key derived by HKDF-SHA-256 from `OVC_UNSUBSCRIBE_SIGNING_SECRET` with the info string `unsubscribe`, so the purpose is bound to the key;
   - minted at dispatch, through the signer in `internal/core`, with an expiry 90 days after the send; it is never stored, never logged and never placed in an outbox payload;
   - parsed strictly, and its MAC compared in constant time, before any query, so a forged token costs no database work: any byte of the payload or MAC outside the unpadded base64url alphabet (`A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`), a line break or a space included, refuses the token, and each part is decoded strictly, so non-zero trailing bits refuse it too and no token has a second spelling;
   - its payload is readable, not encrypted: it shows the account's opaque identifier to anyone holding the link;
@@ -369,7 +371,7 @@ Production startup registers `meeting.recovery` once per minute with the existin
 
 ## Finance notifications
 
-From the finance stage (F2a), no relationship update or lesson email reaches an unverified student. From F9, [finance reminders](finance.md#reminders) add three optional groups. Keep existing one-byte unsubscribe codes unchanged.
+From the finance stage (F2a), no relationship update or lesson email reaches an unverified student. From F9, [finance reminders](finance.md#reminders) add three optional groups. F9a adds 7 and 8. Reserve 9 for F9b. Tutor finance events use the student card link with `?tab=finance` when the card remains available. Deduplicate crossings by event date and separately reserve one dispatch per recipient and card per UTC day together with the recipient cap. Release both reservations on send failure. Deploy API and worker together after migration 73. Both preference responses also return `student_low_balance_available` from `OVC_FINANCE_STUDENT_LOW_BALANCE_EMAILS` (default false). Students may save their switch even when delivery is unavailable. The flag is read-only.
 
 | Code | Group | Production and dispatch |
 |---|---|---|

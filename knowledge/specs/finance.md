@@ -199,7 +199,7 @@ Retry a lost response with the same key and unchanged inputs. Settings and price
 - Tutor card entries page by 30, student entries and tutor records by 50. Student marks within the range are unpaged. A student response mints at most 55 receipt addresses, a records page at most 50.
 - Student date bounds may be at most 366 days apart. Report requests cover the current calendar month and up to twelve months in either direction. An out-of-range month returns `422`.
 - Idempotency keys contain 1 to 200 visible ASCII characters. The daily `finance.requests_cleanup` deletes rows older than 30 days.
-- Low-balance and payment-mark emails each have an independent cap of ten per recipient per UTC day. At most one low-balance email and one row per recipient, relationship and UTC day. The morning summary has its own daily marker and pages tutors in groups of 200.
+- Low-balance and payment-mark emails each have an independent cap of ten per recipient per UTC day. Per recipient and relationship, enqueue at most one low-balance email and one row per UTC date of crossing and reserve at most one send per UTC date of dispatch. The morning summary has its own daily marker and pages tutors in groups of 200.
 
 ## Retention and purge
 

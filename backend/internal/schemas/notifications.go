@@ -15,7 +15,7 @@ type NotificationLink struct {
 
 type TutorRecentUpdate struct {
 	ID           string                   `json:"id" format:"uuid"`
-	Event        domain.NotificationEvent `json:"event" enum:"invitation.accepted,relationship.ended,export.ready,export.failed"`
+	Event        domain.NotificationEvent `json:"event" enum:"invitation.accepted,relationship.ended,low_balance,payment_marked,export.ready,export.failed"`
 	CreatedAt    time.Time                `json:"created_at"`
 	Label        *string                  `json:"label" nullable:"true"`
 	LabelDeleted bool                     `json:"label_deleted"`

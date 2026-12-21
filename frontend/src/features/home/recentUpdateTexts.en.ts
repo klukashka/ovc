@@ -9,6 +9,8 @@ export const recentUpdateTexts = {
   issueWithdrawn: 'An assignment was withdrawn',
   exportReady: 'Your data export is ready to download',
   exportFailed: 'Your data export could not be prepared',
+  lowBalance: 'Balance below threshold: {name}',
+  paymentMarked: '{name}: payment marked',
   deletedAccount: 'Deleted account',
   groupLesson: 'Group lesson',
 };

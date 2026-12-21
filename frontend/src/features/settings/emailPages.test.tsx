@@ -137,7 +137,7 @@ describe('the unsubscribe page', () => {
 });
 
 describe('the email settings', () => {
-  test('a student sees five groups, and a failed save puts the switch back, keeps focus on it and offers a retry', async () => {
+  test('a student sees six groups, and a failed save puts the switch back, keeps focus on it and offers a retry', async () => {
     const server = fakeServer();
     const session = sessionOn(server);
     await session.signIn(email, password);
@@ -164,7 +164,14 @@ describe('the email settings', () => {
       'Новые задания',
       'Проверенные работы',
       'Непрочитанные сообщения',
+      'Низкий баланс',
     ]);
+    expect(
+      screen.getByRole('switch', {
+        name: 'Низкий баланс',
+        description: /Когда ваш баланс у репетитора опускается ниже порога. Пока не отправляется/,
+      }),
+    ).toBeDefined();
   });
 
   test('retrying a failed save moves focus back to its switch and saves it', async () => {

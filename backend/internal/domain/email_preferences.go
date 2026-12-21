@@ -5,6 +5,8 @@ import "time"
 type EmailGroup string
 
 const (
+	EmailGroupLowBalance      EmailGroup = "low_balance"
+	EmailGroupPaymentMarks    EmailGroup = "payment_marks"
 	EmailGroupLessonReminders EmailGroup = "lesson_reminders"
 	EmailGroupLessonChanges   EmailGroup = "lesson_changes"
 	EmailGroupHomework        EmailGroup = "homework"
@@ -25,12 +27,12 @@ const (
 )
 
 var emailGroupsByRole = map[Role][]EmailGroup{
-	RoleTutor:   {EmailGroupLessonReminders, EmailGroupSubmissions, EmailGroupMessageDigest},
-	RoleStudent: {EmailGroupLessonReminders, EmailGroupLessonChanges, EmailGroupHomework, EmailGroupResults, EmailGroupMessageDigest},
+	RoleTutor:   {EmailGroupLessonReminders, EmailGroupSubmissions, EmailGroupMessageDigest, EmailGroupLowBalance, EmailGroupPaymentMarks},
+	RoleStudent: {EmailGroupLessonReminders, EmailGroupLessonChanges, EmailGroupHomework, EmailGroupResults, EmailGroupMessageDigest, EmailGroupLowBalance},
 }
 
 var emailGroupTokenOrder = []EmailGroup{
-	EmailGroupLessonReminders, EmailGroupLessonChanges, EmailGroupHomework, EmailGroupResults, EmailGroupSubmissions, EmailGroupMessageDigest,
+	EmailGroupLessonReminders, EmailGroupLessonChanges, EmailGroupHomework, EmailGroupResults, EmailGroupSubmissions, EmailGroupMessageDigest, EmailGroupLowBalance, EmailGroupPaymentMarks,
 }
 
 func EmailGroupsOf(role Role) []EmailGroup {

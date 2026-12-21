@@ -154,7 +154,7 @@ func NewFinance(logger *slog.Logger, settings core.Settings, database *core.Data
 	if err != nil {
 		return nil, err
 	}
-	return finance.New(repositories.NewStore(database.Pool), source, logger, random, keys, fileService), nil
+	return finance.New(repositories.NewStore(database.Pool), source, logger, random, keys, fileService, settings.FinanceStudentLowBalanceEmails), nil
 }
 
 func NewSchedule(
@@ -206,7 +206,7 @@ func NewPreferences(logger *slog.Logger, settings core.Settings, database *core.
 	if err != nil {
 		return nil, err
 	}
-	return notifications.NewPreferences(notifications.PreferenceDependencies{
+	return notifications.NewPreferences(notifications.PreferenceDependencies{FinanceStudentLowBalanceEmails: settings.FinanceStudentLowBalanceEmails,
 		Store: repositories.NewStore(database.Pool), Clock: source, Tokens: tokens, Keys: keys, Logger: logger,
 	}), nil
 }
@@ -317,7 +317,11 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 	if err != nil {
 		return nil, err
 	}
-	builders, err := notifications.Combine(
+	financeEmails, err := notifications.NewFinanceEmails(store, unsubscribeTokens, settings.PublicURL, settings.FinanceStudentLowBalanceEmails)
+	if err != nil {
+		return nil, err
+	}
+	builders, err := notifications.Combine(financeEmails.Builders(),
 		accountEmails.Builders(), relationshipEmails.Builders(), lessonEmails.Builders(), digestEmails.Builders(), homeworkEmails.Builders(),
 	)
 	if err != nil {
@@ -327,7 +331,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 	if err != nil {
 		return nil, err
 	}
-	financeJobs := finance.New(store, source, logger, random, keys, fileService)
+	financeJobs := finance.New(store, source, logger, random, keys, fileService, settings.FinanceStudentLowBalanceEmails)
 	lessonJobs := schedule.NewJobs(scheduleService, schedule.DefaultJobSettings())
 	lanes := []worker.Lane{
 		{Name: domain.LaneProviderCall, Concurrency: providerLaneConcurrency, PerformMeetingRecovery: meetingService.Cleanup, Perform: lifecycle.CheckEndedHint},

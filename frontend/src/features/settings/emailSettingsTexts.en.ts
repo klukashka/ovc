@@ -4,6 +4,9 @@ export const emailSettingsTexts = {
     'Required emails cannot be turned off: email confirmation, password reset, invitations, the end of working together and a tutor’s account deletion.',
   saveFailed: 'The setting for “{group}” was not saved.',
   retry: 'Try again',
+  money: 'Money',
+  studentLowBalance: 'When your balance with a tutor falls below the threshold.',
+  notSending: 'Not currently sent',
   groups: {
     lesson_reminders: 'Lesson reminders',
     lesson_changes: 'Lesson changes',
@@ -11,6 +14,8 @@ export const emailSettingsTexts = {
     results: 'Checked work',
     submissions: 'Submitted work',
     message_digest: 'Unread messages',
+    low_balance: 'Low balance',
+    payment_marks: 'Payment marks',
   },
   hints: {
     lesson_reminders: 'Before each lesson starts.',
@@ -19,5 +24,7 @@ export const emailSettingsTexts = {
     results: 'When a tutor has checked your work.',
     submissions: 'When a student hands in work.',
     message_digest: 'A summary of messages you have not read.',
+    low_balance: 'When a student’s balance falls below the threshold.',
+    payment_marks: 'When a student marks a payment.',
   },
 };

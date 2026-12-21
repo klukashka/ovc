@@ -1,0 +1,9 @@
+{{.Intro}}
+
+{{.Person}}: {{.Name}}
+
+{{.Note}}
+{{.Action}}: {{.ActionURL}}
+
+{{.UnsubscribeNote}}
+{{.Unsubscribe}}: {{.UnsubscribeURL}}

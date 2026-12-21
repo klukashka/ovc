@@ -61,7 +61,7 @@ func TestRecentUpdatesListOnlyInformationalKindsOfTheLast14Days(t *testing.T) {
 			parties := h.workParties(t, readyBlocks(40)...)
 			submission := parsedSessionResource[domain.EntityID](t, parties.submission)
 			user, token := parties.tutor, parties.tutorToken
-			want := []string{"invitation.accepted", "relationship.ended", "export.ready", "export.failed"}
+			want := []string{"invitation.accepted", "relationship.ended", "export.ready", "export.failed", "low_balance", "payment_marked"}
 			if role == domain.RoleStudent {
 				user, token = parties.student, parties.studentToken
 				want = []string{"join_request.accepted", "join_request.declined", "relationship.ended", "group.archived", "issue.withdrawn", "export.ready", "export.failed"}
