@@ -23,7 +23,7 @@ F3, F5, F7, F8 and F9 each test their own pages and refusals: `schedule.spec.ts`
 4. **The browser clock** may be installed at the deployment's shared instant in suites that move the server clock and moved with `fastForward`, `runFor`, `pauseAt` and `resume` (ADR-0009 item 13, `docs/decisions/0009-owner-approved-exceptions-and-visibility.md:48`).
 5. **Projects and shards.** One `chromium` project and `firefox-1..4`, `webkit-1..4`, built by assigning browser spec files round-robin (`frontend/playwright.config.ts:10-31`, `:48-57`); `fullyParallel`, no retries (`:38-40`). CI runs 12 shards with 2 workers each (`.github/workflows/gate.yml:692-704`, `:783`; ADR-0026 `:54`).
 6. **Budget.** ADR-0026's CI check budget is execution time, 1.25 times the median of three full runs, still to be recorded (`docs/decisions/0026-github-hosting-and-ci.md:64-71`); a passing run merges even above it, and a median above 90 % of the limit sends a consolidation question to the owner.
-7. **Pilot conventions** reused here: strings asserted by i18n keys (`pilot-scenarios.md:13`), the supplementary suites table (`:130-148`).
+7. **Pilot conventions** reused here: Russian captions matched to the i18n resources at the branch cut (`pilot-scenarios.md:13`), the supplementary suites table (`:130-148`).
 8. **F9's student low-balance email** is off by default (`OVC_FINANCE_STUDENT_LOW_BALANCE_EMAILS`, default false, F9 Q-answers); the tutor's low-balance email is on.
 
 ## Decisions
@@ -74,7 +74,7 @@ The file runs in `chromium` and, by the round-robin assignment, in one Firefox a
 
 1. `frontend/e2e/finance.spec.ts` holds seven tests titled `finance › step 1` to `finance › step 7`, each with one Act, and passes in a `change` run's `e2e` job in every browser project it is assigned to (`fin.md` criterion 13).
 2. No test in the file uses `page.route`, `context.route`, `route.fulfill`, `setFixedTime` or `setSystemTime`, which the frontend lint configuration enforces.
-3. Every visible string the tests assert is matched through its i18n key.
+3. Assert the rendered Russian captions directly, as in the other finance suites. Keep application dictionaries outside the Node test project. On step 3 wait for the tutor list and fonts on Home before opening the verification link. On step 5 assert the confirmed mark in the page's API response and the resulting payment and absence of the pending mark in the UI (owner decision, 2026-12-21).
 4. Each test seeds its own tutor and student; a grep of the file finds no worker-scoped finance actor.
 5. The change run's e2e shard durations and the suite's own duration per browser are in the readiness report, against the last `main` gate run.
 6. `pilot-scenarios.md`'s supplementary suites table has the Finance row.
