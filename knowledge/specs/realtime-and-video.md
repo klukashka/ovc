@@ -606,7 +606,7 @@ No Permissions-Policy or CSP source is added; the preview uses `srcObject`. In b
   - an accepted hint queues one `meeting_ended_hint` effect in the `provider_call` lane atomically with its debounce columns. The worker calls `MeetingInfo` and closes the meeting only on `not_found`; if the meeting still exists, it checks again after 2 minutes, at most three times. While such a chain runs, up to seven minutes after its start, further hints for that meeting queue nothing;
   - `recordingmarks` is recorded for diagnostics only, as a boolean, and never settles reconciliation, because the hint is unauthenticated;
   - it never ends the lesson ([lesson status](schedule.md#lesson-status-and-join-window)), creates a room or renews a cleanup cycle;
-  - one process runs at most 4 hint lookups at once, each with a 2-second database wait, so a flood of unauthenticated requests cannot occupy the connection pool. Beyond that it declines the work silently, because the route has no 429. An unknown or malformed key does no work beyond one lookup;
+  - one process runs at most 4 hint lookups at once, each with a 2-second database wait, so a flood of unauthenticated requests cannot occupy the connection pool. A saturated lookup still returns the same empty 200 response. The lifecycle logs the first decline at INFO and suppresses further decline logs across all keys and sources for one minute using a monotonic clock. An unknown or malformed key does no work beyond one lookup;
   - it always answers `200` with the same empty body and `no-store`.
 - **Retries:** the provider's retry behavior on non-2xx answers is an open probe item. Reconciliation makes OVC independent of it.
 
