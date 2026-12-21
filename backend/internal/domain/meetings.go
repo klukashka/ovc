@@ -3,6 +3,7 @@ package domain
 import "time"
 
 const (
+	MeetingStudentLimit       = 10
 	MeetingRoomName           = "OVC lesson"
 	MeetingUnsettledPerTutor  = 64
 	MeetingUncertainPause     = 2 * time.Minute

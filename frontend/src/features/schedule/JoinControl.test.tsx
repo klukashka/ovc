@@ -365,6 +365,23 @@ describe('joining through the control', () => {
     expect(document.activeElement).toBe(pressed);
   });
 
+  test.each([
+    ['ru', 'Подключиться', 'Все 10 мест для учеников заняты. Обратитесь к преподавателю.'],
+    ['en', 'Join', 'All 10 student seats are taken. Contact your tutor.'],
+  ] as const)('a full room returns focus to the student in %s', async (language, label, message) => {
+    const shown = await showControls({ role: 'student', rows: [rowOf(firstLive)], language });
+    shown.server.refuseNextLessonWrite(409, 'meeting_full');
+    const pressed = button(label);
+    pressed.focus();
+
+    fireEvent.click(pressed);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(shown.tabs.only().closed).toBe(true);
+    expect(shown.tabs.only().visited).toEqual([]);
+    expect(document.activeElement).toBe(pressed);
+  });
+
   test('a student told the lesson is not live waits without an alert once the lesson data says so', async () => {
     const shown = await showControls({ role: 'student', rows: [rowOf(firstLive)] });
     shown.server.refuseNextLessonWrite(409, 'lesson_not_live');

@@ -46,8 +46,11 @@ func TestBigBlueButtonCreateSendsPresentation(t *testing.T) {
 		if created <= 0 || len(requests) != 1 || requests[0].method != http.MethodPost || requests[0].contentType != bbbBodyContentType {
 			t.Fatalf("created = %d, requests = %d", created, len(requests))
 		}
-		if strings.Contains(requests[0].rawQuery, presentationHost) || strings.Contains(requests[0].rawQuery, "X-Amz") || len(requests[0].values) != 11 {
+		if strings.Contains(requests[0].rawQuery, presentationHost) || strings.Contains(requests[0].rawQuery, "X-Amz") || len(requests[0].values) != 12 {
 			t.Fatal("the presentation reached the checksummed query")
+		}
+		if requests[0].values.Get("maxParticipants") != "11" {
+			t.Fatal("create with a presentation missed the room limit")
 		}
 		if requests[0].values.Get("disabledFeatures") != "liveTranscription" {
 			t.Fatal("create with a presentation left live captions on")

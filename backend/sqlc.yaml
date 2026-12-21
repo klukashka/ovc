@@ -858,6 +858,15 @@ sql:
             go_type:
               import: ovc/backend/internal/domain
               type: ParticipantID
+          - column: meeting_student_seats.meeting_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: MeetingID
+          - column: meeting_student_seats.participant_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ParticipantID
+              pointer: true
           - column: meetings.id
             go_type:
               import: ovc/backend/internal/domain

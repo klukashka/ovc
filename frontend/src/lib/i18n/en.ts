@@ -424,6 +424,7 @@ export const en: Resources = {
     method_not_allowed: 'This action is not available.',
     conflict: 'The data has changed. Reload the page and try again.',
     lesson_overlap: 'The lesson overlaps another lesson.',
+    meeting_full: 'All 10 student seats are taken. Contact your tutor.',
     lesson_not_live: 'The lesson is not live.',
     tutor_room_busy: 'End the other video lesson or try again later.',
     outside_join_window: 'You cannot join the lesson right now.',
