@@ -700,3 +700,9 @@ FIN F7a, pending owner review. Pending marks show Awaiting confirmation. Rejecte
 Focus the receipt error for unsupported formats, files above 5 MB and upload refusals. The upload limit message covers both upload frequency or count and the 25 MB allowance per tutor. Unsent files expire within 24 hours. Remove restores focus to the file input. Closing or removing a file does not release server quota immediately.
 
 Focus the dialog alert for the sixth pending mark or eleventh daily mark. After a lost answer, lock the values, focus Retry and retain the key and body for this relationship on the page, including across dialog closure. Retry sends that request unchanged. A definitive refusal releases the key. A reused key or vanished subject closes the dialog, refreshes history and focuses a notice.
+
+## Tutor report and records
+
+FIN F8b, pending owner review. Keep focus on the month button and announce the new month. Show an empty message for an empty month. A failed initial read offers Retry. On refresh failure keep the loaded rows and show a retry notice.
+
+Focus the selected kind on add or edit and Cancel on delete. Escape or Cancel restores the opener. After saving, announce success and focus Add for a new record or the menu of an edited record. When the row leaves the displayed month, filter or loaded pages, focus the list heading instead. After deletion announce removal and focus the heading. Keep the version from dialog open. On conflict or live disappearance close the dialog, refetch and focus the changed-data notice. A lost create response keeps the submitted values and key for Retry. Do not reuse an upload from a student payment.

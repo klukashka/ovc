@@ -907,7 +907,15 @@ The linked user agreement contains eligibility and representative conditions. No
 
 ## Tutor balances
 
-FIN F5b, owner decision of 2026-12-18, pending owner review. At `/finances`, show total debt, the number of debtors and total prepayments across all students. Keep former students’ debt separate. Name search and the debt filter change the rows and displayed count while the totals stay global. Only the debt filter belongs in browser history. Show the student’s name linked to their Finances tab, balance in words, last payment date and default price. Stack details below the name on phones. Show discarded cards with at least one nonzero ledger, even when their balances cancel, under Former students, using fixed labels without names or links. Load more in place. A ledger event refreshes the list.
+FIN F5b, owner decision of 2026-12-18, pending owner review. At `/finances`, show total debt, the number of debtors and total prepayments across all students. Keep former students’ debt separate. Name search and the debt filter change the rows and displayed count while the totals stay global. Of these two filters, only the debt filter belongs in browser history. Show the student’s name linked to their Finances tab, balance in words, last payment date and default price. Stack details below the name on phones. Show discarded cards with at least one nonzero ledger, even when their balances cancel, under Former students, using fixed labels without names or links. Load more in place. A ledger event refreshes the list.
+
+### Tutor monthly report and records
+
+FIN F8b, pending owner review. On the verified tutor’s Finances page put Students first, followed by Report and Income and expenses. Keep the last two tabs in `tab=report` and `tab=records` and the selected calendar month in `month=YYYY-MM`. Start from today in the tutor’s timezone. Records accept every valid month from 0001-01 to 9999-12 by field or arrows. Keep the month when moving to the report within twelve months either side of today, otherwise open the current report. Use the [finance definitions](../../specs/finance.md) for every amount.
+
+Show earned and received separately, then other income, expenses, net, lessons held, cancellations and hours to one decimal. Give each a comparison in words with the previous calendar month. List upward and downward adjustments separately beneath the grid. For current and future months follow with a forecast, lesson count, unpriced lessons and ended lessons awaiting charges.
+
+Filter the records list by all, income or expenses. Show the date, category, signed amount with kind, note, receipt link when present and an Edit or Delete menu. Stack the details on phones. Add and Edit use the same form with kind, amount, date, category suggestions, optional note and optional receipt. A new record starts with today's date. Replacing or removing a picture must be explicit.
 
 ### Tutor payment reports
 
