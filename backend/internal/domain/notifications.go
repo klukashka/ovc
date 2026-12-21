@@ -9,6 +9,12 @@ import (
 type NotificationEvent string
 
 const (
+	NotificationLowBalance          NotificationEvent = "low_balance"
+	NotificationPaymentMarked       NotificationEvent = "payment_marked"
+	EventLowBalance                 OutboxKind        = "finance.low_balance"
+	EventPaymentMarked              OutboxKind        = "finance.payment_marked"
+	PurposeLowBalanceEmails         RateLimitPurpose  = "low_balance_emails"
+	PurposePaymentMarkEmails        RateLimitPurpose  = "payment_mark_emails"
 	NotificationInvitationAccepted  NotificationEvent = "invitation.accepted"
 	NotificationJoinRequestAccepted NotificationEvent = "join_request.accepted"
 	NotificationJoinRequestDeclined NotificationEvent = "join_request.declined"
@@ -19,11 +25,18 @@ const (
 
 func NotificationEvents() []NotificationEvent {
 	return []NotificationEvent{
-		NotificationInvitationAccepted, NotificationJoinRequestAccepted, NotificationJoinRequestDeclined, NotificationRelationshipEnded,
+		NotificationLowBalance, NotificationPaymentMarked, NotificationInvitationAccepted, NotificationJoinRequestAccepted, NotificationJoinRequestDeclined, NotificationRelationshipEnded,
 		NotificationGroupArchived, NotificationIssueWithdrawn, NotificationExportReady, NotificationExportFailed,
 	}
 }
 
+type LowBalanceNotice struct {
+	Recipient      string `json:"recipient"`
+	RelationshipID string `json:"relationship_id"`
+}
+type PaymentMarkedNotice struct {
+	MarkID string `json:"mark_id"`
+}
 type NotificationLinkKind string
 
 const (
@@ -58,7 +71,7 @@ const (
 func RecentUpdateEvents(role Role) []NotificationEvent {
 	switch role {
 	case RoleTutor:
-		return []NotificationEvent{NotificationInvitationAccepted, NotificationRelationshipEnded, NotificationExportReady, NotificationExportFailed}
+		return []NotificationEvent{NotificationLowBalance, NotificationPaymentMarked, NotificationInvitationAccepted, NotificationRelationshipEnded, NotificationExportReady, NotificationExportFailed}
 	case RoleStudent:
 		return []NotificationEvent{
 			NotificationJoinRequestAccepted, NotificationJoinRequestDeclined, NotificationRelationshipEnded, NotificationGroupArchived,

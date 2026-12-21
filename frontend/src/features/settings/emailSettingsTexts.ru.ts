@@ -6,6 +6,9 @@ export const emailSettingsTexts: EmailSettingsTexts = {
     'Обязательные письма отключить нельзя: подтверждение адреса, сброс пароля, приглашения, завершение совместных занятий и удаление аккаунта репетитора.',
   saveFailed: 'Настройка «{group}» не сохранена.',
   retry: 'Повторить',
+  money: 'Деньги',
+  studentLowBalance: 'Когда ваш баланс у репетитора опускается ниже порога.',
+  notSending: 'Пока не отправляется',
   groups: {
     lesson_reminders: 'Напоминания об уроках',
     lesson_changes: 'Изменения в расписании',
@@ -13,6 +16,8 @@ export const emailSettingsTexts: EmailSettingsTexts = {
     results: 'Проверенные работы',
     submissions: 'Сданные работы',
     message_digest: 'Непрочитанные сообщения',
+    low_balance: 'Низкий баланс',
+    payment_marks: 'Отметки об оплате',
   },
   hints: {
     lesson_reminders: 'Перед началом каждого урока.',
@@ -21,5 +26,7 @@ export const emailSettingsTexts: EmailSettingsTexts = {
     results: 'Когда репетитор проверил вашу работу.',
     submissions: 'Когда ученик сдаёт работу.',
     message_digest: 'Сводка сообщений, которые вы не прочитали.',
+    low_balance: 'Когда баланс ученика опускается ниже порога.',
+    payment_marks: 'Когда ученик отмечает оплату.',
   },
 };

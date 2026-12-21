@@ -11,6 +11,8 @@ export const recentUpdateTexts: FeatureSections['recentUpdates'] = {
   issueWithdrawn: 'Задание отозвано',
   exportReady: 'Выгрузка ваших данных готова к скачиванию',
   exportFailed: 'Не удалось подготовить выгрузку ваших данных',
+  lowBalance: 'Баланс ниже порога: {name}',
+  paymentMarked: '{name}: отметка об оплате',
   deletedAccount: 'Удалённый аккаунт',
   groupLesson: 'Групповой урок',
 };

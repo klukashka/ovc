@@ -131,6 +131,10 @@ func (s subjects) loadSubmissions(
 func (s subjects) item(principal accounts.Principal, row repositories.Notification) Item {
 	item := Item{ID: row.ID, Event: row.Event, CreatedAt: row.CreatedAt}
 	switch row.Event {
+	case domain.NotificationLowBalance, domain.NotificationPaymentMarked:
+		if principal.Role == domain.RoleTutor {
+			s.tutorCard(principal.UserID, row, &item)
+		}
 	case domain.NotificationInvitationAccepted, domain.NotificationRelationshipEnded:
 		if principal.Role == domain.RoleTutor {
 			s.tutorCard(principal.UserID, row, &item)

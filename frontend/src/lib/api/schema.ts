@@ -2977,10 +2977,14 @@ export interface components {
         EmailPreference: {
             enabled: boolean;
             /** @enum {string} */
-            group: "lesson_reminders" | "lesson_changes" | "homework" | "results" | "submissions" | "message_digest";
+            group: "lesson_reminders" | "lesson_changes" | "homework" | "results" | "submissions" | "message_digest" | "low_balance" | "payment_marks";
         };
         EmailPreferences: {
             groups: components["schemas"]["EmailPreference"][];
+        };
+        EmailPreferencesView: {
+            groups: components["schemas"]["EmailPreference"][];
+            student_low_balance_available: boolean;
         };
         Error: {
             error: components["schemas"]["ErrorBody"];
@@ -5197,7 +5201,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             /** @enum {string} */
-            event: "invitation.accepted" | "relationship.ended" | "export.ready" | "export.failed";
+            event: "invitation.accepted" | "relationship.ended" | "low_balance" | "payment_marked" | "export.ready" | "export.failed";
             /** Format: uuid */
             id: string;
             label: string | null;
@@ -5295,7 +5299,7 @@ export interface components {
         };
         UnsubscribePreview: {
             /** @enum {string} */
-            group: "lesson_reminders" | "lesson_changes" | "homework" | "results" | "submissions" | "message_digest";
+            group: "lesson_reminders" | "lesson_changes" | "homework" | "results" | "submissions" | "message_digest" | "low_balance" | "payment_marks";
         };
         UploadedFile: {
             filename: string;
@@ -24713,7 +24717,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EmailPreferences"];
+                    "application/json": components["schemas"]["EmailPreferencesView"];
                 };
             };
             /** @description Bad Request */
@@ -24812,7 +24816,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EmailPreferences"];
+                    "application/json": components["schemas"]["EmailPreferencesView"];
                 };
             };
             /** @description Bad Request */
@@ -25144,7 +25148,7 @@ export const channelLastMessageSender_label_kindValues: ReadonlyArray<FlattenedD
 export const channelTutorColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChannelTutor"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const correctionChangeDirectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CorrectionChange"]["direction"]> = ["up", "down"];
 export const emailConfirmedOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailConfirmed"]["outcome"]> = ["choice_required", "linked", "request_sent", "code_invalid"];
-export const emailPreferenceGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailPreference"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest"];
+export const emailPreferenceGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailPreference"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest", "low_balance", "payment_marks"];
 export const errorBodyCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorBody"]["code"]> = ["invalid_range", "bad_request", "unauthenticated", "token_expired", "invalid_signature", "invalid_credentials", "email_not_verified", "account_blocked", "forbidden", "not_found", "method_not_allowed", "conflict", "lesson_overlap", "lesson_not_live", "outside_join_window", "idempotency_key_reused", "ledger_changed", "shared_ledger_missing", "account_missing", "source_not_private", "too_many_pending", "balance_changed", "not_editable", "answer_frozen", "already_linked", "student_exists", "relationship_not_active", "audience_not_active", "role_mismatch", "invitation_invalid", "invitation_email_mismatch", "relationship_not_provisional", "email_erased", "return_not_allowed", "issue_has_submissions", "channel_read_only", "edit_window_passed", "export_in_progress", "gone", "payload_too_large", "unsupported_media_type", "validation_failed", "lesson_in_past", "tutor_code_invalid", "token_invalid", "rate_limited", "tutor_unavailable", "internal", "provider_unavailable", "service_unavailable", "quota_exceeded"];
 export const exportFailureValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Export"]["failure"]> = ["error", "too_long", "too_large", "withdrawn"];
 export const exportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Export"]["state"]> = ["queued", "building", "ready", "failed", "expired"];
@@ -25252,10 +25256,10 @@ export const templateProblemCodeValues: ReadonlyArray<FlattenedDeepRequired<comp
 export const tutorHomeChannelColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorHomeChannel"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const tutorHomeChannelLabel_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorHomeChannel"]["label_kind"]> = ["deleted_user", "former_student", "removed_student"];
 export const tutorRecentUpdateColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorRecentUpdate"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
-export const tutorRecentUpdateEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorRecentUpdate"]["event"]> = ["invitation.accepted", "relationship.ended", "export.ready", "export.failed"];
+export const tutorRecentUpdateEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorRecentUpdate"]["event"]> = ["invitation.accepted", "relationship.ended", "low_balance", "payment_marked", "export.ready", "export.failed"];
 export const tutorRecentUpdateLabel_kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorRecentUpdate"]["label_kind"]> = ["group", "removed_student", "former_student"];
 export const tutorReviewRevisionActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorReviewRevision"]["action"]> = ["check", "return"];
 export const tutorReviewRevisionStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorReviewRevision"]["state"]> = ["draft", "published"];
 export const tutorSubmissionAnswer_policyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorSubmission"]["answer_policy"]> = ["never", "after_submission", "after_check"];
 export const tutorSubmissionStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorSubmission"]["status"]> = ["not_started", "draft", "submitted", "returned", "checked", "closed"];
-export const unsubscribePreviewGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UnsubscribePreview"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest"];
+export const unsubscribePreviewGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UnsubscribePreview"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest", "low_balance", "payment_marks"];

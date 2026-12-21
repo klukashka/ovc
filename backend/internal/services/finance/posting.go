@@ -78,7 +78,7 @@ func (s *Service) applyMark(ctx context.Context, repos repositories.Repositories
 		entries = append(entries, reversal)
 	}
 	if billable(row) {
-		charge, err := s.chargeParticipant(ctx, repo, books, row, &row.TutorID, now)
+		charge, err := s.chargeParticipant(ctx, repos, books, row, &row.TutorID, now)
 		if err != nil {
 			return nil, err
 		}
@@ -90,14 +90,15 @@ func (s *Service) applyMark(ctx context.Context, repos repositories.Repositories
 	return entries, signalEntries(ctx, repos, row.TutorID, entries)
 }
 
-func (s *Service) chargeParticipant(ctx context.Context, repo repositories.Finance, books lockedBooks, row repositories.Attendance, author *domain.UserID, now time.Time) (repositories.LedgerEntry, error) {
+func (s *Service) chargeParticipant(ctx context.Context, repos repositories.Repositories, books lockedBooks, row repositories.Attendance, author *domain.UserID, now time.Time) (repositories.LedgerEntry, error) {
+	repo := repos.Finance
 	ledger, err := s.destination(ctx, repo, books, row, now)
 	if err != nil {
 		return repositories.LedgerEntry{}, err
 	}
 	settings := books.settings[ledger.AttachedRelationshipID]
 	if settings.LowBalanceThreshold != nil {
-		if err := stampCharge(ctx, repo, ledger, settings, *row.HandledPrice, now); err != nil {
+		if err := s.stampCharge(ctx, repos, ledger, settings, *row.HandledPrice, now); err != nil {
 			return repositories.LedgerEntry{}, err
 		}
 	}
@@ -142,7 +143,8 @@ func (s *Service) destination(ctx context.Context, repo repositories.Finance, bo
 	return repositories.ChargeLedger{ID: id, Kind: string(domain.LedgerTutorOnly), TutorID: row.TutorID, OriginRelationshipID: row.RelationshipID, AttachedRelationshipID: row.Destination, OpenedAt: now}, nil
 }
 
-func stampCharge(ctx context.Context, repo repositories.Finance, ledger repositories.ChargeLedger, settings repositories.ChargeSettings, amount int64, now time.Time) error {
+func (s *Service) stampCharge(ctx context.Context, repos repositories.Repositories, ledger repositories.ChargeLedger, settings repositories.ChargeSettings, amount int64, now time.Time) error {
+	repo := repos.Finance
 	balances, err := repo.LedgerBalances(ctx, settings.TutorID, settings.RelationshipID)
 	if err != nil {
 		return err
@@ -164,5 +166,8 @@ func stampCharge(ctx context.Context, repo repositories.Finance, ledger reposito
 	if tutor == nil && student == nil {
 		return nil
 	}
-	return repo.Stamp(ctx, settings, tutor, student)
+	if err := repo.Stamp(ctx, settings, tutor, student); err != nil {
+		return err
+	}
+	return s.notifyCrossings(ctx, repos, settings, tutor != nil, student != nil, now)
 }

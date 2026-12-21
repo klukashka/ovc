@@ -27,16 +27,17 @@ type ReceiptSigner interface {
 }
 
 type Service struct {
-	files  ReceiptSigner
-	keys   core.Keys
-	random core.RandomSource
-	store  *repositories.Store
-	clock  clock.Source
-	logger *slog.Logger
+	studentEmails bool
+	files         ReceiptSigner
+	keys          core.Keys
+	random        core.RandomSource
+	store         *repositories.Store
+	clock         clock.Source
+	logger        *slog.Logger
 }
 
-func New(store *repositories.Store, source clock.Source, logger *slog.Logger, random core.RandomSource, keys core.Keys, filesService ReceiptSigner) *Service {
-	return &Service{files: filesService, store: store, clock: source, logger: logger, random: random, keys: keys}
+func New(store *repositories.Store, source clock.Source, logger *slog.Logger, random core.RandomSource, keys core.Keys, filesService ReceiptSigner, studentEmails bool) *Service {
+	return &Service{studentEmails: studentEmails, files: filesService, store: store, clock: source, logger: logger, random: random, keys: keys}
 }
 
 func scoped(err error) error {

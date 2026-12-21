@@ -177,8 +177,12 @@ func DailyEmailCap(group EmailGroup) (RateLimitPurpose, int32) {
 		return PurposeHomeworkEmails, HomeworkEmailsPerDay
 	case EmailGroupSubmissions:
 		return PurposeSubmissionEmails, SubmissionEmailsPerDay
-	case EmailGroupLessonReminders, EmailGroupLessonChanges, EmailGroupMessageDigest:
+	case EmailGroupLessonReminders, EmailGroupLessonChanges:
 		return PurposeLessonEmails, LessonEmailsPerDay
+	case EmailGroupLowBalance:
+		return PurposeLowBalanceEmails, 10
+	case EmailGroupPaymentMarks:
+		return PurposePaymentMarkEmails, 10
 	}
-	return PurposeLessonEmails, LessonEmailsPerDay
+	panic("unsupported capped email group")
 }

@@ -87,6 +87,22 @@ test('a null-link update is plain text with its label and local time', async () 
   expect(block.querySelector('time')?.textContent).toContain('07:00');
 });
 
+test('a low balance update renders the card name literally and links to Finances', async () => {
+  const { me, wrap } = await setup();
+  const item: RecentUpdate = {
+    ...update('low'),
+    event: 'low_balance',
+    label: '<b>Anna</b>',
+    link: { kind: 'student_card', id: 'card' },
+  };
+
+  render(wrap(<RecentUpdates items={[item]} me={{ ...me, role: 'tutor' }} />));
+
+  const link = screen.getByRole('link');
+  expect(link.textContent).toContain('Balance below threshold: <b>Anna</b>');
+  expect(link.getAttribute('href')).toBe('/students/card?tab=finance');
+});
+
 test('an empty recent updates block remains with its heading', async () => {
   const { me, wrap } = await setup();
 
