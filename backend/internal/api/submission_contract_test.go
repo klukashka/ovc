@@ -342,7 +342,7 @@ type contractWork struct {
 
 var studentLessonKeys = []string{
 	"id", "title", "description", "starts_at", "ends_at", "duration_minutes", "status", "took_place", "timezone", "series_id", "series", "version",
-	"cancelled_at", "other_timezone", "audience", "tutor", "channel_id", "room_open", "embed_allowed", "materials", "issues",
+	"cancelled_at", "other_timezone", "private_note", "audience", "tutor", "channel_id", "room_open", "embed_allowed", "materials", "issues",
 }
 
 func (h *authHarness) contractWork(t *testing.T, parties endingParties, policy string, full string, automatic string, start string) contractWork {
@@ -361,6 +361,9 @@ func (h *authHarness) contractWork(t *testing.T, parties endingParties, policy s
 func (c contractCheck) lessonWork(label string, raw []byte) []string {
 	c.t.Helper()
 	decoded := c.object(label, raw, studentLessonKeys)
+	if string(decoded["private_note"]) != "null" {
+		c.t.Errorf("%s must have a null private_note", label)
+	}
 	items := c.array(label+".issues", decoded["issues"])
 	if len(items) != 3 {
 		c.t.Errorf("%s lists %d linked submissions, want 3", label, len(items))

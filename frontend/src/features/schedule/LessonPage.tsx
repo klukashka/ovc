@@ -8,6 +8,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -19,7 +20,7 @@ import { useScheduler } from '../../app/clock.ts';
 import { useAction } from '../../components/ui/action.ts';
 import { ActionMenu, type MenuItem } from '../../components/ui/ActionMenu.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import {
   CalendarIcon,
   ChatIcon,
@@ -41,18 +42,26 @@ import {
 } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { PageColumns } from '../../components/ui/PageColumns.tsx';
+import { useStoredValue, valueAccess } from '../../components/ui/serverValue.ts';
 import { StatusPill } from '../../components/ui/StatusPill.tsx';
 import { type PaletteColour, paletteDotClass } from '../../components/ui/palette.ts';
 import { BackButton } from '../../components/ui/BackButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { tutorFinanceKey } from '../../lib/api/financeKeys.ts';
-import { type Me, useSignedInAccount } from '../../lib/api/session.ts';
+import { type Me, useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate, localeOf } from '../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type LocalDate, isLocalDate, localDateOf, utcOffsetText } from '../../lib/time/localDates.ts';
 import { cityOf } from '../../lib/time/timezoneCities.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
-import { type ChangedLessons, type LessonDetail, type LessonSeries, type LessonView, fetchLesson } from './api.ts';
+import {
+  type ChangedLessons,
+  type LessonDetail,
+  type LessonSeries,
+  type LessonView,
+  fetchLesson,
+  savePrivateNote,
+} from './api.ts';
 import type { Audience } from './AudiencePicker.tsx';
 import { formatClock, formatFullDate, formatLongDay, formatWeekdayName } from './calendarFormat.ts';
 import { calendarKey, lessonKey, lessonsKey } from './keys.ts';
@@ -61,6 +70,7 @@ import { audienceLabel } from './LessonParts.tsx';
 import { LessonWork } from '../assignment/LessonWork.tsx';
 import { IssuedNotice, useIssuedResult } from '../homework/IssueAssignment.tsx';
 import { LessonIssues } from '../homework/LessonIssues.tsx';
+import { discardLessonDraft, useLessonAutosave } from './lessonAutosave.ts';
 import { withIssuesOf } from './lessonCache.ts';
 import { studentWorkOf, tutorIssuesOf } from './lessonIssues.ts';
 import { LessonMaterials } from './LessonMaterials.tsx';
@@ -277,6 +287,112 @@ function AboutLesson({
   );
 }
 
+function discardedAudience(lesson: LessonDetail): boolean {
+  const kind = lesson.audience.label_kind;
+  return kind === 'removed_student' || kind === 'former_student';
+}
+
+function LessonNotes({ lesson, me }: { readonly lesson: LessonDetail; readonly me: Me }): ReactElement {
+  const { t } = useTranslation();
+  const heading = useId();
+  const hint = useId();
+  const session = useSession();
+  const discarded = discardedAudience(lesson);
+  useEffect(() => {
+    if (discarded) discardLessonDraft(session, lesson.id);
+  }, [discarded, session, lesson.id]);
+  const editable = me.state === 'active' && me.email_verified && !discarded;
+  useHeadingWhenControlsLeave(editable);
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-3">
+      <h2 id={heading} className="text-heading">
+        {t('lessonPage.notes')}
+      </h2>
+      <p id={hint} className="text-small text-text-muted">
+        {t('lessonPage.notesHint')}
+      </p>
+      {editable ? (
+        <NoteEditor id={lesson.id} stored={lesson.private_note ?? ''} heading={heading} hint={hint} />
+      ) : (
+        <p dir="auto" className="break-words whitespace-pre-wrap">
+          {discarded ? null : lesson.private_note}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function NoteEditor({
+  id,
+  stored,
+  heading,
+  hint,
+}: {
+  readonly id: string;
+  readonly stored: string;
+  readonly heading: string;
+  readonly hint: string;
+}): ReactElement {
+  const { t } = useTranslation();
+  const client = useApiClient();
+  const queries = useQueryClient();
+
+  const session = useSession();
+  const [epoch] = useState(() => session.currentEpoch());
+  const sameSession = (): boolean => session.currentEpoch() === epoch;
+  const autosave = useLessonAutosave(id, stored, async (note) => {
+    if (!sameSession() || !(await savePrivateNote(client, id, note)) || !sameSession()) return false;
+    queries.setQueryData<LessonView>(lessonKey(id), (current) =>
+      current === undefined || discardedAudience(current) ? undefined : { ...current, private_note: note },
+    );
+    void queries.invalidateQueries({ queryKey: lessonKey(id) });
+    return true;
+  });
+  const notes = useStoredValue<HTMLTextAreaElement>(autosave.unsaved ? undefined : stored, 0, valueAccess);
+  const failed = autosave.status === 'failed';
+  return (
+    <>
+      <textarea
+        autoComplete="off"
+        ref={notes}
+        rows={6}
+        maxLength={2000}
+        defaultValue={autosave.initial}
+        aria-labelledby={heading}
+        aria-describedby={hint}
+        onChange={(event) => {
+          autosave.changed(event.currentTarget.value);
+        }}
+        onBlur={autosave.left}
+        className={`${fieldClass} py-2`}
+      />
+      <div className="flex min-h-11 flex-wrap items-center gap-3">
+        <p role="status" className={failed ? 'text-small text-danger' : 'text-small text-text-muted'}>
+          {failed
+            ? t('lessonPage.notesFailed')
+            : autosave.status === 'saved'
+              ? t('lessonPage.notesSaved')
+              : autosave.status === 'saving'
+                ? t('lessonPage.notesSaving')
+                : null}
+        </p>
+        {failed ? (
+          <button
+            type="button"
+            className={quietButtonClass}
+            onClick={() => {
+              notes.current?.focus();
+              autosave.retry();
+            }}
+          >
+            {t('lessonPage.notesRetry')}
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 export function lessonControlsShown(me: Me, lesson: LessonDetail | undefined, now: number): boolean {
   return me.role === 'tutor' && me.state === 'active' && lesson !== undefined && isEditable(lesson, now);
 }
@@ -298,6 +414,7 @@ export function LessonView({
   room = null,
   materials = null,
   assignments = null,
+  notes = null,
   finance = null,
 }: {
   readonly lesson: LessonDetail;
@@ -306,6 +423,7 @@ export function LessonView({
   readonly room?: ReactNode;
   readonly materials?: ReactNode;
   readonly assignments?: ReactNode;
+  readonly notes?: ReactNode;
   readonly finance?: ReactNode;
 }): ReactElement {
   const { t } = useTranslation();
@@ -330,7 +448,12 @@ export function LessonView({
           {assignments}
         </>
       }
-      aside={<AboutLesson lesson={lesson} me={me} finance={finance} />}
+      aside={
+        <>
+          <AboutLesson lesson={lesson} me={me} finance={finance} />
+          {notes}
+        </>
+      }
     />
   );
 }
@@ -678,6 +801,7 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
         lesson={lesson}
         me={me}
         now={now}
+        notes={tutor ? <LessonNotes lesson={lesson} me={me} /> : null}
         finance={
           financeShown ? (
             <Suspense fallback={null}>

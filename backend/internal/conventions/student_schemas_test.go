@@ -265,3 +265,41 @@ func TestStudentSchemaCheckRejectsKeyFieldsAndStrayReferences(t *testing.T) {
 		}
 	}
 }
+
+func lessonNoteProblems(structs map[string][]schemaField) []string {
+	reach := studentReach(structs)
+	reach["CalendarItem"] = "CalendarItem"
+	reach["LessonDetail"] = "LessonDetail"
+	var problems []string
+	found := false
+	for name, path := range reach {
+		for _, field := range structs[name] {
+			if field.name != "PrivateNote" && field.key != "private_note" {
+				continue
+			}
+			if name == "LessonDetail" && field.name == "PrivateNote" && field.key == "private_note" && field.pointer && !field.omits && slices.Equal(field.refers, []string{"string"}) {
+				found = true
+				continue
+			}
+			problems = append(problems, path+" exposes "+field.name)
+		}
+	}
+	if !found {
+		problems = append(problems, "LessonDetail must declare nullable private_note")
+	}
+	return problems
+}
+
+func TestStudentSchemasKeepOnlyTheNullableLessonNote(t *testing.T) {
+	if problems := lessonNoteProblems(schemaStructs(t)); len(problems) > 0 {
+		t.Fatal(problems)
+	}
+}
+
+func TestStudentSchemaCheckRejectsPrivateNotesOutsideDetail(t *testing.T) {
+	fields := []schemaField{{name: "PrivateNote", key: "private_note", pointer: true, refers: []string{"string"}}}
+	problems := lessonNoteProblems(map[string][]schemaField{"LessonDetail": fields, "StudentLeak": fields, "CalendarItem": fields})
+	if len(problems) != 2 {
+		t.Fatalf("expected two leaks, got %v", problems)
+	}
+}

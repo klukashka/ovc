@@ -328,6 +328,45 @@ func (q *Queries) EndLessonSeriesOfTutorForEffect(ctx context.Context, arg EndLe
 	return items, nil
 }
 
+const eraseLeftBehindNotes = `-- name: EraseLeftBehindNotes :exec
+UPDATE lessons SET private_note = ''
+FROM (
+    SELECT locked.id FROM lessons AS locked
+    WHERE locked.tutor_id = $1 AND locked.relationship_id = $2::uuid
+        AND locked.private_note <> ''
+    ORDER BY locked.id
+    FOR UPDATE
+) AS erased
+WHERE lessons.id = erased.id
+`
+
+type EraseLeftBehindNotesParams struct {
+	TutorID  domain.UserID
+	SourceID pgtype.UUID
+}
+
+func (q *Queries) EraseLeftBehindNotes(ctx context.Context, arg EraseLeftBehindNotesParams) error {
+	_, err := q.db.Exec(ctx, eraseLeftBehindNotes, arg.TutorID, arg.SourceID)
+	return err
+}
+
+const erasePurgedStudentNotes = `-- name: ErasePurgedStudentNotes :exec
+UPDATE lessons SET private_note = ''
+FROM (
+    SELECT locked.id FROM lessons AS locked
+    JOIN relationships AS card ON card.id = locked.relationship_id AND card.tutor_id = locked.tutor_id
+    WHERE card.student_id = $1::uuid AND locked.private_note <> ''
+    ORDER BY locked.id
+    FOR UPDATE OF locked
+) AS erased
+WHERE lessons.id = erased.id
+`
+
+func (q *Queries) ErasePurgedStudentNotes(ctx context.Context, studentID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, erasePurgedStudentNotes, studentID)
+	return err
+}
+
 const freezeEffectRosters = `-- name: FreezeEffectRosters :execrows
 WITH frozen AS (
     UPDATE lessons SET attendance_written = NOT lessons.attendance_exempt
@@ -781,9 +820,7 @@ const lockLessonsForHandOver = `-- name: LockLessonsForHandOver :many
 SELECT id, series_id, occurrence_date, relationship_id, status, starts_at
 FROM lessons
 WHERE tutor_id = $1 AND (
-    series_id = ANY($2::uuid[])
-    OR (series_id IS NULL AND relationship_id = $3::uuid
-        AND status = 'scheduled' AND starts_at > $4::timestamptz)
+    series_id = ANY($2::uuid[]) OR relationship_id = $3::uuid
 )
 ORDER BY id
 FOR UPDATE
@@ -793,7 +830,6 @@ type LockLessonsForHandOverParams struct {
 	TutorID   domain.UserID
 	SeriesIds []pgtype.UUID
 	SourceID  pgtype.UUID
-	AtTime    time.Time
 }
 
 type LockLessonsForHandOverRow struct {
@@ -806,12 +842,7 @@ type LockLessonsForHandOverRow struct {
 }
 
 func (q *Queries) LockLessonsForHandOver(ctx context.Context, arg LockLessonsForHandOverParams) ([]LockLessonsForHandOverRow, error) {
-	rows, err := q.db.Query(ctx, lockLessonsForHandOver,
-		arg.TutorID,
-		arg.SeriesIds,
-		arg.SourceID,
-		arg.AtTime,
-	)
+	rows, err := q.db.Query(ctx, lockLessonsForHandOver, arg.TutorID, arg.SeriesIds, arg.SourceID)
 	if err != nil {
 		return nil, err
 	}

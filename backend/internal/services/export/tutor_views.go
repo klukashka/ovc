@@ -62,6 +62,7 @@ func groupBody(group tutoring.Group) schemas.TutorExportGroup {
 func tutorLessonBody(lesson schedule.Lesson, path filePaths) schemas.TutorExportLesson {
 	student := lessonBody(lesson, path)
 	body := schemas.TutorExportLesson{LessonDetail: student.LessonDetail, Materials: make([]schemas.TutorExportLessonMaterial, 0, len(student.Materials))}
+	body.PrivateNote = lesson.PrivateNote
 	for _, material := range student.Materials {
 		body.Materials = append(body.Materials, schemas.TutorExportLessonMaterial(material))
 	}

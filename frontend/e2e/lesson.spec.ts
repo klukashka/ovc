@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { type TestAccount, seedAccount, signInThroughTheApi } from './accounts.ts';
+import { skipSaveDelay } from './save-delay.ts';
 import { HeldRequests } from './held-requests.ts';
 import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
@@ -368,6 +369,61 @@ const focusReturns: readonly FocusReturn[] = [
 
 test.describe('lesson page for a tutor in Russian', () => {
   test.use({ locale: 'ru-RU', timezoneId: moscow, viewport: { width: 1280, height: 800 } });
+
+  test('lesson › autosave announces success and keeps focus in the notes', async ({ page, deployment, control }) => {
+    const seed = await tutorAndStudent(deployment);
+    const lesson = await oneLesson(deployment, seed, await tomorrow(control.now));
+    await openOnTheSharedClockAt1440(page, seed.maria, lesson, control.now);
+    const notes = page.getByRole('region', { name: 'Заметки и план' });
+    const field = notes.getByRole('textbox');
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        new URL(response.url()).pathname === `/api/v1/lessons/${lesson.id}/private-note`,
+    );
+
+    await field.fill('Повторить тему.');
+    await skipSaveDelay(page);
+
+    expect((await saved).status()).toBe(204);
+    await expect(notes.getByRole('status')).toHaveText('Сохранено.');
+    await expect(field).toBeFocused();
+  });
+
+  test('lesson › retrying a refused note moves focus to the editor', async ({
+    page,
+    deployment,
+    control,
+    diagnostics,
+  }) => {
+    const seed = await tutorAndStudent(deployment);
+    const lesson = await oneLesson(deployment, seed, await tomorrow(control.now));
+    const path = `/api/v1/lessons/${lesson.id}/private-note`;
+    diagnostics.expectFailure({ method: 'PUT', path, status: 422 });
+    await openOnTheSharedClockAt1440(page, seed.maria, lesson, control.now);
+    const notes = page.getByRole('region', { name: 'Заметки и план' });
+    const field = notes.getByRole('textbox');
+    await field.focus();
+    await field.evaluate((element) => {
+      if (!(element instanceof HTMLTextAreaElement)) throw new Error('expected a notes field');
+      element.setRangeText('Bell \u0007', 0, element.value.length, 'end');
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await skipSaveDelay(page);
+    const retry = notes.getByRole('button', { name: 'Повторить' });
+    await retry.focus();
+    await diagnostics.finishHttpPhase();
+    diagnostics.expectFailure({ method: 'PUT', path, status: 422 });
+    const response = page.waitForResponse(
+      (answer) => answer.request().method() === 'PUT' && new URL(answer.url()).pathname === path,
+    );
+
+    await page.keyboard.press('Enter');
+
+    expect((await response).status()).toBe(422);
+    await expect(field).toBeFocused();
+    await expect(notes.getByRole('status')).toHaveText('Не сохранено.');
+  });
 
   test('lesson › editing a series occurrence asks for the scope', async ({ page, deployment, control }) => {
     const seed = await tutorAndStudent(deployment);
@@ -895,6 +951,22 @@ test.describe('lesson page for a tutor in Russian', () => {
 
 test.describe('lesson page for a student in Russian', () => {
   test.use({ locale: 'ru-RU', timezoneId: moscow, viewport: { width: 1280, height: 800 } });
+
+  test('lesson › a student sees no notes and sends no note request', async ({ page, deployment, control }) => {
+    const seed = await tutorAndStudent(deployment);
+    const lesson = await oneLesson(deployment, seed, await tomorrow(control.now));
+    await signInThroughTheApi(page, seed.anna);
+    const methods: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/private-note')) methods.push(request.method());
+    });
+
+    await page.goto(lessonAddress(lesson));
+
+    await expect(page.getByRole('heading', { name: 'Об уроке' })).toBeVisible();
+    await expect(page.getByText('Заметки и план')).toHaveCount(0);
+    expect(methods).toEqual([]);
+  });
 
   test('lesson › a student sees Individual lesson, never the card name', async ({ page, deployment, control }) => {
     const seed = await tutorAndStudent(deployment, 'Аня из вторника');

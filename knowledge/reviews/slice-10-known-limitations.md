@@ -4,6 +4,7 @@ Status: agent record, started 2026-11-16. Minor review findings and observed fla
 
 | Finding | Severity | Sub-slice | Change | Why it was accepted | Resolution |
 |---|---|---|---|---|---|
+| Group lesson notes can name a former member. | Minor (retention) | FIN | F10 private notes | The owner chose per-lesson notes. The system cannot attribute free text to individual members. | Accepted under F10 Q2. The tutor can erase the note. |
 | F7b short student name link at 360 px measures 40 × 44 px. | Minor (target size) | FIN | Tutor balances | The existing name link is outside the receipt action changes. | Recheck short names in the FIN frontend review. |
 | F7b concurrent decision refusal. | Minor (coverage) | FIN | Tutor reports | Live refresh can remove the dialog before a concurrent 404 or 409. Q6 excludes fabricated refusals. The deletion test checks the same notice and focus. | The 360 px review verified live deletion and focus without forcing a server race. |
 | F7b uncertain confirmation, rejection and attachment. | Minor (coverage) | FIN | Tutor reports | Q6 excludes simulated lost answers in CI. | The local Chromium review at 360 px stopped the isolated API before each submission and resumed it for Retry. This covers disconnection but cannot prove a committed response was lost. |

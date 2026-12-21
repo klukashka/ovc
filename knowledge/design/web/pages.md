@@ -155,6 +155,8 @@ FR-4.1–FR-4.5. Built in slice 5 from `GET /calendar` and `POST /lessons` ([sch
 
 ### Lesson
 
+For tutors only, place Notes and plan below About the lesson. Show the privacy hint, a plain-text field limited to 2,000 characters and the save status. Show a read-only block for discarded cards. Students have no block or note requests.
+
 FR-4.6, FR-4.7, FR-5.1–FR-5.6, FR-5.7 (redesign R9, pending owner review). Built in slice 5 without video from `GET /lessons/{id}`, `PATCH /lessons/{id}` and `POST /lessons/{id}/cancel`; the video area, the materials and the linked assignments arrive with slices 7, 8 and 9.
 
 - **Header** (from design slice step D7, pending owner review, the header holds only the title and the actions as the layout bullet below says; the audience, date and time are in "About the lesson", and the status word leads the join block):

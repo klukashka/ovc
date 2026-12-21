@@ -46,6 +46,14 @@ export async function fetchLesson(client: ApiClient, id: string): Promise<Lesson
   return data;
 }
 
+export async function savePrivateNote(client: ApiClient, id: string, note: string): Promise<boolean> {
+  const { response } = await client.PUT('/api/v1/lessons/{id}/private-note', {
+    params: { path: { id } },
+    body: { note },
+  });
+  return response.status === 204;
+}
+
 export const lessonDurationLimits = { minimum: 15, maximum: 240, step: 5 } as const;
 
 export const seriesCountLimit = 100;

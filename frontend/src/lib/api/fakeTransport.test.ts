@@ -216,8 +216,29 @@ function fakeSubject(): ContractSubject {
         tutor: null,
       });
       server.addCalendarItem('a@example.org', lesson('2026-11-03T09:00:00Z', '2026-11-03T10:00:00Z'));
-      server.addCalendarItem('a@example.org', lesson('2026-11-03T06:00:00Z', '2026-11-03T07:00:00Z'));
+      const first = lesson('2026-11-03T06:00:00Z', '2026-11-03T07:00:00Z');
+      server.addCalendarItem('a@example.org', first);
+      server.addLesson(
+        {
+          ...first,
+          audience: { ...first.audience, members: [] },
+          private_note: '',
+          description: null,
+          duration_minutes: 60,
+          version: 1,
+          series_id: null,
+          series: null,
+          cancelled_at: null,
+          other_timezone: null,
+          channel_id: null,
+          room_open: false,
+          embed_allowed: false,
+          materials: [],
+        },
+        ['a@example.org', 's@example.org'],
+      );
       return {
+        student: { email: 's@example.org', password: 'a student password' },
         from: '2026-11-03T05:00:00Z',
         to: '2026-11-03T12:00:00Z',
         laterStart: '2026-11-03T09:00:00Z',
