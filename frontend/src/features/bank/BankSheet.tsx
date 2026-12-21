@@ -97,7 +97,7 @@ function SheetRow({
   const unavailable = full && !picked;
   const line = view.line === null ? null : t('bank.lineNumber', { number: view.line });
   return (
-    <div className={`flex gap-1 border-t border-border py-3 pe-2 ${picked ? 'bg-accent-soft' : ''}`}>
+    <div className={`flex gap-1 border-t border-border py-3 pe-2 tablet:py-1 ${picked ? 'bg-accent-soft' : ''}`}>
       <label aria-labelledby={headingId} className="flex size-11 shrink-0 cursor-pointer justify-center pt-0.5">
         <input
           type="checkbox"
@@ -114,11 +114,11 @@ function SheetRow({
           className="mt-1 size-5 shrink-0 accent-accent"
         />
       </label>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 tablet:gap-0">
         <h3 id={headingId} className="text-strong">
           {t('bank.task', { number })}
         </h3>
-        <p dir="auto" className="text-small break-words text-text-muted">
+        <p dir="auto" className={`text-small text-text-muted ${expanded ? 'break-words' : 'truncate'}`}>
           {taskMetadata(view, line)}
         </p>
         {expanded ? (
@@ -337,14 +337,14 @@ function SheetContent({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-6 py-3 max-tablet:px-4">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-6 py-3 max-tablet:px-4 tablet:py-1">
         <h2 ref={heading} id={headingId} tabIndex={-1} className="grow font-serif text-title">
           {t('bank.sheet.heading')}
         </h2>
         <CloseButton label={t('bank.sheet.close')} onClick={props.onClose} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="flex shrink-0 flex-col gap-3 border-b border-border px-6 py-4 max-tablet:px-4">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-border px-6 py-4 max-tablet:px-4 tablet:gap-1 tablet:py-1">
           <SegmentedControl
             name={{ label: t('bank.switch') }}
             segments={bankKinds.map((value) => ({ value, label: t(`bank.${value}`) }))}
@@ -354,6 +354,7 @@ function SheetContent({
             }}
           />
           <BankFilters
+            compact
             bank={choice.bank}
             nodes={nodes}
             draft={draft}
@@ -370,7 +371,7 @@ function SheetContent({
             onShow={show}
           />
         </div>
-        <div className="px-6 py-3 max-tablet:px-4 shrink-0 tablet:[@media(min-height:850px)]:min-h-0 tablet:[@media(min-height:850px)]:flex-1 tablet:[@media(min-height:850px)]:overflow-y-auto">
+        <div className="px-6 py-3 max-tablet:px-4 shrink-0 tablet:py-1 tablet:[@media(min-height:850px)]:min-h-0 tablet:[@media(min-height:850px)]:flex-1 tablet:[@media(min-height:850px)]:overflow-y-auto">
           {problem === null ? null : <FormAlert>{bankRefusalText(t, problem)}</FormAlert>}
           {refreshProblem === null && !imageFailed ? null : (
             <RefetchFailed
@@ -389,7 +390,10 @@ function SheetContent({
               }}
             />
           )}
-          <p aria-live="polite" className={shown?.total === 0 ? 'sr-only' : 'pb-2 text-small text-text-muted'}>
+          <p
+            aria-live="polite"
+            className={shown?.total === 0 ? 'sr-only' : 'pb-2 text-small text-text-muted tablet:pb-1'}
+          >
             {shown === null ? null : t('bank.found', { count: shown.total })}
           </p>
           {shown === null ? (
@@ -420,7 +424,7 @@ function SheetContent({
           )}
         </div>
       </div>
-      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-6 py-3 max-tablet:px-4">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-6 py-3 max-tablet:px-4 tablet:py-1">
         {alert === null ? null : alert.kind === 'conflict' ? (
           <div className="flex flex-wrap items-center gap-3">
             <FormAlert key={alert.attempt}>{t('bank.sheet.conflict')}</FormAlert>
