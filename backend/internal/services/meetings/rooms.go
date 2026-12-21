@@ -255,6 +255,13 @@ func (r *Rooms) insert(ctx context.Context, repos repositories.Repositories, sub
 	if unsettled >= domain.MeetingUnsettledPerTutor {
 		return errTutorAdmission
 	}
+	busy, err := repos.Meetings.HasOtherRoom(ctx, subject.Tutor, subject.Lesson)
+	if err != nil {
+		return err
+	}
+	if busy {
+		return ErrTutorRoomBusy
+	}
 	if err := repos.Meetings.CreateUnderLessonLock(ctx, repositories.NewMeeting{
 		ID: ids.meeting, LessonID: subject.Lesson, Provider: r.deps.Kind, ProviderMeetingID: ids.provider, RoutingKey: ids.routing, Now: subject.Now,
 	}); err != nil {

@@ -118,6 +118,11 @@ func (r Meetings) CloseUnderLessonLock(ctx context.Context, expected domain.Meet
 
 type StaleCreatingMeeting = dbgen.ListStaleCreatingMeetingsRow
 
+func (r Meetings) HasOtherRoom(ctx context.Context, tutor domain.UserID, lesson domain.LessonID) (bool, error) {
+	busy, err := r.queries.TutorHasOtherRoom(ctx, dbgen.TutorHasOtherRoomParams{TutorID: tutor, LessonID: lesson})
+	return one(busy, err, "check for another room of the tutor")
+}
+
 func (r Meetings) UnsettledOfTutor(ctx context.Context, tutor domain.UserID) (int64, error) {
 	count, err := r.queries.CountUnsettledMeetingsOfTutor(ctx, tutor)
 	return one(count, err, "count the unsettled meetings of a tutor")

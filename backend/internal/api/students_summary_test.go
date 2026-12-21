@@ -595,6 +595,7 @@ func TestStudentsNoLessonMatchesExactlyTheSchedulableCardsWithoutACurrentOrNextL
 	earlier := h.tutorSignedInAgain(t, tutorEmail)
 	h.joined(t, earlier, pastLesson)
 	h.mustAnswer(t, h.endCall(t, earlier, pastLesson), http.StatusOK)
+	h.drainMeetingCleanup(t)
 	h.at(t, firstLessonStart.Add(-5*time.Minute))
 	token := h.tutorSignedInAgain(t, tutorEmail)
 	h.joined(t, token, liveLesson)

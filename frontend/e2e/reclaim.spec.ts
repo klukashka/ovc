@@ -314,6 +314,8 @@ test('reclaim › an invitation accepted while the choice waits leaves the choic
   await page.getByRole('button', { name: 'Принять' }).click();
   await expect(page).toHaveURL('/tutors');
   await expect(tableRows(page, 'Репетиторы')).toHaveText([/Pavel/]);
+  await expect(tableRows(page, 'Репетиторы').getByText(/Баланс: .*₽/)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
 
   await page.goto('/reclaim');
 
