@@ -176,7 +176,7 @@ func TestEmailPreferencesDefaultToOn(t *testing.T) {
 	tutorList := h.preferences(t, tutor)
 	studentList := h.preferences(t, student)
 
-	if got := listed(t, tutorList); !slices.Equal(got, []string{"lesson_reminders:on", "submissions:on", "message_digest:on", "low_balance:on", "payment_marks:on"}) {
+	if got := listed(t, tutorList); !slices.Equal(got, []string{"lesson_reminders:on", "submissions:on", "message_digest:on", "low_balance:on", "payment_marks:on", "morning_summary:off"}) {
 		t.Fatalf("the tutor's list is %v", got)
 	}
 	if got := listed(t, studentList); !slices.Equal(got, []string{"lesson_reminders:on", "lesson_changes:on", "homework:on", "results:on", "message_digest:on", "low_balance:on"}) {
@@ -206,7 +206,7 @@ func TestPreferencesListOnlyTheRolesGroups(t *testing.T) {
 	if got := listed(t, second); !slices.Equal(got, listed(t, reread)) || !slices.Equal(got, []string{"lesson_reminders:off", "lesson_changes:on", "homework:on", "results:on", "message_digest:on", "low_balance:on"}) {
 		t.Fatalf("the partial save answered %v and reads back as %v", got, listed(t, reread))
 	}
-	if got := listed(t, tutorSaved); !slices.Equal(got, []string{"lesson_reminders:on", "submissions:off", "message_digest:on", "low_balance:on", "payment_marks:on"}) {
+	if got := listed(t, tutorSaved); !slices.Equal(got, []string{"lesson_reminders:on", "submissions:off", "message_digest:on", "low_balance:on", "payment_marks:on", "morning_summary:off"}) {
 		t.Fatalf("the tutor's save answered %v", got)
 	}
 	if stored := h.storedPreferences(t, student); !slices.Equal(stored, []string{"homework:true", "lesson_reminders:false"}) {
@@ -262,7 +262,7 @@ func TestUnsubscribeFromLowBalanceKeepsOtherGroups(t *testing.T) {
 	if result.status != http.StatusNoContent {
 		t.Fatalf("unsubscribe answered %d", result.status)
 	}
-	if got := listed(t, h.preferences(t, token)); !slices.Equal(got, []string{"lesson_reminders:on", "submissions:on", "message_digest:on", "low_balance:off", "payment_marks:on"}) {
+	if got := listed(t, h.preferences(t, token)); !slices.Equal(got, []string{"lesson_reminders:on", "submissions:on", "message_digest:on", "low_balance:off", "payment_marks:on", "morning_summary:off"}) {
 		t.Fatalf("after unsubscribe got %v", got)
 	}
 }
@@ -411,7 +411,7 @@ func TestUnsubscribePreviewChangesNothing(t *testing.T) {
 	if stored := h.storedPreferences(t, user); len(stored) != 0 {
 		t.Fatalf("the preview stored %v", stored)
 	}
-	if got := listed(t, h.preferences(t, token)); !slices.Equal(got, []string{"lesson_reminders:on", "submissions:on", "message_digest:on", "low_balance:on", "payment_marks:on"}) {
+	if got := listed(t, h.preferences(t, token)); !slices.Equal(got, []string{"lesson_reminders:on", "submissions:on", "message_digest:on", "low_balance:on", "payment_marks:on", "morning_summary:off"}) {
 		t.Fatalf("after the preview the list is %v", got)
 	}
 }

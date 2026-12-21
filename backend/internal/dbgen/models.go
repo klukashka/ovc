@@ -712,6 +712,12 @@ type MessageReaction struct {
 	CreatedAt time.Time
 }
 
+type MorningSummary struct {
+	TutorID       domain.UserID
+	LastLocalDate pgtype.Date
+	LastMarkedAt  time.Time
+}
+
 type Notification struct {
 	ID             domain.NotificationID
 	UserID         domain.UserID

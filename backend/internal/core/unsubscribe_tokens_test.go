@@ -124,7 +124,7 @@ func TestUnsubscribeTokenRoundTripsAndRefusesTampering(t *testing.T) {
 	}
 	pinned := map[domain.EmailGroup]byte{
 		domain.EmailGroupLessonReminders: 1, domain.EmailGroupLessonChanges: 2, domain.EmailGroupHomework: 3,
-		domain.EmailGroupResults: 4, domain.EmailGroupSubmissions: 5, domain.EmailGroupMessageDigest: 6, domain.EmailGroupLowBalance: 7, domain.EmailGroupPaymentMarks: 8,
+		domain.EmailGroupResults: 4, domain.EmailGroupSubmissions: 5, domain.EmailGroupMessageDigest: 6, domain.EmailGroupLowBalance: 7, domain.EmailGroupPaymentMarks: 8, domain.EmailGroupMorningSummary: 9,
 	}
 	for group, want := range pinned {
 		if got, known := group.TokenCode(); !known || got != want {

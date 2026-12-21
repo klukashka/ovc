@@ -1,0 +1,10 @@
+{{.Subject}}
+
+{{.LessonsToday}}: {{.LessonCount}}
+{{if .Times}}{{.StartTimes}}: {{.Times}}
+{{end}}{{.BelowThreshold}}: {{.Below}}
+
+{{.Action}}: {{.ActionURL}}
+
+{{.UnsubscribeNote}}
+{{.Unsubscribe}}: {{.UnsubscribeURL}}

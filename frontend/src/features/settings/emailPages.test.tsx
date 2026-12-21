@@ -75,6 +75,17 @@ afterEach(() => {
 });
 
 describe('the unsubscribe page', () => {
+  test('the preview names the tutor’s morning summary', async () => {
+    const server = new FakeAuthServer();
+    const tutor = 'tutor@example.org';
+    server.addAccount({ id: 'tutor-1', name: 'A tutor', email: tutor, password, role: 'tutor' });
+    const token = server.unsubscribeToken(tutor, 'morning_summary');
+
+    await show(sessionOn(server), <UnsubscribePage />, `/unsubscribe?token=${token}`);
+
+    expect(await screen.findByText('Письма: Утренняя сводка')).toBeDefined();
+  });
+
   test('confirming replaces the button with the result, which takes focus, and keeps the token out of the query cache', async () => {
     const server = fakeServer();
     const token = server.unsubscribeToken(email, 'message_digest');

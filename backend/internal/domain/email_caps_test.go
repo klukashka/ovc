@@ -29,3 +29,15 @@ func TestDailyEmailCapForEachCappedGroup(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyMorningSummaryRequiresOptIn(t *testing.T) {
+	for _, role := range []domain.Role{domain.RoleTutor, domain.RoleStudent} {
+		for _, group := range domain.EmailGroupsOf(role) {
+			enabled := domain.DefaultEnabled(group)
+
+			if enabled != (group != domain.EmailGroupMorningSummary) {
+				t.Errorf("unexpected default for %s", group)
+			}
+		}
+	}
+}

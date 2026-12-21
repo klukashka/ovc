@@ -1011,3 +1011,7 @@ registration_acceptances holds one user_id with cascading deletion, terms_versio
 ## Finance reminders (F9a)
 
 Migration 73 extends the preference groups with `low_balance` and `payment_marks` and the notification events with `low_balance` and `payment_marked`. Rollback deletes those preferences and notifications before restoring the checks. Missing preferences for these groups default to enabled. Delivery to students additionally requires the deployment flag.
+
+## Morning summary markers (F9b)
+
+Migration 74 enables group 9 and adds one marker per tutor. The user foreign key cascades on purge. Claim a later local date only after more than twelve elapsed hours. Commit the marker and any email together. The payload identifies the recipient and edition by tutor ID, local date and timezone ID. Keep lesson times and counts out of the outbox. Rollback removes markers and group 9 preferences. Stop producers and drain queued summaries before rollback.

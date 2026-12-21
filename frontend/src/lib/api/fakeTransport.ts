@@ -96,7 +96,7 @@ const unsubscribePath = '/api/v1/unsubscribe';
 const unsubscribePreviewPath = '/api/v1/unsubscribe/preview';
 
 const emailGroupsOf: Readonly<Record<Me['role'], readonly EmailGroup[]>> = {
-  tutor: ['lesson_reminders', 'submissions', 'message_digest', 'low_balance', 'payment_marks'],
+  tutor: ['lesson_reminders', 'submissions', 'message_digest', 'low_balance', 'payment_marks', 'morning_summary'],
   student: ['lesson_reminders', 'lesson_changes', 'homework', 'results', 'message_digest', 'low_balance'],
 };
 
@@ -744,7 +744,7 @@ export class FakeAuthServer {
   private failingInvitationReads = 0;
   private failingPreferenceSaves = 0;
   private failingUnsubscribes = 0;
-  private readonly disabledGroups = new Map<string, Set<EmailGroup>>();
+  private readonly emailPreferences = new Map<string, Map<EmailGroup, boolean>>();
   private readonly unsubscribeGrants = new Map<string, UnsubscribeGrant>();
   private readonly exportsHeld = new Map<string, FakeExport>();
   private readonly wrongCurrentPasswords = new Map<string, WrongPasswords>();
@@ -1345,7 +1345,7 @@ export class FakeAuthServer {
   }
 
   emailGroupEnabled(email: string, group: EmailGroup): boolean {
-    return !(this.disabledGroups.get(this.account(email).me.id)?.has(group) ?? false);
+    return this.emailEnabledFor(this.account(email).me.id, group);
   }
 
   failNextRefresh(): void {
@@ -2407,9 +2407,8 @@ export class FakeAuthServer {
     } else if (request.method !== 'GET') {
       return refusal(405, 'method_not_allowed');
     }
-    const disabled = this.disabledGroups.get(accountId);
     return json(200, {
-      groups: groups.map((group) => ({ group, enabled: !(disabled?.has(group) ?? false) })),
+      groups: groups.map((group) => ({ group, enabled: this.emailEnabledFor(accountId, group) })),
       student_low_balance_available: false,
     });
   }
@@ -2434,14 +2433,14 @@ export class FakeAuthServer {
     return refusal(405, 'method_not_allowed');
   }
 
+  private emailEnabledFor(accountId: string, group: EmailGroup): boolean {
+    return this.emailPreferences.get(accountId)?.get(group) ?? group !== 'morning_summary';
+  }
+
   private setEmailGroup(accountId: string, group: EmailGroup, enabled: boolean): void {
-    const disabled = this.disabledGroups.get(accountId) ?? new Set<EmailGroup>();
-    if (enabled) {
-      disabled.delete(group);
-    } else {
-      disabled.add(group);
-    }
-    this.disabledGroups.set(accountId, disabled);
+    const preferences = this.emailPreferences.get(accountId) ?? new Map<EmailGroup, boolean>();
+    preferences.set(group, enabled);
+    this.emailPreferences.set(accountId, preferences);
   }
 
   private async writeAccount(token: string, request: Request): Promise<Response> {

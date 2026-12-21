@@ -7,6 +7,9 @@ type FinanceEmailText struct {
 	Subject         string
 	Intro           string
 	Person          string
+	LessonsToday    string
+	StartTimes      string
+	BelowThreshold  string
 	FormerStudent   string
 	Action          string
 	Note            string
@@ -55,6 +58,19 @@ var paymentMarkedCatalogue = map[domain.Language]FinanceEmailText{
 	},
 }
 
+var morningSummaryCatalogue = map[domain.Language]FinanceEmailText{
+	domain.LanguageRussian: {
+		Category: "Деньги", Subject: "Утренняя сводка", Action: "Открыть «Сегодня»",
+		LessonsToday: "Уроков сегодня", StartTimes: "Время начала", BelowThreshold: "Учеников с балансом ниже порога",
+		Unsubscribe: "Отключить эти письма", UnsubscribeNote: "В настройках OVC включена утренняя сводка.",
+	},
+	domain.LanguageEnglish: {
+		Category: "Finances", Subject: "Morning summary", Action: "Open Today",
+		LessonsToday: "Lessons today", StartTimes: "Start times", BelowThreshold: "Students below the balance threshold",
+		Unsubscribe: "Turn off these emails", UnsubscribeNote: "Morning summaries are turned on in your OVC settings.",
+	},
+}
+
 func LowBalanceText(language domain.Language, forTutor bool) (FinanceEmailText, bool) {
 	catalogue := studentBalanceCatalogue
 	if forTutor {
@@ -66,5 +82,10 @@ func LowBalanceText(language domain.Language, forTutor bool) (FinanceEmailText, 
 
 func PaymentMarkedText(language domain.Language) (FinanceEmailText, bool) {
 	text, found := paymentMarkedCatalogue[language]
+	return text, found
+}
+
+func MorningSummaryText(language domain.Language) (FinanceEmailText, bool) {
+	text, found := morningSummaryCatalogue[language]
 	return text, found
 }

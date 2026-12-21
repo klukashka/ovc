@@ -210,7 +210,7 @@ func enabledByGroup(stored []repositories.EmailPreference) map[domain.EmailGroup
 	enabled := map[domain.EmailGroup]bool{}
 	for _, role := range []domain.Role{domain.RoleTutor, domain.RoleStudent} {
 		for _, group := range domain.EmailGroupsOf(role) {
-			enabled[group] = true
+			enabled[group] = domain.DefaultEnabled(group)
 		}
 	}
 	for _, row := range stored {

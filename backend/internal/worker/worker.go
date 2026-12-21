@@ -40,6 +40,7 @@ type Lane struct {
 }
 
 type Job struct {
+	RunMorning         func(context.Context, time.Time) (domain.MorningCounts, error)
 	RunHomeworkCleanup func(context.Context, time.Time) (domain.HomeworkCleanupCounts, error)
 	Name               domain.JobName
 	Every              time.Duration
@@ -61,7 +62,13 @@ type Worker struct {
 
 func New(logger *slog.Logger, source clock.Source, service *outbox.Service, lanes []Lane, jobs []Job, timing Timing, claimLanes ...ClaimLane) *Worker {
 	for _, job := range jobs {
-		if (job.Run == nil) == (job.RunHomeworkCleanup == nil) {
+		handlers := 0
+		for _, configured := range []bool{job.Run != nil, job.RunHomeworkCleanup != nil, job.RunMorning != nil} {
+			if configured {
+				handlers++
+			}
+		}
+		if handlers != 1 {
 			panic("a worker job requires exactly one run function")
 		}
 	}
@@ -203,8 +210,12 @@ func (w *Worker) runJob(ctx context.Context, job Job, now time.Time) error {
 	result := domain.JobResultOK
 	var processed int64
 	var cleanup domain.HomeworkCleanupCounts
+	var morning domain.MorningCounts
 	var runErr error
-	if job.RunHomeworkCleanup != nil {
+	if job.RunMorning != nil {
+		morning, runErr = job.RunMorning(ctx, now)
+		processed = morning.Marked
+	} else if job.RunHomeworkCleanup != nil {
 		cleanup, runErr = job.RunHomeworkCleanup(ctx, now)
 		processed = cleanup.IssuesErased + cleanup.SubmissionsReleased
 	} else {
@@ -221,6 +232,12 @@ func (w *Worker) runJob(ctx context.Context, job Job, now time.Time) error {
 		slog.String("result", string(result)),
 		slog.Int64("batch_size", processed),
 		slog.Int64("duration_ms", w.timing.Wall().Sub(started).Milliseconds()),
+	}
+	if job.RunMorning != nil {
+		if morning.InvalidZones > 0 {
+			attributes = append(attributes, slog.String("zone_error_kind", "invalid_timezone"))
+		}
+		attributes = append(attributes, slog.Int64("missed_count", morning.Missed), slog.Int64("invalid_zone_count", morning.InvalidZones))
 	}
 	if job.RunHomeworkCleanup != nil {
 		attributes = append(attributes, slog.Int64("issues_erased", cleanup.IssuesErased), slog.Int64("submissions_released", cleanup.SubmissionsReleased), slog.Int64("references_removed", cleanup.ReferencesRemoved))

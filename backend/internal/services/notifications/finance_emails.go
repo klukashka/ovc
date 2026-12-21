@@ -29,10 +29,19 @@ var paymentMarkedHTML string
 //go:embed templates/finance_payment_marked.txt
 var paymentMarkedText string
 
+//go:embed templates/finance_morning_summary.html
+var morningSummaryHTML string
+
+//go:embed templates/finance_morning_summary.txt
+var morningSummaryText string
+
 type financeView struct {
 	core.FinanceEmailText
 	Language       domain.Language
 	Name           string
+	LessonCount    int
+	Times          string
+	Below          int64
 	ActionURL      string
 	UnsubscribeURL string
 }
@@ -49,6 +58,7 @@ type FinanceEmails struct {
 	studentEnabled bool
 	balance        financeTemplate
 	marked         financeTemplate
+	summary        financeTemplate
 }
 
 func parseFinanceTemplate(name, markup, plain string) (financeTemplate, error) {
@@ -72,16 +82,21 @@ func NewFinanceEmails(store *repositories.Store, tokens core.UnsubscribeTokens, 
 	if err != nil {
 		return nil, err
 	}
+	summary, err := parseFinanceTemplate("finance_morning_summary", morningSummaryHTML, morningSummaryText)
+	if err != nil {
+		return nil, err
+	}
 	return &FinanceEmails{
 		store: store, tokens: tokens, publicURL: strings.TrimRight(publicURL, "/"),
-		studentEnabled: studentEnabled, balance: balance, marked: marked,
+		studentEnabled: studentEnabled, balance: balance, marked: marked, summary: summary,
 	}, nil
 }
 
 func (f *FinanceEmails) Builders() map[domain.OutboxKind]Builder {
 	return map[domain.OutboxKind]Builder{
-		domain.EventLowBalance:    lowBalanceEmail{emails: f},
-		domain.EventPaymentMarked: paymentMarkedEmail{emails: f},
+		domain.EventLowBalance:     lowBalanceEmail{emails: f},
+		domain.EventPaymentMarked:  paymentMarkedEmail{emails: f},
+		domain.EventMorningSummary: morningSummaryEmail{emails: f},
 	}
 }
 
@@ -180,6 +195,55 @@ func (b paymentMarkedEmail) Build(ctx context.Context, row repositories.ClaimedO
 	return b.emails.compose(recipient, domain.EmailGroupPaymentMarks, b.emails.marked, view, now)
 }
 
+type morningSummaryEmail struct {
+	emails *FinanceEmails
+}
+
+func (b morningSummaryEmail) Build(ctx context.Context, row repositories.ClaimedOutboxRow, now time.Time) (Composition, error) {
+	var payload domain.MorningNotice
+	if err := decodePayload(row.Payload, &payload); err != nil {
+		return Composition{}, err
+	}
+	id, err := decodeID[domain.UserID](payload.Recipient)
+	if err != nil {
+		return Composition{}, err
+	}
+	recipient, found, err := existingUser(ctx, b.emails.store.Repositories(), id)
+	if err != nil || !found {
+		return Composition{Obsolete: !found}, err
+	}
+	if recipient.Role != domain.RoleTutor || recipient.State == domain.AccountDeleted || recipient.Timezone != payload.Zone {
+		return Composition{Obsolete: true}, nil
+	}
+	if recipient.State != domain.AccountActive || recipient.EmailVerifiedAt == nil {
+		return tutorInactive(recipient, domain.EmailGroupMorningSummary), nil
+	}
+	zone, err := time.LoadLocation(recipient.Timezone)
+	if err != nil {
+		return Composition{}, domain.PermanentEffect(fmt.Errorf("load morning summary timezone: %w", err))
+	}
+	local := now.In(zone)
+	if local.Format(time.DateOnly) != payload.Date || local.Hour() < domain.MorningStartHour || local.Hour() >= domain.MorningEndHour {
+		return Composition{Obsolete: true}, nil
+	}
+	times, below, err := b.emails.store.Repositories().Finance.MorningContent(ctx, id, local)
+	if err != nil {
+		return Composition{}, err
+	}
+	if len(times) == 0 && below == 0 {
+		return Composition{Obsolete: true}, nil
+	}
+	text, found := core.MorningSummaryText(recipient.Language)
+	if !found {
+		return Composition{}, domain.PermanentEffect(fmt.Errorf("%w: no %s text in %s", errUnknownKind, row.Kind, recipient.Language))
+	}
+	view := financeView{
+		FinanceEmailText: text, LessonCount: len(times), Times: strings.Join(times, ", "),
+		Below: below, ActionURL: b.emails.publicURL + "/today",
+	}
+	return b.emails.compose(recipient, domain.EmailGroupMorningSummary, b.emails.summary, view, now)
+}
+
 func (f *FinanceEmails) compose(recipient repositories.User, group domain.EmailGroup, tmpl financeTemplate, view financeView, now time.Time) (Composition, error) {
 	token, err := f.tokens.Mint(recipient.ID, group, now)
 	if err != nil {
@@ -197,7 +261,7 @@ func (f *FinanceEmails) compose(recipient repositories.User, group domain.EmailG
 	}
 	return Composition{
 		Recipient: AccountRecipient(recipient.State),
-		Optional:  &Optional{Recipient: recipient.ID, Group: group, Capped: true},
+		Optional:  &Optional{Recipient: recipient.ID, Group: group, Capped: group != domain.EmailGroupMorningSummary},
 		Email: Email{
 			To: recipient.Email, Subject: view.Subject, Text: plain.String(), HTML: html.String(),
 			Unsubscribe: f.publicURL + unsubscribeAPIPath + "?token=" + url.QueryEscape(token),

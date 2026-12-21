@@ -168,7 +168,7 @@ An invalid zone is skipped and its kind logged, and the other zones still run. N
 
 **Empty days (Q3 A).** On a day with no lessons and nobody below their threshold, the job writes the marker and sends nothing.
 
-**Dispatch.** Obsolete if the tutor is deleted; drop if inactive.
+**Dispatch.** Obsolete if the tutor is deleted, the zone or local date has changed, or the window is closed. Drop if inactive. Recalculate content at dispatch and skip newly empty summaries. Keep only tutor ID, local date and timezone ID in the payload. Count non-cancelled lessons by local start date and non-discarded cards below a configured threshold, including zero balances. Migration 74 installs the marker and group 9. Include SQL generation, worker counters, settings, unsubscribe and client generation in F9b.
 
 ### D7. Recent updates rows (F9a)
 
@@ -288,7 +288,7 @@ F9a, then F9b, after F4b and F6a.
 
 - **Permanent codes.** Criterion 12 pins every code, and new codes are only appended.
 - **Debt reminders and the law.** The student's emails are off until the owner enables them after the legal review. The tutor's emails concern their own records.
-- **Timezones.** Zones are evaluated in Go, the send window is bounded, invalid zones are skipped, and the 20-hour rule applies.
+- **Timezones.** Zones are evaluated in Go, the send window is bounded, invalid zones are skipped, and the 12-hour rule applies.
 
 ## Owner decisions
 

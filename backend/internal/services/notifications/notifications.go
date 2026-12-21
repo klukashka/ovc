@@ -189,7 +189,7 @@ func (s *Service) preferenceOn(ctx context.Context, optional *Optional) (bool, e
 			return preference.Enabled, nil
 		}
 	}
-	return true, nil
+	return domain.DefaultEnabled(optional.Group), nil
 }
 
 func (s *Service) reserve(ctx context.Context, optional *Optional, now time.Time) ([]repositories.RateLimitSlot, bool, error) {

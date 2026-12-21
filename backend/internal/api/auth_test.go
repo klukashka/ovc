@@ -441,6 +441,7 @@ func newAuthHarnessConfigured(
 		{Name: domain.JobHomeworkCleanup, Every: time.Minute, RunHomeworkCleanup: homework.Cleanup{Store: store, Random: random, Logger: logger}.Run},
 		{Name: domain.JobLessonStatus, Every: time.Minute, Run: jobs.run((*schedule.Jobs).EndDue)},
 		{Name: domain.JobFinanceCharge, Every: time.Minute, Run: options.Finance.Charge},
+		{Name: domain.JobFinanceMorningSummary, Every: 5 * time.Minute, RunMorning: options.Finance.MorningSummary},
 		{Name: domain.JobFinanceCleanup, Every: 24 * time.Hour, Run: options.Finance.CleanupRequests},
 		{Name: domain.JobRejectedMarks, Every: 24 * time.Hour, Run: options.Finance.CleanupRejectedMarks},
 		{Name: domain.JobLessonReminders, Every: time.Minute, Run: jobs.run((*schedule.Jobs).QueueReminders)},
