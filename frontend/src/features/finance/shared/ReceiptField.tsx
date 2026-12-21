@@ -26,7 +26,7 @@ interface Receipt {
 }
 
 export function useReceipt(
-  relationshipId: string,
+  relationshipId: string | null,
   labels: ReceiptLabels,
   initialName?: string,
   initialUpload?: string | null,
@@ -62,7 +62,12 @@ export function useReceipt(
         error: failure,
         response,
       } = await client.POST('/api/v1/uploads', {
-        params: { query: { context: 'receipt', scope: 'relationship:' + relationshipId } },
+        params: {
+          query: {
+            context: 'receipt',
+            ...(relationshipId === null ? {} : { scope: 'relationship:' + relationshipId }),
+          },
+        },
         signal,
         body: { file: '' },
         bodySerializer: () => null,

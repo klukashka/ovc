@@ -3,7 +3,7 @@ import { type ReactElement, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
-import { useDebouncedValue } from '../../../app/clock.ts';
+import { useDebouncedValue, useLocalToday } from '../../../app/clock.ts';
 import { phoneLayoutQuery, useMediaQuery } from '../../../app/context.ts';
 import {
   DataTable,
@@ -27,6 +27,10 @@ import { useFeatureTexts } from '../../../lib/i18n/featureTexts.ts';
 import type { Language } from '../../../lib/i18n/resources.ts';
 import { formatMoney } from '../shared/money.ts';
 import { type Balance, type BalanceSummary, searchBalances } from './api.ts';
+import { RouteTabs } from '../../../components/ui/Tabs.tsx';
+import { MonthlyReport, MonthSwitcher, selectedMonth } from './MonthlyReport.tsx';
+import type { RecordHold } from './recordsApi.ts';
+import { Records } from './Records.tsx';
 import { financeTextLoaders } from './texts.ts';
 
 export function Totals({
@@ -268,8 +272,41 @@ export function FinancesPage(): ReactElement {
           </Link>
         </p>
       ) : (
-        <Balances />
+        <FinanceTabs />
       )}
     </Page>
+  );
+}
+
+function FinanceTabs(): ReactElement {
+  const { t } = useTranslation();
+  const [params] = useSearchParams();
+  const [held, remember] = useState<RecordHold>();
+  const today = useLocalToday(useSignedInAccount().timezone);
+  const current = today.slice(0, 7);
+  const requested = params.get('tab');
+  const tab = requested === 'report' || requested === 'records' ? requested : 'students';
+  const month = selectedMonth(current, params.get('month'), tab === 'records');
+  const tabs = [
+    { key: 'students', label: t('finance.studentsTab'), to: '/finances' },
+    { key: 'report', label: t('finance.reportTab'), to: '/finances?tab=report&month=' + selectedMonth(current, month) },
+    { key: 'records', label: t('finance.recordsTab'), to: '/finances?tab=records&month=' + month },
+  ];
+  return (
+    <>
+      <RouteTabs label={t('finance.tabs')} tabs={tabs} current={tab} onPhones="scroll" />
+      {tab === 'students' ? (
+        <Balances />
+      ) : (
+        <>
+          <MonthSwitcher month={month} current={current} tab={tab} />
+          {tab === 'report' ? (
+            <MonthlyReport month={month} />
+          ) : (
+            <Records key={month} month={month} held={held} remember={remember} />
+          )}
+        </>
+      )}
+    </>
   );
 }

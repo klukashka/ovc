@@ -231,7 +231,7 @@ Past months can still change: a lesson ending near midnight on the last day is c
 
 **The «Доходы и расходы» tab.**
 
-- The same month switcher.
+- Owner clarification, pending review. Offer arrows and a month field for all record dates, including archived months outside the report window. Returning to the report from outside its twelve months either side opens the current month.
 - A pressed-state filter, «Все», «Доходы» or «Расходы».
 - The list, with columns date, category, amount with its sign and kind, note, and «Чек».
 - The primary action «Добавить запись».
@@ -260,7 +260,7 @@ Past months can still change: a lesson ending near midnight on the last day is c
 | Open «Добавить запись» | the kind radios |
 | Save a record | «Добавить запись», with «Запись сохранена.» announced |
 | Open «Изменить…» | the kind radios |
-| Save a change | the row's menu button, with «Сохранено.» announced |
+| Save a change | the row's menu button, or the list heading if the row leaves the month, filter or loaded pages, with «Сохранено.» announced |
 | Open «Удалить…» | Cancel |
 | Delete a record | the list's heading, with «Запись удалена.» announced |
 | Escape or Cancel in the record dialog or the delete confirmation | the opener, per shared behaviour (`pages.md`) |
@@ -332,6 +332,7 @@ Each test has one Act.
 16. Confirming «Удалить…» removes the row.
 17. A category containing `<b>x</b>` renders as literal text.
 18. Every unmarked row of the focus table has its own passing `toBeFocused` test.
+18a. Open and edit a record from March 2001 and return to the current report. Hold two real creates across month navigation and check that a late reply for the first key leaves the second retry intact, with one row per key.
 19. Each part's readiness report has its sections. F8b's includes a Rendered-screen review of both tabs, the dialog, an empty month and the error states, in Russian (English for overflow), light and dark, at 1280, 800 and 360 px. Each part's CI `change` run passes on its branch's one commit.
 
 ## Previews
@@ -358,6 +359,7 @@ Static previews in gitignored `backend/tmp/mockup/fin-f8/`, with synthetic data,
   - tests.
 - **F8b:**
   - `frontend/src/features/finance/tutor/` (the tabs, the dialog, texts);
+  - `frontend/src/features/finance/shared/ReceiptField.tsx` for the explicit tutor record upload without relationship scope. Preserve relationship scope for payments and payment marks (owner decision, pending review);
   - use the frame and refresh support shipped in F8a;
   - `knowledge/design/web/pages.md`, `states.md`, `docs/threat-model.md`;
   - Playwright tests in `frontend/e2e/finance-tutor.spec.ts`.
