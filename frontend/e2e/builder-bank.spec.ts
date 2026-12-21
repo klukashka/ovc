@@ -121,6 +121,20 @@ async function chooseOwnBank(page: Page): Promise<void> {
   await searched;
 }
 
+async function openSheetWithLongMetadata(page: Page, deployment: Deployment): Promise<Locator> {
+  const bank = await sharedBank(deployment);
+  const tutor = await seedVerifiedUser(deployment, 'Павел');
+  const title = 'Сравнение строения растительной и животной клетки по изображениям органоидов';
+  await createOwnTask(deployment, tutor, title, bank, 1);
+  const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+  await openBuilder(page, tutor, template.id);
+  await openSheet(page);
+  await chooseOwnBank(page);
+  const metadata = sheet(page).getByText(title);
+  await metadata.waitFor();
+  return metadata;
+}
+
 async function choose(scope: Locator, label: string, option: string): Promise<void> {
   await scope.getByLabel(label, { exact: true }).selectOption({ label: option });
 }
@@ -177,6 +191,34 @@ test.describe('лист «Из банка заданий» в конструкт
 
     await expect(sheet(page)).toBeVisible();
     await expect(searchField(page)).toBeFocused();
+  });
+
+  test('the sheet opens with two complete results above the footer at 1280 × 800', async ({ page, deployment }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
+    await openBuilder(page, tutor, template.id);
+    const results = sheet(page).getByRole('list', { name: 'Задания', exact: true });
+    const rows = results.locator(':scope > li');
+    const add = sheet(page).getByRole('button', { name: 'Добавить 0', exact: true });
+
+    await openSheet(page);
+
+    await expect(rows.first()).toBeInViewport({ ratio: 1 });
+    await expect(rows.nth(1)).toBeInViewport({ ratio: 1 });
+    await expect(add).toBeInViewport({ ratio: 1 });
+    const bottom = await rows.nth(1).evaluate((row) => row.getBoundingClientRect().bottom);
+    expect(bottom).toBeLessThanOrEqual(await add.evaluate((button) => button.getBoundingClientRect().top));
+    const scroll = await results.evaluate((list) => {
+      let offset = 0;
+      for (let node = list.parentElement; node !== null; node = node.parentElement) {
+        offset += node.scrollTop;
+        if (node instanceof HTMLDialogElement) break;
+      }
+      return offset;
+    });
+    expect(scroll).toBe(0);
   });
 
   test('Escape closes the sheet and returns focus to «Из банка заданий»', async ({ page, deployment }) => {
@@ -258,6 +300,31 @@ test.describe('лист «Из банка заданий» в конструкт
     expect(barBox).not.toBeNull();
     expect((headingBox?.y ?? 0) + (headingBox?.height ?? 0)).toBeLessThanOrEqual(barBox?.y ?? 0);
     expect(headingBox?.y ?? -1).toBeGreaterThanOrEqual(0);
+  });
+
+  test('collapsing a task limits long metadata to one line with an ellipsis', async ({ page, deployment }) => {
+    const metadata = await openSheetWithLongMetadata(page, deployment);
+    await sheet(page).getByRole('button', { name: 'Показать задание 1', exact: true }).click();
+
+    await sheet(page).getByRole('button', { name: 'Скрыть задание 1', exact: true }).click();
+
+    await expect(metadata).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(metadata).toHaveCSS('white-space', 'nowrap');
+    await expect(metadata).toHaveCSS('overflow', 'hidden');
+    expect(await metadata.evaluate((line) => line.scrollWidth > line.clientWidth)).toBe(true);
+  });
+
+  test('expanding a task wraps the complete metadata', async ({ page, deployment }) => {
+    const metadata = await openSheetWithLongMetadata(page, deployment);
+
+    await sheet(page).getByRole('button', { name: 'Показать задание 1', exact: true }).click();
+
+    await expect(metadata).toBeVisible();
+    const fits = await metadata.evaluate((line) => ({
+      wrapped: line.clientHeight > Number.parseFloat(getComputedStyle(line).lineHeight),
+      unclipped: line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight,
+    }));
+    expect(fits).toEqual({ wrapped: true, unclipped: true });
   });
 
   test('«Показать задание» expands a shared task without its key or explanation', async ({ page, deployment }) => {

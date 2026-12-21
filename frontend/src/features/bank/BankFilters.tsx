@@ -22,6 +22,7 @@ export function BankFilters({
   queryProblem,
   showButton,
   searchField,
+  compact = false,
   onChange,
   onShow,
 }: {
@@ -31,6 +32,7 @@ export function BankFilters({
   readonly stale: boolean;
   readonly queryProblem: string | null;
   readonly showButton: RefObject<HTMLButtonElement | null>;
+  readonly compact?: boolean;
   readonly searchField?: RefObject<HTMLInputElement | null>;
   readonly onChange: (filters: SearchFilters) => void;
   readonly onShow: () => void;
@@ -53,23 +55,21 @@ export function BankFilters({
     const value =
       field === 'part' || field === 'line' ? (draft[field] === null ? null : String(draft[field])) : draft[field];
     return (
-      <div className="w-full tablet:w-48">
-        <NodeSelect
-          id={`${prefix}-${field}`}
-          label={label}
-          value={value}
-          choices={options}
-          emptyLabel={emptyLabel}
-          onChange={(next) => {
-            place(field, next);
-          }}
-        />
-      </div>
+      <NodeSelect
+        id={`${prefix}-${field}`}
+        label={label}
+        value={value}
+        choices={options}
+        emptyLabel={emptyLabel}
+        onChange={(next) => {
+          place(field, next);
+        }}
+      />
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={`flex flex-col gap-3 ${compact ? 'tablet:gap-1' : ''}`}>
       <form
         role="search"
         aria-label={t('bank.filters')}
@@ -110,7 +110,9 @@ export function BankFilters({
           <SearchIcon size={20} />
         </button>
       </form>
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+      <div
+        className={`grid grid-cols-1 items-end gap-x-3 gap-y-2 tablet:grid-cols-[repeat(auto-fit,minmax(192px,1fr))] ${compact ? 'tablet:gap-y-1 tablet:*:gap-0 desktop:pointer-fine:[&_select]:h-10' : ''}`}
+      >
         {select('subjectId', t('bank.subject'), choices.subjects, t('bank.anySubject'))}
         {select('examId', t('bank.exam'), choices.exams, t('bank.anyExam'))}
         {draft.examId === null ? null : (
@@ -123,47 +125,41 @@ export function BankFilters({
         {select('topicId', t('bank.topic'), choices.topics, t('bank.anyTopic'))}
         {bank === 'shared' ? (
           <>
-            <div className="w-full tablet:w-48">
-              <NodeSelect
-                id={`${prefix}-collection`}
-                label={t('bank.collection')}
-                value={draft.collection}
-                choices={(['fipi', 'ovc', 'pending'] as const).map((value) => ({ value, label: t(`bank.${value}`) }))}
-                emptyLabel={t('bank.anyCollection')}
-                onChange={(value) => {
-                  onChange({
-                    ...draft,
-                    collection: value === 'fipi' || value === 'ovc' || value === 'pending' ? value : null,
-                  });
-                }}
-              />
-            </div>
-            <div className="w-full tablet:w-48">
-              <NodeSelect
-                id={`${prefix}-first`}
-                label={t('bank.sort')}
-                value={draft.first}
-                choices={(['fipi', 'ovc'] as const).map((value) => ({ value, label: t(`bank.first_${value}`) }))}
-                emptyLabel={t('bank.defaultOrder')}
-                onChange={(value) => {
-                  onChange({ ...draft, first: value === 'fipi' || value === 'ovc' ? value : null });
-                }}
-              />
-            </div>
+            <NodeSelect
+              id={`${prefix}-collection`}
+              label={t('bank.collection')}
+              value={draft.collection}
+              choices={(['fipi', 'ovc', 'pending'] as const).map((value) => ({ value, label: t(`bank.${value}`) }))}
+              emptyLabel={t('bank.anyCollection')}
+              onChange={(value) => {
+                onChange({
+                  ...draft,
+                  collection: value === 'fipi' || value === 'ovc' || value === 'pending' ? value : null,
+                });
+              }}
+            />
+            <NodeSelect
+              id={`${prefix}-first`}
+              label={t('bank.sort')}
+              value={draft.first}
+              choices={(['fipi', 'ovc'] as const).map((value) => ({ value, label: t(`bank.first_${value}`) }))}
+              emptyLabel={t('bank.defaultOrder')}
+              onChange={(value) => {
+                onChange({ ...draft, first: value === 'fipi' || value === 'ovc' ? value : null });
+              }}
+            />
           </>
         ) : null}
-        <div className="w-full tablet:w-48">
-          <NodeSelect
-            id={`${prefix}-type`}
-            label={t('bank.blockType')}
-            value={draft.blockType}
-            choices={blockTypes.map((type) => ({ value: type, label: t(`bank.types.${type}`) }))}
-            emptyLabel={t('bank.anyType')}
-            onChange={(next) => {
-              onChange({ ...draft, blockType: isBlockType(next) ? next : null });
-            }}
-          />
-        </div>
+        <NodeSelect
+          id={`${prefix}-type`}
+          label={t('bank.blockType')}
+          value={draft.blockType}
+          choices={blockTypes.map((type) => ({ value: type, label: t(`bank.types.${type}`) }))}
+          emptyLabel={t('bank.anyType')}
+          onChange={(next) => {
+            onChange({ ...draft, blockType: isBlockType(next) ? next : null });
+          }}
+        />
       </div>
     </div>
   );
