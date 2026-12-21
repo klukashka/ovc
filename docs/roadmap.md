@@ -91,7 +91,9 @@ Also from slice 3 ([slice 3 plan](../knowledge/plans/slice-3.md#1-problem-outcom
 
 ## Slice 7: video lessons
 
-Preparation started on 2026-11-05 under the [slice 7 start plan](../knowledge/plans/slice-7.md). The remote probe host is not available; requirements and planning proceed before provisioning or implementation. Wording pending owner review.
+The [free beta](decisions/0033-free-beta-exceptions.md#video-lessons-in-the-free-beta) includes lessons on BigBlueButton without recording (owner decision, 2026-12-20, wording pending owner review). First verify the API and worker composition against local HTTPS and PostgreSQL. Then complete the remote checks below, verify presentation delivery and room expiry, and review the change enabling the provider before opening registration. Local results alone do not close this milestone.
+
+Preparation started on 2026-11-05 under the [slice 7 start plan](../knowledge/plans/slice-7.md). The host became available in December. The [partial remote check](../knowledge/research/bigbluebutton-adapter-2026-12-21.md) covers three adapter cycles and separate synthetic media sessions. The remaining checks below still gate activation. Wording pending owner review.
 
 FR-5.1 to FR-5.3; recordings (FR-5.4 to FR-5.6) come after the MVP.
 

@@ -37,7 +37,11 @@ Defer final operational evidence of host journal retention and provider log rota
 
 ### Release process and disabled features
 
-Defer removal of the pre-release tooling until the commercial transition. This scheduling exception does not grant permission to use stacked gates, relaxed reruns or reduced review after the first real user. Apply the stricter rules of [ADR-0011](0011-tiered-verification.md) and [ADR-0018](0018-targeted-checks-and-merge-gate.md) at that boundary. Keep the full security review, change checks, exact-tree gate and explicit owner approval for merging. Keep real video, recording, web push and external sign-in disabled pending their own decisions. The [private rehearsal](0031-private-rehearsal.md) remains isolated.
+Defer removal of the pre-release tooling until the commercial transition. This scheduling exception does not grant permission to use stacked gates, relaxed reruns or reduced review after the first real user. Apply the stricter rules of [ADR-0011](0011-tiered-verification.md) and [ADR-0018](0018-targeted-checks-and-merge-gate.md) at that boundary. Keep the full security review, change checks, exact-tree gate and explicit owner approval for merging. Keep recording, web push and external sign-in disabled pending their own decisions. The [private rehearsal](0031-private-rehearsal.md) remains isolated.
+
+### Video lessons in the free beta
+
+Owner decision, 2026-12-20, wording pending owner review. Include BigBlueButton lessons without recording in the beta launch criteria. A local exercise of the adapter with synthetic participants does not authorize a release. Keep process selection disabled until the [remote probe](0004-bigbluebutton-primary-provider.md) passes. Before enabling video, review the results and the exact provider configuration in a separate change. Keep opening in a new tab available and leave embedding off pending browser evidence. Do not open registration on the assumption that a successful local exercise proves media or capacity.
 
 ## Alternatives considered
 
