@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1799,7 +1800,10 @@ func testHintSaturated(t *testing.T) {
 	lesson, _, _ := h.liveWithRoom(t, parties)
 	key := h.routingKey(t, lesson)
 	h.at(t, h.now(t).Add(domain.MeetingHintMinimumAge))
+	start := h.now(t)
+	var elapsed atomic.Int64
 	bounded := h.instance(t, func(dependencies *meetings.LifecycleDependencies) {
+		dependencies.HintLogNow = func() time.Time { return start.Add(time.Duration(elapsed.Load())) }
 		dependencies.HintPermits, dependencies.HintWait = 1, 10*time.Minute
 	})
 	release := h.holdRow(t, "SELECT "+lockedRowPosition+" FROM meetings WHERE routing_key = $1::uuid FOR UPDATE", key)
@@ -1810,19 +1814,38 @@ func testHintSaturated(t *testing.T) {
 	}()
 	h.waitForLockWaiters(t, 1)
 
-	declined, err := h.trySendTo(bounded, http.MethodGet, "/api/v1/integrations/bbb/"+key+"/ended", "")
-	if err != nil {
-		t.Fatal(err)
+	decline := func(routing string, at time.Duration) response {
+		elapsed.Store(int64(at))
+		result, err := h.trySendTo(bounded, http.MethodGet, "/api/v1/integrations/bbb/"+routing+"/ended", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
 	}
-	logsBeforeRelease := h.countLogs(`"msg":"meeting.hint.declined"`)
+	const event = `"msg":"meeting.hint.declined"`
+
+	declined := decline(key, 0)
+	initial := h.countLogs(event)
+	repeated := decline(absentRoutingKey, time.Minute-time.Nanosecond)
+	during := h.countLogs(event)
+	later := decline(key, time.Minute)
+	total := h.countLogs(event)
 	release()
 	first := <-held
 
-	if first.err != nil || first.result.status != http.StatusOK || declined.status != http.StatusOK {
-		t.Fatalf("saturated hints answered %v %d and %d", first.err, first.result.status, declined.status)
+	if first.err != nil || first.result.status != http.StatusOK {
+		t.Fatal("the admitted hint failed")
 	}
-	if logsBeforeRelease != 1 || h.hintRows(t) != 1 {
-		t.Fatalf("declined=%d rows=%d", logsBeforeRelease, h.hintRows(t))
+	for _, result := range []response{declined, repeated, later} {
+		if result.status != http.StatusOK || result.body != "" || result.headers.Get("Cache-Control") != "no-store" {
+			t.Fatal("saturation changed the hint acknowledgement")
+		}
+	}
+	if initial != 1 || during != 1 || total != 2 || h.hintRows(t) != 1 {
+		t.Fatalf("declines at start, within window and at boundary: %d, %d, %d", initial, during, total)
+	}
+	if h.countLogs(event, `"level":"INFO"`, `"reason":"saturated"`) != 2 || h.countLogs(event, key) != 0 || h.countLogs(event, absentRoutingKey) != 0 {
+		t.Fatal("unexpected hint decline diagnostics")
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"ovc/backend/internal/adapters/clock"
@@ -38,6 +39,7 @@ func (e *ThrottledError) Error() string {
 const (
 	joinAttempts         = 4
 	defaultHintPermits   = 4
+	hintLogInterval      = time.Minute
 	defaultHintWait      = 2 * time.Second
 	defaultRequestBudget = 30 * time.Second
 )
@@ -55,12 +57,15 @@ type LifecycleDependencies struct {
 	ProviderCall time.Duration
 	HintPermits  int
 	HintWait     time.Duration
+	HintLogNow   func() time.Time
 	Budget       time.Duration
 }
 
 type Lifecycle struct {
-	deps  LifecycleDependencies
-	hints chan struct{}
+	deps        LifecycleDependencies
+	hints       chan struct{}
+	hintLogMu   sync.Mutex
+	nextHintLog time.Time
 }
 
 func NewLifecycle(dependencies LifecycleDependencies) *Lifecycle {
@@ -70,6 +75,9 @@ func NewLifecycle(dependencies LifecycleDependencies) *Lifecycle {
 	}
 	if dependencies.HintWait <= 0 {
 		dependencies.HintWait = defaultHintWait
+	}
+	if dependencies.HintLogNow == nil {
+		dependencies.HintLogNow = clock.System{}.Now
 	}
 	if dependencies.Budget <= 0 {
 		dependencies.Budget = defaultRequestBudget
@@ -703,6 +711,17 @@ func (l *Lifecycle) Restart(ctx context.Context, actor Actor, id domain.LessonID
 	return l.joinWithRetry(ctx, actor, id, restartAllows)
 }
 
+func (l *Lifecycle) allowHintLog() bool {
+	l.hintLogMu.Lock()
+	defer l.hintLogMu.Unlock()
+	now := l.deps.HintLogNow()
+	if now.Before(l.nextHintLog) {
+		return false
+	}
+	l.nextHintLog = now.Add(hintLogInterval)
+	return true
+}
+
 func (l *Lifecycle) AcceptEndedHint(ctx context.Context, key string, recordingMarks bool) {
 	if !l.deps.Enabled {
 		return
@@ -715,7 +734,9 @@ func (l *Lifecycle) AcceptEndedHint(ctx context.Context, key string, recordingMa
 	case l.hints <- struct{}{}:
 		defer func() { <-l.hints }()
 	default:
-		l.deps.Logger.LogAttrs(ctx, slog.LevelDebug, "meeting.hint.declined", slog.String("reason", "saturated"))
+		if l.allowHintLog() {
+			l.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "meeting.hint.declined", slog.String("reason", "saturated"))
+		}
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, l.deps.HintWait)
