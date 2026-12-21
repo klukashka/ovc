@@ -566,3 +566,28 @@ func (q *Queries) RecordMeetingFirstJoin(ctx context.Context, arg RecordMeetingF
 	}
 	return result.RowsAffected(), nil
 }
+
+const tutorHasOtherRoom = `-- name: TutorHasOtherRoom :one
+SELECT EXISTS (
+    SELECT 1 FROM lessons
+    JOIN meetings ON meetings.lesson_id = lessons.id
+    LEFT JOIN meeting_recovery AS recovery ON recovery.meeting_id = meetings.id
+    WHERE lessons.tutor_id = $1 AND lessons.id <> $2
+        AND (meetings.state <> 'closed' OR (
+            meetings.first_join_at IS NOT NULL AND recovery.meeting_id IS NOT NULL AND recovery.settled_at IS NULL
+            AND meetings.revocation_confirmed_at IS NULL
+        ))
+) AS busy
+`
+
+type TutorHasOtherRoomParams struct {
+	TutorID  domain.UserID
+	LessonID domain.LessonID
+}
+
+func (q *Queries) TutorHasOtherRoom(ctx context.Context, arg TutorHasOtherRoomParams) (bool, error) {
+	row := q.db.QueryRow(ctx, tutorHasOtherRoom, arg.TutorID, arg.LessonID)
+	var busy bool
+	err := row.Scan(&busy)
+	return busy, err
+}

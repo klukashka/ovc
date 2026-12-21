@@ -7,7 +7,10 @@ import (
 	"time"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/services/meetings"
+	"ovc/backend/internal/services/outbox"
 	"ovc/backend/internal/testdb"
+	"ovc/backend/internal/worker"
 )
 
 func (h *authHarness) setChargePrice(t *testing.T, card string) {
@@ -322,6 +325,16 @@ func TestConcurrentMarksSerializeTheReversalAndReplacement(t *testing.T) {
 	}
 }
 
+func (h *authHarness) drainMeetingCleanup(t *testing.T) {
+	t.Helper()
+	cleanup := meetings.New(h.store, h.provider, domain.MeetingProviderFake, h.logger)
+	lanes := []worker.Lane{{Name: domain.LaneProviderCall, Concurrency: 1, PerformMeetingRecovery: cleanup.Cleanup, Perform: h.lifecycle.CheckEndedHint}}
+	w := worker.New(h.logger, h.clock, outbox.New(h.store, h.random, h.logger), lanes, nil, worker.DefaultTiming())
+	if err := w.Tick(t.Context(), h.now(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTwoConcurrentChargesStampOnlyTheFirstDownwardCrossing(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarnessForLockContention(t)
@@ -331,6 +344,7 @@ func TestTwoConcurrentChargesStampOnlyTheFirstDownwardCrossing(t *testing.T) {
 	h.exec(t, `INSERT INTO ledger_entries (id,ledger_id,tutor_id,kind,amount,payment_date,created_at)
  SELECT id,id,tutor_id,'payment',1000,'2030-03-11',opened_at FROM ledgers WHERE origin_relationship_id=$1::uuid AND kind='shared'`, p.card.ID)
 	first := h.endedChargeLesson(t, p.tutorToken, p.card.ID)
+	h.drainMeetingCleanup(t)
 	second := h.lessonAt(t, p.tutorToken, p.card.ID, firstLessonDate, "18:05")
 	h.joined(t, p.tutorToken, second)
 	h.mustAnswer(t, h.endCall(t, p.tutorToken, second), http.StatusOK)
