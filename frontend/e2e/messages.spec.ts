@@ -95,6 +95,10 @@ test.describe('Messages panes', (): void => {
     await page.reload();
     await listSeparator(page).waitFor();
 
+    await settledComposer(page);
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuemax', '456');
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuenow', '340');
+
     await listSeparator(page).press('End');
 
     await expect(listSeparator(page)).toHaveAttribute('aria-valuemax', '456');

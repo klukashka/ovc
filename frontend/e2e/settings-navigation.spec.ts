@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { seedAccount, signInThroughTheApi } from './accounts.ts';
+import { pageSettled, seedAccount, signInThroughTheApi } from './accounts.ts';
 import { diagnosedTest as test, expect } from './fixtures.ts';
 import { accessToken, callApi } from './tutoring.ts';
 
@@ -57,6 +57,8 @@ for (const role of ['tutor', 'student'] as const) {
     await signInThroughTheApi(page, account);
     await page.goto('/settings/account');
     await navigation(page).waitFor();
+    await page.getByRole('form', { name: 'Язык, часовой пояс и тема' }).waitFor();
+    await pageSettled(page);
 
     await page.reload();
 
