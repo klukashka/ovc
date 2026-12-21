@@ -2977,7 +2977,7 @@ export interface components {
         EmailPreference: {
             enabled: boolean;
             /** @enum {string} */
-            group: "lesson_reminders" | "lesson_changes" | "homework" | "results" | "submissions" | "message_digest" | "low_balance" | "payment_marks";
+            group: "lesson_reminders" | "lesson_changes" | "homework" | "results" | "submissions" | "message_digest" | "low_balance" | "payment_marks" | "morning_summary";
         };
         EmailPreferences: {
             groups: components["schemas"]["EmailPreference"][];
@@ -5299,7 +5299,7 @@ export interface components {
         };
         UnsubscribePreview: {
             /** @enum {string} */
-            group: "lesson_reminders" | "lesson_changes" | "homework" | "results" | "submissions" | "message_digest" | "low_balance" | "payment_marks";
+            group: "lesson_reminders" | "lesson_changes" | "homework" | "results" | "submissions" | "message_digest" | "low_balance" | "payment_marks" | "morning_summary";
         };
         UploadedFile: {
             filename: string;
@@ -25148,7 +25148,7 @@ export const channelLastMessageSender_label_kindValues: ReadonlyArray<FlattenedD
 export const channelTutorColourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChannelTutor"]["colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const correctionChangeDirectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CorrectionChange"]["direction"]> = ["up", "down"];
 export const emailConfirmedOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailConfirmed"]["outcome"]> = ["choice_required", "linked", "request_sent", "code_invalid"];
-export const emailPreferenceGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailPreference"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest", "low_balance", "payment_marks"];
+export const emailPreferenceGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailPreference"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest", "low_balance", "payment_marks", "morning_summary"];
 export const errorBodyCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorBody"]["code"]> = ["invalid_range", "bad_request", "unauthenticated", "token_expired", "invalid_signature", "invalid_credentials", "email_not_verified", "account_blocked", "forbidden", "not_found", "method_not_allowed", "conflict", "lesson_overlap", "lesson_not_live", "tutor_room_busy", "outside_join_window", "idempotency_key_reused", "ledger_changed", "shared_ledger_missing", "account_missing", "source_not_private", "too_many_pending", "balance_changed", "not_editable", "answer_frozen", "already_linked", "student_exists", "relationship_not_active", "audience_not_active", "role_mismatch", "invitation_invalid", "invitation_email_mismatch", "relationship_not_provisional", "email_erased", "return_not_allowed", "issue_has_submissions", "channel_read_only", "edit_window_passed", "export_in_progress", "gone", "payload_too_large", "unsupported_media_type", "validation_failed", "lesson_in_past", "tutor_code_invalid", "token_invalid", "rate_limited", "tutor_unavailable", "internal", "provider_unavailable", "service_unavailable", "quota_exceeded"];
 export const exportFailureValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Export"]["failure"]> = ["error", "too_long", "too_large", "withdrawn"];
 export const exportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Export"]["state"]> = ["queued", "building", "ready", "failed", "expired"];
@@ -25262,4 +25262,4 @@ export const tutorReviewRevisionActionValues: ReadonlyArray<FlattenedDeepRequire
 export const tutorReviewRevisionStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorReviewRevision"]["state"]> = ["draft", "published"];
 export const tutorSubmissionAnswer_policyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorSubmission"]["answer_policy"]> = ["never", "after_submission", "after_check"];
 export const tutorSubmissionStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TutorSubmission"]["status"]> = ["not_started", "draft", "submitted", "returned", "checked", "closed"];
-export const unsubscribePreviewGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UnsubscribePreview"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest", "low_balance", "payment_marks"];
+export const unsubscribePreviewGroupValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UnsubscribePreview"]["group"]> = ["lesson_reminders", "lesson_changes", "homework", "results", "submissions", "message_digest", "low_balance", "payment_marks", "morning_summary"];

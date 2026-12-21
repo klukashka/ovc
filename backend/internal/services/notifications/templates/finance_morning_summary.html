@@ -1,0 +1,6 @@
+{{define "art"}}<img src="cid:ovc-lesson" width="320" alt="" style="vertical-align:middle;width:100%;max-width:320px;height:auto">{{end}}
+{{define "heading"}}{{.Subject}}{{end}}
+{{define "content"}}<p>{{.LessonsToday}}: <strong>{{.LessonCount}}</strong></p>
+{{if .Times}}<p>{{.StartTimes}}: {{.Times}}</p>{{end}}
+<p>{{.BelowThreshold}}: <strong>{{.Below}}</strong></p>{{end}}
+{{define "footer"}}<p>{{.UnsubscribeNote}} <a href="{{.UnsubscribeURL}}" style="color:#485f0f">{{.Unsubscribe}}</a></p>{{end}}

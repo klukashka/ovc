@@ -216,7 +216,7 @@ function EmailSwitches({ preferences }: { readonly preferences: EmailPreferences
   }
 
   function isMoney({ group }: EmailPreference): boolean {
-    return group === 'low_balance' || group === 'payment_marks';
+    return group === 'low_balance' || group === 'payment_marks' || group === 'morning_summary';
   }
 
   const money = preferences.groups.filter(isMoney);
