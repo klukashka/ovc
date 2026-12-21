@@ -32,7 +32,10 @@ const (
 
 type MeetingProvider string
 
-const MeetingProviderFake MeetingProvider = "fake"
+const (
+	MeetingProviderFake MeetingProvider = "fake"
+	MeetingProviderBBB  MeetingProvider = "bbb"
+)
 
 type MailBackend string
 

@@ -325,8 +325,9 @@ test.describe('the lesson room through a new tab', () => {
     await openLesson(page, seed.tutor, seed.lessonId, control);
     await openLesson(studentPage, seed.student, seed.lessonId, control);
 
-    await joinInNewTab(page, 'Подключиться к уроку', diagnostics);
+    const tutorRoom = await joinInNewTab(page, 'Подключиться к уроку', diagnostics);
 
+    await expect(tutorRoom.locator('#participant-role')).toHaveText('moderator');
     await expect(roomButton(studentPage, 'Подключиться')).toBeVisible();
     await expect(studentPage.getByText(waitingText)).toHaveCount(0);
   });
