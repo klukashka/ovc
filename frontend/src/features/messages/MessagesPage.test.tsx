@@ -863,9 +863,10 @@ describe('Messages', () => {
   });
 
   test.each([
-    { sender: 'Mary Tutor', preview: 'Mary Tutor: Tomorrow is a test' },
-    { sender: 'Kate', preview: 'Mary Tutor · Kate: Tomorrow is a test' },
-  ])('a student\u2019s group row names the tutor once when $sender wrote last', async ({ sender, preview }) => {
+    { senderId: 'teacher', sender: 'Mary Tutor', prefix: 'Mary Tutor' },
+    { senderId: 'mate', sender: 'Kate', prefix: 'Mary Tutor · Kate' },
+    { senderId: 'mate', sender: 'Mary Tutor', prefix: 'Mary Tutor · Mary Tutor' },
+  ])('shows the tutor and last sender for $senderId named $sender', async ({ senderId, sender, prefix }) => {
     const { server, cache } = await fixture(0, '/messages', true, { role: 'student' });
     server.chat.addChannel({
       channel: {
@@ -875,13 +876,14 @@ describe('Messages', () => {
         label: 'Exam group',
         tutor: { name: 'Mary Tutor', colour: null },
       },
-      members: [{ accountId: tutor.id }],
+      tutorId: 'teacher',
+      members: [{ accountId: tutor.id }, { accountId: 'teacher' }, { accountId: 'mate' }],
     });
     server.chat.addMessage('group-1', {
       ...message(1),
       id: 'group-message-1',
       own: false,
-      senderId: 'sender-1',
+      senderId,
       sender_label: sender,
       body: 'Tomorrow is a test',
     });
@@ -891,8 +893,8 @@ describe('Messages', () => {
     });
 
     const row = await screen.findByRole('link', { name: /Exam group/ });
-    expect(row.textContent).toContain(preview);
-    expect(row.textContent.split('Mary Tutor').length).toBe(2);
+    expect(row.querySelector('[data-preview]')?.textContent).toBe(`${prefix}: Tomorrow is a test`);
+    expect(row.textContent.split('Mary Tutor').length).toBe(prefix.split('Mary Tutor').length);
   });
 
   test('search filters labels and a narrow conversation has a back link', async () => {
