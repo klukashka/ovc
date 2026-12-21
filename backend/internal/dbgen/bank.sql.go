@@ -1346,7 +1346,7 @@ func (q *Queries) ListBankItemLinks(ctx context.Context, arg ListBankItemLinksPa
 }
 
 const listBankLinkSources = `-- name: ListBankLinkSources :many
-SELECT link.block_id, shared.source_name
+SELECT link.block_id, shared.source_name, shared.topic_id, shared.state
 FROM bank_source_links AS link
 JOIN shared_tasks AS shared ON shared.id = link.shared_task_id
 WHERE link.item_kind = $1 AND link.item_id = $2 AND link.removed_at IS NULL
@@ -1361,6 +1361,8 @@ type ListBankLinkSourcesParams struct {
 type ListBankLinkSourcesRow struct {
 	BlockID    pgtype.UUID
 	SourceName string
+	TopicID    domain.BankNodeID
+	State      domain.SharedTaskState
 }
 
 func (q *Queries) ListBankLinkSources(ctx context.Context, arg ListBankLinkSourcesParams) ([]ListBankLinkSourcesRow, error) {
@@ -1372,7 +1374,12 @@ func (q *Queries) ListBankLinkSources(ctx context.Context, arg ListBankLinkSourc
 	var items []ListBankLinkSourcesRow
 	for rows.Next() {
 		var i ListBankLinkSourcesRow
-		if err := rows.Scan(&i.BlockID, &i.SourceName); err != nil {
+		if err := rows.Scan(
+			&i.BlockID,
+			&i.SourceName,
+			&i.TopicID,
+			&i.State,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

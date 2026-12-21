@@ -235,7 +235,7 @@ func (r *router) buildFromBankBasket(ctx context.Context, input *bankBuildInput)
 	if err != nil {
 		return nil, r.libraryError(ctx, "bank.basket.build.failed", err)
 	}
-	return &bankBuildOutput{CacheControl: noStore, Body: schemas.BankBuildResult{Template: templateBody(build.Template), Dropped: build.Dropped}}, nil
+	return &bankBuildOutput{CacheControl: noStore, Body: schemas.BankBuildResult{Template: templateBody(ctx, build.Template), Dropped: build.Dropped}}, nil
 }
 
 func looseDrawRow(row schemas.BankDrawRow) bool {

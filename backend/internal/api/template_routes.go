@@ -96,7 +96,7 @@ func (r *router) createTemplate(ctx context.Context, input *createTemplateInput)
 	if err != nil {
 		return nil, r.libraryError(ctx, "library.templates.create.failed", err)
 	}
-	return &templateOutput{CacheControl: noStore, Body: templateBody(template)}, nil
+	return &templateOutput{CacheControl: noStore, Body: templateBody(ctx, template)}, nil
 }
 
 func (r *router) template(ctx context.Context, input *libraryItemInput) (*templateOutput, error) {
@@ -108,7 +108,7 @@ func (r *router) template(ctx context.Context, input *libraryItemInput) (*templa
 	if err != nil {
 		return nil, r.libraryError(ctx, "library.templates.get.failed", err)
 	}
-	return &templateOutput{CacheControl: noStore, Body: templateBody(template)}, nil
+	return &templateOutput{CacheControl: noStore, Body: templateBody(ctx, template)}, nil
 }
 
 func (r *router) saveTemplate(ctx context.Context, input *saveTemplateInput) (*templateOutput, error) {
@@ -129,7 +129,7 @@ func (r *router) saveTemplate(ctx context.Context, input *saveTemplateInput) (*t
 	if err != nil {
 		return nil, r.libraryError(ctx, "library.templates.save.failed", err)
 	}
-	return &templateOutput{CacheControl: noStore, Body: templateBody(template)}, nil
+	return &templateOutput{CacheControl: noStore, Body: templateBody(ctx, template)}, nil
 }
 
 func (r *router) moveTemplate(ctx context.Context, input *moveTemplateInput) (*templateOutput, error) {
@@ -148,7 +148,7 @@ func (r *router) moveTemplate(ctx context.Context, input *moveTemplateInput) (*t
 	if err != nil {
 		return nil, r.libraryError(ctx, "library.templates.move.failed", err)
 	}
-	return &templateOutput{CacheControl: noStore, Body: templateBody(template)}, nil
+	return &templateOutput{CacheControl: noStore, Body: templateBody(ctx, template)}, nil
 }
 
 func (r *router) templateStudentView(ctx context.Context, input *libraryItemInput) (*studentTemplateOutput, error) {
@@ -179,7 +179,7 @@ func (r *router) duplicateTemplate(ctx context.Context, input *duplicateTemplate
 	if err != nil {
 		return nil, r.libraryError(ctx, "library.templates.duplicate.failed", err)
 	}
-	return &templateOutput{CacheControl: noStore, Body: templateBody(template)}, nil
+	return &templateOutput{CacheControl: noStore, Body: templateBody(ctx, template)}, nil
 }
 
 func (r *router) deleteTemplate(ctx context.Context, input *libraryItemInput) (*libraryDeletedOutput, error) {
@@ -218,7 +218,7 @@ func blocksOf(inputs []schemas.TemplateBlockInput) ([]domain.TemplateBlock, []do
 	return blocks, linkFrom
 }
 
-func templateBody(template library.Template) schemas.Template {
+func templateBody(ctx context.Context, template library.Template) schemas.Template {
 	body := schemas.Template{
 		ID: template.ID.String(), Title: template.Title, Blocks: make([]schemas.TemplateBlock, 0, len(template.Blocks)), Version: template.Version,
 		Ready: template.Ready, Problems: make([]schemas.TemplateProblem, 0, len(template.Problems)), QuestionCount: template.QuestionCount,
@@ -229,7 +229,12 @@ func templateBody(template library.Template) schemas.Template {
 		body.FolderID = &folder
 	}
 	for _, block := range template.Blocks {
-		body.Blocks = append(body.Blocks, templateBlockBody(block))
+		entry := templateBlockBody(block)
+		if block.SourceTopicID != nil && principalFrom(ctx).State == domain.AccountActive {
+			topic := block.SourceTopicID.String()
+			entry.SourceTopicID = &topic
+		}
+		body.Blocks = append(body.Blocks, entry)
 	}
 	for _, problem := range template.Problems {
 		body.Problems = append(body.Problems, schemas.TemplateProblem{BlockID: problem.Block, Code: problem.Code})

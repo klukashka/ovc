@@ -733,6 +733,71 @@ test.describe('сохранение блока в банк', () => {
     await expect(title).toHaveValue(bank.choice.prompt);
   });
 
+  test('Save to bank prefills the shared block’s subject, section and topic after reload', async ({
+    page,
+    deployment,
+  }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBuilderOfOneBlock(page, deployment, tutor);
+    await page.reload();
+    await openBlockMenu(page);
+
+    await page.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
+
+    const dialog = saveDialog(page);
+    await expect(dialog.getByLabel('Предмет', { exact: true })).toHaveValue(bank.subject.id);
+    await expect(dialog.getByLabel('Раздел', { exact: true })).toHaveValue(bank.section.id);
+    await expect(dialog.getByLabel('Тема', { exact: true })).toHaveValue(bank.topic.id);
+  });
+
+  test('changing a prefilled section clears the shared topic', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    await openBuilderMenu(page, deployment, tutor);
+    await page.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
+    const dialog = saveDialog(page);
+    await dialog
+      .getByLabel('Тема', { exact: true })
+      .locator(`option:checked[value="${bank.topic.id}"]`)
+      .waitFor({ state: 'attached' });
+
+    await dialog.getByLabel('Раздел', { exact: true }).selectOption('');
+
+    await expect(dialog.getByLabel('Предмет', { exact: true })).toHaveValue(bank.subject.id);
+    await expect(dialog.getByLabel('Раздел', { exact: true })).toHaveValue('');
+    await expect(dialog.getByLabel('Тема', { exact: true })).toHaveValue('');
+  });
+
+  test('autosaving an open template drops the topic hint after unpublishing', async ({ page, deployment }) => {
+    const bank = await freshBank(deployment);
+    const tutor = await seedVerifiedUser(deployment, 'Павел');
+    const [id] = await sharedTaskIds(deployment, tutor, bank.subject);
+    if (id === undefined) throw new Error('missing shared task');
+    const entryId = await collectTask(deployment, tutor, 'shared', id);
+    const templateId = await buildFromBasket(deployment, tutor, [entryId]);
+    await signInThroughTheApi(page, tutor);
+    await page.goto(`/homework/templates/${templateId}`);
+    await builderTitle(page).waitFor();
+    unpublish(deployment, bank.choice);
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        new URL(response.url()).pathname === `/api/v1/library/templates/${templateId}`,
+    );
+    await builderTitle(page).fill('Обновлённое задание');
+    await openBlockMenu(page);
+
+    await page.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
+
+    expect((await saved).status()).toBe(200);
+    const dialog = saveDialog(page);
+    await expect(dialog.getByLabel('Название', { exact: true })).toHaveValue(bank.choice.prompt);
+    await expect(dialog.getByLabel('Предмет', { exact: true })).toHaveValue('');
+    await expect(dialog.getByLabel('Раздел', { exact: true })).toHaveValue('');
+    await expect(dialog.getByLabel('Тема', { exact: true })).toHaveValue('');
+  });
+
   test('«Сохранить в банк» with a blank title keeps the dialog closed and focuses the title', async ({
     page,
     deployment,
@@ -749,13 +814,19 @@ test.describe('сохранение блока в банк', () => {
   });
 
   test('a save without a place focuses the subject field and sends nothing', async ({ page, deployment }) => {
+    const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
-    await openBuilderMenu(page, deployment, tutor);
+    const own = await createOwnTask(deployment, tutor, 'Своя задача', bank, 1);
+    const templateId = await buildFromBasket(deployment, tutor, [await collectTask(deployment, tutor, 'own', own.id)]);
+    await signInThroughTheApi(page, tutor);
+    await page.goto(`/homework/templates/${templateId}`);
+    await page.getByRole('button', { name: 'Действия с блоком 1. Инструкция', exact: true }).click();
     await page.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
     await saveDialog(page).getByLabel('Предмет', { exact: true }).waitFor();
 
     await saveDialog(page).getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
 
+    await expect(saveDialog(page).getByLabel('Предмет', { exact: true })).toHaveValue('');
     await expect(saveDialog(page).getByLabel('Предмет', { exact: true })).toBeFocused();
     await expect(saveDialog(page).getByText('Выберите тему.')).toBeVisible();
   });

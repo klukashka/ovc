@@ -25,19 +25,19 @@ type SourceLinks interface {
 	DuplicateLinks(ctx context.Context, repos repositories.Repositories, source repositories.BankLinkItem, target repositories.BankLinkItem, now time.Time) error
 	RefuseHeldTakedowns(ctx context.Context, repos repositories.Repositories, item repositories.BankLinkItem) error
 	RemoveLinks(ctx context.Context, repos repositories.Repositories, item repositories.BankLinkItem, now time.Time) error
-	LinkSources(ctx context.Context, repos repositories.Repositories, item repositories.BankLinkItem) (map[string]string, error)
+	LinkSources(ctx context.Context, repos repositories.Repositories, item repositories.BankLinkItem) (map[string]repositories.BankLinkSource, error)
 }
 
 func TemplateLinkItem(template domain.TemplateID) repositories.BankLinkItem {
 	return repositories.BankLinkItem{Kind: domain.BankLinkTemplate, ID: domain.EntityID(template)}
 }
 
-func AnnotateLinks(blocks []TemplateBlock, sources map[string]string) []TemplateBlock {
+func AnnotateLinks(blocks []TemplateBlock, sources map[string]repositories.BankLinkSource) []TemplateBlock {
 	for index := range blocks {
-		if name, linked := sources[blocks[index].ID]; linked {
+		if source, linked := sources[blocks[index].ID]; linked {
 			blocks[index].Linked = true
-			source := name
-			blocks[index].SourceName = &source
+			blocks[index].SourceName = &source.SourceName
+			blocks[index].SourceTopicID = source.SourceTopicID
 		}
 	}
 	return blocks
@@ -64,7 +64,7 @@ func (s *Service) previousBlocks(
 	return StoredBlocks(row.Blocks)
 }
 
-func (s *Service) linkSources(ctx context.Context, repos repositories.Repositories, id domain.TemplateID) (map[string]string, error) {
+func (s *Service) linkSources(ctx context.Context, repos repositories.Repositories, id domain.TemplateID) (map[string]repositories.BankLinkSource, error) {
 	return s.deps.Links.LinkSources(ctx, repos, TemplateLinkItem(id))
 }
 

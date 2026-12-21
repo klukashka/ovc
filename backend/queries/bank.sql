@@ -383,7 +383,7 @@ WHERE link.item_kind = @item_kind AND link.item_id = @item_id AND link.removed_a
 ORDER BY link.block_id;
 
 -- name: ListBankLinkSources :many
-SELECT link.block_id, shared.source_name
+SELECT link.block_id, shared.source_name, shared.topic_id, shared.state
 FROM bank_source_links AS link
 JOIN shared_tasks AS shared ON shared.id = link.shared_task_id
 WHERE link.item_kind = @item_kind AND link.item_id = @item_id AND link.removed_at IS NULL

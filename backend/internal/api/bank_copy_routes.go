@@ -103,7 +103,7 @@ func (r *router) pickIntoTemplate(ctx context.Context, input *bankPicksInput) (*
 	if err != nil {
 		return nil, r.libraryError(ctx, "bank.templates.picks.failed", err)
 	}
-	return &templateOutput{CacheControl: noStore, Body: templateBody(template)}, nil
+	return &templateOutput{CacheControl: noStore, Body: templateBody(ctx, template)}, nil
 }
 
 func (r *router) saveBlockToBank(ctx context.Context, input *bankBlockToBankInput) (*bankTaskOutput, error) {

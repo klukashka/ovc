@@ -15,7 +15,7 @@ import { DelayedLoading } from '../../components/ui/LoadState.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import { cutToCodePoints, limits } from '../builder/blocks.ts';
 import { type TaskPlace, asBankRefusal, bankNodesKey, fetchNodes, saveBlockToBank } from './api.ts';
-import { type Place, type PlaceField, choose } from './nodes.ts';
+import { type Place, type PlaceField, choose, sourcePlace } from './nodes.ts';
 import { PlaceFields, type PlaceProblems, placeFieldId } from './PlaceFields.tsx';
 import { bankRefusalText } from './refusals.ts';
 
@@ -29,6 +29,7 @@ export interface SaveToBankTarget {
   readonly blockId: string;
   readonly position: number;
   readonly prompt: string;
+  readonly sourceTopicId: string | null;
 }
 
 const placeFields: readonly { readonly field: PlaceField; readonly path: string }[] = [
@@ -87,7 +88,7 @@ function SaveForm({
   const titleProblemId = `${prefix}-title-problem`;
   const sentenceId = `${prefix}-sentence`;
   const [title, setTitle] = useState(() => firstLine(target.prompt));
-  const [place, setPlace] = useState<Place>(lastPlace);
+  const [editedPlace, setPlace] = useState<Place | null>(null);
   const [titleProblem, setTitleProblem] = useState<string | null>(null);
   const [problems, setProblems] = useState<PlaceProblems>({});
   const [alert, setAlert] = useState<string | null>(null);
@@ -96,6 +97,8 @@ function SaveForm({
     queryFn: ({ signal }) => fetchNodes(client, signal),
     retry: false,
   });
+
+  const place = editedPlace ?? sourcePlace(nodes.data ?? [], target.sourceTopicId, lastPlace);
 
   function focusFirst(nextTitle: string | null, nextProblems: PlaceProblems): void {
     if (nextTitle !== null) {
@@ -109,6 +112,7 @@ function SaveForm({
   }
 
   async function submit(): Promise<void> {
+    if (nodes.data === undefined) return;
     setAlert(null);
     const blank = title.trim() === '' ? t('bank.save.blankTitle') : null;
     const missing: PlaceProblems = {
@@ -211,7 +215,7 @@ function SaveForm({
         {t('bank.save.sentence')}
       </p>
       <FormActions>
-        <ActionButton type="submit" busy={busy} className={primaryButtonClass}>
+        <ActionButton type="submit" busy={busy} unavailable={nodes.data === undefined} className={primaryButtonClass}>
           {t('bank.save.submit')}
         </ActionButton>
         <ActionButton busy={false} onClick={onCancel} className={quietButtonClass}>

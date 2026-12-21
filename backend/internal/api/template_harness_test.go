@@ -53,11 +53,12 @@ type templateFileBody struct {
 
 type templateBlockBody struct {
 	templateBlockJSON
-	Material   *templateFileBody  `json:"material"`
-	Images     []templateFileBody `json:"images"`
-	Resources  []templateFileBody `json:"resources"`
-	BankLinked bool               `json:"bank_linked"`
-	SourceName *string            `json:"source_name"`
+	Material      *templateFileBody  `json:"material"`
+	Images        []templateFileBody `json:"images"`
+	Resources     []templateFileBody `json:"resources"`
+	BankLinked    bool               `json:"bank_linked"`
+	SourceName    *string            `json:"source_name"`
+	SourceTopicID *string            `json:"source_topic_id"`
 }
 
 type templateProblemBody struct {
