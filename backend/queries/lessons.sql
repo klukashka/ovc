@@ -73,8 +73,21 @@ JOIN users AS tutor ON tutor.id = relationships.tutor_id
 WHERE relationships.id = @id AND relationships.student_id = @student_id AND relationships.state IN ('active', 'provisional', 'ended')
     AND (tutor.state <> 'deleted' OR tutor.deleted_at > sqlc.arg(tutor_deleted_after)::timestamptz);
 
+-- name: LockLessonForPrivateNote :one
+SELECT lessons.id FROM lessons
+WHERE lessons.id = @id AND lessons.tutor_id = @tutor_id
+    AND (lessons.relationship_id IS NULL OR EXISTS (
+        SELECT 1 FROM relationships AS card
+        WHERE card.id = lessons.relationship_id AND card.tutor_id = lessons.tutor_id
+            AND card.state <> 'discarded'
+    ))
+FOR UPDATE OF lessons;
+
+-- name: SaveLessonPrivateNote :exec
+UPDATE lessons SET private_note = @private_note WHERE id = @id AND tutor_id = @tutor_id;
+
 -- name: ListTutorLessonViews :many
-SELECT
+SELECT lessons.private_note,
     lessons.id, lessons.title, lessons.description, lessons.starts_at, lessons.duration_minutes, lessons.status, (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone,
     lessons.series_id, lessons.occurrence_date, lessons.version, lessons.cancelled_at, lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,

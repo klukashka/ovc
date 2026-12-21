@@ -142,6 +142,7 @@ async function setup(home: TutorHome = empty, preloadJoinRequestTexts = true): P
       series_id: null,
       series: null,
       cancelled_at: null,
+      private_note: '',
       other_timezone: null,
       audience: { ...item.audience, members: null },
       channel_id: null,

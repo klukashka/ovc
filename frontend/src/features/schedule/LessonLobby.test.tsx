@@ -53,6 +53,7 @@ const lesson: LessonView = {
   series: null,
   version: 1,
   cancelled_at: null,
+  private_note: '',
   other_timezone: null,
   audience: { kind: 'one_to_one', label: null, label_kind: 'individual', colour: 'moss', members: null },
   tutor: { name: 'Tutor', colour: 'moss' },

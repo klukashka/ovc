@@ -145,7 +145,7 @@ func (b *tutorBuild) writeLessons(ctx context.Context, sheet *exportformat.Sheet
 				exportformat.Text(string(lesson.Status)), b.flag(lesson.TookPlace), exportformat.Text(lesson.Timezone),
 				exportformat.Text(b.labelOf(lesson.Audience.Label, lesson.Audience.LabelKind)), exportformat.Text(b.memberLabels(lesson.Audience)),
 				exportformat.Text(optional(lesson.Description)), b.date(lesson.CancelledAt), exportformat.Text(optional(lesson.SeriesID)),
-				exportformat.Text(strings.Join(materials, "\n"))); err != nil {
+				exportformat.Text(strings.Join(materials, "\n")), exportformat.Text(optional(lesson.PrivateNote))); err != nil {
 				return err
 			}
 		}

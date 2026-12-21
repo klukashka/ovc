@@ -8,7 +8,7 @@ Written against `main` at `9d778539` ("Update react-router, cross-spawn, minimat
 - **Decision implemented:** `fin.md` D16 (`fin.md:283-285`, Q8 A):
   - one tutor-private "notes and plan" field per lesson, at most 2,000 characters;
   - null in every student answer, including `GET /lessons/{id}`, whose schema both roles share;
-  - absent from every frame a student receives and from the student's export;
+  - absent from all frames and student sheets, null in student JSON export;
   - it lives and dies with its lesson (D4).
 - **Acceptance:** `fin.md` criterion 11 (`fin.md:525`).
 - **Reference study:** [`ui-reference-finance-2026-12-01.md`](../research/ui-reference-finance-2026-12-01.md), screen 8.
@@ -60,7 +60,7 @@ Each choice stays within this plan's decisions; it adds no rule of its own. The 
 - **Deletion with the lesson.** It is deleted with its lesson by the tutor purge.
 - **Erasure follows the card's own notes** (Q2), path by path. A free-text note can name the student, so the note of a one-to-one lesson follows what ADR-0024 items 7 and 8 do with the card's notes:
   - **Withdrawal:** every lesson's note is erased (set to `''`) in the same transaction. The card's notes are erased there too.
-  - **The student's purge:** the purge discards the student's provisional and reclaim-pending links through the discard path, which hands their future lessons to the replacement `invited` card (F2 D5). It ends or removes the other links. Afterwards, the notes are erased only on lessons whose `relationship_id` is one of the student's own rows. The lessons now on a replacement card keep their notes, as that card keeps the moved notes (ADR-0024 item 8, as amended by ADR-0027).
+  - **The student's purge:** the purge discards the student's provisional and reclaim-pending links through the discard path, which hands their future lessons to the replacement `invited` card (F2 D5). It ends or removes the other links. Afterwards, the notes are erased only on lessons whose `relationship_id` is one of the student's own rows. The lessons now on a replacement card keep their notes, as that card keeps the moved notes (ADR-0024 item 8, as amended by ADR-0028).
   - **Discard of a provisional or reclaim-pending link:** the card's notes move to the new `invited` card (ADR-0024 item 8), and F2's `HandOverFutureLessons` moves the future lessons there. The moved lessons keep their notes, which travel with the lesson. The past lessons left on the discarded row get their notes erased, after the hand-over in the same transaction.
   - **Merge:** future lessons move to the kept card with their notes (F2 D4, ADR-0024 within one tutor's scope). Only the lessons that stay on the discarded card get their notes erased, after the hand-over.
 - **One helper, one position.** A single helper, `EraseLeftBehindNotes(from)`, does the erasing on every path.
@@ -70,7 +70,7 @@ Each choice stays within this plan's decisions; it adds no rule of its own. The 
     - All of this happens before any homework step, so lessons come before issues and submissions.
   - **Own lock of the erased lessons.** `cancelLessons` and `endLinkLessons` lock only `scheduled` lessons starting after the effect (`backend/queries/lesson_effects.sql:77-88`), so the past lessons whose notes are erased are not locked yet. `EraseLeftBehindNotes` and `ErasePurgedStudentNotes` therefore lock their own target lessons with a `SELECT … ORDER BY id FOR UPDATE` sub-select, as `CancelLessonsOfRelationshipsForEffect` does, never with a plain `UPDATE … WHERE relationship_id = ANY(…)` that locks in scan order. Re-locking a lesson the transaction already holds is harmless.
   - **Several lesson batches in the purge.** The purge locks lessons in several batches: per tutor in `settleDecidedLessons` (`reclaim.go:446-451`), per active link in `endLinkLessons`, then `ErasePurgedStudentNotes`. This is safe: every relationship of the student is held `FOR UPDATE` (`LockStudentDeletionRelationships`, `relationships.sql:293-294`) and every tutor with such a row is held through its profile (`ListStudentDeletionTutors`, `channels.sql:297-298`, locked at `deletion.go:394`), so no other transaction that takes those locks first can wait in a cycle with the purge. A lesson locker that holds neither, such as a meeting callback on a past lesson, waits on one lesson row and holds no lock the purge needs.
-  - **Batches.** `settleDecidedLessons` calls `discardLinkLessons` once per tutor with several links. The helper takes that batch of `from` rows, so "identifier order once" holds within a tutor.
+  - **Batches.** `settleDecidedLessons` calls `discardLinkLessons` for each link. The unique index `relationships_tutor_student_idx` allows at most one non-discarded link per tutor and student.
   - **Paths that settle later.** On `dropLink`, the inactive-tutor drop of `keepLink`, `reclaim.expire`, `applyStudentDeletion` and `OnAccountPurged`, the hand-over and the helper run in `settleDecidedLessons` (`reclaim.go:431`), before homework (`:428`, `deletion.go:331`, `:454`), never in `removeLink`.
   - **Withdrawal** has no hand-over. The helper runs right after F2 D8's `cancelLessons`, which has already ended the series and locked the future lessons; the helper locks the card's past, ended and cancelled lessons itself, as above.
   - **The purge's own step** is a second, named step: `ErasePurgedStudentNotes`. It erases the notes of lessons on every row of the student that is not a replacement card, whether ended, discarded earlier or discarded now.
@@ -81,7 +81,7 @@ Each choice stays within this plan's decisions; it adds no rule of its own. The 
 - **Concurrency.** The note write reads the relationship's state under the acting-tutor lock (D2). Every discard path holds that tutor's profile lock, so a write and an erasure serialise. A write either lands before the erasure and is erased, or answers `404`.
   - **Per path.** F10's readiness report writes out the sequence for each path, as F4 D5 does.
 - **No new notes about an erased person.** A write to a one-to-one lesson whose relationship is discarded answers `404`, like a write to a discarded card's notes.
-- **Governing record.** ADR-0027, which amends ADR-0024 item 8 (`fin-f1a-contracts.md:55`), governs these rules.
+- **Governing record.** ADR-0028, which amends ADR-0024 item 8 (`fin-f1a-contracts.md:55`), governs these rules.
 - **Group lessons** are not erased per member. A group lesson's note can name a member who was later withdrawn or purged. This is recorded as a known limitation under `FIN` and in T-6, since the note belongs to the group's lesson, not to one card.
 
 ### D2. A route of its own
@@ -101,7 +101,7 @@ Each choice stays within this plan's decisions; it adds no rule of its own. The 
 - **Last write wins,** as the card's notes do.
 - **Validation:** control characters other than LF and TAB are refused at `body.note`. An over-length note answers `422`.
 - **Rate limit:** its own purpose, `lesson_private_note_writes`, with 600 writes per tutor per hour. The limit is reserved in the write transaction after the acting-tutor lock. Over it, the answer is `429` with `Retry-After`, and the page shows its failed line (T-20).
-- **Frames:** one `lesson` frame to the tutor only, through `Signals.Entity` with the tutor as the sole recipient.
+- **Frames:** saving returns 204 and emits no frame for either role. The saving client refreshes its own detail.
 - **Logs:**
   - `lesson.private_note_saved` and `lesson.private_note_failed` (with an error kind) carry the tutor and lesson identifiers only.
   - Both events are named in `observability.md`.
@@ -113,8 +113,8 @@ Each choice stays within this plan's decisions; it adds no rule of its own. The 
 - **Exports** (`services/export/student_views.go:47`, `tutor_views.go:61-62`). Their own mappers change explicitly:
   - the student export's `lessonBody` sets `private_note` to nil;
   - only `tutorLessonBody` copies the tutor's value.
-- **The student export (Q3).** `fin.md` D16 says the note is absent from the student's export, but the student export embeds `LessonDetail` (`schemas/export_student.go:92-94`), so a key would appear as `null`. Recommended: the student export carries `private_note: null`, a key with no value, so `TestStudentExportMatchesTheRoutes` keeps comparing it with the API. The owner's approval of this reading revises D16's wording.
-- **The tutor export.** It carries the note in `data.json`, additively under `format_version` 1. `files.md`'s export section records that version 1 gains an optional key. `TestTutorExportMatchesTheRoutes` then holds. The Lessons sheet column belongs to F11 (D17).
+- **Student export (Q3 A).** Keep the shared lesson detail with `private_note: null` in JSON. Omit the column from student sheets.
+- **Tutor export.** Include the note in version 1 JSON and the tutor’s Lessons sheet in F10.
 - **Conventions.**
   - **The static rule** (`conventions/student_schemas_test.go`): `LessonDetail.PrivateNote` must be a pointer field. No other `Student*` schema, and not `CalendarItem`, may hold the key `private_note`. A self-test of that rule rejects a fixture that holds the key, like the existing `TestStudentSchemaCheckRejects…` tests.
   - **The runtime proof** of null-or-absent is criterion 8's contract test. It walks the student answers, the calendar, the lesson view, the export's `data.json` and sheets, and the frame payloads.
@@ -129,7 +129,8 @@ Each choice stays within this plan's decisions; it adds no rule of its own. The 
 - **For a student,** the block is not rendered, and no request is made for it.
 - **For a discarded card's lesson,** marked by the `removed_student` or `former_student` label, the block is read-only with no textarea, since writes answer `404`. Its note is empty after erasure.
 - **Focus.** Saving keeps focus in the textarea and announces the polite status «Сохранено.». A failure shows «Не сохранено. Повторить». «Повторить» moves focus to the textarea, as the card's retry does (`StudentCardPage.tsx`, near `:338`), because the button disappears once the save succeeds. Each move has a `toBeFocused` test.
-- **Refetch.** While the hook is `unsaved` or `saving`, the textarea keeps its local text and ignores refetched values, including those that the tutor's own `lesson` frame triggers.
+- **Navigation.** Share pending lesson writes in memory within a session. When returning before a save completes, edit the same draft. Serialize writes, retaining only the latest queued value. Keep failed drafts available for retry and clear drafts at session end.
+- **Refetch.** Keep the locally edited value during a save or while changes remain unsaved, even when another lesson edit triggers a refresh.
 - **Tests.** The card's component tests and its e2e tests stay unchanged and run in the change checks.
 
 ### D5. No reference study needed beyond screen 8
@@ -162,7 +163,7 @@ Each test has one Act.
 7a. An over-length note from another tutor answers `422`, as the refusal order puts the schema check before scope.
 7b. A tutor's 601st write in an hour answers `429` with `Retry-After`.
 8. A contract test proves `fin.md` criterion 11. After a note is saved, `private_note` is `null` in the student's `GET /lessons/{id}` and lesson view. In the student's export `data.json` it is `null` (Q3 A). It is absent from the calendar, the export sheets and every frame payload the student receives.
-9. Saving the note sends one `lesson` frame to the tutor. A sentinel frame sent to the student afterwards (Arrange) arrives with no `lesson` frame before it, observed through the real listener. The test never relies on a timeout.
+9. Saving emits no frame for either role. A sentinel on the real listener confirms delivery of all preceding signals.
 10. A lesson edit after a note save keeps the note.
 10a. A note save does not change the lesson's `version`.
 11. A "this and following" split after a note save leaves the note on its occurrence.
@@ -178,7 +179,7 @@ Each test has one Act.
 13g. A table-driven test over withdrawal, a provisional discard and `OnAccountPurged` with a past lesson on an `ended` row: the test holds the tutor's profile row (`testdb.HoldRow`) in Arrange, starts the note write and the erasing transaction, and releases the row. Each case asserts that the note is empty afterwards or that the write answered `404`.
 13h. The lesson page of a discarded card's past lesson shows the notes block read-only, with no textarea. Proved by a component test.
 14. A logging test sends a note with a unique marker through the save, the `422` and the `429` paths. No log record carries the marker.
-14a. A page refetch triggered by the tutor's own frame does not overwrite text typed while the note is unsaved (component test).
+14a. An independent lesson refresh does not overwrite unsaved text (component test).
 14b. Playwright: after a failed save, «Повторить» moves focus to the textarea.
 15. Playwright: on a tutor's lesson page, typing in «Заметки и план» saves after the debounce and announces «Сохранено.», with focus kept in the textarea.
 16. Playwright: a student's lesson page shows no notes block and sends no request to `/private-note`, observed through request events without interception.

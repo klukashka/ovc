@@ -744,6 +744,12 @@ func (h *authHarness) unavailableFilesOf(t *testing.T, data tutorDataCopy) []una
 	return files
 }
 
+func (h *authHarness) seedPrivateLessonNote(t *testing.T, token string, lesson string, note string) {
+	t.Helper()
+	body := fmt.Sprintf(`{"note":%s}`, jsonText(note))
+	h.mustAnswer(t, h.send(t, http.MethodPut, lessonsRoute+"/"+lesson+"/private-note", body, jsonCall(token)), http.StatusNoContent)
+}
+
 func TestTutorExportMatchesTheRoutes(t *testing.T) {
 	t.Parallel()
 	h := newUploadHarness(t)
@@ -754,6 +760,8 @@ func TestTutorExportMatchesTheRoutes(t *testing.T) {
 	h.mustAnswer(t, folderUpload, http.StatusCreated)
 	h.createMaterial(t, tutor, uploadedID(t, folderUpload), "Folder sheet", &folder.ID)
 	h.attachToLesson(t, tutor, world.lesson, world.material)
+	const note = "Private lesson outline"
+	h.seedPrivateLessonNote(t, tutor, world.lesson, note)
 	h.scheduled(t, tutor, oneOffFor(world.firstCard.ID, mondaySeriesStart, "16:00").weekly([]int{monday}, 3))
 	withdrawn := h.workTemplate(t, tutor, "Withdrawn work", fileBlock(blockID(90, 1), string(domain.AnswerFilePDF)))
 	withdrawnIssue, _ := h.issueTemplate(t, tutor, withdrawn, toCard(world.firstCard.ID), studentExportPolicy, nil)
@@ -781,6 +789,13 @@ func TestTutorExportMatchesTheRoutes(t *testing.T) {
 		}
 	}
 	assertSameItems(t, "lessons", data.Lessons, lessons, "issues")
+	exported := archive.lessons(t)
+	if saved := exported[world.lesson].PrivateNote; saved == nil || *saved != note {
+		t.Error("the tutor's lesson lost its private note in data.json")
+	}
+	if empty := exported[world.groupLesson].PrivateNote; empty == nil || *empty != "" {
+		t.Error("an untouched lesson must have an empty private note in the tutor's data.json")
+	}
 	assertSameItems(t, "series", data.Series, series)
 	listed := append(h.pagedItems(t, token, issuesRoute+"?status=active"), h.pagedItems(t, token, issuesRoute+"?status=withdrawn")...)
 	issues := h.routedByID(t, token, issuesRoute, listed)
@@ -837,7 +852,9 @@ func TestTutorExportFormats(t *testing.T) {
 	description := "Line one\nATTACH:http://example.org/x"
 	lesson := oneOffFor(world.firstCard.ID, "2030-03-12", "10:00")
 	lesson.Title, lesson.Description = "Plan; ATTACH:x", &description
-	h.scheduled(t, world.tutor.token, lesson)
+	lessonID := h.scheduled(t, world.tutor.token, lesson).Lessons[0].ID
+	const note = "=271+828"
+	h.seedPrivateLessonNote(t, world.tutor.token, lessonID, note)
 	question := blockID(87, 1)
 	template := h.workTemplate(t, world.tutor.token, "Files", fileBlock(question, string(domain.AnswerFilePDF)))
 	_, submissions := h.issueTemplate(t, world.tutor.token, template, toCard(world.firstCard.ID), studentExportPolicy, nil)
@@ -854,6 +871,15 @@ func TestTutorExportFormats(t *testing.T) {
 	}
 	if row := archive.rowStartingWith(tutorStudentsSheet, "First student"); cellAt(row, 7) != `=HYPERLINK("http://example.org")` {
 		t.Errorf("the formula-like notes are stored as %q", row)
+	}
+	if rows := archive.sheets[tutorLessonsSheet]; len(rows) < 2 || len(rows[0]) != 13 || cellText(rows[0][12]) != "Notes and plan" {
+		t.Error("the tutor's Lessons sheet is missing the private note header")
+	}
+	if row := archive.rowStartingWith(tutorLessonsSheet, lesson.Title); cellAt(row, 12) != note {
+		t.Error("the tutor's Lessons sheet did not preserve the formula-like private note as text")
+	}
+	if strings.Contains(archive.calendar, note) {
+		t.Error("the private note reached calendar.ics")
 	}
 	if sheets := formulaSheets(archive.studentArchive); len(sheets) != 0 {
 		t.Errorf("the sheets %v hold a formula", sheets)

@@ -196,6 +196,9 @@ func (s *Service) handOverLessons(ctx context.Context, repos repositories.Reposi
 	if err != nil {
 		return nil, err
 	}
+	if err := repos.Lessons.EraseLeftBehindNotes(ctx, tutor, from); err != nil {
+		return nil, err
+	}
 	recipients := []domain.UserID{tutor}
 	cause := "removal"
 	if student != nil {

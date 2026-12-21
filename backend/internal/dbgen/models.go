@@ -544,6 +544,7 @@ type Lesson struct {
 	Free                bool
 	AttendanceWritten   bool
 	AttendanceExempt    bool
+	PrivateNote         string
 }
 
 type LessonAttendance struct {
