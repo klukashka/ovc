@@ -14,6 +14,7 @@ type ChannelTutor struct {
 }
 
 type ChannelLastMessage struct {
+	SenderIsTutor   bool              `json:"sender_is_tutor"`
 	PeerRead        *bool             `json:"peer_read" nullable:"true"`
 	Seq             int64             `json:"seq"`
 	CreatedAt       time.Time         `json:"created_at"`

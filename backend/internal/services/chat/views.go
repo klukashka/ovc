@@ -50,6 +50,7 @@ type Quote struct {
 }
 
 type LastMessage struct {
+	SenderIsTutor   bool
 	PeerRead        *bool
 	Deleted         bool
 	Erased          bool
@@ -272,7 +273,8 @@ func lastMessages(
 	for _, row := range rows {
 		from := senderOf(viewer, row)
 		last[row.ChannelID] = &LastMessage{
-			Seq: row.Seq, CreatedAt: row.CreatedAt, Own: from.own, SenderLabel: from.label, SenderLabelKind: from.kind, Preview: previewOf(row),
+			SenderIsTutor: row.SenderID != nil && *row.SenderID == row.TutorID && from.kind == nil,
+			Seq:           row.Seq, CreatedAt: row.CreatedAt, Own: from.own, SenderLabel: from.label, SenderLabelKind: from.kind, Preview: previewOf(row),
 			AttachmentCount: counts[row.ID], Deleted: row.DeletedAt != nil, Erased: row.ErasedAt != nil,
 		}
 	}
