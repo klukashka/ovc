@@ -41,6 +41,8 @@ func TestStudentDeletionWithdrawsTheExportsOfItsTutorsAndChannelMembers(t *testi
 	t.Parallel()
 	h, held := newHeldStorageHarness(t)
 	world := h.exportWorld(t)
+	h.sharedReceiptPayment(t, world.financeParties())
+	h.pendingPaymentMark(t, world.financeParties(), "deletion-mark")
 	own, coMember, outsider := h.readyExportOf(t, world.first), h.readyExportOf(t, world.second), h.readyExportOf(t, world.outsider)
 	tutor := h.holdBuildOf(t, held, world.tutor)
 
@@ -60,6 +62,8 @@ func TestTutorDeletionWithdrawsTheExportsOfItsStudentsAndChannelMembers(t *testi
 	t.Parallel()
 	h, held := newHeldStorageHarness(t)
 	world := h.exportWorld(t)
+	h.sharedReceiptPayment(t, world.financeParties())
+	h.mustAnswer(t, createPaymentMark(world.tutor.id.String()).send(t, h, world.second.token, "second"), http.StatusOK)
 	own, second, outsider := h.readyExportOf(t, world.tutor), h.readyExportOf(t, world.second), h.readyExportOf(t, world.outsider)
 	first := h.holdBuildOf(t, held, world.first)
 
@@ -466,6 +470,7 @@ func TestWithdrawingACardWithdrawsTheTutorsExport(t *testing.T) {
 	h, held := newHeldStorageHarness(t)
 	tutor, outsider := h.exportAccountAs(t, domain.RoleTutor, 1, tutorEmail), h.exportAccountAs(t, domain.RoleTutor, 9, outsiderTutorEmail)
 	card := h.newCard(t, tutor.token, cardName, cardEmail)
+	h.seedLedgerHistory(t, card.ID)
 	outsiderExport := h.readyExportOf(t, outsider)
 	building := h.holdBuildOf(t, held, tutor)
 
@@ -485,6 +490,7 @@ func TestMergingACardWithdrawsTheTutorsExport(t *testing.T) {
 	h := newAuthHarness(t)
 	world := h.exportWorld(t)
 	merged := h.newCard(t, world.tutor.token, "Merged card", "")
+	h.seedLedgerHistory(t, merged.ID)
 	tutor, first, outsider := h.readyExportOf(t, world.tutor), h.readyExportOf(t, world.first), h.readyExportOf(t, world.outsider)
 
 	accepted := h.acceptSignedIn(t, world.first.token, linkToken(t, merged.Invitation))
@@ -849,4 +855,87 @@ func TestDeletingOrBlockingAFormerGroupMemberWithdrawsTheRemainingMembersExports
 			h.assertStillReady(t, outsider)
 		})
 	}
+}
+
+func TestProvisionalLedgerHandOverWithdrawsBothExports(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	tutor := h.exportAccountAs(t, domain.RoleTutor, 1, tutorEmail)
+	student := h.exportAccountAs(t, domain.RoleStudent, 2, studentEmail)
+	card := h.seedCard(t, tutor.id, 3, domain.RelationshipProvisional, &student.id)
+	h.seedLedgerHistory(t, card)
+	history := h.attachedHistory(t, card)
+	beforeTutor, beforeStudent := h.readyExportOf(t, tutor), h.readyExportOf(t, student)
+
+	removed := h.removeStudent(t, tutor.token, card)
+	h.tick(t)
+
+	h.mustAnswer(t, removed, http.StatusOK)
+	h.checkFinanceTransfer(t, card, decodeRemoval(t, removed).NewCard.ID, history, 50000, 900)
+	h.assertWithdrawn(t, beforeTutor, domain.ExportCauseRelationshipDiscarded, true)
+	h.assertWithdrawn(t, beforeStudent, domain.ExportCauseRelationshipDiscarded, true)
+}
+
+func TestCarryOverAndUndoKeepExportsReady(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	world := h.exportWorld(t)
+	card, token, recipient := world.firstCard.ID, world.tutor.token, world.first.id.String()
+	shared := h.ledgerOfOrigin(t, card, domain.LedgerShared)
+	private := manualMoney(card, "payments", moneyDestination(shared, "", "")).post(t, h, token, "private")
+	tutor, student := h.readyExportOf(t, world.tutor), h.readyExportOf(t, world.first)
+
+	legs := moneyEntries(t, carryMoney(card, private.LedgerID, shared, recipient, moneyAmount).send(t, h, token, "carry"), 2)
+	transfer := checkTransfer(t, legs, private.LedgerID, shared, "", moneyAmount)
+	undo := moneyEntries(t, undoMoney(transfer, shared, recipient, moneyAmount).send(t, h, token, "undo"), 2)
+
+	checkTransfer(t, undo, shared, private.LedgerID, transfer, moneyAmount)
+	h.assertStillReady(t, tutor)
+	h.assertStillReady(t, student)
+}
+
+func TestRejectedMarkCleanupKeepsExportsReady(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	world := h.exportWorld(t)
+	mark := h.pendingPaymentMark(t, world.financeParties(), "mark")
+	h.mustAnswer(t, paymentMarkDecision(mark.ID, "reject").send(t, h, world.tutor.token, "reject"), http.StatusOK)
+	h.at(t, authStart.Add(29*24*time.Hour))
+	tutor := h.readyExportOf(t, h.signedInAgain(t, world.tutor))
+	student := h.readyExportOf(t, h.signedInAgain(t, world.first))
+
+	h.tickAt(t, authStart.Add(31*24*time.Hour))
+
+	if h.countRows(t, "SELECT count(*) FROM payment_marks WHERE id=$1::uuid", mark.ID) != 0 {
+		t.Fatal("cleanup did not remove the rejected mark")
+	}
+	h.assertStillReady(t, tutor)
+	h.assertStillReady(t, student)
+}
+
+func TestDeletingAPendingMarkKeepsExportsReady(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	world := h.exportWorld(t)
+	mark := h.pendingPaymentMark(t, world.financeParties(), "mark")
+	tutor, student := h.readyExportOf(t, world.tutor), h.readyExportOf(t, world.first)
+
+	deleted := h.send(t, http.MethodDelete, deleteMarkPath+mark.ID, "", jsonCall(world.first.token))
+
+	h.mustAnswer(t, deleted, http.StatusNoContent)
+	h.assertStillReady(t, tutor)
+	h.assertStillReady(t, student)
+}
+
+func TestEditingAFinanceRecordKeepsTheTutorsExportReady(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	tutor := h.exportAccountAs(t, domain.RoleTutor, 1, tutorEmail)
+	record := h.createIncome(t, tutor.token, "income")
+	before := h.readyExportOf(t, tutor)
+
+	edited := h.send(t, http.MethodPatch, recordsPath+"/"+record.ID, expensePatch, jsonCall(tutor.token))
+
+	h.mustAnswer(t, edited, http.StatusOK)
+	h.assertStillReady(t, before)
 }

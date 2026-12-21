@@ -303,7 +303,7 @@ No money moves through OVC: no online payments, no acquiring, no invoices, no fi
 - **D17. The export.**
   - **Contents:** a tutor's export gains the sheets Ledger, Payments, Income and expenses and Monthly report. A student's export gains, for each `active` tutor, their shared ledger's entries and their own marks, with no receipt files.
   - **Format:** `data.json` moves to `format_version` 2. Cells stay formula-free under the writer's quote prefix (T-48).
-  - **Invalidation:** the invalidation table gains the hand-over, carry-over, withdrawal and purge effects of D2 to D4.
+  - **Invalidation:** hand-over, withdrawal, merge and account deletion use the existing [invalidation rules](../specs/files.md#retention-and-invalidation). Carry-over and its undo do not withdraw an earlier archive. Neither do mark deletion, rejected mark cleanup or record changes.
 - **D18. Live updates.** Ledger, mark and attendance changes reach clients as `entity.changed` frames with identifiers only, sent to the tutor, and to the `active` student only for changes to their shared ledger and their own marks. A change to a tutor-only ledger sends the student no frame. Frames carry no amounts.
 - **D19. Journeys.** A supplementary Playwright suite, `frontend/e2e/finance.spec.ts`, drives the main journey with the shared fake clock:
   - a card without an account, its lessons and charges, and a payment;

@@ -154,7 +154,7 @@ func TestExportArchiveHoldsTheOwnAccountData(t *testing.T) {
 	if len(archive.entries) != 3 || archive.entries["tables.xlsx"] == nil || !strings.HasPrefix(string(archive.entries["calendar.ics"]), "BEGIN:VCALENDAR\r\n") {
 		t.Fatalf("the archive holds %d entries", len(archive.entries))
 	}
-	if data.FormatVersion != 1 || data.Role != string(domain.RoleTutor) || data.Account.Email != tutorEmail {
+	if data.FormatVersion != 2 || data.Role != string(domain.RoleTutor) || data.Account.Email != tutorEmail {
 		t.Fatalf("the data copy holds %+v", data)
 	}
 }

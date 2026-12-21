@@ -340,11 +340,76 @@ func decodeSpreadsheetEscapes(text string) string {
 	return decoded.String()
 }
 
+type workbookStyles struct {
+	Formats []struct {
+		ID   string `xml:"numFmtId,attr"`
+		Code string `xml:"formatCode,attr"`
+	} `xml:"numFmts>numFmt"`
+	Cells []struct {
+		Format      string `xml:"numFmtId,attr"`
+		Apply       bool   `xml:"applyNumberFormat,attr"`
+		QuotePrefix bool   `xml:"quotePrefix,attr"`
+	} `xml:"cellXfs>xf"`
+}
+
+func (opened openedWorkbook) styles(t *testing.T) workbookStyles {
+	t.Helper()
+	var styles workbookStyles
+	if err := xml.Unmarshal(opened.parts["xl/styles.xml"], &styles); err != nil {
+		t.Fatal(err)
+	}
+	return styles
+}
+
+func TestWorkbookWritesKopecksAsExactRoubleValues(t *testing.T) {
+	row := writeOneRow("Ledger", exportformat.Money(123450), exportformat.Money(-123450), exportformat.Money(-1),
+		exportformat.Money(0), exportformat.Money(math.MinInt64), exportformat.Money(math.MaxInt64))
+
+	opened := buildWorkbook(t, exportformat.RowsPerSheet, row)
+
+	cells := opened.sheet(t, "1").Rows[1].Cells
+	want := []string{"1234.50", "-1234.50", "-0.01", "0.00", "-92233720368547758.08", "92233720368547758.07"}
+	if len(cells) != len(want) {
+		t.Fatalf("money cells = %d; want %d", len(cells), len(want))
+	}
+	for index, cell := range cells {
+		if cell.Type != "" || cell.Formula != nil || cell.Style != "3" || cell.Value != want[index] {
+			t.Errorf("cell = %+v; want number %s with style 3", cell, want[index])
+		}
+	}
+	styles := opened.styles(t)
+	if len(styles.Cells) < 4 || !styles.Cells[3].Apply {
+		t.Fatalf("missing money style in %+v", styles.Cells)
+	}
+	for _, format := range styles.Formats {
+		if format.ID == styles.Cells[3].Format && format.Code == "#,##0.00" {
+			return
+		}
+	}
+	t.Fatal("money style does not use #,##0.00")
+}
+
+func TestWorkbookWritesCalendarDatesWithoutTimeOrZoneConversion(t *testing.T) {
+	day := time.Date(2030, 3, 11, 1, 30, 0, 0, time.FixedZone("Moscow", 3*60*60))
+
+	opened := buildWorkbook(t, exportformat.RowsPerSheet, writeOneRow("Payments", exportformat.DateOnly(day)))
+
+	cell := opened.sheet(t, "1").Rows[1].Cells[0]
+	if cell.Type != "" || cell.Formula != nil || cell.Value != "47553" || cell.Style != "4" {
+		t.Fatalf("cell = %+v; want calendar day 47553 with style 4", cell)
+	}
+	styles := opened.styles(t)
+	if len(styles.Cells) < 5 || !styles.Cells[4].Apply || styles.Cells[4].Format != "14" {
+		t.Fatalf("want the built-in date-only format in %+v", styles.Cells)
+	}
+}
+
 func TestWorkbookTextCellsCarryTheQuotePrefixStyle(t *testing.T) {
 	opened := buildWorkbook(t, exportformat.RowsPerSheet, writeOneRow("Messages", exportformat.Text("=1+1")))
 
 	cell := opened.sheet(t, "1").Rows[1].Cells[0]
-	if cell.Style != "2" || !strings.Contains(string(opened.parts["xl/styles.xml"]), `quotePrefix="1"/></cellXfs>`) {
+	styles := opened.styles(t)
+	if cell.Style != "2" || len(styles.Cells) < 3 || !styles.Cells[2].QuotePrefix {
 		t.Fatalf("text cell style %q; want the third style, which sets the quote prefix", cell.Style)
 	}
 }

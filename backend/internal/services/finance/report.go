@@ -41,23 +41,8 @@ func (s *Service) Report(ctx context.Context, tutor domain.UserID, month string)
 		if first.Before(current.AddMonths(-12)) || first.After(current.AddMonths(12)) {
 			return ErrReportMonth
 		}
-		previous := first.AddMonths(-1)
-		since := schedule.StartInstant(first, domain.LocalTime{}, zone)
-		until := schedule.StartInstant(first.AddMonths(1), domain.LocalTime{}, zone)
-		report.Current, err = monthFigures(ctx, repos.Finance, tutor, first, since, until)
-		if err != nil {
-			return err
-		}
-		report.Previous, err = monthFigures(ctx, repos.Finance, tutor, previous, schedule.StartInstant(previous, domain.LocalTime{}, zone), since)
-		if err != nil || first.Before(current) {
-			return err
-		}
-		lessons, err := repos.Finance.ReportForecast(ctx, tutor, since, until)
-		if err != nil {
-			return err
-		}
-		report.Forecast = forecast(lessons)
-		return nil
+		report, err = ReportIn(ctx, repos, tutor, first, current, zone)
+		return err
 	})
 	if errors.Is(err, ErrReportTimezone) {
 		s.logger.LogAttrs(ctx, slog.LevelError, "finance.report_failed", slog.String("tutor_id", tutor.String()), slog.String("kind", "invalid_timezone"))
@@ -66,6 +51,28 @@ func (s *Service) Report(ctx context.Context, tutor domain.UserID, month string)
 		return schemas.FinanceReport{}, scoped(err)
 	}
 	s.logger.LogAttrs(ctx, slog.LevelInfo, "finance.report_read", slog.String("tutor_id", tutor.String()))
+	return report, nil
+}
+
+func ReportIn(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, first, current domain.LocalDate, zone *time.Location) (schemas.FinanceReport, error) {
+	var report schemas.FinanceReport
+	var err error
+	previous := first.AddMonths(-1)
+	since := schedule.StartInstant(first, domain.LocalTime{}, zone)
+	until := schedule.StartInstant(first.AddMonths(1), domain.LocalTime{}, zone)
+	report.Current, err = monthFigures(ctx, repos.Finance, tutor, first, since, until)
+	if err != nil {
+		return report, err
+	}
+	report.Previous, err = monthFigures(ctx, repos.Finance, tutor, previous, schedule.StartInstant(previous, domain.LocalTime{}, zone), since)
+	if err != nil || first.Before(current) {
+		return report, err
+	}
+	lessons, err := repos.Finance.ReportForecast(ctx, tutor, since, until)
+	if err != nil {
+		return report, err
+	}
+	report.Forecast = forecast(lessons)
 	return report, nil
 }
 

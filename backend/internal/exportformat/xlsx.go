@@ -28,6 +28,8 @@ const (
 	xmlDeclaration       = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
 	dateStyle            = 1
 	textStyle            = 2
+	moneyStyle           = 3
+	dateOnlyStyle        = 4
 	maxSheetParts        = 99
 )
 
@@ -47,6 +49,8 @@ const (
 	cellText
 	cellNumber
 	cellDate
+	cellMoney
+	cellDateOnly
 )
 
 type Cell struct {
@@ -70,6 +74,21 @@ func Integer(number int64) Cell {
 
 func Date(wallClock time.Time) Cell {
 	return Cell{kind: cellDate, date: wallClock}
+}
+
+func Money(kopecks int64) Cell {
+	roubles, remainder := kopecks/100, kopecks%100
+	sign := ""
+	if kopecks < 0 {
+		sign = "-"
+		roubles, remainder = -roubles, -remainder
+	}
+	return Cell{kind: cellMoney, text: fmt.Sprintf("%s%d.%02d", sign, roubles, remainder)}
+}
+
+func DateOnly(day time.Time) Cell {
+	midnight := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
+	return Cell{kind: cellDateOnly, date: midnight}
 }
 
 func Empty() Cell {
@@ -228,6 +247,11 @@ func writeCell(row *bytes.Buffer, reference string, cell Cell) error {
 			return ErrNumberNotFinite
 		}
 		row.WriteString(`<c r="` + reference + `"><v>` + strconv.FormatFloat(cell.number, 'g', -1, 64) + `</v></c>`)
+	case cellMoney:
+		row.WriteString(`<c r="` + reference + `" s="` + strconv.Itoa(moneyStyle) + `"><v>` + cell.text + `</v></c>`)
+	case cellDateOnly:
+		days := (cell.date.Unix() - spreadsheetEpoch.Unix()) / (24 * 60 * 60)
+		row.WriteString(`<c r="` + reference + `" s="` + strconv.Itoa(dateOnlyStyle) + `"><v>` + strconv.FormatInt(days, 10) + `</v></c>`)
 	case cellDate:
 		row.WriteString(`<c r="` + reference + `" s="` + strconv.Itoa(dateStyle) + `"><v>` +
 			strconv.FormatFloat(spreadsheetSerial(cell.date), 'f', -1, 64) + `</v></c>`)
@@ -383,14 +407,17 @@ func (workbook *Workbook) workbookRelations() (string, error) {
 
 func stylesPart() (string, error) {
 	return xmlDeclaration + `<styleSheet xmlns="` + spreadsheetNamespace + `">` +
-		`<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd hh:mm"/></numFmts>` +
+		`<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd hh:mm"/>` +
+		`<numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts>` +
 		`<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>` +
 		`<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>` +
 		`<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
 		`<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-		`<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+		`<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
 		`<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
-		`<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" quotePrefix="1"/></cellXfs>` +
+		`<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" quotePrefix="1"/>` +
+		`<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
+		`<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>` +
 		`</styleSheet>`, nil
 }
 

@@ -216,6 +216,9 @@ func TestExportSchemasEmbedNoCustomMarshaler(t *testing.T) {
 }
 
 var studentSheetRoots = map[core.ExportSheet]string{
+	core.ExportSheetBalanceHistory: "StudentExportFinance",
+	core.ExportSheetStudentMarks:   "StudentExportFinance",
+
 	core.ExportSheetProgram: "StudentExportProgramLesson",
 	core.ExportSheetTutors:  "MyTutor", core.ExportSheetLessons: "StudentExportLesson", core.ExportSheetHomework: "StudentAssignmentItem",
 	core.ExportSheetAnswers: "StudentExportSubmission", core.ExportSheetFeedback: "StudentExportSubmission",
@@ -326,6 +329,11 @@ func TestStudentSheetColumnsProjectStudentFields(t *testing.T) {
 }
 
 var tutorSheetRoots = map[core.ExportSheet]string{
+	core.ExportSheetLedger:   "TutorExportFinanceEntry",
+	core.ExportSheetPayments: "TutorExportPaymentRow",
+	core.ExportSheetRecords:  "TutorExportFinanceRecord",
+	core.ExportSheetReports:  "TutorExportFinanceReport",
+
 	core.ExportSheetProgram:  "TutorExportProgramLesson",
 	core.ExportSheetStudents: "TutorExportCard", core.ExportSheetGroups: "TutorExportGroup", core.ExportSheetGroupMembers: "TutorExportGroup",
 	core.ExportSheetLessons: "TutorExportLesson", core.ExportSheetSeries: "LessonSeries", core.ExportSheetIssues: "TutorExportIssue",
@@ -335,6 +343,7 @@ var tutorSheetRoots = map[core.ExportSheet]string{
 }
 
 var pinnedTutorExportEmbeddings = map[string]string{
+	"TutorExportFinanceLedger": "FinanceLedger", "TutorExportFinanceReport": "FinanceReport",
 	"TutorExportCard":          "StudentCard",
 	"TutorExportGroup":         "Group",
 	"TutorExportLesson":        "LessonDetail",
@@ -408,5 +417,129 @@ func TestTutorExportSchemasEmbedOnlyTheirPinnedRouteSchemas(t *testing.T) {
 	}
 	if _, found := structs["TutorExportSubmission"]; !found {
 		t.Fatal("the tutor export submission schema is missing")
+	}
+}
+
+func exportFieldKeys(st *types.Struct) []string {
+	var keys []string
+	for i := range st.NumFields() {
+		field := st.Field(i)
+		if nested, ok := structOf(field.Type()); ok && field.Embedded() {
+			keys = append(keys, exportFieldKeys(nested)...)
+		} else if key := jsonName(st.Tag(i)); key != "" && key != "-" {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func TestFinanceExportFieldsMatchTheirProjections(t *testing.T) {
+	pkg := checkPackage(t, "internal/schemas", nil).typed
+	keys := func(name string) []string {
+		t.Helper()
+		obj := pkg.Scope().Lookup(name)
+		if obj == nil {
+			t.Fatal(name)
+		}
+		st, ok := structOf(obj.Type())
+		if !ok {
+			t.Fatal(name)
+		}
+		return exportFieldKeys(st)
+	}
+	fields := map[string][]string{
+		"TutorExportFinanceEntry":   {"FinanceEntry", "starts_at", "student", "mark_id"},
+		"TutorExportPaymentMark":    {"PaymentMark", "relationship_id", "student"},
+		"TutorExportFinanceRecord":  {"FinanceRecord"},
+		"StudentExportFinanceEntry": {"StudentFinanceEntry"},
+		"StudentExportPaymentMark":  {"PaymentMark"},
+		"StudentExportFinance":      {"", "tutor", "tutor_name", "entries", "marks"},
+	}
+	for item, route := range fields {
+		want := slices.Clone(route[1:])
+		if route[0] != "" {
+			for _, key := range keys(route[0]) {
+				if key != "receipt" {
+					want = append(want, key)
+				}
+			}
+		}
+		slices.Sort(want)
+		if got := keys(item); !slices.Equal(got, want) {
+			t.Errorf("%s keys %v, want %v", item, got, want)
+		}
+	}
+	student, _ := structOf(pkg.Scope().Lookup("StudentExportFinance").Type())
+	for key, name := range map[string]string{"tutor": "StudentFinanceTutor", "entries": "StudentExportFinanceEntry", "marks": "StudentExportPaymentMark"} {
+		typ, ok := jsonField(student, key)
+		want := pkg.Scope().Lookup(name).Type()
+		if key != "tutor" {
+			want = types.NewSlice(want)
+		}
+		if !ok || !types.Identical(typ, want) {
+			t.Errorf("unexpected student finance type for %s", key)
+		}
+	}
+	if !slices.Equal(keys("StudentFinanceTutor"), []string{"balance", "relationship_id", "tutor_id"}) {
+		t.Error("unexpected tutor fields in student finance")
+	}
+	for _, key := range keys("TutorExportPaymentRow") {
+		if key == "source" {
+			continue
+		}
+		prefix, field, _ := strings.Cut(key, "_")
+		root := map[string]string{"entry": "TutorExportFinanceEntry", "mark": "TutorExportPaymentMark"}[prefix]
+		if root == "" || !slices.Contains(keys(root), field) {
+			t.Errorf("unmapped payment column %s", key)
+		}
+	}
+}
+
+func TestExportSchemasNeverReferToReceipts(t *testing.T) {
+	checked := checkPackage(t, "internal/schemas", nil)
+	scope := checked.typed.Scope()
+	receipt := scope.Lookup("FinanceReceipt").Type()
+	seen := map[types.Type]bool{}
+	var walk func(types.Type, string)
+	walk = func(typ types.Type, path string) {
+		if seen[typ] {
+			return
+		}
+		seen[typ] = true
+		if types.Identical(typ, receipt) {
+			t.Errorf("%s contains a receipt", path)
+			return
+		}
+		switch v := typ.(type) {
+		case *types.Pointer:
+			walk(v.Elem(), path)
+		case *types.Slice:
+			walk(v.Elem(), path)
+		case *types.Array:
+			walk(v.Elem(), path)
+		case *types.Map:
+			walk(v.Elem(), path)
+		case *types.Named:
+			walk(v.Underlying(), path)
+		case *types.Alias:
+			walk(types.Unalias(v), path)
+		case *types.Struct:
+			for i := range v.NumFields() {
+				if !v.Field(i).Exported() {
+					continue
+				}
+				key := jsonName(v.Tag(i))
+				if strings.HasPrefix(key, "receipt") {
+					t.Errorf("%s has key %s", path, key)
+				}
+				walk(v.Field(i).Type(), path+"."+v.Field(i).Name())
+			}
+		}
+	}
+	for _, name := range scope.Names() {
+		if strings.HasPrefix(name, "StudentExport") || strings.HasPrefix(name, "TutorExport") {
+			walk(scope.Lookup(name).Type(), name)
+		}
 	}
 }

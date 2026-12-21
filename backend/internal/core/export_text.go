@@ -10,6 +10,13 @@ type ExportSheetText struct {
 type ExportSheet string
 
 const (
+	ExportSheetBalanceHistory ExportSheet = "balance_history"
+	ExportSheetStudentMarks   ExportSheet = "payment_marks"
+	ExportSheetLedger         ExportSheet = "ledger_entries"
+	ExportSheetPayments       ExportSheet = "payments"
+	ExportSheetRecords        ExportSheet = "finance_records"
+	ExportSheetReports        ExportSheet = "monthly_reports"
+
 	ExportSheetProgram  ExportSheet = "program_lessons"
 	ExportSheetTutors   ExportSheet = "tutors"
 	ExportSheetLessons  ExportSheet = "lessons"
@@ -51,7 +58,7 @@ type ExportText struct {
 
 func StudentExportSheets() []ExportSheet {
 	return []ExportSheet{
-		ExportSheetTutors, ExportSheetProgram, ExportSheetLessons, ExportSheetHomework, ExportSheetAnswers, ExportSheetFeedback, ExportSheetMessages, ExportSheetFiles,
+		ExportSheetTutors, ExportSheetProgram, ExportSheetLessons, ExportSheetHomework, ExportSheetAnswers, ExportSheetFeedback, ExportSheetBalanceHistory, ExportSheetStudentMarks, ExportSheetMessages, ExportSheetFiles,
 	}
 }
 
@@ -83,6 +90,10 @@ func StudentExportColumns(sheet ExportSheet) []ExportColumn {
 		return []ExportColumn{
 			{Key: "title"}, {Key: "review.feedback"}, {Key: "blocks.prompt"}, {Key: "review.items.comment"}, {Key: "review.items.corrected_files.path"},
 		}
+	case ExportSheetBalanceHistory:
+		return []ExportColumn{{Key: "tutor_name"}, {Key: "entries.created_at", Date: true}, {Key: "entries.kind"}, {Key: "entries.amount"}, {Key: "entries.starts_at", Date: true}, {Key: "entries.lesson_title"}, {Key: "entries.group"}, {Key: "entries.attendance"}, {Key: "entries.reason"}, {Key: "entries.note"}, {Key: "entries.id"}, {Key: "entries.reversed_entry_id"}}
+	case ExportSheetStudentMarks:
+		return []ExportColumn{{Key: "tutor_name"}, {Key: "marks.paid_on"}, {Key: "marks.amount"}, {Key: "marks.note"}, {Key: "marks.state"}, {Key: "marks.reject_reason"}, {Key: "marks.id"}, {Key: "marks.payment_entry_id"}}
 	case ExportSheetMessages:
 		return []ExportColumn{
 			{Key: "channel.label"}, {Key: "messages.created_at", Date: true}, {Key: "messages.sender_label"}, {Key: "messages.body"},
@@ -92,7 +103,7 @@ func StudentExportColumns(sheet ExportSheet) []ExportColumn {
 	case ExportSheetFiles:
 		return []ExportColumn{{Key: "path"}, {Key: "filename"}, {Key: "media_type"}, {Key: "size_bytes"}, {Key: "sha256"}, {Key: "references"}}
 	case ExportSheetStudents, ExportSheetGroups, ExportSheetGroupMembers, ExportSheetSeries, ExportSheetIssues, ExportSheetSubmissions,
-		ExportSheetReviews, ExportSheetLibrary, ExportSheetBankTasks, ExportSheetBasket:
+		ExportSheetLedger, ExportSheetPayments, ExportSheetRecords, ExportSheetReports, ExportSheetReviews, ExportSheetLibrary, ExportSheetBankTasks, ExportSheetBasket:
 	}
 	return nil
 }
@@ -100,7 +111,7 @@ func StudentExportColumns(sheet ExportSheet) []ExportColumn {
 func TutorExportSheets() []ExportSheet {
 	return []ExportSheet{
 		ExportSheetStudents, ExportSheetGroups, ExportSheetGroupMembers, ExportSheetProgram, ExportSheetLessons, ExportSheetSeries, ExportSheetIssues,
-		ExportSheetSubmissions, ExportSheetAnswers, ExportSheetReviews, ExportSheetLibrary, ExportSheetBankTasks, ExportSheetBasket,
+		ExportSheetSubmissions, ExportSheetAnswers, ExportSheetReviews, ExportSheetLibrary, ExportSheetLedger, ExportSheetPayments, ExportSheetRecords, ExportSheetReports, ExportSheetBankTasks, ExportSheetBasket,
 		ExportSheetMessages, ExportSheetFiles,
 	}
 }
@@ -165,9 +176,17 @@ func TutorExportColumns(sheet ExportSheet) []ExportColumn {
 		return []ExportColumn{
 			{Key: "position"}, {Key: "bank"}, {Key: "title"}, {Key: "subject.name"}, {Key: "section.name"}, {Key: "topic.name"}, {Key: "source_name"},
 		}
+	case ExportSheetLedger:
+		return []ExportColumn{{Key: "created_at", Date: true}, {Key: "student"}, {Key: "ledger_kind"}, {Key: "kind"}, {Key: "signed_amount"}, {Key: "starts_at", Date: true}, {Key: "lesson_title"}, {Key: "participant_relationship_id"}, {Key: "reason"}, {Key: "note"}, {Key: "note_visible"}, {Key: "id"}, {Key: "ledger_id"}, {Key: "reversed_entry_id"}, {Key: "transfer_id"}}
+	case ExportSheetPayments:
+		return []ExportColumn{{Key: "source"}, {Key: "entry_student"}, {Key: "entry_id"}, {Key: "entry_mark_id"}, {Key: "entry_payment_date"}, {Key: "entry_amount"}, {Key: "entry_note"}, {Key: "mark_student"}, {Key: "mark_id"}, {Key: "mark_paid_on"}, {Key: "mark_amount"}, {Key: "mark_note"}, {Key: "mark_state"}, {Key: "mark_reject_reason"}, {Key: "mark_payment_entry_id"}}
+	case ExportSheetRecords:
+		return []ExportColumn{{Key: "kind"}, {Key: "occurred_on"}, {Key: "amount"}, {Key: "category"}, {Key: "note"}}
+	case ExportSheetReports:
+		return []ExportColumn{{Key: "current.month"}, {Key: "current.earned"}, {Key: "current.received"}, {Key: "current.corrections_up"}, {Key: "current.corrections_down"}, {Key: "current.other_income"}, {Key: "current.expenses"}, {Key: "current.net"}, {Key: "current.held"}, {Key: "current.cancelled"}, {Key: "current.load_minutes"}, {Key: "forecast.amount"}, {Key: "forecast.lessons"}, {Key: "forecast.unpriced"}, {Key: "forecast.awaiting_charge"}}
 	case ExportSheetMessages, ExportSheetFiles:
 		return StudentExportColumns(sheet)
-	case ExportSheetTutors, ExportSheetHomework, ExportSheetFeedback:
+	case ExportSheetBalanceHistory, ExportSheetStudentMarks, ExportSheetTutors, ExportSheetHomework, ExportSheetFeedback:
 	}
 	return nil
 }
@@ -196,7 +215,9 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetFeedback: {Title: "Feedback", Headers: []string{
 				"Assignment", "Feedback", "Question", "Comment", "Corrected files",
 			}},
-			ExportSheetProgram: {Title: "Program lessons", Headers: []string{"Program", "Lesson ID", "Position", "Title", "Content", "Materials"}},
+			ExportSheetProgram:        {Title: "Program lessons", Headers: []string{"Program", "Lesson ID", "Position", "Title", "Content", "Materials"}},
+			ExportSheetBalanceHistory: {Title: "Balance history", Headers: []string{"Tutor", "Written (%s)", "Kind", "Amount", "Lesson start (%s)", "Lesson", "Group", "Attendance", "Reason", "Note", "Entry ID", "Reversed entry ID"}},
+			ExportSheetStudentMarks:   {Title: "Payment marks", Headers: []string{"Tutor", "Payment date", "Amount", "Note", "State", "Rejection reason", "Mark ID", "Payment ID"}},
 			ExportSheetMessages: {Title: "Messages", Headers: []string{
 				"Chat", "Sent (%s)", "Sender", "Text", "Edited (%s)", "Reply to", "Files", "Reactions",
 			}},
@@ -240,7 +261,11 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetBasket: {Title: "Basket", Headers: []string{
 				"Position", "Bank", "Title", "Subject", "Section", "Topic", "Source",
 			}},
-			ExportSheetProgram: {Title: "Program lessons", Headers: []string{"Program", "Lesson ID", "Position", "Title", "Content", "Materials"}},
+			ExportSheetProgram:  {Title: "Program lessons", Headers: []string{"Program", "Lesson ID", "Position", "Title", "Content", "Materials"}},
+			ExportSheetLedger:   {Title: "Ledger", Headers: []string{"Written (%s)", "Student", "Ledger kind", "Entry kind", "Amount", "Lesson start (%s)", "Lesson", "Participant ID", "Reason", "Note", "Note visible", "Entry ID", "Ledger ID", "Reversed entry ID", "Transfer ID"}},
+			ExportSheetPayments: {Title: "Payments", Headers: []string{"Source", "Student (payment)", "Payment ID", "Original mark ID", "Payment date", "Payment amount", "Tutor note", "Student (mark)", "Mark ID", "Marked date", "Marked amount", "Student note", "State", "Rejection reason", "Linked payment ID"}},
+			ExportSheetRecords:  {Title: "Income and expenses", Headers: []string{"Kind", "Date", "Amount", "Category", "Note"}},
+			ExportSheetReports:  {Title: "Monthly report", Headers: []string{"Month", "Earned", "Received", "Upward corrections", "Downward corrections", "Other income", "Expenses", "Net", "Held", "Cancelled", "Minutes", "Forecast", "Forecast lessons", "Unpriced", "Awaiting charge"}},
 			ExportSheetMessages: {Title: "Messages", Headers: []string{
 				"Chat", "Sent (%s)", "Sender", "Text", "Edited (%s)", "Reply to", "Files", "Reactions",
 			}},
@@ -278,7 +303,9 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetFeedback: {Title: "Отзывы", Headers: []string{
 				"Задание", "Отзыв", "Вопрос", "Комментарий", "Исправленные файлы",
 			}},
-			ExportSheetProgram: {Title: "Уроки программ", Headers: []string{"Программа", "Идентификатор урока", "Позиция", "Название", "Содержание", "Материалы"}},
+			ExportSheetProgram:        {Title: "Уроки программ", Headers: []string{"Программа", "Идентификатор урока", "Позиция", "Название", "Содержание", "Материалы"}},
+			ExportSheetBalanceHistory: {Title: "История расчётов", Headers: []string{"Преподаватель", "Дата записи (%s)", "Вид", "Сумма", "Начало урока (%s)", "Урок", "Группа", "Посещение", "Причина", "Заметка", "ID записи", "ID отменённой записи"}},
+			ExportSheetStudentMarks:   {Title: "Отметки об оплате", Headers: []string{"Преподаватель", "Дата оплаты", "Сумма", "Заметка", "Статус", "Причина отказа", "ID отметки", "ID оплаты"}},
 			ExportSheetMessages: {Title: "Сообщения", Headers: []string{
 				"Чат", "Отправлено (%s)", "Отправитель", "Текст", "Изменено (%s)", "Ответ на", "Файлы", "Реакции",
 			}},
@@ -322,7 +349,11 @@ var exportTexts = map[domain.Language]ExportText{
 			ExportSheetBasket: {Title: "Подборка", Headers: []string{
 				"Позиция", "Банк", "Название", "Предмет", "Раздел", "Тема", "Источник",
 			}},
-			ExportSheetProgram: {Title: "Уроки программ", Headers: []string{"Программа", "Идентификатор урока", "Позиция", "Название", "Содержание", "Материалы"}},
+			ExportSheetProgram:  {Title: "Уроки программ", Headers: []string{"Программа", "Идентификатор урока", "Позиция", "Название", "Содержание", "Материалы"}},
+			ExportSheetLedger:   {Title: "Журнал расчётов", Headers: []string{"Дата записи (%s)", "Ученик", "Вид счёта", "Вид записи", "Сумма", "Начало урока (%s)", "Урок", "ID участника", "Причина", "Заметка", "Заметка видна ученику", "ID записи", "ID счёта", "ID отменённой записи", "ID переноса"}},
+			ExportSheetPayments: {Title: "Оплаты", Headers: []string{"Источник", "Ученик (оплата)", "ID оплаты", "ID исходной отметки", "Дата оплаты", "Сумма оплаты", "Заметка преподавателя", "Ученик (отметка)", "ID отметки", "Дата в отметке", "Сумма в отметке", "Заметка ученика", "Статус", "Причина отказа", "ID связанной оплаты"}},
+			ExportSheetRecords:  {Title: "Доходы и расходы", Headers: []string{"Вид", "Дата", "Сумма", "Категория", "Заметка"}},
+			ExportSheetReports:  {Title: "Отчёт за месяц", Headers: []string{"Месяц", "Начислено", "Получено", "Корректировки вверх", "Корректировки вниз", "Прочие доходы", "Расходы", "Итого", "Проведено", "Отменено", "Минуты", "Прогноз", "Уроков в прогнозе", "Без цены", "Ожидают начисления"}},
 			ExportSheetMessages: {Title: "Сообщения", Headers: []string{
 				"Чат", "Отправлено (%s)", "Отправитель", "Текст", "Изменено (%s)", "Ответ на", "Файлы", "Реакции",
 			}},

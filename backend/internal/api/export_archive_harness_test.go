@@ -27,6 +27,7 @@ const (
 type archiveCell struct {
 	Reference string  `xml:"r,attr"`
 	Type      string  `xml:"t,attr"`
+	Style     string  `xml:"s,attr"`
 	Formula   *string `xml:"f"`
 	Value     string  `xml:"v"`
 	Inline    string  `xml:"is>t"`
@@ -65,6 +66,7 @@ type studentDataCopy struct {
 type studentArchive struct {
 	entries  map[string][]byte
 	parts    map[string][]byte
+	names    []string
 	sheets   map[string][][]archiveCell
 	calendar string
 	data     studentDataCopy
@@ -111,6 +113,7 @@ func openStudentArchive(t *testing.T, downloaded downloadedArchive) studentArchi
 		for _, row := range parsed.Rows {
 			rows = append(rows, row.Cells)
 		}
+		archive.names = append(archive.names, sheet.Name)
 		archive.sheets[sheet.Name] = rows
 	}
 	archive.calendar = strings.ReplaceAll(string(downloaded.entries["calendar.ics"]), "\r\n ", "")

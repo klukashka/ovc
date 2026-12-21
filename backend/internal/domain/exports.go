@@ -103,7 +103,7 @@ const (
 	ExportRecoveryBudget      = 20 * time.Second
 	ExportExpireBatch         = 100
 	ExportExpireRounds        = 10
-	ExportFormatVersion       = 1
+	ExportFormatVersion       = 2
 	ExportInvalidationBatch   = 1000
 	ExportReadPage            = 500
 	ExportUserLockNamespace   = 0x4f564345

@@ -36,7 +36,8 @@ const (
 )
 
 var tutorDataKeys = []string{
-	"account", "bank_basket", "bank_tasks", "exported_at", "files", "format_version", "groups", "issues", "lessons", "library_folders", "library_items", "messages", "program_lessons", "role",
+	"account", "bank_basket", "bank_tasks", "exported_at", "files", "finance_records", "format_version", "groups", "issues",
+	"ledger_entries", "ledgers", "lessons", "library_folders", "library_items", "messages", "monthly_reports", "payment_marks", "program_lessons", "role",
 	"series", "students", "submissions", "templates",
 }
 
@@ -55,6 +56,11 @@ type tutorDataCopy struct {
 	Templates      []json.RawMessage              `json:"templates"`
 	BankTasks      []json.RawMessage              `json:"bank_tasks"`
 	BankBasket     []json.RawMessage              `json:"bank_basket"`
+	Ledgers        []json.RawMessage              `json:"ledgers"`
+	LedgerEntries  []json.RawMessage              `json:"ledger_entries"`
+	PaymentMarks   []json.RawMessage              `json:"payment_marks"`
+	FinanceRecords []json.RawMessage              `json:"finance_records"`
+	MonthlyReports []json.RawMessage              `json:"monthly_reports"`
 	Messages       []exportHistory                `json:"messages"`
 	Files          []schemas.TutorExportFileEntry `json:"files"`
 }
@@ -853,6 +859,7 @@ func TestTutorExportFormats(t *testing.T) {
 	lesson := oneOffFor(world.firstCard.ID, "2030-03-12", "10:00")
 	lesson.Title, lesson.Description = "Plan; ATTACH:x", &description
 	lessonID := h.scheduled(t, world.tutor.token, lesson).Lessons[0].ID
+	h.seedFinanceFormats(t, world)
 	const note = "=271+828"
 	h.seedPrivateLessonNote(t, world.tutor.token, lessonID, note)
 	question := blockID(87, 1)
@@ -865,6 +872,7 @@ func TestTutorExportFormats(t *testing.T) {
 
 	_, archive := h.tutorArchiveOf(t, h.signedInAgain(t, world.tutor))
 
+	assertFinanceFormats(t, archive)
 	formula, markup := archive.messageRow("=1+2"), archive.messageRow("<b>&amp;</t>")
 	if formula == nil || markup == nil {
 		t.Fatalf("the messages sheet lost formula-like or markup text: %q %q", formula, markup)
@@ -1011,6 +1019,8 @@ func TestATutorsExportAfterAStudentsPurgeHoldsOnlyTheRelabelledHistory(t *testin
 	upload := h.chatUpload(t, world.second.token, direct, "purged.txt", plainText(64))
 	h.mustAnswer(t, upload, http.StatusCreated)
 	chatFile := uploadedID(t, upload)
+	h.mustAnswer(t, createPaymentMark(world.tutor.id.String()).send(t, h, world.second.token, "purge-mark"), http.StatusOK)
+	h.seedLedgerHistory(t, world.secondCard.ID)
 	h.sent(t, world.second.token, direct, "My last words", chatFile)
 	h.sent(t, world.tutor.token, direct, "The tutor stays")
 	lesson := oneOffFor(world.secondCard.ID, "2030-03-12", "10:00")
@@ -1041,6 +1051,12 @@ func TestATutorsExportAfterAStudentsPurgeHoldsOnlyTheRelabelledHistory(t *testin
 	}
 	if archive.messageRow(removedMessageText) == nil || archive.messageRow("The tutor stays") == nil {
 		t.Error("the tutor's export lacks the relabelled history of the direct chat")
+	}
+	if len(archive.tutor.PaymentMarks) != 0 || archive.holdsAnywhere("Private payment details") {
+		t.Error("the purged student's payment mark survived")
+	}
+	if rows := archive.rows("Ledger"); len(rows) != 1 || !slices.Contains(rows[0], "former_student") || !slices.Contains(rows[0], "correction") {
+		t.Errorf("the relabelled ledger history is %q", rows)
 	}
 	if held := archive.heldTexts("My last words", "purged.txt", "purged-answer.pdf", "Second student", secondExportEmail); len(held) != 0 {
 		t.Errorf("the tutor's export after the purge holds %q", held)
