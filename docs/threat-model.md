@@ -813,3 +813,9 @@ Pending owner review. For T-17 and T-31, bind unsubscribe codes 7 and 8 to their
 ## Morning summary (F9b)
 
 Pending owner review. For T-17 and T-31, require explicit opt-in by an active verified tutor and bind unsubscribe group 9 to the recipient. Recheck preferences, status and local delivery window before sending. For T-18, keep only tutor and local window identifiers in the outbox, recalculate before dispatch and include only counts, local start times and fixed links in the email. Log aggregate job counters without names, addresses, monetary values or timezone strings. For T-20, page by tutor ID in batches of 200 and claim the local date atomically with queue insertion. Require more than twelve hours between markers. See [reminders](../knowledge/specs/finance.md#reminders) and `backend/internal/api/morning_summary_test.go`.
+
+## Proposed video host power management (pending owner review)
+
+[Proposal 0013](proposals/0013-video-host-power.md) currently adds an isolated decision function. It has no cloud credentials, scheduler, provider connection or operator interface.
+
+For T-20, repeated joins and schedule edits could waste compute or interrupt another tutor. Derive demand from authoritative lessons across all tutors. Reject shutdown on uncertainty. Require continuous idle evidence, a new observation under exclusive admission control, and a single durable controller before connecting a stop command. The policy cannot enforce that lock by itself. Limit future credentials to one host and three operations. Exclude personal data, access tokens and signed links from signals, logs and alerts. Monitor readiness, renewal deadlines and stuck transitions independently of the video VM. Keep automatic stops disabled until those controls are verified.
