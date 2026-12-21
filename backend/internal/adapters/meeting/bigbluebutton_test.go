@@ -56,15 +56,17 @@ func TestBigBlueButtonConstructionRefusals(t *testing.T) {
 	fake := newProtocolFake(t)
 	valid := protocolConfig(fake, testLogger())
 	cases := map[string]func(*BigBlueButtonConfig){
-		"plain HTTP endpoint":   func(config *BigBlueButtonConfig) { config.Endpoint = "http://bbb.example/bigbluebutton/api" },
-		"endpoint credentials":  func(config *BigBlueButtonConfig) { config.Endpoint = "https://user@bbb.example/bigbluebutton/api" },
-		"endpoint query":        func(config *BigBlueButtonConfig) { config.Endpoint = "https://bbb.example/api?x=1" },
-		"endpoint without host": func(config *BigBlueButtonConfig) { config.Endpoint = "https:///api" },
-		"plain HTTP public URL": func(config *BigBlueButtonConfig) { config.PublicURL = "http://ovc.example" },
-		"endpoint fragment":     func(config *BigBlueButtonConfig) { config.Endpoint = "https://bbb.example/api#x" },
-		"public credentials":    func(config *BigBlueButtonConfig) { config.PublicURL = "https://user@ovc.example" },
-		"public query":          func(config *BigBlueButtonConfig) { config.PublicURL = "https://ovc.example?x=1" },
-		"public fragment":       func(config *BigBlueButtonConfig) { config.PublicURL = "https://ovc.example#x" },
+		"missing endpoint":        func(config *BigBlueButtonConfig) { config.Endpoint = "" },
+		"missing callback origin": func(config *BigBlueButtonConfig) { config.PublicURL = "" },
+		"plain HTTP endpoint":     func(config *BigBlueButtonConfig) { config.Endpoint = "http://bbb.example/bigbluebutton/api" },
+		"endpoint credentials":    func(config *BigBlueButtonConfig) { config.Endpoint = "https://user@bbb.example/bigbluebutton/api" },
+		"endpoint query":          func(config *BigBlueButtonConfig) { config.Endpoint = "https://bbb.example/api?x=1" },
+		"endpoint without host":   func(config *BigBlueButtonConfig) { config.Endpoint = "https:///api" },
+		"plain HTTP public URL":   func(config *BigBlueButtonConfig) { config.PublicURL = "http://ovc.example" },
+		"endpoint fragment":       func(config *BigBlueButtonConfig) { config.Endpoint = "https://bbb.example/api#x" },
+		"public credentials":      func(config *BigBlueButtonConfig) { config.PublicURL = "https://user@ovc.example" },
+		"public query":            func(config *BigBlueButtonConfig) { config.PublicURL = "https://ovc.example?x=1" },
+		"public fragment":         func(config *BigBlueButtonConfig) { config.PublicURL = "https://ovc.example#x" },
 		"short secret": func(config *BigBlueButtonConfig) {
 			config.Secret = core.NewSecret(strings.Repeat("x", bbbMinSecretBytes-1))
 		},
