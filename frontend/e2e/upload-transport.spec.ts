@@ -239,6 +239,7 @@ test('upload transport › an expired multipart upload refreshes once, removal a
   await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
   await switched.release();
   const switchError = (await switchedFailure).failure()?.errorText;
+  await page.getByRole('button', { name: 'VK ID', exact: true }).waitFor();
   await signInThroughTheApi(page, other);
   await page.goto(`/messages/${nextChannel}`);
 

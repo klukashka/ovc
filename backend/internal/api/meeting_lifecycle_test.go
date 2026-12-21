@@ -54,8 +54,11 @@ func TestMeetingJoinAuthorization(t *testing.T) {
 	t.Run("a reclaim-pending student is not found and spends no slot", testJoinReclaimPending)
 	t.Run("group membership decides and joining adds to the roster", testJoinGroupRoster)
 	t.Run("an absent room closes without ending the lesson", testJoinAbsentRoom)
+	t.Run("restarting a live lesson cannot displace another lesson", testRestartWhileOtherLessonActive)
 	t.Run("provider failure and capacity are distinct refusals", testJoinProviderAndCapacity)
 	t.Run("a provider outage on an open room refuses without closing it", testJoinProviderDownOnOpenRoom)
+	t.Run("concurrent lessons of one tutor share one admission", testJoinDifferentLessons)
+	t.Run("a tutor can switch lessons only after cleanup", testJoinSwitchAfterCleanup)
 	t.Run("the tutor limit refuses before any reservation", testJoinTutorLimit)
 	t.Run("two joins at the last slot admit one under the production guard", testJoinTutorLimitRace)
 	t.Run("a fresh uncertain outcome pauses joining that lesson", testJoinUncertainPause)
@@ -369,6 +372,29 @@ func testJoinAbsentRoom(t *testing.T) {
 	}
 }
 
+func testRestartWhileOtherLessonActive(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	first, _, room := h.liveWithRoom(t, parties)
+	second := groupLesson(t, h, parties)
+	if err := h.provider.EndMeeting(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	expectRefusal(t, "the absent room", h.joinCall(t, parties.studentToken, first), http.StatusConflict, "lesson_not_live")
+	h.at(t, h.now(t).Add(time.Minute))
+	h.tick(t)
+	h.joined(t, parties.tutorToken, second)
+	active := h.currentRoom(t, second)
+
+	refused := h.restartCall(t, parties.tutorToken, first)
+
+	expectRefusal(t, "restart while another lesson is active", refused, http.StatusConflict, "tutor_room_busy")
+	if h.meetingCount(t, first) != 1 || h.currentRoom(t, second) != active || h.providerRooms(t) != 1 {
+		t.Fatal("the refused restart replaced a room")
+	}
+}
+
 func testJoinProviderAndCapacity(t *testing.T) {
 	t.Parallel()
 	h := newMeetingHarness(t)
@@ -443,6 +469,68 @@ func testJoinTutorLimit(t *testing.T) {
 	}
 }
 
+func testJoinDifferentLessons(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	first := h.lessonAt(t, parties.tutorToken, parties.card, firstLessonDate, "18:00")
+	second := h.lessonAt(t, parties.tutorToken, parties.card, firstLessonDate, "18:01")
+
+	reserved := h.unsettled(t)
+	release := h.holdRow(t, "SELECT "+lockedRowPosition+" FROM meeting_recovery_capacity WHERE singleton AND $1::text = 'capacity' FOR UPDATE", "capacity")
+	firstJoin := h.inBackground(first, "join", parties.tutorToken)
+	secondJoin := h.inBackground(second, "join", parties.tutorToken)
+	h.waitForLockWaiters(t, 2)
+
+	release()
+	answers := []response{awaitAnswer(t, firstJoin), awaitAnswer(t, secondJoin)}
+
+	admitted, refused := answers[0], answers[1]
+	if admitted.status != http.StatusOK {
+		admitted, refused = answers[1], answers[0]
+	}
+	if admitted.status != http.StatusOK {
+		t.Fatalf("no join was admitted: %d %s and %d %s", answers[0].status, answers[0].body, answers[1].status, answers[1].body)
+	}
+	expectRefusal(t, "the other lesson", refused, http.StatusConflict, "tutor_room_busy")
+	if h.unsettled(t) != reserved+1 || h.providerRooms(t) != 1 {
+		t.Fatalf("the race left %d unsettled from %d, %d rooms", h.unsettled(t), reserved, h.providerRooms(t))
+	}
+}
+
+func testJoinSwitchAfterCleanup(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	first := oneToOneLesson(t, h, parties)
+	second := groupLesson(t, h, parties)
+	other, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 2, secondTutorEmail)
+	h.shareStudentWith(t, other, parties.student)
+	independent := h.lessonOfSecondTutor(t, other, token, parties.student)
+
+	reached, release := h.createGate.arm()
+	t.Cleanup(release)
+	creating := h.inBackground(first, "join", parties.tutorToken)
+	awaitClosed(t, reached)
+	conflict := h.joinCall(t, parties.tutorToken, second)
+	release()
+	decodeJoin(t, awaitAnswer(t, creating))
+	expectRefusal(t, "another room during creation", conflict, http.StatusConflict, "tutor_room_busy")
+	h.joined(t, parties.tutorToken, first)
+	h.joined(t, token, independent)
+	expectRefusal(t, "a second room", h.joinCall(t, parties.tutorToken, second), http.StatusConflict, "tutor_room_busy")
+	if h.meetingCount(t, second) != 0 || h.providerRooms(t) != 2 || h.lessonState(t, second) != "scheduled" {
+		t.Fatal("the refused join changed the room or lesson")
+	}
+	if decodeLesson(t, h.endCall(t, parties.tutorToken, first)).Status != "ended" {
+		t.Fatal("the first lesson did not end")
+	}
+	expectRefusal(t, "cleanup pending", h.joinCall(t, parties.tutorToken, second), http.StatusConflict, "tutor_room_busy")
+	h.at(t, h.now(t).Add(time.Minute))
+	h.tick(t)
+	h.joined(t, parties.tutorToken, second)
+}
+
 func testJoinTutorLimitRace(t *testing.T) {
 	t.Parallel()
 	h := newMeetingHarness(t)
@@ -490,7 +578,15 @@ func testJoinUncertainPause(t *testing.T) {
 	paused := h.joinCall(t, parties.tutorToken, lesson)
 	rowsWhilePaused, reservedWhilePaused := h.meetingCount(t, lesson), h.unsettled(t)
 	otherLesson := h.joinCall(t, parties.tutorToken, other)
+	if h.unsettled(t) != reserved+1 {
+		t.Fatal("admitting the other lesson lost the uncertain cleanup")
+	}
 	h.at(t, h.now(t).Add(domain.MeetingUncertainPause))
+	expectRefusal(t, "the other room is now active", h.joinCall(t, parties.tutorToken, lesson), http.StatusConflict, "tutor_room_busy")
+	if decodeLesson(t, h.endCall(t, parties.tutorToken, other)).Status != "ended" {
+		t.Fatal("the other lesson did not end")
+	}
+	h.tick(t)
 	afterPause := h.joinCall(t, parties.tutorToken, lesson)
 
 	expectRefusal(t, "the failed join", failed, http.StatusServiceUnavailable, "provider_unavailable")
@@ -531,7 +627,9 @@ func testJoinRequestBudget(t *testing.T) {
 	h := newMeetingHarness(t)
 	parties := h.visibilityParties(t)
 	lesson, _, _ := h.liveWithRoom(t, parties)
-	waiting := oneToOneLesson(t, h, parties)
+	second, secondToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 2, secondTutorEmail)
+	h.shareStudentWith(t, second, parties.student)
+	waiting := h.lessonOfSecondTutor(t, second, secondToken, parties.student)
 	short := h.instance(t, func(dependencies *meetings.LifecycleDependencies) { dependencies.Budget = 200 * time.Millisecond })
 	tooShortForCreate := h.instance(t, func(dependencies *meetings.LifecycleDependencies) {
 		dependencies.Budget = meetings.DefaultRoomTiming().ProviderCall - time.Second
@@ -541,7 +639,7 @@ func testJoinRequestBudget(t *testing.T) {
 
 	restart, restartErr := h.trySendTo(short, http.MethodPost, lessonRoute(lesson, "restart-room"), parties.tutorToken)
 	release()
-	refusedCreate, createErr := h.trySendTo(tooShortForCreate, http.MethodPost, lessonRoute(waiting, "join"), parties.tutorToken)
+	refusedCreate, createErr := h.trySendTo(tooShortForCreate, http.MethodPost, lessonRoute(waiting, "join"), secondToken)
 
 	if err := errors.Join(restartErr, createErr); err != nil {
 		t.Fatal(err)
@@ -785,10 +883,19 @@ func testRaceClientAborts(t *testing.T) {
 		lessons = append(lessons, h.lessonAt(t, parties.tutorToken, parties.card, firstLessonDate, start))
 	}
 
-	for _, lesson := range lessons {
+	for i, lesson := range lessons {
 		before := h.countLogs(`"msg":"meeting.join.`)
 		h.abortedJoin(t, lesson, parties.tutorToken)
 		h.awaitLogs(t, before+1, `"msg":"meeting.join.`)
+		if i < len(lessons)-1 {
+			if h.lessonState(t, lesson) == "live" {
+				if decodeLesson(t, h.endCall(t, parties.tutorToken, lesson)).Status != "ended" {
+					t.Fatal("the aborted lesson did not end")
+				}
+			}
+			h.at(t, h.now(t).Add(time.Minute))
+			h.tick(t)
+		}
 	}
 	h.at(t, h.now(t).Add(2*time.Minute))
 	h.tick(t)
@@ -1795,6 +1902,11 @@ func testIdentityOpaque(t *testing.T) {
 	first := h.participantOf(t, lesson, parties.student)
 
 	h.joined(t, parties.studentToken, lesson)
+	if decodeLesson(t, h.endCall(t, parties.tutorToken, lesson)).Status != "ended" {
+		t.Fatal("the first lesson did not end")
+	}
+	h.at(t, h.now(t).Add(time.Minute))
+	h.tick(t)
 	h.joined(t, parties.tutorToken, later)
 	h.joined(t, parties.studentToken, later)
 

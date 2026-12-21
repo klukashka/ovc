@@ -106,6 +106,8 @@ func (r *router) meetingError(ctx context.Context, event string, err error) erro
 		return NewError(ctx, domain.ErrorNotFound)
 	case errors.Is(err, meetings.ErrUnauthenticated):
 		return NewError(ctx, domain.ErrorUnauthenticated)
+	case errors.Is(err, meetings.ErrTutorRoomBusy):
+		return NewError(ctx, domain.ErrorTutorRoomBusy)
 	case errors.Is(err, meetings.ErrOutsideJoinWindow):
 		return NewError(ctx, domain.ErrorOutsideJoinWindow)
 	case errors.Is(err, meetings.ErrLessonNotLive):
