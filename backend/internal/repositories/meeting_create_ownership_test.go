@@ -646,7 +646,9 @@ func testRoomUncertainPause(t *testing.T) {
 
 	_, paused := f.ensure(t.Context())
 	capacityWhilePaused, rowsWhilePaused := f.capacity(t), f.count(t, "SELECT count(id) FROM meetings")
-	_, otherLesson := f.rooms.Ensure(t.Context(), f.guardOf(f.otherLesson, f.tutor), publishNothing)
+	other, otherLesson := f.rooms.Ensure(t.Context(), f.guardOf(f.otherLesson, f.tutor), publishNothing)
+	meetingRequire(t, otherLesson)
+	meetingRequire(t, f.rooms.Retire(t.Context(), other.Identity, domain.MeetingCloseTutorEnd))
 	_, err = f.clock.Set(t.Context(), instant.Add(domain.MeetingUncertainPause))
 	meetingRequire(t, err)
 	_, afterPause := f.ensure(t.Context())
@@ -657,7 +659,7 @@ func testRoomUncertainPause(t *testing.T) {
 	if capacityWhilePaused != 1 || rowsWhilePaused != 1 {
 		t.Fatalf("the paused call wrote: capacity=%d rows=%d", capacityWhilePaused, rowsWhilePaused)
 	}
-	meetingRequire(t, otherLesson, afterPause)
+	meetingRequire(t, afterPause)
 	if f.capacity(t) != 3 {
 		t.Fatalf("after the pause capacity is %d", f.capacity(t))
 	}

@@ -19,6 +19,7 @@ import (
 var (
 	ErrNotFound          = errors.New("the lesson is outside the caller's scope")
 	ErrUnauthenticated   = errors.New("the session or the account no longer allows the action")
+	ErrTutorRoomBusy     = errors.New("another lesson holds the tutor room")
 	ErrOutsideJoinWindow = errors.New("the lesson is outside its join window")
 	ErrLessonNotLive     = errors.New("the lesson has no usable room for this action")
 	ErrVideoUnavailable  = errors.New("the video workflow is not available in this deployment")
@@ -116,6 +117,8 @@ func refusalReason(err error) string {
 		return string(domain.ErrorNotFound)
 	case errors.Is(err, ErrUnauthenticated):
 		return string(domain.ErrorUnauthenticated)
+	case errors.Is(err, ErrTutorRoomBusy):
+		return string(domain.ErrorTutorRoomBusy)
 	case errors.Is(err, ErrOutsideJoinWindow):
 		return string(domain.ErrorOutsideJoinWindow)
 	case errors.Is(err, ErrLessonNotLive):

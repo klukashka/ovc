@@ -141,6 +141,7 @@ interface ShownControls {
 }
 
 interface ControlsSetup {
+  readonly language?: 'ru' | 'en';
   readonly role?: 'tutor' | 'student';
   readonly rows?: readonly ControlRow[];
   readonly minutesBeforeStart?: number;
@@ -151,6 +152,7 @@ function rowOf(lesson: JoinLesson, showsOpensAt = true): ControlRow {
 }
 
 async function showControls({
+  language = 'ru',
   role = 'tutor',
   rows = [rowOf(first)],
   minutesBeforeStart = 5,
@@ -169,7 +171,7 @@ async function showControls({
   await session.signIn(email, password);
   const scheduler = manualScheduler();
   scheduler.suspend(Date.parse(firstDetail.starts_at) - minutesBeforeStart * minute);
-  const i18n = await createI18n('ru');
+  const i18n = await createI18n(language);
   const tabs = new RoomTabs();
   const queryClient = new QueryClient();
   const tree = (shown: readonly ControlRow[]): ReactElement => (
@@ -320,6 +322,36 @@ describe('joining through the control', () => {
     expect(shown.tabs.only().visited[0]).toContain('room.example');
     expect(shown.container.querySelector('iframe')).toBeNull();
     expect(JSON.stringify(shown.queryClient.getQueryCache().getAll())).not.toContain('room.example');
+  });
+
+  test('a busy tutor sees the room conflict in ru and keeps focus', async () => {
+    const shown = await showControls({ language: 'ru' });
+    shown.server.refuseNextLessonWrite(409, 'tutor_room_busy');
+    const pressed = button('Подключиться к уроку');
+    pressed.focus();
+    fireEvent.click(pressed);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Завершите видеозанятие в другом уроке. Если вы уже завершили его, повторите попытку чуть позже.',
+    );
+    expect(shown.tabs.only().closed).toBe(true);
+    expect(shown.tabs.only().visited).toEqual([]);
+    expect(document.activeElement).toBe(pressed);
+  });
+
+  test('a busy tutor sees the room conflict in en and keeps focus', async () => {
+    const shown = await showControls({ language: 'en' });
+    shown.server.refuseNextLessonWrite(409, 'tutor_room_busy');
+    const pressed = button('Join lesson');
+    pressed.focus();
+    fireEvent.click(pressed);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'End the video session in your other lesson. If you already ended it, try again shortly.',
+    );
+    expect(shown.tabs.only().closed).toBe(true);
+    expect(shown.tabs.only().visited).toEqual([]);
+    expect(document.activeElement).toBe(pressed);
   });
 
   test('a tutor refused outside the join window sees the reason, the tab closes and focus stays', async () => {

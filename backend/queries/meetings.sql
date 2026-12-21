@@ -113,6 +113,18 @@ SELECT ended_hint_checks FROM meetings WHERE lesson_id = @lesson_id AND id = @id
 UPDATE meetings SET ended_hint_until = NULL
 WHERE lesson_id = @lesson_id AND id = @id AND state = 'open' AND ended_hint_checks = sqlc.arg(expected_check)::smallint;
 
+-- name: TutorHasOtherRoom :one
+SELECT EXISTS (
+    SELECT 1 FROM lessons
+    JOIN meetings ON meetings.lesson_id = lessons.id
+    LEFT JOIN meeting_recovery AS recovery ON recovery.meeting_id = meetings.id
+    WHERE lessons.tutor_id = @tutor_id AND lessons.id <> @lesson_id
+        AND (meetings.state <> 'closed' OR (
+            meetings.first_join_at IS NOT NULL AND recovery.meeting_id IS NOT NULL AND recovery.settled_at IS NULL
+            AND meetings.revocation_confirmed_at IS NULL
+        ))
+) AS busy;
+
 -- name: CountUnsettledMeetingsOfTutor :one
 SELECT count(recovery.provider_meeting_id) FROM meeting_recovery AS recovery
 JOIN meetings ON meetings.id = recovery.meeting_id
