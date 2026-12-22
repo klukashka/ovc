@@ -30,6 +30,20 @@ type NewMeeting struct {
 	Now               time.Time
 }
 
+func (r Meetings) CheckBetaHostUnderLessonLock(ctx context.Context, lesson domain.LessonID) error {
+	if _, err := r.queries.LockMeetingRecoveryCapacity(ctx); err != nil {
+		return done(err, "lock video host admission")
+	}
+	fits, err := r.queries.FitsBetaVideoHost(ctx, lesson)
+	if err != nil {
+		return done(err, "check video host admission")
+	}
+	if !fits {
+		return ErrMeetingRecoveryCapacity
+	}
+	return nil
+}
+
 func (r Meetings) CreateUnderLessonLock(ctx context.Context, meeting NewMeeting) error {
 	rows, err := r.queries.CreateMeetingRow(ctx, dbgen.CreateMeetingRowParams{
 		ID: meeting.ID, LessonID: meeting.LessonID, Provider: meeting.Provider,

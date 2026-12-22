@@ -227,6 +227,32 @@ func (q *Queries) FinishMeetingEndedHint(ctx context.Context, arg FinishMeetingE
 	return result.RowsAffected(), nil
 }
 
+const fitsBetaVideoHost = `-- name: FitsBetaVideoHost :one
+WITH occupied AS (
+    SELECT lessons.id, lessons.group_id FROM meeting_recovery AS recovery
+    LEFT JOIN meetings ON meetings.id = recovery.meeting_id
+    LEFT JOIN lessons ON lessons.id = meetings.lesson_id
+    WHERE recovery.provider = 'bbb' AND recovery.settled_at IS NULL
+        AND meetings.revocation_confirmed_at IS NULL
+)
+SELECT EXISTS (
+    SELECT 1 FROM lessons AS requested
+    WHERE requested.id = $1
+        AND (SELECT count(*) FROM occupied) < 4
+        AND NOT EXISTS (
+            SELECT 1 FROM occupied
+            WHERE requested.group_id IS NOT NULL OR occupied.group_id IS NOT NULL OR occupied.id IS NULL
+        )
+) AS fits
+`
+
+func (q *Queries) FitsBetaVideoHost(ctx context.Context, lessonID domain.LessonID) (bool, error) {
+	row := q.db.QueryRow(ctx, fitsBetaVideoHost, lessonID)
+	var fits bool
+	err := row.Scan(&fits)
+	return fits, err
+}
+
 const getCurrentMeetingRow = `-- name: GetCurrentMeetingRow :one
 SELECT id, lesson_id, provider, provider_meeting_id, routing_key, state, create_time, created_at, updated_at, first_join_at, ended_at, close_reason FROM meetings WHERE lesson_id = $1 AND state <> 'closed'
 `

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"ovc/backend/internal/adapters/clock"
@@ -17,7 +18,8 @@ import (
 	"ovc/backend/internal/services/meetings"
 )
 
-func (h *authHarness) conferenceAPI(t *testing.T) (string, string) {
+func (h *authHarness) conferenceAPI(t *testing.T) (string, string, *atomic.Int32) {
+	var creates atomic.Int32
 	t.Helper()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		id, valid := domain.ParseUUID[domain.ProviderMeetingID](req.URL.Query().Get("meetingID"))
@@ -26,6 +28,9 @@ func (h *authHarness) conferenceAPI(t *testing.T) (string, string) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/xml")
+		if req.URL.Path == "/api/create" {
+			creates.Add(1)
+		}
 		body := struct {
 			XMLName xml.Name `xml:"response"`
 			Code    string   `xml:"returncode"`
@@ -54,7 +59,7 @@ func (h *authHarness) conferenceAPI(t *testing.T) (string, string) {
 			Clock: h.clock, Random: h.random, Logger: h.logger, Monotonic: clock.System{}.Now, Timing: meetings.DefaultRoomTiming(),
 		})
 	})
-	return base, server.URL
+	return base, server.URL, &creates
 }
 
 func TestBBBJoinThroughTheLessonAPI(t *testing.T) {
@@ -63,7 +68,7 @@ func TestBBBJoinThroughTheLessonAPI(t *testing.T) {
 	parties := h.visibilityParties(t)
 	lesson := oneToOneLesson(t, h, parties)
 	other := h.studentToken(t, 11)
-	base, origin := h.conferenceAPI(t)
+	base, origin, _ := h.conferenceAPI(t)
 	join := func(token string) response {
 		result, err := h.trySendTo(base, http.MethodPost, lessonRoute(lesson, "join"), token)
 		if err != nil {
@@ -122,4 +127,46 @@ func TestBBBDelayedHintAfterRestart(t *testing.T) {
 			t.Fatal("a meeting hint must return an empty non-cacheable acknowledgement")
 		}
 	}
+}
+
+func TestBBBHostGroupReentry(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	lesson := groupLesson(t, h, parties)
+	base, _, creates := h.conferenceAPI(t)
+	path := lessonRoute(lesson, "join")
+
+	first, err := h.trySendTo(base, http.MethodPost, path, parties.tutorToken)
+	again, againErr := h.trySendTo(base, http.MethodPost, path, parties.tutorToken)
+	student, studentErr := h.trySendTo(base, http.MethodPost, path, parties.studentToken)
+
+	if err != nil || againErr != nil || studentErr != nil || first.status != http.StatusOK ||
+		again.status != http.StatusOK || student.status != http.StatusOK || creates.Load() != 1 || h.meetingCount(t, lesson) != 1 {
+		t.Fatal("the exclusive group slot must permit reentry without a second create")
+	}
+}
+
+func TestBBBHostUnknownRoomBlocksCreate(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	lesson := oneToOneLesson(t, h, parties)
+	base, _, creates := h.conferenceAPI(t)
+	_, err := h.database.Pool.Exec(t.Context(), `INSERT INTO meeting_recovery
+	(provider_meeting_id, provider, origin, create_state, dispatched_at, created_at, updated_at)
+	VALUES (gen_random_uuid(), 'bbb', 'legacy', 'uncertain', $1, $1, $1)`, h.now(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.database.Pool.Exec(t.Context(), "UPDATE meeting_recovery_capacity SET unsettled = 1"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, joinErr := h.trySendTo(base, http.MethodPost, lessonRoute(lesson, "join"), parties.tutorToken)
+
+	if joinErr != nil || creates.Load() != 0 || h.meetingCount(t, lesson) != 0 {
+		t.Fatal("an unknown room must prevent dispatch and reservation")
+	}
+	expectRefusal(t, "an unknown host reservation", got, http.StatusServiceUnavailable, "service_unavailable")
 }

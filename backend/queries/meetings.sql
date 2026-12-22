@@ -147,3 +147,21 @@ SELECT EXISTS (
         AND meetings.ended_at <= sqlc.arg(now)::timestamptz
         AND recovery.create_state = 'uncertain' AND recovery.settled_at IS NULL
 ) AS fresh;
+
+-- name: FitsBetaVideoHost :one
+WITH occupied AS (
+    SELECT lessons.id, lessons.group_id FROM meeting_recovery AS recovery
+    LEFT JOIN meetings ON meetings.id = recovery.meeting_id
+    LEFT JOIN lessons ON lessons.id = meetings.lesson_id
+    WHERE recovery.provider = 'bbb' AND recovery.settled_at IS NULL
+        AND meetings.revocation_confirmed_at IS NULL
+)
+SELECT EXISTS (
+    SELECT 1 FROM lessons AS requested
+    WHERE requested.id = @lesson_id
+        AND (SELECT count(*) FROM occupied) < 4
+        AND NOT EXISTS (
+            SELECT 1 FROM occupied
+            WHERE requested.group_id IS NOT NULL OR occupied.group_id IS NOT NULL OR occupied.id IS NULL
+        )
+) AS fits;
