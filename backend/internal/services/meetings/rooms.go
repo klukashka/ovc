@@ -262,6 +262,11 @@ func (r *Rooms) insert(ctx context.Context, repos repositories.Repositories, sub
 	if busy {
 		return ErrTutorRoomBusy
 	}
+	if r.deps.Kind == domain.MeetingProviderBBB {
+		if err := repos.Meetings.CheckBetaHostUnderLessonLock(ctx, subject.Lesson); err != nil {
+			return err
+		}
+	}
 	if err := repos.Meetings.CreateUnderLessonLock(ctx, repositories.NewMeeting{
 		ID: ids.meeting, LessonID: subject.Lesson, Provider: r.deps.Kind, ProviderMeetingID: ids.provider, RoutingKey: ids.routing, Now: subject.Now,
 	}); err != nil {

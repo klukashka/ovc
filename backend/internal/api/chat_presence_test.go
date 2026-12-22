@@ -613,6 +613,9 @@ func TestTheGatewaysTimersRunOnItsScheduler(t *testing.T) {
 	h.advance(t, time.Second)
 	scheduler.advance(timing.LapseCheckEvery)
 	connected.expectClose(t, domain.CloseUnauthenticated)
+	h.waitFor(t, "first connection's auth timer to stop", func() bool {
+		return scheduler.pendingTimers(timing.AuthWithin) == 0
+	})
 	silent := h.open(t)
 	h.awaitTimers(t, scheduler, timing.AuthWithin, 1)
 	scheduler.advance(timing.AuthWithin - time.Millisecond)
