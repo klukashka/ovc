@@ -1087,3 +1087,9 @@ type UserPresenceInstance struct {
 	OnlineUntil time.Time
 	LastSeenAt  time.Time
 }
+
+type VideoHost struct {
+	Singleton bool
+	Phase     string
+	ChangedAt time.Time
+}

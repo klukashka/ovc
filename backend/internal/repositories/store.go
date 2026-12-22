@@ -49,6 +49,7 @@ type Repositories struct {
 	Exports         Exports
 	TestClock       TestClock
 
+	queries       *dbgen.Queries
 	commit        *commitHooks
 	invalidations *exportInvalidations
 }
@@ -116,6 +117,7 @@ func newRepositories(queries *dbgen.Queries, invalidations *exportInvalidations)
 	return Repositories{
 		Finance:         Finance{queries: queries},
 		Programs:        Programs{queries: queries},
+		queries:         queries,
 		Users:           Users{queries: queries},
 		TutorProfiles:   TutorProfiles{queries: queries},
 		Sessions:        Sessions{queries: queries},

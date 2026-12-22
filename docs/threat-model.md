@@ -829,3 +829,7 @@ Pending owner review. For T-17 and T-31, require explicit opt-in by an active ve
 [Proposal 0013](proposals/0013-video-host-power.md) currently adds an isolated decision function. It has no cloud credentials, scheduler, provider connection or operator interface.
 
 For T-20, repeated joins and schedule edits could waste compute or interrupt another tutor. Derive demand from authoritative lessons across all tutors. Reject shutdown on uncertainty. Require continuous idle evidence, a new observation under exclusive admission control, and a single durable controller before connecting a stop command. The policy cannot enforce that lock by itself. Limit future credentials to one host and three operations. Exclude personal data, access tokens and signed links from signals, logs and alerts. Monitor readiness, renewal deadlines and stuck transitions independently of the video VM. Keep automatic stops disabled until those controls are verified.
+
+## Video host admission fence (pending owner review)
+
+For T-20, the controller in [the video specification](../knowledge/specs/realtime-and-video.md#video-host-controller) adds a database admission fence. Unsettled cleanup, a new admission attempt, stale evidence or missing maintenance safeguards prevent shutdown. Observe mode has no command authority. Keep the controller disconnected from production until the host owner, exclusive admission path, restricted cloud adapter and independent monitoring are verified.

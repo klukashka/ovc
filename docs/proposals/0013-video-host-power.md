@@ -33,3 +33,7 @@ Keeping the VM running is the fallback. A fixed evening schedule misses reschedu
 ## Risks and open questions
 
 Measure the warm-up margin and review the provider's billing for disks and addresses. Confirm that non-OVC clients cannot create rooms during a drain. Resolve the outstanding two-way media check before using a healthy API response as evidence of video readiness. A snapshot alone cannot prove that no competing request was admitted.
+
+## Controller stage (pending owner review)
+
+The [controller](../../knowledge/specs/realtime-and-video.md#video-host-controller) now implements aggregate observation and durable intent transitions. No production process starts it. An operator must confirm exclusive ingress, database permissions, command authorization and independent maintenance before activation.
