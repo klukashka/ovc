@@ -86,7 +86,8 @@ JOIN LATERAL (
     HAVING count(*)>0
 ) participants ON true
 WHERE l.tutor_id = $1 AND l.starts_at >= $2 AND l.starts_at < $3
-    AND NOT l.attendance_exempt AND l.status IN ('scheduled','live','ended')
+    AND NOT l.attendance_exempt
+    AND (l.status='scheduled' OR (l.status IN ('live','ended') AND l.attendance_written))
 `
 
 type ReportForecastParams struct {
