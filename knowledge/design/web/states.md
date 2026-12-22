@@ -18,7 +18,7 @@ The public tour uses local examples only. Its title joins the three headline lin
 | `welcome.first` | From scheduling | От расписания |
 | `welcome.second` | to reviewing | до проверки |
 | `welcome.third` | homework | домашней работы |
-| `welcome.intro` | Teach online in your browser and assign homework. OVC grades quizzes so you can focus on giving feedback. | Проводите видеоуроки в браузере и задавайте домашнюю работу. OVC проверит тесты, а вы сможете прокомментировать решения учеников. |
+| `welcome.intro` | Plan lessons, chat with students and assign homework. OVC grades quizzes. Video calls are not available yet. | Планируйте уроки, общайтесь в чате и задавайте домашнюю работу. OVC проверит тесты. Видеозвонки пока недоступны. |
 | `welcome.explore` | View example | Посмотреть пример |
 | `welcome.sample` | Example | Пример |
 | `welcome.join` | I'm a student. How do I join? | Я ученик. Как присоединиться? |
@@ -44,8 +44,8 @@ The public tour uses local examples only. Its title joins the three headline lin
 | `welcome.math` | Math | Математика |
 | `welcome.english` | English | Английский |
 | `welcome.stages` | Lesson stage | Этап занятия |
-| `welcome.lesson` | Video lesson | Видеоурок |
-| `welcome.lessonBody` | Open the lesson from your calendar. Share a presentation and work through an example on the whiteboard. | Откройте урок из расписания. Покажите презентацию и разберите пример на общей доске. |
+| `welcome.lesson` | Lesson materials | Материалы урока |
+| `welcome.lessonBody` | Send an example in chat and discuss the solution with your student. | Отправьте пример в чат и обсудите решение с учеником. |
 | `welcome.assignment` | Assignment | Задание |
 | `welcome.assignmentBody` | Choose exercises from the task bank or create your own. Set a due date. | Выберите упражнения из банка или составьте свои. Назначьте срок сдачи. |
 | `welcome.review` | Review | Проверка |
@@ -54,16 +54,16 @@ The public tour uses local examples only. Its title joins the three headline lin
 | `welcome.studentBody` | Sasha reads your feedback, corrects the written answer and resubmits the work. | Саша увидит ваш комментарий, исправит письменный ответ и отправит работу ещё раз. |
 | `welcome.steps` | Start with one student | Начните с одного ученика |
 | `welcome.step1` | Create an account | Создайте аккаунт |
-| `welcome.stepBody1` | Choose the tutor role and verify your email address. | Выберите роль репетитора и подтвердите адрес электронной почты. |
+| `welcome.stepBody1` | Tutors must be 18 or older. Choose the tutor role and verify your email. | Репетиторам должно быть 18 лет или больше. Выберите роль репетитора и подтвердите почту. |
 | `welcome.step2` | Invite a student | Пригласите ученика |
 | `welcome.stepBody2` | Discuss participation using the OVC guide. Once the student agrees, send an invitation or your code. | Обсудите участие с учеником по памятке OVC. После согласия отправьте приглашение или свой код. |
 | `welcome.step3` | Schedule a lesson | Назначьте урок |
-| `welcome.stepBody3` | Choose a date and time. When it's time to teach, open the lesson from Today. | Выберите день и время. Когда придёт время занятия, откройте урок со страницы «Сегодня». |
+| `welcome.stepBody3` | Pick a date and time. Your student will see the lesson in their calendar. | Выберите день и время. Урок появится в расписании ученика. |
 | `welcome.questions` | Before your first lesson | Вопросы перед первым уроком |
 | `welcome.question1` | Why choose OVC? | Почему стоит выбрать OVC? |
-| `welcome.answer1` | Teach and chat with students in one place. Open a video lesson with a shared whiteboard from your calendar. Pick exercises from the task bank or create your own with the assignment builder. OVC grades quizzes and shows which submissions need your feedback. | В OVC репетитор ведёт занятия и переписку с учениками в одном месте. Из расписания вы сразу переходите на видеоурок с общей доской. Для домашней работы можно выбрать готовые упражнения из банка заданий или создать свои в конструкторе. OVC проверяет тесты и показывает, какие работы ждут вашего комментария. |
+| `welcome.answer1` | Keep your calendar, messages and homework together. Choose exercises from the task bank or create your own. OVC grades quizzes and flags work that needs your feedback. | Расписание, переписка и домашние задания собраны в одном месте. Выбирайте упражнения из банка заданий или создавайте свои. OVC проверит тесты и покажет, какие работы ждут вашего комментария. |
 | `welcome.question2` | Do students need an account? | Нужен ли ученику аккаунт? |
-| `welcome.answer2` | Yes. Students can follow an invitation link or enter a tutor code at sign-up. Existing users can add the code in their account. Students need to verify their email before joining lessons. | Да. Ученик открывает приглашение или вводит код репетитора при регистрации. Если аккаунт уже есть, код можно ввести в кабинете. Для доступа к урокам нужно подтвердить почту. |
+| `welcome.answer2` | Yes. Students aged 14 and up can join with an invitation or tutor code. They need to verify their email. The user agreement explains the conditions for ages 14–17. | Да. Ученики с 14 лет могут присоединиться по приглашению или коду репетитора. Нужно подтвердить почту. Для учеников 14–17 лет действуют условия пользовательского соглашения. |
 | `welcome.question3` | Can I teach a group? | Можно заниматься с группой? |
 | `welcome.answer3` | Yes. Create a group, schedule a shared lesson and assign homework to everyone. All members can see messages and files in the group chat. | Да. Объедините учеников в группу, назначьте общее занятие и выдайте задание всей группе. В групповом чате сообщения и файлы видят все участники. |
 | `welcome.question4` | Which answers does OVC grade automatically? | Какие ответы OVC проверяет сам? |
@@ -85,7 +85,7 @@ The public tour uses local examples only. Its title joins the three headline lin
 | `welcome.englishPrompt` | Describe what you saw on your trip yesterday. | Напишите, что вы увидели в поездке вчера. |
 | `welcome.englishHint` | Yesterday tells us the trip has already happened. Use the past tense of see. | Слово yesterday показывает, что поездка уже состоялась. Поставь глагол see в прошедшее время. |
 | `welcome.feedback` | Tutor feedback | Комментарий репетитора |
-| `welcome.shared` | Shared whiteboard · 2 participants | Общая доска · 2 участника |
+| `welcome.shared` | Sample material | Пример материала |
 | `welcome.choice` | 01 · Multiple choice · Auto-graded | 01 · Выбор ответа · Автопроверка |
 | `welcome.written` | 02 · Written answer · Graded by you | 02 · Письменный ответ · Проверяете вы |
 | `welcome.deadline` | Sasha Mironov · Due Friday at 18:00 | Саша Миронов · Срок до пятницы, 18:00 |
@@ -94,7 +94,7 @@ The public tour uses local examples only. Its title joins the three headline lin
 | `welcome.freeText` | 02 · Written answer | 02 · Письменный ответ |
 | `welcome.revision` | Revision requested · Written answer | На доработке · Письменный ответ |
 | `welcome.improved` | Sasha’s revised answer | Исправленный ответ Саши |
-| `welcome.room` | Lesson room | Комната урока |
+| `welcome.room` | Worked example | Разбор примера |
 | `welcome.homework` | Homework | Домашнее задание |
 | `welcome.checking` | Awaiting review | На проверке |
 | `welcome.account` | Student dashboard | Кабинет ученика |
@@ -117,12 +117,12 @@ The public tour uses local examples only. Its title joins the three headline lin
 | `welcome.payment` | Payment tracking | Учёт оплат |
 | `welcome.paymentBody` | Check each student’s balance and lesson history. Students can report a payment and attach a receipt for you to confirm. | Сверяйте баланс ученика с историей занятий. Ученик может отметить оплату и приложить чек, а вы — подтвердить её. |
 | `welcome.joinTitle` | How to join your tutor | Как присоединиться к репетитору |
-| `welcome.joinBody` | Follow the invitation link. If you have a code, register as a student and enter it. Already have an account? Add the code under My tutors. | Откройте ссылку из приглашения. Если у вас код, выберите регистрацию ученика и введите его. Уже есть аккаунт? Добавьте код в разделе «Мои репетиторы». |
+| `welcome.joinBody` | Students must be at least 14. If you are 14–17 and do not yet have full legal capacity, show the documents listed in the user agreement to your legal representative before signing up. They must know about your participation and agree to it. Open your invitation or enter your tutor code at sign-up. Already registered? Add the code under My tutors. | Ученикам должно быть не меньше 14 лет. Если вам 14–17 лет и у вас ещё нет полной дееспособности, до регистрации покажите законному представителю соглашение, политику и текст согласия. Он должен знать о вашем участии и быть согласен с ним. Откройте приглашение или введите код репетитора при регистрации. Уже есть аккаунт? Добавьте код в разделе «Мои репетиторы». |
 | `welcome.chatTitle` | Sample chat | Пример переписки |
 | `welcome.from1` | Sasha · 17:42 | Саша · 17:42 |
 | `welcome.message1` | Hi! Are we meeting at six today? | Здравствуйте! Сегодня занимаемся в шесть? |
 | `welcome.from2` | You · 17:44 | Вы · 17:44 |
-| `welcome.message2` | Yes, at 18:00. Open the lesson from your calendar. | Да, в 18:00. Открой урок из расписания. |
+| `welcome.message2` | Yes, at 18:00. Check your calendar. | Да, в 18:00. Посмотри в расписании. |
 | `welcome.from3` | Sasha · 17:45 | Саша · 17:45 |
 | `welcome.message3` | Found it, thanks! | Вижу урок, спасибо! |
 | `welcome.documents` | Documents | Документы |

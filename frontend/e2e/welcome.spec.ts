@@ -119,6 +119,21 @@ for (const language of ['ru', 'en'] as const) {
       expect(visibleCopy).not.toMatch(
         /бесплатн|free|₽|тариф|пробн|trial|запис|record|Росси|Russia|\[|оператор|operator/i,
       );
+      await expect(main).toContainText(
+        language === 'ru' ? 'Видеозвонки пока недоступны' : 'Video calls are not available yet',
+      );
+      await expect(main).toContainText(language === 'ru' ? '18 лет' : '18 or older');
+      await expect(main.locator('details').nth(1)).toContainText('14–17');
+      expect(visibleCopy).not.toMatch(/видеоурок|video lesson|shared whiteboard|общей доске/i);
+      await page.getByRole('button', { name: language === 'ru' ? /Я ученик/ : /How do I join/ }).click();
+      const instructions = page.getByRole('dialog');
+      await expect(instructions).toContainText('14–17');
+      await expect(instructions).toContainText(language === 'ru' ? 'полной дееспособности' : 'full legal capacity');
+      await expect(instructions).toContainText(
+        language === 'ru'
+          ? 'знать о вашем участии и быть согласен с ним'
+          : 'know about your participation and agree to it',
+      );
       expect(otherOrigins).toEqual([]);
     });
   });
@@ -182,7 +197,7 @@ for (const [subject, title] of [
     }
 
     expect(stages).toEqual(
-      ['Комната урока', 'Домашнее задание', 'На проверке', 'Кабинет ученика'].map((label) =>
+      ['Разбор примера', 'Домашнее задание', 'На проверке', 'Кабинет ученика'].map((label) =>
         expect.stringContaining(label),
       ),
     );
