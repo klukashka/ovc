@@ -257,3 +257,79 @@ func TestFinanceReportIsolatesTutorTotalsAndForecast(t *testing.T) {
 		t.Fatalf("report crossed tutor boundary: %+v, forecast %+v", report, report.Forecast)
 	}
 }
+
+func (h *authHarness) legacyForecastLessons(t *testing.T, endGroup bool) endingParties {
+	t.Helper()
+	h.at(t, firstLessonStart.Add(-time.Minute))
+	p := h.activeStudentInAGroup(t)
+	token := p.tutorToken
+	h.reportDefault(t, token, p.card.ID)
+	group := h.scheduled(t, token, groupLessonFor(p.group.ID, firstLessonDate, firstLessonLocal)).Lessons[0].ID
+	individual := h.lessonAt(t, token, p.card.ID, firstLessonDate, firstLessonLocal)
+	h.lessonAt(t, token, p.card.ID, firstLessonDate, "20:00")
+	ended, live := individual, group
+	if endGroup {
+		ended, live = group, individual
+	}
+	h.joined(t, token, ended)
+	h.mustAnswer(t, h.endCall(t, token, ended), http.StatusOK)
+	h.drainMeetingCleanup(t)
+	h.clearForecastAttendance(t, ended)
+	h.tickAt(t, firstLessonStart)
+	h.joined(t, token, live)
+	h.clearForecastAttendance(t, live)
+	h.at(t, firstLessonStart.Add(time.Minute))
+	return p
+}
+
+func (h *authHarness) clearForecastAttendance(t *testing.T, lesson string) {
+	t.Helper()
+	h.exec(t, "DELETE FROM lesson_attendance WHERE lesson_id=$1::uuid", lesson)
+	h.exec(t, "UPDATE lessons SET attendance_written=false WHERE id=$1::uuid", lesson)
+}
+
+func assertLegacyForecast(t *testing.T, report schemas.FinanceReport) {
+	t.Helper()
+	want := schemas.FinanceMonth{Month: "2030-03", Held: 1, LoadMinutes: 60}
+	forecast := schemas.FinanceForecast{Lessons: 1, Amount: 35000}
+	if report.Current != want || report.Forecast == nil || *report.Forecast != forecast {
+		t.Fatalf("unexpected month %+v or forecast %+v for legacy lessons", report.Current, report.Forecast)
+	}
+}
+
+func TestFinanceForecastExcludesLegacyFrozenLessons(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	p := h.legacyForecastLessons(t, false)
+
+	report := h.readFinanceReport(t, p.tutorToken, "2030-03")
+
+	assertLegacyForecast(t, report)
+}
+
+func TestFinanceForecastIncludesUnprocessedGroupAttendance(t *testing.T) {
+	t.Parallel()
+	for _, phase := range []string{"live", "ended"} {
+		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
+			h := newAuthHarness(t)
+			h.at(t, firstLessonStart.Add(-time.Minute))
+			p := h.activeStudentInAGroup(t)
+			token := p.tutorToken
+			h.reportPrice(t, token, "groups/"+p.group.ID+"/price", financeGroupBody)
+			lesson := h.scheduled(t, token, groupLessonFor(p.group.ID, firstLessonDate, firstLessonLocal)).Lessons[0].ID
+			h.joined(t, token, lesson)
+			want := schemas.FinanceForecast{Lessons: 1, Amount: 97137462}
+			if phase == "ended" {
+				h.mustAnswer(t, h.endCall(t, token, lesson), http.StatusOK)
+				want.AwaitingCharge = 1
+			}
+
+			report := h.readFinanceReport(t, token, "2030-03")
+
+			if report.Forecast == nil || *report.Forecast != want {
+				t.Fatalf("forecast %+v, want %+v", report.Forecast, want)
+			}
+		})
+	}
+}
