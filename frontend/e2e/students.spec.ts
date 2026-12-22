@@ -1649,7 +1649,7 @@ test.describe('the redesigned Students list', () => {
     const template = await createPastSimpleTemplate(deployment, tutor);
     await issueThroughTheApi(deployment, tutor, template, { relationship_id: cardId });
     await signInThroughTheApi(page, tutor);
-    await page.goto('/students');
+    await openStudentListForFiltering(page);
     await expect(tableRows(page, 'Active')).toHaveCount(2);
 
     await page.getByRole('button', { name: 'Has open work' }).click();

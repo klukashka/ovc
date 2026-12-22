@@ -522,6 +522,7 @@ test.describe('общий банк', () => {
     await openSharedBank(page, tutor);
     await choose(page, 'Предмет', bank.subject.name);
     await showButton(page).click();
+    await removeChip(page, bank.subject.name).waitFor();
     await page.getByText(`Найдено ${String(bank.fillerCount + 2)} задания`).waitFor();
 
     await page.getByRole('button', { name: 'Показать ещё' }).click();

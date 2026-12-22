@@ -512,10 +512,40 @@ test(
   async ({ page, lobby, control }): Promise<void> => {
     await openLobby(page, lobby.tutor, lobby.lessonId, control);
     await startPreview(page);
+    await page.getByRole('combobox', { name: 'Camera to check', exact: true }).waitFor();
+    await page.getByRole('combobox', { name: 'Microphone to check', exact: true }).waitFor();
+    await page.getByText('Device check is running', { exact: true }).waitFor();
+    const join = page.getByRole('button', { name: 'Join lesson', exact: true });
+    await join.scrollIntoViewIfNeeded();
+    const delivery = await join.evaluateHandle((button) => {
+      const event = { clicked: false };
+      button.addEventListener(
+        'click',
+        () => {
+          event.clicked = true;
+        },
+        { once: true },
+      );
+      return event;
+    });
+    const statuses: number[] = [];
+    page.on('response', (response) => {
+      if (
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/api/v1/lessons/${lobby.lessonId}/join`
+      ) {
+        statuses.push(response.status());
+      }
+    });
 
-    await page.getByRole('button', { name: 'Join lesson', exact: true }).click();
+    await join.click();
 
-    await expect(page.getByRole('button', { name: 'Open again', exact: true })).toBeFocused();
+    expect(await delivery.evaluate((event) => event.clicked)).toBe(true);
+    await delivery.dispose();
+    await Promise.all([
+      expect(page.getByRole('button', { name: 'Open again', exact: true })).toBeFocused(),
+      expect.poll(() => statuses).toEqual([200]),
+    ]);
   },
 );
 

@@ -5,6 +5,7 @@ import { expectDangerConfirmation } from './dangerActions.ts';
 import type { Deployment } from './deployment.ts';
 import { type TestControl, diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import { HeldRequests } from './held-requests.ts';
+import { apiRequestsInFlight } from './observers.ts';
 import { accountId, expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import { cancelThisLesson, localClock, localDate, scheduleLessonsWithIds } from './schedule.ts';
 import {
@@ -1320,7 +1321,15 @@ async function openRecords(
 }
 
 test('records › opening a new record focuses the income radio', async ({ page, deployment }) => {
-  await visit(page, await seedVerifiedUser(deployment, 'Мария'), '/finances');
+  const tutor = await seedVerifiedUser(deployment, 'Мария');
+  await signInThroughTheApi(page, tutor);
+  const traffic = trafficAfterReady(page, []);
+  await traffic.initialize();
+  const inFlight = apiRequestsInFlight(page);
+  await page.goto('/finances');
+  await expectRefetchedAfterTheSocketIsReady(traffic);
+  await page.getByText('Учеников пока нет.', { exact: true }).waitFor();
+  await expect.poll(inFlight).toBe(0);
   await page.getByRole('link', { name: 'Доходы и расходы' }).click();
 
   await button(page, addRecord).click();
