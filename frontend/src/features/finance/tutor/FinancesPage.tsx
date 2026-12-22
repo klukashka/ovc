@@ -90,7 +90,7 @@ export function BalanceRow({
         ) : (
           <Link
             data-balance-target=""
-            className={rowLinkClass}
+            className={rowLinkClass + ' max-desktop:min-w-11'}
             dir="auto"
             to={`/students/${encodeURIComponent(row.relationship_id)}?tab=finance`}
           >

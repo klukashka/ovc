@@ -21,6 +21,7 @@ import { tutorFinanceKey } from '../../../lib/api/financeKeys.ts';
 import { useSignedInAccount } from '../../../lib/api/session.ts';
 import { formatDate } from '../../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../../lib/i18n/featureTexts.ts';
+import { retryHistory, useReceiptRefresh } from '../shared/history.ts';
 import { formatMoney } from '../shared/money.ts';
 import { type Entry, readCard, readEntries, readFines } from './api.ts';
 import { type Hold, type Kind, type Snapshot, options } from './draft.ts';
@@ -102,15 +103,16 @@ export function CardFinance({
   const marksHeading = useRef<HTMLHeadingElement>(null);
   const [choice, setChoice] = useState<Selection | null>(null);
   const after = useRef<{ result: MarkResult; choice: Selection } | null>(null);
+  const historyKey = [...key, 'entries'];
   const history = useInfiniteQuery({
-    queryKey: [...key, 'entries'],
+    queryKey: historyKey,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => readEntries(client, id, pageParam, signal),
-    refetchInterval: 240000,
     refetchOnWindowFocus: true,
     getNextPageParam: (page) => page.next_cursor,
     retry: false,
   });
+  useReceiptRefresh(historyKey, history.data?.pages[0]);
   const fines = useQuery({
     queryKey: [...key, 'fines'],
     queryFn: ({ signal }) => readFines(client, id, signal),
@@ -170,11 +172,11 @@ export function CardFinance({
   const card = account.data;
   const error = account.error ?? history.error ?? fines.error ?? pending.error ?? rejected.error;
   function retry(): void {
-    void account.refetch();
-    void history.refetch();
-    void fines.refetch();
-    void pending.refetch();
-    void rejected.refetch();
+    if (account.isError) void account.refetch();
+    if (history.isError) void retryHistory(history, loadingMore);
+    if (fines.isError) void fines.refetch();
+    if (pending.isError) void pending.refetch();
+    if (rejected.isError) void rejected.refetch();
   }
   if (error !== null && (card === undefined || [401, 403, 404].includes(asApiError(error).status)))
     return <LoadFailed error={asApiError(error)} onRetry={retry} />;
