@@ -8,7 +8,7 @@ export interface SocketEvents {
 export interface RealtimeSocket {
   readonly send: (frame: string) => void;
   readonly sendBinary: (bytes: Uint8Array<ArrayBuffer>) => void;
-  readonly close: (code: number) => void;
+  readonly close: (code: number, abortConnecting?: boolean) => void;
 }
 
 export type SocketFactory = (events: SocketEvents) => RealtimeSocket;
@@ -58,10 +58,10 @@ export function webSocketFactory(open: () => WebSocketLike): SocketFactory {
       sendBinary: (bytes): void => {
         socket.send(bytes);
       },
-      close: (code): void => {
+      close: (code, abortConnecting = false): void => {
         socket.onmessage = null;
         socket.onclose = null;
-        if (socket.readyState === connectingState) {
+        if (!abortConnecting && socket.readyState === connectingState) {
           socket.onopen = (): void => {
             socket.close(code);
           };

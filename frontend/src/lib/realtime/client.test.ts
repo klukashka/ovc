@@ -173,6 +173,54 @@ async function reconnectOnce(rig: AdoptionRig): Promise<void> {
 }
 
 describe('realtime client', () => {
+  test.each(['upgrade', 'ready'])('retries only once after ten seconds waiting for %s', async (stage) => {
+    const rig = await rigBeforeAdoption();
+    const release = stage === 'upgrade' ? rig.gateway.holdOpenings() : rig.gateway.holdFrames();
+    await reconnectOnce(rig);
+    if (stage === 'ready') {
+      await eventually(() => {
+        expect(rig.gateway.readySockets(tutor.id)).toBe(1);
+      });
+    }
+
+    rig.clock.pass(9_999);
+    const before = rig.gateway.openSockets;
+    rig.clock.pass(1);
+    const after = rig.gateway.openSockets;
+    const retry = rig.clock.pendingDelays();
+    release();
+    rig.clock.pass(1_000);
+    await eventually(() => {
+      expect(rig.readiness).toEqual([true, false, true]);
+    });
+
+    expect(before).toBe(1);
+    expect(after).toBe(0);
+    expect(retry).toEqual([1_000]);
+    expect(rig.gateway.socketsOpened).toBe(3);
+    expect(rig.gateway.openSockets).toBe(1);
+    expect(rig.clock.pendingDelays()).toEqual([30_000]);
+    expect(rig.failures).toEqual([]);
+  });
+
+  test('stopping a pending connection cancels its deadline and cannot retry', async () => {
+    const rig = await connectedRig();
+    const release = rig.gateway.holdOpenings();
+    rig.gateway.closeAccount(tutor.id, closeCodes.reconnect);
+    await passEveryReconnectDelay(rig.clock, 1);
+    await eventually(() => {
+      expect(rig.clock.pendingDelays()).toEqual([10_000]);
+    });
+
+    rig.disconnect();
+    release();
+    rig.clock.pass(12_000);
+
+    expect(rig.clock.pendingDelays()).toEqual([]);
+    expect(rig.gateway.openSockets).toBe(0);
+    expect(rig.gateway.socketsOpened).toBe(2);
+  });
+
   test('accepts a lesson entity frame without dropping the socket', async () => {
     const events: RealtimeEvent[] = [];
     const rig = await connectedRig((event) => {

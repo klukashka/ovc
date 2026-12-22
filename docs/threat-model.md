@@ -109,6 +109,10 @@ Owner decision, 2026-12-20, wording pending owner review. For T-10, T-11, T-12, 
 
 Before enabling the provider, verify the remote host, retention and redaction, callback handling, participant roles, presentation delivery and absence of recordings. Check for outstanding rooms and recovery work before switching providers. Mixing providers across the API and worker can strand a cleanup. A live probe and a separate activation review remain required by [ADR-0004](decisions/0004-bigbluebutton-primary-provider.md).
 
+## WebSocket readiness deadline
+
+Owner decision, 2026-12-21, wording pending owner review. Under T-20 and T-29, a stalled upgrade or a missing authenticated `ready` must not leave a tab indefinitely stale. The [client](../knowledge/specs/realtime-and-video.md) cancels the expired connection after ten seconds, invalidates its callbacks and reconnects with jitter only in the same session epoch. Closing the session cancels both the deadline and pending retries. Browser timer throttling can delay detection in background tabs.
+
 ## Homework withdrawal notifications
 
 Added 2026-12-19, pending owner review. Under T-29, pairing notification identifiers with students by position could send a WebSocket frame to another student when a duplicate is skipped or PostgreSQL returns rows in a different order. The withdrawal uses the students who could read their submissions immediately before withdrawal, under the existing locks. Each `notification.new` signal takes both the recipient and the notification identifier from the same `RETURNING user_id, id` row. A conflicting idempotency key returns no row and produces no signal. The withdrawal, inserts and signals share one transaction, so rollback delivers no frame. See the [recipient rules](../knowledge/specs/realtime-and-video.md#frame-format).

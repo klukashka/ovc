@@ -228,7 +228,7 @@ Typed JSON text frames: `{"type": <enum>, "ref"?: string, "payload"?: object}`, 
 | `4401` | authentication failed, the token lapsed, or the session or account no longer allows the socket | refreshes once, then reconnects or ends the session |
 | `4429` | slow consumer, repeated frame violations, or too many sockets of the account | reconnects after up to 60 seconds; a socket closed for a write timeout gets no close frame and its client sees an abnormal close (change `fix/slow-consumer-test-flake`, pending owner review) |
 
-A client that gives up on a socket still connecting closes it with `1000` as soon as it opens, and sends no frame on it, because browsers report a script closing a connecting socket in the console: Chromium as a warning, Firefox and WebKit as errors. A socket that never opens is left to the browser's own failure, and a later socket to the same address may wait behind it.
+Owner decision, 2026-12-21, wording pending owner review. A single ten-second deadline runs from socket creation until authenticated `ready`, including both upgrade and authorization. On expiry the client detaches handlers, aborts even an unfinished upgrade and uses the normal jittered reconnect policy only for the current session epoch. Late events from that generation cannot send a token or mark the replacement ready. Browsers may report an aborted upgrade in their console. On ordinary disposal a connecting socket still closes with `1000` as soon as it opens without sending a frame.
 
 Close reasons are fixed short strings, never data.
 
