@@ -383,7 +383,7 @@ async function expireReceipt(page: Page, p: Pair, control: TestControl): Promise
   await draft(page, p);
   await expectRefetchedAfterTheSocketIsReady(traffic);
   const date = localDate(now, 'Europe/Moscow');
-  await dialog(page).locator('input[type=date]').fill(date);
+  await dialog(page).locator('input[data-finance-date]').fill(date);
   const uploaded = page.waitForResponse(
     (response) => new URL(response.url()).pathname === '/api/v1/uploads' && response.ok(),
   );
@@ -406,7 +406,9 @@ async function expireReceipt(page: Page, p: Pair, control: TestControl): Promise
   await (await proactive).finished();
   await page.getByRole('button', { name: /Меню аккаунта/, includeHidden: true }).waitFor({ timeout: 5000 });
   await page.waitForFunction(
-    (chosen) => document.querySelector<HTMLInputElement>('dialog[open] input[type=date]')?.value === chosen,
+    (chosen) =>
+      document.querySelector<HTMLInputElement>('dialog[open] input[data-finance-date]')?.value ===
+      chosen.split('-').reverse().join('.'),
     date,
     { timeout: 5000 },
   );

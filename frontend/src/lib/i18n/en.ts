@@ -1,6 +1,18 @@
 import type { Resources } from './resources.ts';
 
 export const en: Resources = {
+  calendar: {
+    open: 'Calendar · {label}',
+    prevYear: 'Previous year',
+    nextYear: 'Next year',
+    prevMonth: 'Previous month',
+    nextMonth: 'Next month',
+    current: 'Current month',
+    today: 'Today',
+    close: 'Close',
+    format: 'DD.MM.YYYY',
+    report: 'Report month',
+  },
   taskResource: {
     download: 'Download {filename}',
     listen: 'Load audio',

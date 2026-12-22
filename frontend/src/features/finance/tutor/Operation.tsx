@@ -1,3 +1,4 @@
+import { DateField } from '../shared/Calendar.tsx';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactElement, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -349,19 +350,14 @@ export function Operation({
             </>
           ) : null}
           {kind === 'pay' ? (
-            <label className="grid gap-1">
-              {t('finance.date')}
-              <input
-                className={fieldClass}
-                type="date"
-                value={d.date}
-                required
-                aria-invalid={failure === 'date'}
-                onChange={(e) => {
-                  patch({ date: e.target.value });
-                }}
-              />
-            </label>
+            <DateField
+              label={t('finance.date')}
+              value={d.date}
+              onChange={(next) => {
+                patch({ date: next });
+              }}
+              invalid={failure === 'date'}
+            />
           ) : null}
           {kind === 'penalty' && allowed ? (
             <label className="grid gap-1">

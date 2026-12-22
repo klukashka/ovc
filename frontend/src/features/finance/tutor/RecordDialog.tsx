@@ -1,3 +1,4 @@
+import { DateField } from '../shared/Calendar.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type Dispatch,
@@ -252,19 +253,14 @@ export function RecordDialog({
               }}
               error={invalidAmount ? t('finance.invalid') : undefined}
             />
-            <label className="grid min-w-0 gap-1">
-              {t('finance.date')}
-              <input
-                className={fieldClass}
-                type="date"
-                required
-                value={draft.date}
-                aria-invalid={problem !== null && !draft.date}
-                onChange={(event) => {
-                  patch({ date: event.currentTarget.value });
-                }}
-              />
-            </label>
+            <DateField
+              label={t('finance.date')}
+              value={draft.date}
+              onChange={(next) => {
+                patch({ date: next });
+              }}
+              invalid={problem !== null && !draft.date}
+            />
             <label className="grid min-w-0 gap-1">
               {t('finance.recordCategory')}
               <input

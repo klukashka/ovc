@@ -915,6 +915,8 @@ FIN F5b, owner decision of 2026-12-18, pending owner review. At `/finances`, sho
 
 ### Tutor monthly report and records
 
+The report and records share an OVC calendar with a localised month name, year and previous and next arrows. The calendar button opens twelve months with year controls and a current-month shortcut. Restrict report selection to the existing window. Records also accept YYYY-MM by keyboard. For tutor payments, income and expenses, student marks and both ends of student history, use the same calendar in day mode. Display DD.MM.YYYY and accept that format or ISO dates. Start weeks on Monday. Use the account timezone for today. Do not allow future payment marks. Keep the current value on Escape, return focus to the trigger and preserve the outer form. Support arrow keys within the visible grid and Enter to choose.
+
 FIN F8b, pending owner review. On the verified tutor’s Finances page put Students first, followed by Report and Income and expenses. Keep the last two tabs in `tab=report` and `tab=records` and the selected calendar month in `month=YYYY-MM`. Start from today in the tutor’s timezone. Records accept every valid month from 0001-01 to 9999-12 by field or arrows. Keep the month when moving to the report within twelve months either side of today, otherwise open the current report. Use the [finance definitions](../../specs/finance.md) for every amount.
 
 Show earned and received separately, then other income, expenses, net, lessons held, cancellations and hours to one decimal. Give each a comparison in words with the previous calendar month. List upward and downward adjustments separately beneath the grid. For current and future months follow with a forecast, lesson count, unpriced lessons and ended lessons awaiting charges.
