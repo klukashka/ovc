@@ -23,6 +23,7 @@ import type { components } from '../../lib/api/schema.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { type TextLoaders, useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent, NotFoundPage } from '../../routes/NotFoundPage.tsx';
+import { retryHistory, useReceiptRefresh } from '../finance/shared/history.ts';
 import { signedMoney } from '../finance/shared/money.ts';
 import { type HeldMark, MarkDialog } from './MarkDialog.tsx';
 import { historyRows, PaymentHistory } from './PaymentHistory.tsx';
@@ -62,8 +63,9 @@ function useHistory(
 ): UseInfiniteQueryResult<InfiniteData<components['schemas']['StudentFinance']>> {
   const client = useApiClient();
   const { from, to } = range;
-  return useInfiniteQuery({
-    queryKey: [...studentFinanceKey, 'history', tutorId, from, to],
+  const historyKey = [...studentFinanceKey, 'history', tutorId, from, to];
+  const query = useInfiniteQuery({
+    queryKey: historyKey,
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam }) => {
       const { data, response, error } = await client.GET('/api/v1/me/finance/tutors/{tutor_id}', {
@@ -78,9 +80,10 @@ function useHistory(
     getNextPageParam: (page) => page.next_cursor,
     retry: false,
     placeholderData: keepPreviousData,
-    refetchInterval: 240000,
     refetchOnWindowFocus: true,
   });
+  useReceiptRefresh(historyKey, query.data?.pages[0]);
+  return query;
 }
 
 type Outcome = 'saved' | 'changed' | 'reused' | 'deleted' | 'cancel';
@@ -177,7 +180,7 @@ function Ledger({
         <RefetchFailed
           error={asApiError(query.error)}
           onRetry={() => {
-            void query.refetch();
+            void retryHistory(query, loadingMore);
           }}
         />
       ) : null}

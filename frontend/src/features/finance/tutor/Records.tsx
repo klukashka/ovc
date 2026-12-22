@@ -30,6 +30,7 @@ import { asApiError, useApiClient } from '../../../lib/api/client.ts';
 import { tutorFinanceKey } from '../../../lib/api/financeKeys.ts';
 import { useSignedInAccount } from '../../../lib/api/session.ts';
 import { formatDate } from '../../../lib/format/dates.ts';
+import { retryHistory, useReceiptRefresh } from '../shared/history.ts';
 import { signedMoney } from '../shared/money.ts';
 import { RecordDialog, type RecordChoice } from './RecordDialog.tsx';
 import { readRecords, type FinanceRecord, type RecordFilter, type RecordHold } from './recordsApi.ts';
@@ -124,13 +125,16 @@ export function Records({
   const heading = useRef<HTMLHeadingElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const restore = useRef<RefObject<HTMLElement | null> | null>(null);
+  const historyKey = [...tutorFinanceKey, 'records', month, filter];
   const query = useInfiniteQuery({
-    queryKey: [...tutorFinanceKey, 'records', month, filter],
+    queryKey: historyKey,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => readRecords(client, month, filter, pageParam, signal),
     getNextPageParam: (page) => page.next_cursor,
     retry: false,
+    refetchOnWindowFocus: true,
   });
+  useReceiptRefresh(historyKey, query.data?.pages[0]);
   const rows = new Map<string, FinanceRecord>();
   for (const page of query.data?.pages ?? []) for (const row of page.items) rows.set(row.id, row);
   const selector = 'button[aria-expanded]';
@@ -152,10 +156,7 @@ export function Records({
     setChoice(next);
   }
   function retry(): void {
-    if (query.isFetchNextPageError) {
-      loadingMore();
-      void loadNextPage(query);
-    } else void query.refetch();
+    void retryHistory(query, loadingMore);
   }
   const columns = [
     { key: 'date', label: t('finance.date'), secondary: true, width: 'tablet:w-2/12' },
