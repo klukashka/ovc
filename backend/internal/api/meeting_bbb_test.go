@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"ovc/backend/internal/adapters/clock"
 	"ovc/backend/internal/adapters/meeting"
@@ -121,5 +122,54 @@ func TestBBBDelayedHintAfterRestart(t *testing.T) {
 		if got.status != http.StatusOK || got.body != "" || got.headers.Get("Cache-Control") != "no-store" {
 			t.Fatal("a meeting hint must return an empty non-cacheable acknowledgement")
 		}
+	}
+}
+
+func TestBBBMissingHintAtLessonDeadline(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	lesson, _, room := h.liveWithRoom(t, parties)
+	if err := h.provider.EndMeeting(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := firstLessonEnd.Add(domain.LessonEndGrace)
+	h.tickAt(t, deadline)
+	h.tickAt(t, deadline.Add(time.Minute))
+	tutor := accessToken(t, h.login(t, tutorEmail, accountPassword))
+
+	if h.lessonState(t, lesson) != "ended" || h.roomLesson(t, tutor, lesson).RoomOpen ||
+		h.providerRooms(t) != 0 || h.unsettled(t) != 0 {
+		t.Fatal("the status job did not settle an absent room without a provider hint")
+	}
+}
+
+func TestBBBLateHintsAfterSettlement(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	lesson, _, room := h.liveWithRoom(t, parties)
+	key := h.routingKey(t, lesson)
+	if err := h.provider.EndMeeting(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	deadline := firstLessonEnd.Add(domain.LessonEndGrace)
+	h.tickAt(t, deadline)
+	h.tickAt(t, deadline.Add(time.Minute))
+	path := "/api/v1/integrations/bbb/" + key + "/ended?recordingmarks=false"
+
+	first := h.send(t, http.MethodGet, path, "", nil)
+	repeated := h.send(t, http.MethodGet, path, "", nil)
+	pending := h.hintRows(t)
+	h.tickAt(t, deadline.Add(2*time.Minute))
+
+	for _, got := range []response{first, repeated} {
+		if got.status != http.StatusOK || got.body != "" || got.headers.Get("Cache-Control") != "no-store" {
+			t.Fatal("a late hint was not acknowledged privately")
+		}
+	}
+	if pending != 0 || h.hintRows(t) != 0 || h.meetingCount(t, lesson) != 1 || h.lessonState(t, lesson) != "ended" || h.unsettled(t) != 0 {
+		t.Fatal("a repeated hint disturbed the settled lesson")
 	}
 }
