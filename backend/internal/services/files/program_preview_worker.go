@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"image/png"
 	"io"
@@ -309,22 +310,57 @@ func (w *previewWorker) convert(ctx context.Context, file repositories.ProgramMa
 	if ext == "" || file.SizeBytes <= 0 || file.SizeBytes > 100_000_000 {
 		return previewResult{}, ErrUnsupported
 	}
-	source, err := w.service.deps.Objects.Open(ctx, file.StorageKey)
-	if err != nil {
-		return previewResult{}, err
+	image := w.service.deps.ProgramRendererImageID
+	if !core.ValidRendererImageID(image) {
+		return previewResult{}, ErrUnsupported
 	}
-	defer func() { returnErr = errors.Join(returnErr, source.Close()) }()
 	root, err := os.OpenRoot(w.service.deps.ProgramPreviewDir)
 	if err != nil {
 		return previewResult{}, err
 	}
 	defer func() { returnErr = errors.Join(returnErr, root.Close()) }()
-	if err := removePreviewContainer(ctx, root, endpoint); err != nil {
+	engine := previewEngine(endpoint)
+	if err := recoverPreviewJob(ctx, root, engine, image); err != nil {
 		return previewResult{}, err
 	}
-	command := exec.CommandContext(ctx, "docker", "run", "--rm", "--pull=never", "--cidfile", "job.cid", "--network", "none", "--log-driver", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--memory-swap", "512m", "--pids-limit", "96", "--cpus", "1", "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777", "--user", "65534:65534", "--env", "OVC_PREVIEW_FORMAT", "-i", "ovc-program-renderer:2")
-	command.Dir = w.service.deps.ProgramPreviewDir
-	command.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "DOCKER_CONFIG=/nonexistent", "DOCKER_HOST=" + endpoint, "OVC_PREVIEW_FORMAT=" + ext}
+	raw, _, err := core.RandomToken(w.service.deps.Random, 32)
+	if err != nil {
+		return previewResult{}, err
+	}
+	job := previewJob{token: hex.EncodeToString(raw), image: image}
+	if err := root.WriteFile("job.owner", []byte(job.token), 0600); err != nil {
+		return previewResult{}, err
+	}
+	defer func() {
+		cleanup, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer end()
+		returnErr = errors.Join(returnErr, job.remove(cleanup, root, engine))
+	}()
+	create := exec.CommandContext(ctx, "docker", "create", "--rm", "--pull=never", "--name", job.name(), "--label", previewJobLabel+"="+job.token, "--network", "none", "--log-driver", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--memory-swap", "512m", "--pids-limit", "96", "--cpus", "1", "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777", "--user", "65534:65534", "--env", "OVC_PREVIEW_FORMAT", "-i", image)
+	create.Dir = w.service.deps.ProgramPreviewDir
+	create.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "DOCKER_CONFIG=/nonexistent", "DOCKER_HOST=" + endpoint, "OVC_PREVIEW_FORMAT=" + ext}
+	data, err := create.Output()
+	if err != nil {
+		return previewResult{}, err
+	}
+	job.createdID = strings.TrimSpace(string(data))
+	if !fullDockerID(job.createdID) {
+		return previewResult{}, ErrUnsupported
+	}
+	inspected, err := job.inspect(ctx, engine)
+	if err != nil {
+		return previewResult{}, err
+	}
+	if inspected == "" {
+		return previewResult{}, ErrUnsupported
+	}
+	source, err := w.service.deps.Objects.Open(ctx, file.StorageKey)
+	if err != nil {
+		return previewResult{}, err
+	}
+	defer func() { returnErr = errors.Join(returnErr, source.Close()) }()
+	command := exec.CommandContext(ctx, "docker", "start", "-ai", inspected)
+	command.Dir, command.Env = create.Dir, create.Env
 	command.Stdin = io.LimitReader(source, file.SizeBytes)
 	stdout, err := command.StdoutPipe()
 	if err != nil {
@@ -338,30 +374,114 @@ func (w *previewWorker) convert(ctx context.Context, file repositories.ProgramMa
 		readErr = errors.Join(readErr, command.Process.Kill(), source.Close())
 	}
 	waitErr := command.Wait()
-	cleanup, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer end()
-	cleanupErr := removePreviewContainer(cleanup, root, endpoint)
-	return result, errors.Join(readErr, waitErr, cleanupErr)
+	return result, errors.Join(readErr, waitErr)
 }
 
-func removePreviewContainer(ctx context.Context, root *os.Root, endpoint string) (returnErr error) {
-	data, err := root.ReadFile("job.cid")
+const previewJobLabel = "ovc.program-preview.job"
+
+type previewJob struct {
+	createdID string
+	token     string
+	image     string
+}
+
+func (job previewJob) name() string { return "ovc-program-preview-" + job.token }
+
+func previewEngine(endpoint string) *http.Client {
+	return &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", strings.TrimPrefix(endpoint, "unix://"))
+	}}, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func recoverPreviewJob(ctx context.Context, root *os.Root, engine *http.Client, image string) error {
+	if err := root.Remove("job.cid"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	info, err := root.Lstat("job.owner")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	id := strings.TrimSpace(string(data))
+	if !info.Mode().IsRegular() || info.Size() != 64 {
+		return root.Remove("job.owner")
+	}
+	data, err := root.ReadFile("job.owner")
+	if err != nil {
+		return err
+	}
+	job := previewJob{token: string(data), image: image}
+	if !fullDockerID(job.token) {
+		return root.Remove("job.owner")
+	}
+	return job.remove(ctx, root, engine)
+}
+
+func fullDockerID(id string) bool {
 	if len(id) != 64 {
-		return ErrUnsupported
+		return false
 	}
-	if _, err := hex.DecodeString(id); err != nil {
-		return ErrUnsupported
+	raw, err := hex.DecodeString(id)
+	return err == nil && hex.EncodeToString(raw) == id
+}
+
+type previewContainer struct {
+	ID     string `json:"Id"`
+	Name   string
+	Image  string
+	Config struct {
+		Labels map[string]string
 	}
-	client := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", strings.TrimPrefix(endpoint, "unix://"))
-	}}, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func (job previewJob) owns(container previewContainer) bool {
+	return fullDockerID(container.ID) && (job.createdID == "" || container.ID == job.createdID) &&
+		container.Name == "/"+job.name() && container.Image == job.image &&
+		container.Config.Labels[previewJobLabel] == job.token
+}
+
+func (job previewJob) inspect(ctx context.Context, client *http.Client) (id string, returnErr error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://engine/containers/"+job.name()+"/json", nil)
+	if err != nil {
+		return "", err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { returnErr = errors.Join(returnErr, res.Body.Close()) }()
+	if res.StatusCode == http.StatusNotFound {
+		return "", nil
+	}
+	if res.StatusCode != http.StatusOK {
+		return "", ErrUnsupported
+	}
+	var container previewContainer
+	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	if len(data) == 1<<20 {
+		return "", ErrUnsupported
+	}
+	if err := json.Unmarshal(data, &container); err != nil {
+		return "", err
+	}
+	if !job.owns(container) {
+		return "", ErrUnsupported
+	}
+	return container.ID, nil
+}
+
+func (job previewJob) remove(ctx context.Context, root *os.Root, client *http.Client) (returnErr error) {
+	id, err := job.inspect(ctx, client)
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		return root.Remove("job.owner")
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, "http://engine/containers/"+id+"?force=true", nil)
 	if err != nil {
 		return err
@@ -374,5 +494,5 @@ func removePreviewContainer(ctx context.Context, root *os.Root, endpoint string)
 	if res.StatusCode != http.StatusNoContent && res.StatusCode != http.StatusNotFound {
 		return ErrUnsupported
 	}
-	return root.Remove("job.cid")
+	return root.Remove("job.owner")
 }

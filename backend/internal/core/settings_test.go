@@ -891,3 +891,39 @@ func TestExampleAddressCannotBePublished(t *testing.T) {
 		t.Fatal("accepted the example address")
 	}
 }
+
+func TestWorkerRequiresPinnedImageOnlyForEnabledPreviews(t *testing.T) {
+	digest := strings.Repeat("ab", 32)
+	for _, tc := range []struct {
+		name, dir, image string
+		valid            bool
+	}{
+		{"disabled", "off", "", true},
+		{"missing", "/preview", "", false},
+		{"off", "/preview", "off", false},
+		{"tag", "/preview", "ovc-program-renderer:2", false},
+		{"short", "/preview", "sha256:" + digest[:12], false},
+		{"uppercase", "/preview", "sha256:" + strings.ToUpper(digest), false},
+		{"nonhex", "/preview", "sha256:" + strings.Repeat("zz", 32), false},
+		{"pinned", "/preview", "sha256:" + digest, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := validValues()
+			values["OVC_PROGRAM_PREVIEW_DIR"] = tc.dir
+			values["OVC_PROGRAM_RENDERER_SOCKET"] = "/engine.sock"
+			if tc.image != "" {
+				values["OVC_PROGRAM_RENDERER_IMAGE_ID"] = tc.image
+			}
+
+			settings, err := core.Load(lookupFrom(values), core.ProcessWorker)
+
+			if tc.valid {
+				if err != nil || settings.ProgramRendererImageID != tc.image {
+					t.Fatalf("unexpected image configuration: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "OVC_PROGRAM_RENDERER_IMAGE_ID") {
+				t.Fatalf("expected renderer image refusal, got %v", err)
+			}
+		})
+	}
+}

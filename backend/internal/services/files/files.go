@@ -113,17 +113,18 @@ type ObjectBody interface {
 }
 
 type Dependencies struct {
-	ProgramPreviewDir     string
-	ProgramRendererSocket string
-	Downloads             DownloadTiming
-	Uploads               UploadTiming
-	Lifetime              context.Context
-	Store                 *repositories.Store
-	Objects               storage.Store
-	Clock                 clock.Source
-	Random                core.RandomSource
-	Keys                  core.Keys
-	Logger                *slog.Logger
+	ProgramPreviewDir      string
+	ProgramRendererSocket  string
+	ProgramRendererImageID string
+	Downloads              DownloadTiming
+	Uploads                UploadTiming
+	Lifetime               context.Context
+	Store                  *repositories.Store
+	Objects                storage.Store
+	Clock                  clock.Source
+	Random                 core.RandomSource
+	Keys                   core.Keys
+	Logger                 *slog.Logger
 }
 
 type Service struct {
