@@ -1,4 +1,7 @@
+import { calendarTexts } from '../shared/calendarTexts.ru.ts';
+
 export const financeTexts = {
+  calendar: calendarTexts,
   tabs: 'Разделы финансов',
   studentsTab: 'Ученики',
   reportTab: 'Отчёт',

@@ -1,4 +1,7 @@
+import { calendarTexts } from '../shared/calendarTexts.en.ts';
+
 export const financeTexts = {
+  calendar: calendarTexts,
   tabs: 'Finance sections',
   studentsTab: 'Students',
   reportTab: 'Report',

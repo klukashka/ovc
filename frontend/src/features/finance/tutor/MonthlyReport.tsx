@@ -1,3 +1,4 @@
+import { Calendar } from '../shared/Calendar.tsx';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactElement, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -51,13 +52,13 @@ export function MonthSwitcher({
   const name = dateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(date);
   const field = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
-    if (field.current !== null) field.current.value = month;
-  }, [month]);
+    if (field.current !== null) field.current.value = name + ' ' + month.slice(0, 4);
+  }, [month, name]);
   function applyMonth(input: HTMLInputElement): void {
     const value = input.value;
     if (value !== month && selectedMonth(current, value, true) === value) {
       setParams({ tab, month: value }, { preventScrollReset: true });
-    } else input.value = month;
+    } else input.value = name + ' ' + month.slice(0, 4);
   }
   function button(direction: number): ReactElement {
     const label = direction < 0 ? t('finance.prevMonth') : t('finance.nextMonth');
@@ -93,13 +94,17 @@ export function MonthSwitcher({
       {tab === 'records' ? (
         <input
           ref={field}
-          className={fieldClass + ' min-w-0 max-w-44'}
-          type="month"
+          className={fieldClass + ' min-w-0 max-w-44 capitalize'}
+          type="text"
+          autoComplete="off"
+          onFocus={(event) => {
+            event.currentTarget.value = month;
+            event.currentTarget.select();
+          }}
           aria-label={t('finance.recordsMonth')}
           placeholder={t('finance.monthFormat')}
-          defaultValue={month}
-          min="0001-01"
-          max="9999-12"
+          defaultValue={name + ' ' + month.slice(0, 4)}
+
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
@@ -111,6 +116,16 @@ export function MonthSwitcher({
           }}
         />
       ) : null}
+      <Calendar
+        months
+        label={tab === 'records' ? t('finance.recordsMonth') : t('finance.calendar.report')}
+        value={month}
+        min={tab === 'records' ? '0001-01' : shift(current, -12)}
+        max={tab === 'records' ? '9999-12' : shift(current, 12)}
+        onChoose={(next) => {
+          if (next !== month) setParams({ tab, month: next }, { preventScrollReset: true });
+        }}
+      />
       {button(1)}
     </div>
   );

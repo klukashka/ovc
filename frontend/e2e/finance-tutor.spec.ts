@@ -1324,7 +1324,7 @@ test('records › saving an expense returns focus and displays its receipt and l
   await button(page, addRecord).click();
   await dialog(page).getByRole('radio', { name: 'Расход' }).check();
   await amount(page).fill('250');
-  await dialog(page).getByLabel('Дата').fill(date);
+  await dialog(page).getByLabel('Дата', { exact: true }).fill(date);
   await dialog(page).getByLabel('Категория').fill('<b>x</b>');
   await dialog(page).getByLabel('Заметка').fill('<i>текст</i>');
   await dialog(page)
@@ -1467,7 +1467,7 @@ test('records › changing the kind under an expense filter focuses the heading 
 test('records › old months remain editable outside the report window', async ({ page, deployment, control }) => {
   const { token, body } = await openRecords(page, deployment, control);
   await financeWrite(deployment, token, 'records', 'old', { ...body, occurred_on: '2001-03-04', category: 'Архив' });
-  const field = page.getByLabel('Месяц записей');
+  const field = page.getByLabel('Месяц записей', { exact: true });
   await field.focus();
   await field.fill('2001-03');
   await field.blur();
@@ -1483,7 +1483,7 @@ test('records › old months remain editable outside the report window', async (
 
 test('records › Enter keeps focus on the selected month', async ({ page, deployment, control }) => {
   await openRecords(page, deployment, control);
-  const field = page.getByLabel('Месяц записей');
+  const field = page.getByLabel('Месяц записей', { exact: true });
   await field.focus();
   await field.fill('2001-03');
 
@@ -1495,7 +1495,7 @@ test('records › Enter keeps focus on the selected month', async ({ page, deplo
 
 test('records › leaving an archived month returns to the current report', async ({ page, deployment, control }) => {
   const { body } = await openRecords(page, deployment, control);
-  const field = page.getByLabel('Месяц записей');
+  const field = page.getByLabel('Месяц записей', { exact: true });
   await field.focus();
   await field.fill('2001-03');
   await field.blur();
@@ -1581,4 +1581,62 @@ test('records › an earlier create reply cannot clear the next pending retry', 
     nextWrite.release();
     await page.unroute(address);
   }
+});
+
+test('records › the month chooser keeps the locale and returns focus', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+  const field = page.getByLabel('Месяц записей', { exact: true });
+  await field.focus();
+  await field.fill('2001-03');
+  await field.blur();
+  await page.waitForURL('**/*month=2001-03');
+  const trigger = button(page, 'Календарь · Месяц записей');
+  await trigger.click();
+
+  await button(page, 'апрель').click();
+
+  await expect(page).toHaveURL('/finances?tab=records&month=2001-04');
+  await expect(trigger).toBeFocused();
+  await expect(field).toHaveValue('апрель 2001');
+});
+
+test('records › keyboard selects leap day inside the record form', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+  await button(page, addRecord).click();
+  const field = page.getByLabel('Дата', { exact: true });
+  await field.fill('28.02.2024');
+  const trigger = button(page, 'Календарь · Дата');
+  await trigger.click();
+  await page.getByRole('button', { name: /^28 февраля 2024/u }).press('ArrowRight');
+
+  await page.keyboard.press('Enter');
+
+  await expect(field).toHaveValue('29.02.2024');
+  await expect(trigger).toBeFocused();
+});
+
+test('records › Escape closes only the calendar and restores the button', async ({ page, deployment, control }) => {
+  await openRecords(page, deployment, control);
+  await button(page, addRecord).click();
+  const field = page.getByLabel('Дата', { exact: true });
+  await field.fill('28.02.2024');
+  const trigger = button(page, 'Календарь · Дата');
+  await trigger.click();
+  await page.getByRole('button', { name: /^28 февраля 2024/u }).waitFor();
+
+  await page.keyboard.press('Escape');
+
+  await expect(trigger).toBeFocused();
+  await expect(field).toHaveValue('28.02.2024');
+});
+
+test('report › the last available year keeps focus on its next arrow', async ({ page, deployment, control }) => {
+  await currentReport(page, deployment, control);
+  await button(page, 'Календарь · Месяц отчёта').click();
+  const next = button(page, 'Следующий год');
+
+  await next.press('Enter');
+
+  await expect(next).toBeFocused();
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
 });

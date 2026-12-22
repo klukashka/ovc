@@ -1,3 +1,4 @@
+import { DateField } from '../finance/shared/Calendar.tsx';
 import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocalToday } from '../../app/clock.ts';
@@ -186,20 +187,16 @@ export function MarkDialog({
             onChange={setAmount}
             error={failure?.field === 'amount' ? failure.message : undefined}
           />
-          <label className="grid min-w-0 gap-1">
-            {t('payments.mark.date')}
-            <input
-              className={fieldClass}
-              type="date"
-              required
-              max={today}
-              value={date}
-              aria-invalid={failure?.field === 'date'}
-              onChange={(event) => {
-                setDate(event.currentTarget.value);
-              }}
-            />
-          </label>
+          <DateField
+            min="0100-01-01"
+            label={t('payments.mark.date')}
+            value={date}
+            onChange={(next) => {
+              setDate(next);
+            }}
+            invalid={failure?.field === 'date'}
+            max={today}
+          />
           <label className="grid min-w-0 gap-1">
             {t('payments.mark.note')}
             <textarea

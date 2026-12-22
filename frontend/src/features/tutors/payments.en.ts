@@ -1,3 +1,5 @@
+import { calendarTexts } from '../finance/shared/calendarTexts.en.ts';
+
 export const markTexts = {
   title: 'Report a payment',
   amount: 'Amount, ₽',
@@ -20,6 +22,7 @@ export const markTexts = {
 };
 
 export const paymentsTexts = {
+  calendar: calendarTexts,
   mark: markTexts,
   balance: 'Balance',
   minus: 'minus',
