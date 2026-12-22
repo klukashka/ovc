@@ -37,3 +37,7 @@ Measure the warm-up margin and review the provider's billing for disks and addre
 ## Controller stage (pending owner review)
 
 The [controller](../../knowledge/specs/realtime-and-video.md#video-host-controller) now implements aggregate observation and durable intent transitions. No production process starts it. An operator must confirm exclusive ingress, database permissions, command authorization and independent maintenance before activation.
+
+## Compute adapter stage (pending owner review)
+
+The video host monitor supports a single [Compute API](https://docs.openstack.org/api-ref/compute/) server, inspection and asynchronous power actions. Its caller must supply a short-lived token. A local identifier check alone cannot limit the authority of a stolen token. Verify the provider role, endpoint and scope before connecting a scheduler. The monitor remains disconnected from production.

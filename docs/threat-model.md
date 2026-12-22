@@ -833,3 +833,7 @@ For T-20, repeated joins and schedule edits could waste compute or interrupt ano
 ## Video host admission fence (pending owner review)
 
 For T-20, the controller in [the video specification](../knowledge/specs/realtime-and-video.md#video-host-controller) adds a database admission fence. Unsettled cleanup, a new admission attempt, stale evidence or missing maintenance safeguards prevent shutdown. Observe mode has no command authority. Keep the controller disconnected from production until the host owner, exclusive admission path, restricted cloud adapter and independent monitoring are verified.
+
+## Video compute adapter (pending owner review)
+
+For T-19 and T-20, bind the compute client to one operator-configured project and machine. Allow only pinned HTTPS origins, reject redirects and unexpected identities, limit responses and timeouts, and never log credentials, server details or response bodies. A malformed or ambiguous inspection cannot authorize a power command. [Proposal 0013](proposals/0013-video-host-power.md) requires separate proof of credential scope and exclusive control before deployment.
