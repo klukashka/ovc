@@ -53,6 +53,7 @@ interface StoredMessage {
 }
 
 interface StoredChannel {
+  readonly tutorId: string | undefined;
   channel: Channel;
   readonly members: Map<string, FakeChatMember>;
   readonly messages: StoredMessage[];
@@ -411,10 +412,15 @@ export class FakeChatServer {
     this.loseSendResponse = true;
   }
 
-  addChannel(seed: { readonly channel: Channel; readonly members: readonly FakeChatMember[] }): void {
+  addChannel(seed: {
+    readonly channel: Channel;
+    readonly members: readonly FakeChatMember[];
+    readonly tutorId?: string;
+  }): void {
     this.sequence += 1;
     this.channels.set(seed.channel.id, {
       channel: { ...seed.channel },
+      tutorId: seed.tutorId,
       members: new Map(seed.members.map((member) => [member.accountId, { ...member }])),
       messages: [],
       activity: this.sequence,
@@ -649,6 +655,7 @@ export class FakeChatServer {
     const member = channel.members.get(caller.id);
     const base = member?.channel ?? channel.channel;
     const last = [...channel.messages].sort((left, right) => right.message.seq - left.message.seq)[0];
+    const tutorId = caller.role === 'tutor' ? caller.id : base.kind === 'direct' ? base.user_id : channel.tutorId;
     const result: Channel = {
       ...base,
       pinned: this.pinnedFor(channel, caller),
@@ -668,6 +675,7 @@ export class FakeChatServer {
                   : null,
               seq: last.message.seq,
               own: last.senderId === caller.id,
+              sender_is_tutor: last.senderId === tutorId && last.message.sender_label_kind === null,
               created_at: last.message.created_at,
               sender_label: this.messageFor(last, caller, channel).sender_label,
               sender_label_kind: last.message.sender_label_kind,

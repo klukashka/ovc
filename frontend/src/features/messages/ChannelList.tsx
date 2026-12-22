@@ -271,7 +271,7 @@ function ChannelPages({
                   </span>
                   <span data-preview="" className="flex min-w-0 items-center gap-1 text-small text-text-muted">
                     <span dir="auto" className="min-w-0 flex-1 truncate">
-                      {channel.tutor === null || tutorWroteLast(channel) ? null : (
+                      {channel.tutor === null || channel.last_message?.sender_is_tutor === true ? null : (
                         <>
                           <bdi>{channel.tutor.name}</bdi> ·{' '}
                         </>
@@ -337,9 +337,4 @@ function ChannelPages({
       ) : null}
     </section>
   );
-}
-
-function tutorWroteLast(channel: ChannelItem): boolean {
-  const last = channel.last_message;
-  return last !== null && !last.own && channel.tutor !== null && last.sender_label === channel.tutor.name;
 }
