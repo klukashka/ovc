@@ -146,7 +146,7 @@ The monthly report is a fresh, `no-store` read covering every ledger of the tuto
 
 Exclude transfers from all revenue. Late attendance decisions, record edits and timezone changes can change a past report.
 
-For the current and future months forecast the charges still due on scheduled (including overdue), live and ended but unhandled lessons starting in that month. Count ended lessons awaiting handling and unpriced lessons separately. Apply the same price and mark rules as the job, counting only unhandled participants. Use the one-to-one relationship including invited cards. For a group use frozen attendance once written, otherwise current members with non-discarded relationships before freeze. Never forecast cancelled or already charged lessons or legacy frozen lessons that cannot be charged.
+For the current and future months forecast the charges still due on scheduled (including overdue), live and ended but unhandled lessons starting in that month. Count ended lessons awaiting handling and unpriced lessons separately. Apply the same price and mark rules as the job, counting only unhandled participants. Once `attendance_written` is true, use only frozen attendance. Until then, project participants only for scheduled lessons, using the one-to-one relationship including invited cards or current group members with non-discarded relationships. Exclude `attendance_exempt` lessons, live or ended lessons without written attendance, cancelled lessons and already handled lessons from every forecast figure.
 
 ## Reminders
 

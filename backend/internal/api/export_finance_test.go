@@ -560,3 +560,21 @@ func TestExportShowsOnlyOutstandingFinesAsReversibleAfterWithdrawal(t *testing.T
 		}
 	}
 }
+
+func TestTutorExportForecastExcludesLegacyFrozenLessons(t *testing.T) {
+	t.Parallel()
+	h := newExportPagedHarness(t, 2)
+	p := h.legacyForecastLessons(t, true)
+	owner := exportAccount{id: p.tutor, token: p.tutorToken, email: tutorEmail, password: accountPassword}
+
+	_, archive := h.tutorArchiveOf(t, owner)
+
+	for _, report := range decodedItems[schemas.FinanceReport](t, archive.tutor.MonthlyReports) {
+		if report.Current.Month == "2030-03" {
+			assertLegacyForecast(t, report)
+			assertReportCells(t, archive.rowStartingWith("Monthly report", report.Current.Month), report)
+			return
+		}
+	}
+	t.Fatal("missing March report")
+}

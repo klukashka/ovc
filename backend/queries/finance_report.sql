@@ -62,4 +62,5 @@ JOIN LATERAL (
     HAVING count(*)>0
 ) participants ON true
 WHERE l.tutor_id = @tutor_id AND l.starts_at >= @since AND l.starts_at < @until
-    AND NOT l.attendance_exempt AND l.status IN ('scheduled','live','ended');
+    AND NOT l.attendance_exempt
+    AND (l.status='scheduled' OR (l.status IN ('live','ended') AND l.attendance_written));
