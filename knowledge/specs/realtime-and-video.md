@@ -47,6 +47,8 @@ Every name a chat response, a digest and a frame-triggered refetch shows. A fixe
 
 Students see other students only on those students' messages: no member list, no presence and anonymous typing (the owner's decision of 2026-10-29, pending owner review).
 
+In the channel list, channel detail and student export, `last_message.sender_is_tutor` compares the visible sender’s account identifier with the channel’s tutor identifier. It is false for a missing sender or a `deleted_user` label. Removing the message body alone does not change the flag. The field reveals no sender identifier. In a student’s group row, omit the separate tutor label only when this flag is true, even when another sender has the same name (FB3, pending owner review).
+
 ### Messages
 
 - **Body:** 1 to 4,000 Unicode code points of plain text, stored as entered after refusing NUL and the control characters other than line feed and tab (`422 validation_failed`); a message with at least one attachment may have an empty body, and a whitespace-only body counts as empty. It is rendered as text with line breaks kept by CSS, in an element isolated with `dir="auto"`; nothing is rendered as HTML.
