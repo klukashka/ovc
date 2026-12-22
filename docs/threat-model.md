@@ -735,6 +735,8 @@ Yandex ID and VK ID authenticate a provider-scoped subject. OVC establishes emai
 
 The authorization callback accepts a short-lived provider code under ADR-0009. The API checks the browser cookie and consumes the matching provider-bound state before exchanging the code at a fixed HTTPS endpoint using PKCE. The callback redirects to a local address and disables caching. Callback parameters, tokens and provider response bodies are excluded from logs. OVC stores a subject with its provider and uses hashes for the short-lived browser proofs. An active account owner recovering through the OVC mailbox can disconnect all external identities while resetting the password. Resetting revokes existing sessions in the same transaction.
 
+The [external provider contract](../knowledge/specs/api.md#accounts) tests both providers with synthetic identities over loopback TLS (T-19, pending owner review). The test fixture confines authorization, token and profile traffic to its own server and stops before following the callback redirect. Live provider configuration and interoperability remain unverified by these tests.
+
 ## Local design review skills
 
 The three local Codex review skills under `.agents/skills/` use synthetic data and keep screenshots in session scratch space. They treat screen content as untrusted data, forbid external integrations and preserve the review requirements of `ovc-verify`. Each skill records its source and original file hash for review (T-18, T-39, T-41, pending owner review).
