@@ -13,6 +13,17 @@ func (r Programs) Materials(ctx context.Context, viewer domain.UserID, program d
 	return one(rows, err, "read visible program materials")
 }
 
+func (r Programs) CheckMaterialLesson(ctx context.Context, viewer domain.UserID, program domain.ProgramID, lesson domain.ProgramLessonID) error {
+	id, err := r.queries.VisibleProgramMaterialLesson(ctx, dbgen.VisibleProgramMaterialLessonParams{Viewer: viewer, ProgramID: program, LessonID: lesson})
+	_, err = one(id, err, "check program material lesson access")
+	return err
+}
+
+func (r Programs) LockMaterialDraft(ctx context.Context, program domain.ProgramID, lesson domain.ProgramLessonID, material domain.MaterialID, attach bool) (int64, error) {
+	version, err := r.queries.LockProgramMaterialDraft(ctx, dbgen.LockProgramMaterialDraftParams{ProgramID: program, LessonID: lesson, MaterialID: material, Attach: attach})
+	return one(version, err, "lock scoped program material draft")
+}
+
 func (r Programs) SetMaterial(ctx context.Context, p Program, lesson domain.ProgramLessonID, material domain.MaterialID, version int64, attach bool) (bool, error) {
 	n, err := r.queries.ProgramHomeworkBump(ctx, dbgen.ProgramHomeworkBumpParams{ProgramID: p.ID, ID: lesson, Version: version})
 	if err != nil || n == 0 {

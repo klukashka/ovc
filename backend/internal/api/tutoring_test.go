@@ -519,7 +519,6 @@ var bodyIdentifierDenialCases = map[string]denialCase{
 
 var denialStatuses = map[string]int{
 	"GET /api/v1/auth/external/{provider}/callback":    http.StatusSeeOther,
-	"GET " + materialListRoute:                         http.StatusOK,
 	"POST /api/v1/invitations/{token}/accept":          http.StatusConflict,
 	"GET /api/v1/integrations/bbb/{routing_key}/ended": http.StatusOK,
 	"DELETE /api/v1/bank/basket/{entry_id}":            http.StatusNoContent,

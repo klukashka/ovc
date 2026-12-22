@@ -58,6 +58,9 @@ func (r *router) programMaterials(ctx context.Context, in *programMaterialInput)
 		return nil, NewError(ctx, domain.ErrorNotFound)
 	}
 	rows, err := r.files.ProgramMaterials(ctx, principalFrom(ctx).UserID, p, l)
+	if errors.Is(err, files.ErrNotFound) {
+		return nil, NewError(ctx, domain.ErrorNotFound)
+	}
 	if err != nil {
 		return nil, r.programError(ctx, err)
 	}

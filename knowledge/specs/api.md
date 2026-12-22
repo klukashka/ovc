@@ -523,6 +523,10 @@ A tutor lists current active group members still missing a grant with `GET /api/
 
 ### Program lesson materials
 
+A missing or inaccessible program and lesson pair returns `404 not_found`, including a private lesson requested by a student. A readable lesson with no visible materials returns 200 with `{"items":[]}`. A material outside the readable revision returns `404 not_found` for content and preview requests.
+
+`PUT /api/v1/programs/{scope}/{id}/lessons/{lesson_id}/materials` takes `material_id`, `attached` and the expected draft `version`. The tutor must own the active target, the lesson in its program and the live library material. Detaching also requires an existing draft link. A missing or inaccessible identifier or link returns `404 not_found` before the version check. Only a stale version returns `409 conflict`. Attaching an existing link, exceeding 50 materials or attaching an unsupported file returns `422 validation_failed` with `not_allowed` at `body.material_id`. Success returns 204 and advances the draft version once. Refusals leave the draft unchanged.
+
 `GET /api/v1/program-materials/{program}/{lesson}` lists accessible material identifiers, titles, file names, media types and sizes. The tutor reads the draft and the student reads the current publication through its audience grant. For each material, GET on the list URL followed by its identifier reads the original in explicit, inclusive byte ranges of up to 1 MiB (206). An invalid range returns 416. Adding `?page=N` requests the numbered preview page. A queued job returns 202 and a one-second retry interval. A ready page returns 200 with its PNG bytes and the total page count. Failed or unavailable conversion leaves the original readable. Every request requires current authorization.
 
 ## Free public beta registration (ADR-0032, pending owner review)

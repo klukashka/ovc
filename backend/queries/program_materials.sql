@@ -33,3 +33,22 @@ WHERE pm.program_id = sqlc.arg(program_id) AND pm.lesson_id = sqlc.arg(lesson_id
 OR (pm.published AND EXISTS (SELECT 1 FROM readable_program_lessons v WHERE v.program_id=p.id
       AND v.lesson_id=pm.lesson_id AND v.student_id = sqlc.arg(viewer))))
 ORDER BY pm.position,m.id;
+
+-- name: VisibleProgramMaterialLesson :one
+SELECT l.id
+FROM program_lessons l JOIN programs p ON p.id=l.program_id
+LEFT JOIN relationships r ON r.id=p.relationship_id
+LEFT JOIN groups g ON g.id=p.group_id
+WHERE l.program_id=sqlc.arg(program_id) AND l.id=sqlc.arg(lesson_id)
+  AND ((p.tutor_id=sqlc.arg(viewer) AND (r.state='active' OR (g.id IS NOT NULL AND g.archived_at IS NULL)))
+    OR EXISTS (SELECT 1 FROM readable_program_lessons v WHERE v.program_id=p.id
+      AND v.lesson_id=l.id AND v.student_id=sqlc.arg(viewer)));
+
+-- name: LockProgramMaterialDraft :one
+SELECT l.version
+FROM program_lessons l JOIN materials m ON m.tutor_id=l.tutor_id AND m.deleted_at IS NULL
+WHERE l.program_id=sqlc.arg(program_id) AND l.id=sqlc.arg(lesson_id) AND m.id=sqlc.arg(material_id)
+  AND (sqlc.arg(attach)::boolean OR EXISTS (
+    SELECT 1 FROM program_materials pm WHERE pm.program_id=l.program_id AND pm.lesson_id=l.id
+      AND pm.material_id=m.id AND NOT pm.published))
+FOR UPDATE OF l, m;

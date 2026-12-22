@@ -723,6 +723,8 @@ T-50. A shared listing exposes only the current tutor’s bookmark ID and versio
 
 ## Program lesson materials
 
+Wording pending owner review. A caller cannot distinguish a missing program or lesson from an inaccessible one by requesting its materials. Only readers of the lesson can receive an empty list. Before comparing draft versions, the server resolves the target in the tutor’s scope, the lesson within that program and the material within the same tutor’s live library. Removal also requires the draft link. A missing or foreign identifier yields the same 404 and no draft change (T-5).
+
 Wording pending owner review. For individual and group programs, every student material request joins the published lesson and its readers to the current active relationship and, for a group, current membership. The same check applies to byte ranges and preview pages, including cache hits. The API repeats the authorization after receiving a page from the worker. Replacing a publication removes materials absent from its replacement. A private draft does not grant access. A recipient can retain bytes already downloaded (T-5, T-27).
 
 The worker sends only the selected source stream to a short-lived conversion job with a read-only root, no network, no host volumes, dropped capabilities and container logging disabled. Temporary files live on its size-limited memory filesystem. The worker caps input, time, page count and output, validates and re-encodes each PNG, and caches the results briefly in memory. The API and worker communicate through a local Unix socket. Conversion errors expose a category in diagnostics. Container-engine access is privileged and belongs within the worker deployment boundary (T-13, T-14, T-18).

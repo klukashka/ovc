@@ -70,6 +70,35 @@ func (q *Queries) DetachProgramMaterial(ctx context.Context, arg DetachProgramMa
 	return result.RowsAffected(), nil
 }
 
+const lockProgramMaterialDraft = `-- name: LockProgramMaterialDraft :one
+SELECT l.version
+FROM program_lessons l JOIN materials m ON m.tutor_id=l.tutor_id AND m.deleted_at IS NULL
+WHERE l.program_id=$1 AND l.id=$2 AND m.id=$3
+  AND ($4::boolean OR EXISTS (
+    SELECT 1 FROM program_materials pm WHERE pm.program_id=l.program_id AND pm.lesson_id=l.id
+      AND pm.material_id=m.id AND NOT pm.published))
+FOR UPDATE OF l, m
+`
+
+type LockProgramMaterialDraftParams struct {
+	ProgramID  domain.ProgramID
+	LessonID   domain.ProgramLessonID
+	MaterialID domain.MaterialID
+	Attach     bool
+}
+
+func (q *Queries) LockProgramMaterialDraft(ctx context.Context, arg LockProgramMaterialDraftParams) (int64, error) {
+	row := q.db.QueryRow(ctx, lockProgramMaterialDraft,
+		arg.ProgramID,
+		arg.LessonID,
+		arg.MaterialID,
+		arg.Attach,
+	)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
+}
+
 const publishProgramMaterials = `-- name: PublishProgramMaterials :exec
 INSERT INTO program_materials(program_id,lesson_id,material_id,attachment_id,title,position,published)
 SELECT program_id,lesson_id,material_id,attachment_id,title,position,true FROM program_materials
@@ -143,4 +172,28 @@ func (q *Queries) ReadProgramMaterials(ctx context.Context, arg ReadProgramMater
 		return nil, err
 	}
 	return items, nil
+}
+
+const visibleProgramMaterialLesson = `-- name: VisibleProgramMaterialLesson :one
+SELECT l.id
+FROM program_lessons l JOIN programs p ON p.id=l.program_id
+LEFT JOIN relationships r ON r.id=p.relationship_id
+LEFT JOIN groups g ON g.id=p.group_id
+WHERE l.program_id=$1 AND l.id=$2
+  AND ((p.tutor_id=$3 AND (r.state='active' OR (g.id IS NOT NULL AND g.archived_at IS NULL)))
+    OR EXISTS (SELECT 1 FROM readable_program_lessons v WHERE v.program_id=p.id
+      AND v.lesson_id=l.id AND v.student_id=$3))
+`
+
+type VisibleProgramMaterialLessonParams struct {
+	ProgramID domain.ProgramID
+	LessonID  domain.ProgramLessonID
+	Viewer    domain.UserID
+}
+
+func (q *Queries) VisibleProgramMaterialLesson(ctx context.Context, arg VisibleProgramMaterialLessonParams) (domain.ProgramLessonID, error) {
+	row := q.db.QueryRow(ctx, visibleProgramMaterialLesson, arg.ProgramID, arg.LessonID, arg.Viewer)
+	var id domain.ProgramLessonID
+	err := row.Scan(&id)
+	return id, err
 }
