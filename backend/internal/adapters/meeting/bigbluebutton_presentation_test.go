@@ -55,6 +55,15 @@ func TestBigBlueButtonCreateSendsPresentation(t *testing.T) {
 		if requests[0].values.Get("disabledFeatures") != "liveTranscription" {
 			t.Fatal("create with a presentation left live captions on")
 		}
+		values := requests[0].values
+		if values.Get("meetingExpireIfNoUserJoinedInMinutes") != "10" ||
+			values.Get("endWhenNoModerator") != "true" ||
+			values.Get("endWhenNoModeratorDelayInMinutes") != "15" {
+			t.Fatal("presentation create changed the room expiry policy")
+		}
+		if values.Get("meetingEndedURL") != protocolPublicURL+"/api/v1/integrations/bbb/"+room.RoutingKey.String()+"/ended" {
+			t.Fatal("presentation create lost the generation-specific callback")
+		}
 		var modules receivedModules
 		if err := xml.Unmarshal(requests[0].body, &modules); err != nil {
 			t.Fatal(err)
