@@ -22,6 +22,7 @@ var (
 	ErrUnauthenticated   = errors.New("the session or the account no longer allows the action")
 	ErrTutorRoomBusy     = errors.New("another lesson holds the tutor room")
 	ErrOutsideJoinWindow = errors.New("the lesson is outside its join window")
+	ErrMeetingFull       = errors.New("all student seats in the meeting are taken")
 	ErrLessonNotLive     = errors.New("the lesson has no usable room for this action")
 	ErrVideoUnavailable  = errors.New("the video workflow is not available in this deployment")
 	ErrConflict          = errors.New("the audience kept changing while the request held its locks")
@@ -129,6 +130,8 @@ func refusalReason(err error) string {
 		return string(domain.ErrorTutorRoomBusy)
 	case errors.Is(err, ErrOutsideJoinWindow):
 		return string(domain.ErrorOutsideJoinWindow)
+	case errors.Is(err, ErrMeetingFull):
+		return string(domain.ErrorMeetingFull)
 	case errors.Is(err, ErrLessonNotLive):
 		return string(domain.ErrorLessonNotLive)
 	case errors.Is(err, ErrAdmissionCapacity), errors.Is(err, ErrVideoUnavailable):
@@ -585,6 +588,13 @@ func (l *Lifecycle) studentJoin(ctx context.Context, actor Actor, id domain.Less
 		return JoinTicket{}, err
 	}
 	roster := func(ctx context.Context, repos repositories.Repositories, now time.Time) error {
+		admitted, err := repos.Meetings.AdmitStudentUnderLessonLock(ctx, room.Identity.ID, participant)
+		if err != nil {
+			return err
+		}
+		if !admitted {
+			return ErrMeetingFull
+		}
 		return repos.Lessons.AddLiveJoiner(ctx, id, actor.UserID, now)
 	}
 	if err := l.release(ctx, room, guard, roster); err != nil {

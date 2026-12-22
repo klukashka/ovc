@@ -314,6 +314,8 @@ Indexes:
 
 ### Lesson participant
 
+Migration 00076 requires closed rooms on upgrade and downgrade. Drain old API instances before switching versions. `meeting_student_seats` stores a slot from 1 to 10 per meeting generation, unique by slot and by opaque participant within the meeting. The lesson lock serializes counting and insertion. Purging the participant sets its reference to null and the slot still counts. The close transaction removes the slots and meeting deletion cascades.
+
 `lesson_participants` has the primary key `(lesson_id, account_id)` and a unique random nonzero `participant_id`, with `created_at`. `lesson_id` references lessons with `ON DELETE CASCADE`. `account_id` has an index and no foreign key, like `lesson_roster.student_id`, so inserting a row takes no lock on a user row late in a transaction; the account purge deletes the rows explicitly. A row is inserted only after the caller's authorization, under the tutor's profile lock or the student's user row lock.
 
 ### Meeting recovery ledger

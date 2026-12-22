@@ -137,6 +137,8 @@ From slice 7; in slice 5 nobody joins a lesson. The single rule every join, page
   - for a one-to-one lesson, they are its student and already on its roster; for a group lesson, they are a current member of the group (a member not yet in the roster is added to it);
   - the lesson's tutor account is `active`: while an operator block or any other state keeps the tutor from being `active`, a student join answers `409 lesson_not_live`, although the lesson stays `live` and its room is not closed (the owner's decision of 2026-11-07, pending owner review).
 
+After these scope checks, issuing a student link also requires a free or previously reserved [video seat](realtime-and-video.md#join-flow) for this room. The frozen roster does not reserve a seat.
+
 A student who sees a lesson only through its frozen roster is outside its join scope and answers `404`: historical visibility never grants joining. Scope refusals and revoked sessions consume no slot of the [join limit](api.md#schedule).
 
 Ending a relationship or removing a member therefore stops further joins immediately. A student already connected, or holding an earlier join link, can stay until the meeting ends. The lesson page then offers the tutor "Restart the room", which ends the open meeting and starts a new one, so every earlier join link stops working ([join flow](realtime-and-video.md#join-flow), [threat T-21](../../docs/threat-model.md#threats-and-controls)).

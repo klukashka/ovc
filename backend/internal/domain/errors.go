@@ -18,6 +18,7 @@ const (
 	ErrorMethodNotAllowed           ErrorCode = "method_not_allowed"
 	ErrorConflict                   ErrorCode = "conflict"
 	ErrorLessonOverlap              ErrorCode = "lesson_overlap"
+	ErrorMeetingFull                ErrorCode = "meeting_full"
 	ErrorLessonNotLive              ErrorCode = "lesson_not_live"
 	ErrorTutorRoomBusy              ErrorCode = "tutor_room_busy"
 	ErrorOutsideJoinWindow          ErrorCode = "outside_join_window"
@@ -79,6 +80,7 @@ var errorCatalogue = []errorDefinition{
 	{ErrorMethodNotAllowed, http.StatusMethodNotAllowed, "This method is not allowed for the resource."},
 	{ErrorConflict, http.StatusConflict, "The resource has changed; reload it and try again."},
 	{ErrorLessonOverlap, http.StatusConflict, "The lesson overlaps another lesson."},
+	{ErrorMeetingFull, http.StatusConflict, "All student seats in this video room are taken."},
 	{ErrorLessonNotLive, http.StatusConflict, "The lesson is not live."},
 	{ErrorTutorRoomBusy, http.StatusConflict, "Another lesson room is still active or closing."},
 	{ErrorOutsideJoinWindow, http.StatusConflict, "The lesson cannot be joined at this time."},

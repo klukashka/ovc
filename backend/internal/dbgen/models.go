@@ -690,6 +690,12 @@ type MeetingRecoveryCycle struct {
 	CompletedAt       *time.Time
 }
 
+type MeetingStudentSeat struct {
+	MeetingID     domain.MeetingID
+	SeatNumber    int16
+	ParticipantID *domain.ParticipantID
+}
+
 type Message struct {
 	ID               domain.MessageID
 	ChannelID        domain.ChannelID

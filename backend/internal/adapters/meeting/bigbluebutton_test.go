@@ -132,7 +132,8 @@ func TestBigBlueButtonCreateRequest(t *testing.T) {
 			}
 			expected := map[string]string{
 				"meetingID": room.ID.String(), "name": room.Name,
-				"record": "false", "autoStartRecording": "false", "allowStartStopRecording": "false",
+				"maxParticipants": "11",
+				"record":          "false", "autoStartRecording": "false", "allowStartStopRecording": "false",
 				"disabledFeatures":                     "liveTranscription",
 				"meetingExpireIfNoUserJoinedInMinutes": "10", "endWhenNoModerator": "true", "endWhenNoModeratorDelayInMinutes": "15",
 				"logoutURL":       protocolPublicURL + "/lessons/" + room.LessonID.String(),

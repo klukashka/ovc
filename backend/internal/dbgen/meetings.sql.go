@@ -365,6 +365,22 @@ func (q *Queries) InsertLessonParticipant(ctx context.Context, arg InsertLessonP
 	return err
 }
 
+const insertMeetingStudentSeat = `-- name: InsertMeetingStudentSeat :exec
+INSERT INTO meeting_student_seats (meeting_id, seat_number, participant_id)
+VALUES ($1, $2, $3)
+`
+
+type InsertMeetingStudentSeatParams struct {
+	MeetingID     domain.MeetingID
+	SeatNumber    int16
+	ParticipantID *domain.ParticipantID
+}
+
+func (q *Queries) InsertMeetingStudentSeat(ctx context.Context, arg InsertMeetingStudentSeatParams) error {
+	_, err := q.db.Exec(ctx, insertMeetingStudentSeat, arg.MeetingID, arg.SeatNumber, arg.ParticipantID)
+	return err
+}
+
 const lessonHasFreshUncertainMeeting = `-- name: LessonHasFreshUncertainMeeting :one
 SELECT EXISTS (
     SELECT 1 FROM meetings
@@ -499,6 +515,28 @@ func (q *Queries) ListUnconfirmedMeetingRevocations(ctx context.Context, lessonI
 		return nil, err
 	}
 	return items, nil
+}
+
+const meetingStudentSeatState = `-- name: MeetingStudentSeatState :one
+SELECT count(seat_number) AS occupied, coalesce(bool_or(participant_id = $1), false)::boolean AS admitted
+FROM meeting_student_seats WHERE meeting_id = $2
+`
+
+type MeetingStudentSeatStateParams struct {
+	ParticipantID *domain.ParticipantID
+	MeetingID     domain.MeetingID
+}
+
+type MeetingStudentSeatStateRow struct {
+	Occupied int64
+	Admitted bool
+}
+
+func (q *Queries) MeetingStudentSeatState(ctx context.Context, arg MeetingStudentSeatStateParams) (MeetingStudentSeatStateRow, error) {
+	row := q.db.QueryRow(ctx, meetingStudentSeatState, arg.ParticipantID, arg.MeetingID)
+	var i MeetingStudentSeatStateRow
+	err := row.Scan(&i.Occupied, &i.Admitted)
+	return i, err
 }
 
 const openMeetingRow = `-- name: OpenMeetingRow :execrows
