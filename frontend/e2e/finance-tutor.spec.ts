@@ -1060,6 +1060,20 @@ test('balances › a student has no tutor section or balances request', async ({
   expect(reads).toEqual([]);
 });
 
+test('balances › a short name has a 44 px target on a phone', async ({ page, deployment }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const tutor = await seedVerifiedUser(deployment, 'Мария');
+  await createCard(deployment, tutor, 'Ян', null);
+
+  await visit(page, tutor, '/finances');
+
+  const name = page.getByRole('link', { name: 'Ян', exact: true });
+  await expect(name).toBeVisible();
+  const box = await name.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+});
+
 test('balances › More focuses the current Finances link on a phone', async ({ page, deployment }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await balanceList(page, deployment);

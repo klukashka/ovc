@@ -787,6 +787,12 @@ From the finance stage (F2a), retain the banner, resend action and the no-link m
 
 FIN F5a, pending owner review. A lost response locks the submitted values and offers Retry with the same key and body. Closing the dialog retains that request in page memory. A stale account or balance closes the dialog, refreshes the view and focuses a notice. Never switch recipients under an open form. Successful operations announce the result and restore the opener, or focus the entries heading after reversal. Keep saved attendance rows distinct from failures. If group details saved before a price refusal, identify the remaining price change.
 
+## Finance history and receipts
+
+On the tutor’s student card and the student’s payment page, keep loaded entries on a failed Show more. Retry requests the failed page again and follows the same focus rules as Show more. On a failed refresh, Retry refreshes the loaded pages. On phones the link to the student’s card from balances has a target of at least 44 × 44 px even for a short name.
+
+Refresh receipt links in the tutor’s income and expense records on the same [four-minute schedule](../../specs/finance.md#payment-marks-and-receipts) as payment history, including a refetch when returning to stale data. Loading another page keeps the refresh deadline of the first page.
+
 ## Student payments
 
 FIN F7a, pending owner review. Pending marks show Awaiting confirmation. Rejected marks show Rejected and the tutor's reason as text. Neither changes the balance. Deletion of a pending mark opens on Cancel. After deletion, announce removal and focus the Payments heading. After sending a mark, announce success and return to Report a payment. Escape and Cancel restore the opener.
