@@ -1,8 +1,9 @@
+import { DateField } from '../finance/shared/Calendar.tsx';
 import { type ReactElement, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
-import { fieldClass, FormActions, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { FormActions, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { addDays, daysBetween, isLocalDate, type LocalDate } from '../../lib/time/localDates.ts';
 
 interface Range {
@@ -32,7 +33,8 @@ export function PaymentRange({ range }: { readonly range: Range }): ReactElement
   const [params, setParams] = useSearchParams();
   const opener = useRef<HTMLButtonElement>(null);
   const start = useRef<HTMLInputElement>(null);
-  const end = useRef<HTMLInputElement>(null);
+  const [from, setFrom] = useState<string>(range.from);
+  const [to, setTo] = useState<string>(range.to);
   const [open, setOpen] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const id = useId();
@@ -73,6 +75,8 @@ export function PaymentRange({ range }: { readonly range: Range }): ReactElement
           aria-pressed={range.days === null}
           onClick={() => {
             setInvalid(false);
+            setFrom(range.from);
+            setTo(range.to);
             setOpen(true);
           }}
         >
@@ -94,8 +98,7 @@ export function PaymentRange({ range }: { readonly range: Range }): ReactElement
             className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              const from = start.current?.value ?? null;
-              const to = end.current?.value ?? null;
+
               if (isLocalDate(from) && isLocalDate(to) && valid(from, to)) {
                 apply({ from, to });
                 return;
@@ -107,28 +110,25 @@ export function PaymentRange({ range }: { readonly range: Range }): ReactElement
             <h2 id={id} className="text-heading">
               {t('payments.period')}
             </h2>
-            <label className="grid gap-1 text-label">
-              {t('payments.from')}
-              <input
-                type="date"
-                required
-                ref={start}
-                defaultValue={range.from}
-                className={fieldClass}
-                aria-invalid={invalid}
-              />
-            </label>
-            <label className="grid gap-1 text-label">
-              {t('payments.to')}
-              <input
-                type="date"
-                required
-                ref={end}
-                defaultValue={range.to}
-                className={fieldClass}
-                aria-invalid={invalid}
-              />
-            </label>
+            <DateField
+              min="0100-01-01"
+              label={t('payments.from')}
+              value={from}
+              onChange={(next) => {
+                setFrom(next);
+              }}
+              invalid={invalid}
+              inputRef={start}
+            />
+            <DateField
+              min="0100-01-01"
+              label={t('payments.to')}
+              value={to}
+              onChange={(next) => {
+                setTo(next);
+              }}
+              invalid={invalid}
+            />
             {invalid && (
               <p role="alert" className="text-danger">
                 {t('payments.invalid')}
