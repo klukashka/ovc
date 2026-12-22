@@ -43,6 +43,8 @@ Defer removal of the pre-release tooling until the commercial transition. This s
 
 Owner decision, 2026-12-20, wording pending owner review. Include BigBlueButton lessons without recording in the beta launch criteria. A local exercise of the adapter with synthetic participants does not authorize a release. Keep process selection disabled until the [remote probe](0004-bigbluebutton-primary-provider.md) passes. Before enabling video, review the results and the exact provider configuration in a separate change. Keep opening in a new tab available and leave embedding off pending browser evidence. Do not open registration on the assumption that a successful local exercise proves media or capacity.
 
+For this free beta only, the owner defers physical iPhone Safari testing, including camera and microphone permissions under [slice 7](../../knowledge/plans/slice-7.md#remote-prerequisites-and-probe-before-live-provider-acceptance) and the new-tab check in the [activation checklist](../../knowledge/plans/slice-7-remote-activation-checklist.md). A slow join may leave a blank tab on iPhone. Keep the new-tab path, leave embedding disabled, and do not claim verified iPhone support. Test on a real iPhone before claiming support or leaving the free beta, whichever comes first. This exception does not waive desktop Safari or any other activation check.
+
 ## Alternatives considered
 
 A fresh database remains the fallback if eligibility changes. The original pilot infrastructure remains an option for the next release. Automatic provider feedback would reduce operator workload but requires a verified event source.
