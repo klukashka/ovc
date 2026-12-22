@@ -16,12 +16,22 @@ func (s *Service) SetProgramMaterial(ctx context.Context, actor domain.TutorActo
 		if err != nil {
 			return err
 		}
+		current, err := repos.Programs.LockMaterialDraft(ctx, p.ID, lesson, material, attach)
+		if err != nil {
+			return err
+		}
+		if current != version {
+			return ErrConflict
+		}
 		ok, err := repos.Programs.SetMaterial(ctx, p, lesson, material, version, attach)
 		if err != nil {
 			return err
 		}
+		if !ok && !attach {
+			return ErrProgramNotFound
+		}
 		if !ok {
-			return ErrConflict
+			return &ValidationError{Fields: []FieldProblem{{Path: "body.material_id", Code: domain.FieldNotAllowed}}}
 		}
 		return nil
 	})

@@ -17,11 +17,23 @@ import (
 )
 
 func (s *Service) ProgramMaterials(ctx context.Context, viewer domain.UserID, p domain.ProgramID, lesson domain.ProgramLessonID) ([]repositories.ProgramMaterial, error) {
-	return s.deps.Store.Repositories().Programs.Materials(ctx, viewer, p, lesson)
+	var rows []repositories.ProgramMaterial
+	err := s.deps.Store.WithReadTx(ctx, func(repos repositories.Repositories) error {
+		var err error
+		rows, err = repos.Programs.Materials(ctx, viewer, p, lesson)
+		if err != nil || len(rows) > 0 {
+			return err
+		}
+		return repos.Programs.CheckMaterialLesson(ctx, viewer, p, lesson)
+	})
+	if errors.Is(err, repositories.ErrNotFound) {
+		return nil, ErrNotFound
+	}
+	return rows, err
 }
 
 func (s *Service) ProgramMaterial(ctx context.Context, viewer domain.UserID, p domain.ProgramID, lesson domain.ProgramLessonID, id domain.MaterialID) (repositories.ProgramMaterial, error) {
-	rows, err := s.ProgramMaterials(ctx, viewer, p, lesson)
+	rows, err := s.deps.Store.Repositories().Programs.Materials(ctx, viewer, p, lesson)
 	if err == nil {
 		for _, row := range rows {
 			if row.ID == id {
