@@ -163,6 +163,16 @@ linters:
         linters:
           - gosec
         text: G204|G304
+      - path: ^internal/services/files/program_preview_worker\.go$
+        linters:
+          - gosec
+        text: 'G204:'
+        source: '^\s*create := exec\.CommandContext\(ctx, "docker", "create", "--rm", "--pull=never", "--name", job\.name\(\), "--label", previewJobLabel\+"="\+job\.token, "--network", "none", "--log-driver", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--memory-swap", "512m", "--pids-limit", "96", "--cpus", "1", "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777", "--user", "65534:65534", "--env", "OVC_PREVIEW_FORMAT", "-i", image\)$'
+      - path: ^internal/services/files/program_preview_worker\.go$
+        linters:
+          - gosec
+        text: 'G204:'
+        source: '^\s*command := exec\.CommandContext\(ctx, "docker", "start", "-ai", inspected\)$'
       - path: ^internal/core/(settings|storage_settings)\.go$
         linters:
           - gosec

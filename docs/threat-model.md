@@ -729,6 +729,8 @@ Wording pending owner review. For individual and group programs, every student m
 
 The worker sends only the selected source stream to a short-lived conversion job with a read-only root, no network, no host volumes, dropped capabilities and container logging disabled. Temporary files live on its size-limited memory filesystem. The worker caps input, time, page count and output, validates and re-encodes each PNG, and caches the results briefly in memory. The API and worker communicate through a local Unix socket. Conversion errors expose a category in diagnostics. Container-engine access is privileged and belongs within the worker deployment boundary (T-13, T-14, T-18).
 
+Wording pending owner review (T-13, T-18, T-20, T-39). A moved local tag cannot redirect the document stream. The worker creates by the approved final image ID without pulling and verifies the stopped container’s actual image and identity before opening the document. Cleanup checks the job-specific random name and label and the pinned image before forcing removal by full container ID. A stale or forged legacy ID file grants no deletion authority. Loss of the job marker can leave a container for operator cleanup. The worker trusts its private directory, Docker client and local engine. Pinning does not verify the build process or protect against a compromised engine.
+
 ## External sign-in
 
 Owner decision of 2026-12-15, wording pending owner review.

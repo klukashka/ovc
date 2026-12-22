@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -70,6 +71,7 @@ const (
 	varYandexIDClient    = "OVC_YANDEX_ID_CLIENT_ID"
 	varVKIDClient        = "OVC_VK_ID_CLIENT_ID"
 	varPreviewDirectory  = "OVC_PROGRAM_PREVIEW_DIR"
+	varRendererImageID   = "OVC_PROGRAM_RENDERER_IMAGE_ID"
 	varRendererSocket    = "OVC_PROGRAM_RENDERER_SOCKET"
 	varHTTPAddr          = "OVC_HTTP_ADDR"
 	varDatabaseURL       = "OVC_DATABASE_URL"
@@ -111,7 +113,7 @@ func VariableNames() []string {
 		varTestControl, varClock, varMeetingProvider, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
-		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varOperatorAddress, varPublishOperator, varCloudProcessor, varMailProcessor, varBankStorage, varPreviewDirectory, varRendererSocket,
+		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varOperatorAddress, varPublishOperator, varCloudProcessor, varMailProcessor, varBankStorage, varPreviewDirectory, varRendererSocket, varRendererImageID,
 	}, storageVariableNames()...)
 }
 
@@ -122,6 +124,7 @@ type Settings struct {
 	VKIDClient                     string
 	ProgramPreviewDir              string
 	ProgramRendererSocket          string
+	ProgramRendererImageID         string
 	Process                        Process
 	HTTPAddr                       string
 	DatabaseURL                    Secret
@@ -208,6 +211,15 @@ func optionalPreviewPath(lookup Lookup, key string) string {
 	return value
 }
 
+func ValidRendererImageID(value string) bool {
+	digest, ok := strings.CutPrefix(value, "sha256:")
+	if !ok || len(digest) != 64 {
+		return false
+	}
+	raw, err := hex.DecodeString(digest)
+	return err == nil && hex.EncodeToString(raw) == digest
+}
+
 func Load(lookup Lookup, process Process) (Settings, error) {
 	var problems []error
 	settings := Settings{Process: process}
@@ -219,6 +231,10 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 		}
 	}
 	if process == ProcessWorker && settings.ProgramPreviewDir != "" {
+		settings.ProgramRendererImageID, _ = lookup(varRendererImageID)
+		if !ValidRendererImageID(settings.ProgramRendererImageID) {
+			problems = append(problems, &SettingsError{Variable: varRendererImageID, Problem: "must be a full lowercase sha256 image ID"})
+		}
 		settings.ProgramRendererSocket = optionalPreviewPath(lookup, varRendererSocket)
 		if !filepath.IsAbs(settings.ProgramRendererSocket) {
 			problems = append(problems, &SettingsError{Variable: "OVC_PROGRAM_RENDERER_SOCKET", Problem: "must be an absolute local Unix socket path"})

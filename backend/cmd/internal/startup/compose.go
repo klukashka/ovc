@@ -249,7 +249,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 	if err != nil {
 		return nil, err
 	}
-	fileService := files.New(files.Dependencies{ProgramPreviewDir: settings.ProgramPreviewDir, ProgramRendererSocket: settings.ProgramRendererSocket, Store: store, Objects: objects, Clock: source, Random: random, Logger: logger})
+	fileService := files.New(files.Dependencies{ProgramPreviewDir: settings.ProgramPreviewDir, ProgramRendererSocket: settings.ProgramRendererSocket, ProgramRendererImageID: settings.ProgramRendererImageID, Store: store, Objects: objects, Clock: source, Random: random, Logger: logger})
 	exportEffects := export.NewEffects(export.Dependencies{Store: store, Wall: clock.System{}.Now, Random: random, Logger: logger, Cleanup: fileService})
 	tutoringService := tutoring.New(tutoring.Dependencies{Store: store, Clock: source, Random: random, Cipher: cipher, Logger: logger, Exports: exportEffects})
 	purger := accounts.NewPurger(store, fileService, tutoringService, exportEffects, logger)
