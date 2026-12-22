@@ -5,7 +5,7 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
 
@@ -129,14 +129,19 @@ function Ledger({
     next.set('tab', key);
     return { key, label: t(`payments.${key}`), to: '?' + next.toString() };
   });
+  const returnTarget = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (creating || removing !== undefined) return;
+    const target = returnTarget.current;
+    returnTarget.current = null;
+    target?.focus();
+  }, [creating, removing]);
+
   function close(outcome: Outcome): void {
     setCreating(false);
     setRemoving(undefined);
     if (outcome === 'cancel' || outcome === 'saved') {
-      const target = creating ? opener.current : removeButton.current;
-      queueMicrotask(() => {
-        target?.focus();
-      });
+      returnTarget.current = creating ? opener.current : removeButton.current;
     }
     if (outcome === 'cancel') return;
     setNotice(outcome);

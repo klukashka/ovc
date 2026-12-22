@@ -884,6 +884,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await openCardIssueDialog(page, pavel, annaCard, 'Algebra');
     await issueDialog(page).getByRole('button', { name: 'Algebra', exact: true }).click();
     await issueDialog(page).locator('[aria-current="location"]').filter({ hasText: 'Algebra' }).waitFor();
+    await issueDialog(page).getByRole('button', { name: 'Fractions', exact: true }).waitFor();
 
     await issueDialog(page)
       .getByRole('list', { name: 'Folder path' })

@@ -1317,9 +1317,25 @@ test.describe('in English with the dark theme', () => {
       await field.fill('nobody');
       await page.waitForURL('/students?state=active&q=nobody');
       await page.getByText('Nobody matches the search.', { exact: true }).waitFor();
+      await search.getByLabel('Group', { exact: true }).waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      const clear = search.getByRole('button', { name: 'Clear the search', exact: true });
+      const delivery = await clear.evaluateHandle((button) => {
+        const event = { clicked: false };
+        button.addEventListener(
+          'click',
+          () => {
+            event.clicked = true;
+          },
+          { once: true },
+        );
+        return event;
+      });
 
-      await search.getByRole('button', { name: 'Clear the search', exact: true }).click();
+      await clear.click();
 
+      expect(await delivery.evaluate((event) => event.clicked)).toBe(true);
+      await delivery.dispose();
       await expect(field).toHaveValue('');
       await expect(field).toBeFocused();
       await expect(search.getByRole('button', { name: 'Clear the search', exact: true })).toHaveCount(0);
@@ -1859,6 +1875,7 @@ test.describe('the redesigned student card', () => {
   });
 
   test('student card › the icon-only Messages link opens this student’s chat from the keyboard', async ({
+    browserName,
     page,
     deployment,
   }) => {
@@ -1870,7 +1887,7 @@ test.describe('the redesigned student card', () => {
     const chat = page.getByRole('main').getByRole('link', { name: 'Messages', exact: true });
     await expect(chat).toBeVisible();
     await page.getByRole('heading', { level: 1, name: 'Chat Student', exact: true }).focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     await expect(chat).toBeFocused();
     const hint = page.locator('[data-tooltip]').filter({ hasText: /^Messages$/ });
     await expect(hint).toBeVisible();

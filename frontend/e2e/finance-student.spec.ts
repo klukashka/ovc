@@ -333,6 +333,7 @@ test('student finance › a pending mark does not change the balance', async ({ 
   await button(dialog(page), 'Отправить').click();
 
   await expect(button(page, mark)).toBeFocused();
+  await expect(dialog(page)).toHaveCount(0);
   await expect(status(page, 'Отметка отправлена репетитору.')).toBeVisible();
   const row = page.getByRole('listitem').filter({ hasText: pending });
   await expect(row).toContainText('1 500 ₽');
@@ -526,6 +527,24 @@ test('student finance › deleting a pending mark opens on Cancel', async ({ pag
   await button(page, remove).click();
 
   await expect(button(dialog(page), 'Отмена')).toBeFocused();
+});
+
+test('student finance › cancelling deletion returns focus to the pending mark', async ({
+  page,
+  deployment,
+  control,
+}) => {
+  const p = await pair(deployment);
+  await seedMarks(p, control);
+  await open(page, p);
+  const opener = button(page, remove);
+  await opener.click();
+
+  await button(dialog(page), 'Отмена').click();
+
+  await expect(opener).toBeFocused();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText(pending)).toBeVisible();
 });
 
 test('student finance › deletion focuses the payments heading and announces removal', async ({
