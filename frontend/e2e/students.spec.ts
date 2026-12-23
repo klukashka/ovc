@@ -383,6 +383,34 @@ function listLoaded(page: Page, state: 'active' | 'invited'): Promise<unknown> {
   });
 }
 
+for (const language of ['ru', 'en'] as const) {
+  test.describe(`student notice ${language}`, () => {
+    test.use({ locale: language === 'ru' ? 'ru-RU' : 'en-GB' });
+    test('students › show the agreement before entering student details', async ({ page, deployment }) => {
+      const tutor = await seedVerifiedUser(deployment, 'Pavel', language);
+      await signInThroughTheApi(page, tutor);
+      await page.goto('/students');
+      const ru = language === 'ru';
+      await page.getByRole('button', { name: ru ? 'Добавить ученика' : 'Add student' }).click();
+      const form = page.getByRole('dialog', { name: ru ? 'Новый ученик' : 'New student' });
+      const link = form.getByRole('link', { name: ru ? /Открыть соглашение/ : /Open the agreement/ });
+
+      const [agreement] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+
+      await expect(form.getByText(ru ? /дождитесь согласия/ : /wait for their consent/)).toBeVisible();
+      await expect(link).toHaveAttribute('href', '/terms');
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      const name = form.getByLabel(ru ? 'Имя' : 'Name', { exact: true });
+      await expect(name).toHaveValue('');
+      await expect(
+        agreement.getByText(ru ? 'Сообщение ученику.' : 'Message to the student.', { exact: true }),
+      ).toBeVisible();
+      await expect(form).toBeVisible();
+    });
+  });
+}
+
 test.describe('in English with the dark theme', () => {
   test.use({ locale: 'en-GB', colorScheme: 'dark' });
 
