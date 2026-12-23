@@ -740,6 +740,47 @@ func TestUnblockRacingACodeEntryHasOneOutcome(t *testing.T) {
 	}
 }
 
+func TestStudentCodeSignUpRequiresCurrentTermsAndConsent(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"terms_version", "consent_version"} {
+		for _, scenario := range []string{"valid", "unknown"} {
+			t.Run(key+"/"+scenario, func(t *testing.T) {
+				h := newFlowHarness(t)
+				tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+				tutorCode := h.storedCode(t, tutor).Display()
+				if scenario == "unknown" {
+					tutorCode = unknownCode
+				}
+				body := staleRegistration(studentCodeSignUp(requestingEmail, tutorCode).body(), key)
+				before := h.hasher.Hashes()
+
+				result := h.postJSON(t, "/api/v1/auth/register", body, nil)
+
+				requireStaleVersion(t, result, key)
+				if h.hasher.Hashes() != before || h.userExists(t, requestingEmail) {
+					t.Fatal("invalid acceptance hashed a password or created an account")
+				}
+			})
+		}
+	}
+}
+
+func TestStudentCodeSignUpAfterCorrectingAcceptance(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	tutor, _ := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	form := studentCodeSignUp(requestingEmail, h.storedCode(t, tutor).Display())
+	for _, key := range []string{"terms_version", "consent_version"} {
+		h.postJSON(t, "/api/v1/auth/register", staleRegistration(form.body(), key), nil)
+	}
+
+	result := h.register(t, form)
+
+	if result.status != http.StatusAccepted || h.countRows(t, requestsOfStudent, h.userID(t, requestingEmail).String()) != 1 {
+		t.Fatalf("corrected sign-up failed to create one join request (status %d)", result.status)
+	}
+}
+
 func TestStudentCodeSignUpAnswersIdenticallyForNewAndExistingEmail(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)

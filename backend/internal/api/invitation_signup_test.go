@@ -889,6 +889,65 @@ func TestTutoringFlowsLogNoEmailsNamesNotesOrTokens(t *testing.T) {
 	}
 }
 
+func staleRegistration(body, key string) string {
+	return strings.Replace(body, `"`+key+`":"2026-12-18.2"`, `"`+key+`":"old"`, 1)
+}
+
+func requireStaleVersion(t *testing.T, result response, key string) {
+	t.Helper()
+	if result.status != http.StatusUnprocessableEntity || code(t, result) != "validation_failed" || !slices.Equal(fields(t, result), []string{"body." + key + ":invalid"}) {
+		t.Fatalf("unexpected response to stale %s (status %d)", key, result.status)
+	}
+}
+
+func TestInvitationSignUpRequiresCurrentTermsAndConsent(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"terms_version", "consent_version"} {
+		for _, scenario := range []string{"matching", "mismatch", "unknown"} {
+			t.Run(key+"/"+scenario, func(t *testing.T) {
+				h := newFlowHarness(t)
+				_, tutor := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+				card := h.newCard(t, tutor, cardName, cardEmail)
+				link := linkToken(t, card.Invitation)
+				token, email := link, cardEmail
+				switch scenario {
+				case "mismatch":
+					email = newcomerEmail
+				case "unknown":
+					token = base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+				}
+				body := staleRegistration(studentSignUp{Email: email}.body(), key)
+				before := h.hasher.Hashes()
+
+				result := h.postJSON(t, invitationPath+token+"/accept", body, nil)
+
+				requireStaleVersion(t, result, key)
+				if h.hasher.Hashes() != before || h.userExists(t, email) || h.mismatchCount(t, link) != 0 || h.invitationPage(t, link).status != http.StatusOK {
+					t.Fatal("invalid acceptance changed account or invitation state")
+				}
+			})
+		}
+	}
+}
+
+func TestInvitationSignUpAfterCorrectingAcceptance(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	_, tutor := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	card := h.newCard(t, tutor, cardName, cardEmail)
+	link := linkToken(t, card.Invitation)
+	body := studentSignUp{Email: cardEmail}.body()
+	for _, key := range []string{"terms_version", "consent_version"} {
+		h.postJSON(t, invitationPath+link+"/accept", staleRegistration(body, key), nil)
+	}
+
+	result := h.acceptInvitation(t, link, cardEmail)
+
+	if result.status != http.StatusAccepted || !h.userExists(t, cardEmail) || h.invitationPage(t, link).status != http.StatusNotFound {
+		t.Fatalf("corrected sign-up failed to consume the invitation (status %d)", result.status)
+	}
+}
+
 func TestInvitationSignUpReportsMissingFieldsAsRequired(t *testing.T) {
 	t.Parallel()
 	h := newFlowHarness(t)
@@ -896,13 +955,6 @@ func TestInvitationSignUpReportsMissingFieldsAsRequired(t *testing.T) {
 	card := h.newCard(t, tutor, cardName, cardEmail)
 	link := linkToken(t, card.Invitation)
 	complete := studentSignUp{Email: newcomerEmail}.body()
-	for _, key := range []string{"terms_version", "consent_version"} {
-		stale := strings.Replace(complete, `"`+key+`":"2026-12-18.2"`, `"`+key+`":"old"`, 1)
-		result := h.postJSON(t, invitationPath+link+"/accept", stale, nil)
-		if result.status != http.StatusUnprocessableEntity || !slices.Equal(fields(t, result), []string{"body." + key + ":invalid"}) {
-			t.Fatal(result.status, result.body)
-		}
-	}
 	withoutTimezone := strings.Replace(complete, `,"timezone":"Europe/Moscow"`, "", 1)
 	withoutConsent := strings.Replace(complete, `"consent":true`, `"consent":false`, 1)
 	randomToken := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
