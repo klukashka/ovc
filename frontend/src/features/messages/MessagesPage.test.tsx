@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, skipToken } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, notifyManager, skipToken } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
@@ -2658,6 +2658,48 @@ describe('replies and the pinned message', () => {
 });
 
 describe('chat list filters and rows', () => {
+  test('a channel update waiting for its scheduled refresh does not report a failure', async () => {
+    const { cache, clock } = await fixture(0, '/messages');
+    await screen.findByRole('link', { name: 'Student' });
+    const receive = liveRefetch(cache, clock);
+    await act(async () => {
+      receive({ kind: 'entity', entity: 'channel', id: 'another-channel' });
+      await new Promise<void>((resolve) => {
+        notifyManager.schedule(resolve);
+      });
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => {
+      clock.pass(1000);
+    });
+    await screen.findByRole('link', { name: 'Student' });
+    receive.cancel();
+  });
+
+  test('a failed return to All hides cached rows until retry succeeds', async () => {
+    const { server, cache } = await fixture(0, '/messages');
+    await screen.findByRole('link', { name: 'Student' });
+    fireEvent.click(screen.getByRole('button', { name: 'Groups' }));
+    await screen.findByText('No group chats');
+
+    server.chat.failNextChannelListRead();
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('link', { name: 'Student' })).toBeNull();
+
+    await act(async () => {
+      evictChannel(cache, 'another-channel', true);
+      await new Promise<void>((resolve) => {
+        notifyManager.schedule(resolve);
+      });
+    });
+    expect(screen.queryByRole('link', { name: 'Student' })).toBeNull();
+    expect(screen.getByRole('alert')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByRole('link', { name: 'Student' });
+  });
+
   test('choosing a filter requests the first page with that filter and keeps focus on the pressed filter', async () => {
     const { server } = await fixture(0, '/messages');
     const button = await screen.findByRole('button', { name: 'Groups' });

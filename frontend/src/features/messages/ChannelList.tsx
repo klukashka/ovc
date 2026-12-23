@@ -132,6 +132,10 @@ function ChannelPages({
   } | null>(null);
   const focusedPagination = useRef<ReadonlySet<string> | null>(null);
   const freshFirst = first.data?.fetchedScopeRevision === scope;
+  const firstReady = first.isSuccess && first.isFetchedAfterMount && freshFirst;
+  const [lastFailure, setLastFailure] = useState<Error | null>(null);
+  if (first.isError && first.error !== lastFailure) setLastFailure(first.error);
+  if (firstReady && lastFailure !== null) setLastFailure(null);
   const activeCursors = boundary === currentBoundary && cursorScope === scope && freshFirst ? cursors : [];
   if (boundary !== currentBoundary || cursorScope !== scope) {
     setCursorScope(scope);
@@ -151,8 +155,8 @@ function ChannelPages({
   const last = queries.at(-1);
   const byId = new Map<string, ChannelItem>();
   for (const query of queries) {
-    if (!query.isFetchedAfterMount) continue;
-    for (const item of query.data?.items ?? []) {
+    if (!firstReady || !query.isSuccess || !query.isFetchedAfterMount) break;
+    for (const item of query.data.items) {
       if (!byId.has(item.id)) byId.set(item.id, item);
     }
   }
@@ -163,7 +167,10 @@ function ChannelPages({
     channels.map((item) => item.id),
     'a',
   );
-  const failure = queries.find((query) => query.isError);
+  const failure =
+    !firstReady && lastFailure !== null && first.fetchStatus === 'idle'
+      ? { error: lastFailure, refetch: first.refetch }
+      : queries.find((query) => query.isError);
   const intent = pagination;
   const continuation = intent === null ? undefined : tails[activeCursors.indexOf(intent.cursor)];
   const continuationBusy = continuation?.isFetching === true;
@@ -193,8 +200,8 @@ function ChannelPages({
     }
   }, [pagination, continuation, currentBoundary, freshFirst, next, scope, validIntent]);
   return (
-    <section aria-label={texts.list} className="flex min-w-0 flex-col gap-3">
-      {first.isPending ? <DelayedLoading /> : null}
+    <section aria-label={texts.list} className="flex min-w-0 flex-col gap-3 border-t border-border">
+      {!firstReady && failure === undefined ? <DelayedLoading /> : null}
       {failure === undefined ? null : (
         <LoadFailed
           error={asApiError(failure.error)}
@@ -203,7 +210,7 @@ function ChannelPages({
           }}
         />
       )}
-      {first.isSuccess && channels.length === 0 ? (
+      {firstReady && channels.length === 0 ? (
         <p>
           {q !== '' || filter === 'all'
             ? texts.empty
@@ -214,7 +221,7 @@ function ChannelPages({
                 : texts.emptyStudents}
         </p>
       ) : null}
-      <ul ref={list} className="flex flex-col border-t border-border">
+      <ul ref={list} className="flex flex-col empty:hidden">
         {channels.map((channel) => {
           const selected = channel.id === openChannelId;
           return (
@@ -315,7 +322,7 @@ function ChannelPages({
           );
         })}
       </ul>
-      {freshFirst &&
+      {firstReady &&
       (!first.isFetching || (validIntent && pendingContinuation)) &&
       next !== undefined &&
       next !== null ? (

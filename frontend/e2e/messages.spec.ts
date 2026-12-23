@@ -1814,6 +1814,63 @@ filterTest.describe('chat list filters and rows', () => {
 test.describe('chat list filters over their own chats', () => {
   test.use({ locale: 'en-GB', timezoneId: 'Europe/Moscow', viewport: { width: 1280, height: 800 } });
 
+  for (const width of [360, 800, 1280]) {
+    test(`returning to Groups keeps the list divider stable while loading at ${String(width)}px`, async ({
+      page,
+      deployment,
+    }) => {
+      await page.setViewportSize({ width, height: 850 });
+      const actors = await seedFilterActors(deployment);
+      await openFilterList(page, actors.tutor, '?filter=group');
+      const list = page.getByRole('region', { name: 'Chats', exact: true });
+      const groups = filterButtons(page).getByRole('button', { name: 'Groups', exact: true });
+      await filterButtons(page).getByRole('button', { name: 'All', exact: true }).click();
+      await expect(channelRows(page)).toHaveCount(2);
+      const firstTop = await channelRows(page)
+        .first()
+        .evaluate((row) => row.getBoundingClientRect().top);
+      const checkDivider = async (): Promise<void> => {
+        await expect(list).toHaveCSS('border-top-width', '1px');
+        expect(await list.evaluate((node) => node.getBoundingClientRect().top)).toBe(firstTop - 1);
+      };
+      await checkDivider();
+      let release = (): void => {
+        throw new Error('missing release');
+      };
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const groupRequest = (url: URL): boolean =>
+        url.pathname === '/api/v1/channels' && url.searchParams.get('filter') === 'group';
+      await page.route(groupRequest, async (route) => {
+        await pending;
+        await route.continue();
+      });
+      try {
+        await groups.click();
+
+        await expect(list.getByRole('status')).toBeVisible();
+        await expect(list.getByText('No group chats')).toHaveCount(0);
+        await expect(channelRows(page)).toHaveCount(0);
+        await expect(groups).toBeFocused();
+        const loadingTop = await list.getByRole('status').evaluate((node) => node.getBoundingClientRect().top);
+        expect(loadingTop).toBe(firstTop);
+        await checkDivider();
+      } finally {
+        release();
+      }
+      await expect(channelRows(page)).toHaveCount(1);
+      await page.unroute(groupRequest);
+      await checkDivider();
+      await expect(channelRows(page).first()).toContainText('Filter group 1');
+      expect(
+        await channelRows(page)
+          .first()
+          .evaluate((row) => row.getBoundingClientRect().top),
+      ).toBe(firstTop);
+    });
+  }
+
   test('opening a chat under Groups keeps Groups pressed and the list filtered', async ({ page, deployment }) => {
     const actors = await seedFilterActors(deployment);
     await openFilterList(page, actors.tutor, '?filter=group');
