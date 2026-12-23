@@ -47,6 +47,8 @@ For this free beta only, the owner defers physical iPhone Safari testing, includ
 
 For the free beta the owner also defers manual video verification on macOS Safari. A schedule join, media permissions or reconnect may fail in this browser. Keep embedding disabled and open the lesson in a new tab. Do not advertise verified Safari support. Follow the [manual Safari procedure](../../knowledge/research/meet-activation-75b0d312.md) before claiming support or leaving the free beta, whichever comes first. Both deferrals concern browser verification only. All other provider activation conditions still apply.
 
+Owner decision, 2026-12-23, wording pending owner review. For the free beta accept the lack of live reproduction of two [cleanup interleavings](../../knowledge/plans/slice-7-remote-activation-checklist.md), an unchanged generation after a refused End and a revocation conflict. Recreating an identifier outside OVC or replaying Create could invalidate generation checks and leave a room open or affect a replacement. Require exclusive creation by OVC, one dispatch per identifier, a single upstream without retries and refusal on uncertain revocation. Retain refusal tests. Suspend new admissions on evidence of replay or external recreation. Recheck on proxy or provider changes and resolve both cases before the free beta ends.
+
 ## Alternatives considered
 
 A fresh database remains the fallback if eligibility changes. The original pilot infrastructure remains an option for the next release. Automatic provider feedback would reduce operator workload but requires a verified event source.

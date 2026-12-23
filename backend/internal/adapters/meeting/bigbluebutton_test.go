@@ -898,7 +898,7 @@ func TestBigBlueButtonDiagnostics(t *testing.T) {
 	}
 }
 
-func TestBigBlueButtonProcessSelectionDisabled(t *testing.T) {
+func TestBigBlueButtonProcessSelectionRestricted(t *testing.T) {
 	root, err := os.OpenRoot(filepath.Join("..", "..", ".."))
 	requireNoErrors(t, err)
 	defer func() { requireNoErrors(t, root.Close()) }()
@@ -913,14 +913,14 @@ func TestBigBlueButtonProcessSelectionDisabled(t *testing.T) {
 		if readErr != nil {
 			return readErr
 		}
-		if bytes.Contains(source, []byte("NewBigBlueButton")) || bytes.Contains(source, []byte("newBigBlueButton")) {
+		for range bytes.Count(source, []byte("NewBigBlueButton")) + bytes.Count(source, []byte("newBigBlueButton")) {
 			references = append(references, path)
 		}
 		return nil
 	})
 
 	requireNoErrors(t, walkErr)
-	if len(references) != 0 {
-		t.Fatalf("production code selects the BigBlueButton adapter before remote evidence exists: %v", references)
+	if len(references) != 1 || references[0] != "cmd/internal/startup/compose.go" {
+		t.Fatalf("expected one BigBlueButton constructor in startup only, found %v", references)
 	}
 }

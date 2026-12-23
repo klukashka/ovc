@@ -246,6 +246,44 @@ func TestBBBUnavailableDoesNotIssueTicket(t *testing.T) {
 	}
 }
 
+func TestBBBIsolatedServices(t *testing.T) {
+	db := testdb.New(t)
+	logger := slog.New(slog.DiscardHandler)
+	for _, process := range []core.Process{core.ProcessAPI, core.ProcessWorker} {
+		for _, tc := range []struct {
+			name          string
+			embed         *core.Switch
+			missingSecret bool
+			wantError     bool
+		}{
+			{name: "enabled"},
+			{name: "embedding", embed: &core.Switch{}, wantError: true},
+			{name: "missing-secret", missingSecret: true, wantError: true},
+		} {
+			t.Run(string(process)+"/"+tc.name, func(t *testing.T) {
+				settings := core.Settings{
+					MeetingProvider: core.MeetingProviderBBB,
+					PublicURL:       core.BetaMeetingPublicURL,
+					Clock:           core.ClockSystem,
+					JWTSecret:       core.NewSecret(strings.Repeat("test", 10)),
+				}
+				if !tc.missingSecret {
+					settings.BBBSecret = core.NewSecret(strings.Repeat("synthetic", 5))
+				}
+
+				video, err := NewMeetingServices(t.Context(), logger, settings, &core.Database{Pool: db.Pool}, clock.System{}, videoRandom(), process, tc.embed)
+
+				if (err != nil) != tc.wantError {
+					t.Fatal("unexpected startup result")
+				}
+				if err == nil && (video.Lifecycle == nil || video.TestRoom != nil) {
+					t.Fatal("invalid service boundary")
+				}
+			})
+		}
+	}
+}
+
 func TestBBBProcessBoundary(t *testing.T) {
 	config := localConfig(t, &localConference{})
 	client, err := meeting.NewBigBlueButton(config)

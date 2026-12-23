@@ -31,6 +31,9 @@ const (
 	ClockTest   ClockMode = "test"
 )
 
+const BetaMeetingEndpoint = "https://meet.ovcplatform.ru/bigbluebutton/api"
+const BetaMeetingPublicURL = "https://beta.ovcplatform.ru"
+
 type MeetingProvider string
 
 const (
@@ -82,6 +85,10 @@ const (
 	varAPIDocsEnabled    = "OVC_API_DOCS_ENABLED"
 	varTestControl       = "OVC_TEST_CONTROL"
 	varClock             = "OVC_CLOCK"
+	varBBBURL            = "OVC_BBB_URL"
+	varBBBSecret         = "OVC_BBB_SECRET"
+	varBBBAlgorithm      = "OVC_BBB_CHECKSUM_ALGORITHM"
+	varBBBEmbed          = "OVC_BBB_EMBED_ENABLED"
 	varMeetingProvider   = "OVC_MEETING_PROVIDER"
 	varMailBackend       = "OVC_MAIL_BACKEND"
 	varPublicURL         = "OVC_PUBLIC_URL"
@@ -110,7 +117,7 @@ const (
 func VariableNames() []string {
 	return append([]string{
 		varHTTPAddr, varDatabaseURL, varDBPoolSize, varLogLevel, varLogFormat, varAPIDocsEnabled, varStudentLowBalance,
-		varTestControl, varClock, varMeetingProvider, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
+		varTestControl, varClock, varMeetingProvider, varBBBURL, varBBBSecret, varBBBAlgorithm, varBBBEmbed, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
 		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varOperatorAddress, varPublishOperator, varCloudProcessor, varMailProcessor, varBankStorage, varPreviewDirectory, varRendererSocket, varRendererImageID,
@@ -136,6 +143,7 @@ type Settings struct {
 	TestControl                    bool
 	Clock                          ClockMode
 	MeetingProvider                MeetingProvider
+	BBBSecret                      Secret
 	MailBackend                    MailBackend
 	PublicURL                      string
 	FakeRoomOrigin                 string
@@ -310,13 +318,29 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 	}
 	settings.Clock = clock
 
-	provider, err := oneOf(lookup, varMeetingProvider, MeetingProviderFake, MeetingProviderFake)
+	provider, err := oneOf(lookup, varMeetingProvider, MeetingProviderFake, MeetingProviderFake, MeetingProviderBBB)
 	presentationProvider := provider
 	if err != nil {
 		problems = append(problems, err)
 		presentationProvider = ""
 	}
 	settings.MeetingProvider = provider
+	if provider == MeetingProviderBBB {
+		secret, _ := lookup(varBBBSecret)
+		endpoint, _ := lookup(varBBBURL)
+		algorithm, _ := lookup(varBBBAlgorithm)
+		embed, _ := lookup(varBBBEmbed)
+		public, _ := lookup(varPublicURL)
+		if (process != ProcessAPI && process != ProcessWorker) || testControl || clock != ClockSystem ||
+			endpoint != BetaMeetingEndpoint || public != BetaMeetingPublicURL || algorithm != "sha256" ||
+			(embed != "" && embed != "0") || len(secret) < 32 || strings.ContainsAny(secret, " \t\r\n") {
+			problems = append(problems, &SettingsError{Variable: varMeetingProvider, Problem: "requires the approved beta origins, SHA-256, a provider secret and non-embedded service mode"})
+		} else {
+			settings.BBBSecret = NewSecret(secret)
+		}
+	} else if unused, _ := lookup(varBBBSecret); unused != "" {
+		problems = append(problems, &SettingsError{Variable: varBBBSecret, Problem: "requires the bbb provider"})
+	}
 
 	mail, err := oneOf(lookup, varMailBackend, MailBackendSink, MailBackendSMTP, MailBackendSink)
 	if err != nil {
