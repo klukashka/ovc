@@ -1,6 +1,9 @@
 export const studentInvitationTexts = {
   add: {
     title: 'New student',
+    notice:
+      'Before entering a name or email, send the student the message at the end of the agreement and wait for their consent.',
+    agreement: 'Open the agreement',
     displayName: 'Name',
     displayNameHint: 'Only you see this name.',
     email: 'Email (optional)',

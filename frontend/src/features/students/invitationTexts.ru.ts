@@ -3,6 +3,8 @@ import type { StudentInvitationTexts } from './invitationTexts.ts';
 export const studentInvitationTexts: StudentInvitationTexts = {
   add: {
     title: 'Новый ученик',
+    notice: 'До ввода имени или почты отправьте ученику сообщение из конца соглашения и дождитесь согласия.',
+    agreement: 'Открыть соглашение',
     displayName: 'Имя',
     displayNameHint: 'Это имя видите только вы.',
     email: 'Email (необязательно)',

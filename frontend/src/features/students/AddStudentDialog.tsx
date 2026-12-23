@@ -41,11 +41,13 @@ function ExistingStudent({ state }: { readonly state: ActionState }): ReactEleme
 }
 
 function NewCardForm({
+  formRef,
   headingId,
   action,
   onCreated,
   onCancel,
 }: {
+  readonly formRef: (form: HTMLFormElement | null) => void;
   readonly headingId: string;
   readonly action: Action;
   readonly onCreated: (card: StudentCard) => void;
@@ -79,10 +81,17 @@ function NewCardForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form ref={formRef} onSubmit={submit} className="flex flex-col gap-4">
       <h2 id={headingId} className="font-serif text-title">
         {t('studentInvitation.add.title')}
       </h2>
+      <p className="text-small text-text-muted">
+        {t('studentInvitation.add.notice')}{' '}
+        <Link to="/terms" target="_blank" rel="noopener noreferrer" className="text-accent-text underline">
+          {t('studentInvitation.add.agreement')}
+          <span className="sr-only"> {t('signUp.opensInNewTab')}</span>
+        </Link>
+      </p>
       <Refusal state={action.state} dailyLimit="cards" confirmation="invite" />
       <ExistingStudent state={action.state} />
       <TextField
@@ -174,6 +183,12 @@ export function AddStudentDialog({
 }): ReactElement {
   const queryClient = useQueryClient();
   const headingId = useId();
+  const firstInput = useRef<HTMLInputElement>(null);
+
+  function captureNameField(form: HTMLFormElement | null): void {
+    firstInput.current = form?.querySelector<HTMLInputElement>('input[name="display_name"]') ?? null;
+  }
+
   const action = useAction();
   const [created, setCreated] = useState<StudentCard | null>(null);
 
@@ -184,9 +199,17 @@ export function AddStudentDialog({
   }
 
   return (
-    <ModalDialog open={open} busy={action.busy} labelledBy={headingId} returnFocus={returnFocus} onClose={close}>
+    <ModalDialog
+      initialFocus={firstInput}
+      open={open}
+      busy={action.busy}
+      labelledBy={headingId}
+      returnFocus={returnFocus}
+      onClose={close}
+    >
       {created === null ? (
         <NewCardForm
+          formRef={captureNameField}
           headingId={headingId}
           action={action}
           onCancel={close}
