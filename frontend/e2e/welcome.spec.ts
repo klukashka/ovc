@@ -120,11 +120,12 @@ for (const language of ['ru', 'en'] as const) {
         /бесплатн|free|₽|тариф|пробн|trial|запис|record|Росси|Russia|\[|оператор|operator/i,
       );
       await expect(main).toContainText(
-        language === 'ru' ? 'Видеозвонки пока недоступны' : 'Video calls are not available yet',
+        language === 'ru' ? 'видеоурок из расписания' : 'video lesson from your schedule',
       );
       await expect(main).toContainText(language === 'ru' ? '18 лет' : '18 or older');
       await expect(main.locator('details').nth(1)).toContainText('14–17');
-      expect(visibleCopy).not.toMatch(/видеоурок|video lesson|shared whiteboard|общей доске/i);
+      await expect(main).toContainText(language === 'ru' ? 'общей доске' : 'shared whiteboard');
+      expect(visibleCopy).not.toMatch(/Видеозвонки пока недоступны|Video calls are not available yet/i);
       await page.getByRole('button', { name: language === 'ru' ? /Я ученик/ : /How do I join/ }).click();
       const instructions = page.getByRole('dialog');
       await expect(instructions).toContainText('14–17');

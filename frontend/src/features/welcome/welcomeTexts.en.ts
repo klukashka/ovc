@@ -13,7 +13,8 @@ export const welcomeTexts = {
   first: 'From scheduling',
   second: 'to reviewing',
   third: 'homework',
-  intro: 'Plan lessons, chat with students and assign homework. OVC grades quizzes. Video calls are not available yet.',
+  intro:
+    'Start a video lesson from your schedule, teach on a shared whiteboard and assign homework. OVC grades quizzes.',
   explore: 'View example',
   sample: 'Example',
   join: "I'm a student. How do I join?",

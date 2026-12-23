@@ -18,7 +18,7 @@ The public tour uses local examples only. Its title joins the three headline lin
 | `welcome.first` | From scheduling | От расписания |
 | `welcome.second` | to reviewing | до проверки |
 | `welcome.third` | homework | домашней работы |
-| `welcome.intro` | Plan lessons, chat with students and assign homework. OVC grades quizzes. Video calls are not available yet. | Планируйте уроки, общайтесь в чате и задавайте домашнюю работу. OVC проверит тесты. Видеозвонки пока недоступны. |
+| `welcome.intro` | Start a video lesson from your schedule, teach on a shared whiteboard and assign homework. OVC grades quizzes. | Начинайте видеоурок из расписания, объясняйте на общей доске и задавайте домашнюю работу. OVC проверит тесты. |
 | `welcome.explore` | View example | Посмотреть пример |
 | `welcome.sample` | Example | Пример |
 | `welcome.join` | I'm a student. How do I join? | Я ученик. Как присоединиться? |
