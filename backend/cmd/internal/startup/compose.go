@@ -2,6 +2,7 @@ package startup
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -414,6 +415,25 @@ type MeetingServices struct {
 }
 
 func NewMeetingServices(ctx context.Context, logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source, random core.RandomSource, process core.Process, embed *core.Switch) (MeetingServices, error) {
+	if settings.MeetingProvider == core.MeetingProviderBBB {
+		if settings.TestControl || embed != nil || settings.Clock != core.ClockSystem ||
+			settings.PublicURL != core.BetaMeetingPublicURL || (process != core.ProcessAPI && process != core.ProcessWorker) || settings.BBBSecret.IsZero() {
+			return MeetingServices{}, errors.New("invalid video service configuration")
+		}
+		roots, err := x509.SystemCertPool()
+		if err != nil {
+			return MeetingServices{}, errors.New("video TLS roots unavailable")
+		}
+		client, err := meeting.NewBigBlueButton(meeting.BigBlueButtonConfig{Endpoint: core.BetaMeetingEndpoint, PublicURL: settings.PublicURL, Secret: settings.BBBSecret, Algorithm: meeting.ChecksumSHA256, Roots: roots, Logger: logger})
+		if err != nil {
+			return MeetingServices{}, err
+		}
+		var signer meetings.PresentationSigner = meetings.NoPresentations{}
+		if process == core.ProcessAPI {
+			signer = NewPresentations(settings)
+		}
+		return composeMeetings(logger, settings, database, source, random, client, signer, nil)
+	}
 	if settings.MeetingProvider != core.MeetingProviderFake {
 		return MeetingServices{}, errors.New("meeting provider unavailable before remote verification")
 	}

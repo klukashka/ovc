@@ -120,3 +120,15 @@ confirm navigation in the new tab, role controls, first audio connection, two-wa
 sound and camera, chat, synchronized pages, reconnect and exit. End the lesson and
 verify both old joins are refused. Record only outcomes and timings. Manual testing
 does not require enabling remote automation. Physical iPhone testing remains deferred.
+
+## Free beta follow-up on 2026-12-23
+
+Read the earlier observations together with the [server checks](meet-server-75b0d312.md), [network checks](meet-network-75b0d312.md) and [temporary exceptions](../../docs/decisions/0033-free-beta-exceptions.md). This update follows the checks while the repository baseline was 539f40fc and the deployed API was still on 5c33f560 and precedes the release exercise.
+
+The host uses a dedicated volatile Redis for LiveKit and SIP. The recording service was masked. A synthetic two-party call delivered 319 and 332 frames with no recording. In 365 seconds none of 5,891 observed UDP sends targeted ports 19302 or 3478. This sample cannot rule out all external traffic. The controller and presentation cleanup signals were healthy after the hold was released.
+
+The ended-hint edge allowed the conference host and returned 403 to the external test with a forged forwarding header. A 200 from the older API confirms routing only. Verify actual consumption and the operator signal on the candidate. Preserve the admission limit of four individual lessons or one group lesson alone.
+
+In one additional meeting both signed joins followed an HTTPS redirect on the same origin and reached the room with one moderator and one viewer. A separate session-token request for the same student returned a same-origin client address, but the third browser did not show controls within 90 seconds. The test combined duplicate identity and a different join mechanism. It establishes neither the reason nor a reliable duplicate-session exclusion. Keep the signed join path. The meeting ended with zero rooms and recordings.
+
+Before public access exercise signed re-entry from the release schedule, media, presentation, termination, stale links and callback handling. Verify monitoring on the deployed configuration. The Safari and cleanup exceptions expire with the free beta.

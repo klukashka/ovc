@@ -95,7 +95,127 @@ func TestLoadRefusesInvalidValues(t *testing.T) {
 	}
 }
 
-func TestLoadRefusesTheBigBlueButtonProviderInEveryProcess(t *testing.T) {
+func TestBetaVideoRejectsUnusedSecret(t *testing.T) {
+	for _, process := range []core.Process{core.ProcessAPI, core.ProcessWorker} {
+		values := validValues()
+		values["OVC_MEETING_PROVIDER"] = "fake"
+		values["OVC_BBB_SECRET"] = sentinel(strings.Repeat("x", 40))
+
+		_, err := core.Load(lookupFrom(values), process)
+
+		var problem *core.SettingsError
+		if !errors.As(err, &problem) || problem.Variable != "OVC_BBB_SECRET" {
+			t.Fatalf("%s: expected unused secret refusal", process)
+		}
+	}
+}
+
+func TestBetaVideoAllowsEmptySecretWithFake(t *testing.T) {
+	values := validValues()
+	values["OVC_BBB_SECRET"] = ""
+
+	settings, err := core.Load(lookupFrom(values), core.ProcessAPI)
+
+	if err != nil || settings.MeetingProvider != core.MeetingProviderFake || !settings.BBBSecret.IsZero() {
+		t.Fatal("empty example rejected")
+	}
+}
+
+func TestBetaVideoExampleUsesDisabledProvider(t *testing.T) {
+	example, err := os.ReadFile("../../.env.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := validValues()
+	for _, line := range strings.Split(string(example), "\n") {
+		name, value, found := strings.Cut(line, "=")
+		if found && (strings.HasPrefix(name, "OVC_BBB_") || name == "OVC_MEETING_PROVIDER") {
+			if value == "" {
+				t.Fatal("empty video setting in example")
+			}
+			values[name] = value
+		}
+	}
+
+	settings, err := core.Load(lookupFrom(values), core.ProcessAPI)
+
+	if err != nil || settings.MeetingProvider != core.MeetingProviderFake || !settings.BBBSecret.IsZero() {
+		t.Fatal("expected fake without video secret")
+	}
+}
+
+func TestBetaVideoRejectsDisabledSecret(t *testing.T) {
+	values := betaVideoValues()
+	values["OVC_BBB_SECRET"] = "off"
+
+	_, err := core.Load(lookupFrom(values), core.ProcessAPI)
+
+	if err == nil {
+		t.Fatal("disabled secret accepted")
+	}
+}
+
+func betaVideoValues() map[string]string {
+	values := validValues()
+	values["OVC_PUBLIC_URL"] = "https://beta.ovcplatform.ru"
+	values["OVC_PRESENTATION_STORAGE_ENDPOINT"] = values["OVC_STORAGE_ENDPOINT"]
+	values["OVC_MEETING_PROVIDER"] = "bbb"
+	values["OVC_BBB_URL"] = "https://meet.ovcplatform.ru/bigbluebutton/api"
+	values["OVC_BBB_SECRET"] = sentinel(strings.Repeat("x", 40))
+	values["OVC_BBB_CHECKSUM_ALGORITHM"] = "sha256"
+	return values
+}
+
+func TestBetaVideoConfiguration(t *testing.T) {
+	for _, process := range []core.Process{core.ProcessAPI, core.ProcessWorker} {
+		t.Run(string(process), func(t *testing.T) {
+			values := betaVideoValues()
+
+			loaded, err := core.Load(lookupFrom(values), process)
+
+			if err != nil || loaded.MeetingProvider != core.MeetingProviderBBB || loaded.BBBSecret.IsZero() {
+				t.Fatal("valid beta configuration rejected")
+			}
+		})
+	}
+}
+
+func TestBetaVideoRejectsAdmin(t *testing.T) {
+	values := betaVideoValues()
+
+	_, err := core.Load(lookupFrom(values), core.ProcessAdmin)
+
+	if err == nil {
+		t.Fatal("admin accepted video")
+	}
+}
+
+func TestBetaVideoRejectsInvalidConfiguration(t *testing.T) {
+	invalid := map[string]string{
+		"OVC_BBB_SECRET":             "short",
+		"OVC_BBB_URL":                "https://other.example",
+		"OVC_PUBLIC_URL":             "https://other.example",
+		"OVC_TEST_CONTROL":           "1",
+		"OVC_BBB_EMBED_ENABLED":      "1",
+		"OVC_BBB_CHECKSUM_ALGORITHM": "sha1",
+	}
+	for _, process := range []core.Process{core.ProcessAPI, core.ProcessWorker} {
+		for name, bad := range invalid {
+			t.Run(string(process)+"/"+name, func(t *testing.T) {
+				values := betaVideoValues()
+				values[name] = bad
+
+				_, err := core.Load(lookupFrom(values), process)
+
+				if err == nil || strings.Contains(err.Error(), values["OVC_BBB_SECRET"]) {
+					t.Fatal("unsafe acceptance or disclosure")
+				}
+			})
+		}
+	}
+}
+
+func TestLoadRefusesIncompleteBigBlueButtonConfigurationInEveryProcess(t *testing.T) {
 	for name, process := range map[string]core.Process{"api": core.ProcessAPI, "worker": core.ProcessWorker, "admin": core.ProcessAdmin} {
 		t.Run(name, func(t *testing.T) {
 			lookup := lookupFrom(map[string]string{
