@@ -118,6 +118,8 @@ func (r *router) meetingError(ctx context.Context, event string, err error) erro
 		return NewError(ctx, domain.ErrorConflict)
 	case errors.Is(err, meetings.ErrProviderUnavailable):
 		return NewError(ctx, domain.ErrorProviderUnavailable)
+	case errors.Is(err, meetings.ErrHostNotReady):
+		return NewError(ctx, domain.ErrorVideoHostNotReady)
 	case errors.Is(err, meetings.ErrAdmissionCapacity), errors.Is(err, meetings.ErrVideoUnavailable):
 		return NewError(ctx, domain.ErrorServiceUnavailable)
 	case errors.As(err, &throttled):

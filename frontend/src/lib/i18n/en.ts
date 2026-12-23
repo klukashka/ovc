@@ -462,6 +462,7 @@ export const en: Resources = {
     rate_limited: 'Too many attempts. Wait and try again.',
     tutor_unavailable: 'The tutor is not accepting requests right now.',
     internal: 'Something went wrong. Try again.',
+    video_host_not_ready: 'The video server is not ready yet. Try joining again in a minute.',
     provider_unavailable: 'Video lessons are unavailable right now.',
     service_unavailable: 'The service is temporarily unavailable. Try again later.',
     quota_exceeded: 'The file storage is full.',

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"ovc/backend/internal/dbgen"
@@ -15,6 +16,7 @@ type Meetings struct {
 	queries *dbgen.Queries
 }
 
+var ErrVideoHostNotReady = errors.New("video host is not ready")
 var ErrMeetingCloseRefused = errors.New("a meeting read under the lesson lock refused its close")
 
 type StoredMeeting = dbgen.GetMeetingRowRow
@@ -50,6 +52,10 @@ func (r Meetings) CreateUnderLessonLock(ctx context.Context, meeting NewMeeting)
 		ProviderMeetingID: meeting.ProviderMeetingID, RoutingKey: meeting.RoutingKey, CreatedAt: meeting.Now,
 	})
 	if err != nil {
+		var refusal *pgconn.PgError
+		if errors.As(err, &refusal) && refusal.Code == "55000" && refusal.Message == "video host admission closed" {
+			return errors.Join(ErrVideoHostNotReady, err)
+		}
 		return done(err, "create meeting")
 	}
 	if rows != 1 {
