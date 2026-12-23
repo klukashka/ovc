@@ -17,6 +17,7 @@ import (
 
 var (
 	ErrProviderUnavailable = errors.New("the meeting provider did not confirm the operation")
+	ErrHostNotReady        = errors.New("video host is not ready")
 	ErrAdmissionCapacity   = errors.New("meeting admission capacity is exhausted")
 	errRoomSuperseded      = errors.New("the room changed while the provider call ran")
 	errAudienceMoved       = errors.New("the audience changed between reading and locking it")
@@ -220,6 +221,9 @@ func (r *Rooms) reserve(ctx context.Context, guard RoomGuard) (roomPlan, error) 
 		_, err = repos.CloseMeetingForCleanup(ctx, domain.MeetingExpectation{Identity: identity, State: domain.MeetingCreating}, domain.MeetingCloseProviderError, ids.cycle, subject.Now)
 		return err
 	})
+	if errors.Is(err, repositories.ErrVideoHostNotReady) {
+		return roomPlan{}, ErrHostNotReady
+	}
 	if errors.Is(err, repositories.ErrMeetingRecoveryCapacity) {
 		r.report(ctx, "meeting.room.create_refused", slog.String("reason", "capacity"))
 		return roomPlan{}, ErrAdmissionCapacity

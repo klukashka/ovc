@@ -325,6 +325,37 @@ describe('joining through the control', () => {
     expect(JSON.stringify(shown.queryClient.getQueryCache().getAll())).not.toContain('room.example');
   });
 
+  test.each([
+    ['ru', 'Подключиться к уроку', 'Видеосервер пока не готов. Повторите вход через минуту.'],
+    ['en', 'Join lesson', 'The video server is not ready yet. Try joining again in a minute.'],
+  ] as const)('a closed host lets the tutor retry explicitly in %s', async (language, label, message) => {
+    const shown = await showControls({ language });
+    shown.server.refuseNextLessonWrite(503, 'video_host_not_ready');
+    const pressed = button(label);
+    pressed.focus();
+
+    fireEvent.click(pressed);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(shown.tabs.only().closed).toBe(true);
+    expect(shown.tabs.only().visited).toEqual([]);
+    expect(document.activeElement).toBe(pressed);
+    expect(joinWrites(shown.server)).toHaveLength(1);
+  });
+
+  test('a manual retry after host admission reopens enters the room', async () => {
+    const shown = await showControls({ language: 'ru' });
+    shown.server.refuseNextLessonWrite(503, 'video_host_not_ready');
+    const pressed = button('Подключиться к уроку');
+    fireEvent.click(pressed);
+    await screen.findByRole('alert');
+
+    fireEvent.click(pressed);
+
+    await screen.findByRole('button', { name: 'Открыть снова' });
+    expect(joinWrites(shown.server)).toHaveLength(2);
+  });
+
   test('a busy tutor sees the room conflict in ru and keeps focus', async () => {
     const shown = await showControls({ language: 'ru' });
     shown.server.refuseNextLessonWrite(409, 'tutor_room_busy');

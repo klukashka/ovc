@@ -55,6 +55,7 @@ const (
 	ErrorRateLimited                ErrorCode = "rate_limited"
 	ErrorTutorUnavailable           ErrorCode = "tutor_unavailable"
 	ErrorInternal                   ErrorCode = "internal"
+	ErrorVideoHostNotReady          ErrorCode = "video_host_not_ready"
 	ErrorProviderUnavailable        ErrorCode = "provider_unavailable"
 	ErrorServiceUnavailable         ErrorCode = "service_unavailable"
 	ErrorQuotaExceeded              ErrorCode = "quota_exceeded"
@@ -117,6 +118,7 @@ var errorCatalogue = []errorDefinition{
 	{ErrorRateLimited, http.StatusTooManyRequests, "Too many requests; try again later."},
 	{ErrorTutorUnavailable, http.StatusTooManyRequests, "The tutor cannot accept requests right now."},
 	{ErrorInternal, http.StatusInternalServerError, "An internal error occurred."},
+	{ErrorVideoHostNotReady, http.StatusServiceUnavailable, "The video server is not ready yet."},
 	{ErrorProviderUnavailable, http.StatusServiceUnavailable, "The conferencing service is unavailable."},
 	{ErrorServiceUnavailable, http.StatusServiceUnavailable, "The service is temporarily unavailable."},
 	{ErrorQuotaExceeded, http.StatusInsufficientStorage, "The storage quota is exceeded."},

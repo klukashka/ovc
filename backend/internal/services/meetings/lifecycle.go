@@ -134,6 +134,8 @@ func refusalReason(err error) string {
 		return string(domain.ErrorMeetingFull)
 	case errors.Is(err, ErrLessonNotLive):
 		return string(domain.ErrorLessonNotLive)
+	case errors.Is(err, ErrHostNotReady):
+		return string(domain.ErrorVideoHostNotReady)
 	case errors.Is(err, ErrAdmissionCapacity), errors.Is(err, ErrVideoUnavailable):
 		return string(domain.ErrorServiceUnavailable)
 	case errors.Is(err, ErrProviderUnavailable):

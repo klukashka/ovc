@@ -69,6 +69,43 @@ func TestMeetingJoinAuthorization(t *testing.T) {
 	t.Run("credentials never reach logs or the outbox", testJoinCredentialPrivacy)
 }
 
+func TestMeetingWakeup(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	lesson := oneToOneLesson(t, h, parties)
+	h.exec(t, "UPDATE video_host SET phase = $1 WHERE singleton", "starting")
+
+	before := h.joinCall(t, parties.studentToken, lesson)
+	waiting := h.joinCall(t, parties.tutorToken, lesson)
+
+	expectRefusal(t, "student before live", before, http.StatusConflict, "lesson_not_live")
+	expectRefusal(t, "host starting", waiting, http.StatusServiceUnavailable, "video_host_not_ready")
+	if h.meetingCount(t, lesson) != 0 {
+		t.Fatal("unexpected room before readiness")
+	}
+}
+
+func TestMeetingWakeupRetry(t *testing.T) {
+	t.Parallel()
+	h := newMeetingHarness(t)
+	parties := h.visibilityParties(t)
+	lesson := oneToOneLesson(t, h, parties)
+	h.exec(t, "UPDATE video_host SET phase = $1 WHERE singleton", "starting")
+	waiting := h.joinCall(t, parties.tutorToken, lesson)
+	h.exec(t, "UPDATE video_host SET phase = $1 WHERE singleton", "open")
+
+	tutor := h.joinCall(t, parties.tutorToken, lesson)
+	student := h.joinCall(t, parties.studentToken, lesson)
+
+	expectRefusal(t, "host starting", waiting, http.StatusServiceUnavailable, "video_host_not_ready")
+	decodeJoin(t, tutor)
+	decodeJoin(t, student)
+	if h.meetingCount(t, lesson) != 1 {
+		t.Fatal("expected one room after retry")
+	}
+}
+
 func testJoinTutorWindow(t *testing.T) {
 	t.Parallel()
 	h := newMeetingHarness(t)

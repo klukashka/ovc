@@ -840,6 +840,8 @@ For T-20, repeated joins and schedule edits could waste compute or interrupt ano
 
 ## Video host admission fence (pending owner review)
 
+Only an authorized attempt to reserve a new room can report the host admission refusal. Match both SQLSTATE 55000 and the specific admission exception at insertion. Return no phase, database detail or join link. Other errors retain their existing handling. The client must never replay Create automatically.
+
 For T-20, the controller in [the video specification](../knowledge/specs/realtime-and-video.md#video-host-controller) adds a database admission fence. Unsettled cleanup, a new admission attempt, stale evidence or missing maintenance safeguards prevent shutdown. Observe mode has no command authority. Keep the controller disconnected from production until the host owner, exclusive admission path, restricted cloud adapter and independent monitoring are verified.
 
 ## Video compute adapter (pending owner review)

@@ -490,6 +490,8 @@ The first cycle queued at the uncertain outcome is unchanged and normally ends u
 
 ### Join flow
 
+When the admission fence rejects a new room, roll back the reservation and return 503 `video_host_not_ready` before dispatching Create for the new room. The client closes the unused tab, explains that the video server is not ready and suggests a manual retry in a minute. This is guidance, not a readiness deadline. Every retry repeats authorization and admission.
+
 ```mermaid
 sequenceDiagram
   participant S as Browser
