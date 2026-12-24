@@ -147,6 +147,32 @@ test.describe('Today', () => {
     await expect(page.getByRole('main')).not.toContainText('Tomorrow lesson');
   });
 
+  for (const width of [360, 800, 1280]) {
+    test(`aligns the first-run links at ${String(width)}px`, async ({ page, deployment }) => {
+      const tutor = await seedVerifiedUser(deployment, 'New tutor', 'en');
+      await setBio(deployment, tutor);
+      await signInThroughTheApi(page, tutor);
+      await page.setViewportSize({ width, height: 900 });
+
+      await page.goto('/today');
+
+      await expect(checklist(page).getByRole('link')).toHaveCount(3);
+      const bounds = await checklist(page)
+        .getByRole('link')
+        .evaluateAll((links) =>
+          links.map((link) => {
+            const { left, right, top } = link.getBoundingClientRect();
+            const goal = link.previousElementSibling?.getBoundingClientRect();
+            return { left, right, below: goal !== undefined && top >= goal.bottom };
+          }),
+        );
+
+      expect(new Set(bounds.map(({ left }) => left)).size).toBe(1);
+      expect(new Set(bounds.map(({ right }) => right)).size).toBe(1);
+      expect(bounds.map(({ below }) => below)).toEqual([width === 360, width === 360, width === 360]);
+    });
+  }
+
   test('a new tutor sees the four undone checklist steps', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'New tutor', 'en');
     await signInThroughTheApi(page, tutor);
@@ -154,6 +180,10 @@ test.describe('Today', () => {
     await page.goto('/today');
 
     const steps = checklist(page).getByRole('listitem');
+    const dismiss = checklist(page).getByRole('button', { name: 'Dismiss' });
+    await expect(dismiss).toHaveAttribute('data-hint', 'Dismiss');
+    await expect(dismiss.locator('svg')).toBeVisible();
+    await expect(dismiss).toHaveText('');
     await expect(steps).toHaveCount(4);
     await expect(steps).toHaveText([
       /Fill in your profile.*not done/,

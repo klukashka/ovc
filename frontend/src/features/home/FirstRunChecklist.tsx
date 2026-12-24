@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
 import { ConfirmationPrompt, type ConfirmationReason } from '../../components/ui/ConfirmationPrompt.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { ActionButton, quietButtonClass } from '../../components/ui/Form.tsx';
+import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { CalendarIcon, CheckIcon, FolderIcon, SettingsIcon, StudentIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { Refusal } from '../../components/ui/Refusal.tsx';
@@ -137,9 +137,7 @@ export function FirstRunChecklist({
         <h2 ref={headingRef} id={headingId} tabIndex={-1} className="text-heading outline-none">
           {t('today.checklistHeading')}
         </h2>
-        <ActionButton busy={action.busy} onClick={dismiss} className={quietButtonClass}>
-          {t('today.checklistDismiss')}
-        </ActionButton>
+        <CloseButton label={t('today.checklistDismiss')} busy={action.busy} onClick={dismiss} />
       </div>
       <Refusal state={action.state} />
       <ol ref={listRef} className="flex flex-col gap-3">
@@ -149,7 +147,7 @@ export function FirstRunChecklist({
             data-row={`${step.name}-${String(step.done)}`}
             data-step={step.name}
             data-done={step.done}
-            className="flex items-start gap-3"
+            className="flex items-start gap-3 tablet:items-center"
           >
             <span
               aria-hidden="true"
@@ -161,13 +159,23 @@ export function FirstRunChecklist({
             >
               {step.done ? <CheckIcon /> : null}
             </span>
-            <span className="flex min-w-0 flex-col gap-1">
+            <span
+              className={
+                step.confirmation === null
+                  ? 'flex min-w-0 flex-1 flex-col gap-1 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-3'
+                  : 'flex min-w-0 flex-1 flex-col gap-1'
+              }
+            >
               <span className={step.done ? 'text-text-muted line-through' : 'text-strong'}>
                 {t(stepText[step.name])}
                 <span className="sr-only"> {step.done ? t('today.checklistDone') : t('today.checklistNotDone')}</span>
               </span>
               {step.done ? null : step.confirmation === null ? (
-                <Link to={step.address} aria-label={t(stepAction[step.name])} className={`${actionClass} self-start`}>
+                <Link
+                  to={step.address}
+                  aria-label={t(stepAction[step.name])}
+                  className={`${actionClass} w-full tablet:w-40 tablet:shrink-0`}
+                >
                   {stepIcon[step.name]}
                   {t(stepWord[step.name])}
                 </Link>

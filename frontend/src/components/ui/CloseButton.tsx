@@ -8,11 +8,13 @@ const closeButtonClass =
 
 export function CloseButton({
   label,
+  busy = false,
   unavailable = false,
   onClick,
   ref,
 }: {
   readonly label: string;
+  readonly busy?: boolean;
   readonly unavailable?: boolean;
   readonly onClick: () => void;
   readonly ref?: Ref<HTMLButtonElement>;
@@ -21,7 +23,7 @@ export function CloseButton({
     <ActionButton
       hint
       ref={ref ?? null}
-      busy={false}
+      busy={busy}
       unavailable={unavailable}
       label={label}
       onClick={onClick}

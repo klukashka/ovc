@@ -350,12 +350,14 @@ describe('Today on GET /home', () => {
     expect(await screen.findByRole('button', { name: 'Open again' })).toBe(pressed);
   });
 
-  test('Dismiss sends one PATCH, hides the checklist and moves focus to the Needs attention heading', async () => {
+  test('Pressing Dismiss twice sends one PATCH, hides the checklist and moves focus to the Needs attention heading', async () => {
     const shown = await showToday();
     const dismiss = within(checklist()).getByRole('button', { name: 'Dismiss' });
     dismiss.focus();
 
     fireEvent.click(dismiss);
+    fireEvent.click(dismiss);
+    expect(dismiss.getAttribute('aria-busy')).toBe('true');
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: checklistHeading })).toBeNull();
     });
