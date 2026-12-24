@@ -4,10 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
-import { ConfirmationPrompt, type ConfirmationReason } from '../../components/ui/ConfirmationPrompt.tsx';
-import { actionClass } from '../../components/ui/Actions.tsx';
+import type { ConfirmationReason } from '../../components/ui/ConfirmationPrompt.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
-import { CalendarIcon, CheckIcon, FolderIcon, SettingsIcon, StudentIcon } from '../../components/ui/icons.tsx';
+import { CheckIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { Refusal } from '../../components/ui/Refusal.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
@@ -31,19 +30,12 @@ const stepAction = {
   assignment: 'today.checklistAssignmentAction',
 } as const satisfies Readonly<Record<StepName, string>>;
 
-const stepWord = {
-  profile: 'today.checklistProfileShort',
-  invite: 'section.students',
-  schedule: 'section.schedule',
-  assignment: 'today.checklistAssignmentShort',
-} as const satisfies Readonly<Record<StepName, string>>;
-
-const stepIcon: Readonly<Record<StepName, ReactElement>> = {
-  profile: <SettingsIcon />,
-  invite: <StudentIcon />,
-  schedule: <CalendarIcon />,
-  assignment: <FolderIcon />,
-};
+const hints = {
+  profile: 'today.profileHint',
+  invite: 'today.inviteHint',
+  schedule: 'today.scheduleHint',
+  assignment: 'today.assignmentHint',
+} as const;
 
 interface Step {
   readonly name: StepName;
@@ -104,6 +96,7 @@ export function FirstRunChecklist({
     }
   });
   const steps = stepsOf(checklist, me.state === 'active');
+  const completed = steps.filter((step) => step.done).length;
   const shown = checklistShown(checklist);
   useFocusAfterRemovedRow(
     listRef,
@@ -137,54 +130,62 @@ export function FirstRunChecklist({
         <h2 ref={headingRef} id={headingId} tabIndex={-1} className="text-heading outline-none">
           {t('today.checklistHeading')}
         </h2>
+        <span className="me-auto text-small text-text-muted">
+          {t('today.progress', { count: completed, total: steps.length })}
+        </span>
         <CloseButton label={t('today.checklistDismiss')} busy={action.busy} onClick={dismiss} />
       </div>
       <Refusal state={action.state} />
-      <ol ref={listRef} className="flex flex-col gap-3">
+      <div aria-hidden="true" className="flex gap-1">
         {steps.map((step) => (
-          <li
-            key={`${step.name}-${String(step.done)}`}
-            data-row={`${step.name}-${String(step.done)}`}
-            data-step={step.name}
-            data-done={step.done}
-            className="flex items-start gap-3 tablet:items-center"
-          >
-            <span
-              aria-hidden="true"
-              className={
-                step.done
-                  ? 'mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-success text-bg'
-                  : 'mt-0.5 inline-flex size-5 shrink-0 rounded-full border border-border-strong'
-              }
-            >
-              {step.done ? <CheckIcon /> : null}
-            </span>
-            <span
-              className={
-                step.confirmation === null
-                  ? 'flex min-w-0 flex-1 flex-col gap-1 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-3'
-                  : 'flex min-w-0 flex-1 flex-col gap-1'
-              }
-            >
-              <span className={step.done ? 'text-text-muted line-through' : 'text-strong'}>
-                {t(stepText[step.name])}
-                <span className="sr-only"> {step.done ? t('today.checklistDone') : t('today.checklistNotDone')}</span>
+          <span
+            key={step.name}
+            className={step.done ? 'h-1 flex-1 rounded-full bg-accent' : 'h-1 flex-1 rounded-full bg-border'}
+          />
+        ))}
+      </div>
+      <ol ref={listRef} className="divide-y divide-border">
+        {steps.map((step, index) => {
+          const content = (
+            <>
+              <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-small font-semibold text-accent-text"
+              >
+                {step.done ? <CheckIcon /> : index + 1}
               </span>
-              {step.done ? null : step.confirmation === null ? (
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className={step.done ? 'text-text-muted line-through' : 'text-strong'}>
+                  {t(stepText[step.name])}
+                  <span className="sr-only"> {step.done ? t('today.checklistDone') : t('today.checklistNotDone')}</span>
+                </span>
+                {step.done ? null : step.confirmation === null ? (
+                  <span className="text-small text-text-muted">{t(hints[step.name])}</span>
+                ) : (
+                  <span className="text-small text-text-muted">{t(`confirmationPrompt.${step.confirmation}`)}</span>
+                )}
+              </div>
+            </>
+          );
+          const row = '-mx-2 flex min-h-11 items-center gap-3 rounded-md px-2 py-4';
+          const key = step.name + '-' + String(step.done);
+          return (
+            <li key={key} data-row={key} data-step={step.name} data-done={step.done}>
+              {step.done || step.confirmation !== null ? (
+                <div className={row}>{content}</div>
+              ) : (
                 <Link
                   to={step.address}
-                  aria-label={t(stepAction[step.name])}
-                  className={`${actionClass} w-full tablet:w-40 tablet:shrink-0`}
+                  aria-label={t(stepText[step.name]) + ' · ' + t(stepAction[step.name])}
+                  className={row + ' transition-colors hover:bg-hover focus-visible:bg-hover'}
                 >
-                  {stepIcon[step.name]}
-                  {t(stepWord[step.name])}
+                  {content}
+                  <ChevronRightIcon />
                 </Link>
-              ) : (
-                <ConfirmationPrompt reason={step.confirmation} />
               )}
-            </span>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

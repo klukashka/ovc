@@ -108,7 +108,7 @@ async function openToday(page: Page, now: number): Promise<void> {
 }
 
 function lessons(page: Page): ReturnType<Page['getByRole']> {
-  return page.getByRole('list', { name: 'Today', exact: true });
+  return page.getByRole('list', { name: 'Lessons today', exact: true });
 }
 
 function checklist(page: Page): ReturnType<Page['getByRole']> {
@@ -161,15 +161,15 @@ test.describe('Today', () => {
         .getByRole('link')
         .evaluateAll((links) =>
           links.map((link) => {
-            const { left, right, top } = link.getBoundingClientRect();
-            const goal = link.previousElementSibling?.getBoundingClientRect();
-            return { left, right, below: goal !== undefined && top >= goal.bottom };
+            const { left, right, width, height } = link.getBoundingClientRect();
+            const row = link.closest('li');
+            return { left, right, full: row !== null && width >= row.clientWidth && height >= 44 };
           }),
         );
 
       expect(new Set(bounds.map(({ left }) => left)).size).toBe(1);
       expect(new Set(bounds.map(({ right }) => right)).size).toBe(1);
-      expect(bounds.map(({ below }) => below)).toEqual([width === 360, width === 360, width === 360]);
+      expect(bounds.every(({ full }) => full)).toBe(true);
     });
   }
 
@@ -247,10 +247,33 @@ test.describe('Today', () => {
 
     await expect(checklist(page).getByText('Confirm your email to invite students.')).toBeVisible();
     await expect(checklist(page).getByText('Confirm your email to schedule lessons.')).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: 'Needs attention' }).getByText('Nothing needs your attention'),
-    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Needs attention' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Send again' })).toHaveCount(1);
     expect(closedRequests).toEqual([]);
+  });
+
+  test('a tutor can resend once after the initial cooldown', async ({ page, deployment, control }) => {
+    const account = newTestAccount('Tutor awaiting confirmation');
+    await registerTutor(deployment, account, 'en');
+    await signInThroughTheApi(page, account);
+    await control.advance(61);
+    await page.goto('/today');
+    const path = '/api/v1/auth/verify-email/resend';
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === path) requests.push(request.method());
+    });
+    const response = page.waitForResponse((value) => new URL(value.url()).pathname === path);
+    const send = page.getByRole('button', { name: 'Send again' });
+
+    await send.press('Enter');
+    const result = await response;
+    const sent = page.getByRole('button', { name: 'The email was sent again.' });
+    await sent.press('Enter');
+
+    expect(result.status()).toBe(202);
+    await expect(sent).toBeDisabled();
+    expect(requests).toEqual(['POST']);
   });
 
   test('Dismiss hides the checklist for good after reloading Today', async ({ page, deployment }) => {
@@ -507,7 +530,9 @@ test.describe('Today', () => {
     await page.getByLabel('Password', { exact: true }).fill(other.password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
-    await expect(page.getByRole('region', { name: 'Today', exact: true }).getByText('No lessons today')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Lessons today', exact: true }).getByText('No lessons today'),
+    ).toBeVisible();
     await expect(page.getByRole('main')).not.toContainText('First tutor lesson');
     await expect(page.locator('html')).toHaveAttribute('data-same-document', 'yes');
   });
@@ -549,7 +574,7 @@ test.describe('Today', () => {
     await page.clock.fastForward(chatRefetchDelayMilliseconds);
 
     expect(read.status).toBe(200);
-    await expect(unread.getByText('Nothing needs your attention')).toBeVisible();
+    await expect(unread.getByText('No new tasks')).toBeVisible();
     await expect(unread.getByRole('heading', { name: 'Needs attention' })).toBeFocused();
   });
 
@@ -895,13 +920,14 @@ test.describe('Dismiss on a phone', () => {
 test.describe('Recent updates and Students count', () => {
   test.use({ locale: 'en-GB', viewport: { width: 1280, height: 900 } });
 
-  test('Today keeps an empty Recent updates block without notification controls', async ({ page, deployment }) => {
+  test('Today omits an empty Recent updates block without notification controls', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
     await signInThroughTheApi(page, tutor);
 
     await page.goto('/today');
 
-    await expect(page.getByRole('region', { name: 'Recent updates' }).getByText('No recent updates')).toBeVisible();
+    await expect(checklist(page)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Recent updates' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Notifications/ })).toHaveCount(0);
     await expect(page.getByRole('link', { name: /^Notifications/ })).toHaveCount(0);
   });
@@ -1042,7 +1068,7 @@ test.describe('Today attention actions', () => {
     await decideJoinRequest(deployment, tutor, requester.email, 'decline');
 
     await expect(attention.getByRole('heading')).toBeFocused();
-    await expect(attention.getByText('Nothing needs your attention')).toBeVisible();
+    await expect(attention.getByText('No new tasks')).toBeVisible();
   });
 
   test('the unread row opens Messages on All', async ({ page, deployment }) => {

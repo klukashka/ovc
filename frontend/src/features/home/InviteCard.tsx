@@ -50,6 +50,13 @@ export function InviteCard({ code }: { readonly code: TutorCodeValue }): ReactEl
     );
   }
 
+  if (!code.active)
+    return (
+      <details className="rounded-lg border border-border bg-surface p-4">
+        <summary className="min-h-11 cursor-pointer py-3 text-strong">{t('homeworkPanels.inviteStudent')}</summary>
+        <div className="mt-3 flex flex-col gap-2">{body()}</div>
+      </details>
+    );
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
       <h2 id={headingId} className="text-strong">

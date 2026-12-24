@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, type ReactElement, type RefObject, useId, useRef } from 'react';
+import { Fragment, type ReactElement, type RefObject, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -93,6 +93,7 @@ export function NeedsAttention({
   loadedAt,
   homeRefetch,
   heading,
+  hideEmpty = false,
   now,
 }: {
   readonly home: TutorHome;
@@ -100,7 +101,8 @@ export function NeedsAttention({
   readonly homeRefetch: HomeRefetch;
   readonly heading: RefObject<HTMLHeadingElement | null>;
   readonly now: number;
-}): ReactElement {
+  readonly hideEmpty?: boolean;
+}): ReactElement | null {
   const { t } = useTranslation();
   const client = useApiClient();
   const me = useSignedInAccount();
@@ -135,9 +137,19 @@ export function NeedsAttention({
   );
   const rowClass =
     '-mx-3 flex min-h-11 flex-col gap-1 rounded-sm px-3 py-3 hover:bg-hover focus-visible:-outline-offset-2 [overflow-wrap:anywhere]';
+  const empty = keys.length === 0 && (home.join_requests?.items.length ?? 0) === 0;
+  const [wasVisible, setWasVisible] = useState(!hideEmpty || !empty);
+  if (!wasVisible) {
+    if (hideEmpty && empty) return null;
+    setWasVisible(true);
+  }
   const oldest = checking?.items[0]?.first_submitted_at;
   return (
-    <section ref={block} aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section
+      ref={block}
+      aria-labelledby={headingId}
+      className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-5"
+    >
       <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
         {t('homeworkPanels.attention')}
       </h2>
@@ -217,9 +229,7 @@ export function NeedsAttention({
           {t('homeworkPanels.allShort')}
         </Link>
       ) : null}
-      {keys.length === 0 && (home.join_requests?.items.length ?? 0) === 0 ? (
-        <p>{t('homeworkPanels.nothingNeedsAttention')}</p>
-      ) : null}
+      {empty ? <p>{t('homeworkPanels.nothingNeedsAttention')}</p> : null}
     </section>
   );
 }

@@ -46,7 +46,7 @@ async function tutorContext(browser: ObservedBrowser, deployment: Deployment): P
 
 function joinRequests(page: Page): Locator {
   return page.getByRole('region', {
-    name: new URL(page.url()).pathname === '/today' ? 'Требует внимания' : /^(Заявки на занятия|Новые заявки)/,
+    name: new URL(page.url()).pathname === '/today' ? 'Дела' : /^(Заявки на занятия|Новые заявки)/,
   });
 }
 
@@ -100,7 +100,8 @@ test.describe('Boris in English', () => {
     await expect(page.getByRole('region', { name: 'Email confirmation' })).toBeVisible();
     await expect(page.getByText('Request sent. Waiting for the tutor.')).toBeVisible();
     await mariaPage.goto('/today');
-    await expect(joinRequests(mariaPage).getByText('Ничего не требует вашего внимания')).toBeVisible();
+    await expect(mariaPage.getByRole('region', { name: 'Код для ученика' })).toBeVisible();
+    await expect(joinRequests(mariaPage)).toHaveCount(0);
     expect(await visibleJoinRequests(deployment, maria)).toBe(0);
     const students = mariaPage.getByRole('navigation').getByRole('link', { name: /^Ученики/ });
     await expect(students).toHaveAccessibleName('Ученики');
@@ -118,14 +119,14 @@ test.describe('Boris in English', () => {
     await expect(row).toContainText('Boris');
     await expect(row).toContainText('Хочет заниматься');
     await expect(students).toHaveAccessibleName('Ученики, 1 запрос');
-    await expect(mariaPage.getByRole('region', { name: 'Пригласить ученика' }).getByText(codePattern)).toHaveText(code);
+    await expect(mariaPage.getByRole('region', { name: 'Код для ученика' }).getByText(codePattern)).toHaveText(code);
     await row.getByRole('button', { name: 'Принять: Boris' }).click();
 
     const accepted = joinRequests(mariaPage).getByRole('status');
     await expect(accepted).toHaveText('Заявка принята. Ученик теперь в разделе «Ученики».');
     await expect(accepted).toBeFocused();
     await expect(joinRequests(mariaPage).getByRole('listitem')).toHaveCount(0);
-    await expect(joinRequests(mariaPage).getByText('Ничего не требует вашего внимания')).toBeVisible();
+    await expect(joinRequests(mariaPage).getByText('Новых дел нет')).toBeVisible();
     await pageLoaded(mariaPage);
     await mariaPage.goto('/students');
     await expect(tableRows(mariaPage, 'Действующие').getByRole('link', { name: /Boris/ })).toBeVisible();
