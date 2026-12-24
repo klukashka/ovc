@@ -491,11 +491,13 @@ SELECT series.id, series.materialised_until FROM lesson_series AS series
 JOIN users AS tutor ON tutor.id = series.tutor_id
 LEFT JOIN relationships AS card ON card.id = series.relationship_id
 LEFT JOIN groups AS series_group ON series_group.id = series.group_id
-WHERE series.ended_at IS NULL AND series.end_date IS NOT NULL AND series.end_date > series.materialised_until
-    AND series.end_date >= ($1::timestamptz AT TIME ZONE series.timezone)::date
+WHERE series.ended_at IS NULL AND series.count IS NULL AND (series.end_date IS NULL OR (series.end_date > series.materialised_until
+    AND series.end_date >= ($1::timestamptz AT TIME ZONE series.timezone)::date))
     AND EXISTS (
-        SELECT 1 FROM generate_series(0, 6) AS step(days)
+        SELECT 1 FROM generate_series(0, 7 * series.interval_weeks - 1) AS step(days)
         WHERE extract(isodow FROM greatest(series.materialised_until + 1, series.first_date) + step.days)::smallint = ANY (series.weekdays)
+            AND (greatest(series.materialised_until + 1, series.first_date) + step.days - coalesce(series.cycle_origin, series.first_date)
+                + extract(isodow FROM coalesce(series.cycle_origin, series.first_date))::int - 1) % (7 * series.interval_weeks) < 7
             AND greatest(series.materialised_until + 1, series.first_date) + step.days
                 <= least(series.end_date, ($2::timestamptz AT TIME ZONE series.timezone)::date)
     )
@@ -706,7 +708,7 @@ func (q *Queries) LockLessonForMeeting(ctx context.Context, id domain.LessonID) 
 }
 
 const lockSeriesForExtension = `-- name: LockSeriesForExtension :one
-SELECT series.id, series.weekdays, series.local_start, series.duration_minutes, series.timezone, series.first_date, series.end_date,
+SELECT series.id, series.weekdays, series.interval_weeks, series.cycle_origin, series.count, series.local_start, series.duration_minutes, series.timezone, series.first_date, series.end_date,
     series.title, series.description, series.materialised_until, series.ended_at, tutor.state AS tutor_state
 FROM lesson_series AS series
 JOIN users AS tutor ON tutor.id = series.tutor_id
@@ -717,6 +719,9 @@ FOR UPDATE OF series
 type LockSeriesForExtensionRow struct {
 	ID                domain.SeriesID
 	Weekdays          []int16
+	IntervalWeeks     int16
+	CycleOrigin       pgtype.Date
+	Count             *int16
 	LocalStart        pgtype.Time
 	DurationMinutes   int16
 	Timezone          string
@@ -735,6 +740,9 @@ func (q *Queries) LockSeriesForExtension(ctx context.Context, id domain.SeriesID
 	err := row.Scan(
 		&i.ID,
 		&i.Weekdays,
+		&i.IntervalWeeks,
+		&i.CycleOrigin,
+		&i.Count,
 		&i.LocalStart,
 		&i.DurationMinutes,
 		&i.Timezone,

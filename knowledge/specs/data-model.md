@@ -217,11 +217,13 @@ Slice 5 adds the `lesson_series`, `lesson` and `lesson_roster` tables. Series an
 | `tutor_id` | references the tutor profile, `ON DELETE RESTRICT`; indexed as `(tutor_id, created_at DESC, id)`, which orders the tutor purge's series batches, and partially as `(tutor_id, id)` where `ended_at` is null, through which a tutor deletion locks the series it ends without walking the ended ones (pending owner review) |
 | `relationship_id` xor `group_id` | each with the tutor in its key, `ON DELETE RESTRICT` |
 | `weekdays` | set of 1–7 |
+| `interval_weeks` | A small integer from 1 to 52, default 1. Week zero contains the first date and starts on Monday. |
 | `local_start` | time |
 | `duration_minutes` | |
 | `timezone` | |
 | `first_date` | |
-| `end_date` xor `count` | the end date is on or after the first date unless the series has ended: a split or "cancel following" at its first occurrence leaves an end date of the day before (pending owner review) |
+| `cycle_origin` | The original first date inherited on a split. Null uses the current first date. |
+| `end_date` or `count` | Both null means open-ended. Both set is forbidden. the end date is on or after the first date unless the series has ended: a split or "cancel following" at its first occurrence leaves an end date of the day before (pending owner review) |
 | `title`, `description` | title 1–120 characters, description at most 2,000, both plain text as entered |
 | `materialised_until` | partial index on `(materialised_until, id)` where `ended_at` is null, the order in which horizon extension pages its candidates (pending owner review) |
 | `split_from_series_id` | references the series, `ON DELETE SET NULL`, indexed |

@@ -104,7 +104,7 @@ func lessonBody(lesson schedule.Lesson, path filePaths) schemas.StudentExportLes
 
 func seriesBody(series schedule.SeriesView) *schemas.LessonSeries {
 	body := &schemas.LessonSeries{
-		ID: series.ID.String(), Weekdays: make([]int, 0, len(series.Weekdays)), Start: series.Start.String(), DurationMinutes: series.DurationMinutes,
+		ID: series.ID.String(), IntervalWeeks: series.IntervalWeeks, Weekdays: make([]int, 0, len(series.Weekdays)), Start: series.Start.String(), DurationMinutes: series.DurationMinutes,
 		Timezone: series.Timezone, FirstDate: series.First.String(), Count: series.Count,
 	}
 	for _, day := range series.Weekdays {

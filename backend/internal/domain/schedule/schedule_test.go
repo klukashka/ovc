@@ -222,3 +222,58 @@ func TestOverlapSweepIgnoresTouchingAndCancelledLessons(t *testing.T) {
 		t.Fatalf("overlaps %v", titles)
 	}
 }
+
+func TestIntervalUsesTheFirstMondayEvenWhenTheWorkerResumesAfterDST(t *testing.T) {
+	first := date(2030, time.March, 27)
+	end := date(2030, time.April, 10)
+	series := schedule.Series{First: first, EndDate: &end, IntervalWeeks: 2, Weekdays: []domain.Weekday{1, 3}, Start: at(10, 0), Zone: zone(t, "Europe/Berlin")}
+	want := []domain.LocalDate{first, date(2030, time.April, 8), end}
+
+	dates := series.Dates()
+	resumed := schedule.DatesBetween(series, first, end)
+
+	if !slices.Equal(dates, want) {
+		t.Fatalf("dates = %v, want %v", dates, want)
+	}
+	if len(resumed) != 2 || resumed[0].Date != want[1] || !resumed[0].StartsAt.Equal(utc("2030-04-08T08:00:00Z")) || resumed[1].Date != end {
+		t.Fatalf("resumed = %v", resumed)
+	}
+}
+
+func TestIntervalAcceptsFiftyTwoWeeksAndRejectsLongerCycles(t *testing.T) {
+	first := date(2030, time.March, 11)
+	end := first.AddDays(364)
+	series := schedule.Series{First: first, EndDate: &end, Weekdays: []domain.Weekday{1}, IntervalWeeks: 52}
+	invalid := series
+	invalid.IntervalWeeks = 53
+
+	dates := series.Dates()
+	accepted := series.Problems()
+	rejected := invalid.Problems()
+
+	if !slices.Equal(dates, []domain.LocalDate{first, end}) || len(accepted) > 0 || !slices.Equal(rejected, []schedule.Problem{schedule.ProblemInterval}) {
+		t.Fatalf("dates %v, accepted %v, rejected %v", dates, accepted, rejected)
+	}
+}
+
+func TestOpenSeriesCountsSkippedCycles(t *testing.T) {
+	t.Parallel()
+	rule := schedule.Series{First: date(2030, time.March, 11), Start: at(12, 0), Zone: time.UTC, OpenEnded: true, Weekdays: []domain.Weekday{1, 3}, IntervalWeeks: 2}
+
+	plan := rule.Future(time.Date(2030, time.March, 26, 0, 0, 0, 0, time.UTC))
+
+	if plan.Skipped != 3 {
+		t.Fatalf("skipped %d", plan.Skipped)
+	}
+}
+
+func TestOpenSeriesDoesNotPreviewFiveDigitYears(t *testing.T) {
+	t.Parallel()
+	rule := schedule.Series{First: date(9999, time.December, 31), Start: at(12, 0), Zone: time.UTC, OpenEnded: true, Weekdays: []domain.Weekday{1}}
+
+	plan := rule.Future(time.Date(2030, time.March, 26, 0, 0, 0, 0, time.UTC))
+
+	if len(plan.Occurrences) != 0 {
+		t.Fatal("preview crossed the date range")
+	}
+}

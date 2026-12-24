@@ -641,3 +641,23 @@ func TestEditOfAFinishedSeriesComparesTheLessonsMaterials(t *testing.T) {
 		t.Fatalf("echoing a finished series' materials answered %s", describe(echoed))
 	}
 }
+
+func TestSeriesMaterialsSurviveAnInactiveWeekAndRetireAfterTheLastOccurrence(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	parties := h.visibilityParties(t)
+	token := parties.tutorToken
+	material := h.libraryMaterial(t, parties.tutor, token, 1, "Worksheet")
+	request := oneOffFor(parties.card, firstLessonDate, firstLessonLocal).until([]int{1}, "2030-06-23")
+	request.IntervalWeeks = 2
+	request.AllowOverlap, request.MaterialIDs = true, []string{material.ID}
+	id := h.scheduled(t, token, request).Series.ID
+
+	h.tickAt(t, authStart.Add(8*24*time.Hour))
+	during := h.seriesMaterialIDs(t, id)
+	h.tickAt(t, authStart.Add(15*24*time.Hour))
+
+	if !slices.Equal(during, []string{material.ID}) || len(h.seriesMaterialIDs(t, id)) != 0 || h.referencesOfKind(t, material.AttachmentID, domain.ReferenceLesson) != 8 {
+		t.Fatal("the reference did not follow the two-week schedule")
+	}
+}

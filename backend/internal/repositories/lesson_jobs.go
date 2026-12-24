@@ -48,6 +48,9 @@ type SeriesCandidateQuery struct {
 }
 
 type LockedSeries struct {
+	CycleOrigin       *domain.LocalDate
+	Count             *int16
+	IntervalWeeks     int16
 	Weekdays          []domain.Weekday
 	Start             domain.LocalTime
 	Timezone          string
@@ -195,7 +198,7 @@ func (r Lessons) LockSeriesForExtension(ctx context.Context, id domain.SeriesID)
 		return LockedSeries{}, err
 	}
 	return LockedSeries{
-		Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), Timezone: row.Timezone, First: localDate(row.FirstDate),
+		Count: row.Count, CycleOrigin: optionalLocalDate(row.CycleOrigin), IntervalWeeks: row.IntervalWeeks, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), Timezone: row.Timezone, First: localDate(row.FirstDate),
 		EndDate: optionalLocalDate(row.EndDate), MaterialisedUntil: localDate(row.MaterialisedUntil), Ended: row.EndedAt != nil,
 		TutorState: row.TutorState,
 	}, nil

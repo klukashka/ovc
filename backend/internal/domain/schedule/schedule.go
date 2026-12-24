@@ -34,12 +34,15 @@ func offsetAt(instant time.Time, zone *time.Location) time.Duration {
 }
 
 type Series struct {
-	Weekdays []domain.Weekday
-	First    domain.LocalDate
-	EndDate  *domain.LocalDate
-	Count    int
-	Start    domain.LocalTime
-	Zone     *time.Location
+	CycleOrigin   *domain.LocalDate
+	OpenEnded     bool
+	IntervalWeeks int16
+	Weekdays      []domain.Weekday
+	First         domain.LocalDate
+	EndDate       *domain.LocalDate
+	Count         int
+	Start         domain.LocalTime
+	Zone          *time.Location
 }
 
 type Occurrence struct {
@@ -50,6 +53,7 @@ type Occurrence struct {
 type Problem string
 
 const (
+	ProblemInterval Problem = "interval_weeks"
 	ProblemWeekdays Problem = "weekdays"
 	ProblemEndDate  Problem = "end_date"
 	ProblemCount    Problem = "count"
@@ -57,6 +61,9 @@ const (
 
 func (s Series) Problems() []Problem {
 	var problems []Problem
+	if s.IntervalWeeks < 0 || s.IntervalWeeks > 52 {
+		problems = append(problems, ProblemInterval)
+	}
 	if len(s.Weekdays) == 0 || slices.ContainsFunc(s.Weekdays, func(day domain.Weekday) bool { return !day.Valid() }) {
 		problems = append(problems, ProblemWeekdays)
 	}
@@ -64,7 +71,7 @@ func (s Series) Problems() []Problem {
 	if s.EndDate != nil && (s.EndDate.Before(s.First) || s.EndDate.After(limit)) {
 		problems = append(problems, ProblemEndDate)
 	}
-	if s.EndDate == nil && (s.Count < 1 || s.Count > domain.SeriesMaxCount) {
+	if !s.OpenEnded && s.EndDate == nil && (s.Count < 1 || s.Count > domain.SeriesMaxCount) {
 		problems = append(problems, ProblemCount)
 	}
 	return problems
@@ -78,10 +85,25 @@ func (s Series) lastAllowed() domain.LocalDate {
 }
 
 func (s Series) Dates() []domain.LocalDate {
+	return s.datesWithin(s.First, s.lastAllowed())
+}
+
+func (s Series) datesWithin(first, last domain.LocalDate) []domain.LocalDate {
 	var dates []domain.LocalDate
-	last := s.lastAllowed()
-	for date := s.First; !date.After(last); date = date.AddDays(1) {
-		if slices.Contains(s.Weekdays, date.Weekday()) {
+	if first.Before(s.First) {
+		first = s.First
+	}
+	if s.EndDate != nil && last.After(*s.EndDate) {
+		last = *s.EndDate
+	}
+	origin := s.First
+	if s.CycleOrigin != nil {
+		origin = *s.CycleOrigin
+	}
+	interval := int(max(s.IntervalWeeks, 1)) * 7
+	day := int(first.Midnight().Unix()/86400-origin.Midnight().Unix()/86400) + int(origin.Weekday()) - 1
+	for date := first; date.Year <= 9999 && !date.After(last); date, day = date.AddDays(1), day+1 {
+		if day%interval < 7 && slices.Contains(s.Weekdays, date.Weekday()) {
 			dates = append(dates, date)
 		}
 	}
@@ -96,7 +118,20 @@ type Plan struct {
 
 func (s Series) Future(now time.Time) Plan {
 	plan := Plan{CountFits: true}
-	for _, date := range s.Dates() {
+	last := s.lastAllowed()
+	first := s.First
+	if s.OpenEnded {
+		today := domain.DateOf(now.In(s.Zone))
+		if first.Before(today) {
+			period := 7 * int(max(s.IntervalWeeks, 1))
+			days := int((today.Midnight().Unix() - first.Midnight().Unix()) / 86400)
+			cycles := days / period
+			plan.Skipped = cycles*len(s.Weekdays) + len(s.datesWithin(first.AddDays(cycles*period), today.AddDays(-1)))
+			first = today
+		}
+		last = first.AddMonths(domain.SeriesMaxMonths)
+	}
+	for _, date := range s.datesWithin(first, last) {
 		start := StartInstant(date, s.Start, s.Zone)
 		if !start.After(now) {
 			plan.Skipped++
@@ -107,12 +142,15 @@ func (s Series) Future(now time.Time) Plan {
 			return plan
 		}
 	}
-	plan.CountFits = s.EndDate != nil
+	plan.CountFits = s.OpenEnded || s.EndDate != nil
 	return plan
 }
 
 func (s Series) Horizon(now time.Time) (domain.LocalDate, bool) {
 	horizon := domain.DateOf(now.Add(domain.SeriesHorizon).In(s.Zone))
+	if s.OpenEnded {
+		return horizon, false
+	}
 	if s.EndDate == nil || !s.EndDate.After(horizon) {
 		return s.lastAllowed(), true
 	}
@@ -131,7 +169,7 @@ func Materialised(plan Plan, through domain.LocalDate) []Occurrence {
 
 func DatesBetween(s Series, after domain.LocalDate, through domain.LocalDate) []Occurrence {
 	var occurrences []Occurrence
-	for _, date := range s.Dates() {
+	for _, date := range s.datesWithin(after.AddDays(1), through) {
 		if date.After(after) && !date.After(through) {
 			occurrences = append(occurrences, Occurrence{Date: date, StartsAt: StartInstant(date, s.Start, s.Zone)})
 		}

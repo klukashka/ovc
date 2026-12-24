@@ -139,7 +139,7 @@ func TutorExportColumns(sheet ExportSheet) []ExportColumn {
 	case ExportSheetSeries:
 		return []ExportColumn{
 			{Key: "id"}, {Key: "weekdays"}, {Key: "start"}, {Key: "duration_minutes"}, {Key: "timezone"}, {Key: "first_date"}, {Key: "end_date"},
-			{Key: "count"},
+			{Key: "count"}, {Key: "interval_weeks"},
 		}
 	case ExportSheetIssues:
 		return []ExportColumn{
@@ -237,7 +237,7 @@ var exportTexts = map[domain.Language]ExportText{
 				"Series", "Materials", "Notes and plan",
 			}},
 			ExportSheetSeries: {Title: "Series", Headers: []string{
-				"Series", "Weekdays", "Start", "Duration in minutes", "Timezone", "First date", "End date", "Count",
+				"Series", "Weekdays", "Start", "Duration in minutes", "Timezone", "First date", "End date", "Count", "Interval in weeks",
 			}},
 			ExportSheetIssues: {Title: "Issued work", Headers: []string{
 				"Title", "Audience", "Status", "Answers shown", "Deadline (%s)", "Issued (%s)", "Withdrawn (%s)", "Maximum points", "Materials",
@@ -325,7 +325,7 @@ var exportTexts = map[domain.Language]ExportText{
 				"Отменён (%s)", "Серия", "Материалы", "Заметки и план",
 			}},
 			ExportSheetSeries: {Title: "Серии", Headers: []string{
-				"Серия", "Дни недели", "Начало", "Длительность в минутах", "Часовой пояс", "Первая дата", "Последняя дата", "Количество",
+				"Серия", "Дни недели", "Начало", "Длительность в минутах", "Часовой пояс", "Первая дата", "Последняя дата", "Количество", "Интервал в неделях",
 			}},
 			ExportSheetIssues: {Title: "Выданные задания", Headers: []string{
 				"Название", "Кому", "Статус", "Показ ответов", "Срок (%s)", "Выдано (%s)", "Отозвано (%s)", "Максимум баллов", "Материалы",

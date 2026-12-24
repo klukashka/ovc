@@ -448,12 +448,14 @@ FROM lesson_series
 WHERE lesson_series.id > $1
     AND EXISTS (SELECT 1 FROM series_materials WHERE series_materials.series_id = lesson_series.id)
     AND (
-        lesson_series.ended_at IS NOT NULL OR lesson_series.end_date IS NULL
+        lesson_series.ended_at IS NOT NULL OR lesson_series.count IS NOT NULL
         OR lesson_series.end_date < ($2::timestamptz AT TIME ZONE lesson_series.timezone)::date OR NOT EXISTS (
-            SELECT 1 FROM generate_series(0, 6) AS step (days)
+            SELECT 1 FROM generate_series(0, 7 * lesson_series.interval_weeks - 1) AS step (days)
             WHERE extract(isodow FROM greatest(lesson_series.materialised_until + 1, lesson_series.first_date) + step.days)::smallint
                     = ANY (lesson_series.weekdays)
-                AND greatest(lesson_series.materialised_until + 1, lesson_series.first_date) + step.days <= lesson_series.end_date
+            AND (greatest(lesson_series.materialised_until + 1, lesson_series.first_date) + step.days - coalesce(lesson_series.cycle_origin, lesson_series.first_date)
+                + extract(isodow FROM coalesce(lesson_series.cycle_origin, lesson_series.first_date))::int - 1) % (7 * lesson_series.interval_weeks) < 7
+                AND greatest(lesson_series.materialised_until + 1, lesson_series.first_date) + step.days <= coalesce(lesson_series.end_date, 'infinity'::date)
         )
     )
 ORDER BY lesson_series.id
@@ -640,12 +642,14 @@ func (q *Queries) LockLessonForMaterials(ctx context.Context, arg LockLessonForM
 const lockRetiredSeries = `-- name: LockRetiredSeries :one
 SELECT lesson_series.id FROM lesson_series
 WHERE lesson_series.id = $1 AND (
-    lesson_series.ended_at IS NOT NULL OR lesson_series.end_date IS NULL
+    lesson_series.ended_at IS NOT NULL OR lesson_series.count IS NOT NULL
     OR lesson_series.end_date < ($2::timestamptz AT TIME ZONE lesson_series.timezone)::date OR NOT EXISTS (
-        SELECT 1 FROM generate_series(0, 6) AS step (days)
+        SELECT 1 FROM generate_series(0, 7 * lesson_series.interval_weeks - 1) AS step (days)
         WHERE extract(isodow FROM greatest(lesson_series.materialised_until + 1, lesson_series.first_date) + step.days)::smallint
                 = ANY (lesson_series.weekdays)
-            AND greatest(lesson_series.materialised_until + 1, lesson_series.first_date) + step.days <= lesson_series.end_date
+            AND (greatest(lesson_series.materialised_until + 1, lesson_series.first_date) + step.days - coalesce(lesson_series.cycle_origin, lesson_series.first_date)
+                + extract(isodow FROM coalesce(lesson_series.cycle_origin, lesson_series.first_date))::int - 1) % (7 * lesson_series.interval_weeks) < 7
+            AND greatest(lesson_series.materialised_until + 1, lesson_series.first_date) + step.days <= coalesce(lesson_series.end_date, 'infinity'::date)
     )
 )
 FOR UPDATE

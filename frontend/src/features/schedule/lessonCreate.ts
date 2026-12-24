@@ -1,3 +1,4 @@
+import { intervalOf } from './RepeatPicker.tsx';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { useState } from 'react';
@@ -71,11 +72,12 @@ export function lessonBody(
   const chosenDays = data
     .getAll('weekday')
     .flatMap((value): number[] => (typeof value === 'string' ? [Number(value)] : []));
-  const end =
-    stringField(data, 'series_end') === 'date'
-      ? { end_date: stringField(data, 'end_date') }
-      : { count: Number(stringField(data, 'count')) };
-  return { ...lesson, weekdays: chosenDays, ...end };
+  return {
+    ...lesson,
+    weekdays: chosenDays,
+    interval_weeks: intervalOf(data),
+    ...(data.get('series_end') === 'never' ? { open_ended: true } : { end_date: stringField(data, 'end_date') }),
+  };
 }
 
 export const serverFields = [
@@ -84,7 +86,7 @@ export const serverFields = [
   'start',
   'duration_minutes',
   'weekdays',
-  'count',
+  'interval_weeks',
   'end_date',
   'description',
 ] as const;

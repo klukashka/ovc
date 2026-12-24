@@ -182,7 +182,8 @@ function seriesRule(t: TFunction, series: LessonSeries, lesson: LessonDetail, me
   const weekdays = new Intl.ListFormat(localeOf(me.language), { style: 'long', type: 'conjunction' }).format(
     series.weekdays.map((weekday) => formatWeekdayName(weekday, me.language, 'long')),
   );
-  const values = { weekdays, time: series.start };
+  const frequency = t('lessonPage.frequency', { interval: series.interval_weeks });
+  const values = { frequency, weekdays, time: series.start };
   const rule =
     series.count !== null
       ? t('lessonPage.seriesCount', { ...values, count: series.count })
@@ -492,6 +493,7 @@ function nextSeriesPrefill(t: TFunction, ended: EndedOccurrence, timeZone: strin
     start: timing.start,
     durationMinutes: series.duration_minutes,
     weekdays: timing.weekdays,
+    ...(series.interval_weeks > 1 ? { intervalWeeks: series.interval_weeks } : {}),
     ...(audience === null ? {} : { audience }),
   };
 }
