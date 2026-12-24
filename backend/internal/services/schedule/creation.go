@@ -30,6 +30,7 @@ const (
 )
 
 type NewLesson struct {
+	OpenEnded       bool
 	RelationshipID  *domain.RelationshipID
 	GroupID         *domain.GroupID
 	Title           string
@@ -37,6 +38,7 @@ type NewLesson struct {
 	Date            string
 	Start           string
 	DurationMinutes int16
+	IntervalWeeks   *int16
 	Weekdays        []int16
 	EndDate         *string
 	Count           *int16
@@ -47,6 +49,7 @@ type NewLesson struct {
 
 type SeriesView struct {
 	ID              domain.SeriesID
+	IntervalWeeks   int16
 	Weekdays        []domain.Weekday
 	Start           domain.LocalTime
 	DurationMinutes int
@@ -230,7 +233,7 @@ func (s *Service) replay(ctx context.Context, repos repositories.Repositories, t
 
 func seriesView(series repositories.Series) *SeriesView {
 	view := &SeriesView{
-		ID: series.ID, Weekdays: series.Weekdays, Start: series.Start, DurationMinutes: int(series.DurationMinutes), Timezone: series.Timezone,
+		ID: series.ID, IntervalWeeks: series.IntervalWeeks, Weekdays: series.Weekdays, Start: series.Start, DurationMinutes: int(series.DurationMinutes), Timezone: series.Timezone,
 		First: series.First, EndDate: series.EndDate,
 	}
 	if series.Count != nil {
@@ -335,7 +338,7 @@ func plan(request NewLesson, profileTimezone string, now time.Time) (plannedLess
 }
 
 func planOneOff(request NewLesson, date domain.LocalDate, start domain.LocalTime, zone *time.Location, now time.Time) (plannedLessons, error) {
-	if request.EndDate != nil || request.Count != nil {
+	if request.EndDate != nil || request.Count != nil || request.IntervalWeeks != nil || request.OpenEnded {
 		return plannedLessons{}, invalid(fieldWeekdays, domain.FieldRequired)
 	}
 	occurrence := schedule.Occurrence{Date: date, StartsAt: schedule.StartInstant(date, start, zone)}
@@ -347,11 +350,22 @@ func planOneOff(request NewLesson, date domain.LocalDate, start domain.LocalTime
 }
 
 func planSeries(request NewLesson, first domain.LocalDate, start domain.LocalTime, zone *time.Location, now time.Time) (plannedLessons, error) {
-	series := schedule.Series{First: first, Start: start, Zone: zone}
+	series := schedule.Series{First: first, Start: start, Zone: zone, IntervalWeeks: 1}
+	if request.IntervalWeeks != nil {
+		series.IntervalWeeks = *request.IntervalWeeks
+		if series.IntervalWeeks < 1 {
+			return plannedLessons{}, invalid("body.interval_weeks", domain.FieldInvalid)
+		}
+	}
 	for _, day := range request.Weekdays {
 		series.Weekdays = append(series.Weekdays, domain.Weekday(day))
 	}
-	if (request.EndDate == nil) == (request.Count == nil) {
+	if request.OpenEnded {
+		if request.EndDate != nil || request.Count != nil {
+			return plannedLessons{}, invalid(fieldEndDate, domain.FieldInvalid)
+		}
+		series.OpenEnded = true
+	} else if (request.EndDate == nil) == (request.Count == nil) {
 		return plannedLessons{}, invalid(fieldEndDate, domain.FieldRequired)
 	}
 	if request.EndDate != nil {
@@ -360,7 +374,7 @@ func planSeries(request NewLesson, first domain.LocalDate, start domain.LocalTim
 			return plannedLessons{}, invalid(fieldEndDate, domain.FieldInvalid)
 		}
 		series.EndDate = &end
-	} else {
+	} else if request.Count != nil {
 		series.Count = int(*request.Count)
 	}
 	if problems := seriesProblems(series); problems != nil {
@@ -388,7 +402,7 @@ func planSeries(request NewLesson, first domain.LocalDate, start domain.LocalTim
 }
 
 func seriesProblems(series schedule.Series) *ValidationError {
-	paths := map[schedule.Problem]string{schedule.ProblemWeekdays: fieldWeekdays, schedule.ProblemEndDate: fieldEndDate, schedule.ProblemCount: fieldCount}
+	paths := map[schedule.Problem]string{schedule.ProblemInterval: "body.interval_weeks", schedule.ProblemWeekdays: fieldWeekdays, schedule.ProblemEndDate: fieldEndDate, schedule.ProblemCount: fieldCount}
 	var fields []FieldProblem
 	for _, problem := range series.Problems() {
 		fields = append(fields, FieldProblem{Path: paths[problem], Code: domain.FieldInvalid})
@@ -433,7 +447,7 @@ func (s *Service) insert(
 			return Created{}, err
 		}
 		series := repositories.NewSeries{
-			ID: seriesID, TutorID: tutor.ID, RelationshipID: target.relationship, GroupID: target.group, Weekdays: planned.series.Weekdays,
+			ID: seriesID, TutorID: tutor.ID, RelationshipID: target.relationship, GroupID: target.group, IntervalWeeks: planned.series.IntervalWeeks, Weekdays: planned.series.Weekdays,
 			Start: planned.series.Start, DurationMinutes: request.DurationMinutes, Timezone: planned.timezone, First: planned.series.First,
 			EndDate: planned.series.EndDate, Title: request.Title, Description: request.Description, MaterialisedUntil: planned.materialisedUntil,
 			CreateKey: request.CreateKey, Now: now,
@@ -446,7 +460,7 @@ func (s *Service) insert(
 		}
 		rows.SeriesID = &seriesID
 		created.Series = seriesView(repositories.Series{
-			ID: seriesID, Weekdays: series.Weekdays, Start: series.Start, DurationMinutes: series.DurationMinutes, Timezone: series.Timezone,
+			ID: seriesID, IntervalWeeks: series.IntervalWeeks, Weekdays: series.Weekdays, Start: series.Start, DurationMinutes: series.DurationMinutes, Timezone: series.Timezone,
 			First: series.First, EndDate: series.EndDate, Count: series.Count,
 		})
 	} else {
@@ -532,4 +546,34 @@ func (s *Service) attachCreated(
 		return err
 	}
 	return s.releaseReferences(ctx, repos, domain.ReferenceLesson, references, now)
+}
+
+func (s *Service) PreviewLessons(ctx context.Context, actor domain.TutorActor, request NewLesson) ([]domain.LocalDate, error) {
+	first, ok := domain.ParseLocalDate(request.Date)
+	if !ok {
+		return nil, invalid(fieldDate, domain.FieldInvalid)
+	}
+	start, ok := domain.ParseLocalTime(request.Start)
+	if !ok {
+		return nil, invalid(fieldStart, domain.FieldInvalid)
+	}
+	var dates []domain.LocalDate
+	err := s.deps.Store.WithReadTx(ctx, func(repos repositories.Repositories) error {
+		day, err := s.localDayOf(ctx, repos, actor.UserID)
+		if err != nil {
+			return err
+		}
+		planned, err := planSeries(request, first, start, day.local.Location(), day.now)
+		if errors.Is(err, ErrLessonInPast) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		for _, occ := range planned.all[:min(5, len(planned.all))] {
+			dates = append(dates, occ.Date)
+		}
+		return nil
+	})
+	return dates, err
 }

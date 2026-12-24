@@ -31,6 +31,7 @@ type NewSeries struct {
 	TutorID           domain.UserID
 	RelationshipID    *domain.RelationshipID
 	GroupID           *domain.GroupID
+	IntervalWeeks     int16
 	Weekdays          []domain.Weekday
 	Start             domain.LocalTime
 	DurationMinutes   int16
@@ -46,7 +47,9 @@ type NewSeries struct {
 }
 
 type Series struct {
+	CycleOrigin     *domain.LocalDate
 	ID              domain.SeriesID
+	IntervalWeeks   int16
 	Weekdays        []domain.Weekday
 	Start           domain.LocalTime
 	DurationMinutes int16
@@ -84,14 +87,16 @@ type TimedLesson struct {
 }
 
 type SeriesBeyondHorizon struct {
+	CycleOrigin       *domain.LocalDate
 	ID                domain.SeriesID
 	Title             string
+	IntervalWeeks     int16
 	Weekdays          []domain.Weekday
 	Start             domain.LocalTime
 	DurationMinutes   int16
 	Timezone          string
 	First             domain.LocalDate
-	EndDate           domain.LocalDate
+	EndDate           *domain.LocalDate
 	MaterialisedUntil domain.LocalDate
 }
 
@@ -152,7 +157,7 @@ func optionalUUID[ID ~[16]byte](id *ID) pgtype.UUID {
 func (r Lessons) CreateSeries(ctx context.Context, series NewSeries) error {
 	return done(r.queries.CreateLessonSeries(ctx, dbgen.CreateLessonSeriesParams{
 		ID: series.ID, TutorID: series.TutorID, RelationshipID: series.RelationshipID, GroupID: series.GroupID,
-		Weekdays: weekdayNumbers(series.Weekdays), LocalStart: pgTime(series.Start), DurationMinutes: series.DurationMinutes,
+		IntervalWeeks: max(1, series.IntervalWeeks), Weekdays: weekdayNumbers(series.Weekdays), LocalStart: pgTime(series.Start), DurationMinutes: series.DurationMinutes,
 		Timezone: series.Timezone, FirstDate: pgDate(series.First), EndDate: optionalPgDate(series.EndDate), Count: series.Count,
 		Title: series.Title, Description: series.Description, MaterialisedUntil: pgDate(series.MaterialisedUntil),
 		CreateKey: series.CreateKey, Now: series.Now,
@@ -188,7 +193,7 @@ func (r Lessons) SeriesByCreateKey(ctx context.Context, tutor domain.UserID, key
 		return Series{}, err
 	}
 	return Series{
-		ID: row.ID, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
+		ID: row.ID, CycleOrigin: optionalLocalDate(row.CycleOrigin), IntervalWeeks: row.IntervalWeeks, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
 		Timezone: row.Timezone, First: localDate(row.FirstDate), EndDate: optionalLocalDate(row.EndDate), Count: row.Count,
 	}, nil
 }
@@ -230,8 +235,8 @@ func (r Lessons) SeriesBeyondHorizon(ctx context.Context, tutor domain.UserID, f
 	series := make([]SeriesBeyondHorizon, 0, len(rows))
 	for _, row := range rows {
 		series = append(series, SeriesBeyondHorizon{
-			ID: row.ID, Title: row.Title, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
-			Timezone: row.Timezone, First: localDate(row.FirstDate), EndDate: localDate(row.EndDate), MaterialisedUntil: localDate(row.MaterialisedUntil),
+			ID: row.ID, Title: row.Title, CycleOrigin: optionalLocalDate(row.CycleOrigin), IntervalWeeks: row.IntervalWeeks, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
+			Timezone: row.Timezone, First: localDate(row.FirstDate), EndDate: optionalLocalDate(row.EndDate), MaterialisedUntil: localDate(row.MaterialisedUntil),
 		})
 	}
 	return series, nil

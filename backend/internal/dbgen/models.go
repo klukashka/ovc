@@ -601,6 +601,8 @@ type LessonSeries struct {
 	EndedAt           *time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	IntervalWeeks     int16
+	CycleOrigin       pgtype.Date
 }
 
 type MailSink struct {

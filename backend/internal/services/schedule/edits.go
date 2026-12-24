@@ -474,6 +474,9 @@ func (f followingEdit) materialsDiffer() bool {
 }
 
 func seriesRetired(series repositories.LockedSeriesForEdit, now time.Time) (bool, error) {
+	if !series.Ended && series.EndDate == nil && series.Count == nil {
+		return false, nil
+	}
 	if series.Ended || series.EndDate == nil {
 		return true, nil
 	}
@@ -484,7 +487,7 @@ func seriesRetired(series repositories.LockedSeriesForEdit, now time.Time) (bool
 	if series.EndDate.Before(domain.DateOf(now.In(zone))) {
 		return true, nil
 	}
-	pattern := schedule.Series{Weekdays: series.Weekdays, First: series.First, EndDate: series.EndDate, Start: series.Start, Zone: zone}
+	pattern := schedule.Series{CycleOrigin: series.CycleOrigin, IntervalWeeks: series.IntervalWeeks, Weekdays: series.Weekdays, First: series.First, EndDate: series.EndDate, Start: series.Start, Zone: zone}
 	return len(schedule.DatesBetween(pattern, series.MaterialisedUntil, *series.EndDate)) == 0, nil
 }
 
@@ -704,7 +707,7 @@ func createSplit(
 		return repositories.Series{}, err
 	}
 	return repositories.Series{
-		ID: id, Weekdays: original.Weekdays, Start: rule.start, DurationMinutes: rule.duration, Timezone: original.Timezone, First: split.First,
+		ID: id, IntervalWeeks: original.IntervalWeeks, Weekdays: original.Weekdays, Start: rule.start, DurationMinutes: rule.duration, Timezone: original.Timezone, First: split.First,
 		EndDate: split.EndDate, Count: split.Count,
 	}, nil
 }
@@ -720,9 +723,14 @@ func (s *Service) checkSplitOverlap(
 		}
 	}
 	moved := rule.start != original.Start || rule.duration != original.DurationMinutes
-	if moved && original.EndDate != nil && original.EndDate.After(original.MaterialisedUntil) {
-		series := schedule.Series{Weekdays: original.Weekdays, First: original.First, EndDate: original.EndDate, Start: rule.start, Zone: zone}
-		for _, occurrence := range schedule.DatesBetween(series, original.MaterialisedUntil, *original.EndDate) {
+	end := original.EndDate
+	if end == nil && original.Count == nil {
+		limit := original.MaterialisedUntil.AddMonths(domain.SeriesMaxMonths)
+		end = &limit
+	}
+	if moved && end != nil && end.After(original.MaterialisedUntil) {
+		series := schedule.Series{CycleOrigin: original.CycleOrigin, IntervalWeeks: original.IntervalWeeks, Weekdays: original.Weekdays, First: original.First, EndDate: original.EndDate, Start: rule.start, Zone: zone}
+		for _, occurrence := range schedule.DatesBetween(series, original.MaterialisedUntil, *end) {
 			candidates = append(candidates, schedule.Interval{Start: occurrence.StartsAt, End: occurrence.StartsAt.Add(minutes(int(rule.duration)))})
 		}
 	}

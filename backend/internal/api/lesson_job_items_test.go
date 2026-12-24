@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -376,5 +377,75 @@ func TestHorizonExtensionTakesASplitSeriesFromItsInheritedHorizon(t *testing.T) 
 	}
 	if dates := lessonDates(h.seriesLessons(t, split)); dates[len(dates)-1] != "2030-06-03" || len(h.seriesLessons(t, original)) != 1 {
 		t.Fatalf("the split series ends with %v and the original keeps %d lessons", dates, len(h.seriesLessons(t, original)))
+	}
+}
+
+func TestHorizonExtensionRespectsTheIntervalAfterSplitting(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	card := h.linkedCard(t, tutor, 10, domain.RelationshipActive)
+	request := oneOffFor(card, firstLessonDate, firstLessonLocal).until([]int{1}, mondaysUntilDecember)
+	request.IntervalWeeks = 2
+	original := h.createdSeries(t, token, request)
+	second, _, _ := strings.Cut(h.seriesLessons(t, original)[1], "@")
+	split := decodeChanged(t, h.editLesson(t, token, second, following(1).startingAt("19:00"))).Series.ID
+
+	h.tickAt(t, authStart.Add(8*24*time.Hour))
+	dates := lessonDates(h.seriesLessons(t, split))
+
+	want := []string{"2030-03-25", "2030-04-08", "2030-04-22", "2030-05-06", "2030-05-20", "2030-06-03"}
+	if !slices.Equal(dates, want) {
+		t.Fatalf("dates = %v, want %v", dates, want)
+	}
+}
+
+func TestIntervalsOutsideTheAllowedRangeOrWithoutWeekdaysAreRefused(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	card := h.linkedCard(t, tutor, 10, domain.RelationshipActive)
+	one := oneOffFor(card, firstLessonDate, firstLessonLocal)
+	series := one.until([]int{1}, mondaysUntilDecember)
+	insert := func(request lessonRequest, value string) string {
+		return strings.TrimSuffix(request.body(t), "}") + `,"interval_weeks":` + value + "}"
+	}
+	for name, body := range map[string]string{"zero": insert(series, "0"), "too large": insert(series, "53"), "one off": insert(one, "2")} {
+		result := h.send(t, http.MethodPost, lessonsRoute, body, jsonCall(token))
+
+		if result.status != http.StatusUnprocessableEntity || code(t, result) != "validation_failed" {
+			t.Errorf("%s answered %d", name, result.status)
+		}
+	}
+}
+
+func TestOpenSeriesPreviewSkipsPastDatesWithoutCreatingLessons(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	card := h.linkedCard(t, tutor, 10, domain.RelationshipActive)
+	request := oneOffFor(card, "2030-02-25", firstLessonLocal)
+	request.Weekdays = []int{1}
+	request.IntervalWeeks = 2
+	request.OpenEnded = true
+
+	preview := h.send(t, http.MethodPost, lessonsRoute+"/preview", `{"date":"2030-02-25","start":"18:00","interval_weeks":2,"weekdays":[1],"open_ended":true}`, jsonCall(token))
+	before := h.countRows(t, "SELECT count(*) FROM lessons WHERE tutor_id=$1::uuid", tutor.String())
+	initial := decodeCreated(t, h.createLessons(t, token, request, "series-key"))
+	series := initial.Series.ID
+	dates := lessonDates(h.seriesLessons(t, series))
+	h.tickAt(t, authStart.Add(24*time.Hour))
+
+	token = h.signInAgain(t, tutorEmail)
+	replay := decodeCreated(t, h.createLessons(t, token, request, "series-key"))
+
+	if len(replay.Lessons) != 6 || replay.Lessons[5].ID != initial.Lessons[5].ID {
+		t.Fatal("replay included extended lessons")
+	}
+	if before != 0 || preview.status != http.StatusOK || !strings.Contains(preview.body, `["2030-03-11","2030-03-25","2030-04-08","2030-04-22","2030-05-06"]`) {
+		t.Fatalf("preview %d before %d", preview.status, before)
+	}
+	if len(dates) != 6 || len(h.seriesLessons(t, series)) != 7 {
+		t.Fatalf("initial dates %v", dates)
 	}
 }
