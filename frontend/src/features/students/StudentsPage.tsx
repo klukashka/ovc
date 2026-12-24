@@ -24,8 +24,8 @@ import {
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
 import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
-import { SelectChevron, primaryButtonClass, selectClass } from '../../components/ui/Form.tsx';
-import { FilterOffIcon, LessonIcon } from '../../components/ui/icons.tsx';
+import { SelectChevron, selectClass } from '../../components/ui/Form.tsx';
+import { FilterOffIcon, LessonIcon, PlusIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { nameLinkOfRow, useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
@@ -721,9 +721,11 @@ export function StudentsPage(): ReactElement {
         onClick={(event) => {
           openAddDialog(event.currentTarget);
         }}
-        className={primaryButtonClass}
+        aria-label={t('studentList.add')}
+        data-hint=""
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-hover [&>svg]:size-6 [&>svg_path]:[vector-effect:none]"
       >
-        {t('studentList.add')}
+        <PlusIcon size={24} />
       </button>
     );
   const emptyActions: EmptyActions = {

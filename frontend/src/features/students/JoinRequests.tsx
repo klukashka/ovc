@@ -22,7 +22,7 @@ import {
   dangerFilledButtonClass,
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
-import { MoreIcon } from '../../components/ui/icons.tsx';
+import { CheckIcon, CrossIcon, MoreIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -123,7 +123,7 @@ function RequestRow({
   const me = useSignedInAccount();
   const name = request.student.name;
   return (
-    <li data-row={request.id} className="flex flex-wrap items-center gap-3 border-t border-border py-3">
+    <li data-row={request.id} className="@container flex flex-wrap items-center gap-3 border-t border-border py-3">
       <Avatar name={name} avatarId={request.student.avatar_id} />
       <span className="flex min-w-0 flex-1 flex-col">
         <bdi className="truncate text-strong">{name}</bdi>
@@ -135,29 +135,31 @@ function RequestRow({
           </span>
         </span>
       </span>
-      <span className="flex w-full items-center gap-2 pl-11 tablet:w-auto tablet:pl-0">
+      <span className="flex w-full items-center gap-6 pl-11 tablet:gap-2.5 @md:w-auto @md:pl-0">
         <ActionButton
           busy={started === 'accept'}
           unavailable={unavailable}
           label={t('joinRequests.acceptNamed', { name })}
+          hint
           firstInRow
           onClick={() => {
             onDecide('accept');
           }}
-          className={quietButtonClass}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-accent-text/60 bg-accent-text/5 text-accent-text hover:bg-accent-text/10 active:bg-accent-text/20 aria-disabled:opacity-60"
         >
-          {t('joinRequests.accept')}
+          <CheckIcon size={22} />
         </ActionButton>
         <ActionButton
           busy={started === 'decline'}
           unavailable={unavailable}
           label={t('joinRequests.declineNamed', { name })}
+          hint
           onClick={() => {
             onDecide('decline');
           }}
-          className={quietButtonClass}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-danger/60 bg-danger/5 text-danger hover:bg-danger/10 active:bg-danger/20 aria-disabled:opacity-60"
         >
-          {t('joinRequests.decline')}
+          <CrossIcon size={22} />
         </ActionButton>
         <ActionMenu
           label={t('joinRequests.more', { name })}

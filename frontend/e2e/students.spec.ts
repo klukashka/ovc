@@ -276,7 +276,10 @@ test.describe('in Russian', () => {
     await page.goto('/students');
     await expect(page.getByRole('heading', { level: 2, name: 'Пригласите первого ученика' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Добавить ученика' }).click();
+    const addStudent = page.getByRole('button', { name: 'Добавить ученика' });
+    await expect(addStudent.locator('svg')).toBeVisible();
+    await expect(addStudent).toHaveAttribute('data-hint', '');
+    await addStudent.press('Enter');
     const form = page.getByRole('dialog', { name: 'Новый ученик' });
     await expect(form.getByLabel('Имя')).toBeFocused();
     await form.getByLabel('Имя').fill('Анна');

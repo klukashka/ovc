@@ -117,6 +117,11 @@ test.describe('Boris in English', () => {
     const row = joinRequests(mariaPage).getByRole('listitem').filter({ hasText: boris.email });
     await expect(row).toContainText('Boris');
     await expect(row).toContainText('Хочет заниматься');
+    for (const action of ['Принять', 'Отклонить']) {
+      const button = row.getByRole('button', { name: `${action}: Boris` });
+      await expect(button.locator('svg')).toBeVisible();
+      await expect(button).toHaveAttribute('data-hint', `${action}: Boris`);
+    }
     await expect(students).toHaveAccessibleName('Ученики, 1 запрос');
     await expect(mariaPage.getByRole('region', { name: 'Пригласить ученика' }).getByText(codePattern)).toHaveText(code);
     await row.getByRole('button', { name: 'Принять: Boris' }).click();
