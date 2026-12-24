@@ -120,7 +120,15 @@ export function RecentUpdates({
   );
   const rowClass = '-mx-3 flex min-h-11 flex-col gap-0.5 rounded-sm px-3 py-3 focus-visible:-outline-offset-2';
   return (
-    <section aria-busy={texts.pending} aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section
+      aria-busy={texts.pending}
+      aria-labelledby={headingId}
+      className={
+        me.role === 'tutor'
+          ? 'flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-5'
+          : 'flex flex-col gap-3'
+      }
+    >
       <SectionHead headingId={headingId} heading={heading} title={texts.ready ? t('recentUpdates.heading') : ''} />
       {!texts.ready ? (
         texts.failed ? (

@@ -31,7 +31,7 @@ const minute = 60_000;
 const refetchFailedText = 'The latest data could not be loaded. The page shows what was loaded before.';
 const loadFailedText = 'Something went wrong.';
 const checklistHeading = 'Getting started';
-const lessonsHeading = 'Today';
+const lessonsHeading = 'Lessons today';
 const replacedReads = [
   '/api/v1/calendar',
   '/api/v1/students',
@@ -138,6 +138,7 @@ class RoomTabs {
 }
 
 interface TodaySetup {
+  readonly noLessons?: boolean;
   readonly state?: 'active' | 'unverified';
   readonly joinRequests?: number;
   readonly firstLoadFails?: boolean;
@@ -153,6 +154,7 @@ interface ShownToday {
 }
 
 async function showToday({
+  noLessons = false,
   state = 'active',
   joinRequests = 0,
   firstLoadFails = false,
@@ -162,7 +164,9 @@ async function showToday({
   const server = new FakeAuthServer();
   server.addAccount({ id: 'tutor-1', name: 'Maria', email: tutorEmail, password, role: 'tutor', state });
   server.addLesson(lessonDetail, [tutorEmail]);
-  server.addCalendarItem(tutorEmail, liveLesson ? { ...lessonItem, status: 'live' } : lessonItem);
+  if (!noLessons) {
+    server.addCalendarItem(tutorEmail, liveLesson ? { ...lessonItem, status: 'live' } : lessonItem);
+  }
   if (laterLesson) {
     server.addCalendarItem(tutorEmail, laterLessonItem);
   }
@@ -406,11 +410,38 @@ describe('Today on GET /home', () => {
     expect(screen.getByRole('heading', { name: checklistHeading })).toBeTruthy();
   });
 
+  test('moving the agenda out of onboarding returns schedule focus to the page title', async () => {
+    const shown = await showToday({ noLessons: true });
+    const agenda = screen.getByRole('region', { name: lessonsHeading });
+    within(agenda).getByRole('link', { name: 'Open the schedule' }).focus();
+
+    shown.server.addCalendarItem(tutorEmail, lessonItem);
+    await act(async () => {
+      await shown.queryClient.refetchQueries({ queryKey: tutorHomeKey });
+    });
+
+    await screen.findByRole('link', { name: /Conversation practice/ });
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
+  test('hover and keyboard focus do not request another email', async () => {
+    const shown = await showToday({ state: 'unverified' });
+    const send = screen.getByRole('button', { name: 'Send again' });
+
+    fireEvent.mouseOver(send);
+    send.focus();
+
+    expect(requestedPaths(shown.server)).not.toContain('/api/v1/auth/verify-email/resend');
+    expect(within(checklist()).getByRole('link', { name: /Open your profile/ }).textContent).toContain(
+      'Fill in your profile',
+    );
+  });
+
   test('an unconfirmed tutor sees the confirmation prompt and no homework panels, requests no closed route and can dismiss', async () => {
     const shown = await showToday({ state: 'unverified' });
     const prompts = {
       invite: within(checklist()).queryByText('Confirm your email to invite students.') !== null,
-      inviteLink: within(checklist()).queryByRole('link', { name: 'Open Students' }) !== null,
+      inviteLink: within(checklist()).queryByRole('link', { name: /Open Students/ }) !== null,
     };
 
     fireEvent.click(within(checklist()).getByRole('button', { name: 'Dismiss' }));

@@ -275,6 +275,24 @@ export function Sidebar({
 }: SidebarProps): ReactElement {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const groups =
+    me.role === 'tutor'
+      ? [
+          {
+            label: t('frame.teachingGroup'),
+            sections: roleSections.tutor.filter(
+              ({ key }) => key === 'today' || key === 'schedule' || key === 'homework',
+            ),
+          },
+          {
+            label: t('frame.peopleGroup'),
+            sections: roleSections.tutor.filter(
+              ({ key }) => key === 'students' || key === 'groups' || key === 'messages',
+            ),
+          },
+          { label: t('frame.managementGroup'), sections: roleSections.tutor.filter(({ key }) => key === 'finances') },
+        ]
+      : [{ label: null, sections: roleSections.student }];
   return (
     <div data-frame-scroll="" className="flex h-full flex-col overflow-y-auto bg-sidebar px-2.5 py-3">
       <div data-sidebar-top="" className="flex h-11 shrink-0 items-center gap-2">
@@ -284,18 +302,35 @@ export function Sidebar({
       <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} rail={rail} fixed={fixed} />
       <nav aria-label={t('frame.navigation')} className="mt-4">
         <ul className="flex flex-col gap-0.5">
-          {roleSections[me.role]
-            .filter((section) => reachable(me, section.to))
-            .map((section) => (
-              <SidebarItem
-                key={section.key}
-                section={section}
-                count={counts[section.key] ?? 0}
-                current={isCurrent(section, pathname)}
-                onNavigate={onNavigate}
-                rail={rail}
-              />
-            ))}
+          {groups.flatMap(({ label, sections }) => {
+            const visible = sections.filter((section) => reachable(me, section.to));
+            if (visible.length === 0) return [];
+            return [
+              label === null ? null : (
+                <li
+                  key={label}
+                  aria-hidden="true"
+                  className="mt-3 flex h-6 items-center justify-center text-label font-medium text-text-muted"
+                >
+                  {rail ? (
+                    <span className="w-5 border-t border-border" />
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate px-3.5">{label}</span>
+                  )}
+                </li>
+              ),
+              ...visible.map((section) => (
+                <SidebarItem
+                  key={section.key}
+                  section={section}
+                  count={counts[section.key] ?? 0}
+                  current={isCurrent(section, pathname)}
+                  onNavigate={onNavigate}
+                  rail={rail}
+                />
+              )),
+            ];
+          })}
         </ul>
         <ul className="mt-4 flex flex-col gap-0.5 border-t border-border pt-4">
           {trailingSections
