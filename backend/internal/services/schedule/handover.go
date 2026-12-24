@@ -77,7 +77,7 @@ func handOverSplitDate(series repositories.HandOverSeries, at time.Time) (handOv
 		}
 		return split, nil
 	}
-	if series.Ended || series.EndDate == nil || !series.EndDate.After(series.MaterialisedUntil) {
+	if series.Ended || series.Count != nil || (series.EndDate != nil && !series.EndDate.After(series.MaterialisedUntil)) {
 		return split, nil
 	}
 	zone, err := loadZone(series.Timezone)
@@ -85,12 +85,16 @@ func handOverSplitDate(series repositories.HandOverSeries, at time.Time) (handOv
 		return split, err
 	}
 	first := series.MaterialisedUntil.AddDays(1)
-	continuation := schedule.Series{First: first, EndDate: series.EndDate, Weekdays: series.Weekdays, Start: series.Start, Zone: zone}
-	if first.Before(series.First) {
-		continuation.First = series.First
-	}
-	if len(continuation.Future(at).Occurrences) > 0 {
+	if series.EndDate == nil {
 		split.date = &first
+		return split, nil
+	}
+	continuation := schedule.Series{First: series.First, CycleOrigin: series.CycleOrigin, IntervalWeeks: series.IntervalWeeks, Weekdays: series.Weekdays, EndDate: series.EndDate, Start: series.Start, Zone: zone}
+	for _, occurrence := range schedule.DatesBetween(continuation, series.MaterialisedUntil, *series.EndDate) {
+		if occurrence.StartsAt.After(at) {
+			split.date = &first
+			break
+		}
 	}
 	return split, nil
 }

@@ -129,7 +129,7 @@ func (j *Jobs) extend(ctx context.Context, id domain.SeriesID, now time.Time) (i
 		if err != nil {
 			return err
 		}
-		if locked.Ended || locked.EndDate == nil || locked.TutorState != domain.AccountActive || !audience.active {
+		if locked.Ended || locked.Count != nil || locked.TutorState != domain.AccountActive || !audience.active {
 			return nil
 		}
 		occurrences, through, err := j.missingOccurrences(locked, now)
@@ -167,7 +167,7 @@ func (j *Jobs) missingOccurrences(locked repositories.LockedSeries, now time.Tim
 	if err != nil {
 		return nil, domain.LocalDate{}, err
 	}
-	series := schedule.Series{Weekdays: locked.Weekdays, First: locked.First, EndDate: locked.EndDate, Start: locked.Start, Zone: zone}
+	series := schedule.Series{OpenEnded: locked.EndDate == nil, CycleOrigin: locked.CycleOrigin, IntervalWeeks: locked.IntervalWeeks, Weekdays: locked.Weekdays, First: locked.First, EndDate: locked.EndDate, Start: locked.Start, Zone: zone}
 	through, _ := series.Horizon(now)
 	if !through.After(locked.MaterialisedUntil) {
 		return nil, through, nil

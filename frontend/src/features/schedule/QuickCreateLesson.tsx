@@ -1,3 +1,5 @@
+import type { Recurrence } from './seriesPreview.ts';
+import { RepeatPicker, intervalOf } from './RepeatPicker.tsx';
 import type { TFunction } from 'i18next';
 import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -101,6 +103,36 @@ export function QuickCreateLesson({
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const [repeat, setRepeat] = useState(false);
+  const [rule, setRule] = useState<Omit<Recurrence, 'date' | 'start'>>({
+    interval: 1,
+    weekdays: [isoWeekday(slot.date)],
+    openEnded: false,
+    endDate: slot.date,
+  });
+  function readRule(event: SyntheticEvent<HTMLFormElement>): void {
+    const data = new FormData(event.currentTarget);
+    if (data.get('frequency') === '0') return;
+    const endDate = data.get('end_date');
+    setRule({
+      interval: intervalOf(data),
+      weekdays: data.has('series_end') ? data.getAll('weekday').map(Number) : [isoWeekday(slot.date)],
+      openEnded: data.get('series_end') === 'never',
+      endDate: typeof endDate === 'string' ? endDate : slot.date,
+    });
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+      const name = event.target.name;
+      problems.edited(
+        name === 'weekday'
+          ? 'weekdays'
+          : name === 'frequency'
+            ? 'interval_weeks'
+            : name === 'series_end'
+              ? 'end_date'
+              : name,
+        undefined,
+      );
+    }
+  }
   const [materials, setMaterials] = useState<readonly PickedMaterial[]>([]);
   const texts = useMaterialTexts();
   const [invalidSlot, setInvalidSlot] = useState<SelectedSlot | null>(null);
@@ -218,7 +250,14 @@ export function QuickCreateLesson({
         <p id={slotId} className="text-small text-text-muted">
           {t('newLessonForm.quick.slot', { date: formatDay(slot.date, me.language), time: slot.start })}
         </p>
-        <form ref={form} onSubmit={submit} onInput={inputChanged} noValidate className="flex flex-col gap-2">
+        <form
+          ref={form}
+          onSubmit={submit}
+          onInput={inputChanged}
+          onChange={readRule}
+          noValidate
+          className="flex flex-col gap-2"
+        >
           <AudiencePicker
             purpose="lesson"
             chosen={audience}
@@ -311,21 +350,11 @@ export function QuickCreateLesson({
               </li>
             ))}
           </ul>
-          <label className="flex min-h-11 items-center gap-2 text-label">
-            <input
-              type="checkbox"
-              className="size-4 accent-accent"
-              checked={repeat}
-              onChange={(event) => {
-                setRepeat(event.target.checked);
-              }}
-            />
-            {t('newLessonForm.repeat')}
-          </label>
+          <RepeatPicker initialWeeks={0} onRepeat={setRepeat} message={problems.message} />
           {repeat ? (
             <SeriesFields
               message={problems.message}
-              readFirstDate={() => slot.date}
+              when={{ ...rule, date: slot.date, start: slot.start }}
               chosenWeekdays={[isoWeekday(slot.date)]}
             />
           ) : null}

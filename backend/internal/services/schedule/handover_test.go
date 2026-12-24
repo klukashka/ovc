@@ -40,9 +40,10 @@ func TestHandOverSplitDate(t *testing.T) {
 			occurrence(5, next.AddDays(14), future, domain.LessonLive),
 			{ID: domain.LessonID{6}, Date: next.AddDays(21), StartsAt: future, Status: domain.LessonScheduled},
 		}, want: &monday, moved: []domain.LessonID{{2}}, covered: 5},
-		{name: "none at the boundary", lessons: []repositories.HandOverOccurrence{
+		{name: "none at the boundary", until: monday, end: &monday, lessons: []repositories.HandOverOccurrence{
 			occurrence(1, monday, at, domain.LessonScheduled),
 		}},
+		{name: "open continuation after the boundary", until: monday, want: new(monday.AddDays(1))},
 		{name: "unmaterialised Monday in Moscow", until: monday.AddDays(-1), end: &monday, want: &monday},
 		{name: "no weekday before the end", until: monday, end: new(monday.AddDays(6))},
 		{name: "continuation starts the day after the horizon", until: next.AddDays(-1), end: &next, want: &next},

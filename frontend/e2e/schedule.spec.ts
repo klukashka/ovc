@@ -674,6 +674,20 @@ test.describe('schedule for a tutor in Russian', () => {
       expect(saved.title).not.toContain('Петрова');
     });
 
+    test('schedule › an open draft previews future dates without saving', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { dialog } = await prepareQuick(page, deployment, control);
+
+      await dialog.getByLabel('Повторять', { exact: true }).selectOption('2');
+      await dialog.locator('[name="series_end"]').selectOption('never');
+
+      await expect(dialog.getByText(/Ближайшие занятия/)).toBeVisible();
+      await expect(dialog.locator('[name="end_date"]')).toHaveCount(0);
+    });
+
     test('schedule › choosing a student in quick create keeps the title field at Урок', async ({
       page,
       deployment,
@@ -1381,10 +1395,9 @@ test.describe('schedule for a tutor in Russian', () => {
     await signInThroughTheApi(page, maria);
     await page.goto(weekAddress(await moscowTomorrow(control.now)));
     const form = await openNewLesson(page);
-    await form.getByLabel('Повторять каждую неделю').check();
-    await form.getByRole('group', { name: 'Дни недели' }).getByRole('checkbox').first().check();
 
-    await form.getByLabel('В дату').check();
+    await form.getByLabel('Повторять', { exact: true }).selectOption('1');
+    await form.getByRole('group', { name: 'Дни недели' }).getByRole('checkbox').first().check();
 
     await expect(lessonSummary(form).getByText(/^До /)).toBeVisible();
   });
@@ -1413,6 +1426,33 @@ test.describe('schedule for a tutor in Russian', () => {
     );
   });
 
+  test('schedule › a fortnightly series ends on the selected inclusive date', async ({ page, deployment, control }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(date));
+    const form = await openNewLesson(page);
+    await fillOneOffLesson(form, 'Анна', date, '15:00');
+    await form.getByLabel('Повторять', { exact: true }).selectOption('2');
+    await form
+      .locator('[name="weekday"]')
+      .nth(isoWeekday(date) - 1)
+      .check();
+    await form.getByLabel('Дата окончания').fill(addDays(date, 28));
+    await expect(form.getByText(/Ближайшие занятия/)).toBeVisible();
+
+    const response = page.waitForResponse((r) => r.url().endsWith('/lessons') && r.request().method() === 'POST');
+    await form.getByRole('button', { name: 'Создать урок' }).click();
+    const saved = await response;
+
+    expect(saved.status()).toBe(201);
+    expect(await saved.json()).toMatchObject({
+      series: { interval_weeks: 2, end_date: addDays(date, 28) },
+      lessons: [{}, {}, {}],
+    });
+    await expect(newLessonHeading(page)).toBeHidden();
+  });
+
   test('schedule › Ends on starts from the first date the tutor chose', async ({ page, deployment, control }) => {
     const { maria } = await tutorWithStudent(deployment);
     const date = await moscowTomorrow(control.now);
@@ -1421,9 +1461,8 @@ test.describe('schedule for a tutor in Russian', () => {
     await page.goto(weekAddress(date));
     const dialog = await openNewLesson(page);
     await dialog.getByLabel('Дата', { exact: true }).fill(laterDate);
-    await dialog.getByLabel('Повторять каждую неделю').check();
 
-    await dialog.getByLabel('В дату').check();
+    await dialog.getByLabel('Повторять', { exact: true }).selectOption('1');
 
     await expect(dialog.getByLabel('Дата окончания')).toHaveValue(laterDate);
   });
@@ -1595,7 +1634,8 @@ test.describe('schedule for a tutor in Russian', () => {
     await page.goto(weekAddress(date));
     const dialog = await openNewLesson(page);
     await fillOneOffLesson(dialog, 'Анна', date, '12:00');
-    await dialog.getByRole('checkbox', { name: 'Повторять каждую неделю' }).check();
+
+    await dialog.getByLabel('Повторять', { exact: true }).selectOption('1');
 
     await dialog.getByRole('button', { name: 'Создать урок' }).click();
 
@@ -2476,10 +2516,11 @@ test.describe('pilot 1, the first lessons of Maria and Anna', () => {
     await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
     await dialog.getByLabel('Дата', { exact: true }).fill(firstDate);
     await dialog.getByLabel('Время начала').fill('18:00');
-    await dialog.getByRole('checkbox', { name: 'Повторять каждую неделю' }).check();
+
+    await dialog.getByLabel('Повторять', { exact: true }).selectOption('1');
     await dialog.getByRole('checkbox', { name: 'вторник' }).check();
     await dialog.getByRole('checkbox', { name: 'четверг' }).check();
-    await dialog.getByLabel('Число уроков').fill('8');
+    await dialog.getByLabel('Дата окончания').fill(lessonDates.at(-1) ?? firstDate);
 
     await dialog.getByRole('button', { name: 'Создать урок' }).click();
 

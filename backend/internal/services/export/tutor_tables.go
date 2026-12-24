@@ -185,7 +185,7 @@ func (b *tutorBuild) writeSeries(ctx context.Context, sheet *exportformat.Sheet)
 		}
 		if err := b.row(sheet, core.ExportSheetSeries, exportformat.Text(found.ID), exportformat.Text(strings.Join(weekdays, ", ")),
 			exportformat.Text(found.Start), exportformat.Integer(int64(found.DurationMinutes)), exportformat.Text(found.Timezone),
-			exportformat.Text(found.FirstDate), exportformat.Text(optional(found.EndDate)), optionalCount(found.Count)); err != nil {
+			exportformat.Text(found.FirstDate), exportformat.Text(optional(found.EndDate)), optionalCount(found.Count), exportformat.Integer(int64(found.IntervalWeeks))); err != nil {
 			return err
 		}
 	}

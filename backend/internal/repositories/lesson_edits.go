@@ -79,7 +79,7 @@ func (r Lessons) LockSeriesForEdit(ctx context.Context, tutor domain.UserID, id 
 func lockedSeries(row dbgen.LockTutorSeriesForEditRow) LockedSeriesForEdit {
 	return LockedSeriesForEdit{
 		Series: Series{
-			ID: row.ID, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
+			ID: row.ID, CycleOrigin: optionalLocalDate(row.CycleOrigin), IntervalWeeks: row.IntervalWeeks, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
 			Timezone: row.Timezone, First: localDate(row.FirstDate), EndDate: optionalLocalDate(row.EndDate), Count: row.Count,
 		},
 		Title: row.Title, Description: row.Description, MaterialisedUntil: localDate(row.MaterialisedUntil), Ended: row.EndedAt != nil,
@@ -164,7 +164,7 @@ func (r Lessons) SeriesViews(ctx context.Context, ids []domain.SeriesID) ([]Seri
 	series := make([]Series, 0, len(rows))
 	for _, row := range rows {
 		series = append(series, Series{
-			ID: row.ID, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
+			ID: row.ID, CycleOrigin: optionalLocalDate(row.CycleOrigin), IntervalWeeks: row.IntervalWeeks, Weekdays: weekdays(row.Weekdays), Start: localTime(row.LocalStart), DurationMinutes: row.DurationMinutes,
 			Timezone: row.Timezone, First: localDate(row.FirstDate), EndDate: optionalLocalDate(row.EndDate), Count: row.Count,
 		})
 	}

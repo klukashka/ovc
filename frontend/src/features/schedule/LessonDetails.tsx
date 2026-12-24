@@ -3,29 +3,27 @@ import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { InputField, descriptionLimit } from './LessonFields.tsx';
-import { seriesCountLimit } from './api.ts';
-import { formatWeekdayName } from './calendarFormat.ts';
+import { SelectChevron, selectClass } from '../../components/ui/Form.tsx';
+import { isLocalDate } from '../../lib/time/localDates.ts';
+import { formatFullDate, formatWeekdayName } from './calendarFormat.ts';
+import { usePreview, type Recurrence } from './seriesPreview.ts';
 export const weekdays = [1, 2, 3, 4, 5, 6, 7];
-
-export type SeriesEnd = 'date' | 'count';
-
-export const defaultSeriesCount = '8';
 
 export function SeriesFields({
   message,
-  readFirstDate,
+  when,
   chosenWeekdays,
 }: {
   readonly message: (field: string) => string | undefined;
-  readonly readFirstDate: () => string;
+  readonly when: Recurrence;
   readonly chosenWeekdays: readonly number[];
 }): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
-  const [end, setEnd] = useState<SeriesEnd>('count');
-  const [endDefault, setEndDefault] = useState('');
+  const dates = usePreview(when);
+  const endPicker = useId();
+  const [open, setOpen] = useState(false);
   const weekdaysId = useId();
-  const endsId = useId();
   const weekdaysErrorId = useId();
   const weekdaysError = message('weekdays');
   return (
@@ -61,60 +59,45 @@ export function SeriesFields({
           </p>
         )}
       </fieldset>
-      <fieldset aria-labelledby={endsId} className="flex flex-col gap-2">
-        <legend id={endsId} className="text-label">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={endPicker} className="text-label">
           {t('newLessonForm.ends')}
-        </legend>
-        <label className="inline-flex min-h-11 items-center gap-2 text-small">
-          <input
-            type="radio"
-            name="series_end"
-            value="count"
-            checked={end === 'count'}
-            onChange={() => {
-              setEnd('count');
-            }}
-            className="size-4 accent-accent"
-          />
-          {t('newLessonForm.afterCount')}
         </label>
-        <label className="inline-flex min-h-11 items-center gap-2 text-small">
-          <input
-            type="radio"
+        <div className="relative">
+          <select
+            id={endPicker}
             name="series_end"
-            value="date"
-            checked={end === 'date'}
-            onChange={() => {
-              setEndDefault(readFirstDate());
-              setEnd('date');
+            className={selectClass}
+            value={open ? 'never' : 'date'}
+            onChange={(event) => {
+              setOpen(event.target.value === 'never');
             }}
-            className="size-4 accent-accent"
-          />
-          {t('newLessonForm.endsOn')}
-        </label>
-        {end === 'count' ? (
-          <InputField
-            key="count"
-            label={t('newLessonForm.count')}
-            name="count"
-            type="number"
-            defaultValue={defaultSeriesCount}
-            min={1}
-            max={seriesCountLimit}
-            step={1}
-            error={message('count')}
-          />
+          >
+            <option value="date">{t('newLessonForm.endsOn')}</option>
+            <option value="never">{t('newLessonForm.neverEnds')}</option>
+          </select>
+          <SelectChevron />
+        </div>
+      </div>
+      {open ? null : (
+        <InputField
+          label={t('newLessonForm.endDate')}
+          name="end_date"
+          type="date"
+          defaultValue={when.endDate}
+          error={message('end_date')}
+        />
+      )}
+      <p aria-live="polite" className="text-small text-text-muted">
+        {dates === null ? null : dates.length === 0 ? (
+          t('newLessonForm.noDates')
         ) : (
-          <InputField
-            key="end_date"
-            label={t('newLessonForm.endDate')}
-            name="end_date"
-            type="date"
-            defaultValue={endDefault}
-            error={message('end_date')}
-          />
+          <>
+            {t('newLessonForm.upcoming')} ·{' '}
+            {dates.map((date) => (isLocalDate(date) ? formatFullDate(date, me.language) : '')).join(' · ')}
+          </>
         )}
-      </fieldset>
+      </p>
     </div>
   );
 }

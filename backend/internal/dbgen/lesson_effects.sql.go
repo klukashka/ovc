@@ -869,12 +869,12 @@ func (q *Queries) LockLessonsForHandOver(ctx context.Context, arg LockLessonsFor
 }
 
 const lockSeriesForHandOver = `-- name: LockSeriesForHandOver :many
-SELECT id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
+SELECT id, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
 FROM lesson_series AS series
 WHERE series.tutor_id = $1 AND series.relationship_id = $2::uuid
     AND (
-        (series.ended_at IS NULL AND series.end_date > series.materialised_until
-            AND series.end_date >= ($3::timestamptz AT TIME ZONE series.timezone)::date)
+        (series.ended_at IS NULL AND series.count IS NULL AND (series.end_date IS NULL OR (series.end_date > series.materialised_until
+            AND series.end_date >= ($3::timestamptz AT TIME ZONE series.timezone)::date)))
         OR EXISTS (
             SELECT 1 FROM lessons AS lesson
             WHERE lesson.series_id = series.id AND lesson.relationship_id = $2::uuid
@@ -894,6 +894,8 @@ type LockSeriesForHandOverParams struct {
 type LockSeriesForHandOverRow struct {
 	ID                domain.SeriesID
 	Weekdays          []int16
+	IntervalWeeks     int16
+	CycleOrigin       pgtype.Date
 	LocalStart        pgtype.Time
 	DurationMinutes   int16
 	Timezone          string
@@ -918,6 +920,8 @@ func (q *Queries) LockSeriesForHandOver(ctx context.Context, arg LockSeriesForHa
 		if err := rows.Scan(
 			&i.ID,
 			&i.Weekdays,
+			&i.IntervalWeeks,
+			&i.CycleOrigin,
 			&i.LocalStart,
 			&i.DurationMinutes,
 			&i.Timezone,
