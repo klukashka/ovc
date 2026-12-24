@@ -200,7 +200,7 @@ const lessonTint = {
   ink: 'bg-ink/10',
 };
 
-function surfaceOf(item: CalendarItem): string {
+export function surfaceOf(item: CalendarItem): string {
   return item.status === 'scheduled' && item.audience.colour !== null
     ? lessonTint[item.audience.colour]
     : blockSurface[item.status];

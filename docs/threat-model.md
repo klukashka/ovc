@@ -10,7 +10,7 @@ The assets OVC protects, the actors who might threaten them, the trust boundarie
 
 - **Accounts and sessions:** credentials, refresh tokens, email and reset tokens.
 - **Personal data** of adults: names, emails, avatars, presence, voices and faces in recordings.
-- **A tutor's practice:** student cards and private notes, groups, schedule, library, answer keys.
+- **A tutor's practice:** student cards and private notes, tutor-only calendar colour overrides (T-5, T-34, T-44 and T-48, cleared on discard, included only in tutor exports, pending owner review, authorised only on the tutor's own cards and excluded from student views), groups, schedule, library, answer keys.
 - **Student work:** answers, files, scores, feedback, corrected files.
 - **Conversations:** direct and group chats with attachments.
 - **Live lessons:** who can see and hear them, and who can moderate.

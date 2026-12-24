@@ -173,7 +173,7 @@ func (s *Service) tutorViews(ctx context.Context, repos repositories.Repositorie
 	for _, row := range rows {
 		source := tutorLabelSource{
 			relationship: row.RelationshipID, group: row.GroupID, cardName: row.CardName, cardState: row.CardState, cardDiscardReason: row.CardDiscardReason,
-			cardColour: row.CardColour, groupName: row.GroupName, groupColour: row.GroupColour,
+			cardColour: colourOf(row.CardColour), groupName: row.GroupName, groupColour: row.GroupColour,
 		}
 		lesson := Lesson{
 			PrivateNote: &row.PrivateNote,

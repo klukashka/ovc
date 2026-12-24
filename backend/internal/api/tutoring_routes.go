@@ -468,7 +468,7 @@ func (r *router) updateCard(ctx context.Context, input *updateCardInput) (*cardO
 		return nil, NewError(ctx, domain.ErrorNotFound)
 	}
 	change := tutoring.CardChange{
-		DisplayName: input.Body.DisplayName, Notes: input.Body.Notes,
+		DisplayName: input.Body.DisplayName, Notes: input.Body.Notes, ScheduleColour: input.Body.ScheduleColour,
 		Email: tutoring.EmailChange{Set: input.Body.Email.Set, Value: input.Body.Email.Value},
 	}
 	card, err := r.tutoring.UpdateCard(ctx, tutorActorFrom(ctx), id, change)
@@ -720,7 +720,7 @@ func cardFieldsBody(card tutoring.Card) schemas.CardFields {
 }
 
 func cardBody(card tutoring.Card) schemas.StudentCard {
-	body := schemas.StudentCard{CardFields: cardFieldsBody(card), Notes: card.Notes}
+	body := schemas.StudentCard{CardFields: cardFieldsBody(card), Notes: card.Notes, ScheduleColour: card.ScheduleColour}
 	if card.Invitation != nil {
 		body.Invitation = &schemas.CardInvitation{URL: card.Invitation.URL, ExpiresAt: card.Invitation.ExpiresAt.UTC(), Status: card.Invitation.Status}
 	}

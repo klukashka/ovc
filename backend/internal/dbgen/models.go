@@ -862,25 +862,26 @@ type RegistrationAcceptance struct {
 }
 
 type Relationship struct {
-	ID            domain.RelationshipID
-	TutorID       domain.UserID
-	StudentID     *domain.UserID
-	State         domain.RelationshipState
-	DiscardReason *domain.DiscardReason
-	EndedBy       *domain.EndedBy
-	DisplayName   *string
-	Email         *string
-	Colour        *domain.Colour
-	Notes         string
-	CreateKey     *string
-	LinkedAt      *time.Time
-	EndedAt       *time.Time
-	DiscardedAt   *time.Time
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	EmailSetAt    *time.Time
-	EmailErasedAt *time.Time
-	SuccessorID   *domain.RelationshipID
+	ID             domain.RelationshipID
+	TutorID        domain.UserID
+	StudentID      *domain.UserID
+	State          domain.RelationshipState
+	DiscardReason  *domain.DiscardReason
+	EndedBy        *domain.EndedBy
+	DisplayName    *string
+	Email          *string
+	Colour         *domain.Colour
+	Notes          string
+	CreateKey      *string
+	LinkedAt       *time.Time
+	EndedAt        *time.Time
+	DiscardedAt    *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	EmailSetAt     *time.Time
+	EmailErasedAt  *time.Time
+	SuccessorID    *domain.RelationshipID
+	ScheduleColour *domain.Colour
 }
 
 type RelationshipFinance struct {

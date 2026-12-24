@@ -491,7 +491,7 @@ SELECT
     lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status, (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone, lessons.moved_at,
     lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
-    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+    coalesce(card.schedule_colour, card.colour, '')::text AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
 FROM visible
 JOIN lessons ON lessons.id = visible.id
 LEFT JOIN relationships AS card ON card.id = lessons.relationship_id
@@ -522,7 +522,7 @@ type ListCardLessonHistoryRow struct {
 	CardName          *string
 	CardState         string
 	CardDiscardReason *domain.DiscardReason
-	CardColour        *domain.Colour
+	CardColour        string
 	GroupName         *string
 	GroupColour       string
 }
@@ -589,7 +589,7 @@ SELECT
     lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status, (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone, lessons.moved_at,
     lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
-    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+    coalesce(card.schedule_colour, card.colour, '')::text AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
 FROM candidates
 JOIN lessons ON lessons.id = candidates.id
 LEFT JOIN relationships AS card ON card.id = lessons.relationship_id
@@ -619,7 +619,7 @@ type ListCardNextLessonsRow struct {
 	CardName          *string
 	CardState         string
 	CardDiscardReason *domain.DiscardReason
-	CardColour        *domain.Colour
+	CardColour        string
 	GroupName         *string
 	GroupColour       string
 }
@@ -672,7 +672,7 @@ SELECT
     (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone, lessons.moved_at,
     lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
-    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+    coalesce(card.schedule_colour, card.colour, '')::text AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
 FROM relationships AS requested
 JOIN LATERAL (
     SELECT candidates.id FROM (
@@ -726,7 +726,7 @@ type ListCardsCurrentLessonRow struct {
 	CardName          *string
 	CardState         string
 	CardDiscardReason *domain.DiscardReason
-	CardColour        *domain.Colour
+	CardColour        string
 	GroupName         *string
 	GroupColour       string
 }
@@ -774,7 +774,7 @@ SELECT
     requested.id AS card_id, lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status, lessons.timezone, lessons.moved_at,
     lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
-    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+    coalesce(card.schedule_colour, card.colour, '')::text AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
 FROM relationships AS requested
 JOIN LATERAL (
     SELECT candidates.id FROM (
@@ -820,7 +820,7 @@ type ListCardsNextLessonRow struct {
 	CardName          *string
 	CardState         string
 	CardDiscardReason *domain.DiscardReason
-	CardColour        *domain.Colour
+	CardColour        string
 	GroupName         *string
 	GroupColour       string
 }
@@ -907,7 +907,7 @@ SELECT
     lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status, (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone, lessons.moved_at,
     lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
-    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+    coalesce(card.schedule_colour, card.colour, '')::text AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
 FROM lessons
 LEFT JOIN relationships AS card ON card.id = lessons.relationship_id
 LEFT JOIN groups AS lesson_group ON lesson_group.id = lessons.group_id
@@ -938,7 +938,7 @@ type ListGroupNextLessonsRow struct {
 	CardName          *string
 	CardState         string
 	CardDiscardReason *domain.DiscardReason
-	CardColour        *domain.Colour
+	CardColour        string
 	GroupName         *string
 	GroupColour       string
 }
@@ -990,7 +990,7 @@ SELECT
     requested.id AS requested_group_id, lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status,
     lessons.timezone, lessons.moved_at, lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
-    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+    coalesce(card.schedule_colour, card.colour, '')::text AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
 FROM groups AS requested
 JOIN LATERAL (
     SELECT upcoming.id FROM lessons AS upcoming
@@ -1025,7 +1025,7 @@ type ListGroupsNextLessonRow struct {
 	CardName          *string
 	CardState         string
 	CardDiscardReason *domain.DiscardReason
-	CardColour        *domain.Colour
+	CardColour        string
 	GroupName         *string
 	GroupColour       string
 }
@@ -1369,7 +1369,7 @@ SELECT
     lessons.id, lessons.title, lessons.starts_at, lessons.duration_minutes, lessons.status, (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone, lessons.moved_at,
     lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
-    card.colour AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
+    coalesce(card.schedule_colour, card.colour, '')::text AS card_colour, lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour
 FROM lessons
 LEFT JOIN relationships AS card ON card.id = lessons.relationship_id
 LEFT JOIN groups AS lesson_group ON lesson_group.id = lessons.group_id
@@ -1402,7 +1402,7 @@ type ListTutorCalendarRow struct {
 	CardName          *string
 	CardState         string
 	CardDiscardReason *domain.DiscardReason
-	CardColour        *domain.Colour
+	CardColour        string
 	GroupName         *string
 	GroupColour       string
 }
@@ -1514,7 +1514,7 @@ SELECT lessons.private_note,
     lessons.id, lessons.title, lessons.description, lessons.starts_at, lessons.duration_minutes, lessons.status, (lessons.live_at IS NOT NULL)::boolean AS took_place, lessons.timezone,
     lessons.series_id, lessons.occurrence_date, lessons.version, lessons.cancelled_at, lessons.relationship_id, lessons.group_id,
     card.display_name AS card_name, coalesce(card.state, '')::text AS card_state, card.discard_reason AS card_discard_reason,
-    card.colour AS card_colour, student.timezone AS student_timezone,
+    coalesce(card.schedule_colour, card.colour, '')::text AS card_colour, student.timezone AS student_timezone,
     lesson_group.name AS group_name, coalesce(lesson_group.colour, '')::text AS group_colour,
     EXISTS (
         SELECT 1 FROM meetings WHERE meetings.lesson_id = lessons.id AND meetings.state = 'open' AND lessons.status = 'live'
@@ -1551,7 +1551,7 @@ type ListTutorLessonViewsRow struct {
 	CardName          *string
 	CardState         string
 	CardDiscardReason *domain.DiscardReason
-	CardColour        *domain.Colour
+	CardColour        string
 	StudentTimezone   *string
 	GroupName         *string
 	GroupColour       string

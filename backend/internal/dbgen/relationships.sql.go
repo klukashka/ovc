@@ -255,7 +255,7 @@ func (q *Queries) DeleteTutorRelationshipsBatch(ctx context.Context, arg DeleteT
 
 const discardRelationshipsForTutorDeletion = `-- name: DiscardRelationshipsForTutorDeletion :many
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'tutor_deleted', discarded_at = $1::timestamptz, email_erased_at = NULL,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'tutor_deleted', discarded_at = $1::timestamptz, email_erased_at = NULL,
     updated_at = $1::timestamptz
 FROM (
     SELECT locked.id, locked.state FROM relationships AS locked
@@ -306,7 +306,7 @@ func (q *Queries) DiscardRelationshipsForTutorDeletion(ctx context.Context, arg 
 
 const discardRelationshipsOfPurgedStudent = `-- name: DiscardRelationshipsOfPurgedStudent :execrows
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'student_purged', discarded_at = $1::timestamptz,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'student_purged', discarded_at = $1::timestamptz,
     updated_at = $1::timestamptz
 WHERE student_id = $2 AND state <> 'discarded'
 `
@@ -328,7 +328,7 @@ const endRelationship = `-- name: EndRelationship :one
 UPDATE relationships
 SET state = 'ended', ended_by = $1::text, ended_at = $2::timestamptz, updated_at = $2::timestamptz
 WHERE id = $3 AND tutor_id = $4 AND state = 'active'
-RETURNING id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id
+RETURNING id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour
 `
 
 type EndRelationshipParams struct {
@@ -366,6 +366,7 @@ func (q *Queries) EndRelationship(ctx context.Context, arg EndRelationshipParams
 		&i.EmailSetAt,
 		&i.EmailErasedAt,
 		&i.SuccessorID,
+		&i.ScheduleColour,
 	)
 	return i, err
 }
@@ -436,7 +437,7 @@ func (q *Queries) EraseCardEmail(ctx context.Context, arg EraseCardEmailParams) 
 }
 
 const getRelationship = `-- name: GetRelationship :one
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE id = $1
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE id = $1
 `
 
 func (q *Queries) GetRelationship(ctx context.Context, id domain.RelationshipID) (Relationship, error) {
@@ -462,6 +463,7 @@ func (q *Queries) GetRelationship(ctx context.Context, id domain.RelationshipID)
 		&i.EmailSetAt,
 		&i.EmailErasedAt,
 		&i.SuccessorID,
+		&i.ScheduleColour,
 	)
 	return i, err
 }
@@ -483,7 +485,7 @@ func (q *Queries) GetTutorCardIDByEmail(ctx context.Context, arg GetTutorCardIDB
 }
 
 const getTutorRelationship = `-- name: GetTutorRelationship :one
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE id = $1 AND tutor_id = $2 AND state <> 'discarded'
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE id = $1 AND tutor_id = $2 AND state <> 'discarded'
 `
 
 type GetTutorRelationshipParams struct {
@@ -514,12 +516,13 @@ func (q *Queries) GetTutorRelationship(ctx context.Context, arg GetTutorRelation
 		&i.EmailSetAt,
 		&i.EmailErasedAt,
 		&i.SuccessorID,
+		&i.ScheduleColour,
 	)
 	return i, err
 }
 
 const getTutorRelationshipByCreateKey = `-- name: GetTutorRelationshipByCreateKey :one
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE tutor_id = $1 AND create_key = $2
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE tutor_id = $1 AND create_key = $2
 `
 
 type GetTutorRelationshipByCreateKeyParams struct {
@@ -550,12 +553,13 @@ func (q *Queries) GetTutorRelationshipByCreateKey(ctx context.Context, arg GetTu
 		&i.EmailSetAt,
 		&i.EmailErasedAt,
 		&i.SuccessorID,
+		&i.ScheduleColour,
 	)
 	return i, err
 }
 
 const getTutorRelationshipOfStudent = `-- name: GetTutorRelationshipOfStudent :one
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE tutor_id = $1 AND student_id = $2 AND state <> 'discarded'
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE tutor_id = $1 AND student_id = $2 AND state <> 'discarded'
 `
 
 type GetTutorRelationshipOfStudentParams struct {
@@ -586,6 +590,7 @@ func (q *Queries) GetTutorRelationshipOfStudent(ctx context.Context, arg GetTuto
 		&i.EmailSetAt,
 		&i.EmailErasedAt,
 		&i.SuccessorID,
+		&i.ScheduleColour,
 	)
 	return i, err
 }
@@ -940,7 +945,7 @@ func (q *Queries) ListStudentTutors(ctx context.Context, arg ListStudentTutorsPa
 }
 
 const listTutorRelationships = `-- name: ListTutorRelationships :many
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships
 WHERE relationships.tutor_id = $1
     AND state = ANY ($2::text[])
     AND state <> 'discarded'
@@ -1049,6 +1054,7 @@ func (q *Queries) ListTutorRelationships(ctx context.Context, arg ListTutorRelat
 			&i.EmailSetAt,
 			&i.EmailErasedAt,
 			&i.SuccessorID,
+			&i.ScheduleColour,
 		); err != nil {
 			return nil, err
 		}
@@ -1061,7 +1067,7 @@ func (q *Queries) ListTutorRelationships(ctx context.Context, arg ListTutorRelat
 }
 
 const lockRelationshipsForJoinRequest = `-- name: LockRelationshipsForJoinRequest :many
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships
 WHERE tutor_id = $1 AND state <> 'discarded'
     AND (student_id = $2 OR (state = 'invited' AND email = $3))
 ORDER BY id
@@ -1103,6 +1109,7 @@ func (q *Queries) LockRelationshipsForJoinRequest(ctx context.Context, arg LockR
 			&i.EmailSetAt,
 			&i.EmailErasedAt,
 			&i.SuccessorID,
+			&i.ScheduleColour,
 		); err != nil {
 			return nil, err
 		}
@@ -1115,7 +1122,7 @@ func (q *Queries) LockRelationshipsForJoinRequest(ctx context.Context, arg LockR
 }
 
 const lockRelationshipsForLink = `-- name: LockRelationshipsForLink :many
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships
 WHERE tutor_id = $1 AND (id = $2 OR (student_id = $3 AND state <> 'discarded'))
 ORDER BY id
 FOR UPDATE
@@ -1156,6 +1163,7 @@ func (q *Queries) LockRelationshipsForLink(ctx context.Context, arg LockRelation
 			&i.EmailSetAt,
 			&i.EmailErasedAt,
 			&i.SuccessorID,
+			&i.ScheduleColour,
 		); err != nil {
 			return nil, err
 		}
@@ -1168,7 +1176,7 @@ func (q *Queries) LockRelationshipsForLink(ctx context.Context, arg LockRelation
 }
 
 const lockStudentDeletionRelationships = `-- name: LockStudentDeletionRelationships :many
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE student_id = $1 ORDER BY id FOR UPDATE
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE student_id = $1 ORDER BY id FOR UPDATE
 `
 
 func (q *Queries) LockStudentDeletionRelationships(ctx context.Context, studentID *domain.UserID) ([]Relationship, error) {
@@ -1200,6 +1208,7 @@ func (q *Queries) LockStudentDeletionRelationships(ctx context.Context, studentI
 			&i.EmailSetAt,
 			&i.EmailErasedAt,
 			&i.SuccessorID,
+			&i.ScheduleColour,
 		); err != nil {
 			return nil, err
 		}
@@ -1212,7 +1221,7 @@ func (q *Queries) LockStudentDeletionRelationships(ctx context.Context, studentI
 }
 
 const lockStudentReclaimPendingRelationships = `-- name: LockStudentReclaimPendingRelationships :many
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE student_id = $1 AND state = 'reclaim_pending' ORDER BY id FOR UPDATE
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE student_id = $1 AND state = 'reclaim_pending' ORDER BY id FOR UPDATE
 `
 
 func (q *Queries) LockStudentReclaimPendingRelationships(ctx context.Context, studentID *domain.UserID) ([]Relationship, error) {
@@ -1244,6 +1253,7 @@ func (q *Queries) LockStudentReclaimPendingRelationships(ctx context.Context, st
 			&i.EmailSetAt,
 			&i.EmailErasedAt,
 			&i.SuccessorID,
+			&i.ScheduleColour,
 		); err != nil {
 			return nil, err
 		}
@@ -1256,7 +1266,7 @@ func (q *Queries) LockStudentReclaimPendingRelationships(ctx context.Context, st
 }
 
 const lockStudentRelationship = `-- name: LockStudentRelationship :one
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE id = $1 AND student_id = $2 AND state <> 'discarded' FOR UPDATE
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE id = $1 AND student_id = $2 AND state <> 'discarded' FOR UPDATE
 `
 
 type LockStudentRelationshipParams struct {
@@ -1287,12 +1297,13 @@ func (q *Queries) LockStudentRelationship(ctx context.Context, arg LockStudentRe
 		&i.EmailSetAt,
 		&i.EmailErasedAt,
 		&i.SuccessorID,
+		&i.ScheduleColour,
 	)
 	return i, err
 }
 
 const lockStudentRelationships = `-- name: LockStudentRelationships :many
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE student_id = $1 AND state <> 'discarded' ORDER BY id FOR UPDATE
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE student_id = $1 AND state <> 'discarded' ORDER BY id FOR UPDATE
 `
 
 func (q *Queries) LockStudentRelationships(ctx context.Context, studentID *domain.UserID) ([]Relationship, error) {
@@ -1324,6 +1335,7 @@ func (q *Queries) LockStudentRelationships(ctx context.Context, studentID *domai
 			&i.EmailSetAt,
 			&i.EmailErasedAt,
 			&i.SuccessorID,
+			&i.ScheduleColour,
 		); err != nil {
 			return nil, err
 		}
@@ -1336,7 +1348,7 @@ func (q *Queries) LockStudentRelationships(ctx context.Context, studentID *domai
 }
 
 const lockTutorRelationship = `-- name: LockTutorRelationship :one
-SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id FROM relationships WHERE id = $1 AND tutor_id = $2 FOR UPDATE
+SELECT id, tutor_id, student_id, state, discard_reason, ended_by, display_name, email, colour, notes, create_key, linked_at, ended_at, discarded_at, created_at, updated_at, email_set_at, email_erased_at, successor_id, schedule_colour FROM relationships WHERE id = $1 AND tutor_id = $2 FOR UPDATE
 `
 
 type LockTutorRelationshipParams struct {
@@ -1367,6 +1379,7 @@ func (q *Queries) LockTutorRelationship(ctx context.Context, arg LockTutorRelati
 		&i.EmailSetAt,
 		&i.EmailErasedAt,
 		&i.SuccessorID,
+		&i.ScheduleColour,
 	)
 	return i, err
 }
@@ -1471,7 +1484,7 @@ func (q *Queries) LockTutorRelationshipsForGroupChange(ctx context.Context, arg 
 
 const mergeInvitedCard = `-- name: MergeInvitedCard :execrows
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'merged', discarded_at = $1::timestamptz, display_name = NULL, email = NULL,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'merged', discarded_at = $1::timestamptz, display_name = NULL, email = NULL,
     email_set_at = NULL, email_erased_at = NULL, notes = '', updated_at = $1::timestamptz
 WHERE id = $2 AND tutor_id = $3 AND state = 'invited'
 `
@@ -1510,7 +1523,7 @@ func (q *Queries) ReclaimProvisionalRelationship(ctx context.Context, arg Reclai
 
 const removeRelationship = `-- name: RemoveRelationship :one
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'removed', discarded_at = $1::timestamptz, notes = '', email = NULL,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'removed', discarded_at = $1::timestamptz, notes = '', email = NULL,
     email_set_at = NULL, display_name = NULL, updated_at = $1::timestamptz
 FROM (
     SELECT locked.id, locked.display_name, locked.email, locked.notes FROM relationships AS locked
@@ -1590,23 +1603,25 @@ func (q *Queries) TutorHasCard(ctx context.Context, tutorID domain.UserID) (bool
 const updateCardText = `-- name: UpdateCardText :execrows
 UPDATE relationships
 SET display_name = $1::text, email = $2::citext, notes = $3::text,
+    schedule_colour = $4,
     email_set_at = CASE
         WHEN $2::citext IS NULL THEN NULL
         WHEN relationships.email IS NOT DISTINCT FROM $2::citext THEN relationships.email_set_at
-        ELSE $4::timestamptz
+        ELSE $5::timestamptz
     END,
     email_erased_at = CASE WHEN $2::citext IS NULL THEN relationships.email_erased_at END,
-    updated_at = $4::timestamptz
-WHERE id = $5 AND tutor_id = $6 AND state <> 'discarded'
+    updated_at = $5::timestamptz
+WHERE id = $6 AND tutor_id = $7 AND state <> 'discarded'
 `
 
 type UpdateCardTextParams struct {
-	DisplayName string
-	Email       *string
-	Notes       string
-	Now         time.Time
-	ID          domain.RelationshipID
-	TutorID     domain.UserID
+	DisplayName    string
+	Email          *string
+	Notes          string
+	ScheduleColour *domain.Colour
+	Now            time.Time
+	ID             domain.RelationshipID
+	TutorID        domain.UserID
 }
 
 func (q *Queries) UpdateCardText(ctx context.Context, arg UpdateCardTextParams) (int64, error) {
@@ -1614,6 +1629,7 @@ func (q *Queries) UpdateCardText(ctx context.Context, arg UpdateCardTextParams) 
 		arg.DisplayName,
 		arg.Email,
 		arg.Notes,
+		arg.ScheduleColour,
 		arg.Now,
 		arg.ID,
 		arg.TutorID,
@@ -1626,7 +1642,7 @@ func (q *Queries) UpdateCardText(ctx context.Context, arg UpdateCardTextParams) 
 
 const withdrawCard = `-- name: WithdrawCard :execrows
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'withdrawn', discarded_at = $1::timestamptz, display_name = NULL, email = NULL,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'withdrawn', discarded_at = $1::timestamptz, display_name = NULL, email = NULL,
     email_set_at = NULL, email_erased_at = NULL, notes = '', updated_at = $1::timestamptz
 WHERE id = $2 AND tutor_id = $3 AND state = 'invited'
 `

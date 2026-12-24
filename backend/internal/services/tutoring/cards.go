@@ -86,20 +86,21 @@ type CardInvitation struct {
 }
 
 type Card struct {
-	ID          domain.RelationshipID
-	State       domain.RelationshipState
-	DisplayName string
-	Email       *string
-	EmailErased bool
-	Account     *CardAccount
-	Groups      []CardGroup
-	Notes       string
-	Invitation  *CardInvitation
-	LinkedAt    *time.Time
-	EndedAt     *time.Time
-	EndedBy     *domain.EndedBy
-	CreatedAt   time.Time
-	ChannelID   *domain.ChannelID
+	ID             domain.RelationshipID
+	State          domain.RelationshipState
+	DisplayName    string
+	Email          *string
+	EmailErased    bool
+	Account        *CardAccount
+	Groups         []CardGroup
+	Notes          string
+	ScheduleColour *domain.Colour
+	Invitation     *CardInvitation
+	LinkedAt       *time.Time
+	EndedAt        *time.Time
+	EndedBy        *domain.EndedBy
+	CreatedAt      time.Time
+	ChannelID      *domain.ChannelID
 }
 
 type CardQuery struct {
@@ -139,9 +140,10 @@ type EmailChange struct {
 }
 
 type CardChange struct {
-	DisplayName *string
-	Email       EmailChange
-	Notes       *string
+	DisplayName    *string
+	Email          EmailChange
+	Notes          *string
+	ScheduleColour *domain.Colour
 }
 
 type PublicTutor struct {
@@ -573,6 +575,13 @@ func (s *Service) applyChange(
 		}
 	}
 	updated.DisplayName = &name
+	if change.ScheduleColour != nil && (row.ScheduleColour == nil || *change.ScheduleColour != *row.ScheduleColour) {
+		if !slices.Contains(domain.Palette, *change.ScheduleColour) {
+			return row, nil, &ValidationError{Fields: []FieldProblem{{Path: "body.schedule_colour", Code: domain.FieldInvalid}}}
+		}
+		updated.ScheduleColour = change.ScheduleColour
+		changed = append(changed, "schedule_colour")
+	}
 	if change.Notes != nil && *change.Notes != row.Notes {
 		updated.Notes = *change.Notes
 		changed = append(changed, "notes")
@@ -593,7 +602,7 @@ func (s *Service) applyChange(
 		}
 	}
 	applied, err := repos.Relationships.UpdateText(ctx, repositories.CardText{
-		DisplayName: name, Email: updated.Email, Notes: updated.Notes, Now: now, ID: row.ID, TutorID: row.TutorID,
+		DisplayName: name, Email: updated.Email, Notes: updated.Notes, ScheduleColour: updated.ScheduleColour, Now: now, ID: row.ID, TutorID: row.TutorID,
 	})
 	if err != nil {
 		return row, nil, err
@@ -787,6 +796,7 @@ func (s *Service) fullCard(
 	}
 	card := cards[0]
 	card.Notes = row.Notes
+	card.ScheduleColour = row.ScheduleColour
 	channels, err := repos.Channels.OfRelationshipsFor(ctx, tutor, []domain.RelationshipID{row.ID})
 	if err != nil {
 		return Card{}, err

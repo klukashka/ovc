@@ -35,7 +35,7 @@ func cardBody(card tutoring.Card) schemas.TutorExportCard {
 		fields.Groups = append(fields.Groups, schemas.CardGroup{ID: group.ID.String(), Name: group.Name, Colour: group.Colour})
 	}
 	body := schemas.TutorExportCard{
-		StudentCard: schemas.StudentCard{CardFields: fields, Notes: card.Notes}, ChannelID: optionalString(card.ChannelID),
+		StudentCard: schemas.StudentCard{CardFields: fields, Notes: card.Notes, ScheduleColour: card.ScheduleColour}, ChannelID: optionalString(card.ChannelID),
 	}
 	if card.Invitation != nil {
 		body.Invitation = &schemas.TutorExportCardInvitation{ExpiresAt: card.Invitation.ExpiresAt.UTC(), Status: card.Invitation.Status}

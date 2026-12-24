@@ -76,7 +76,7 @@ GROUP BY state;
 
 -- name: RemoveRelationship :one
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'removed', discarded_at = sqlc.arg(now)::timestamptz, notes = '', email = NULL,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'removed', discarded_at = sqlc.arg(now)::timestamptz, notes = '', email = NULL,
     email_set_at = NULL, display_name = NULL, updated_at = sqlc.arg(now)::timestamptz
 FROM (
     SELECT locked.id, locked.display_name, locked.email, locked.notes FROM relationships AS locked
@@ -98,6 +98,7 @@ SELECT * FROM relationships WHERE id = @id AND tutor_id = @tutor_id FOR UPDATE;
 -- name: UpdateCardText :execrows
 UPDATE relationships
 SET display_name = sqlc.arg(display_name)::text, email = sqlc.narg(email)::citext, notes = sqlc.arg(notes)::text,
+    schedule_colour = sqlc.narg(schedule_colour),
     email_set_at = CASE
         WHEN sqlc.narg(email)::citext IS NULL THEN NULL
         WHEN relationships.email IS NOT DISTINCT FROM sqlc.narg(email)::citext THEN relationships.email_set_at
@@ -109,7 +110,7 @@ WHERE id = @id AND tutor_id = @tutor_id AND state <> 'discarded';
 
 -- name: WithdrawCard :execrows
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'withdrawn', discarded_at = sqlc.arg(now)::timestamptz, display_name = NULL, email = NULL,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'withdrawn', discarded_at = sqlc.arg(now)::timestamptz, display_name = NULL, email = NULL,
     email_set_at = NULL, email_erased_at = NULL, notes = '', updated_at = sqlc.arg(now)::timestamptz
 WHERE id = @id AND tutor_id = @tutor_id AND state = 'invited';
 
@@ -151,7 +152,7 @@ WHERE relationship_id IN (SELECT relationships.id FROM relationships WHERE relat
 
 -- name: DiscardRelationshipsOfPurgedStudent :execrows
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'student_purged', discarded_at = sqlc.arg(now)::timestamptz,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'student_purged', discarded_at = sqlc.arg(now)::timestamptz,
     updated_at = sqlc.arg(now)::timestamptz
 WHERE student_id = @student_id AND state <> 'discarded';
 
@@ -171,7 +172,7 @@ FOR UPDATE;
 
 -- name: MergeInvitedCard :execrows
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'merged', discarded_at = sqlc.arg(now)::timestamptz, display_name = NULL, email = NULL,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'merged', discarded_at = sqlc.arg(now)::timestamptz, display_name = NULL, email = NULL,
     email_set_at = NULL, email_erased_at = NULL, notes = '', updated_at = sqlc.arg(now)::timestamptz
 WHERE id = @id AND tutor_id = @tutor_id AND state = 'invited';
 
@@ -258,7 +259,7 @@ SELECT id FROM relationships WHERE tutor_id = @tutor_id AND state <> 'discarded'
 
 -- name: DiscardRelationshipsForTutorDeletion :many
 UPDATE relationships
-SET state = 'discarded', discard_reason = 'tutor_deleted', discarded_at = sqlc.arg(now)::timestamptz, email_erased_at = NULL,
+SET state = 'discarded', schedule_colour = NULL, discard_reason = 'tutor_deleted', discarded_at = sqlc.arg(now)::timestamptz, email_erased_at = NULL,
     updated_at = sqlc.arg(now)::timestamptz
 FROM (
     SELECT locked.id, locked.state FROM relationships AS locked

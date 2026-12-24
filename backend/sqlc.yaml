@@ -302,6 +302,11 @@ sql:
               import: ovc/backend/internal/domain
               type: Colour
               pointer: true
+          - column: relationships.schedule_colour
+            go_type:
+              import: ovc/backend/internal/domain
+              type: Colour
+              pointer: true
           - column: invitations.id
             go_type:
               import: ovc/backend/internal/domain
