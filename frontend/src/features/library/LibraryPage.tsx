@@ -872,7 +872,9 @@ export function LibraryPage(): ReactElement {
         returnFocus={opener}
         onClose={closeDialog}
         onGone={itemGone}
-        onSaved={savedTo}
+        onSaved={(item) => {
+          savedTo(`material:${item.id}`);
+        }}
       />
       <UploadPromptDialog open={dialog?.kind === 'uploadPrompt'} returnFocus={opener} onClose={closeDialog} />
     </Page>
