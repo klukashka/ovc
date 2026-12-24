@@ -214,12 +214,12 @@ FROM groups
 WHERE groups.id = ANY (sqlc.arg(ids)::uuid[]);
 
 -- name: LockSeriesForHandOver :many
-SELECT id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
+SELECT id, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
 FROM lesson_series AS series
 WHERE series.tutor_id = @tutor_id AND series.relationship_id = sqlc.arg(source_id)::uuid
     AND (
-        (series.ended_at IS NULL AND series.end_date > series.materialised_until
-            AND series.end_date >= (sqlc.arg(at_time)::timestamptz AT TIME ZONE series.timezone)::date)
+        (series.ended_at IS NULL AND series.count IS NULL AND (series.end_date IS NULL OR (series.end_date > series.materialised_until
+            AND series.end_date >= (sqlc.arg(at_time)::timestamptz AT TIME ZONE series.timezone)::date)))
         OR EXISTS (
             SELECT 1 FROM lessons AS lesson
             WHERE lesson.series_id = series.id AND lesson.relationship_id = sqlc.arg(source_id)::uuid

@@ -1,4 +1,5 @@
-import { DescriptionField, SeriesFields, type SeriesEnd, weekdays, defaultSeriesCount } from './LessonDetails.tsx';
+import { DescriptionField, SeriesFields, weekdays } from './LessonDetails.tsx';
+import { RepeatPicker, intervalOf } from './RepeatPicker.tsx';
 import { type ReactElement, type RefObject, type SyntheticEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -88,8 +89,8 @@ interface WhenValues {
   readonly start: string;
   readonly duration: string;
   readonly weekdays: readonly number[];
-  readonly end: SeriesEnd;
-  readonly count: string;
+  readonly interval: number;
+  readonly openEnded: boolean;
   readonly endDate: string;
 }
 
@@ -111,13 +112,13 @@ function whenValuesOf(element: HTMLFormElement, chosenWeekdays: readonly number[
           .map(Number)
           .filter((day) => weekdays.includes(day))
       : chosenWeekdays,
-    end: data.get('series_end') === 'date' ? 'date' : 'count',
-    count: optionalField(data, 'count', defaultSeriesCount),
-    endDate: optionalField(data, 'end_date', data.get('series_end') === 'date' ? stringField(data, 'date') : ''),
+    openEnded: data.get('series_end') === 'never',
+    interval: intervalOf(data),
+    endDate: optionalField(data, 'end_date', stringField(data, 'date')),
   };
 }
 
-const whenFields = ['date', 'start', 'duration_minutes', 'weekdays', 'count', 'end_date'] as const;
+const whenFields = ['date', 'start', 'duration_minutes', 'weekdays', 'interval_weeks', 'end_date'] as const;
 const detailFields = ['title', 'description'] as const;
 
 function RepeatSummary({ repeat, when }: { readonly repeat: boolean; readonly when: WhenValues }): ReactElement {
@@ -130,16 +131,16 @@ function RepeatSummary({ repeat, when }: { readonly repeat: boolean; readonly wh
     return <>{t('newLessonForm.weekdaysRequired')}</>;
   }
   const days = when.weekdays.map((day) => formatWeekdayName(day, me.language, 'short')).join(', ');
-  const ending =
-    when.end === 'count'
-      ? Number.isInteger(Number(when.count)) && when.count !== ''
-        ? t('newLessonForm.summary.lessons', { count: Number(when.count) })
-        : null
-      : isLocalDate(when.endDate)
-        ? t('newLessonForm.summary.until', { date: formatFullDate(when.endDate, me.language) })
-        : null;
+  const ending = when.openEnded
+    ? t('newLessonForm.neverEnds')
+    : isLocalDate(when.endDate)
+      ? t('newLessonForm.summary.until', { date: formatFullDate(when.endDate, me.language) })
+      : null;
   return (
     <span className="flex flex-col">
+      <span>
+        {when.interval === 1 ? t('newLessonForm.weekly') : t('newLessonForm.everyWeeks', { interval: when.interval })}
+      </span>
       <span>{days}</span>
       {ending === null ? null : <span className="text-small text-text-muted">{ending}</span>}
     </span>
@@ -176,9 +177,9 @@ function NewLessonForm({
     start: prefill.start,
     duration: String(prefill.durationMinutes ?? defaultDurationMinutes),
     weekdays: prefill.weekdays ?? [],
-    end: 'count',
-    count: defaultSeriesCount,
-    endDate: '',
+    openEnded: false,
+    interval: prefill.intervalWeeks ?? 1,
+    endDate: prefill.date,
   }));
   const problems = useFieldProblems();
   const creation = useLessonCreation(action, problems.refuse);
@@ -236,7 +237,11 @@ function NewLessonForm({
   function inputChanged(event: SyntheticEvent<HTMLFormElement>): void {
     readWhen();
     const target = event.target;
-    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    if (!(
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement
+    )) {
       return;
     }
     const field = inputProblemField[target.name] ?? target.name;
@@ -338,31 +343,20 @@ function NewLessonForm({
                 readWhen();
               }}
             />
-            <label className="inline-flex min-h-11 items-center gap-2 text-strong">
-              <input
-                type="checkbox"
-                checked={repeat}
-                onChange={(event) => {
-                  setRepeat(event.target.checked);
-                  if (!event.target.checked) {
-                    problems.edited('weekdays', undefined);
-                  }
-                }}
-                className="size-4 accent-accent"
-              />
-              {t('newLessonForm.repeat')}
-            </label>
+            <RepeatPicker
+              initialWeeks={prefill.intervalWeeks ?? (prefill.weekdays === undefined ? 0 : 1)}
+              onRepeat={(enabled) => {
+                setRepeat(enabled);
+                problems.edited('interval_weeks', undefined);
+                if (!enabled) {
+                  problems.edited('weekdays', undefined);
+                  problems.edited('end_date', undefined);
+                }
+              }}
+              message={problems.message}
+            />
             {repeat ? (
-              <SeriesFields
-                message={problems.message}
-                readFirstDate={() => {
-                  if (form.current === null) {
-                    throw new Error('the series fields are shown outside the lesson form');
-                  }
-                  return stringField(new FormData(form.current), 'date');
-                }}
-                chosenWeekdays={prefill.weekdays ?? []}
-              />
+              <SeriesFields message={problems.message} when={when} chosenWeekdays={prefill.weekdays ?? []} />
             ) : null}
           </FormStep>
           <FormStep number={3} title={t('newLessonForm.steps.details')} complete={detailsComplete} doneText={doneText}>
@@ -521,6 +515,14 @@ export function lessonPrefillOf(preset: unknown, queryDate: string | null, fallb
     ...(title === undefined ? {} : { title }),
     ...(duration === undefined ? {} : { durationMinutes: duration }),
     ...(chosenWeekdays === undefined ? {} : { weekdays: chosenWeekdays }),
+    ...('intervalWeeks' in preset &&
+    typeof preset.intervalWeeks === 'number' &&
+    Number.isInteger(preset.intervalWeeks) &&
+    preset.intervalWeeks > 1 &&
+    preset.intervalWeeks <= 52 &&
+    chosenWeekdays !== undefined
+      ? { intervalWeeks: preset.intervalWeeks }
+      : {}),
   };
 }
 

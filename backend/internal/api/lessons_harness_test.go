@@ -20,6 +20,7 @@ const (
 )
 
 type lessonRequest struct {
+	OpenEnded      bool     `json:"open_ended,omitempty"`
 	RelationshipID *string  `json:"relationship_id,omitempty"`
 	GroupID        *string  `json:"group_id,omitempty"`
 	Title          string   `json:"title"`
@@ -27,6 +28,7 @@ type lessonRequest struct {
 	Date           string   `json:"date"`
 	Start          string   `json:"start"`
 	Duration       int      `json:"duration_minutes"`
+	IntervalWeeks  int      `json:"interval_weeks,omitempty"`
 	Weekdays       []int    `json:"weekdays,omitempty"`
 	EndDate        *string  `json:"end_date,omitempty"`
 	Count          *int     `json:"count,omitempty"`

@@ -12,6 +12,7 @@ import (
 )
 
 type NewLesson struct {
+	OpenEnded       bool     `json:"open_ended,omitempty"`
 	RelationshipID  *string  `json:"relationship_id,omitempty" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
 	GroupID         *string  `json:"group_id,omitempty" format:"uuid" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"`
 	Title           string   `json:"title" minLength:"1" maxLength:"120"`
@@ -19,6 +20,7 @@ type NewLesson struct {
 	Date            string   `json:"date" pattern:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"`
 	Start           string   `json:"start" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$"`
 	DurationMinutes int16    `json:"duration_minutes" minimum:"15" maximum:"240" multipleOf:"5"`
+	IntervalWeeks   *int16   `json:"interval_weeks,omitempty" minimum:"1" maximum:"52"`
 	Weekdays        []int16  `json:"weekdays,omitempty" minItems:"1" maxItems:"7" uniqueItems:"true" nullable:"false"`
 	EndDate         *string  `json:"end_date,omitempty" pattern:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"`
 	Count           *int16   `json:"count,omitempty" minimum:"1" maximum:"100"`
@@ -135,6 +137,7 @@ func (LessonDetail) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.
 
 type LessonSeries struct {
 	ID              string  `json:"id" format:"uuid"`
+	IntervalWeeks   int16   `json:"interval_weeks"`
 	Weekdays        []int   `json:"weekdays" nullable:"false"`
 	Start           string  `json:"start"`
 	DurationMinutes int     `json:"duration_minutes"`
@@ -220,4 +223,21 @@ func (NullableDescription) Schema(huma.Registry) *huma.Schema {
 type LessonCancellation struct {
 	Scope   domain.EditScope `json:"scope" enum:"this,following"`
 	Version int32            `json:"version" minimum:"1"`
+}
+
+type LessonPreview struct {
+	OpenEnded     bool    `json:"open_ended,omitempty"`
+	Date          string  `json:"date" pattern:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"`
+	Start         string  `json:"start" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$"`
+	IntervalWeeks *int16  `json:"interval_weeks,omitempty" minimum:"1" maximum:"52"`
+	Weekdays      []int16 `json:"weekdays" minItems:"1" maxItems:"7" uniqueItems:"true" nullable:"false"`
+	EndDate       *string `json:"end_date,omitempty" pattern:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"`
+}
+
+func (LessonPreview) TransformSchema(r huma.Registry, schema *huma.Schema) *huma.Schema {
+	return (NewLesson{}).TransformSchema(r, schema)
+}
+
+type LessonPreviewDates struct {
+	Dates []string `json:"dates" nullable:"false" maxItems:"5"`
 }

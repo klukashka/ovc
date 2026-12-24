@@ -646,7 +646,7 @@ test.describe('lesson page for a tutor in Russian', () => {
     await expect(dialog.getByLabel('Дата', { exact: true })).toHaveValue(series.secondDate);
     await expect(dialog.getByLabel('Время начала')).toHaveValue('18:00');
     await expect(dialog.getByLabel('Длительность, минут')).toHaveValue('90');
-    await expect(dialog.getByRole('checkbox', { name: 'Повторять каждую неделю' })).toBeChecked();
+    await expect(dialog.getByLabel('Повторять', { exact: true })).toHaveValue('1');
     expect(await checkedWeekdays(dialog)).toEqual(series.weekdays);
     const statuses = await Promise.all(
       series.lessons.map(async (lesson) => (await readLesson(deployment, seed.maria, lesson.id)).status),
