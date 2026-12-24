@@ -20,7 +20,7 @@ import { addDays, localDate, setTimezone, slotTextPattern } from './schedule.ts'
 test.use({ locale: 'ru-RU' });
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`the quick create dialog is a named modal dialog with its slot in text and the page’s New lesson button inert in the ${theme} theme`, async ({
+  test(`the quick create dialog is a named non-modal dialog with its slot in text and a keyboard path back to the draft in the ${theme} theme`, async ({
     page,
     deployment,
     control,
@@ -35,22 +35,26 @@ for (const theme of ['light', 'dark'] as const) {
     await signInThroughTheApi(page, tutor);
     await page.goto(`/schedule?view=week&date=${date}`);
 
-    await page.locator(`[data-slot="${date}T14:30"]`).click();
+    await page.locator(`[data-slot="${date}T14:30"]`).click({ position: { x: 8, y: 2 } });
     const dialog = page.getByRole('dialog', { name: 'Новый урок', exact: true });
+    await dialog.getByRole('searchbox').waitFor();
+    const startedInSearch = await dialog
+      .getByRole('searchbox')
+      .evaluate((node): boolean => node === document.activeElement);
+    await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+    await dialog.getByRole('button', { name: 'К сетке' }).click();
+    const returned = await page
+      .getByRole('button', { name: 'Новый урок', exact: true })
+      .evaluate((node): boolean => node === document.activeElement);
+
+    await page.keyboard.press('Enter');
+
+    expect(startedInSearch).toBe(true);
+    expect(returned).toBe(true);
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAccessibleDescription(slotTextPattern(date, '14:30'));
-    expect(await dialog.evaluate((element): boolean => element.matches(':modal'))).toBe(true);
-    await expect(dialog.getByRole('searchbox')).toBeFocused();
-    const headerKeptOutOfFocus = await page.locator('main button').evaluateAll((buttons): boolean => {
-      const header = buttons.find(
-        (button): boolean => button.closest('dialog') === null && button.textContent === 'Новый урок',
-      );
-      if (!(header instanceof HTMLButtonElement)) throw new Error('New lesson button is absent');
-      const focused = document.activeElement;
-      header.focus();
-      return document.activeElement === focused;
-    });
-    expect(headerKeptOutOfFocus).toBe(true);
+    expect(await dialog.evaluate((element): boolean => element.matches(':modal'))).toBe(false);
+    await expect(dialog.getByRole('button', { name: 'Изменить', exact: true })).toBeFocused();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
   });
 }

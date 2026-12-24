@@ -174,10 +174,13 @@ for (const language of languages) {
       test('creation gives the full date its own row and aligns time with duration', async ({ page, deployment }) => {
         const tutor = await seedVerifiedUser(deployment, 'Tutor', language.language);
         await signInThroughTheApi(page, tutor);
+        if (!viewport.columns) await page.setViewportSize({ width: 1280, height: viewport.height });
         await page.goto('/schedule');
         const form = page.getByRole('main');
-
         await page.getByRole('button', { name: language.newLesson, exact: true }).click();
+        await page.getByRole('heading', { level: 1, name: language.newLesson }).waitFor();
+
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
 
         await expect(page.getByRole('heading', { level: 1, name: language.newLesson })).toBeFocused();
         await expect(form.getByLabel(language.date, { exact: true })).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);

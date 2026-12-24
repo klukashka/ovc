@@ -792,9 +792,10 @@ interface PhoneLayout {
   readonly today: Box;
   readonly next: Box;
   readonly newLessonPage: {
+    readonly searchFocused: boolean;
+    readonly sheet: Box;
     readonly start: Box;
     readonly duration: Box;
-    readonly lastField: Box;
     readonly create: Box;
     readonly pageOverflow: number;
   };
@@ -823,29 +824,26 @@ async function phoneLayoutOfTodayAndSchedule(page: Page, now: number, title: str
     next: await boxOf(toolbar.getByRole('button', { name: 'Next week', exact: true })),
   };
   await page.locator('main header').getByRole('button', { name: 'New lesson' }).click();
-  const newLessonHeading = page.getByRole('heading', { level: 1, name: 'New lesson' });
-  await page.waitForFunction(
-    () => document.activeElement instanceof HTMLHeadingElement && document.activeElement.textContent === 'New lesson',
-  );
-  const form = page.getByRole('main');
+  const form = page.getByRole('dialog', { name: 'New lesson' });
+  const search = form.getByRole('searchbox');
+  await search.waitFor();
   const newLessonPage = {
+    searchFocused: await search.evaluate((node) => document.activeElement === node),
     start: await boxOf(form.getByLabel('Start time')),
     duration: await boxOf(form.getByLabel('Duration, minutes')),
-    lastField: await boxOf(form.getByRole('button', { name: 'Attach material', exact: true })),
     create: await boxOf(form.getByRole('button', { name: 'Create lesson', exact: true })),
-    pageOverflow: await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    ),
+    pageOverflow: await form.evaluate((node) => node.scrollWidth - node.clientWidth),
+    sheet: await boxOf(form),
   };
-  await page.goBack();
-  await newLessonHeading.waitFor({ state: 'detached' });
+  await form.getByRole('button', { name: 'Close new lesson' }).click();
+  await form.waitFor({ state: 'detached' });
   return { ...today, ...schedule, newLessonPage };
 }
 
 test.describe('Today and Schedule on a phone', () => {
   test.use({ locale: 'en-GB', viewport: { width: 360, height: 780 }, colorScheme: 'light' });
 
-  test('at 360 px Join stands at the full width under its lead lesson summary, Accept and Decline sit under the requester, Schedule keeps New lesson in the header above a two-row toolbar, and New lesson opens as a one-column page on its heading with its actions at the end and returns with Back', async ({
+  test('at 360 px Join stands at the full width under its lead lesson summary, Accept and Decline sit under the requester, Schedule keeps New lesson in the header above a two-row toolbar, and New lesson opens a sheet focused on search and returns focus on close', async ({
     page,
     deployment,
     control,
@@ -868,8 +866,11 @@ test.describe('Today and Schedule on a phone', () => {
     expect(shown.today.top).toBeGreaterThanOrEqual(shown.week.bottom);
     expect(Math.abs(shown.next.top - shown.today.top)).toBeLessThanOrEqual(1);
     expect(shown.newLessonPage.duration.top).toBeGreaterThanOrEqual(shown.newLessonPage.start.bottom);
-    expect(Math.abs(shown.newLessonPage.duration.width - shown.newLessonPage.start.width)).toBeLessThanOrEqual(1);
-    expect(shown.newLessonPage.create.top).toBeGreaterThanOrEqual(shown.newLessonPage.lastField.bottom);
+    expect(shown.newLessonPage.searchFocused).toBe(true);
+    expect(shown.newLessonPage.sheet.width).toBe(360);
+    expect(shown.newLessonPage.duration.width).toBeGreaterThan(shown.newLessonPage.start.width);
+    expect(shown.newLessonPage.create.bottom).toBeLessThanOrEqual(shown.newLessonPage.sheet.bottom);
+    expect(shown.newLessonPage.create.top).toBeGreaterThan(shown.newLessonPage.start.bottom);
     expect(shown.newLessonPage.pageOverflow).toBeLessThanOrEqual(0);
     await expect(page.locator('main header').getByRole('button', { name: 'New lesson' })).toBeFocused();
   });

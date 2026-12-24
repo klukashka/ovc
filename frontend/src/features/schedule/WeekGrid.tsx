@@ -10,18 +10,8 @@ import { type LocalDate, localDateOf, localMinutesOf, localTimeOf } from '../../
 import { type CalendarRange, dayMinutes, daySegments } from './calendarTime.ts';
 import { type BlockLayout, LessonBlock } from './LessonParts.tsx';
 
-export type SlotChosen = (date: LocalDate, start: string, element: HTMLElement) => void;
-
-export interface SelectedSlot {
-  readonly date: LocalDate;
-  readonly start: string;
-  readonly durationMinutes: number;
-}
-
-function minutesOf(start: string): number {
-  const [hourPart = '0', minutePart = '0'] = start.split(':');
-  return Number(hourPart) * 60 + Number(minutePart);
-}
+import { type SelectedSlot, endMinute, relativeMinute } from './lessonRange.ts';
+import { type SlotChosen, useRangeDrag } from './useRangeDrag.ts';
 
 const slotMinutes = 30;
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
@@ -175,6 +165,8 @@ function DayColumn({
   readonly onSlot: SlotChosen | null;
   readonly selected: SelectedSlot | undefined;
 }): ReactElement {
+  const start = selected ? relativeMinute(day, selected) : 0;
+  const end = selected ? endMinute(day, selected, timeZone) : 0;
   const segments = daySegments(items, day, timeZone, minimumBlockMinutes);
   const lanes = Math.max(1, ...segments.map((segment) => segment.lanes));
   return (
@@ -190,23 +182,35 @@ function DayColumn({
                 tabIndex={-1}
                 aria-hidden="true"
                 data-slot={`${day}T${localTimeOf(minutes)}`}
-                onClick={(event): void => {
-                  onSlot(day, localTimeOf(minutes), event.currentTarget);
-                }}
-                className="block h-10.5 w-full border-b border-border/50 hover:bg-surface"
+                className="block h-10.5 w-full touch-pan-y cursor-crosshair border-b border-border/50"
               />
             ))}
-        {selected?.date === day ? (
+        {selected && start < dayMinutes && end > 0 ? (
           <div
             aria-hidden="true"
             data-part="selected-slot"
-            className="pointer-events-none absolute inset-x-0 rounded-md border-2 border-dashed border-accent bg-accent/10 px-1 text-small text-accent-text"
+            className="absolute inset-x-0 z-10 cursor-grab touch-none rounded-md border-2 border-dashed border-accent bg-accent/10 px-1 text-small text-accent-text select-none"
             style={{
-              top: percent(minutesOf(selected.start)),
-              height: percent(Math.min(selected.durationMinutes, dayMinutes - minutesOf(selected.start))),
+              top: percent(Math.max(start, 0)),
+              height: percent(Math.max(5, Math.min(end, dayMinutes) - Math.max(0, start))),
             }}
           >
-            {selected.start}–{localTimeOf((minutesOf(selected.start) + selected.durationMinutes) % dayMinutes)}
+            {start >= 0 ? (
+              <span data-edge="start" className="absolute -top-1.5 inset-x-0 flex h-3 cursor-ns-resize justify-center">
+                <span className="pointer-events-none h-2 w-7 rounded-full border-2 border-accent bg-surface" />
+              </span>
+            ) : null}
+            <span className="pointer-events-none block truncate">
+              {selected.start}–{localTimeOf(end % dayMinutes)}
+            </span>
+            {end <= dayMinutes ? (
+              <span
+                data-edge="end"
+                className="absolute -bottom-1.5 inset-x-0 flex h-3 cursor-ns-resize items-end justify-center"
+              >
+                <span className="pointer-events-none h-2 w-7 rounded-full border-2 border-accent bg-surface" />
+              </span>
+            ) : null}
           </div>
         ) : null}
         {segments.map((segment) => (
@@ -256,6 +260,7 @@ export function WeekGrid({
   const scroller = useRef<HTMLDivElement>(null);
   const openedWeek = useRef<LocalDate | null>(null);
   const weekStart = range.days[0] ?? null;
+  const { handlers, preview } = useRangeDrag(range.days[0], selected, onSlot, timeZone);
 
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -286,7 +291,7 @@ export function WeekGrid({
         data-part="hours"
         className="max-h-[36rem] overflow-y-auto desktop:max-h-[calc(100dvh-(--spacing(70)))]"
       >
-        <div className="relative grid grid-cols-[3rem_repeat(7,minmax(0,1fr))]">
+        <div {...handlers} className="relative grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] select-none bg-surface">
           <HoursAndNowLine days={range.days} timeZone={timeZone} />
           {range.days.map((day) => (
             <DayColumn
@@ -296,7 +301,7 @@ export function WeekGrid({
               timeZone={timeZone}
               language={language}
               onSlot={onSlot}
-              selected={selected}
+              selected={preview ?? selected}
             />
           ))}
         </div>
