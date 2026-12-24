@@ -50,7 +50,7 @@ func (q *Queries) CountFutureLessonsOfTutor(ctx context.Context, arg CountFuture
 const countOpenSeriesOfTutor = `-- name: CountOpenSeriesOfTutor :one
 SELECT count(series.id) FROM lesson_series AS series
 WHERE series.tutor_id = $1 AND series.ended_at IS NULL AND (
-    (series.end_date IS NOT NULL AND series.end_date >= ($2::timestamptz AT TIME ZONE series.timezone)::date)
+    (series.count IS NULL AND coalesce(series.end_date, 'infinity'::date) >= ($2::timestamptz AT TIME ZONE series.timezone)::date)
     OR (series.count IS NOT NULL AND EXISTS (
         SELECT 1 FROM lessons WHERE lessons.series_id = series.id AND lessons.starts_at > $2::timestamptz
     ))
@@ -71,12 +71,12 @@ func (q *Queries) CountOpenSeriesOfTutor(ctx context.Context, arg CountOpenSerie
 
 const createLessonSeries = `-- name: CreateLessonSeries :exec
 INSERT INTO lesson_series (
-    id, tutor_id, relationship_id, group_id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count,
+    id, tutor_id, relationship_id, group_id, weekdays, interval_weeks, local_start, duration_minutes, timezone, first_date, end_date, count,
     title, description, materialised_until, create_key, created_at, updated_at
 ) VALUES (
-    $1, $2, $3, $4, $5::smallint[], $6, $7,
-    $8, $9, $10, $11, $12, $13, $14,
-    $15, $16::timestamptz, $16::timestamptz
+    $1, $2, $3, $4, $5::smallint[], $6, $7, $8,
+    $9, $10, $11, $12, $13, $14, $15,
+    $16, $17::timestamptz, $17::timestamptz
 )
 `
 
@@ -86,6 +86,7 @@ type CreateLessonSeriesParams struct {
 	RelationshipID    *domain.RelationshipID
 	GroupID           *domain.GroupID
 	Weekdays          []int16
+	IntervalWeeks     int16
 	LocalStart        pgtype.Time
 	DurationMinutes   int16
 	Timezone          string
@@ -106,6 +107,7 @@ func (q *Queries) CreateLessonSeries(ctx context.Context, arg CreateLessonSeries
 		arg.RelationshipID,
 		arg.GroupID,
 		arg.Weekdays,
+		arg.IntervalWeeks,
 		arg.LocalStart,
 		arg.DurationMinutes,
 		arg.Timezone,
@@ -395,7 +397,7 @@ func (q *Queries) GetTutorLessonByCreateKey(ctx context.Context, arg GetTutorLes
 }
 
 const getTutorSeriesByCreateKey = `-- name: GetTutorSeriesByCreateKey :one
-SELECT id, tutor_id, relationship_id, group_id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, split_from_series_id, create_key, ended_at, created_at, updated_at FROM lesson_series WHERE tutor_id = $1 AND create_key = $2
+SELECT id, tutor_id, relationship_id, group_id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, split_from_series_id, create_key, ended_at, created_at, updated_at, interval_weeks, cycle_origin FROM lesson_series WHERE tutor_id = $1 AND create_key = $2
 `
 
 type GetTutorSeriesByCreateKeyParams struct {
@@ -426,6 +428,8 @@ func (q *Queries) GetTutorSeriesByCreateKey(ctx context.Context, arg GetTutorSer
 		&i.EndedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IntervalWeeks,
+		&i.CycleOrigin,
 	)
 	return i, err
 }
@@ -434,7 +438,7 @@ const groupHasOpenSeries = `-- name: GroupHasOpenSeries :one
 SELECT EXISTS (
     SELECT 1 FROM lesson_series AS series
     WHERE series.group_id = $1 AND series.tutor_id = $2 AND series.ended_at IS NULL AND (
-        (series.end_date IS NOT NULL AND series.end_date >= ($3::timestamptz AT TIME ZONE series.timezone)::date)
+        (series.count IS NULL AND coalesce(series.end_date, 'infinity'::date) >= ($3::timestamptz AT TIME ZONE series.timezone)::date)
         OR (series.count IS NOT NULL AND EXISTS (
             SELECT 1 FROM lessons WHERE lessons.series_id = series.id AND lessons.starts_at > $3::timestamptz
         ))
@@ -1110,7 +1114,9 @@ func (q *Queries) ListRosterLessonMembers(ctx context.Context, arg ListRosterLes
 }
 
 const listSeriesLessonIDs = `-- name: ListSeriesLessonIDs :many
-SELECT id FROM lessons WHERE series_id = $1 ORDER BY starts_at, id
+SELECT lessons.id FROM lessons JOIN lesson_series ON lessons.series_id = lesson_series.id
+WHERE lessons.series_id = $1 AND lessons.created_at = lesson_series.created_at
+ORDER BY lessons.starts_at, lessons.id
 `
 
 func (q *Queries) ListSeriesLessonIDs(ctx context.Context, seriesID *domain.SeriesID) ([]domain.LessonID, error) {
@@ -1643,9 +1649,9 @@ func (q *Queries) ListTutorLessonsForOverlap(ctx context.Context, arg ListTutorL
 }
 
 const listTutorSeriesBeyondHorizon = `-- name: ListTutorSeriesBeyondHorizon :many
-SELECT id, title, weekdays, local_start, duration_minutes, timezone, first_date, end_date, materialised_until FROM lesson_series
-WHERE tutor_id = $1 AND ended_at IS NULL AND end_date IS NOT NULL AND end_date > materialised_until
-    AND end_date >= $2::date AND materialised_until < $3::date
+SELECT id, title, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, materialised_until FROM lesson_series
+WHERE tutor_id = $1 AND ended_at IS NULL AND count IS NULL AND coalesce(end_date, 'infinity'::date) > materialised_until
+    AND coalesce(end_date, 'infinity'::date) >= $2::date AND materialised_until < $3::date
 ORDER BY id
 `
 
@@ -1659,6 +1665,8 @@ type ListTutorSeriesBeyondHorizonRow struct {
 	ID                domain.SeriesID
 	Title             string
 	Weekdays          []int16
+	IntervalWeeks     int16
+	CycleOrigin       pgtype.Date
 	LocalStart        pgtype.Time
 	DurationMinutes   int16
 	Timezone          string
@@ -1680,6 +1688,8 @@ func (q *Queries) ListTutorSeriesBeyondHorizon(ctx context.Context, arg ListTuto
 			&i.ID,
 			&i.Title,
 			&i.Weekdays,
+			&i.IntervalWeeks,
+			&i.CycleOrigin,
 			&i.LocalStart,
 			&i.DurationMinutes,
 			&i.Timezone,

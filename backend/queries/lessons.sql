@@ -1,9 +1,9 @@
 -- name: CreateLessonSeries :exec
 INSERT INTO lesson_series (
-    id, tutor_id, relationship_id, group_id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count,
+    id, tutor_id, relationship_id, group_id, weekdays, interval_weeks, local_start, duration_minutes, timezone, first_date, end_date, count,
     title, description, materialised_until, create_key, created_at, updated_at
 ) VALUES (
-    @id, @tutor_id, sqlc.narg(relationship_id), sqlc.narg(group_id), sqlc.arg(weekdays)::smallint[], @local_start, @duration_minutes,
+    @id, @tutor_id, sqlc.narg(relationship_id), sqlc.narg(group_id), sqlc.arg(weekdays)::smallint[], @interval_weeks, @local_start, @duration_minutes,
     @timezone, @first_date, sqlc.narg(end_date), sqlc.narg(count), @title, sqlc.narg(description), @materialised_until,
     sqlc.narg(create_key), sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
 );
@@ -26,12 +26,14 @@ SELECT id FROM lessons WHERE tutor_id = @tutor_id AND create_key = @create_key;
 SELECT * FROM lesson_series WHERE tutor_id = @tutor_id AND create_key = @create_key;
 
 -- name: ListSeriesLessonIDs :many
-SELECT id FROM lessons WHERE series_id = @series_id ORDER BY starts_at, id;
+SELECT lessons.id FROM lessons JOIN lesson_series ON lessons.series_id = lesson_series.id
+WHERE lessons.series_id = @series_id AND lessons.created_at = lesson_series.created_at
+ORDER BY lessons.starts_at, lessons.id;
 
 -- name: CountOpenSeriesOfTutor :one
 SELECT count(series.id) FROM lesson_series AS series
 WHERE series.tutor_id = @tutor_id AND series.ended_at IS NULL AND (
-    (series.end_date IS NOT NULL AND series.end_date >= (sqlc.arg(now)::timestamptz AT TIME ZONE series.timezone)::date)
+    (series.count IS NULL AND coalesce(series.end_date, 'infinity'::date) >= (sqlc.arg(now)::timestamptz AT TIME ZONE series.timezone)::date)
     OR (series.count IS NOT NULL AND EXISTS (
         SELECT 1 FROM lessons WHERE lessons.series_id = series.id AND lessons.starts_at > sqlc.arg(now)::timestamptz
     ))
@@ -48,9 +50,9 @@ WHERE tutor_id = @tutor_id AND status <> 'cancelled'
 ORDER BY starts_at, id;
 
 -- name: ListTutorSeriesBeyondHorizon :many
-SELECT id, title, weekdays, local_start, duration_minutes, timezone, first_date, end_date, materialised_until FROM lesson_series
-WHERE tutor_id = @tutor_id AND ended_at IS NULL AND end_date IS NOT NULL AND end_date > materialised_until
-    AND end_date >= sqlc.arg(from_date)::date AND materialised_until < sqlc.arg(through_date)::date
+SELECT id, title, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, materialised_until FROM lesson_series
+WHERE tutor_id = @tutor_id AND ended_at IS NULL AND count IS NULL AND coalesce(end_date, 'infinity'::date) > materialised_until
+    AND coalesce(end_date, 'infinity'::date) >= sqlc.arg(from_date)::date AND materialised_until < sqlc.arg(through_date)::date
 ORDER BY id;
 
 -- name: LockTutorRelationshipForLesson :one
@@ -512,7 +514,7 @@ WHERE group_id = @group_id AND tutor_id = @tutor_id AND status = 'scheduled' AND
 SELECT EXISTS (
     SELECT 1 FROM lesson_series AS series
     WHERE series.group_id = @group_id AND series.tutor_id = @tutor_id AND series.ended_at IS NULL AND (
-        (series.end_date IS NOT NULL AND series.end_date >= (sqlc.arg(now)::timestamptz AT TIME ZONE series.timezone)::date)
+        (series.count IS NULL AND coalesce(series.end_date, 'infinity'::date) >= (sqlc.arg(now)::timestamptz AT TIME ZONE series.timezone)::date)
         OR (series.count IS NOT NULL AND EXISTS (
             SELECT 1 FROM lessons WHERE lessons.series_id = series.id AND lessons.starts_at > sqlc.arg(now)::timestamptz
         ))

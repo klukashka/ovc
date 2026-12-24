@@ -7,6 +7,7 @@ export interface LessonPrefill {
   readonly title?: string;
   readonly audience?: Audience;
   readonly durationMinutes?: number;
+  readonly intervalWeeks?: number;
   readonly weekdays?: readonly number[];
 }
 

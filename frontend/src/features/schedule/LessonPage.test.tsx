@@ -84,6 +84,7 @@ const relationshipId = '00000000-0000-4000-8000-000000000010';
 
 const occurrenceSeries: LessonSeries = {
   id: '00000000-0000-4000-8000-000000000005',
+  interval_weeks: 1,
   weekdays: [2],
   start: '18:00',
   duration_minutes: 60,

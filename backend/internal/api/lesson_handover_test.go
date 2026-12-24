@@ -312,3 +312,23 @@ func TestEditingFollowingAfterMergeSignalsTheOldCardsStartedLessonOnlyToTheTutor
 	}
 	expectRefusal(t, "started lesson on the old card", h.lessonPage(t, m.studentToken, started), http.StatusNotFound, "not_found")
 }
+
+func TestAMergePreservesTheIntervalOfASeriesWithoutAnUpcomingMaterialisedLesson(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	m := h.prepareLessonMerge(t, domain.RelationshipActive)
+	request := oneOffFor(m.source, firstLessonDate, firstLessonLocal).until([]int{1}, mondaysUntilDecember)
+	request.IntervalWeeks = 14
+	original := h.scheduled(t, m.tutorToken, request).Series.ID
+	h.tickAt(t, firstLessonEnd.Add(31*time.Minute))
+	m.studentToken = accessToken(t, h.login(t, studentEmail, accountPassword))
+
+	acceptedTutor(t, h.acceptSignedIn(t, m.studentToken, m.link))
+	split := h.handOverSeriesID(t, original, m.kept)
+	h.tickAt(t, authStart.Add(21*24*time.Hour))
+	dates := lessonDates(h.seriesLessons(t, split))
+
+	if !slices.Equal(dates, []string{"2030-06-17"}) {
+		t.Fatalf("the handed over series gained %v", dates)
+	}
+}

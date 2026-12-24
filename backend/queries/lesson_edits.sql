@@ -2,7 +2,7 @@
 SELECT id, tutor_id, series_id, occurrence_date, relationship_id, group_id FROM lessons WHERE id = @id AND tutor_id = @tutor_id;
 
 -- name: LockTutorSeriesForEdit :one
-SELECT id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
+SELECT id, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
 FROM lesson_series
 WHERE id = @id AND tutor_id = @tutor_id
 FOR UPDATE;
@@ -42,11 +42,11 @@ RETURNING lesson_series.id;
 
 -- name: CreateSplitLessonSeries :exec
 INSERT INTO lesson_series (
-    id, tutor_id, relationship_id, group_id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count,
+    id, tutor_id, relationship_id, group_id, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, count,
     title, description, materialised_until, split_from_series_id, created_at, updated_at
 )
 SELECT
-    sqlc.arg(id)::uuid, original.tutor_id, coalesce(sqlc.narg(target_id)::uuid, original.relationship_id), original.group_id, original.weekdays, sqlc.arg(local_start)::time,
+    sqlc.arg(id)::uuid, original.tutor_id, coalesce(sqlc.narg(target_id)::uuid, original.relationship_id), original.group_id, original.weekdays, original.interval_weeks, coalesce(original.cycle_origin, original.first_date), sqlc.arg(local_start)::time,
     sqlc.arg(duration_minutes)::smallint, original.timezone, sqlc.arg(first_date)::date, sqlc.narg(end_date)::date, sqlc.narg(count)::smallint,
     sqlc.arg(title)::text, sqlc.narg(description)::text, original.materialised_until, original.id,
     sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
@@ -65,7 +65,7 @@ WHERE id = ANY (sqlc.arg(ids)::uuid[]) AND status = 'scheduled' AND starts_at > 
 RETURNING id;
 
 -- name: ListLessonSeriesViews :many
-SELECT id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count FROM lesson_series
+SELECT id, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, count FROM lesson_series
 WHERE id = ANY (sqlc.arg(ids)::uuid[]);
 
 -- name: ListLessonsOfSeriesFrom :many
