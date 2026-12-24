@@ -71,6 +71,15 @@ function SidebarItem({
   const label = t(`section.${section.key}`);
   return (
     <li>
+      {section.group === undefined ? null : (
+        <div aria-hidden="true" className="flex h-9 items-center px-3.5 text-label font-medium text-text-muted">
+          {rail ? (
+            <span className="flex-1 border-t border-border" />
+          ) : (
+            <span className="truncate">{t(section.group)}</span>
+          )}
+        </div>
+      )}
       <Link
         to={section.to}
         onClick={onNavigate}
@@ -275,6 +284,20 @@ export function Sidebar({
 }: SidebarProps): ReactElement {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  function items(sections: readonly Section[]): ReactNode {
+    return sections
+      .filter((section) => reachable(me, section.to))
+      .map((section) => (
+        <SidebarItem
+          key={section.key}
+          section={section}
+          count={counts[section.key] ?? 0}
+          current={isCurrent(section, pathname)}
+          onNavigate={onNavigate}
+          rail={rail}
+        />
+      ));
+  }
   return (
     <div data-frame-scroll="" className="flex h-full flex-col overflow-y-auto bg-sidebar px-2.5 py-3">
       <div data-sidebar-top="" className="flex h-11 shrink-0 items-center gap-2">
@@ -283,34 +306,8 @@ export function Sidebar({
       </div>
       <AccountMenu key={rail ? 'rail' : 'sidebar'} me={me} rail={rail} fixed={fixed} />
       <nav aria-label={t('frame.navigation')} className="mt-4">
-        <ul className="flex flex-col gap-0.5">
-          {roleSections[me.role]
-            .filter((section) => reachable(me, section.to))
-            .map((section) => (
-              <SidebarItem
-                key={section.key}
-                section={section}
-                count={counts[section.key] ?? 0}
-                current={isCurrent(section, pathname)}
-                onNavigate={onNavigate}
-                rail={rail}
-              />
-            ))}
-        </ul>
-        <ul className="mt-4 flex flex-col gap-0.5 border-t border-border pt-4">
-          {trailingSections
-            .filter((section) => reachable(me, section.to))
-            .map((section) => (
-              <SidebarItem
-                key={section.key}
-                section={section}
-                count={counts[section.key] ?? 0}
-                current={isCurrent(section, pathname)}
-                onNavigate={onNavigate}
-                rail={rail}
-              />
-            ))}
-        </ul>
+        <ul className="flex flex-col gap-0.5">{items(roleSections[me.role])}</ul>
+        <ul className="mt-4 flex flex-col gap-0.5 border-t border-border pt-4">{items(trailingSections)}</ul>
       </nav>
     </div>
   );

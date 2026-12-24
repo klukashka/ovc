@@ -6,6 +6,7 @@ import type { invitationPageTexts } from '../../features/auth/invitationTexts.en
 import type { accountPageTexts } from '../../features/auth/accountPageTexts.en.ts';
 import type { reclaimTexts } from '../../features/auth/reclaimTexts.en.ts';
 import type { builderTexts } from '../../features/builder/texts.en.ts';
+import type { firstRunTexts } from '../../features/home/firstRunTexts.en.ts';
 import type { homeworkPanelTexts } from '../../features/home/panelTexts.en.ts';
 import type { homeworkTexts } from '../../features/homework/texts.en.ts';
 import type { libraryTexts } from '../../features/library/texts.en.ts';
@@ -42,6 +43,7 @@ export interface FeatureSections {
   readonly assignment: Shape<typeof assignmentTexts>;
   readonly recentUpdates: Shape<typeof recentUpdateTexts>;
   readonly homework: Shape<typeof homeworkTexts>;
+  readonly firstRun: Shape<typeof firstRunTexts>;
   readonly homeworkPanels: Shape<typeof homeworkPanelTexts>;
   readonly reclaim: Shape<typeof reclaimTexts>;
   readonly studentCard: Shape<typeof studentCardTexts>;

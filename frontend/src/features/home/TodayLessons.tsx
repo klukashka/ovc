@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 
 import { actionClass } from '../../components/ui/Actions.tsx';
 import { CalendarIcon } from '../../components/ui/icons.tsx';
-import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
+import { useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import type { Me } from '../../lib/api/session.ts';
 import type { CalendarItem } from '../schedule/api.ts';
 import { formatClock } from '../schedule/calendarFormat.ts';
@@ -21,6 +21,7 @@ export function TodayLessons({
   readonly leadId: string | undefined;
 }): ReactElement {
   const { t } = useTranslation();
+  const schedule = useFocusAfterRemovedControl<HTMLAnchorElement>(() => document.querySelector<HTMLElement>('main h1'));
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -31,23 +32,30 @@ export function TodayLessons({
     heading,
   );
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section
+      aria-labelledby={headingId}
+      className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-5"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
-          {t('page.today')}
+          {t('homeworkPanels.agenda')}
         </h2>
-        <Link to="/schedule" className="inline-flex min-h-11 items-center text-small text-text-muted hover:text-text">
-          {t('page.schedule')}
+        <Link
+          ref={schedule}
+          to="/schedule"
+          aria-label={t('homeworkPanels.openSchedule')}
+          className={
+            lessons.length === 0
+              ? actionClass
+              : 'inline-flex min-h-11 items-center text-small text-text-muted hover:text-text'
+          }
+        >
+          {lessons.length === 0 ? <CalendarIcon /> : null}
+          {t('section.schedule')}
         </Link>
       </div>
       {lessons.length === 0 ? (
-        <div className="flex flex-col items-start gap-2">
-          <p>{t('today.noLessons')}</p>
-          <Link to="/schedule" aria-label={t('today.openSchedule')} className={actionClass}>
-            <CalendarIcon />
-            {t('section.schedule')}
-          </Link>
-        </div>
+        <p>{t('homeworkPanels.noLessons')}</p>
       ) : (
         <ul ref={list} aria-labelledby={headingId} className="divide-y divide-border">
           {lessons.map((item) => (

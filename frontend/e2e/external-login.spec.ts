@@ -26,8 +26,8 @@ test('external sign-up confirms the OVC mailbox before signing in without a pass
   await page.getByRole('button', { name: 'VK ID' }).click();
   await page.getByRole('button', { name: 'Mail', exact: true }).click();
   await expect(page).toHaveURL('/today');
-  await expect(page.getByRole('region', { name: 'Требует внимания' })).toBeVisible();
-  const code = page.getByRole('region', { name: 'Пригласить ученика' }).locator('bdi').filter({ visible: true });
+  await expect(page.getByRole('region', { name: 'Код для ученика' })).toBeVisible();
+  const code = page.getByRole('region', { name: 'Код для ученика' }).locator('bdi').filter({ visible: true });
   await expect.poll(() => code.evaluateAll((nodes) => nodes.length === 1)).toBe(true);
   const fontReady = await code.evaluateAll(async (nodes) => {
     const [element] = nodes;

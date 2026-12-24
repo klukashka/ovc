@@ -212,12 +212,12 @@ test('a page counts as loaded only once the Recent updates texts have loaded', a
   await pageSettled(page);
   const eventTexts = await holdThePageModule(page, 'recentUpdateTexts.en');
   await page.goto('/today', { waitUntil: 'commit' });
-  const sideColumn = page.locator('main [data-column="aside"] > [aria-busy]');
+  const updates = page.locator('main [data-column="main"] > section[aria-busy]');
 
-  const order = await heldUntilLoaded(page, eventTexts, sideColumn);
+  const order = await heldUntilLoaded(page, eventTexts, updates);
 
   expect(order).toEqual(['released', 'loaded']);
-  await expect(sideColumn).toHaveAttribute('aria-busy', 'false');
+  await expect(updates).toHaveAttribute('aria-busy', 'false');
 });
 
 test('a next address on another origin is ignored after sign-in', async ({ page, tutor }) => {
@@ -294,10 +294,9 @@ test.describe('from 768 to 1023 px', () => {
 });
 
 async function expectTodayLoaded(page: Page): Promise<void> {
-  const requests = page.getByRole('region', { name: 'Требует внимания' });
-  await expect(requests.getByText('Ничего не требует вашего внимания')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Уроки', exact: true })).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'Пригласить ученика' }).getByText(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/),
+    page.getByRole('region', { name: 'Код для ученика' }).getByText(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/),
   ).toBeVisible();
 }
 
@@ -398,7 +397,7 @@ test('an unverified tutor signs in to the account language and sees the confirma
   await expect(page).toHaveURL('/today');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(banner).toContainText(account.email);
-  await expect(banner.getByRole('link', { name: 'Confirm email' })).toHaveAttribute('href', '/verify-email');
+  await expect(banner.getByRole('button', { name: 'Send again' })).toBeVisible();
   expect(await page.evaluate(() => globalThis.localStorage.getItem('ovc.language'))).toBe('en');
 });
 

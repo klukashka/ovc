@@ -13,7 +13,9 @@ import { builderTexts as builderEnglish } from '../../features/builder/texts.en.
 import { builderTexts as builderRussian } from '../../features/builder/texts.ru.ts';
 import { groupsTexts as groupsEnglish } from '../../features/groups/texts.en.ts';
 import { groupsTexts as groupsRussian } from '../../features/groups/texts.ru.ts';
+import { firstRunTexts as firstRunEnglish } from '../../features/home/firstRunTexts.en.ts';
 import { homeworkPanelTexts as homeworkPanelsEnglish } from '../../features/home/panelTexts.en.ts';
+import { firstRunTexts as firstRunRussian } from '../../features/home/firstRunTexts.ru.ts';
 import { homeworkPanelTexts as homeworkPanelsRussian } from '../../features/home/panelTexts.ru.ts';
 import { libraryTexts as libraryEnglish } from '../../features/library/texts.en.ts';
 import { libraryTexts as libraryRussian } from '../../features/library/texts.ru.ts';
@@ -80,6 +82,7 @@ const catalogues = {
     groups: groupsRussian,
     myData: myDataRussian,
     myTutors: myTutorsRussian,
+    firstRun: firstRunRussian,
     homeworkPanels: homeworkPanelsRussian,
     recentUpdates: recentUpdatesRussian,
     invitationPage: invitationPageRussian,
@@ -107,6 +110,7 @@ const catalogues = {
     groups: groupsEnglish,
     myData: myDataEnglish,
     myTutors: myTutorsEnglish,
+    firstRun: firstRunEnglish,
     homeworkPanels: homeworkPanelsEnglish,
     recentUpdates: recentUpdatesEnglish,
     invitationPage: invitationPageEnglish,

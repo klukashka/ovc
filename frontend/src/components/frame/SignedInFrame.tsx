@@ -444,7 +444,9 @@ export function SignedInFrame({
         }
       >
         <OfflineBanner />
-        {me.state === 'unverified' ? <ConfirmationBanner me={me} /> : null}
+        {me.state === 'unverified' && !(me.role === 'tutor' && pathname === '/today') ? (
+          <ConfirmationBanner me={me} />
+        ) : null}
         {signOutFailedAbovePage && signing.state === 'failed' ? (
           <p role="alert" className="border-b border-border px-4 py-3 text-small text-danger">
             {t('frame.signOutFailed')}

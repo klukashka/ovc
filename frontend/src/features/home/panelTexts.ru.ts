@@ -1,9 +1,12 @@
 import type { HomeworkPanelTexts } from './panelTexts.ts';
 
 export const homeworkPanelTexts: HomeworkPanelTexts = {
-  todayAside: 'Последние события, уроки и приглашения',
-  attention: 'Требует внимания',
-  nothingNeedsAttention: 'Ничего не требует вашего внимания',
+  agenda: 'Уроки',
+  noLessons: 'На сегодня уроков нет',
+  openSchedule: 'Открыть расписание',
+  todayAside: 'Дела и приглашения',
+  attention: 'Дела',
+  nothingNeedsAttention: 'Новых дел нет',
   lessonNow: 'Урок сейчас',
   nextLesson: 'Следующий урок',
   minutesLeft:
@@ -11,7 +14,7 @@ export const homeworkPanelTexts: HomeworkPanelTexts = {
   startsAt: 'Начнётся в {time}',
   startedAt: 'Начался в {time}',
   duration: '{count} мин',
-  inviteStudent: 'Пригласить ученика',
+  inviteStudent: 'Код для ученика',
   worksAwaiting:
     '{count, plural, one {{shown} работа ждёт проверки} few {{shown} работы ждут проверки} many {{shown} работ ждут проверки} other {{shown} работы ждут проверки}}',
   unreadChats:

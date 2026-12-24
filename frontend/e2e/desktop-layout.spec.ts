@@ -888,7 +888,7 @@ test.describe('the 360 px sweeps', () => {
       {
         path: '/today',
         ready: (shown: Page): Locator =>
-          shown.getByRole('list', { name: 'Today', exact: true }).getByRole('link').first(),
+          shown.getByRole('list', { name: 'Lessons today', exact: true }).getByRole('link').first(),
       },
       { path: '/schedule', ready: (shown: Page): Locator => shown.locator('main a[href^="/lessons/"]').first() },
       { path: `/lessons/${seeded.lessonId}`, ready: headingNamed(longWord) },

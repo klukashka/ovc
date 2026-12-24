@@ -524,7 +524,7 @@ test('a resend starts the 60-second countdown again and it counts down each seco
   await expect(page.getByRole('button', { name: 'Отправить ещё раз' })).toBeDisabled();
 });
 
-test('a signed-in unverified tutor resends from the confirmation page and is told when to try again', async ({
+test('a signed-in unverified tutor resends from Today and is told when to try again', async ({
   diagnostics,
   page,
   deployment,
@@ -536,16 +536,11 @@ test('a signed-in unverified tutor resends from the confirmation page and is tol
   await ready.initialize();
   await page.goto('/today');
   await expectReadyForNavigation(page, ready);
-  await page
-    .getByRole('region', { name: 'Подтверждение email' })
-    .getByRole('link', { name: 'Подтвердить email' })
-    .click();
-
   diagnostics.expectFailure({ method: 'POST', path: '/api/v1/auth/verify-email/resend', status: 429 });
   await page.getByRole('button', { name: 'Отправить ещё раз' }).click();
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Проверьте почту' })).toBeVisible();
-  await expect(page.getByText(account.email)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Подтверждение email' })).toContainText(account.email);
+  await expect(page.getByRole('button', { name: 'Отправить ещё раз' })).toBeDisabled();
   await expect(page.getByRole('alert')).toHaveText(/^Слишком много попыток, попробуйте через 1 минуту\.$/);
   await diagnostics.finishHttpPhase();
 });
