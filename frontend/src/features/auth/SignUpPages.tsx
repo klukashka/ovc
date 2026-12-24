@@ -127,8 +127,10 @@ export function LegalLink({
   );
 }
 
-export function ConsentField({ error }: { readonly error: string | undefined }): ReactElement {
+export function ConsentField({ error: serverError }: { readonly error: string | undefined }): ReactElement {
   const { t } = useTranslation();
+  const [missing, setMissing] = useState(false);
+  const error = missing ? t('signUp.consentRequired') : serverError;
   const checkboxId = useId();
   const errorId = useId();
   return (
@@ -138,6 +140,15 @@ export function ConsentField({ error }: { readonly error: string | undefined }):
           id={checkboxId}
           name="consent"
           type="checkbox"
+          onInvalid={(event) => {
+            event.preventDefault();
+            setMissing(true);
+            const checkbox = event.currentTarget;
+            if (checkbox.form?.querySelector(':invalid') === checkbox) checkbox.focus();
+          }}
+          onChange={() => {
+            setMissing(false);
+          }}
           required
           aria-invalid={error === undefined ? undefined : true}
           aria-describedby={error === undefined ? undefined : errorId}
@@ -151,7 +162,7 @@ export function ConsentField({ error }: { readonly error: string | undefined }):
         </span>
       </label>
       {error === undefined ? null : (
-        <p id={errorId} className="text-small text-danger">
+        <p id={errorId} role="alert" className="text-small text-danger">
           {error}
         </p>
       )}

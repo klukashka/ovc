@@ -213,6 +213,7 @@ export const en: Resources = {
     password: 'Password',
     passwordHint: 'At least 10 characters.',
     language: 'Language of the interface and emails',
+    consentRequired: 'To continue, consent to the processing of your personal data.',
     consentLead: 'I consent to the',
     consentLink: 'processing of my personal data',
     opensInNewTab: '(opens in a new tab)',
