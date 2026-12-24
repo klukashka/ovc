@@ -232,7 +232,7 @@ function quickDialog(page: Page): Locator {
 }
 
 async function openQuick(page: Page, date: LocalDate, start = '14:30'): Promise<Locator> {
-  await page.locator(`[data-slot="${date}T${start}"]`).click();
+  await page.locator(`[data-slot="${date}T${start}"]`).click({ position: { x: 8, y: 2 } });
   const dialog = quickDialog(page);
   await dialog.getByRole('searchbox').waitFor();
   return dialog;
@@ -419,7 +419,97 @@ test.describe('schedule for a tutor in Russian', () => {
   test.describe('quick create', (): void => {
     test.use({ viewport: { width: 1280, height: 720 } });
 
-    test('schedule › More options carries the audience, edited title, duration, date and start into New lesson and focuses its heading', async ({
+    test('schedule › a phone opens the editor at the bottom of the agenda', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria } = await tutorWithStudent(deployment);
+      await page.setViewportSize({ width: 360, height: 780 });
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(await moscowTomorrow(control.now)));
+      await page.getByRole('button', { name: 'Новый урок' }).waitFor();
+      await pageSettled(page);
+
+      await page.getByRole('button', { name: 'Новый урок' }).click();
+
+      const dialog = quickDialog(page);
+      await expect(dialog.getByRole('searchbox')).toBeFocused();
+      const box = await dialog.boundingBox();
+      if (box === null) throw new Error('missing editor');
+      expect(box.y + box.height).toBeCloseTo(780, 0);
+      expect(box.width).toBeLessThanOrEqual(360);
+    });
+
+    test('schedule › dragging the bottom edge by half an hour retains the start', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { dialog } = await prepareQuick(page, deployment, control);
+      const edge = page.locator('[data-edge="end"]');
+      await edge.evaluate((node): void => {
+        node.scrollIntoView({ block: 'center' });
+      });
+      const box = await edge.boundingBox();
+      if (box === null) throw new Error('missing handle');
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+
+      await page.mouse.down();
+      await page.mouse.move(x, y + 42, { steps: 4 });
+      await page.mouse.up();
+
+      await expect(dialog.getByLabel('Время начала')).toHaveValue('14:30');
+      await expect(dialog.getByLabel('Длительность, минут')).toHaveValue('90');
+      await expect(dialog.getByLabel('Окончание', { exact: true })).toHaveValue('16:00');
+    });
+
+    test('schedule › repeated clicks on blank grid space preserve a draft without creating a lesson', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { date, dialog, maria } = await prepareQuick(page, deployment, control);
+      const empty = page.locator(`[data-slot="${date}T13:00"]`);
+
+      await empty.click();
+      await empty.click();
+
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('[data-part="selected-slot"]')).toHaveCount(1);
+      await expect(page.locator('[data-part="selected-slot"]')).toContainText('14:30');
+      expect(await calendarLessons(deployment, maria, date)).toHaveLength(0);
+    });
+
+    test('schedule › one saved lesson spans both sides of midnight', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria } = await tutorWithStudent(deployment);
+      const date = await moscowDayWhoseNextDayIsInTheSameWeek(control.now);
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+      const dialog = await openQuick(page, date, '23:00');
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      await dialog.getByLabel('Окончание', { exact: true }).fill('01:00');
+      const endDate = await dialog.getByLabel('Дата окончания урока').inputValue();
+      const duration = await dialog.getByLabel('Длительность, минут').inputValue();
+      const segments = await page.locator('[data-part="selected-slot"]').count();
+
+      await dialog.getByRole('button', { name: 'Создать урок' }).click();
+
+      expect(endDate).toBe(addDays(date, 1));
+      expect(duration).toBe('120');
+      expect(segments).toBe(2);
+      await expect(scheduledNotice(page)).toBeVisible();
+      await expect(page.locator('[data-lesson]')).toHaveCount(2);
+      expect(await calendarLessons(deployment, maria, date)).toHaveLength(1);
+    });
+
+    test('schedule › folding the draft preserves audience, title, duration and endpoints in memory', async ({
       page,
       deployment,
       control,
@@ -429,18 +519,17 @@ test.describe('schedule for a tutor in Russian', () => {
       await dialog.getByLabel('Название').fill('Особый урок');
       await dialog.getByLabel('Длительность, минут').fill('90');
 
-      await dialog.getByRole('button', { name: 'Ещё параметры' }).click();
+      await dialog.getByRole('button', { name: 'К сетке' }).click();
+      await page.locator('[data-part="selected-slot"]').first().click();
 
-      await expect(newLessonHeading(page)).toBeFocused();
-      const form = page.getByRole('main');
-      await expect(
-        form.getByRole('region', { name: /^Кому(, готово)?$/ }).getByText('Анна', { exact: true }),
-      ).toBeVisible();
+      const form = quickDialog(page);
+      await expect(form.getByRole('button', { name: 'Изменить', exact: true })).toBeFocused();
+      await expect(form.getByText('Анна', { exact: true })).toBeVisible();
       await expect(form.getByLabel('Название')).toHaveValue('Особый урок');
       await expect(form.getByLabel('Длительность, минут')).toHaveValue('90');
       await expect(form.getByLabel('Дата', { exact: true })).toHaveValue(date);
       await expect(form.getByLabel('Время начала')).toHaveValue('14:30');
-      expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(`/schedule/new?date=${date}`);
+      expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(weekAddress(date));
       const stored = await page.evaluate((): string => {
         const state: unknown = history.state;
         return JSON.stringify({
@@ -454,7 +543,7 @@ test.describe('schedule for a tutor in Russian', () => {
       expect(stored).not.toContain('Анна');
     });
 
-    test('schedule › More options keeps an untouched title as the default', async ({
+    test('schedule › reopening a folded lesson keeps an untouched title as the default', async ({
       page,
       deployment,
       control,
@@ -468,12 +557,13 @@ test.describe('schedule for a tutor in Russian', () => {
       const dialog = await openQuick(page, date);
       await dialog.getByRole('button', { name: 'Разговорная группа', exact: true }).click();
 
-      await dialog.getByRole('button', { name: 'Ещё параметры' }).click();
+      await dialog.getByRole('button', { name: 'К сетке' }).click();
+      await page.locator('[data-part="selected-slot"]').first().click();
 
       await expect(page.getByLabel('Название')).toHaveValue('Урок Разговорная группа');
     });
 
-    test('schedule › an untouched title carried by More options follows a new audience on New lesson', async ({
+    test('schedule › an untouched title follows a new audience after reopening a draft', async ({
       page,
       deployment,
       control,
@@ -486,8 +576,9 @@ test.describe('schedule for a tutor in Russian', () => {
       await page.goto(weekAddress(date));
       const dialog = await openQuick(page, date);
       await dialog.getByRole('button', { name: 'Разговорная группа', exact: true }).click();
-      await dialog.getByRole('button', { name: 'Ещё параметры' }).click();
-      await newLessonHeading(page).waitFor();
+      await dialog.getByRole('button', { name: 'К сетке' }).click();
+      await page.locator('[data-part="selected-slot"]').first().click();
+      await dialog.waitFor();
       await page.getByRole('button', { name: 'Изменить', exact: true }).click();
 
       await page.getByRole('button', { name: 'Другая группа', exact: true }).click();
@@ -495,7 +586,7 @@ test.describe('schedule for a tutor in Russian', () => {
       await expect(page.getByLabel('Название')).toHaveValue('Урок Другая группа');
     });
 
-    test('schedule › reloading New lesson opened by More options keeps only the date', async ({
+    test('schedule › reloading a reopened draft clears all fields and keeps the schedule address', async ({
       page,
       deployment,
       control,
@@ -504,17 +595,17 @@ test.describe('schedule for a tutor in Russian', () => {
       await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
       await dialog.getByLabel('Название').fill('Особый урок');
       await dialog.getByLabel('Длительность, минут').fill('90');
-      await dialog.getByRole('button', { name: 'Ещё параметры' }).click();
-      await newLessonHeading(page).waitFor();
+      await dialog.getByRole('button', { name: 'К сетке' }).click();
+      await page.locator('[data-part="selected-slot"]').first().click();
+      await dialog.waitFor();
       await pageSettled(page);
 
       await page.reload();
 
-      await expect(page.getByRole('searchbox')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Изменить', exact: true })).toHaveCount(0);
-      await expect(page.getByLabel('Название')).toHaveValue('Урок');
-      await expect(page.getByLabel('Дата', { exact: true })).toHaveValue(date);
-      await expect(page.getByLabel('Длительность, минут')).toHaveValue('60');
+      await expect(page.locator('[data-slot]').first()).toBeAttached();
+      await expect(page.locator('[data-part="selected-slot"]')).toHaveCount(0);
+      await expect(dialog).toBeHidden();
+      expect(new URL(page.url()).search).toBe(`?view=week&date=${date}`);
     });
 
     test('schedule › every session signed out while quick create is open leaves through sign-in and creates nothing', async ({
@@ -796,7 +887,9 @@ test.describe('schedule for a tutor in Russian', () => {
         await signInThroughTheApi(page, maria);
         await page.goto(weekAddress(date));
 
-        await page.locator(`[data-slot="${date}T${edge === 'Sunday' ? '14:30' : '23:30'}"]`).click();
+        await page
+          .locator(`[data-slot="${date}T${edge === 'Sunday' ? '14:30' : '23:30'}"]`)
+          .click({ position: { x: 8, y: 2 } });
 
         const dialog = quickDialog(page);
         await expect(dialog.getByRole('searchbox')).toBeFocused();
@@ -958,6 +1051,31 @@ test.describe('schedule for a tutor in Russian', () => {
       expect(await calendarLessons(deployment, maria, date)).toEqual([]);
     });
 
+    test('schedule › overlap approval applies only to the submitted draft', async ({
+      page,
+      deployment,
+      control,
+      diagnostics,
+    }): Promise<void> => {
+      const { maria, cardId } = await tutorWithStudent(deployment);
+      const date = await moscowTomorrow(control.now);
+      await scheduleConversation(deployment, maria, cardId, date);
+      await signInThroughTheApi(page, maria);
+      await page.goto(weekAddress(date));
+      const dialog = await openQuick(page, date);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      diagnostics.expectFailure({ method: 'POST', path: '/api/v1/lessons', status: 409 });
+      await dialog.getByRole('button', { name: 'Создать урок' }).click();
+      await dialog.getByRole('alert').waitFor();
+      await dialog.getByLabel('Время начала').fill('14:45');
+      diagnostics.expectFailure({ method: 'POST', path: '/api/v1/lessons', status: 409 });
+
+      await dialog.getByRole('button', { name: 'Всё равно запланировать' }).click();
+
+      await expect(dialog.getByRole('alert')).toBeFocused();
+      expect(await calendarLessons(deployment, maria, date)).toHaveLength(1);
+    });
+
     for (const confirm of [false, true]) {
       test(
         confirm
@@ -1028,7 +1146,7 @@ test.describe('schedule for a tutor in Russian', () => {
             'aria-disabled',
             'true',
           );
-          await expect(dialog.getByRole('button', { name: 'Ещё параметры' })).toHaveAttribute('aria-disabled', 'true');
+          await expect(dialog.getByRole('button', { name: 'К сетке' })).toHaveAttribute('aria-disabled', 'true');
           await expect(submit).toHaveAttribute('aria-busy', 'true');
           if (dismissal === 'Escape') await expect(submit).toBeFocused();
           await expect(dialog.getByText('Анна', { exact: true })).toBeVisible();
@@ -1320,7 +1438,7 @@ test.describe('schedule for a tutor in Russian', () => {
     await signInThroughTheApi(page, maria);
     await page.goto(weekAddress(date));
 
-    await page.locator(`[data-slot="${date}T14:30"]`).click();
+    await page.locator(`[data-slot="${date}T14:30"]`).click({ position: { x: 8, y: 2 } });
 
     const dialog = quickDialog(page);
     await expect(dialog).toBeVisible();
@@ -1487,7 +1605,7 @@ test.describe('schedule for a tutor in Russian', () => {
     await expect(newLessonHeading(page)).toBeVisible();
   });
 
-  test('schedule › Back from New lesson opened by More options focuses New lesson', async ({
+  test('schedule › Escape discards the folded draft and focuses New lesson', async ({
     page,
     deployment,
     control,
@@ -1497,13 +1615,13 @@ test.describe('schedule for a tutor in Russian', () => {
     const date = await moscowTomorrow(control.now);
     await signInThroughTheApi(page, maria);
     await page.goto(weekAddress(date));
-    await page.locator(`[data-slot="${date}T09:00"]`).click();
-    await quickDialog(page).getByRole('button', { name: 'Ещё параметры' }).click();
-    await newLessonHeading(page).waitFor();
+    await page.locator(`[data-slot="${date}T09:00"]`).click({ position: { x: 8, y: 2 } });
+    await quickDialog(page).getByRole('button', { name: 'К сетке' }).click();
+    await quickDialog(page).waitFor({ state: 'hidden' });
 
-    await page.goBack();
+    await page.keyboard.press('Escape');
 
-    await expect(newLessonHeading(page)).toBeHidden();
+    await expect(page.locator('[data-part="selected-slot"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Новый урок' })).toBeFocused();
   });
 
@@ -2191,7 +2309,7 @@ async function quickForInvitedCard(page: Page, deployment: Deployment, control: 
   const date = await moscowTomorrow(control.now);
   await signInThroughTheApi(page, tutor);
   await page.goto(weekAddress(date));
-  await page.locator(`[data-slot="${date}T14:30"]`).click();
+  await page.locator(`[data-slot="${date}T14:30"]`).click({ position: { x: 8, y: 2 } });
   return page.getByRole('dialog', { name: 'New lesson', exact: true });
 }
 
@@ -2492,7 +2610,7 @@ test.describe('pilot 3, two tutors in Anna’s schedule', () => {
     const monday = pavelMonday(seed);
     await page.goto(weekAddress(monday));
 
-    await page.locator(`[data-slot="${monday}T10:00"]`).click();
+    await page.locator(`[data-slot="${monday}T10:00"]`).click({ position: { x: 8, y: 2 } });
     const dialog = page.getByRole('dialog', { name: 'New lesson', exact: true });
     await dialog.getByRole('button', { name: 'Anna', exact: true }).click();
     await dialog.getByRole('button', { name: 'Create lesson', exact: true }).click();

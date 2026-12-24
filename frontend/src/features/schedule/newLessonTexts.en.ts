@@ -1,5 +1,10 @@
 export const newLessonFormTexts = {
   quick: {
+    endDate: 'Lesson end date',
+    endTime: 'End time',
+    fold: 'Back to grid',
+    invalidRange: 'Choose 15 minutes to 4 hours in 5-minute steps.',
+
     moreOptions: 'More options',
     close: 'Close new lesson',
     slot: '{date}, {time}',

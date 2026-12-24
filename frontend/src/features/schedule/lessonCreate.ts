@@ -112,13 +112,16 @@ export function useLessonCreation(
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState((): string => crypto.randomUUID());
   const [refusals, setRefusals] = useState(0);
+  const [conflictingDraft, setConflictingDraft] = useState<NewLesson | null>(null);
   const [lastOverlap, setLastOverlap] = useState<ApiError | null>(null);
   const [startedBy, setStartedBy] = useState<'submit' | 'anyway'>('submit');
   const error = action.state.kind === 'refused' ? action.state.error : null;
   const overlap = error?.code === 'lesson_overlap' ? error : action.busy && startedBy === 'anyway' ? lastOverlap : null;
 
-  function send(body: NewLesson, allowOverlap: boolean): void {
-    setStartedBy(allowOverlap ? 'anyway' : 'submit');
+  function send(body: NewLesson, confirm: boolean): void {
+    const allowOverlap =
+      confirm && error?.code === 'lesson_overlap' && JSON.stringify(body) === JSON.stringify(conflictingDraft);
+    setStartedBy(confirm ? 'anyway' : 'submit');
     const submitted: NewLesson = { ...body, ...(allowOverlap ? { allow_overlap: true } : {}) };
     action.run(async (): Promise<ActionState> => {
       const {
@@ -133,6 +136,7 @@ export function useLessonCreation(
       if (created === undefined) {
         const refused = refusedBy(response, problem);
         setRefusals((count): number => count + 1);
+        setConflictingDraft(refused.kind === 'refused' && refused.error.code === 'lesson_overlap' ? body : null);
         setLastOverlap(refused.kind === 'refused' && refused.error.code === 'lesson_overlap' ? refused.error : null);
         if (refused.kind === 'refused') {
           onProblems(serverProblems(t, refused.error));

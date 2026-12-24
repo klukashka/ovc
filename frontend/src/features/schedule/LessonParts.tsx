@@ -189,6 +189,23 @@ const blockSurface: Readonly<Record<LessonStatus, string>> = {
   cancelled: 'bg-surface',
 };
 
+const lessonTint = {
+  clay: 'bg-clay/10',
+  slate: 'bg-slate/10',
+  moss: 'bg-moss/10',
+  plum: 'bg-plum/10',
+  ochre: 'bg-ochre/10',
+  teal: 'bg-teal/10',
+  rust: 'bg-rust/10',
+  ink: 'bg-ink/10',
+};
+
+function surfaceOf(item: CalendarItem): string {
+  return item.status === 'scheduled' && item.audience.colour !== null
+    ? lessonTint[item.audience.colour]
+    : blockSurface[item.status];
+}
+
 function edgeOf(item: CalendarItem): string {
   return item.audience.colour === null ? 'border-l-border-strong' : paletteEdgeClass[item.audience.colour];
 }
@@ -236,7 +253,7 @@ function CompactBlock({
       data-lesson-id={item.id}
       data-status={item.status}
       title={tooltipOf(t, item, times)}
-      className={`flex h-full min-w-0 items-center gap-1 overflow-hidden rounded-sm border border-l-4 border-border px-1 whitespace-nowrap hover:border-border-strong ${blockSurface[item.status]} ${edgeOf(item)} ${statusText[item.status]}`}
+      className={`flex h-full min-w-0 items-center gap-1 overflow-hidden rounded-sm border border-l-4 border-border px-1 whitespace-nowrap hover:border-border-strong ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <GridStatusIcon item={item} />
       <span aria-hidden="true" dir="auto" data-part="label" className="min-w-0 truncate text-label font-medium">
@@ -266,7 +283,7 @@ function ShortBlock({ item, times }: { readonly item: CalendarItem; readonly tim
       data-lesson-id={item.id}
       data-status={item.status}
       title={tooltipOf(t, item, times)}
-      className={`flex h-full min-w-0 flex-col overflow-hidden rounded-sm border border-l-4 border-border px-2 text-small hover:border-border-strong ${item.moved ? '' : 'gap-0.5 py-0.5'} ${blockSurface[item.status]} ${edgeOf(item)} ${statusText[item.status]}`}
+      className={`flex h-full min-w-0 flex-col overflow-hidden rounded-sm border border-l-4 border-border px-2 text-small hover:border-border-strong ${item.moved ? '' : 'gap-0.5 py-0.5'} ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <span aria-hidden="true" className="flex min-w-0 items-center gap-1">
         <GridStatusIcon item={item} />
@@ -326,7 +343,7 @@ function FillBlock({ item, times }: { readonly item: CalendarItem; readonly time
       data-lesson-id={item.id}
       data-status={item.status}
       title={tooltipOf(t, item, times)}
-      className={`flex h-full min-w-0 flex-col overflow-hidden rounded-sm border border-l-4 border-border px-2 text-small hover:border-border-strong ${blockSurface[item.status]} ${edgeOf(item)} ${statusText[item.status]}`}
+      className={`flex h-full min-w-0 flex-col overflow-hidden rounded-sm border border-l-4 border-border px-2 text-small hover:border-border-strong ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <span className="flex min-w-0 items-center gap-1">
         <GridStatusIcon item={item} />
@@ -394,7 +411,7 @@ export function LessonBlock({
       data-layout={layout}
       data-lesson-id={item.id}
       data-status={item.status}
-      className={`flex min-h-11 min-w-0 flex-col gap-0.5 overflow-hidden rounded-sm border border-l-4 border-border px-2 py-0.5 text-small hover:border-border-strong ${blockSurface[item.status]} ${edgeOf(item)} ${statusText[item.status]}`}
+      className={`flex min-h-11 min-w-0 flex-col gap-0.5 overflow-hidden rounded-sm border border-l-4 border-border px-2 py-0.5 text-small hover:border-border-strong ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <span className="text-label font-medium text-text-muted">{times}</span>
       <span className="text-strong">

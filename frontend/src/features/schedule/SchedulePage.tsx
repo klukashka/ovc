@@ -15,8 +15,8 @@ import { useSearchParams } from 'react-router';
 import { useDebouncedValue, useLocalToday, useScheduler } from '../../app/clock.ts';
 import { phoneLayoutQuery, useMediaQuery } from '../../app/context.ts';
 import { ConfirmationPrompt } from '../../components/ui/ConfirmationPrompt.tsx';
-import { SelectChevron, primaryButtonClass, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
-import { ChevronLeftIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
+import { SelectChevron, quietButtonClass, selectClass } from '../../components/ui/Form.tsx';
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../components/ui/icons.tsx';
 import { useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import {
@@ -46,14 +46,17 @@ import {
   shifted,
   weekLong,
 } from './calendarTime.ts';
-import { defaultDurationMinutes } from './lessonCreate.ts';
+
 import { LessonFocusContext } from './LessonParts.tsx';
 import { MonthGrid } from './MonthGrid.tsx';
 import { type LessonPrefill, newLessonAddress, nextFullHour } from './newLesson.ts';
 import { QuickCreateLesson, QuickCreateTexts } from './QuickCreateLesson.tsx';
 import { useLessonScheduled } from './ScheduleLessonAction.tsx';
 import { schedulePageTextLoaders } from './schedulePageTexts.ts';
-import { type SelectedSlot, type SlotChosen, WeekGrid } from './WeekGrid.tsx';
+import { defaultDurationMinutes } from './lessonCreate.ts';
+import type { SelectedSlot } from './lessonRange.ts';
+import type { SlotChosen } from './useRangeDrag.ts';
+import { WeekGrid } from './WeekGrid.tsx';
 
 const tabletQuery = '(min-width: 768px)';
 const timeGridQuery = '(min-width: 1024px) and (pointer: fine)';
@@ -280,11 +283,16 @@ function ScheduleContent(): ReactElement {
   const client = useApiClient();
   const scheduler = useScheduler();
   const [params, setParams] = useSearchParams();
+  const phone = useMediaQuery(phoneLayoutQuery);
   const openNewLesson = useOpenFormRoute(me.id);
   const scheduled = useLessonScheduled();
   const [announcement, setAnnouncement] = useState(scheduled !== null);
   const [textsReady, setTextsReady] = useState(false);
-  const [quick, setQuick] = useState<{ readonly slot: SelectedSlot; readonly element: HTMLElement } | null>(null);
+  const [quick, setQuick] = useState<{
+    readonly folded: boolean;
+    readonly slot: SelectedSlot;
+    readonly element: HTMLElement;
+  } | null>(null);
   const newLessonButton = useRef<HTMLButtonElement>(null);
   const today = useLocalToday(me.timezone);
   const requestedDate = params.get('date');
@@ -330,11 +338,24 @@ function ScheduleContent(): ReactElement {
       ref={newLessonButton}
       type="button"
       onClick={() => {
-        openDialog(nextFullHour(scheduler.wallClock(), me.timezone));
+        if (quick !== null) {
+          setQuick({ ...quick, folded: false });
+          return;
+        }
+        const prefill = nextFullHour(scheduler.wallClock(), me.timezone);
+        const element = newLessonButton.current;
+        if (phone && textsReady && element) {
+          setAnnouncement(false);
+          setQuick({ element, folded: false, slot: { ...prefill, durationMinutes: defaultDurationMinutes } });
+          return;
+        }
+        openDialog(prefill);
       }}
-      className={primaryButtonClass}
+      aria-label={t('schedulePage.newLesson')}
+      title={t('schedulePage.newLesson')}
+      className="grid size-11 place-items-center rounded-full bg-accent text-on-accent hover:bg-accent-hover"
     >
-      {t('schedulePage.newLesson')}
+      <PlusIcon size={22} />
     </button>
   ) : undefined;
 
@@ -343,6 +364,13 @@ function ScheduleContent(): ReactElement {
       {tutorCanSchedule ? <QuickCreateTexts onReady={setTextsReady} /> : null}
       {quick === null ? null : (
         <QuickCreateLesson
+          folded={quick.folded}
+          onFold={() => {
+            setQuick((current) => (current ? { ...current, folded: true } : null));
+          }}
+          onRange={(slot) => {
+            setQuick((current) => (current ? { ...current, slot } : null));
+          }}
           slot={quick.slot}
           anchor={quick.element}
           returnFocus={newLessonButton}
@@ -352,10 +380,6 @@ function ScheduleContent(): ReactElement {
           onCreated={(): void => {
             setQuick(null);
             setAnnouncement(true);
-          }}
-          onMoreOptions={(prefill): void => {
-            setQuick(null);
-            openDialog(prefill);
           }}
           onDuration={(durationMinutes): void => {
             setQuick((current): typeof current =>
@@ -417,9 +441,13 @@ function ScheduleContent(): ReactElement {
               selected={quick?.slot}
               onSlot={
                 tutorCanSchedule && textsReady
-                  ? (date, start, element): void => {
+                  ? (slot, element): void => {
                       setAnnouncement(false);
-                      setQuick({ slot: { date, start, durationMinutes: defaultDurationMinutes }, element });
+                      setQuick({
+                        slot,
+                        element,
+                        folded: false,
+                      });
                     }
                   : null
               }

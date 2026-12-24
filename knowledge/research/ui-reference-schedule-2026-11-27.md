@@ -141,3 +141,21 @@ Mockup `knowledge/design/web/prototype/redesign/schedule.html` at `8b3a8b0` (sta
 15. Preply — How to reschedule a lesson as a tutor — <https://help.preply.com/en/articles/16554772-how-to-reschedule-a-lesson-as-a-tutor> — FP — checked 2026-11-27.
 16. Preply — How to manage your calendar in Preply App — <https://help.preply.com/en/articles/6080094-how-to-manage-your-calendar-in-preply-app> — FP — checked 2026-11-27 — no view or time-marker details.
 17. Teachworks — Calendar and scheduling features — <https://www.teachworks.com/features/calendar> — FP — checked 2026-11-27 — marketing page; help-centre articles failed to load (HTTP 405).
+
+## Range selection and inline lesson editor — 2026-12-24
+
+Design study for a local prototype on 53c0da40. The following public product guides were checked on 2026-12-24. They describe volatile behavior. The proposal awaits rendered review and owner approval.
+
+| Reference | Documented interaction | Decision for the prototype |
+| --- | --- | --- |
+| [Apple Calendar for Mac](https://support.apple.com/en-euro/guide/calendar/icalwr13-events/mac) | In day and week views the user drags between two times and enters details in an event window. | Show both endpoints and duration during selection. Open the editor on release and keep both edges adjustable. |
+| [Google Calendar](https://support.google.com/calendar/answer/72143?hl=en) | Users can start an event from an empty grid cell or a Create action. | Keep both entry points. A click selects one hour from the nearest five minutes. Typed times and presets provide an alternative to dragging. |
+| [Microsoft Outlook](https://support.microsoft.com/en-us/outlook/calendar/schedule-a-meeting-or-event-in-outlook) | Meeting creation includes recurrence and attachments. | Keep weekly repetition, description and materials in the same editor. Offer existing tutor materials instead of a second upload flow. |
+
+The current half-hour hit targets and the default hour describe different spans. The preview uses a single draft shared by the highlight and the form. Preserve the draft when switching sides of the anchor. On narrow screens use a bottom sheet with editable endpoints. Keep vertical scrolling available. Distinguish an unsaved selection from saved lessons with an outline and handles. The tutor chooses one colour per audience, with a tinted fill and a text label on every event. Colour persistence is a separate follow-up.
+
+The preview uses synthetic data only. Production integration must retain server-scoped audience labels, explicit conflict confirmation, series validation, timezone rules, keyboard access and idempotent submission. The preview does not establish API or permission behavior.
+
+### Owner preference for the editor preview, 2026-12-24
+
+Keep the existing OVC week grid scale of 84 px per hour, with vertical scrolling through all 24 hours. Keep the OVC time labels at 13 px and weight 500. A lesson crossing midnight continues from the top of the next day. Both segments share the same 15–240 minute duration limit and five-minute step.

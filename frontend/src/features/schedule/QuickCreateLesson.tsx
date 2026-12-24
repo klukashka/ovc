@@ -4,7 +4,14 @@ import { useTranslation } from 'react-i18next';
 
 import { type ActionState, useAction } from '../../components/ui/action.ts';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
-import { ModalDialog } from '../../components/ui/Dialog.tsx';
+import { DraftPanel } from './DraftPanel.tsx';
+import { RangeFields } from './RangeFields.tsx';
+import { type SelectedSlot } from './lessonRange.ts';
+import { isoWeekday } from '../../lib/time/localDates.ts';
+import { DescriptionField, SeriesFields } from './LessonDetails.tsx';
+import { MaterialsField } from './MaterialPicker.tsx';
+import { type PickedMaterial, idsOf } from './materials.ts';
+import { useMaterialTexts } from './materialTexts.ts';
 import {
   ActionButton,
   FormActions,
@@ -21,7 +28,6 @@ import { lessonDurationLimits } from './api.ts';
 import { type Audience, AudiencePicker } from './AudiencePicker.tsx';
 import { formatDay } from './calendarFormat.ts';
 import {
-  defaultDurationMinutes,
   defaultTitle,
   durationPresets,
   isLessonDuration,
@@ -31,7 +37,7 @@ import {
   useLessonCreation,
 } from './lessonCreate.ts';
 import { InputField, titleLimit } from './LessonFields.tsx';
-import type { LessonPrefill } from './newLesson.ts';
+
 import { newLessonFormTextLoaders } from './newLessonTexts.ts';
 import { OverlapWarning } from './OverlapWarning.tsx';
 
@@ -77,20 +83,28 @@ export function QuickCreateLesson({
   returnFocus,
   onClose,
   onCreated,
-  onMoreOptions,
+  folded,
+  onFold,
+  onRange,
   onDuration,
 }: {
-  readonly slot: LessonPrefill;
+  readonly slot: SelectedSlot;
   readonly anchor: HTMLElement;
   readonly returnFocus: RefObject<HTMLElement | null>;
   readonly onClose: () => void;
   readonly onCreated: () => void;
-  readonly onMoreOptions: (prefill: LessonPrefill) => void;
+  readonly folded: boolean;
+  readonly onFold: () => void;
+  readonly onRange: (value: SelectedSlot) => void;
   readonly onDuration: (minutes: number) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
-  const [open, setOpen] = useState(true);
+  const [repeat, setRepeat] = useState(false);
+  const [materials, setMaterials] = useState<readonly PickedMaterial[]>([]);
+  const texts = useMaterialTexts();
+  const [invalidSlot, setInvalidSlot] = useState<SelectedSlot | null>(null);
+  const invalid = invalidSlot === slot;
   const [audience, setAudience] = useState<Audience | null>(null);
   const [title, setTitle] = useState((): string => defaultTitle(t, null));
   const [titleEdited, setTitleEdited] = useState(false);
@@ -98,8 +112,6 @@ export function QuickCreateLesson({
   const searchField = useRef<HTMLInputElement>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const durationField = useRef<HTMLInputElement>(null);
-  const handoff = useRef<LessonPrefill | null>(null);
-  const created = useRef(false);
   const headingId = useId();
   const slotId = useId();
   const titleId = useId();
@@ -108,8 +120,8 @@ export function QuickCreateLesson({
   const problems = useFieldProblems();
   const action = useAction((settled): void => {
     if (settled.kind === 'done') {
-      created.current = true;
-      setOpen(false);
+      onCreated();
+      returnFocus.current?.focus();
     }
   });
   const creation = useLessonCreation(action, (refused: readonly FieldProblem[]): void => {
@@ -123,10 +135,17 @@ export function QuickCreateLesson({
     }
   });
   const error = action.state.kind === 'refused' ? action.state.error : null;
-  const refusal = quickRefusal(t, action.state);
+  const refusal =
+    materials.length > 0 && error?.code === 'not_found' ? texts.materialGone : quickRefusal(t, action.state);
   const titleError = problems.message('title');
 
+  useEffect((): void => {
+    const field = durationField.current;
+    if (field && Number(field.value) !== slot.durationMinutes) field.value = String(slot.durationMinutes);
+  }, [slot.durationMinutes]);
+
   function durationChanged(): void {
+    setInvalidSlot(null);
     problems.edited('duration_minutes', undefined);
     const minutes = chosenDuration(durationField.current);
     if (minutes !== null) {
@@ -154,7 +173,15 @@ export function QuickCreateLesson({
     data.set('date', slot.date);
     data.set('start', slot.start);
     problems.cleared();
-    creation.send(lessonBody(data, audience, title, false, []), allowOverlap);
+    if (repeat && !data.has('weekday')) {
+      problems.refuse([{ field: 'weekdays', message: t('newLessonForm.weekdaysRequired'), source: 'client' }]);
+      return;
+    }
+    if (invalid || chosenDuration(durationField.current) === null) {
+      setInvalidSlot(slot);
+      return;
+    }
+    creation.send(lessonBody(data, audience, title, repeat, idsOf(materials)), allowOverlap);
   }
 
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>): void {
@@ -164,33 +191,24 @@ export function QuickCreateLesson({
 
   function close(): void {
     if (!action.busy) {
-      setOpen(false);
-    }
-  }
-
-  function closed(): void {
-    if (handoff.current !== null) {
-      onMoreOptions(handoff.current);
-    } else if (created.current) {
-      onCreated();
-    } else {
       onClose();
+      returnFocus.current?.focus();
     }
   }
-
   return (
-    <ModalDialog
-      open={open}
+    <DraftPanel
+      folded={folded}
+      onFold={onFold}
       busy={action.busy}
       labelledBy={headingId}
       describedBy={slotId}
       anchor={anchor}
-      closeOnOutsideClick
       returnFocus={returnFocus}
       initialFocus={searchField}
-      onClose={closed}
+      fallbackFocus={changeButton}
+      onClose={close}
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <h2 id={headingId} className="text-heading">
             {t('schedulePage.newLesson')}
@@ -200,7 +218,7 @@ export function QuickCreateLesson({
         <p id={slotId} className="text-small text-text-muted">
           {t('newLessonForm.quick.slot', { date: formatDay(slot.date, me.language), time: slot.start })}
         </p>
-        <form ref={form} onSubmit={submit} onInput={inputChanged} noValidate className="flex flex-col gap-4">
+        <form ref={form} onSubmit={submit} onInput={inputChanged} noValidate className="flex flex-col gap-2">
           <AudiencePicker
             purpose="lesson"
             chosen={audience}
@@ -252,11 +270,23 @@ export function QuickCreateLesson({
               </p>
             )}
           </div>
+          <RangeFields
+            slot={slot}
+            zone={me.timezone}
+            onRange={(value) => {
+              setInvalidSlot(null);
+              onRange(value);
+            }}
+            onInvalid={() => {
+              setInvalidSlot(slot);
+            }}
+          />
+          {invalid ? <FormAlert>{t('newLessonForm.quick.invalidRange')}</FormAlert> : null}
           <InputField
             label={t('newLesson.duration')}
             name="duration_minutes"
             type="number"
-            defaultValue={String(defaultDurationMinutes)}
+            defaultValue={String(slot.durationMinutes)}
             inputRef={durationField}
             min={lessonDurationLimits.minimum}
             max={lessonDurationLimits.maximum}
@@ -281,6 +311,29 @@ export function QuickCreateLesson({
               </li>
             ))}
           </ul>
+          <label className="flex min-h-11 items-center gap-2 text-label">
+            <input
+              type="checkbox"
+              className="size-4 accent-accent"
+              checked={repeat}
+              onChange={(event) => {
+                setRepeat(event.target.checked);
+              }}
+            />
+            {t('newLessonForm.repeat')}
+          </label>
+          {repeat ? (
+            <SeriesFields
+              message={problems.message}
+              readFirstDate={() => slot.date}
+              chosenWeekdays={[isoWeekday(slot.date)]}
+            />
+          ) : null}
+          <DescriptionField error={problems.message('description')} />
+          <details>
+            <summary className="cursor-pointer py-3 text-label">{texts.materials}</summary>
+            <MaterialsField chosen={materials} onChange={setMaterials} />
+          </details>
           {error?.code === 'email_not_verified' ? <Refusal state={action.state} confirmation="schedule" /> : null}
           {refusal === null ? null : <FormAlert key={creation.refusals}>{refusal}</FormAlert>}
           {creation.overlap === null ? null : (
@@ -296,36 +349,31 @@ export function QuickCreateLesson({
               }}
             />
           )}
-          <FormActions>
-            <ActionButton
-              type="submit"
-              busy={action.busy && creation.startedBy === 'submit'}
-              unavailable={action.busy}
-              className={primaryButtonClass}
-            >
-              {t('newLessonForm.submit')}
-            </ActionButton>
-            <ActionButton
-              busy={false}
-              unavailable={action.busy}
-              className={quietButtonClass}
-              onClick={(): void => {
-                const durationMinutes = chosenDuration(durationField.current);
-                handoff.current = {
-                  date: slot.date,
-                  start: slot.start,
-                  ...(durationMinutes === null ? {} : { durationMinutes }),
-                  ...(audience === null ? {} : { audience }),
-                  ...(titleEdited ? { title } : {}),
-                };
-                close();
-              }}
-            >
-              {t('newLessonForm.quick.moreOptions')}
-            </ActionButton>
-          </FormActions>
+          <div className="sticky bottom-0 bg-surface py-2">
+            <FormActions>
+              <ActionButton
+                type="submit"
+                busy={action.busy && creation.startedBy === 'submit'}
+                unavailable={action.busy}
+                className={primaryButtonClass}
+              >
+                {t('newLessonForm.submit')}
+              </ActionButton>
+              <ActionButton
+                busy={false}
+                unavailable={action.busy}
+                className={quietButtonClass}
+                onClick={() => {
+                  onFold();
+                  returnFocus.current?.focus({ preventScroll: true });
+                }}
+              >
+                {t('newLessonForm.quick.fold')}
+              </ActionButton>
+            </FormActions>
+          </div>
         </form>
       </div>
-    </ModalDialog>
+    </DraftPanel>
   );
 }
