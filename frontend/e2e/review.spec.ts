@@ -635,7 +635,7 @@ test.describe('Today’s attention block', () => {
     await returnFromAnotherTab(deployment, work.pavel, work.submissionId);
 
     await expect(checking.getByRole('heading', { level: 2 })).toBeFocused();
-    await expect(checking.getByText('Nothing needs your attention')).toBeVisible();
+    await expect(checking.getByText('No new tasks')).toBeVisible();
   });
 
   test('a count change keeps focus on the checking row', async ({ page, deployment, control }) => {

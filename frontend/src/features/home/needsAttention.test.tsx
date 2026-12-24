@@ -290,12 +290,12 @@ test('the unread row links to Messages and shows no message preview', async () =
   expect(row.textContent).toBe('1 unread chatfrom Anna');
 });
 
-test('an empty attention block says Nothing needs your attention', async () => {
+test('an empty attention block says No new tasks', async () => {
   await setup();
 
   const block = attention();
 
-  expect(block.textContent).toContain('Nothing needs your attention');
+  expect(block.textContent).toContain('No new tasks');
   expect(within(block).queryByRole('link')).toBeNull();
 });
 
@@ -304,7 +304,7 @@ test('an unconfirmed tutor sees no request, checking or deadline row', async () 
 
   const block = attention();
 
-  expect(block.textContent).toContain('Nothing needs your attention');
+  expect(block.textContent).toContain('No new tasks');
   expect(within(block).queryByRole('button')).toBeNull();
 });
 
@@ -355,6 +355,18 @@ test('Needs attention shows its join requests once the join-request texts load, 
   expect(document.activeElement).toBe(pageHeading);
 });
 
+test('the schedule link keeps focus within the same column when the first lesson appears', async () => {
+  const view = await setup(empty);
+  const schedule = within(screen.getByRole('region', { name: 'Lessons today' })).getByRole('link', {
+    name: 'Open the schedule',
+  });
+  schedule.focus();
+
+  view.update({ ...empty, today_lessons: [first] });
+
+  expect(document.activeElement).toBe(schedule);
+});
+
 test('the agenda shows Moved and Cancelled marks and no second Join for the lead lesson', async () => {
   await setup({
     ...empty,
@@ -364,7 +376,7 @@ test('the agenda shows Moved and Cancelled marks and no second Join for the lead
     ],
   });
 
-  const agenda = screen.getByRole('region', { name: 'Today' });
+  const agenda = screen.getByRole('region', { name: 'Lessons today' });
 
   expect(agenda.textContent).toContain('Moved');
   expect(agenda.textContent).toContain('Cancelled');
@@ -479,7 +491,9 @@ for (const inFlight of [true, false]) {
   test(title, async () => {
     const shown = await setup({ ...empty, today_lessons: [first, second] });
     const paused = inFlight ? shown.server.pauseLessonWrites() : null;
-    const button = within(screen.getByRole('region', { name: 'Today' })).getByRole('button', { name: 'Join lesson' });
+    const button = within(screen.getByRole('region', { name: 'Lessons today' })).getByRole('button', {
+      name: 'Join lesson',
+    });
     button.focus();
     fireEvent.click(button);
     if (paused !== null) {
@@ -501,7 +515,9 @@ for (const inFlight of [true, false]) {
 
 test('a lesson joined from the agenda stays there while the lead is current and its join completes', async () => {
   const shown = await setup({ ...empty, today_lessons: [first, second] });
-  const button = within(screen.getByRole('region', { name: 'Today' })).getByRole('button', { name: 'Join lesson' });
+  const button = within(screen.getByRole('region', { name: 'Lessons today' })).getByRole('button', {
+    name: 'Join lesson',
+  });
   const paused = shown.server.pauseLessonWrites();
   button.focus();
   fireEvent.click(button);

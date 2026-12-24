@@ -32,6 +32,7 @@ export type SectionKey =
 
 export interface Section {
   readonly key: SectionKey;
+  readonly group?: 'frame.teachingGroup' | 'frame.peopleGroup' | 'frame.managementGroup';
   readonly to: string;
   readonly matches: readonly string[];
   readonly Icon: (props: IconProps) => ReactElement;
@@ -41,13 +42,13 @@ const settings: Section = { key: 'settings', to: '/settings/profile', matches: [
 
 export const roleSections: Readonly<Record<Role, readonly Section[]>> = {
   tutor: [
-    { key: 'today', to: '/today', matches: ['/today'], Icon: SunIcon },
+    { key: 'today', group: 'frame.teachingGroup', to: '/today', matches: ['/today'], Icon: SunIcon },
     { key: 'schedule', to: '/schedule', matches: ['/schedule', '/lessons'], Icon: CalendarIcon },
-    { key: 'students', to: '/students', matches: ['/students'], Icon: StudentIcon },
-    { key: 'groups', to: '/groups', matches: ['/groups'], Icon: GroupIcon },
     { key: 'homework', to: '/homework/library', matches: ['/homework', '/bank'], Icon: TaskIcon },
+    { key: 'students', group: 'frame.peopleGroup', to: '/students', matches: ['/students'], Icon: StudentIcon },
+    { key: 'groups', to: '/groups', matches: ['/groups'], Icon: GroupIcon },
     { key: 'messages', to: '/messages', matches: ['/messages'], Icon: ChatIcon },
-    { key: 'finances', to: '/finances', matches: ['/finances'], Icon: WalletIcon },
+    { key: 'finances', group: 'frame.managementGroup', to: '/finances', matches: ['/finances'], Icon: WalletIcon },
   ],
   student: [
     { key: 'home', to: '/home', matches: ['/home'], Icon: HomeIcon },
