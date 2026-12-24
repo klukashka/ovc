@@ -13,6 +13,7 @@ import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { searchDelayMilliseconds } from './AudiencePicker.tsx';
 import { type LibraryItem, fetchLibraryPage, searchLimit, searchTerm } from '../library/api.ts';
+import { DeviceMaterial } from './DeviceMaterial.tsx';
 import { useMaterialTexts } from './materialTexts.ts';
 import { type PickedMaterial, lessonMaterialLimit, libraryPickerKey, pickedFromLibrary } from './materials.ts';
 
@@ -341,9 +342,11 @@ export function MaterialPicker({
 }
 
 export function MaterialsField({
+  busy,
   chosen,
   onChange,
 }: {
+  readonly busy?: boolean;
   readonly chosen: readonly PickedMaterial[];
   readonly onChange: (chosen: readonly PickedMaterial[]) => void;
 }): ReactElement {
@@ -352,6 +355,7 @@ export function MaterialsField({
   const searchField = useRef<HTMLInputElement>(null);
   const focusOnOpen = useRef(false);
   const [opened, setOpened] = useState(false);
+  const [uploadVersion, setUploadVersion] = useState(0);
 
   useEffect(() => {
     if (focusOnOpen.current) {
@@ -366,7 +370,7 @@ export function MaterialsField({
         {texts.materials}
       </legend>
       {opened ? (
-        <MaterialPicker chosen={chosen} searchField={searchField} onChange={onChange} />
+        <MaterialPicker key={uploadVersion} chosen={chosen} searchField={searchField} onChange={onChange} />
       ) : (
         <>
           {chosen.length === 0 ? (
@@ -394,6 +398,20 @@ export function MaterialsField({
           </p>
         </>
       )}
+      {!opened && chosen.length >= lessonMaterialLimit ? (
+        <p className="text-small text-text-muted">{texts.materialsLimit}</p>
+      ) : null}
+      {busy !== undefined ? (
+        <DeviceMaterial
+          disabled={busy || chosen.length >= lessonMaterialLimit}
+          onAdded={(material) => {
+            if (chosen.length < lessonMaterialLimit && !chosen.some((item) => item.id === material.id)) {
+              onChange([...chosen, material]);
+              setUploadVersion((version) => version + 1);
+            }
+          }}
+        />
+      ) : null}
     </fieldset>
   );
 }

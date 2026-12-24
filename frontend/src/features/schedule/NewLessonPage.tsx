@@ -567,7 +567,7 @@ function NewLessonForm({
               )}
             </div>
             <DescriptionField error={problems.message('description')} />
-            <MaterialsField chosen={materials} onChange={setMaterials} />
+            <MaterialsField busy={action.busy} chosen={materials} onChange={setMaterials} />
           </FormStep>
         </form>
         <FormSummary
