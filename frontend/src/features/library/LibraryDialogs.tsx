@@ -641,12 +641,12 @@ export function UploadDialog({
 }: DialogFrame & {
   readonly upload: LibraryUpload | null;
   readonly folderId: string | null;
-  readonly onSaved: (rowKey: string) => void;
+  readonly onSaved: (item: LibraryItem) => void;
 }): ReactElement {
   const headingId = useId();
   const input = useRef<HTMLInputElement>(null);
   const refusedBeforeSending = useRef<HTMLParagraphElement>(null);
-  const saved = useRef<string | null>(null);
+  const saved = useRef<LibraryItem | null>(null);
   const [refusals, setRefusals] = useState(0);
   const openedRefused = upload?.snapshot().kind === 'tooLarge';
   const action = useAction((settled) => {
@@ -708,7 +708,7 @@ function UploadForm({
   readonly folderId: string | null;
   readonly headingId: string;
   readonly input: RefObject<HTMLInputElement | null>;
-  readonly saved: RefObject<string | null>;
+  readonly saved: RefObject<LibraryItem | null>;
   readonly refusals: number;
   readonly action: Action;
   readonly onCancel: () => void;
@@ -722,7 +722,7 @@ function UploadForm({
     action.state.kind === 'refused' && action.state.error.fieldCode('title') !== undefined
       ? nameProblem(t, action.state.error, 'title')
       : undefined;
-  const saveRefusal = materialRefusal(t, action.state);
+  const saveRefusal = isGone(action.state) ? null : materialRefusal(t, action.state);
 
   useEffect(() => {
     if (refusals > 0 && titleError !== undefined) {
@@ -732,6 +732,7 @@ function UploadForm({
 
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>): void {
     event.preventDefault();
+    event.stopPropagation();
     if (state.kind !== 'uploaded') {
       return;
     }
@@ -743,7 +744,7 @@ function UploadForm({
       if (data === undefined) {
         return refusedBy(response, error);
       }
-      saved.current = `material:${data.id}`;
+      saved.current = data;
       await queryClient.invalidateQueries({ queryKey: libraryKey });
       return done;
     });
@@ -756,7 +757,17 @@ function UploadForm({
       </h2>
       <UploadStatus upload={upload} refusedBeforeSending={refusedBeforeSending} />
       {saveRefusal === null ? null : <FormAlert key={refusals}>{saveRefusal}</FormAlert>}
-      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+      <form
+        id={formId}
+        onSubmit={submit}
+        onInput={(event) => {
+          event.stopPropagation();
+        }}
+        onChange={(event) => {
+          event.stopPropagation();
+        }}
+        className="flex flex-col gap-4"
+      >
         <DialogField
           label={t('library.title')}
           name="title"

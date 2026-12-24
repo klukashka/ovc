@@ -5,6 +5,10 @@ import { type Language, isLanguage } from '../../lib/i18n/languages.ts';
 export interface MaterialTexts {
   readonly materials: string;
   readonly noMaterials: string;
+  readonly device: string;
+  readonly uploadHint: string;
+  readonly expiredUpload: string;
+  readonly oneFile: string;
   readonly attachMaterial: string;
   readonly detach: string;
   readonly noLibraryMaterials: string;
@@ -21,6 +25,10 @@ const materialTexts: Readonly<Record<Language, MaterialTexts>> = {
   en: {
     materials: 'Materials',
     noMaterials: 'No materials',
+    device: 'From device',
+    uploadHint: 'Choose or drop one file. Saving adds it to your library even if you discard this lesson.',
+    expiredUpload: 'The upload is no longer available. Choose the file again.',
+    oneFile: 'Choose one file at a time.',
     attachMaterial: 'Attach material',
     detach: 'Detach',
     noLibraryMaterials: 'No materials here',
@@ -35,6 +43,11 @@ const materialTexts: Readonly<Record<Language, MaterialTexts>> = {
   ru: {
     materials: 'Материалы',
     noMaterials: 'Материалов нет',
+    device: 'С устройства',
+    uploadHint:
+      'Выберите или перетащите один файл. После сохранения он останется в библиотеке, даже если вы отмените создание урока.',
+    expiredUpload: 'Загрузка больше недоступна. Выберите файл ещё раз.',
+    oneFile: 'Выберите один файл за раз.',
     attachMaterial: 'Прикрепить материал',
     detach: 'Открепить',
     noLibraryMaterials: 'Здесь нет материалов',

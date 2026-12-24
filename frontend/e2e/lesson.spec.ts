@@ -6,6 +6,7 @@ import { HeldRequests } from './held-requests.ts';
 import type { Deployment } from './deployment.ts';
 import { diagnosedTest as test, expect, seedVerifiedUser } from './fixtures.ts';
 import {
+  worksheetFile,
   attachLessonMaterials,
   createLibraryFolder,
   createLibraryMaterial,
@@ -1373,6 +1374,86 @@ test.describe('lesson materials for a tutor in Russian', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: changedMeanwhile })).toBeFocused();
     expect(await lessonMaterialTitles(deployment, seed.maria, lesson.id)).toEqual(['Рабочий лист']);
+  });
+
+  test('lesson › saving the twentieth file keeps focus on the unavailable device button', async ({
+    page,
+    deployment,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Мария');
+    const titles = Array.from({ length: 19 }, (_, index) => `Лист ${String(index + 1)}`);
+    await inSeedBatches(
+      titles.length,
+      (index) => createLibraryMaterial(deployment, tutor, `Лист ${String(index + 1)}`),
+      uploadSeedBatchSize,
+    );
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/schedule/new');
+    const form = newLessonDialog(page);
+    await form.getByRole('button', { name: 'Прикрепить материал' }).click();
+    for (const title of titles) await libraryChoice(form, title).check();
+    const device = form.getByRole('button', { name: 'С устройства' });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), device.click()]);
+    await chooser.setFiles(worksheetFile);
+    const upload = page.getByRole('dialog', { name: 'Загрузить материал' });
+
+    await upload.getByRole('button', { name: 'Сохранить' }).click();
+
+    await expect(device).toBeFocused();
+    await expect(device).toHaveAttribute('aria-disabled', 'true');
+    await expect(form.getByRole('checkbox', { checked: true })).toHaveCount(20);
+  });
+
+  test('lesson › cancelling a dropped file leaves the lesson draft unchanged', async ({ page, deployment }) => {
+    const maria = await seedVerifiedUser(deployment, 'Мария');
+    await signInThroughTheApi(page, maria);
+    await page.goto('/schedule/new');
+    const form = newLessonDialog(page);
+    await form.getByLabel('Название').fill('Алгебра');
+    const device = form.getByRole('button', { name: 'С устройства' });
+    await device.click({ trial: true });
+    const prevented = await device.evaluate(
+      (element, bytes) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([new Uint8Array(bytes)], 'test.pdf', { type: 'application/pdf' }));
+        const event = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer });
+        element.dispatchEvent(event);
+        return event.defaultPrevented;
+      },
+      [...worksheetFile.buffer],
+    );
+    const upload = page.getByRole('dialog', { name: 'Загрузить материал' });
+    await upload.getByText(/Файл загружен/).waitFor();
+
+    await page.keyboard.press('Escape');
+
+    expect(prevented).toBe(true);
+    await expect(device).toBeFocused();
+    await expect(form.getByText('Материалов нет')).toBeVisible();
+    await expect(form.getByLabel('Название')).toHaveValue('Алгебра');
+  });
+
+  test('lesson › saving a device file selects the library material without submitting the lesson', async ({
+    page,
+    deployment,
+  }) => {
+    const maria = await seedVerifiedUser(deployment, 'Мария');
+    await signInThroughTheApi(page, maria);
+    await page.goto('/schedule/new');
+    const form = newLessonDialog(page);
+    const upload = page.getByRole('dialog', { name: 'Загрузить материал' });
+    const device = form.getByRole('button', { name: 'С устройства' });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), device.click()]);
+    await chooser.setFiles(worksheetFile);
+    await upload.getByLabel('Название').fill('Лист из файла');
+
+    await upload.getByRole('button', { name: 'Сохранить' }).click();
+
+    await expect(upload).toBeHidden();
+    await expect(device).toBeFocused();
+    await expect(form.getByText('Лист из файла', { exact: true })).toBeVisible();
+    await expect(form.getByRole('alert')).toHaveCount(0);
+    await expect(newLessonHeading(page)).toBeVisible();
   });
 
   test('lesson › Attach material in New lesson opens the picker on its search field', async ({ page, deployment }) => {

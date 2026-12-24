@@ -332,7 +332,7 @@ export function QuickCreateLesson({
           <DescriptionField error={problems.message('description')} />
           <details>
             <summary className="cursor-pointer py-3 text-label">{texts.materials}</summary>
-            <MaterialsField chosen={materials} onChange={setMaterials} />
+            <MaterialsField busy={action.busy} chosen={materials} onChange={setMaterials} />
           </details>
           {error?.code === 'email_not_verified' ? <Refusal state={action.state} confirmation="schedule" /> : null}
           {refusal === null ? null : <FormAlert key={creation.refusals}>{refusal}</FormAlert>}
