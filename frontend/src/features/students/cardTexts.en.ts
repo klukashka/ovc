@@ -25,6 +25,7 @@ export const studentCardTexts = {
   noGroups: 'No groups',
   details: 'Name and email',
   displayName: 'Name',
+  scheduleColour: 'Lesson colour in my schedule',
   emailChangeHint: 'Changing the email stops the old link and creates a new one.',
   save: 'Save',
   saved: 'Saved.',

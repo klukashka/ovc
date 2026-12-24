@@ -563,3 +563,28 @@ func anotherTutorsLessonWrite(method string, suffix string, body string) denialC
 		return outOfScope, random
 	}
 }
+
+func TestTutorScheduleColourDoesNotRecolourStudentCalendar(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	parties := h.visibilityParties(t)
+	_, stranger := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 4, outsiderTutorEmail)
+	h.scheduled(t, parties.tutorToken, oneOffFor(parties.card, "2030-03-12", "18:00"))
+
+	patch := func(token, body string) response {
+		return h.cardCall(t, token, http.MethodPatch, parties.card, "", body)
+	}
+	foreign := patch(stranger, `{"schedule_colour":"ink"}`)
+	invalid := patch(parties.tutorToken, `{"schedule_colour":"pink"}`)
+	saved := patch(parties.tutorToken, `{"schedule_colour":"teal"}`)
+	kept := patch(parties.tutorToken, `{"notes":"Updated"}`)
+	teacher := h.calendarOf(t, parties.tutorToken, calendarFrom, calendarTo).Items[0].Audience.Colour
+	student := h.calendarOf(t, parties.studentToken, calendarFrom, calendarTo).Items[0].Audience.Colour
+
+	h.mustAnswer(t, foreign, http.StatusNotFound)
+	h.mustAnswer(t, invalid, http.StatusUnprocessableEntity)
+	h.mustAnswer(t, saved, http.StatusOK)
+	if !strings.Contains(kept.body, `"schedule_colour":"teal"`) || teacher == nil || *teacher != "teal" || student == nil || *student != "clay" {
+		t.Fatal("independent schedule colours were not preserved")
+	}
+}

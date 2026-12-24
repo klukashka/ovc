@@ -152,6 +152,7 @@ Slice 4 adds three row-level `AFTER` triggers, so every path that revokes a sess
 | `email_set_at` | the time the card's current email was entered or changed, or, on the new card of a removal, the removal time; set exactly when `email` is set; the 90-day erasure counts from it (pending owner review) |
 | `email_erased_at` | the erasure marker: set by the 90-day erasure on an `invited` card, and cleared when the tutor enters an email and by every transaction that moves the card out of `invited` (a withdrawal, a tutor's deletion, a link); while it is set, regenerating and sending are refused (pending owner review) |
 | `colour` | one of the eight palette keys |
+| `schedule_colour` | optional tutor-only palette override for individual lessons, cleared on discard |
 | `notes` | tutor-only, up to 10,000 characters, empty by default |
 | `create_key` | the `Idempotency-Key` of the creating request, nullable |
 | `linked_at`, `ended_at`, `discarded_at` | |

@@ -4692,6 +4692,8 @@ export interface components {
             linked_at: string | null;
             notes: string;
             /** @enum {string} */
+            schedule_colour?: "clay" | "slate" | "moss" | "plum" | "ochre" | "teal" | "rust" | "ink";
+            /** @enum {string} */
             state: "invited" | "provisional" | "reclaim_pending" | "active" | "ended";
         };
         StudentCardCounts: {
@@ -4729,6 +4731,8 @@ export interface components {
             /** Format: int64 */
             open_assignments: number;
             /** @enum {string} */
+            schedule_colour?: "clay" | "slate" | "moss" | "plum" | "ochre" | "teal" | "rust" | "ink";
+            /** @enum {string} */
             state: "invited" | "provisional" | "reclaim_pending" | "active" | "ended";
         };
         StudentCardPage: {
@@ -4740,6 +4744,8 @@ export interface components {
             display_name?: string;
             email?: string | null;
             notes?: string;
+            /** @enum {string} */
+            schedule_colour?: "clay" | "slate" | "moss" | "plum" | "ochre" | "teal" | "rust" | "ink";
         };
         StudentCardSummary: {
             account: components["schemas"]["CardAccount"] | null;
@@ -25513,9 +25519,12 @@ export const registerRequestRoleValues: ReadonlyArray<FlattenedDeepRequired<comp
 export const sentJoinRequestStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SentJoinRequest"]["state"]> = ["pending", "accepted", "not_accepted", "expired"];
 export const studentAssignmentItemStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentAssignmentItem"]["status"]> = ["not_started", "draft", "submitted", "returned", "checked", "closed"];
 export const studentCardEnded_byValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCard"]["ended_by"]> = ["tutor", "student", "deletion"];
+export const studentCardSchedule_colourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCard"]["schedule_colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const studentCardStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCard"]["state"]> = ["invited", "provisional", "reclaim_pending", "active", "ended"];
 export const studentCardDetailEnded_byValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCardDetail"]["ended_by"]> = ["tutor", "student", "deletion"];
+export const studentCardDetailSchedule_colourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCardDetail"]["schedule_colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const studentCardDetailStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCardDetail"]["state"]> = ["invited", "provisional", "reclaim_pending", "active", "ended"];
+export const studentCardPatchSchedule_colourValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCardPatch"]["schedule_colour"]> = ["clay", "slate", "moss", "plum", "ochre", "teal", "rust", "ink"];
 export const studentCardSummaryEnded_byValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCardSummary"]["ended_by"]> = ["tutor", "student", "deletion"];
 export const studentCardSummaryStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentCardSummary"]["state"]> = ["invited", "provisional", "reclaim_pending", "active", "ended"];
 export const studentFinanceEntryAttendanceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudentFinanceEntry"]["attendance"]> = ["present", "absent_free", "absent_charged", "not_held"];

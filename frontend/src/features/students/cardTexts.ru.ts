@@ -27,6 +27,7 @@ export const studentCardTexts: StudentCardTexts = {
   noGroups: 'Групп нет',
   details: 'Имя и email',
   displayName: 'Имя',
+  scheduleColour: 'Цвет уроков в моём расписании',
   emailChangeHint: 'Если изменить email, старая ссылка перестанет работать и появится новая.',
   save: 'Сохранить',
   saved: 'Сохранено.',

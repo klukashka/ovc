@@ -9,7 +9,14 @@ import type { Me } from '../../lib/api/session.ts';
 import { localDateOf } from '../../lib/time/localDates.ts';
 import type { CalendarItem } from './api.ts';
 import { formatClock, formatDay } from './calendarFormat.ts';
-import { LessonMovedWord, LessonStatusWord, LessonTitle, TutorLabel, audienceLabel } from './LessonParts.tsx';
+import {
+  LessonMovedWord,
+  LessonStatusWord,
+  LessonTitle,
+  TutorLabel,
+  audienceLabel,
+  surfaceOf,
+} from './LessonParts.tsx';
 
 export function lessonWhen(t: TFunction, item: CalendarItem, me: Me): string {
   const day = formatDay(localDateOf(Date.parse(item.starts_at), me.timezone), me.language);
@@ -69,7 +76,7 @@ export function LessonList({
           <li key={item.id} data-row={item.id}>
             <Link
               to={`/lessons/${encodeURIComponent(item.id)}`}
-              className={`flex min-h-11 min-w-0 flex-col gap-0.5 rounded-sm border border-l-4 border-border bg-surface px-3 py-2 text-small hover:border-border-strong ${edge}`}
+              className={`flex min-h-11 min-w-0 flex-col gap-0.5 rounded-sm border border-l-4 border-border ${surfaceOf(item)} px-3 py-2 text-small hover:border-border-strong ${edge}`}
             >
               <span className="tabular font-semibold">{lessonWhen(t, item, me)}</span>
               <span className="text-strong">

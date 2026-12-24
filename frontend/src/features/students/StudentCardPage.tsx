@@ -47,7 +47,9 @@ import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { useNavigateAfterEffects } from '../../routes/effectNavigation.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
-import { groupsKey } from '../groups/api.ts';
+import { ColourField } from '../groups/ColourField.tsx';
+import { calendarKey, lessonsKey } from '../schedule/keys.ts';
+import { groupsKey, isGroupColour } from '../groups/api.ts';
 import { LessonList } from '../schedule/LessonList.tsx';
 import { ScheduleLessonAction, useFocusHeadingWhenFilled } from '../schedule/ScheduleLessonAction.tsx';
 import { phoneLayoutQuery, useMediaQuery } from '../../app/context.ts';
@@ -185,13 +187,18 @@ function DetailsDialog({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const displayName = stringField(data, 'display_name');
+    const colour = data.get('colour');
+    const colourPatch: StudentCardPatch =
+      typeof colour === 'string' && isGroupColour(colour) && colour !== card.schedule_colour
+        ? { schedule_colour: colour }
+        : {};
     if (!emailEditable) {
-      save({ display_name: displayName });
+      save({ display_name: displayName, ...colourPatch });
       return;
     }
     const email = stringField(data, 'email').trim();
     const emailPatch: StudentCardPatch = email === (card.email ?? '') ? {} : { email: email === '' ? null : email };
-    save({ display_name: displayName, ...emailPatch });
+    save({ display_name: displayName, ...colourPatch, ...emailPatch });
   }
 
   return (
@@ -219,6 +226,11 @@ function DetailsDialog({
           reloads={reloads}
           hint={t('studentInvitation.add.displayNameHint')}
           error={fieldMessage(t, error, 'display_name')}
+        />
+        <ColourField
+          defaultColour={card.schedule_colour ?? ''}
+          label={t('studentCard.scheduleColour')}
+          reloads={reloads}
         />
         {emailEditable ? (
           <TextField
@@ -1300,6 +1312,8 @@ export function StudentCardPage(): ReactElement {
   const handlers: CardHandlers = {
     onChanged: (card) => {
       keepLessons(card);
+      void queryClient.invalidateQueries({ queryKey: calendarKey });
+      void queryClient.invalidateQueries({ queryKey: lessonsKey });
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: studentsKey, refetchType: 'none' });
     },

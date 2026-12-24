@@ -2219,7 +2219,15 @@ test.describe('schedule for a tutor in Russian', () => {
     await expect(lesson).toHaveAttribute('data-status', 'scheduled');
     await expect(lesson).not.toContainText('Идёт сейчас');
     await expect(lesson).toHaveClass(/(?:^| )bg-clay\/10(?: |$)/);
-    await expect(lesson).toHaveCSS('background-color', /^(?:oklab\(.+ \/ 0\.1\)|rgba\(110, 61, 34, 0\.1\))$/);
+    const tint = await lesson.evaluate((element) => {
+      const sample = document.createElement('span');
+      sample.style.backgroundColor = 'color-mix(in oklab, #6e3d22 10%, transparent)';
+      element.append(sample);
+      const colour = getComputedStyle(sample).backgroundColor;
+      sample.remove();
+      return colour;
+    });
+    await expect(lesson).toHaveCSS('background-color', tint);
   });
 
   test('schedule › a title with bidirectional controls stays verbatim on the block and isolated in its tooltip', async ({

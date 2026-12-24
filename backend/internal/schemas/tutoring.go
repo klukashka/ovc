@@ -112,6 +112,7 @@ func (StudentCardSummary) TransformSchema(_ huma.Registry, schema *huma.Schema) 
 }
 
 type StudentCard struct {
+	ScheduleColour *domain.Colour `json:"schedule_colour,omitempty" enum:"clay,slate,moss,plum,ochre,teal,rust,ink"`
 	CardFields
 	Notes      string          `json:"notes"`
 	Invitation *CardInvitation `json:"invitation"`
@@ -186,9 +187,10 @@ func (NullableEmail) Schema(huma.Registry) *huma.Schema {
 }
 
 type StudentCardPatch struct {
-	DisplayName *string       `json:"display_name,omitempty" minLength:"1" maxLength:"100"`
-	Email       NullableEmail `json:"email,omitempty"`
-	Notes       *string       `json:"notes,omitempty" maxLength:"10000"`
+	ScheduleColour *domain.Colour `json:"schedule_colour,omitempty" enum:"clay,slate,moss,plum,ochre,teal,rust,ink"`
+	DisplayName    *string        `json:"display_name,omitempty" minLength:"1" maxLength:"100"`
+	Email          NullableEmail  `json:"email,omitempty"`
+	Notes          *string        `json:"notes,omitempty" maxLength:"10000"`
 }
 
 type RegeneratedInvitation struct {

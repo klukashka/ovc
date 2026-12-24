@@ -889,6 +889,23 @@ test.describe('in English with the dark theme', () => {
     expect(await shownLink(page.getByRole('main'))).not.toBe(invited.link);
   });
 
+  test('student card › the schedule colour remains selected after a reload', async ({ page, deployment }) => {
+    const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
+    const card = await createCard(deployment, pavel, 'Boris', newTestAccount('Boris', 'student').email);
+    await signInThroughTheApi(page, pavel);
+    await page.goto(`/students/${card.id}`);
+    await chooseFromPageMenu(page, 'Card actions', 'Name and email…');
+    const dialog = page.getByRole('dialog', { name: 'Name and email' });
+    await dialog.locator('input[value="teal"]').check();
+
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.reload();
+    await chooseFromPageMenu(page, 'Card actions', 'Name and email…');
+
+    await expect(dialog.locator('input[value="teal"]')).toBeChecked();
+  });
+
   test('student card › Name and email… edits the name in a dialog that opens on its first field and closes onto Saved', async ({
     page,
     deployment,

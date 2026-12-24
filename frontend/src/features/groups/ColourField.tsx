@@ -23,9 +23,11 @@ const colourAccess: FieldAccess<HTMLFieldSetElement> = {
 
 export function ColourField({
   defaultColour,
+  label,
   reloads = 0,
 }: {
-  readonly defaultColour: GroupColour;
+  readonly defaultColour: GroupColour | '';
+  readonly label?: string;
   readonly reloads?: number;
 }): ReactElement {
   const { t } = useTranslation();
@@ -36,7 +38,7 @@ export function ColourField({
   return (
     <fieldset ref={fieldset} aria-labelledby={legendId} className="flex flex-col gap-2">
       <legend id={legendId} className="text-label">
-        {t('groups.colour')}
+        {label ?? t('groups.colour')}
       </legend>
       <div className="flex flex-wrap gap-1">
         {groupColours.map((colour) => {
