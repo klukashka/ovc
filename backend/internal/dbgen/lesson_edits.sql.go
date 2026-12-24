@@ -48,11 +48,11 @@ func (q *Queries) CancelLessonsByTutor(ctx context.Context, arg CancelLessonsByT
 
 const createSplitLessonSeries = `-- name: CreateSplitLessonSeries :exec
 INSERT INTO lesson_series (
-    id, tutor_id, relationship_id, group_id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count,
+    id, tutor_id, relationship_id, group_id, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, count,
     title, description, materialised_until, split_from_series_id, created_at, updated_at
 )
 SELECT
-    $1::uuid, original.tutor_id, coalesce($2::uuid, original.relationship_id), original.group_id, original.weekdays, $3::time,
+    $1::uuid, original.tutor_id, coalesce($2::uuid, original.relationship_id), original.group_id, original.weekdays, original.interval_weeks, coalesce(original.cycle_origin, original.first_date), $3::time,
     $4::smallint, original.timezone, $5::date, $6::date, $7::smallint,
     $8::text, $9::text, original.materialised_until, original.id,
     $10::timestamptz, $10::timestamptz
@@ -181,13 +181,15 @@ func (q *Queries) IsOnLessonRoster(ctx context.Context, arg IsOnLessonRosterPara
 }
 
 const listLessonSeriesViews = `-- name: ListLessonSeriesViews :many
-SELECT id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count FROM lesson_series
+SELECT id, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, count FROM lesson_series
 WHERE id = ANY ($1::uuid[])
 `
 
 type ListLessonSeriesViewsRow struct {
 	ID              domain.SeriesID
 	Weekdays        []int16
+	IntervalWeeks   int16
+	CycleOrigin     pgtype.Date
 	LocalStart      pgtype.Time
 	DurationMinutes int16
 	Timezone        string
@@ -208,6 +210,8 @@ func (q *Queries) ListLessonSeriesViews(ctx context.Context, ids []pgtype.UUID) 
 		if err := rows.Scan(
 			&i.ID,
 			&i.Weekdays,
+			&i.IntervalWeeks,
+			&i.CycleOrigin,
 			&i.LocalStart,
 			&i.DurationMinutes,
 			&i.Timezone,
@@ -368,7 +372,7 @@ func (q *Queries) LockLessonsForEdit(ctx context.Context, arg LockLessonsForEdit
 }
 
 const lockTutorSeriesForEdit = `-- name: LockTutorSeriesForEdit :one
-SELECT id, weekdays, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
+SELECT id, weekdays, interval_weeks, cycle_origin, local_start, duration_minutes, timezone, first_date, end_date, count, title, description, materialised_until, ended_at
 FROM lesson_series
 WHERE id = $1 AND tutor_id = $2
 FOR UPDATE
@@ -382,6 +386,8 @@ type LockTutorSeriesForEditParams struct {
 type LockTutorSeriesForEditRow struct {
 	ID                domain.SeriesID
 	Weekdays          []int16
+	IntervalWeeks     int16
+	CycleOrigin       pgtype.Date
 	LocalStart        pgtype.Time
 	DurationMinutes   int16
 	Timezone          string
@@ -400,6 +406,8 @@ func (q *Queries) LockTutorSeriesForEdit(ctx context.Context, arg LockTutorSerie
 	err := row.Scan(
 		&i.ID,
 		&i.Weekdays,
+		&i.IntervalWeeks,
+		&i.CycleOrigin,
 		&i.LocalStart,
 		&i.DurationMinutes,
 		&i.Timezone,

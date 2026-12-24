@@ -78,6 +78,10 @@ func (r *router) registerSchedule() {
 	calendar.Errors = errorsOf(http.StatusUnauthorized, http.StatusNotFound)
 	register(r, calendar, AudienceUnverifiedOK, r.calendar)
 
+	preview := operation("lessons-preview", http.MethodPost, lessonsPath+"/preview")
+	preview.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound)
+	register(r, preview, AudienceTutor, r.previewLessons)
+
 	create := operation("lessons-create", http.MethodPost, lessonsPath)
 	create.DefaultStatus = http.StatusCreated
 	create.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests)
@@ -156,7 +160,7 @@ func (r *router) createLessons(ctx context.Context, input *createLessonsInput) (
 	}
 	request := schedule.NewLesson{
 		Title: input.Body.Title, Description: input.Body.Description, Date: input.Body.Date, Start: input.Body.Start,
-		DurationMinutes: input.Body.DurationMinutes, Weekdays: input.Body.Weekdays, EndDate: input.Body.EndDate, Count: input.Body.Count,
+		DurationMinutes: input.Body.DurationMinutes, OpenEnded: input.Body.OpenEnded, IntervalWeeks: input.Body.IntervalWeeks, Weekdays: input.Body.Weekdays, EndDate: input.Body.EndDate, Count: input.Body.Count,
 		AllowOverlap: input.Body.AllowOverlap,
 	}
 	materials, err := materialIDs(input.Body.MaterialIDs)
@@ -351,7 +355,7 @@ func createdBody(created schedule.Created) schemas.CreatedLessons {
 
 func seriesBody(series schedule.SeriesView) *schemas.LessonSeries {
 	body := &schemas.LessonSeries{
-		ID: series.ID.String(), Weekdays: make([]int, 0, len(series.Weekdays)), Start: series.Start.String(), DurationMinutes: series.DurationMinutes,
+		ID: series.ID.String(), IntervalWeeks: series.IntervalWeeks, Weekdays: make([]int, 0, len(series.Weekdays)), Start: series.Start.String(), DurationMinutes: series.DurationMinutes,
 		Timezone: series.Timezone, FirstDate: series.First.String(), Count: series.Count,
 	}
 	for _, day := range series.Weekdays {
@@ -450,4 +454,29 @@ func (r *router) scheduleError(ctx context.Context, event string, err error) err
 		return NewError(ctx, domain.ErrorServiceUnavailable)
 	}
 	return r.internal(ctx, event, err)
+}
+
+type previewLessonsInput struct {
+	ContentType string `header:"Content-Type"`
+	Body        schemas.LessonPreview
+}
+type previewLessonsOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         schemas.LessonPreviewDates
+}
+
+func (r *router) previewLessons(ctx context.Context, input *previewLessonsInput) (*previewLessonsOutput, error) {
+	if err := requireJSON(ctx, input.ContentType); err != nil {
+		return nil, err
+	}
+	body := input.Body
+	dates, err := r.schedule.PreviewLessons(ctx, tutorActorFrom(ctx), schedule.NewLesson{Date: body.Date, Start: body.Start, Weekdays: body.Weekdays, IntervalWeeks: body.IntervalWeeks, EndDate: body.EndDate, OpenEnded: body.OpenEnded})
+	if err != nil {
+		return nil, r.scheduleError(ctx, "lessons.preview.failed", err)
+	}
+	result := make([]string, 0, len(dates))
+	for _, date := range dates {
+		result = append(result, date.String())
+	}
+	return &previewLessonsOutput{CacheControl: noStore, Body: schemas.LessonPreviewDates{Dates: result}}, nil
 }

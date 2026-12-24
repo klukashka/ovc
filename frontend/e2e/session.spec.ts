@@ -96,8 +96,11 @@ test('signing in follows next, signing out returns to sign-in that a reload keep
   tutor,
 }) => {
   await page.goto('/schedule?week=3');
+  const calendar = trafficAfterReady(page, ['/api/v1/calendar']);
+  await calendar.initialize();
   await signInThroughTheForm(page, tutor.email, tutor.password);
   await expect(page.getByRole('heading', { level: 1, name: 'Расписание' })).toBeVisible();
+  await expectReadyForNavigation(page, calendar);
   const signedInUrl = page.url();
   const signedInStorage = await browserStorage(page);
   await signOutThroughTheMenu(page);

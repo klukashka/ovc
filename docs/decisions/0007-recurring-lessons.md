@@ -16,7 +16,8 @@ Tutors teach the same student at the same local time every week. Tutors and stud
   - weekdays and a local start time;
   - the duration;
   - the tutor's IANA timezone at creation;
-  - a start date and either an end date or a lesson count.
+  - a start date and a week interval from 1 to 52. The first week begins on the Monday containing the start date. A split preserves this cycle independently of the split date.
+  - an inclusive end date or an explicit choice to keep repeating until stopped. Existing counted series and clients retain their count semantics. The creation form no longer offers a count. This amendment and the interval are pending owner review.
 - **Occurrences are materialised as lesson rows**, for the full series when it has a count or ends within 12 weeks, and otherwise on a rolling 12-week horizon extended by the worker. Each occurrence's UTC start is computed from the local time in the series' timezone, so a daylight-saving change keeps the local time and moves the UTC instant.
 - **Edits are scoped.** "This lesson" changes one occurrence, which then keeps its own values and no longer follows later series edits for those fields. "This and following" splits the series at that occurrence: the original ends before it, and a new series starts with the new values. Past occurrences never change.
 - **Cancelling** an occurrence keeps the row with status `cancelled`. Cancelling the series cancels future occurrences.

@@ -249,6 +249,12 @@ async function expectNothingStoredContaining(page: Page, text: string): Promise<
   expect(decodeURIComponent(stored.address)).not.toContain(text);
 }
 
+async function stopReconnectsBeforeTeardown(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /Account menu/ }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.waitForURL('/login');
+}
+
 function refusedApiReads(page: Page): string[] {
   const refused: string[] = [];
   page.on('response', (response) => {
@@ -1113,6 +1119,8 @@ test.describe('in English with the dark theme', () => {
     expect
       .soft([...refusedReads].sort())
       .toEqual([`GET 404 /api/v1/students/${card.id}`, `GET 404 /api/v1/students/${card.id}/lessons?cursor`].sort());
+    await socketSlots.expectPageSocketsRefused();
+    await stopReconnectsBeforeTeardown(page);
     await socketSlots.expectPageSocketsRefused();
     await diagnostics.finishHttpPhase();
     await diagnostics.closeContext(page.context());

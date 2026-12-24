@@ -20,10 +20,12 @@ export const lessonPageTexts: LessonPageTexts = {
   members: 'Участники',
   tutor: 'Репетитор',
   series: 'Серия',
+  frequency:
+    '{interval, plural, =1 {Каждую неделю} one {Раз в # неделю} few {Раз в # недели} many {Раз в # недель} other {Раз в # недели}}',
   seriesCount:
-    'Каждую неделю: {weekdays} в {time}, {count, plural, one {всего # урок} few {всего # урока} many {всего # уроков} other {всего # урока}}',
-  seriesUntil: 'Каждую неделю: {weekdays} в {time}, до {date}',
-  seriesWeekly: 'Каждую неделю: {weekdays} в {time}',
+    '{frequency}: {weekdays} в {time}, {count, plural, one {всего # урок} few {всего # урока} many {всего # уроков} other {всего # урока}}',
+  seriesUntil: '{frequency}: {weekdays} в {time}, до {date}',
+  seriesWeekly: '{frequency}: {weekdays} в {time}',
   seriesZone: '{rule} (по времени {city})',
   seriesOffset: '{rule} (по {offset})',
   edit: 'Изменить урок',

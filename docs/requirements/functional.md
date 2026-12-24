@@ -42,7 +42,7 @@ Specified in [groups](../../knowledge/specs/accounts.md#groups).
 ## FR-4 Schedule and lessons
 
 - **FR-4.1** A tutor schedules a one-off lesson for one student or one group with a title, start, duration and optional description and materials. The tutor can override the lesson price, mark the lesson free and keep a private note. (finance stage, pending owner review)
-- **FR-4.2** A tutor schedules a weekly series on one or more weekdays with an end date or a number of lessons. Lessons keep their local wall-clock time across daylight-saving changes in the timezone the tutor had when creating the series.
+- **FR-4.2** A tutor schedules lessons on one or more weekdays every 1–52 weeks until an inclusive date or until stopped. The form previews up to five future dates. Previously counted series keep their lesson count (pending owner review). Lessons keep their local wall-clock time across daylight-saving changes in the timezone the tutor had when creating the series.
 - **FR-4.3** A tutor edits or cancels a single lesson, or this and all following lessons of a series. The time and audience of past lessons are never changed; materials and assignments can still be linked to them.
 - **FR-4.4** The tutor is warned when a new or moved lesson overlaps another of their lessons.
 - **FR-4.5** Every user sees a calendar of their lessons (week and month on wide screens, an agenda list on narrow screens) in their own timezone. When the other party's timezone differs, the lesson page also shows the lesson in that timezone: the student's for the tutor of a one-to-one lesson, the tutor's for students.
