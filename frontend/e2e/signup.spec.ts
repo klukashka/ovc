@@ -6,7 +6,7 @@ import {
   unverifiedTutorTodayQueryPaths,
   expectReadyForNavigation,
 } from './realtime.ts';
-import type { BrowserContext, Page, Request, Response, Route, Frame } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Request, Response, Route, Frame } from '@playwright/test';
 
 import type { ObservedBrowser } from './browser-diagnostics.ts';
 
@@ -24,6 +24,48 @@ import { diagnosedTest as test, expect, seedVerifiedUser, signUpAndConfirmTutor 
 import { recordLazyChunkAddresses } from './observers.ts';
 
 test.use({ locale: 'ru-RU' });
+
+for (const [language, message] of [
+  ['ru', 'Чтобы продолжить, подтвердите согласие на обработку персональных данных.'],
+  ['en', 'To continue, consent to the processing of your personal data.'],
+] as const) {
+  test.describe(`missing consent (${language})`, () => {
+    test.use({ locale: language === 'ru' ? 'ru-RU' : 'en-US' });
+    async function fillForm(page: Page): Promise<Locator> {
+      const account = newTestAccount('Tutor');
+      await page.goto('/signup/tutor');
+      await page.locator('input[name=name]').fill(account.name);
+      await page.locator('input[name=email]').fill(account.email);
+      await page.locator('input[name=password]').fill(account.password);
+      const consent = page.locator('input[name=consent]');
+      return consent;
+    }
+
+    test('uses the interface language', async ({ page }) => {
+      let registrations = 0;
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/v1/auth/register') registrations++;
+      });
+      const consent = await fillForm(page);
+
+      await page.locator('form button[type=submit]').click();
+
+      await expect(consent).toBeFocused();
+      await expect(consent).toHaveAccessibleDescription(message);
+      expect(registrations).toBe(0);
+    });
+
+    test('clears the consent warning when checked', async ({ page }) => {
+      const consent = await fillForm(page);
+      await page.locator('form button[type=submit]').click();
+      await page.getByText(message).waitFor();
+
+      await consent.check();
+
+      await expect(page.getByText(message)).toHaveCount(0);
+    });
+  });
+}
 
 function emailedLink(messages: readonly SentMailLinks[], path: string): string {
   const link = messages
