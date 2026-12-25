@@ -1,14 +1,17 @@
 import type { NewLessonFormTexts } from './newLessonTexts.ts';
 
 export const newLessonFormTexts: NewLessonFormTexts = {
+  daysHint: 'Выберите хотя бы один день недели.',
+  useDate: 'Выбрать {date}',
   quick: {
     endDate: 'Дата окончания урока',
     endTime: 'Окончание',
-    fold: 'К сетке',
+    fold: 'К расписанию',
+    invalidStart: 'Выберите время начала с шагом 5 минут.',
     invalidRange: 'Выберите длительность от 15 минут до 4 часов с шагом 5 минут.',
 
     moreOptions: 'Ещё параметры',
-    close: 'Закрыть создание урока',
+    close: 'Удалить черновик',
     slot: '{date}, {time}',
   },
   back: {

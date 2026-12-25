@@ -519,7 +519,7 @@ test.describe('schedule for a tutor in Russian', () => {
       await dialog.getByLabel('Название').fill('Особый урок');
       await dialog.getByLabel('Длительность, минут').fill('90');
 
-      await dialog.getByRole('button', { name: 'К сетке' }).click();
+      await dialog.getByRole('button', { name: 'К расписанию' }).click();
       await page.locator('[data-part="selected-slot"]').first().click();
 
       const form = quickDialog(page);
@@ -557,7 +557,7 @@ test.describe('schedule for a tutor in Russian', () => {
       const dialog = await openQuick(page, date);
       await dialog.getByRole('button', { name: 'Разговорная группа', exact: true }).click();
 
-      await dialog.getByRole('button', { name: 'К сетке' }).click();
+      await dialog.getByRole('button', { name: 'К расписанию' }).click();
       await page.locator('[data-part="selected-slot"]').first().click();
 
       await expect(page.getByLabel('Название')).toHaveValue('Урок Разговорная группа');
@@ -576,7 +576,7 @@ test.describe('schedule for a tutor in Russian', () => {
       await page.goto(weekAddress(date));
       const dialog = await openQuick(page, date);
       await dialog.getByRole('button', { name: 'Разговорная группа', exact: true }).click();
-      await dialog.getByRole('button', { name: 'К сетке' }).click();
+      await dialog.getByRole('button', { name: 'К расписанию' }).click();
       await page.locator('[data-part="selected-slot"]').first().click();
       await dialog.waitFor();
       await page.getByRole('button', { name: 'Изменить', exact: true }).click();
@@ -595,7 +595,7 @@ test.describe('schedule for a tutor in Russian', () => {
       await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
       await dialog.getByLabel('Название').fill('Особый урок');
       await dialog.getByLabel('Длительность, минут').fill('90');
-      await dialog.getByRole('button', { name: 'К сетке' }).click();
+      await dialog.getByRole('button', { name: 'К расписанию' }).click();
       await page.locator('[data-part="selected-slot"]').first().click();
       await dialog.waitFor();
       await pageSettled(page);
@@ -682,6 +682,7 @@ test.describe('schedule for a tutor in Russian', () => {
       const { dialog } = await prepareQuick(page, deployment, control);
 
       await dialog.getByLabel('Повторять', { exact: true }).selectOption('2');
+      await dialog.getByText(/Ближайшие занятия/).waitFor();
       await dialog.locator('[name="series_end"]').selectOption('never');
 
       await expect(dialog.getByText(/Ближайшие занятия/)).toBeVisible();
@@ -878,7 +879,7 @@ test.describe('schedule for a tutor in Russian', () => {
         if (dismissal === 'Escape') {
           await page.keyboard.press('Escape');
         } else if (dismissal === 'the close button') {
-          await dialog.getByRole('button', { name: 'Закрыть создание урока' }).click();
+          await dialog.getByRole('button', { name: 'Удалить черновик' }).click();
         } else {
           await page.mouse.click(point.x, point.y);
         }
@@ -1157,11 +1158,11 @@ test.describe('schedule for a tutor in Russian', () => {
           }
 
           await expect(dialog).toBeVisible();
-          await expect(dialog.getByRole('button', { name: 'Закрыть создание урока' })).toHaveAttribute(
+          await expect(dialog.getByRole('button', { name: 'Удалить черновик' })).toHaveAttribute(
             'aria-disabled',
             'true',
           );
-          await expect(dialog.getByRole('button', { name: 'К сетке' })).toHaveAttribute('aria-disabled', 'true');
+          await expect(dialog.getByRole('button', { name: 'К расписанию' })).toHaveAttribute('aria-disabled', 'true');
           await expect(submit).toHaveAttribute('aria-busy', 'true');
           if (dismissal === 'Escape') await expect(submit).toBeFocused();
           await expect(dialog.getByText('Анна', { exact: true })).toBeVisible();
@@ -1426,6 +1427,82 @@ test.describe('schedule for a tutor in Russian', () => {
     );
   });
 
+  test('schedule › failed submit keeps invalid end time visible and focused', async ({ page, deployment, control }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(date));
+    const form = await openNewLesson(page);
+    await fillOneOffLesson(form, 'Анна', date, '23:00');
+    const end = form.getByLabel('Окончание', { exact: true });
+    await end.fill('23:05');
+
+    await form.getByRole('button', { name: 'Создать урок' }).click();
+
+    await expect(end).toBeFocused();
+    await expect(end).toHaveValue('23:05');
+    await expect(end).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test('schedule › full form allows an overnight interval', async ({ page, deployment, control }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(date));
+    const form = await openNewLesson(page);
+    await fillOneOffLesson(form, 'Анна', date, '23:00');
+    const end = form.getByLabel('Окончание', { exact: true });
+    await end.fill('23:05');
+
+    await end.fill('01:00');
+
+    await expect(form.getByLabel('Дата окончания урока', { exact: true })).toHaveValue(addDays(date, 1));
+    await expect(form.locator('[name="duration_minutes"]')).toHaveValue('120');
+  });
+
+  test('schedule › a suggested date focuses the series end', async ({ page, deployment, control }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(date));
+    const form = await openNewLesson(page);
+    await fillOneOffLesson(form, 'Анна', date, '23:00');
+    await form.getByLabel('Повторять', { exact: true }).selectOption('1');
+    await form
+      .locator('[name="weekday"]')
+      .nth(isoWeekday(addDays(date, 1)) - 1)
+      .check();
+    const last = form.getByLabel('Дата окончания', { exact: true });
+
+    await form.getByRole('button', { name: /^Выбрать .*\d/ }).click();
+
+    await expect(last).toBeFocused();
+    await expect(last).toHaveValue(addDays(date, 1));
+  });
+
+  test('schedule › the selected first possible date is saved', async ({ page, deployment, control }) => {
+    const { maria } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(date));
+    const form = await openNewLesson(page);
+    await fillOneOffLesson(form, 'Анна', date, '23:00');
+    await form.getByLabel('Повторять', { exact: true }).selectOption('1');
+    await form
+      .locator('[name="weekday"]')
+      .nth(isoWeekday(addDays(date, 1)) - 1)
+      .check();
+    await form.getByRole('button', { name: /^Выбрать .*\d/ }).click();
+    await form.getByText(/Ближайшие занятия/).waitFor();
+
+    const response = page.waitForResponse((r) => r.url().endsWith('/lessons') && r.request().method() === 'POST');
+    await form.getByRole('button', { name: 'Создать урок' }).click();
+    const saved = await response;
+
+    expect(saved.status()).toBe(201);
+    expect(await saved.json()).toMatchObject({ series: { end_date: addDays(date, 1) } });
+  });
+
   test('schedule › a fortnightly series ends on the selected inclusive date', async ({ page, deployment, control }) => {
     const { maria } = await tutorWithStudent(deployment);
     const date = await moscowTomorrow(control.now);
@@ -1438,8 +1515,10 @@ test.describe('schedule for a tutor in Russian', () => {
       .locator('[name="weekday"]')
       .nth(isoWeekday(date) - 1)
       .check();
-    await form.getByLabel('Дата окончания').fill(addDays(date, 28));
-    await expect(form.getByText(/Ближайшие занятия/)).toBeVisible();
+    await form.getByText(/Ближайшие занятия/).waitFor();
+
+    await form.getByLabel('Дата окончания', { exact: true }).fill(addDays(date, 28));
+    await form.getByText(/Ближайшие занятия/).waitFor();
 
     const response = page.waitForResponse((r) => r.url().endsWith('/lessons') && r.request().method() === 'POST');
     await form.getByRole('button', { name: 'Создать урок' }).click();
@@ -1464,7 +1543,7 @@ test.describe('schedule for a tutor in Russian', () => {
 
     await dialog.getByLabel('Повторять', { exact: true }).selectOption('1');
 
-    await expect(dialog.getByLabel('Дата окончания')).toHaveValue(laterDate);
+    await expect(dialog.getByLabel('Дата окончания', { exact: true })).toHaveValue(laterDate);
   });
 
   test('schedule › a free slot opens quick create beside it with the slot’s date and time and focus on the audience search', async ({
@@ -1657,7 +1736,7 @@ test.describe('schedule for a tutor in Russian', () => {
     await signInThroughTheApi(page, maria);
     await page.goto(weekAddress(date));
     await page.locator(`[data-slot="${date}T09:00"]`).click({ position: { x: 8, y: 2 } });
-    await quickDialog(page).getByRole('button', { name: 'К сетке' }).click();
+    await quickDialog(page).getByRole('button', { name: 'К расписанию' }).click();
     await quickDialog(page).waitFor({ state: 'hidden' });
 
     await page.keyboard.press('Escape');
@@ -1983,6 +2062,24 @@ test.describe('schedule for a tutor in Russian', () => {
     });
 
     await expect(lessonLinks(page).filter({ hasText: 'Урок из другой вкладки' })).toHaveCount(1);
+  });
+
+  test('schedule › the jump control focuses the upcoming lesson', async ({ page, deployment, control }) => {
+    const { maria, cardId } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    await scheduleLessons(deployment, maria, {
+      relationship_id: cardId,
+      title: 'Ближайший урок',
+      date,
+      start: '19:00',
+      duration_minutes: 60,
+    });
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(date));
+
+    await page.getByRole('button', { name: 'К ближайшему уроку' }).click();
+
+    await expect(lessonLinks(page).filter({ hasText: 'Ближайший урок' })).toBeFocused();
   });
 
   test('schedule › the toolbar reads Today, previous, next, the period heading and Week Month List in order', async ({
@@ -2536,7 +2633,7 @@ test.describe('pilot 1, the first lessons of Maria and Anna', () => {
     await dialog.getByLabel('Повторять', { exact: true }).selectOption('1');
     await dialog.getByRole('checkbox', { name: 'вторник' }).check();
     await dialog.getByRole('checkbox', { name: 'четверг' }).check();
-    await dialog.getByLabel('Дата окончания').fill(lessonDates.at(-1) ?? firstDate);
+    await dialog.getByLabel('Дата окончания', { exact: true }).fill(lessonDates.at(-1) ?? firstDate);
 
     await dialog.getByRole('button', { name: 'Создать урок' }).click();
 

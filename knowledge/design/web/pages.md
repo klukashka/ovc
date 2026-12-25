@@ -957,3 +957,13 @@ An unfiltered schedule with one tutor names the tutor and time zone. Choosing Al
 The finance tab gives priority to recording payment. Balance visibility is explained by the selector,
 and the receipt picker uses the interface language. Settings show the selected zone's clock, separate
 storage from student access, explain notification scope and distinguish export contents from retention.
+
+## Lesson creation and navigation review
+
+The week view retains the existing scale. A jump action focuses the first upcoming or ongoing lesson,
+with its full label on focus. Folding returns to the schedule. The close control discards the draft.
+Both forms derive the end date and time from the same elapsed duration. A single validation issue keeps
+its heading, announcement and field link. A series with no scheduled dates may offer the first date
+from the server's open-ended preview. Only the tutor can apply it. The device picker precedes library
+results and keeps the library retention notice. Lesson details repeat the audience and local interval
+above the join control and retain the separate admission time.

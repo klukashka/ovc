@@ -1,12 +1,15 @@
 export const newLessonFormTexts = {
+  daysHint: 'Choose at least one weekday.',
+  useDate: 'Use {date}',
   quick: {
     endDate: 'Lesson end date',
     endTime: 'End time',
-    fold: 'Back to grid',
+    fold: 'Back to schedule',
+    invalidStart: 'Choose a start time in 5-minute steps.',
     invalidRange: 'Choose 15 minutes to 4 hours in 5-minute steps.',
 
     moreOptions: 'More options',
-    close: 'Close new lesson',
+    close: 'Discard draft',
     slot: '{date}, {time}',
   },
   back: {

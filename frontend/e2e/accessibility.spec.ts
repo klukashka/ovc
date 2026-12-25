@@ -42,7 +42,7 @@ for (const theme of ['light', 'dark'] as const) {
       .getByRole('searchbox')
       .evaluate((node): boolean => node === document.activeElement);
     await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
-    await dialog.getByRole('button', { name: 'К сетке' }).click();
+    await dialog.getByRole('button', { name: 'К расписанию' }).click();
     const returned = await page
       .getByRole('button', { name: 'Новый урок', exact: true })
       .evaluate((node): boolean => node === document.activeElement);

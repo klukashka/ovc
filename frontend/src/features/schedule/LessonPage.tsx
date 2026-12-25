@@ -49,7 +49,7 @@ import { BackButton } from '../../components/ui/BackButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { tutorFinanceKey } from '../../lib/api/financeKeys.ts';
 import { type Me, useSession, useSignedInAccount } from '../../lib/api/session.ts';
-import { formatDate, localeOf } from '../../lib/format/dates.ts';
+import { formatDate, formatDateTime, localeOf } from '../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type LocalDate, isLocalDate, localDateOf, utcOffsetText } from '../../lib/time/localDates.ts';
 import { cityOf } from '../../lib/time/timezoneCities.ts';
@@ -157,6 +157,12 @@ function PhaseWord({
 }
 
 function dateAndTime(t: TFunction, lesson: LessonDetail, me: Me): string {
+  if (localDateOf(Date.parse(lesson.ends_at), me.timezone) !== localDateOf(Date.parse(lesson.starts_at), me.timezone))
+    return (
+      formatDateTime(lesson.starts_at, me.language, me.timezone) +
+      ' – ' +
+      formatDateTime(lesson.ends_at, me.language, me.timezone)
+    );
   const day = formatLongDay(localDateOf(Date.parse(lesson.starts_at), me.timezone), me.language);
   const times = t('lesson.timeRange', {
     start: formatClock(lesson.starts_at, me.language, me.timezone),
@@ -434,6 +440,15 @@ export function LessonView({
       asideLabel={t('lessonPage.about')}
       main={
         <>
+          <p className="flex flex-wrap items-baseline gap-x-2 text-small text-text-muted">
+            {me.role === 'tutor' || lesson.audience.kind === 'group' ? (
+              <>
+                <bdi>{audienceLabel(t, lesson.audience)}</bdi>
+                <span aria-hidden="true">·</span>
+              </>
+            ) : null}
+            <span>{dateAndTime(t, lesson, me)}</span>
+          </p>
           <div data-part="join" className="flex flex-col gap-3">
             <p role="status" className="flex">
               <PhaseWord phase={phase} lesson={lesson} me={me} />
