@@ -68,7 +68,7 @@ main > article:has(> .welcome) > header {
     min-height: 48px;
     gap: 9px;
     font-weight: 550;
-    border-radius: 8px;
+    border-radius: var(--radius-action);
   }
   .btn {
     background: var(--color-accent);

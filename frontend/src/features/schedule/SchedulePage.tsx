@@ -71,7 +71,14 @@ function TutorFilter({
   const { t } = useTranslation();
   const client = useApiClient();
   const selectId = useId();
+  const account = useSignedInAccount();
   const tutors = useQuery({ queryKey: myTutorsKey, queryFn: () => fetchMyTutors(client), retry: false });
+  if (tutors.data?.length === 1 && tutor === null)
+    return (
+      <p className="text-small text-text-muted">
+        <bdi>{tutors.data[0]?.tutor.name}</bdi> · {account.timezone}
+      </p>
+    );
   if (tutors.data === undefined) {
     return null;
   }

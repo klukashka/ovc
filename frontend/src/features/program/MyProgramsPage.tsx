@@ -45,7 +45,16 @@ export function MyProgramsPage(): ReactElement {
           programId={selected.program_id}
         />
       ) : query.data.length === 0 ? (
-        <p>{t('myTutors.programEmpty')}</p>
+        <div className="flex max-w-reading flex-col items-start gap-3">
+          <p>{t('myTutors.programEmpty')}</p>
+          <p className="text-text-muted">{t('myTutors.programHelp')}</p>
+          <Link
+            className="inline-flex min-h-11 items-center rounded-action px-3 text-accent-text hover:bg-hover"
+            to="/schedule"
+          >
+            {t('section.schedule')}
+          </Link>
+        </div>
       ) : (
         <ul className="grid max-w-3xl gap-3">
           {query.data.map((program) => (

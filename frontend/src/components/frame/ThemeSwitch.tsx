@@ -1,4 +1,4 @@
-import { type ReactElement, useState } from 'react';
+import { lazy, type ReactElement, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -11,6 +11,8 @@ import { useMediaQuery, usePreferences } from '../../app/context.ts';
 import { type IconProps, MoonIcon, SunIcon, SystemIcon } from '../ui/icons.tsx';
 import { type SwitchPlacement, switchGroupClass } from './switchPlacement.ts';
 
+const ActionMenu = lazy(async () => ({ default: (await import('../ui/ActionMenu.tsx')).ActionMenu }));
+
 const themeChoices = [
   { theme: 'system', Icon: SystemIcon },
   { theme: 'light', Icon: SunIcon },
@@ -20,7 +22,13 @@ const themeChoices = [
   readonly Icon: (props: IconProps) => ReactElement;
 }[];
 
-export function ThemeSwitch({ placement = 'alone' }: { readonly placement?: SwitchPlacement }): ReactElement {
+export function ThemeSwitch({
+  placement = 'alone',
+  compact = false,
+}: {
+  readonly compact?: boolean;
+  readonly placement?: SwitchPlacement;
+}): ReactElement {
   const { t } = useTranslation();
   const preferences = usePreferences();
   const prefersDark = useMediaQuery(darkSchemeQuery);
@@ -31,6 +39,34 @@ export function ThemeSwitch({ placement = 'alone' }: { readonly placement?: Swit
     setChosen(theme);
   }
 
+  if (compact) {
+    const Icon = themeChoices.find((choice) => choice.theme === chosen)?.Icon ?? SystemIcon;
+    return (
+      <div role="group" aria-label={t('theme.label')} className={switchGroupClass[placement]}>
+        <Suspense
+          fallback={
+            <span aria-hidden="true" className="inline-flex size-11 items-center justify-center text-icon">
+              <Icon />
+            </span>
+          }
+        >
+          <ActionMenu
+            align="fit"
+            unavailable={false}
+            label={t('theme.label') + ' · ' + t(`theme.${chosen}`)}
+            items={themeChoices.map(({ theme }) => ({
+              label: t(`theme.${theme}`),
+              onChoose: (): void => {
+                choose(theme);
+              },
+            }))}
+          >
+            <Icon />
+          </ActionMenu>
+        </Suspense>
+      </div>
+    );
+  }
   return (
     <div role="group" aria-label={t('theme.label')} className={switchGroupClass[placement]}>
       {themeChoices.map(({ theme, Icon }) => {

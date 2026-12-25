@@ -2,6 +2,7 @@ import type { EmailSettingsTexts } from './emailSettingsTexts.ts';
 
 export const emailSettingsTexts: EmailSettingsTexts = {
   heading: 'Необязательные письма',
+  scope: 'Выберите, какие письма получать на почту. Эти настройки не меняют уведомления на сайте.',
   required:
     'Обязательные письма отключить нельзя: подтверждение адреса, сброс пароля, приглашения, завершение совместных занятий и удаление аккаунта репетитора.',
   saveFailed: 'Настройка «{group}» не сохранена.',
