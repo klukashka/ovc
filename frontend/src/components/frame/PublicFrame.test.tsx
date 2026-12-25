@@ -192,19 +192,19 @@ describe('PublicFrame theme switch', () => {
   ] as const)('%s keeps focus on the same header control', async (_crossing, before, after) => {
     const media = switchableMediaQueries(before);
     await showPublicFrame('signedOut', media.queries);
-    screen.getByRole('button', { name: 'Тёмная' }).focus();
+    (await screen.findByRole('button', { name: /^Тема · / })).focus();
 
     act(() => {
       media.match(after);
     });
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Тёмная' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Тема · / }));
   });
 
   test('a crossing after focus left the header for the page leaves focus on the page', async () => {
     const media = switchableMediaQueries([wideLayoutQuery]);
     await showPublicFrame('signedOut', media.queries);
-    const dark = screen.getByRole('button', { name: 'Тёмная' });
+    const dark = await screen.findByRole('button', { name: /^Тема · / });
     dark.focus();
     dark.blur();
 

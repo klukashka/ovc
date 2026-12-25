@@ -57,6 +57,7 @@ export function MyTutorsPage(): ReactElement {
   const [params] = useSearchParams();
   const program = params.get('program');
   const addHeading = useId();
+  const [expanded, setExpanded] = useState<boolean | null>(null);
   const query = useMyTutors();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<MyTutor | null>(null);
@@ -69,6 +70,8 @@ export function MyTutorsPage(): ReactElement {
   const vanished = vanishedTutor(chosen, checking ? undefined : query.data);
   const opener = useRef<HTMLElement | null>(null);
 
+  const hasCurrent = currentTutors(query.data ?? []).length > 0;
+  const visible = expanded ?? !hasCurrent;
   function current(): ReactElement {
     if (query.isPending) {
       return <DelayedLoading />;
@@ -122,17 +125,40 @@ export function MyTutorsPage(): ReactElement {
         asideLabel={t('myTutors.listLabels.asideLabel')}
         main={
           <>
+            {hasCurrent ? <h2 className="text-heading">{t('myTutors.activeTitle')}</h2> : null}
             {current()}
             <PastTutors tutors={query.isSuccess ? pastTutors(query.data) : []} />
           </>
         }
         aside={
           <>
-            <section aria-labelledby={addHeading} className="flex flex-col gap-3">
-              <h2 id={addHeading} className="text-heading">
-                {t('tutors.add')}
-              </h2>
-              <CodeEntry label={t('myTutors.listLabels.code')} waiting={false} replaceWhenSent={false} />
+            <section
+              onFocusCapture={() => {
+                if (!hasCurrent && query.data !== undefined) setExpanded(true);
+              }}
+              aria-labelledby={addHeading}
+              className="flex flex-col gap-3"
+            >
+              {hasCurrent ? (
+                <button
+                  className="min-h-11 rounded-action border border-border-strong px-4 text-button hover:bg-hover"
+                  id={addHeading}
+                  type="button"
+                  aria-expanded={visible}
+                  onClick={() => {
+                    setExpanded(!visible);
+                  }}
+                >
+                  {t('tutors.add')}
+                </button>
+              ) : (
+                <h2 id={addHeading} className="text-heading">
+                  {t('tutors.add')}
+                </h2>
+              )}
+              {query.data !== undefined && (!hasCurrent || visible) ? (
+                <CodeEntry label={t('myTutors.listLabels.code')} waiting={false} replaceWhenSent={false} />
+              ) : null}
             </section>
             <SentRequests />
           </>

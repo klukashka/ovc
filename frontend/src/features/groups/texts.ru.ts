@@ -51,6 +51,8 @@ export const groupsTexts: GroupsTexts = {
   emptyBody: 'Группа объединяет нескольких ваших учеников.',
   memberCount: '{count, plural, =0 {Нет учеников} one {# ученик} few {# ученика} many {# учеников} other {# ученика}}',
   memberCountOf: 'Учеников: {count} из {limit}',
+  activeGroup: 'Активна',
+  accountLabel: 'Имя в аккаунте',
   archived: 'В архиве',
   back: 'Все группы',
   details: 'Название и цвет',

@@ -365,7 +365,7 @@ function LessonCell({ card }: { readonly card: StudentCardSummary }): ReactEleme
   if (current !== undefined) {
     return <span className="tabular text-small">{lessonWhen(t, current, me)}</span>;
   }
-  return lessonShown(card) ? <NextLessonLine item={card.next_lesson} me={me} /> : null;
+  return lessonShown(card) ? <NextLessonLine column item={card.next_lesson} me={me} /> : null;
 }
 
 function MessagesCell({ card }: { readonly card: StudentCardSummary }): ReactElement | null {
@@ -379,6 +379,7 @@ function MessagesCell({ card }: { readonly card: StudentCardSummary }): ReactEle
   const unread = card.chat.unread_count;
   return (
     <span className="flex items-center gap-2 text-small whitespace-nowrap">
+      <span className="text-text-muted">{t('studentList.chat')} ·</span>
       <time dateTime={lastMessageAt} className="text-text-muted">
         {compactTime(lastMessageAt, me.language, me.timezone, scheduler.wallClock())}
       </time>

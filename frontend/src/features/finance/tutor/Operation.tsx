@@ -74,6 +74,7 @@ export function Operation({
   const first = useRef<HTMLInputElement>(null);
   const selection = useRef<HTMLSelectElement>(null);
   const title = useId();
+  const ledgerHint = useId();
   const receipt = useReceipt(
     card?.relationship_id ?? '',
     {
@@ -389,6 +390,7 @@ export function Operation({
                 <select
                   className={selectClass}
                   ref={selection}
+                  aria-describedby={ledgerHint}
                   value={d.target}
                   onChange={(e) => {
                     patch({ target: e.target.value, visible: false });
@@ -396,7 +398,8 @@ export function Operation({
                 >
                   {targets.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {ledgerLabel(t, l, card.student_access)} · {formatMoney(l.balance, me.language)}
+                      {l.kind === 'shared' ? t('finance.commonLedger') : ledgerLabel(t, l, card.student_access)} ·{' '}
+                      {formatMoney(l.balance, me.language)}
                     </option>
                   ))}
                   {card.own_private && kind !== 'carry' ? <option value="">{t('finance.private')}</option> : null}
@@ -404,6 +407,11 @@ export function Operation({
                 <SelectChevron />
               </span>
             </label>
+          ) : null}
+          {card !== null && (kind === 'pay' || kind === 'correction' || kind === 'carry') ? (
+            <p id={ledgerHint} className="text-small text-text-muted">
+              {target === undefined ? t('finance.private') : ledgerLabel(t, target, card.student_access)}
+            </p>
           ) : null}
           {kind === 'carry' && target !== undefined ? (
             <p>
@@ -418,7 +426,7 @@ export function Operation({
           )}
           {kind === 'undo' ? (
             <p>
-              {t('finance.sharedBalance')}:{' '}
+              {t('finance.commonLedger')}:{' '}
               {formatMoney(card?.ledgers.find((l) => l.kind === 'shared')?.balance ?? 0, me.language)}
             </p>
           ) : null}

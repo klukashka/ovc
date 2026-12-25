@@ -8,6 +8,7 @@ export const welcomeTexts = {
   },
   close: 'Close',
   dismiss: 'Got it',
+  studentEntry: 'I’m a student',
   primary: 'Create an account',
   kicker: 'For private tutors',
   first: 'From scheduling',

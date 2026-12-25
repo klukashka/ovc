@@ -943,3 +943,17 @@ Show 30 days initially. Keep the 30, 60 or 90-day selection or custom dates and 
 Payments combines payments and the student's pending and rejected marks in descending date order. Include marks down to the oldest loaded entry, then the rest on the last page. A confirmed mark appears as a payment. A receipt link opens a new tab only for a pending mark or a payment. Lessons shows charges, cancellations, adjustments, balance transfers and reversals. Include the lesson time, title and price for a charge. Show individual absence reasons, only the amount for group penalties and only shared adjustment notes.
 
 Report a payment names the tutor and focuses the amount (1 to 100,000 ₽). Follow with the date (today or earlier), optional comment up to 500 characters and optional receipt. Upload on selection, showing the file name, progress and Remove. Send waits for the upload. See [payment states](states.md#student-payments) and the [focus table](../../plans/fin-f7-ledger-student-ui.md#d7-focus).
+
+## Cross-page action and spacing review
+
+The public home offers a direct student route and a theme menu. Authentication pages omit duplicate
+header actions. The invitation reminder opens the student notice in the agreement in a new tab.
+The checklist profile link focuses the name field. Ordinary profile links open the overview.
+Narrow card summaries use rows. Chat times have labels and group status stays visible. Group colours
+sit by the heading and account names are identified explicitly when they differ from local labels.
+On phones the messages list uses the same title as the navigation item. Group chats use a group icon.
+A lesson in another zone retains local time first with a disclosure for the scheduled zone.
+An unfiltered schedule with one tutor names the tutor and time zone. With more tutors the filter remains.
+The finance tab gives priority to recording payment. Balance visibility is explained by the selector,
+and the receipt picker uses the interface language. Settings show the selected zone's clock, separate
+storage from student access, explain notification scope and distinguish export contents from retention.

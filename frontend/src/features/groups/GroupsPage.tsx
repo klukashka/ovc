@@ -75,7 +75,9 @@ function GroupRow({ group }: { readonly group: GroupSummary }): ReactElement {
         </span>
       </td>
       <td className={secondaryCellClass}>{lesson}</td>
-      <td className={secondaryCellClass}>{archived}</td>
+      <td className={secondaryCellClass}>
+        {archived ?? <span className="text-small text-text-muted">{t('groups.activeGroup')}</span>}
+      </td>
     </tr>
   );
 }

@@ -369,6 +369,7 @@ test('welcome at 320 px has no sideways scroll and 44 px targets', async ({ page
   await page.setViewportSize({ width: 320, height: 800 });
 
   await openWelcome(page);
+  await themeGroup(page).getByRole('button').waitFor();
 
   const dimensions = await page.evaluate((): { scroll: number; client: number } => ({
     scroll: document.documentElement.scrollWidth,
@@ -405,6 +406,11 @@ function themeButton(page: Page, name: string): Locator {
 }
 
 async function chooseTheme(page: Page, name: string): Promise<void> {
+  if (new URL(page.url()).pathname === '/') {
+    await themeGroup(page).getByRole('button').click();
+    await themeButton(page, name).click();
+    return;
+  }
   await themeButton(page, name).click();
   await expect(themeButton(page, name)).toHaveAttribute('aria-pressed', 'true');
 }
@@ -432,15 +438,16 @@ test('public theme switch: choosing Dark on Welcome applies it and keeps focus o
 }): Promise<void> => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openWelcome(page);
-  const dark = themeButton(page, 'Тёмная');
+  const dark = themeGroup(page).getByRole('button');
   await dark.focus();
 
   await dark.press('Enter');
+  await themeButton(page, 'Тёмная').click();
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'dark');
   await expect(dark).toBeFocused();
-  await expect(dark).toHaveAttribute('aria-pressed', 'true');
+  await expect(dark).toHaveAccessibleName(/Тёмная/);
 });
 
 test('public theme switch: a signed-out choice is applied again after a reload, with no account write', async ({
@@ -454,7 +461,7 @@ test('public theme switch: a signed-out choice is applied again after a reload, 
   await page.reload({ waitUntil: 'domcontentloaded' });
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(themeButton(page, 'Тёмная')).toHaveAttribute('aria-pressed', 'true');
+  await expect(themeGroup(page).getByRole('button')).toHaveAccessibleName(/Тёмная/);
   expect(writes).toEqual([]);
 });
 
@@ -590,11 +597,11 @@ for (const [crossing, from, to, rows] of [
   test(`the public header keeps focus on Dark when ${crossing}`, async ({ page }): Promise<void> => {
     await page.setViewportSize({ width: from, height: 800 });
     await openWelcome(page);
-    await themeButton(page, 'Тёмная').focus();
+    await themeGroup(page).getByRole('button').focus();
 
     await page.setViewportSize({ width: to, height: 800 });
 
     await expect.poll(async (): Promise<number> => headerRows(page)).toBe(rows);
-    await expect(themeButton(page, 'Тёмная')).toBeFocused();
+    await expect(themeGroup(page).getByRole('button')).toBeFocused();
   });
 }

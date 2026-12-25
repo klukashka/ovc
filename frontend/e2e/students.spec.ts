@@ -407,7 +407,8 @@ for (const language of ['ru', 'en'] as const) {
       const [agreement] = await Promise.all([page.waitForEvent('popup'), link.click()]);
 
       await expect(form.getByText(ru ? /дождитесь согласия/ : /wait for their consent/)).toBeVisible();
-      await expect(link).toHaveAttribute('href', '/terms');
+      await expect(link).toHaveAttribute('href', '/terms#student-notice');
+      await expect(agreement.locator('#student-notice')).toBeInViewport();
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       const name = form.getByLabel(ru ? 'Имя' : 'Name', { exact: true });
@@ -1177,7 +1178,11 @@ test.describe('in English with the dark theme', () => {
 
     await page.goto('/students');
 
-    await expect(tableRows(page, 'Active').filter({ hasText: 'Boris' })).toContainText(/Next lesson.*10:00–11:00/);
+    const table = page.getByRole('table', { name: 'Active', exact: true });
+    await expect(table.getByRole('columnheader', { name: 'Next lesson', exact: true })).toBeVisible();
+    await expect(tableRows(page, 'Active').filter({ hasText: 'Boris' }).getByRole('cell').first()).toContainText(
+      '10:00–11:00',
+    );
   });
 
   test('students › a new student with the email of an active student is refused with a link to that card', async ({

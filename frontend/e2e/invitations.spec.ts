@@ -88,11 +88,13 @@ async function openThePolicyFrom(page: Page, link: string, diagnostics: Diagnost
   await page.waitForURL('**/invite');
   const policyLink = page.getByRole('link', { name: 'Privacy policy (opens in a new tab)' });
   await policyLink.waitFor();
+  await page.locator('header [data-emblem-pose]').waitFor();
   const openedTab = page.context().waitForEvent('page');
   await policyLink.click();
   const policy = await openedTab;
   await diagnostics.watch(policy);
   await policy.getByRole('heading', { level: 1 }).waitFor();
+  await policy.locator('header [data-emblem-pose]').waitFor();
   const observation: PolicyLinkObservation = {
     referrerPolicy: opened?.headers()['referrer-policy'],
     address: page.url(),

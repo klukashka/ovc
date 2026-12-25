@@ -301,6 +301,7 @@ export function NotificationSettingsPage(): ReactElement {
           <h2 id={headingId} className="text-heading">
             {t('emailSettings.heading')}
           </h2>
+          <p className="text-small text-text-muted">{t('emailSettings.scope')}</p>
           {body()}
           <p className="text-small text-text-muted">{t('emailSettings.required')}</p>
         </section>
