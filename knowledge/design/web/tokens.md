@@ -56,7 +56,7 @@ Times, dates and counts use tabular figures (`font-variant-numeric: tabular-nums
 | `border` | `#DDD6C6` | `#4D473C` | Hairline rules between rows and around panels (decorative only) |
 | `border-strong` | `#857C6B` | `#9B917E` | Input and control boundaries (≥ 3:1) |
 | `text` | `#24221D` | `#EFE9DC` | Primary text |
-| `text-muted` | `#635D51` | `#BCB3A1` | Secondary text, section labels, sidebar group labels and counts |
+| `text-muted` | `#635D51` | `#BCB3A1` | Secondary text, section labels and sidebar counts |
 | `icon` | `#6C6559` | `#ABA494` | Outline icons; not for text |
 | `accent` | `#4F6815` | `#B9D06B` | The one primary button per view (one exception: the public header's Sign up button may repeat the page's primary action; redesign R19, pending owner review), current-tab underline, selected radio and checkbox, the 3 px bar of the current sidebar item and Settings section (olive); never a state colour |
 | `accent-hover` | `#435905` | `#C7DD81` | Hovered primary button |

@@ -51,9 +51,6 @@ export const ru = {
     reason: 'Нет соединения',
   },
   frame: {
-    teachingGroup: 'Занятия',
-    peopleGroup: 'Ученики и чаты',
-    managementGroup: 'Управление',
     sidebarWidth: 'Ширина боковой панели',
     panelWidthValue: 'пикселей: {count}',
     panelNarrower: 'Уже',
