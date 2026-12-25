@@ -19,6 +19,7 @@ import { SelectChevron, quietButtonClass, selectClass } from '../../components/u
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../components/ui/icons.tsx';
 import { useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
+import { pageHeading } from '../../components/ui/liveRows.ts';
 import {
   DelayedLoading,
   LoadFailed,
@@ -71,9 +72,18 @@ function TutorFilter({
   const { t } = useTranslation();
   const client = useApiClient();
   const selectId = useId();
-  const tutors = useQuery({ queryKey: myTutorsKey, queryFn: () => fetchMyTutors(client), retry: false });
-  if (tutors.data === undefined) {
+  const account = useSignedInAccount();
+  const { data: tutors } = useQuery({ queryKey: myTutorsKey, queryFn: () => fetchMyTutors(client), retry: false });
+  if (tutors === undefined) {
     return null;
+  }
+  const oneTutor = tutors.length === 1;
+  if (oneTutor && tutor === null) {
+    return (
+      <p className="text-small text-text-muted">
+        <bdi>{tutors[0]?.tutor.name}</bdi> · {account.timezone}
+      </p>
+    );
   }
   return (
     <div className="flex w-full flex-col gap-1 tablet:w-auto">
@@ -85,12 +95,14 @@ function TutorFilter({
           id={selectId}
           value={tutor ?? ''}
           onChange={(event) => {
-            onChange(event.target.value === '' ? null : event.target.value);
+            const next = event.currentTarget.value || null;
+            if (next === null && oneTutor && document.activeElement === event.currentTarget) pageHeading()?.focus();
+            onChange(next);
           }}
           className={selectClass}
         >
           <option value="">{t('schedulePage.allTutors')}</option>
-          {tutors.data.map((relationship) => (
+          {tutors.map((relationship) => (
             <option key={relationship.relationship_id} value={relationship.relationship_id}>
               {relationship.tutor.name}
             </option>

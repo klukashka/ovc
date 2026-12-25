@@ -1,5 +1,6 @@
 export const emailSettingsTexts = {
   heading: 'Optional emails',
+  scope: 'Choose which emails to receive. These settings do not change notifications on the site.',
   required:
     'Required emails cannot be turned off: email confirmation, password reset, invitations, the end of working together and a tutor’s account deletion.',
   saveFailed: 'The setting for “{group}” was not saved.',

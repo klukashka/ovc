@@ -857,3 +857,12 @@ For T-5, T-6 and T-14, focus and hover only change presentation. A focused tab c
 ## Today actions and queue (pending owner review)
 
 For T-5, T-6, T-8, T-14, T-18, T-21, T-34 and T-44, use the current account's home response. Keep absent sections unavailable, labels isolated as text and missing links inert. A move has no implied earlier date and a payment mark is no proof of settlement. Count unread chats from the capped total. Only explicit actions copy the active invitation code from onboarding, open lesson details or join the room. Opening tips locally grants no permission and creates no request, diagnostic field or persistent state.
+
+## Interface audit of account, invitation and payment controls
+
+Pending owner review. T-3, T-5, T-6, T-8, T-13, T-14, T-18, T-27, T-52 and T-53.
+The invitation link targets a fixed fragment in the same legal document. Only the existing Markdown
+renderer displays its text. Opening the notice sends no form fields and does not record consent.
+The receipt picker keeps the native file input and the existing upload checks. Its localised label
+does not grant access to an attachment. Schedule summaries and account labels use the same scoped
+responses. Hiding a redundant selector does not grant or revoke a relationship.

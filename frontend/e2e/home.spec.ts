@@ -219,6 +219,30 @@ test.describe('Home', () => {
     await expect(panel.locator('[data-part="lead-state"]')).toHaveText('Starts at 17:00');
     await expect(panel.getByRole('link')).not.toContainText('Starts at');
     await expect(panel.getByRole('link')).toHaveAttribute('href', /^\/lessons\//);
+    await expect(panel.locator('details')).toHaveCount(0);
+  });
+
+  test('the student’s next lesson shows local time and discloses the different lesson time zone', async ({
+    page,
+    deployment,
+    control,
+  }): Promise<void> => {
+    const now = await control.now();
+    const { anna } = await studentWithTwoTutors(deployment, now);
+    const updated = await callApi(deployment, await accessToken(deployment, anna), 'PATCH', '/users/me', {
+      timezone: 'UTC',
+    });
+    if (updated.status !== 200) throw new Error(`changing the student’s time zone answered ${String(updated.status)}`);
+    await signInThroughTheApi(page, anna);
+    await openHome(page, now);
+    const panel = region(page, 'Next lesson');
+    const disclosure = panel.getByText('Your local time · UTC', { exact: true });
+
+    await disclosure.press('Enter');
+
+    await expect(panel.getByRole('link')).toHaveAccessibleName(/14:00.*15:00.*Maria lesson/);
+    await expect(panel.getByText(/In the lesson time zone \(Europe\/Moscow\).*17:00.*18:00/)).toBeVisible();
+    await expect(disclosure).toBeFocused();
   });
 
   test('Join is the only filled button on Home and Next seven days offers no second Join', async ({

@@ -231,6 +231,64 @@ test.describe('Anna in Russian', () => {
     await expect(requests).toContainText(['Запрос отправлен']);
   });
 
+  test('my tutors › collapsing the code form preserves a pending request, its result and focus', async ({
+    page,
+    deployment,
+  }) => {
+    const maria = await seedVerifiedUser(deployment, 'Мария');
+    const olga = await seedVerifiedUser(deployment, 'Ольга');
+    const { student: anna } = await seedActiveStudent(deployment, maria, 'Анна', 'ru');
+    await signInThroughTheApi(page, anna);
+    await page.goto('/tutors');
+    const toggle = page.getByRole('button', { name: 'Добавить репетитора', exact: true });
+    const entry = page.getByRole('form', { name: 'Код репетитора' });
+    const code = entry.getByLabel('Код репетитора');
+    const submit = entry.getByRole('button', { name: 'Отправить запрос' });
+    await toggle.click();
+    await code.fill(await tutorCode(deployment, olga));
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve): void => {
+      release = resolve;
+    });
+    let posts = 0;
+    await page.route('**/api/v1/join-requests', async (route): Promise<void> => {
+      if (route.request().method() === 'POST') {
+        posts += 1;
+        await held;
+      }
+      await route.continue();
+    });
+
+    let busy: string | null;
+    let hidden: boolean;
+    try {
+      await Promise.all([
+        page.waitForRequest(
+          (request) => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/join-requests',
+        ),
+        submit.click(),
+      ]);
+      await toggle.click();
+      hidden = !(await code.isVisible());
+      await toggle.click();
+      busy = await submit.getAttribute('aria-busy');
+      await code.press('Enter');
+      await toggle.click();
+    } finally {
+      release();
+    }
+
+    expect(hidden).toBe(true);
+    expect(busy).toBe('true');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Запрос отправлен. Ждём ответа репетитора.' }),
+    ).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
+    await expect(sentRequests(page, 'Отправленные запросы')).toHaveCount(1);
+    expect(posts).toBe(1);
+  });
+
   test('my tutors › after an invalid code alert the form still sends a valid code', async ({
     page,
     deployment,

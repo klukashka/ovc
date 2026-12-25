@@ -8,24 +8,10 @@ export type PageWidth = 'fluid' | 'wide' | 'reading' | 'form';
 
 export type TitleSize = 'title' | 'display';
 
-const capMotion =
-  'in-data-[cap-motion]:transition-[max-width,margin-inline-start] in-data-[cap-motion]:duration-(--duration-menu) in-data-[cap-motion]:ease-quiet';
-
-const widthClass: Record<PageWidth, string> = {
-  fluid: `mx-auto flex w-full max-w-[calc(var(--container-fluid)+var(--page-cap-growth,0px))] flex-col gap-6 ${capMotion}`,
-  wide: `mx-auto flex w-full max-w-[calc(var(--container-wide)+var(--page-cap-growth,0px))] flex-col gap-6 ${capMotion}`,
-  reading: `ms-[max(0px,calc((100%-var(--container-wide)-var(--page-cap-growth,0px))/2))] flex max-w-reading flex-col gap-6 ${capMotion}`,
-  form: `ms-[max(0px,calc((100%-var(--container-wide)-var(--page-cap-growth,0px))/2))] flex w-full max-w-page flex-col gap-6 ${capMotion}`,
-};
-
-const titleClass: Record<TitleSize, string> = {
-  title: 'font-serif text-title outline-none',
-  display: 'font-serif text-title outline-none desktop:text-display',
-};
-
 export function Page({
   title: titleKey,
   headingText,
+  headingMark,
   documentTitle,
   headingDir,
   width = 'wide',
@@ -42,6 +28,7 @@ export function Page({
 }: {
   readonly title?: ParseKeys;
   readonly headingText?: string;
+  readonly headingMark?: ReactNode;
   readonly documentTitle?: string;
   readonly headingDir?: 'auto';
   readonly width?: PageWidth;
@@ -76,14 +63,19 @@ export function Page({
       ref={heading}
       tabIndex={-1}
       dir={headingDir}
-      className={`${titleClass[titleSize]} min-w-0 [overflow-wrap:anywhere] ${titleHiddenOnDesktop ? ' desktop:sr-only' : ''}`}
+      className={`page-title ${titleSize === 'display' ? 'page-title-display' : ''} ${titleHiddenOnDesktop ? 'desktop:sr-only' : ''}`}
     >
+      {headingMark === undefined ? null : (
+        <span aria-hidden="true" className="me-2 inline-flex align-middle">
+          {headingMark}
+        </span>
+      )}
       {title}
     </h1>
   );
 
   return (
-    <article data-page-width={width} className={widthClass[width]}>
+    <article data-page-width={width}>
       <header
         className={`flex flex-wrap items-center justify-between gap-3 ${titleHiddenOnDesktop && action === undefined && menu === undefined ? ' desktop:sr-only' : ''}`}
       >

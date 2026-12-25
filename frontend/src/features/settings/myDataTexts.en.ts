@@ -1,7 +1,8 @@
 export const myDataTexts = {
   heading: 'Export of your data',
-  explanation:
-    'The export is a ZIP archive with tables, a calendar file, your files and a JSON copy of your data. It is kept for 3 days and withdrawn earlier when data in it stops being readable in OVC, for example after someone’s account is deleted or a removal from a group.',
+  explanation: 'The export is a ZIP archive with tables, a calendar file, your files and a JSON copy of your data.',
+  retention:
+    'It is kept for 3 days and withdrawn earlier when data in it stops being readable in OVC, for example after someone’s account is deleted or a removal from a group.',
   none: 'You have no export yet.',
   request: 'Request an export',
   requestAfter: 'You can request a new export after {time}.',

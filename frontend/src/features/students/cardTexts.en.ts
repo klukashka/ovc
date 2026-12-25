@@ -10,6 +10,7 @@ export const studentCardTexts = {
   lessons: 'Lessons',
   back: 'All students',
   account: 'Student account',
+  accountLabel: 'Account name',
   accountEmail: 'Account email: {email}',
   tileLesson: 'Lesson',
   tileWork: 'Assignments',

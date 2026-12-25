@@ -42,7 +42,12 @@ function GroupRow({ group }: { readonly group: GroupSummary }): ReactElement {
   const hidden = group.member_count - group.members.length;
   const memberCount = t('groups.memberCount', { count: group.member_count });
   const lesson = group.archived_at === null ? <NextLessonLine item={group.next_lesson} me={me} /> : null;
-  const archived = group.archived_at === null ? null : <StatusWord tone="muted">{t('groups.archived')}</StatusWord>;
+  const status =
+    group.archived_at === null ? (
+      <span className="text-small text-text-muted">{t('groups.activeGroup')}</span>
+    ) : (
+      <StatusWord tone="muted">{t('groups.archived')}</StatusWord>
+    );
   return (
     <tr data-row={group.id} className={tableRowClass}>
       <th scope="row" className={primaryCellClass}>
@@ -59,7 +64,7 @@ function GroupRow({ group }: { readonly group: GroupSummary }): ReactElement {
             </Link>
             <span className={`text-small text-text-muted ${narrowOnlyClass}`}>{memberCount}</span>
             {lesson === null ? null : <span className={narrowOnlyClass}>{lesson}</span>}
-            {archived === null ? null : <span className={narrowOnlyClass}>{archived}</span>}
+            <span className={narrowOnlyClass}>{status}</span>
           </span>
         </span>
       </th>
@@ -75,7 +80,7 @@ function GroupRow({ group }: { readonly group: GroupSummary }): ReactElement {
         </span>
       </td>
       <td className={secondaryCellClass}>{lesson}</td>
-      <td className={secondaryCellClass}>{archived}</td>
+      <td className={secondaryCellClass}>{status}</td>
     </tr>
   );
 }

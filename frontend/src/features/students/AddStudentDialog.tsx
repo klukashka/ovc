@@ -88,7 +88,7 @@ function NewCardForm({
       <p className="text-small text-text-muted">
         {t('studentInvitation.add.notice')}{' '}
         <Link
-          to="/terms"
+          to="/terms#student-notice"
           target="_blank"
           rel="noopener noreferrer"
           className="text-strong text-accent-text hover:underline"

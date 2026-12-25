@@ -16,6 +16,7 @@ import {
   selectClass,
   stringField,
 } from '../../components/ui/Form.tsx';
+import { ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { signInAddress } from '../../routes/access.ts';
@@ -26,7 +27,7 @@ import { accountPageTextLoaders } from './accountPageTexts.ts';
 import { CheckEmail } from './CheckEmail.tsx';
 
 const choiceClass =
-  'flex min-h-24 flex-1 flex-col justify-center gap-1 rounded-lg border border-border-strong bg-surface px-5 py-4 hover:bg-hover';
+  'flex min-h-24 flex-1 flex-col justify-center gap-1 relative rounded-action border border-border-strong bg-surface py-4 ps-5 pe-12 hover:border-accent hover:bg-accent-soft';
 
 export function SignUpChoicePage(): ReactElement {
   const texts = useFeatureTexts('accountPages', accountPageTextLoaders);
@@ -44,10 +45,16 @@ function SignUpChoice(): ReactElement {
     <Page width="reading">
       <nav aria-label={t('accountPages.signUp.choiceLabel')} className="flex flex-col gap-4 tablet:flex-row">
         <Link to={'/signup/tutor' + suffix} className={choiceClass}>
+          <span className="absolute end-4 top-1/2 -translate-y-1/2 text-icon">
+            <ChevronRightIcon />
+          </span>
           <span className="text-heading">{t('accountPages.signUp.teach')}</span>
           <span className="text-small text-text-muted">{t('accountPages.signUp.teachHint')}</span>
         </Link>
         <Link to={'/signup/student' + suffix} className={choiceClass}>
+          <span className="absolute end-4 top-1/2 -translate-y-1/2 text-icon">
+            <ChevronRightIcon />
+          </span>
           <span className="text-heading">{t('accountPages.signUp.study')}</span>
           <span className="text-small text-text-muted">{t('accountPages.signUp.studyHint')}</span>
         </Link>
@@ -270,14 +277,17 @@ function SignUpForm({ accountRole }: { readonly accountRole: SignUpRole }): Reac
       <form onSubmit={onSubmit} className="flex max-w-sm flex-col gap-4">
         {alert === null ? null : <FormAlert>{alert}</FormAlert>}
         {accountRole === 'student' ? (
-          <TextField
-            label={t('accountPages.signUp.tutorCode')}
-            name="tutor_code"
-            autoComplete="off"
-            maxLength={64}
-            hint={t('accountPages.signUp.tutorCodeHint')}
-            error={codeError(t, error)}
-          />
+          <>
+            <p className="text-small text-text-muted">{t('accountPages.signUp.tutorCodeHint')}</p>
+            <TextField
+              label={t('accountPages.signUp.tutorCode')}
+              name="tutor_code"
+              autoComplete="off"
+              maxLength={64}
+              hint={t('accountPages.signUp.requestCode')}
+              error={codeError(t, error)}
+            />
+          </>
         ) : null}
         <TextField
           label={t('signUp.name')}

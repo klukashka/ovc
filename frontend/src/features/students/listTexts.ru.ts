@@ -1,6 +1,7 @@
 import type { StudentListTexts } from './listTexts.ts';
 
 export const studentListTexts: StudentListTexts = {
+  chat: 'Чат',
   columns: {
     student: 'Ученик',
     nextLesson: 'Ближайший урок',

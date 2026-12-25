@@ -13,6 +13,7 @@ import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { SectionHead } from '../../components/ui/SectionHead.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import type { Me } from '../../lib/api/session.ts';
+import { formatDateTime } from '../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type CalendarItem, fetchLesson } from '../schedule/api.ts';
 import { formatClock } from '../schedule/calendarFormat.ts';
@@ -100,6 +101,18 @@ function NoNextLesson({ scheduleAddress }: { readonly scheduleAddress: string | 
   );
 }
 
+function sourceLessonTime(item: CalendarItem, me: Me): string | null {
+  if (item.timezone === me.timezone) return null;
+  try {
+    const start = formatDateTime(item.starts_at, me.language, item.timezone);
+    const end = formatDateTime(item.ends_at, me.language, item.timezone);
+    return `${start} – ${end}`;
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
 function LeadPanel({ next, me }: { readonly next: CalendarItem; readonly me: Me }): ReactElement {
   const { t } = useTranslation();
   const texts = useFeatureTexts('homeworkPanels', homeworkPanelTextLoaders);
@@ -110,6 +123,7 @@ function LeadPanel({ next, me }: { readonly next: CalendarItem; readonly me: Me 
   const live = next.status === 'live';
   const minutes = Math.max(0, Math.ceil((Date.parse(next.ends_at) - now) / 60_000));
   const time = formatClock(next.starts_at, me.language, me.timezone);
+  const original = texts.ready ? sourceLessonTime(next, me) : null;
   const state = live
     ? minutes > 0
       ? t('homeworkPanels.minutesLeft', { count: minutes })
@@ -149,6 +163,16 @@ function LeadPanel({ next, me }: { readonly next: CalendarItem; readonly me: Me 
           </p>
         ) : null}
         <NextLessonJoin key={next.id} item={next} me={me} />
+        {original === null ? null : (
+          <details className="text-small text-text-muted">
+            <summary className="cursor-pointer rounded-action px-3 py-3 hover:bg-hover">
+              {t('homeworkPanels.localLesson')} · {me.timezone}
+            </summary>
+            <p className="px-3">
+              {t('homeworkPanels.sourceLesson')} ({next.timezone}) · {original}
+            </p>
+          </details>
+        )}
       </li>
     </ul>
   );

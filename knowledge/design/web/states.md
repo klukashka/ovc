@@ -34,7 +34,7 @@ The public tour uses local examples only. Its title joins the three headline lin
 | `welcome.initials` | SM | СМ |
 | `welcome.meeting` | 18:00 – 19:00 · Sasha Mironov | 18:00 – 19:00 · Саша Миронов |
 | `welcome.mathTitle` | Quadratic equations | Квадратные уравнения |
-| `welcome.attention` | Needs attention | Требует внимания |
+| `welcome.attention` | In queue | В очереди |
 | `welcome.waiting` | 2 submissions to review | 2 работы ждут проверки |
 | `welcome.unread` | 1 unread chat | 1 непрочитанный чат |
 | `welcome.caption` | Sample tutor dashboard | Пример кабинета репетитора |

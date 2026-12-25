@@ -2328,6 +2328,22 @@ test.describe('schedule for a student in Russian', () => {
     expect(await shownNamesOf(page)).not.toContain(secretCardName);
   });
 
+  test('student schedule › clearing the only tutor filter moves focus to the heading', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Мария');
+    const { student, cardId } = await seedActiveStudent(deployment, tutor, 'Анна', 'ru');
+    await signInThroughTheApi(page, student);
+    await page.goto(`/schedule?tutor=${encodeURIComponent(cardId)}`);
+    const filter = page.getByRole('combobox', { name: 'Репетитор', exact: true });
+    await filter.focus();
+
+    await filter.selectOption('');
+
+    await expect(page).toHaveURL('/schedule');
+    await expect(filter).toHaveCount(0);
+    await expect(page.getByText('Мария · Europe/Moscow', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Расписание', exact: true })).toBeFocused();
+  });
+
   test('student schedule › List never shows the card name and keeps the view in the address', async ({
     page,
     deployment,
