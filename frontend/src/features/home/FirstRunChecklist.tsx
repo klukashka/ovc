@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactElement, useId, useRef } from 'react';
+import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -7,10 +7,11 @@ import { type ActionState, done, refusedBy, useAction } from '../../components/u
 import type { ConfirmationReason } from '../../components/ui/ConfirmationPrompt.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { CheckIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
-import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
+import { pageHeading, useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { Refusal } from '../../components/ui/Refusal.tsx';
 import { useApiClient } from '../../lib/api/client.ts';
 import type { Me } from '../../lib/api/session.ts';
+import { CopyTutorCode } from './InviteCard.tsx';
 import { tutorSettingsKey } from '../settings/tutorSettings.ts';
 import { type TutorHome, type TutorHomeChecklist, homeKey, tutorHomeKey } from './api.ts';
 
@@ -75,13 +76,41 @@ function withDismissal(home: TutorHome | undefined): TutorHome | undefined {
   return home === undefined ? undefined : { ...home, checklist: { ...home.checklist, onboarding_dismissed: true } };
 }
 
+function followChecklist(node: HTMLElement | null): (() => void) | undefined {
+  if (node === null) return undefined;
+  return () => {
+    if (node.contains(document.activeElement)) {
+      queueMicrotask(() => {
+        if (document.activeElement === document.body) pageHeading()?.focus();
+      });
+    }
+  };
+}
+
+function ShowTips({ onShow }: { readonly onShow: () => void }): ReactElement {
+  const { t } = useTranslation();
+  const button = useFocusAfterRemovedControl<HTMLButtonElement>(pageHeading);
+  return (
+    <button
+      ref={button}
+      type="button"
+      className="min-h-11 self-start rounded-action px-3 text-small text-accent-text hover:bg-hover"
+      onClick={onShow}
+    >
+      {t('firstRun.checklistRestore')}
+    </button>
+  );
+}
+
 export function FirstRunChecklist({
   me,
   checklist,
+  code,
   onDismissed,
 }: {
   readonly me: Me;
   readonly checklist: TutorHomeChecklist;
+  readonly code: TutorHome['tutor_code'];
   readonly onDismissed: () => void;
 }): ReactElement | null {
   const { t } = useTranslation();
@@ -97,7 +126,11 @@ export function FirstRunChecklist({
   });
   const steps = stepsOf(checklist, me.state === 'active');
   const completed = steps.filter((step) => step.done).length;
-  const shown = checklistShown(checklist);
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (preview) headingRef.current?.focus();
+  }, [preview]);
+  const shown = checklistShown(checklist) || (preview && completed < steps.length);
   useFocusAfterRemovedRow(
     listRef,
     shown ? steps.map((step) => `${step.name}-${String(step.done)}`) : [],
@@ -106,6 +139,11 @@ export function FirstRunChecklist({
   );
 
   function dismiss(): void {
+    if (checklist.onboarding_dismissed) {
+      setPreview(false);
+      onDismissed();
+      return;
+    }
     action.run(async (): Promise<ActionState> => {
       const { data, error, response } = await client.PATCH('/api/v1/tutor/settings', {
         body: { onboarding_dismissed: true },
@@ -122,10 +160,20 @@ export function FirstRunChecklist({
   }
 
   if (!shown) {
-    return null;
+    return completed === steps.length ? null : (
+      <ShowTips
+        onShow={() => {
+          setPreview(true);
+        }}
+      />
+    );
   }
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
+    <section
+      ref={followChecklist}
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 ref={headingRef} id={headingId} tabIndex={-1} className="text-heading outline-none">
           {t('firstRun.checklistHeading')}
@@ -186,6 +234,15 @@ export function FirstRunChecklist({
                   <ChevronRightIcon />
                 </Link>
               )}
+              {step.name === 'invite' &&
+              !step.done &&
+              step.confirmation === null &&
+              code.active &&
+              me.state === 'active' ? (
+                <div className="pb-3 ps-11">
+                  <CopyTutorCode code={code} />
+                </div>
+              ) : null}
             </li>
           );
         })}

@@ -225,7 +225,7 @@ function lead(): HTMLElement {
 }
 
 function attention(): HTMLElement {
-  return screen.getByRole('region', { name: 'Needs attention' });
+  return screen.getByRole('region', { name: 'In queue' });
 }
 
 test('the lead panel falls back to the next lesson of today and shows Room opens at outside the window', async () => {
@@ -243,7 +243,8 @@ test('the lead panel falls back to the next lesson of today and shows Room opens
   const panel = lead();
 
   expect(panel.textContent).toContain('Room opens at');
-  expect(panel.textContent).toContain('Starts at 10:00');
+  expect(panel.textContent).not.toContain('Starts at 10:00');
+  expect(panel.textContent).toContain('10:00');
   expect(within(panel).queryByRole('button')).toBeNull();
 });
 
@@ -290,22 +291,20 @@ test('the unread row links to Messages and shows no message preview', async () =
   expect(row.textContent).toBe('1 unread chatfrom Anna');
 });
 
-test('an empty attention block says No new tasks', async () => {
+test('an empty queue has no heading or panel', async () => {
   await setup();
 
-  const block = attention();
+  const block = screen.queryByRole('region', { name: 'In queue' });
 
-  expect(block.textContent).toContain('No new tasks');
-  expect(within(block).queryByRole('link')).toBeNull();
+  expect(block).toBeNull();
 });
 
-test('an unconfirmed tutor sees no request, checking or deadline row', async () => {
+test('unavailable sources do not create a queue', async () => {
   await setup({ ...empty, join_requests: null, needs_checking: null, upcoming_deadlines: null });
 
-  const block = attention();
+  const block = screen.queryByRole('region', { name: 'In queue' });
 
-  expect(block.textContent).toContain('No new tasks');
-  expect(within(block).queryByRole('button')).toBeNull();
+  expect(block).toBeNull();
 });
 
 test('the last request leaving moves focus to the first aggregate', async () => {
@@ -332,7 +331,7 @@ test('a refetch that removes the last focused attention row moves focus to the h
 
   shown.update(empty);
 
-  expect(document.activeElement).toBe(within(attention()).getByRole('heading'));
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
 });
 
 test('Needs attention shows its join requests once the join-request texts load, and the rest of the page renders before them', async () => {
@@ -378,7 +377,7 @@ test('the agenda shows Moved and Cancelled marks and no second Join for the lead
 
   const agenda = screen.getByRole('region', { name: 'Lessons today' });
 
-  expect(agenda.textContent).toContain('Moved');
+  expect(lead().textContent).toContain('Moved');
   expect(agenda.textContent).toContain('Cancelled');
   expect(within(agenda).queryByRole('button')).toBeNull();
 });
@@ -436,7 +435,10 @@ test('attention rows render markup and a right-to-left override in names and tit
   }
   await setup({
     ...empty,
-    today_lessons: [{ ...first, title: markup, audience: { ...first.audience, label: markup } }],
+    today_lessons: [
+      { ...first, title: markup, audience: { ...first.audience, label: markup } },
+      { ...second, title: markup, audience: { ...second.audience, label: markup } },
+    ],
     unread_channels: { ...unread, items: unread.items.map((entry) => ({ ...entry, label: markup })) },
     recent_updates: [
       {
@@ -572,6 +574,17 @@ test('a not_found Join refusal removes the control and focuses the page heading'
 
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', "You can't join this lesson");
   expect(within(lead()).queryByRole('button')).toBeNull();
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+});
+
+test('replacing a focused lesson summary returns focus to Today', async () => {
+  const shown = await setup({ ...empty, today_lessons: [first, second] });
+  within(lead()).getByRole('link').focus();
+
+  shown.update({ ...empty, today_lessons: [second] });
+
   await waitFor(() => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
   });

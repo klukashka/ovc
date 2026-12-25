@@ -1714,7 +1714,7 @@ test.describe('pilot 2, group homework from the library', () => {
     await installPageClock(page, { pageClock: true });
     await signInThroughTheApi(page, seed.maria);
     await page.goto('/today');
-    await page.getByRole('region', { name: 'Дела' }).locator('[data-row="checking"] a').click();
+    await page.getByRole('region', { name: 'В очереди' }).locator('[data-row="checking"] a').click();
     await page.getByRole('link', { name: 'Анна', exact: true }).click();
     await page.getByRole('heading', { level: 1, name: pastSimple.title }).waitFor();
     const chooser = page.waitForEvent('filechooser');

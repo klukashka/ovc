@@ -20,5 +20,6 @@ export const firstRunTexts: FeatureSections['firstRun'] = {
   checklistNotDone: 'ещё не выполнено',
   checklistAssignment: 'Создайте задание',
   checklistAssignmentAction: 'Библиотека заданий',
+  checklistRestore: 'Показать подсказки',
   checklistDismiss: 'Скрыть',
 };

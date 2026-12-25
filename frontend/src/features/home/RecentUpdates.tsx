@@ -72,22 +72,24 @@ function RowContent({
           : t(`lesson.${item.label_kind}`)));
   return (
     <>
-      {isFinance(item.event) ? (
-        <bdi className="min-w-0 break-words text-strong">
-          {t(eventTexts[item.event], { name: label ?? t('lesson.former_student') })}
-        </bdi>
-      ) : (
-        <span className="text-small text-text-muted">{t(eventTexts[item.event])}</span>
-      )}
-      {isFinance(item.event) || label === null ? null : (
-        <span className="flex min-w-0 items-center gap-1.5 text-strong">
-          {item.colour === null || item.label_deleted ? null : (
-            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[item.colour]}`} />
-          )}
-          <bdi className="min-w-0 break-words">{label}</bdi>
-        </span>
-      )}
-      <time dateTime={item.created_at} className="tabular text-small text-text-muted">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {isFinance(item.event) ? (
+          <bdi className="min-w-0 break-words text-strong">
+            {t(eventTexts[item.event], { name: label ?? t('lesson.former_student') })}
+          </bdi>
+        ) : (
+          <span className="text-small text-text-muted">{t(eventTexts[item.event])}</span>
+        )}
+        {isFinance(item.event) || label === null ? null : (
+          <span className="flex min-w-0 items-center gap-1.5 text-strong">
+            {item.colour === null || item.label_deleted ? null : (
+              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${paletteDotClass[item.colour]}`} />
+            )}
+            <bdi className="min-w-0 break-words">{label}</bdi>
+          </span>
+        )}
+      </div>
+      <time dateTime={item.created_at} className="max-w-full tabular text-small text-text-muted">
         {now === undefined
           ? formatDateTime(item.created_at, me.language, me.timezone)
           : relativeHint(item.created_at, me.language, now)}
@@ -118,7 +120,8 @@ export function RecentUpdates({
     false,
     true,
   );
-  const rowClass = '-mx-3 flex min-h-11 flex-col gap-0.5 rounded-sm px-3 py-3 focus-visible:-outline-offset-2';
+  const rowClass =
+    '-mx-3 flex min-h-11 flex-col gap-1 rounded-action px-3 py-3 tablet:flex-row tablet:items-center tablet:gap-4 focus-visible:-outline-offset-2';
   return (
     <section
       aria-busy={texts.pending}

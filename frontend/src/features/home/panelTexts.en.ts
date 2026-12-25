@@ -1,10 +1,10 @@
 export const homeworkPanelTexts = {
+  noMoreLessons: 'No other lessons today',
   agenda: 'Lessons today',
   noLessons: 'No lessons today',
   openSchedule: 'Open the schedule',
   todayAside: 'Tasks and invitations',
-  attention: 'Needs attention',
-  nothingNeedsAttention: 'No new tasks',
+  attention: 'In queue',
   lessonNow: 'Lesson now',
   nextLesson: 'Next lesson',
   minutesLeft: '{count, plural, one {# min left} other {# min left}}',

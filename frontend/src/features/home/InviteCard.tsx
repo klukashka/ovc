@@ -10,17 +10,6 @@ type CopyNotice = { readonly result: CopyResult; readonly count: number } | null
 export function InviteCard({ code }: { readonly code: TutorCodeValue }): ReactElement {
   const { t } = useTranslation();
   const headingId = useId();
-  const [notice, setNotice] = useState<CopyNotice>(null);
-
-  function copy(value: string): void {
-    function show(result: CopyResult): void {
-      setNotice((previous) => ({ result, count: (previous?.count ?? 0) + 1 }));
-    }
-    copyText(navigator.clipboard, value).then(show, () => {
-      show('failed');
-    });
-  }
-
   function body(): ReactElement {
     return (
       <>
@@ -28,24 +17,7 @@ export function InviteCard({ code }: { readonly code: TutorCodeValue }): ReactEl
           <bdi>{code.code}</bdi>
         </p>
         <p className="text-small text-text-muted">{t(code.active ? 'teaching.codeHint' : 'teaching.inactive')}</p>
-        {notice === null ? null : notice.result === 'copied' ? (
-          <FormNotice key={notice.count} takeFocus>
-            {t('teaching.copied')}
-          </FormNotice>
-        ) : (
-          <FormAlert key={notice.count}>{t('teaching.copyFailed')}</FormAlert>
-        )}
-        <p>
-          <button
-            type="button"
-            onClick={() => {
-              copy(code.code);
-            }}
-            className={quietButtonClass}
-          >
-            {t('teaching.copy')}
-          </button>
-        </p>
+        <CopyTutorCode code={code} />
       </>
     );
   }
@@ -68,5 +40,42 @@ export function InviteCard({ code }: { readonly code: TutorCodeValue }): ReactEl
       </h2>
       {body()}
     </section>
+  );
+}
+
+export function CopyTutorCode({ code }: { readonly code: TutorCodeValue }): ReactElement {
+  const { t } = useTranslation();
+  const [notice, setNotice] = useState<CopyNotice>(null);
+
+  function copy(value: string): void {
+    function show(result: CopyResult): void {
+      setNotice((previous) => ({ result, count: (previous?.count ?? 0) + 1 }));
+    }
+    copyText(navigator.clipboard, value).then(show, () => {
+      show('failed');
+    });
+  }
+
+  return (
+    <>
+      {notice === null ? null : notice.result === 'copied' ? (
+        <FormNotice key={notice.count} takeFocus>
+          {t('teaching.copied')}
+        </FormNotice>
+      ) : (
+        <FormAlert key={notice.count}>{t('teaching.copyFailed')}</FormAlert>
+      )}
+      <p>
+        <button
+          type="button"
+          onClick={() => {
+            copy(code.code);
+          }}
+          className={quietButtonClass}
+        >
+          {t('teaching.copy')}
+        </button>
+      </p>
+    </>
   );
 }

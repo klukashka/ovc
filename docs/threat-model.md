@@ -853,3 +853,7 @@ For T-19 and T-20, bind the compute client to one operator-configured project an
 ## Shared controls and focus (pending owner review)
 
 For T-5, T-6 and T-14, focus and hover only change presentation. A focused tab can scroll into view without changing the active route or loading another person's data. The accessible name, disabled state and confirmation of destructive actions remain independent of the control shape. No new diagnostics, requests or URL fields are needed.
+
+## Today actions and queue (pending owner review)
+
+For T-5, T-6, T-8, T-14, T-18, T-21, T-34 and T-44, use the current account's home response. Keep absent sections unavailable, labels isolated as text and missing links inert. A move has no implied earlier date and a payment mark is no proof of settlement. Count unread chats from the capped total. Only explicit actions copy the active invitation code from onboarding, open lesson details or join the room. Opening tips locally grants no permission and creates no request, diagnostic field or persistent state.

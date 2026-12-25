@@ -399,13 +399,15 @@ From slice 9. Each table names the text section it belongs to: the global langua
 | Row actions, with the assignment's title as hidden text for screen readers (R4b, 2026-11-30, pending owner review) | Start / Continue / Fix | Начать / Продолжить / Исправить |
 | Link to the list; `{count}` is the number, or "99+" above 99 | All homework, {count} to do | Все задания, нужно сделать: {count} |
 
-**Today redesign texts** (2026-11-28, pending owner review). These replace the separate checking, deadlines and unread-panel headings and empty sentences on Today. All new keys load in `homeworkPanels`; counts use the existing ICU plural formatter. Visible names and titles are isolated elements, never string interpolation. Existing shared request texts and accessible-name templates remain unchanged.
+**Today redesign texts** (2026-11-28, pending owner review). These replace the separate checking, deadlines and unread-panel headings and empty sentences on Today. The preview action loads in `firstRun`; the other panel keys load in `homeworkPanels`; counts use the existing ICU plural formatter. Visible names and titles are isolated elements, never string interpolation. Existing shared request texts and accessible-name templates remain unchanged.
 
 | Element | English | Русский |
 |---|---|---|
-| Attention heading / empty | Needs attention / Nothing needs your attention | Требует внимания / Ничего не требует вашего внимания |
+| Queue heading, omitted when empty | In queue | В очереди |
+| Only the lead remains | No other lessons today | Других уроков сегодня нет |
+| Preview hidden steps | Show tips | Показать подсказки |
 | Lead heading | Lesson now / Next lesson | Урок сейчас / Следующий урок |
-| Lead state | {count} min left / Starts at {time} / Started at {time} / Live now | Осталась {count} минута / Осталось {count} минуты / Осталось {count} минут; Начнётся в {time} / Начался в {time} / Идёт сейчас |
+| Lead state | {count} min left / Started at {time} / Live now | Осталась {count} минута / Осталось {count} минуты / Осталось {count} минут / Начался в {time} / Идёт сейчас |
 | Checking count, shown as 99+ above 99 | {shown} work awaits checking / {shown} works await checking | {shown} работа ждёт проверки / {shown} работы ждут проверки / {shown} работ ждут проверки |
 | Unread channel count, shown as 99+ above 99 | {shown} unread chat / {shown} unread chats | {shown} непрочитанный чат / {shown} непрочитанных чата / {shown} непрочитанных чатов |
 | Name-list prefix and truncation | from / , … | от / , … |
