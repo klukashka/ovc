@@ -28,6 +28,7 @@ import {
   fetchNodes,
   picksLimit,
   applyVisibleFilters,
+  noFilters,
   sameFilters,
   visibleFilters,
 } from './api.ts';
@@ -401,7 +402,12 @@ function SheetContent({
               <DelayedLoading />
             )
           ) : shown.tasks.length === 0 ? (
-            <EmptyState level={3} title={t('bank.nothingFound')} muted sentence={t('bank.nothingFoundBody')} />
+            <EmptyState
+              level={3}
+              title={t(sameFilters(shown.filters, noFilters) ? 'bank.noCatalogue' : 'bank.nothingFound')}
+              muted
+              sentence={t(sameFilters(shown.filters, noFilters) ? 'bank.noCatalogueBody' : 'bank.nothingFoundBody')}
+            />
           ) : (
             <div aria-busy={loading === 'search' || loading === 'refresh'} className="w-full">
               <SheetList

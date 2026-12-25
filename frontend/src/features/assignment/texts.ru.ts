@@ -1,6 +1,9 @@
 import type { AssignmentTexts } from './texts.ts';
 
 export const assignmentTexts: AssignmentTexts = {
+  startWork: 'Начать',
+  resumeWork: 'Продолжить',
+  skippedLink: 'Без ответа · {count}. К первому пропущенному вопросу',
   question: 'Вопрос {number}',
   mode: {
     label: 'Способ ответа',

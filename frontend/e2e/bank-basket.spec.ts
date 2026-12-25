@@ -49,6 +49,12 @@ async function freshBank(deployment: Deployment): Promise<SharedBank> {
 }
 
 async function choose(scope: Page | Locator, label: string, option: string): Promise<void> {
+  const field = scope.getByLabel(label, { exact: true });
+  if (!(await field.isVisible()))
+    await scope
+      .locator('details:not([open]) > summary')
+      .filter({ hasText: /^Фильтры|^Filters/ })
+      .click();
   await scope.getByLabel(label, { exact: true }).selectOption({ label: option });
 }
 

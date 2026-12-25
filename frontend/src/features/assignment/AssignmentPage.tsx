@@ -629,6 +629,10 @@ function AssignmentForm({
   const writable = ['not_started', 'draft', 'returned'].includes(submission.status);
   const total = questions.length;
   const answeredCount = questions.filter((block) => answered(block, displayed.get(block.id))).length;
+  const skipped = questions.filter(
+    (block) => submission.editable.has(block.id) && !answered(block, displayed.get(block.id)),
+  );
+  const firstSkipped = skipped[0];
   const unanswered = questions
     .filter((block) => !answered(block, displayed.get(block.id)))
     .map((block) => numbers.get(block.id) ?? 0);
@@ -778,6 +782,32 @@ function AssignmentForm({
       {writable ? (
         <div className="flex flex-col items-start gap-3 border-t border-border pt-4 max-tablet:items-stretch">
           {deadlinePassed ? <p>{t('assignment.deadlinePassed')}</p> : null}
+          {firstSkipped === undefined ? null : (
+            <button
+              type="button"
+              className="min-h-11 rounded-action px-3 text-left text-small text-accent-text hover:bg-hover"
+              onClick={() => {
+                const group = Array.from(
+                  document.querySelectorAll<HTMLFieldSetElement>('fieldset[data-question]'),
+                ).find((item) => item.dataset.question === firstSkipped.id);
+                if (group === undefined) return;
+                const answers = group.querySelector('[data-answer-controls]');
+                if (answers === null) return;
+                const controls = answers.querySelectorAll<HTMLElement>(
+                  'input:not([type="hidden"]),textarea,select,button,[tabindex="0"]',
+                );
+                const target = Array.from(controls).find(
+                  (control) =>
+                    !control.matches(':disabled,[aria-disabled="true"]') &&
+                    control.tabIndex >= 0 &&
+                    control.getClientRects().length > 0,
+                );
+                (target ?? group).focus();
+              }}
+            >
+              {t('assignment.skippedLink', { count: skipped.length })}
+            </button>
+          )}
           <button
             ref={submitButton}
             type="button"

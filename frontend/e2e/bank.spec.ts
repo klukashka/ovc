@@ -103,6 +103,12 @@ async function openSharedBank(page: Page, tutor: TestAccount): Promise<void> {
 }
 
 async function choose(page: Page, label: string, option: string): Promise<void> {
+  const field = page.getByLabel(label, { exact: true });
+  if (!(await field.isVisible()))
+    await page
+      .locator('details:not([open]) > summary')
+      .filter({ hasText: /^Фильтры|^Filters/ })
+      .click();
   await page.getByLabel(label, { exact: true }).selectOption({ label: option });
 }
 

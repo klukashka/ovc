@@ -32,6 +32,7 @@ export function TextArea({
   id,
   label,
   hint,
+  hintOnFocus = false,
   value,
   limit,
   warnings,
@@ -41,6 +42,7 @@ export function TextArea({
   readonly id: string;
   readonly label: string;
   readonly hint?: string;
+  readonly hintOnFocus?: boolean;
   readonly value: string;
   readonly limit: number;
   readonly warnings: readonly string[];
@@ -53,7 +55,7 @@ export function TextArea({
     (entry) => entry !== null,
   );
   return (
-    <div className="flex flex-col gap-1">
+    <div className="group flex flex-col gap-1">
       <label htmlFor={id} className="text-strong">
         {label}
       </label>
@@ -69,7 +71,14 @@ export function TextArea({
         className={`${fieldClass} py-2`}
       />
       {hint === undefined ? null : (
-        <p id={hintId} className="text-small text-text-muted">
+        <p
+          id={hintId}
+          className={
+            hintOnFocus
+              ? 'sr-only group-focus-within:not-sr-only text-small text-text-muted'
+              : 'text-small text-text-muted'
+          }
+        >
           {hint}
         </p>
       )}

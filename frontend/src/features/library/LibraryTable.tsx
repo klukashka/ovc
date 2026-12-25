@@ -111,7 +111,7 @@ function VisibleAction({
   useReturnFocus(libraryRowOpener(key, 'visible'), button);
   const unavailable = handlers.busyRow !== null;
   return (
-    <span className="hidden shrink-0 tablet:inline-flex">
+    <span className={command === 'issue' ? 'inline-flex shrink-0' : 'hidden shrink-0 tablet:inline-flex'}>
       <button
         ref={button}
         type="button"
@@ -307,7 +307,7 @@ function ItemRow({
         <ItemDate item={item} me={me} />
       </td>
       <td className={actionsCellClass}>
-        <span className="flex items-center justify-end gap-2">
+        <span className="flex flex-wrap items-center justify-end gap-2">
           {visible === null ? null : (
             <VisibleAction target={target} label={item.title} command={visible} handlers={handlers} />
           )}
@@ -335,7 +335,7 @@ export function LibraryTable({
 }): ReactElement {
   const { t } = useTranslation();
   const columns: readonly TableColumn[] = [
-    { key: 'name', label: t('library.columns.name'), width: 'w-9/12 tablet:w-auto', wideWidth: '@min-[1120px]:w-auto' },
+    { key: 'name', label: t('library.columns.name'), width: 'w-7/12 tablet:w-auto', wideWidth: '@min-[1120px]:w-auto' },
     {
       key: 'details',
       label: t('library.columns.details'),
@@ -357,7 +357,7 @@ export function LibraryTable({
       width: 'w-1/6',
       wideWidth: '@min-[1120px]:w-[187px]',
     },
-    { key: 'actions', label: t('library.columns.actions'), visuallyHidden: true, width: 'w-3/12 tablet:w-40' },
+    { key: 'actions', label: t('library.columns.actions'), visuallyHidden: true, width: 'w-5/12 tablet:w-40' },
   ];
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>

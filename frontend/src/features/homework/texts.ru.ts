@@ -1,6 +1,7 @@
 import type { HomeworkTexts } from './texts.ts';
 
 export const homeworkTexts: HomeworkTexts = {
+  awaiting: 'Пока нечего проверять',
   program: {
     newReaders: 'Участники группы без доступа к уроку',
     addReader: 'Открыть урок для {name}',

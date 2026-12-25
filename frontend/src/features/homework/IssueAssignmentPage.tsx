@@ -556,6 +556,12 @@ function IssueForm({
                 </div>
               ) : null}
               <div className="flex flex-col gap-2">
+                {audience === null ? null : (
+                  <p className="text-small text-text-muted [overflow-wrap:anywhere]">
+                    <bdi>{audience.name}</bdi> · {t('homework.issueForm.summary.answers')} ·{' '}
+                    {t(`homework.policies.${policy}`)}
+                  </p>
+                )}
                 <ActionButton
                   busy={action.busy}
                   unavailable={template === null || audience === null}

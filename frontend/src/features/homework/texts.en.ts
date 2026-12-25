@@ -1,4 +1,5 @@
 export const homeworkTexts = {
+  awaiting: 'Nothing to review yet',
   program: {
     newReaders: 'Group members without lesson access',
     addReader: 'Give {name} access',
