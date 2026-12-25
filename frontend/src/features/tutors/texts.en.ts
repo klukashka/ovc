@@ -36,6 +36,8 @@ export const myTutorsTexts = {
   messageTutor: 'Message tutor · {name}',
   noProfileDetails: 'This tutor hasn’t added subjects or a description yet.',
   program: 'Program',
+  programHelp: 'Your tutor publishes the course materials. You can find lesson times in your schedule.',
+  activeTitle: 'Current tutors',
   programEmpty: 'No published lessons yet',
   individualProgram: 'Individual program',
   homework: 'Homework',

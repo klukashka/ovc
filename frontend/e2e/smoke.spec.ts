@@ -60,7 +60,7 @@ test('the chosen language is remembered across reloads', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign up' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Sign up' })).toBeVisible();
 });
 
 test('the tutor frame shows the tutor sections without a server status block, with the current sidebar item in the primary text colour on the soft accent', async ({
@@ -642,7 +642,7 @@ test.describe('at 900 px', () => {
 
     const publicTargets = await boxSizes([
       page.getByRole('button', { name: 'Русский' }),
-      page.getByRole('navigation').getByRole('link', { name: 'Войти' }),
+      page.getByRole('main').getByRole('button', { name: 'Войти', exact: true }),
     ]);
 
     for (const size of publicTargets) {

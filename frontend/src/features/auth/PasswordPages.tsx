@@ -14,8 +14,7 @@ import {
   stringField,
 } from '../../components/ui/Form.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { BackButton } from '../../components/ui/BackButton.tsx';
-import { DoorIcon, SendIcon } from '../../components/ui/icons.tsx';
+import { ArrowLeftIcon, DoorIcon, SendIcon } from '../../components/ui/icons.tsx';
 import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { signInAddress } from '../../routes/access.ts';
@@ -32,7 +31,12 @@ type Request =
 
 function SignInBack(): ReactElement {
   const { t } = useTranslation();
-  return <BackButton to={signInAddress} label={t('accountPages.forgotPassword.backToSignIn')} />;
+  return (
+    <Link data-back-button="" to={signInAddress} className={actionClass}>
+      <ArrowLeftIcon />
+      {t('accountPages.forgotPassword.backToSignIn')}
+    </Link>
+  );
 }
 
 function RequestAgainLink(): ReactElement {
