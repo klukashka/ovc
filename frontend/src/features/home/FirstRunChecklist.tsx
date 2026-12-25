@@ -48,7 +48,7 @@ interface Step {
 function stepsOf(checklist: TutorHomeChecklist, confirmed: boolean): readonly Step[] {
   const { steps } = checklist;
   return [
-    { name: 'profile', done: steps.profile, address: '/settings/profile', confirmation: null },
+    { name: 'profile', done: steps.profile, address: '/settings/profile#details', confirmation: null },
     {
       name: 'invite',
       done: steps.student === true,

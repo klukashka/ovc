@@ -2,6 +2,8 @@ import type { HomeworkPanelTexts } from './panelTexts.ts';
 
 export const homeworkPanelTexts: HomeworkPanelTexts = {
   noMoreLessons: 'Других уроков сегодня нет',
+  localLesson: 'По вашему времени',
+  sourceLesson: 'В часовом поясе урока',
   agenda: 'Уроки',
   noLessons: 'На сегодня уроков нет',
   openSchedule: 'Открыть расписание',

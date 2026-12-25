@@ -7,6 +7,7 @@ import { pageHeading, useFocusAfterRemovedControl } from '../../components/ui/li
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import type { Me } from '../../lib/api/session.ts';
 import type { CalendarItem } from '../schedule/api.ts';
+import { formatDateTime } from '../../lib/format/dates.ts';
 import { formatClock } from '../schedule/calendarFormat.ts';
 import { JoinControl } from '../schedule/JoinControl.tsx';
 import { audienceLabel, LessonMovedWord } from '../schedule/LessonParts.tsx';
@@ -82,6 +83,17 @@ export function LeadLesson({
     });
   }
   const minutes = Math.max(0, Math.ceil((Date.parse(lesson.ends_at) - now) / 60_000));
+  let original: string | undefined;
+  if (me.role === 'student' && lesson.timezone !== me.timezone) {
+    try {
+      original =
+        formatDateTime(lesson.starts_at, me.language, lesson.timezone) +
+        ' – ' +
+        formatDateTime(lesson.ends_at, me.language, lesson.timezone);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
   const time = formatClock(lesson.starts_at, me.language, me.timezone);
   const state = live
     ? minutes > 0
@@ -127,6 +139,16 @@ export function LeadLesson({
         </Link>
         <JoinControl key={lesson.id} lesson={{ ...lesson, room_open: live }} me={me} showsOpensAt emphasis="filled" />
       </div>
+      {original !== undefined ? (
+        <details className="text-small text-text-muted">
+          <summary className="cursor-pointer rounded-action px-3 py-3 hover:bg-hover">
+            {t('homeworkPanels.localLesson')} · {me.timezone}
+          </summary>
+          <p className="px-3">
+            {t('homeworkPanels.sourceLesson')} ({lesson.timezone}) · {original}
+          </p>
+        </details>
+      ) : null}
       <p role="status" data-part="lesson-status" className="sr-only">
         {announcement.text}
       </p>

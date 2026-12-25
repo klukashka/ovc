@@ -1,4 +1,5 @@
 export const studentListTexts = {
+  chat: 'Chat',
   columns: {
     student: 'Student',
     nextLesson: 'Next lesson',

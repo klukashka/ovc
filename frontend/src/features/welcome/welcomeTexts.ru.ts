@@ -10,6 +10,7 @@ export const welcomeTexts: WelcomeTexts = {
   },
   close: 'Закрыть',
   dismiss: 'Понятно',
+  studentEntry: 'Я ученик',
   primary: 'Создать аккаунт',
   kicker: 'Для частных репетиторов',
   first: 'От расписания',

@@ -80,6 +80,7 @@ export const financeTexts = {
   price: 'Lesson price',
   threshold: 'Remind me when the balance falls below',
   private: 'Only you',
+  commonLedger: 'Shared balance',
   shared: 'Student can see',
   own: 'before invitation acceptance',
   merged: 'from a merged card',

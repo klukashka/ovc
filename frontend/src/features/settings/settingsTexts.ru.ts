@@ -35,6 +35,7 @@ export const settingsTexts: SettingsTexts = {
   timezone: 'Часовой пояс',
   timezoneSearch: 'Найти город или пояс',
   timezoneClearSearch: 'Очистить поиск',
+  localTime: 'Сейчас {time}. В этом часовом поясе показаны даты и время уроков в расписании.',
   timezoneNothingFound: 'Ничего не найдено. Выбранный пояс остаётся.',
   theme: 'Тема',
   themes: {

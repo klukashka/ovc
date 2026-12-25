@@ -584,6 +584,14 @@ function settingsReady(page: Page): Locator {
   return page.locator('main [data-settings-value], main form, main [role="switch"]').first();
 }
 
+async function tutorRequestWidth(shown: Page): Promise<boolean> {
+  const toggle = shown.getByRole('button', { name: 'Add a tutor', exact: true });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  return atFullWidth(
+    shown.getByRole('button', { name: 'Send request' }),
+    shown.getByRole('textbox', { name: 'Tutor code', exact: true }),
+  );
+}
 function firstTableRow(page: Page): Locator {
   return page.locator('main table > tbody > tr').first();
 }
@@ -988,6 +996,7 @@ test.describe('the 360 px sweeps', () => {
         {
           path: '/tutors',
           ready: firstTableRow,
+
           measure: async (shown: Page): Promise<LayoutFacts> => ({
             'My tutors: Message is a 44 px target': await isTarget(
               firstTableRow(shown).getByRole('link', { name: /^Message tutor/ }),
@@ -1005,10 +1014,7 @@ test.describe('the 360 px sweeps', () => {
               .getByRole('rowheader')
               .getByRole('link', { name: /^Message tutor/ })
               .isVisible(),
-            'My tutors: Send request is at the full width of its field': await atFullWidth(
-              shown.getByRole('button', { name: 'Send request' }),
-              shown.getByRole('textbox', { name: 'Tutor code', exact: true }),
-            ),
+            'My tutors: Send request is at the full width of its field': await tutorRequestWidth(shown),
             ...(await myTutorsMessagesLinkFactsAtWiderWidths(shown)),
           }),
         },
