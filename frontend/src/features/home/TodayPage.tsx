@@ -1,9 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 
 import { useLocalToday } from '../../app/clock.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
+import { PlusIcon } from '../../components/ui/icons.tsx';
+import { Tooltip } from '../../components/ui/Tooltip.tsx';
 import { Page } from '../../components/ui/Page.tsx';
 import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -84,6 +87,7 @@ function TodayContent({
         )}
         <FirstRunChecklist
           me={me}
+          code={home.tutor_code}
           checklist={home.checklist}
           onDismissed={() => {
             setDismissals((count) => count + 1);
@@ -103,7 +107,7 @@ function TodayContent({
             home={home}
             loadedAt={queryClient.getQueryState(tutorHomeKey)?.dataUpdateCount ?? 0}
             homeRefetch={{ refetch: query.refetch, loadedAt: query.dataUpdatedAt, failedAt: query.errorUpdatedAt }}
-            hideEmpty={first}
+
             heading={attentionHeading}
             now={now}
           />
@@ -125,7 +129,22 @@ export function TodayPage(): ReactElement {
   useFeatureTexts('recentUpdates', recentUpdateTextLoaders);
   const home = query.data;
   return (
-    <Page titleSize="display">
+    <Page
+      titleSize="display"
+      action={
+        home !== undefined && me.state === 'active' && !checklistShown(home.checklist) ? (
+          <Tooltip text={t('page.newLesson')}>
+            <Link
+              to="/schedule/new"
+              aria-label={t('page.newLesson')}
+              className="inline-flex size-11 items-center justify-center rounded-full bg-accent-soft text-accent-text hover:bg-accent hover:text-on-accent"
+            >
+              <PlusIcon size={22} />
+            </Link>
+          </Tooltip>
+        ) : undefined
+      }
+    >
       <p className="-mt-4 text-text-muted">
         {formatLongDay(today, me.language)}
         {texts.ready && home !== undefined && home.today_lessons_count > 0 ? (
@@ -137,7 +156,7 @@ export function TodayPage(): ReactElement {
         {home === undefined ? (
           <HomeFirstLoad query={query} />
         ) : (
-          <TodayContent home={home} query={query} texts={texts} />
+          <TodayContent key={me.id} home={home} query={query} texts={texts} />
         )}
       </TextBlock>
     </Page>

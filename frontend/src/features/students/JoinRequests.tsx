@@ -606,7 +606,7 @@ export function HomeJoinRequestList({
       ]),
   };
   return (
-    <JoinRequestList source={source} hideWhenEmpty={false} embedded={embedded}>
+    <JoinRequestList source={source} hideWhenEmpty={embedded !== undefined} embedded={embedded}>
       {children}
     </JoinRequestList>
   );

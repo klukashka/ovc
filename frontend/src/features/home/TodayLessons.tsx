@@ -1,10 +1,11 @@
-import { type ReactElement, useId, useRef } from 'react';
+import { type ReactElement, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { CalendarIcon } from '../../components/ui/icons.tsx';
-import { useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
+import { paletteDotClass } from '../../components/ui/palette.ts';
+import { CalendarIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
+import { pageHeading, useFocusAfterRemovedControl, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import type { Me } from '../../lib/api/session.ts';
 import type { CalendarItem } from '../schedule/api.ts';
 import { formatClock } from '../schedule/calendarFormat.ts';
@@ -25,9 +26,29 @@ export function TodayLessons({
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const remaining = lessons.filter((lesson) => lesson.id !== leadId);
+  const focusedLesson = useRef<HTMLLIElement | null>(null);
+  useLayoutEffect(() => {
+    function track(event: FocusEvent): void {
+      focusedLesson.current =
+        event.target instanceof Element && list.current?.contains(event.target) === true
+          ? event.target.closest<HTMLLIElement>('li[data-row]')
+          : null;
+    }
+    document.addEventListener('focusin', track);
+    return () => {
+      document.removeEventListener('focusin', track);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const row = focusedLesson.current;
+    if (row !== null && !row.isConnected && row.dataset.row === leadId && document.activeElement === document.body) {
+      pageHeading()?.focus();
+    }
+  }, [leadId]);
   useFocusAfterRemovedRow(
     list,
-    lessons.map((item) => item.id),
+    remaining.map((item) => item.id),
     ':scope > a',
     heading,
   );
@@ -47,27 +68,35 @@ export function TodayLessons({
           className={
             lessons.length === 0
               ? actionClass
-              : 'inline-flex min-h-11 items-center text-small text-text-muted hover:text-text'
+              : 'inline-flex min-h-11 items-center gap-2 rounded-action px-3 text-small text-accent-text hover:bg-hover'
           }
         >
-          {lessons.length === 0 ? <CalendarIcon /> : null}
+          <CalendarIcon />
           {t('section.schedule')}
         </Link>
       </div>
       {lessons.length === 0 ? (
         <p>{t('homeworkPanels.noLessons')}</p>
+      ) : remaining.length === 0 ? (
+        <p className="text-small text-text-muted">{t('homeworkPanels.noMoreLessons')}</p>
       ) : (
-        <ul ref={list} aria-labelledby={headingId} className="divide-y divide-border">
-          {lessons.map((item) => (
+        <ul data-agenda="" ref={list} aria-labelledby={headingId} className="divide-y divide-border">
+          {remaining.map((item) => (
             <li key={item.id} data-row={item.id} className="py-2">
               <Link
                 to={`/lessons/${encodeURIComponent(item.id)}`}
-                className="-mx-3 flex min-h-11 gap-3 rounded-sm px-3 py-1 hover:bg-hover focus-visible:-outline-offset-2"
+                className="-mx-3 flex min-h-11 items-center gap-3 rounded-action px-3 py-2.5 hover:bg-hover focus-visible:-outline-offset-2"
               >
                 <span className="shrink-0 tabular text-small font-semibold">
                   {formatClock(item.starts_at, me.language, me.timezone)}
                 </span>
-                <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
+                {item.audience.colour === null ? null : (
+                  <span
+                    aria-hidden="true"
+                    className={`w-1 shrink-0 self-stretch rounded-full ${paletteDotClass[item.audience.colour]}`}
+                  />
+                )}
+                <span className="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
                   <bdi className="text-strong">{audienceLabel(t, item.audience)}</bdi>
                   <bdi className={item.status === 'cancelled' ? 'text-small line-through' : 'text-small'}>
                     {item.title}
@@ -80,16 +109,16 @@ export function TodayLessons({
                   <LessonStatusWord lesson={item} />
                   <LessonMovedWord moved={item.moved} />
                 </span>
+                <ChevronRightIcon />
               </Link>
-              {item.id === leadId ? null : (
-                <JoinControl
-                  key={item.id}
-                  lesson={{ ...item, room_open: item.status === 'live' }}
-                  me={me}
-                  showsOpensAt={false}
-                  emphasis="quiet"
-                />
-              )}
+
+              <JoinControl
+                key={item.id}
+                lesson={{ ...item, room_open: item.status === 'live' }}
+                me={me}
+                showsOpensAt={false}
+                emphasis="quiet"
+              />
             </li>
           ))}
         </ul>

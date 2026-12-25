@@ -219,7 +219,7 @@ async function showToday({
     await screen.findByRole('link', { name: /1 work awaits checking/ });
   }
   if (!firstLoadFails && state === 'active' && joinRequests > 0) {
-    await within(screen.getByRole('region', { name: 'Needs attention' })).findAllByRole('button', { name: /^Accept / });
+    await within(screen.getByRole('region', { name: 'In queue' })).findAllByRole('button', { name: /^Accept / });
   }
   return { server, queryClient, tabs, scheduler };
 }
@@ -251,7 +251,7 @@ function checklist(): HTMLElement {
 }
 
 function requestList(): HTMLElement {
-  const list = screen.getByRole('region', { name: 'Needs attention' }).querySelector('section');
+  const list = screen.getByRole('region', { name: 'In queue' }).querySelector('section');
   if (list === null) {
     throw new Error('the attention block has no request section');
   }
@@ -273,7 +273,7 @@ describe('Today on GET /home', () => {
   test('the attention block combines checking with the invite card in the side column', async () => {
     await showToday();
 
-    const attention = screen.getByRole('region', { name: 'Needs attention' });
+    const attention = screen.getByRole('region', { name: 'In queue' });
 
     expect(
       within(attention)
@@ -370,8 +370,22 @@ describe('Today on GET /home', () => {
       { onboarding_dismissed: true },
     ]);
     await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Needs attention' }));
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'In queue' }));
     });
+  });
+
+  test('closing a local preview keeps the original dismissal without another write', async () => {
+    const shown = await showToday();
+    fireEvent.click(within(checklist()).getByRole('button', { name: 'Dismiss' }));
+    const restore = await screen.findByRole('button', { name: 'Show tips' });
+    fireEvent.click(restore);
+    const previewHeading = document.activeElement;
+
+    fireEvent.click(within(checklist()).getByRole('button', { name: 'Dismiss' }));
+
+    expect(previewHeading?.textContent).toBe(checklistHeading);
+    expect(screen.queryByRole('heading', { name: checklistHeading })).toBeNull();
+    expect(shown.server.settingsWrites()).toHaveLength(1);
   });
 
   test('a dismissal racing a held refetch never brings the checklist back', async () => {
@@ -450,9 +464,9 @@ describe('Today on GET /home', () => {
     });
 
     expect(prompts).toEqual({ invite: true, inviteLink: false });
-    const attention = screen.getByRole('region', { name: 'Needs attention' });
-    expect(attention.querySelector('[data-row="checking"]')).toBeNull();
-    expect(attention.querySelector('a[href^="/homework/issued/"]')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'New lesson' })).toBeNull();
+    expect(document.querySelector('[data-row="checking"]')).toBeNull();
+    expect(document.querySelector('a[href^="/homework/issued/"]')).toBeNull();
     expect(requestedPaths(shown.server).filter((path) => replacedReads.includes(path))).toEqual([]);
   });
 

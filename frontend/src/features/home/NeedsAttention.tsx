@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, type ReactElement, type RefObject, useId, useRef, useState } from 'react';
+import { Fragment, type ReactElement, type RefObject, useCallback, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { ChevronRightIcon } from '../../components/ui/icons.tsx';
-import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
+import { ChatIcon, ChevronRightIcon, ClockIcon, TaskIcon } from '../../components/ui/icons.tsx';
+import { pageHeading, useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, focusIsLost } from '../../components/ui/LoadState.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
@@ -82,7 +82,7 @@ function JoinRequestPart({
       embedded={{
         heading,
         headingId,
-        afterLastRemoved: () => list.current?.querySelector<HTMLElement>('[data-row-link]') ?? null,
+        afterLastRemoved: () => list.current?.querySelector<HTMLElement>('[data-row-link]') ?? pageHeading(),
       }}
     />
   );
@@ -93,7 +93,6 @@ export function NeedsAttention({
   loadedAt,
   homeRefetch,
   heading,
-  hideEmpty = false,
   now,
 }: {
   readonly home: TutorHome;
@@ -101,12 +100,21 @@ export function NeedsAttention({
   readonly homeRefetch: HomeRefetch;
   readonly heading: RefObject<HTMLHeadingElement | null>;
   readonly now: number;
-  readonly hideEmpty?: boolean;
 }): ReactElement | null {
   const { t } = useTranslation();
   const client = useApiClient();
   const me = useSignedInAccount();
   const headingId = useId();
+  const trackHeading = useCallback(
+    (element: HTMLHeadingElement | null) => {
+      heading.current = element;
+      return () => {
+        if (element !== null && document.activeElement === element) pageHeading()?.focus();
+        heading.current = null;
+      };
+    },
+    [heading],
+  );
   const block = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const checking = home.needs_checking;
@@ -133,26 +141,23 @@ export function NeedsAttention({
     heading,
     false,
     false,
-    () => block.current?.querySelector<HTMLElement>('section li:last-child [data-first-in-row]') ?? null,
+    () => block.current?.querySelector<HTMLElement>('section li:last-child [data-first-in-row]') ?? pageHeading(),
   );
   const rowClass =
-    '-mx-3 flex min-h-11 flex-col gap-1 rounded-sm px-3 py-3 hover:bg-hover focus-visible:-outline-offset-2 [overflow-wrap:anywhere]';
+    '-mx-3 flex min-h-11 items-center gap-3 rounded-action px-3 py-3 hover:bg-hover focus-visible:-outline-offset-2 [overflow-wrap:anywhere]';
   const empty = keys.length === 0 && (home.join_requests?.items.length ?? 0) === 0;
-  const [wasVisible, setWasVisible] = useState(!hideEmpty || !empty);
-  if (!wasVisible) {
-    if (hideEmpty && empty) return null;
-    setWasVisible(true);
-  }
   const oldest = checking?.items[0]?.first_submitted_at;
   return (
     <section
       ref={block}
-      aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-5"
+      aria-labelledby={empty ? undefined : headingId}
+      className={empty ? 'contents' : 'flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-5'}
     >
-      <h2 ref={heading} id={headingId} tabIndex={-1} className="text-heading outline-none">
-        {t('homeworkPanels.attention')}
-      </h2>
+      {empty ? null : (
+        <h2 ref={trackHeading} id={headingId} tabIndex={-1} className="text-heading outline-none">
+          {t('homeworkPanels.attention')}
+        </h2>
+      )}
       <JoinRequestPart
         part={home.join_requests}
         loadedAt={loadedAt}
@@ -160,76 +165,96 @@ export function NeedsAttention({
         headingId={headingId}
         list={list}
       />
-      <ul ref={list} aria-labelledby={headingId} className="divide-y divide-border">
-        {hasChecking ? (
-          <li data-row="checking">
-            <Link data-row-link="" to="/homework/review" className={rowClass}>
-              <span className="text-strong">
-                {t('homeworkPanels.worksAwaiting', { count: checking.count, shown: shownCount(checking.count) })}
-              </span>
-              <Names
-                names={checking.items.map((item) => item.student.display_name)}
-                more={checking.count > checking.items.length}
-              />
-              {oldest === null || oldest === undefined ? null : (
-                <span className="text-small text-text-muted">
-                  {t('homeworkPanels.oldest', { time: relativeHint(oldest, me.language, now) })}
+      {empty ? null : (
+        <ul ref={list} aria-labelledby={headingId} className="divide-y divide-border">
+          {hasChecking ? (
+            <li data-row="checking">
+              <Link data-row-link="" to="/homework/review" className={rowClass}>
+                <span className="shrink-0 text-accent-text">
+                  <TaskIcon />
                 </span>
-              )}
-            </Link>
-          </li>
-        ) : null}
-        {hasUnread ? (
-          <li data-row="unread">
-            <Link data-row-link="" to="/messages" className={rowClass}>
-              <span className="text-strong">
-                {t('homeworkPanels.unreadChats', {
-                  count: unread.unread_total,
-                  shown: shownCount(unread.unread_total),
-                })}
-              </span>
-              <Names
-                names={unread.items.map((channel) => unreadChannelLabel(t, channel))}
-                more={unread.unread_total > unread.items.length}
-              />
-            </Link>
-          </li>
-        ) : null}
-        {deadlines.map((item) => {
-          const day = item.deadline_at === null ? '' : calendarDayHint(item.deadline_at, me.language, me.timezone, now);
-          return (
-            <li key={item.id} data-row={item.id}>
-              <Link data-row-link="" to={issueAddress(item.id)} className={rowClass}>
-                <span className="text-strong">
-                  {item.deadline_at === null ? null : <>{t('homeworkPanels.due', { day })} </>}
-                  <bdi>{item.title}</bdi>
-                </span>
-                <bdi className="text-small">
-                  <AudienceLabel audience={item.audience} groups={groups.data ?? []} />
-                </bdi>
-                {item.deadline_at === null ? null : (
-                  <span className="text-small text-text-muted">
-                    {formatDateTime(item.deadline_at, me.language, me.timezone)}
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-strong">
+                    {t('homeworkPanels.worksAwaiting', { count: checking.count, shown: shownCount(checking.count) })}
                   </span>
-                )}
-                <span className="text-small text-text-muted">
-                  {t('homeworkPanels.submittedProgress', {
-                    submitted: item.progress.submitted,
-                    total: item.progress.students,
-                  })}
+                  <Names
+                    names={checking.items.map((item) => item.student.display_name)}
+                    more={checking.count > checking.items.length}
+                  />
+                  {oldest === null || oldest === undefined ? null : (
+                    <span className="text-small text-text-muted">
+                      {t('homeworkPanels.oldest', { time: relativeHint(oldest, me.language, now) })}
+                    </span>
+                  )}
                 </span>
+                <ChevronRightIcon />
               </Link>
             </li>
-          );
-        })}
-      </ul>
+          ) : null}
+          {hasUnread ? (
+            <li data-row="unread">
+              <Link data-row-link="" to="/messages" className={rowClass}>
+                <span className="shrink-0 text-accent-text">
+                  <ChatIcon />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-strong">
+                    {t('homeworkPanels.unreadChats', {
+                      count: unread.unread_total,
+                      shown: shownCount(unread.unread_total),
+                    })}
+                  </span>
+                  <Names
+                    names={unread.items.map((channel) => unreadChannelLabel(t, channel))}
+                    more={unread.unread_total > unread.items.length}
+                  />
+                </span>
+                <ChevronRightIcon />
+              </Link>
+            </li>
+          ) : null}
+          {deadlines.map((item) => {
+            const day =
+              item.deadline_at === null ? '' : calendarDayHint(item.deadline_at, me.language, me.timezone, now);
+            return (
+              <li key={item.id} data-row={item.id}>
+                <Link data-row-link="" to={issueAddress(item.id)} className={rowClass}>
+                  <span className="shrink-0 text-accent-text">
+                    <ClockIcon />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-strong">
+                      {item.deadline_at === null ? null : <>{t('homeworkPanels.due', { day })} </>}
+                      <bdi>{item.title}</bdi>
+                    </span>
+                    <bdi className="text-small">
+                      <AudienceLabel audience={item.audience} groups={groups.data ?? []} />
+                    </bdi>
+                    {item.deadline_at === null ? null : (
+                      <span className="text-small text-text-muted">
+                        {formatDateTime(item.deadline_at, me.language, me.timezone)}
+                      </span>
+                    )}
+                    <span className="text-small text-text-muted">
+                      {t('homeworkPanels.submittedProgress', {
+                        submitted: item.progress.submitted,
+                        total: item.progress.students,
+                      })}
+                    </span>
+                  </span>
+                  <ChevronRightIcon />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {(home.upcoming_deadlines?.count ?? 0) > deadlines.length ? (
         <Link to="/homework/issued" aria-label={t('homeworkPanels.allIssued')} className={`${actionClass} self-start`}>
           <ChevronRightIcon />
           {t('homeworkPanels.allShort')}
         </Link>
       ) : null}
-      {empty ? <p>{t('homeworkPanels.nothingNeedsAttention')}</p> : null}
     </section>
   );
 }

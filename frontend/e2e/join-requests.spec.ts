@@ -46,7 +46,7 @@ async function tutorContext(browser: ObservedBrowser, deployment: Deployment): P
 
 function joinRequests(page: Page): Locator {
   return page.getByRole('region', {
-    name: new URL(page.url()).pathname === '/today' ? 'Дела' : /^(Заявки на занятия|Новые заявки)/,
+    name: new URL(page.url()).pathname === '/today' ? 'В очереди' : /^(Заявки на занятия|Новые заявки)/,
   });
 }
 
@@ -127,11 +127,11 @@ test.describe('Boris in English', () => {
     await expect(mariaPage.getByRole('region', { name: 'Код для ученика' }).getByText(codePattern)).toHaveText(code);
     await row.getByRole('button', { name: 'Принять: Boris' }).click();
 
-    const accepted = joinRequests(mariaPage).getByRole('status');
+    const accepted = mariaPage.getByRole('status').filter({ hasText: 'Заявка принята.' });
     await expect(accepted).toHaveText('Заявка принята. Ученик теперь в разделе «Ученики».');
     await expect(accepted).toBeFocused();
     await expect(joinRequests(mariaPage).getByRole('listitem')).toHaveCount(0);
-    await expect(joinRequests(mariaPage).getByText('Новых дел нет')).toBeVisible();
+    await expect(joinRequests(mariaPage)).toHaveCount(0);
     await pageLoaded(mariaPage);
     await mariaPage.goto('/students');
     await expect(tableRows(mariaPage, 'Действующие').getByRole('link', { name: /Boris/ })).toBeVisible();
@@ -321,7 +321,7 @@ test.describe('Olga in Russian', () => {
       .getByRole('button', { name: 'Отклонить и заблокировать', exact: true })
       .click();
 
-    const declined = joinRequests(page).getByRole('status');
+    const declined = page.getByRole('status').filter({ hasText: 'Заявка отклонена.' });
     await expect(declined).toHaveText('Заявка отклонена. Заявки этого ученика к вам больше не приходят.');
     await expect(declined).toBeFocused();
     await expect(joinRequests(page).getByRole('listitem')).toHaveCount(0);
@@ -466,7 +466,7 @@ test.describe('in Russian', () => {
       .getByRole('button', { name: /^Отклонить: / })
       .click();
 
-    const declined = joinRequests(page).getByRole('status');
+    const declined = page.getByRole('status').filter({ hasText: 'Заявка отклонена.' });
     await expect(declined).toHaveText('Заявка отклонена.');
     await expect(declined).toBeFocused();
     await expect(rows.filter({ hasText: firstEmail })).toHaveCount(0);

@@ -144,7 +144,7 @@ test("realtime › a tutor's Students page and Today show a join request without
 
   for (const shown of [page, today]) {
     const region = shown.getByRole('region', {
-      name: shown === today ? 'Дела' : /^(Заявки на занятия|Новые заявки)/,
+      name: shown === today ? 'В очереди' : /^(Заявки на занятия|Новые заявки)/,
     });
     await expect(region.getByRole('listitem')).toHaveCount(1);
   }

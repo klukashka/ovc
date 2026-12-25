@@ -137,7 +137,7 @@ test.describe('Today', () => {
 
     await openToday(page, now);
 
-    const row = lessons(page).getByRole('link');
+    const row = page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]');
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('Conversation practice');
     await expect(row).toContainText('Vera Student');
@@ -145,6 +145,26 @@ test.describe('Today', () => {
     await expect(row).toContainText(when.start);
     await expect(row).toHaveAttribute('href', /^\/lessons\//);
     await expect(page.getByRole('main')).not.toContainText('Tomorrow lesson');
+  });
+
+  test('copying from the unfinished invitation step copies only the displayed active code', async ({
+    page,
+    deployment,
+    browserName,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'New tutor', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    if (browserName === 'chromium')
+      await page
+        .context()
+        .grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+    const code = await page.locator('[data-invite-card] bdi').innerText();
+
+    await checklist(page).getByRole('button', { name: 'Copy code' }).click();
+
+    await expect(checklist(page).getByRole('status')).toHaveText('Code copied.');
+    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
   });
 
   for (const width of [360, 800, 1280]) {
@@ -217,7 +237,9 @@ test.describe('Today', () => {
     await openToday(page, now);
     await expectReadyForNavigation(page, ready);
 
-    await expect(lessons(page).getByRole('link')).toHaveCount(1);
+    await expect(
+      page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]'),
+    ).toHaveCount(1);
     await expect(checklist(page)).toHaveCount(0);
   });
 
@@ -247,7 +269,7 @@ test.describe('Today', () => {
 
     await expect(checklist(page).getByText('Confirm your email to invite students.')).toBeVisible();
     await expect(checklist(page).getByText('Confirm your email to schedule lessons.')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Needs attention' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'In queue' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Send again' })).toHaveCount(1);
     expect(closedRequests).toEqual([]);
   });
@@ -291,7 +313,7 @@ test.describe('Today', () => {
     await dismiss.click();
     await checklist(page).waitFor({ state: 'detached' });
     await page.reload();
-    await page.getByRole('heading', { name: 'Needs attention' }).waitFor();
+    await page.getByRole('button', { name: 'Show tips' }).waitFor();
 
     await expect(checklist(page)).toHaveCount(0);
     expect(dismissals).toBe(1);
@@ -316,7 +338,7 @@ test.describe('Today', () => {
 
       await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
       await expect(checklist(page)).toHaveCount(0);
-      await expect(page.getByRole('heading', { name: 'Needs attention' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'In queue' })).toHaveCount(0);
     } finally {
       held.release();
       await pageSettled(page);
@@ -342,7 +364,7 @@ test.describe('Today', () => {
 
     await page.goto('/today');
 
-    const unread = page.getByRole('region', { name: 'Needs attention' });
+    const unread = page.getByRole('region', { name: 'In queue' });
     const row = unread.getByRole('listitem');
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('Vera Student');
@@ -389,7 +411,9 @@ test.describe('Today', () => {
 
     await openToday(page, now);
     await expectReadyForNavigation(page, ready);
-    await expect(lessons(page).getByRole('link')).toHaveCount(3);
+    await expect(
+      page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]'),
+    ).toHaveCount(3);
 
     const paths = requested.map((read) => new URL(read, 'https://ovc.invalid').pathname);
     expect([...new Set(paths)].sort()).toEqual(
@@ -424,7 +448,7 @@ test.describe('Today', () => {
     await ready.initialize();
     await openToday(page, now);
     await expectReadyForNavigation(page, ready);
-    await lessons(page).getByRole('link').first().waitFor();
+    await page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]').first().waitFor();
     let started = 0;
     let finished = 0;
     page.on('request', (request) => {
@@ -443,7 +467,7 @@ test.describe('Today', () => {
       weekdays: [isoWeekday(when.date)],
       count: 3,
     });
-    await lessons(page).getByRole('link').nth(1).waitFor();
+    await page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]').nth(1).waitFor();
 
     await expect.poll(() => started > 0 && started === finished).toBe(true);
     expect(started).toBeLessThanOrEqual(2);
@@ -494,8 +518,10 @@ test.describe('Today', () => {
 
     await openToday(page, now);
 
-    await expect(lessons(page).getByRole('link')).toContainText(markup);
-    const attention = page.getByRole('region', { name: 'Needs attention' });
+    await expect(
+      page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]'),
+    ).toContainText(markup);
+    const attention = page.getByRole('region', { name: 'In queue' });
     await expect(attention.locator('[data-row="unread"]')).toContainText(markup);
     await expect(attention.locator('[data-row="checking"]')).toContainText(markup);
     await expect(attention.getByRole('link', { name: /Due / })).toContainText(markup);
@@ -519,7 +545,9 @@ test.describe('Today', () => {
     const other = await seedVerifiedUser(deployment, 'Second tutor', 'en');
     await signInThroughTheApi(page, tutor);
     await openToday(page, now);
-    await expect(lessons(page).getByRole('link')).toHaveCount(1);
+    await expect(
+      page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]'),
+    ).toHaveCount(1);
     await page.evaluate(() => {
       document.documentElement.dataset.sameDocument = 'yes';
     });
@@ -537,7 +565,7 @@ test.describe('Today', () => {
     await expect(page.locator('html')).toHaveAttribute('data-same-document', 'yes');
   });
 
-  test('focus moves to the Needs attention heading when a live refetch removes the focused unread row', async ({
+  test('focus moves to the page heading when a live refetch removes the focused unread row', async ({
     page,
     deployment,
   }) => {
@@ -563,7 +591,7 @@ test.describe('Today', () => {
     await signInThroughTheApi(page, tutor);
     const readUpdated = firstPageFrameReceived(page, 'read.updated');
     await page.goto('/today');
-    const unread = page.getByRole('region', { name: 'Needs attention' });
+    const unread = page.getByRole('region', { name: 'In queue' });
     await unread.getByRole('listitem').getByRole('link').focus();
     await waitForSockets(deployment, await accountId(deployment, tutor), 1);
 
@@ -574,38 +602,49 @@ test.describe('Today', () => {
     await page.clock.fastForward(chatRefetchDelayMilliseconds);
 
     expect(read.status).toBe(200);
-    await expect(unread.getByText('No new tasks')).toBeVisible();
-    await expect(unread.getByRole('heading', { name: 'Needs attention' })).toBeFocused();
+    await expect(unread).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   });
 
-  test('focus moves to the page heading when the last checklist step is done and the checklist disappears', async ({
-    page,
-    deployment,
-    control,
-  }) => {
-    const now = await control.now();
-    const when = laterToday(now);
-    const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
-    await setTimezone(deployment, tutor, when.zone);
-    await setBio(deployment, tutor);
-    await createAssignment(deployment, tutor);
-    const student = await seedActiveStudent(deployment, tutor, 'Anna Student', 'en');
-    await signInThroughTheApi(page, tutor);
-    await openToday(page, now);
-    await checklist(page).getByRole('link', { name: 'Open the schedule' }).focus();
-    await waitForSockets(deployment, await accountId(deployment, tutor), 1);
+  for (const start of ['step', 'preview', 'dismiss'] as const) {
+    test(`focus returns to Today from ${start} when the last checklist step is done`, async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      const now = await control.now();
+      const when = laterToday(now);
+      const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
+      await setTimezone(deployment, tutor, when.zone);
+      await setBio(deployment, tutor);
+      await createAssignment(deployment, tutor);
+      const student = await seedActiveStudent(deployment, tutor, 'Anna Student', 'en');
+      await signInThroughTheApi(page, tutor);
+      await openToday(page, now);
+      const dismiss = checklist(page).getByRole('button', { name: 'Dismiss' });
+      if (start === 'step') {
+        await checklist(page).getByRole('link', { name: 'Open the schedule' }).focus();
+      } else if (start === 'preview') {
+        await dismiss.click();
+        await page.getByRole('button', { name: 'Show tips' }).click();
+        await checklist(page).getByRole('heading').waitFor();
+      } else {
+        await dismiss.focus();
+      }
+      await waitForSockets(deployment, await accountId(deployment, tutor), 1);
 
-    await scheduleLessonsWithIds(deployment, tutor, {
-      relationship_id: student.cardId,
-      title: 'First lesson',
-      date: when.date,
-      start: when.start,
-      duration_minutes: 60,
+      await scheduleLessonsWithIds(deployment, tutor, {
+        relationship_id: student.cardId,
+        title: 'First lesson',
+        date: when.date,
+        start: when.start,
+        duration_minutes: 60,
+      });
+
+      await expect(checklist(page)).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeFocused();
     });
-
-    await expect(checklist(page)).toHaveCount(0);
-    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeFocused();
-  });
+  }
 
   test('focus moves to the checklist heading when a live refetch marks the focused step done', async ({
     page,
@@ -736,11 +775,11 @@ test.describe('Join on Today', () => {
     expect(page.context().pages()).toHaveLength(2);
     await expect(page).toHaveURL('/today');
     await expect(row.getByRole('button', { name: 'Open again', exact: true })).toBeFocused();
-    await expect(lessonRow(page, 'Conversation practice').getByRole('link')).toHaveAttribute(
+    await expect(leadLesson(page, 'Conversation practice').getByRole('link')).toHaveAttribute(
       'href',
       `/lessons/${lessonIds[0] ?? ''}`,
     );
-    await expect(lessonRow(page, 'Conversation practice').getByRole('link').getByRole('button')).toHaveCount(0);
+    await expect(leadLesson(page, 'Conversation practice').getByRole('link').getByRole('button')).toHaveCount(0);
     expect(lessonReads).toEqual([]);
   });
 
@@ -761,7 +800,9 @@ test.describe('Join on Today', () => {
 
     await openToday(page, now);
 
-    await expect(lessons(page).getByRole('link')).toHaveCount(3);
+    await expect(
+      page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]'),
+    ).toHaveCount(3);
     await expect(leadLesson(page, 'Later lesson')).toContainText(`Room opens at ${opensAt}`);
     await expect(lessons(page).getByRole('button')).toHaveCount(0);
     await expect(lessonRow(page, 'Cancelled lesson')).not.toContainText('Room opens at');
@@ -787,7 +828,9 @@ test.describe('Join on Today', () => {
     await expect(lessons(page).locator('[data-emphasis="quiet"]').getByRole('button')).toHaveCount(2);
     await expect(lessonRow(page, 'Second lesson').locator('[data-emphasis="quiet"]')).toHaveCount(1);
     await expect(lessonRow(page, 'Third lesson').locator('[data-emphasis="quiet"]')).toHaveCount(1);
-    await expect(lessons(page).getByRole('link').getByRole('button')).toHaveCount(0);
+    await expect(
+      page.locator('main [data-part="lesson-summary"], main [data-agenda] a[href^="/lessons/"]').getByRole('button'),
+    ).toHaveCount(0);
   });
 });
 
@@ -904,7 +947,7 @@ test.describe('Today and Schedule on a phone', () => {
 test.describe('Dismiss on a phone', () => {
   test.use({ locale: 'en-GB', viewport: { width: 360, height: 780 }, colorScheme: 'light' });
 
-  test('focus moves to the Needs attention heading when the checklist is dismissed', async ({ page, deployment }) => {
+  test('focus moves to the page heading when the checklist is dismissed', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Focused tutor', 'en');
     await signInThroughTheApi(page, tutor);
     await page.goto('/today');
@@ -912,7 +955,7 @@ test.describe('Dismiss on a phone', () => {
 
     await dismiss.click();
 
-    await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(checklist(page)).toHaveCount(0);
   });
 });
@@ -999,7 +1042,7 @@ test.describe('Recent updates and Students count', () => {
 
     await expect(students).toHaveAccessibleName('Students, 1 pending request');
     await expect(students).toBeFocused();
-    await expect(page.getByRole('region', { name: 'Needs attention' }).getByRole('listitem')).toHaveCount(1);
+    await expect(page.getByRole('region', { name: 'In queue' }).getByRole('listitem')).toHaveCount(1);
   });
 });
 
@@ -1044,16 +1087,16 @@ test.describe('Today attention actions', () => {
     await seedJoinRequests(deployment, tutor, 1);
     await signInThroughTheApi(page, tutor);
     await page.goto('/today');
-    const attention = page.getByRole('region', { name: 'Needs attention' });
+    const attention = page.getByRole('region', { name: 'In queue' });
     await attention.getByRole('button', { name: /^Accept / }).waitFor();
 
     await attention.getByRole('button', { name: /^Accept / }).click();
 
-    await expect(attention.getByRole('status')).toBeFocused();
+    await expect(page.getByRole('main').getByRole('status').filter({ hasText: /.+/ })).toBeFocused();
     await expect(attention.getByRole('button', { name: /^Accept / })).toHaveCount(0);
   });
 
-  test('the last attention row going moves focus to the Needs attention heading', async ({ page, deployment }) => {
+  test('the last attention row going moves focus to the page heading', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Tutor', 'en');
     const [requester] = await seedJoinRequests(deployment, tutor, 1);
     if (requester === undefined) {
@@ -1061,14 +1104,14 @@ test.describe('Today attention actions', () => {
     }
     await signInThroughTheApi(page, tutor);
     await page.goto('/today');
-    const attention = page.getByRole('region', { name: 'Needs attention' });
+    const attention = page.getByRole('region', { name: 'In queue' });
     await attention.getByRole('button', { name: /^Accept / }).focus();
     await waitForSockets(deployment, await accountId(deployment, tutor), 1);
 
     await decideJoinRequest(deployment, tutor, requester.email, 'decline');
 
-    await expect(attention.getByRole('heading')).toBeFocused();
-    await expect(attention.getByText('No new tasks')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await expect(attention).toHaveCount(0);
   });
 
   test('the unread row opens Messages on All', async ({ page, deployment }) => {
@@ -1085,7 +1128,7 @@ test.describe('Today attention actions', () => {
     expect(sent.status).toBe(201);
     await signInThroughTheApi(page, tutor);
     await page.goto('/today');
-    const unread = page.getByRole('region', { name: 'Needs attention' }).getByRole('link', { name: /1 unread chat/ });
+    const unread = page.getByRole('region', { name: 'In queue' }).getByRole('link', { name: /1 unread chat/ });
     await unread.waitFor();
 
     await unread.click();

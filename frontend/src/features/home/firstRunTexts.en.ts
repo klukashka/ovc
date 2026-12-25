@@ -18,5 +18,6 @@ export const firstRunTexts = {
   checklistNotDone: 'not done yet',
   checklistAssignment: 'Create an assignment',
   checklistAssignmentAction: 'Open the library',
+  checklistRestore: 'Show tips',
   checklistDismiss: 'Dismiss',
 };
