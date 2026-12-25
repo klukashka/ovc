@@ -25,6 +25,7 @@ export const en: Resources = {
     fill: 'Fill in the gaps.',
     match: 'Match each row.',
   },
+  pickFile: 'Choose file',
   app: {
     name: 'OVC',
     placeholder: 'This page arrives in a later stage.',

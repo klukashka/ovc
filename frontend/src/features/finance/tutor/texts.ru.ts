@@ -80,6 +80,7 @@ export const financeTexts = {
   price: 'Цена урока',
   threshold: 'Напомнить, когда баланс ниже',
   private: 'Только вы',
+  commonLedger: 'Общий баланс',
   shared: 'Видит ученик',
   own: 'до принятия приглашения',
   merged: 'перенесено с объединённой карточки',

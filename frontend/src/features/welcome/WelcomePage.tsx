@@ -1,13 +1,16 @@
 import { type ReactElement, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
+import { useMediaQuery, useThemeChoice, wideLayoutQuery } from '../../app/context.ts';
 import { useTranslation } from 'react-i18next';
 import { Link, useOutletContext } from 'react-router';
 import { EmblemSlot } from '../../components/frame/EmblemSlot.tsx';
+import type { WelcomeHeaderSlots } from '../../components/frame/PublicFrame.tsx';
+import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
+import { MoonIcon, SunIcon, SystemIcon } from '../../components/ui/icons.tsx';
 import { asApiError } from '../../lib/api/client.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { welcomeTextLoaders } from './welcomeTexts.ts';
@@ -171,7 +174,7 @@ function returnFocusBeforeNavRemoval(nav: HTMLElement | null): (() => void) | un
 
 function SectionLinks(): ReactElement | null {
   const { t } = useTranslation();
-  const target = useOutletContext<HTMLDivElement | null>();
+  const target = useOutletContext<WelcomeHeaderSlots | null>()?.links ?? null;
   const wide = useMediaQuery(wideLayoutQuery);
   if (!wide || target === null) return null;
   return createPortal(
@@ -182,6 +185,34 @@ function SectionLinks(): ReactElement | null {
         </a>
       ))}
     </nav>,
+    target,
+  );
+}
+
+const themeIcons = { system: SystemIcon, light: SunIcon, dark: MoonIcon };
+
+function WelcomeThemeMenu(): ReactElement | null {
+  const { t } = useTranslation();
+  const target = useOutletContext<WelcomeHeaderSlots | null>()?.theme ?? null;
+  const [chosen, choose] = useThemeChoice();
+  const Icon = themeIcons[chosen];
+  if (target === null) return null;
+  return createPortal(
+    <div role="group" aria-label={t('theme.label')} className="flex rounded-full bg-hover p-0.5">
+      <ActionMenu
+        align="fit"
+        unavailable={false}
+        label={`${t('theme.label')} · ${t(`theme.${chosen}`)}`}
+        items={(['system', 'light', 'dark'] as const).map((theme) => ({
+          label: t(`theme.${theme}`),
+          onChoose: (): void => {
+            choose(theme);
+          },
+        }))}
+      >
+        <Icon />
+      </ActionMenu>
+    </div>,
     target,
   );
 }
@@ -208,6 +239,10 @@ function WelcomeContent(): ReactElement {
           <p>{t('welcome.intro')}</p>
           <div className="actions">
             <Signup />
+            <Link className="link" to="/signup/student">
+              {t('welcome.studentEntry')}
+              <TourIcon name="right" />
+            </Link>
             <a
               href="#example"
               className="link"
@@ -299,6 +334,7 @@ export function WelcomePage(): ReactElement {
   const texts = useFeatureTexts('welcome', welcomeTextLoaders);
   return (
     <Page title="page.welcome" titleSize="display">
+      <WelcomeThemeMenu />
       {texts.ready ? (
         <WelcomeContent />
       ) : texts.failed ? (

@@ -33,6 +33,7 @@ export const settingsTexts = {
   timezone: 'Timezone',
   timezoneSearch: 'Find a city or time zone',
   timezoneClearSearch: 'Clear the search',
+  localTime: 'It’s {time} here. Your schedule uses this time zone for lesson dates and times.',
   timezoneNothingFound: 'Nothing found. The current time zone stays chosen.',
   theme: 'Theme',
   themes: {

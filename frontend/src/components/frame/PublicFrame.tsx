@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useScheduler } from '../../app/clock.ts';
 import { signInAddress } from '../../routes/access.ts';
 import { signInPageReadyOrLimit } from '../../routes/signInPageModule.ts';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, matchPath, useLocation, useNavigate } from 'react-router';
 
 import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
 import { useApiClient } from '../../lib/api/client.ts';
@@ -15,19 +15,28 @@ import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { SkipLink, mainContentId } from './SkipLink.tsx';
 import { ThemeSwitch } from './ThemeSwitch.tsx';
 
-const headerButtonSize = 'max-tablet:px-2 max-tablet:text-small desktop:pointer-fine:min-h-10';
-const headerClass = 'mx-auto flex w-full max-w-page flex-wrap items-center gap-4 px-4 py-4 tablet:px-8 desktop:px-14';
-
 function HomeLink(): ReactElement {
   return (
-    <Link to="/" className="mr-auto inline-flex min-h-11 min-w-11 items-center font-serif text-heading">
+    <Link to="/" className="public-home-link">
       <EmblemSlot unread={null} />
     </Link>
   );
 }
 
-function SignedOutHeader({ setLinks }: { readonly setLinks: (target: HTMLDivElement | null) => void }): ReactElement {
-  const welcome = useLocation().pathname === '/';
+export interface WelcomeHeaderSlots {
+  readonly links: HTMLDivElement | null;
+  readonly theme: HTMLDivElement | null;
+}
+
+function SignedOutHeader({
+  setLinks,
+  setTheme,
+}: {
+  readonly setLinks: (target: HTMLDivElement | null) => void;
+  readonly setTheme: (target: HTMLDivElement | null) => void;
+}): ReactElement {
+  const { pathname } = useLocation();
+  const welcome = pathname === '/';
   const wide = useMediaQuery(wideLayoutQuery);
   const strip = !wide && !welcome;
   const placement = strip ? 'strip' : 'alone';
@@ -43,29 +52,28 @@ function SignedOutHeader({ setLinks }: { readonly setLinks: (target: HTMLDivElem
   }, []);
 
   const { t } = useTranslation();
-  const signIn = (
-    <nav ref={remember} aria-label={t('frame.navigation')} className="flex items-center gap-1.5 tablet:gap-2">
-      <Link to={signInAddress} className={`${quietButtonClass} ${headerButtonSize}`}>
+  const signIn = matchPath(signInAddress, pathname) ? null : (
+    <nav ref={remember} aria-label={t('frame.navigation')} className="public-links">
+      <Link to={signInAddress} className={`${quietButtonClass} public-link`}>
         {t('public.signIn')}
       </Link>
-      <Link to="/signup" className={`${primaryButtonClass} ${headerButtonSize}`}>
-        {t(welcome ? 'public.createAccount' : 'public.signUp')}
-      </Link>
+      {matchPath('/signup/*', pathname) ? null : (
+        <Link to="/signup" className={`${primaryButtonClass} public-link`}>
+          {t(welcome ? 'public.createAccount' : 'public.signUp')}
+        </Link>
+      )}
     </nav>
   );
-  const narrowClass = 'mx-auto flex w-full max-w-page flex-wrap items-center px-4 py-4 tablet:px-8';
   return (
-    <header id={welcome ? 'top' : undefined} className={welcome ? 'welcome-header' : wide ? headerClass : narrowClass}>
+    <header id={welcome ? 'top' : undefined} className={welcome ? 'welcome-header' : 'public-header'}>
       <HomeLink />
-      {welcome ? <div ref={setLinks} className="contents" /> : null}
+      {welcome ? <div ref={setLinks} className="welcome-links-slot" /> : null}
       {wide ? null : signIn}
       <div className={strip ? 'flex w-full' : 'contents'}>
-        <div
-          className={strip ? 'flex items-center rounded-sm bg-hover p-0.5' : welcome ? 'welcome-switches' : 'contents'}
-        >
+        <div className={strip ? 'public-switch-strip' : welcome ? 'welcome-switches' : 'contents'}>
           <LanguageSwitch placement={placement} />
-          {strip ? <span aria-hidden="true" className="mx-1 h-6 w-px bg-border-strong" /> : null}
-          <ThemeSwitch placement={placement} />
+          {strip ? <span aria-hidden="true" className="public-switch-divider" /> : null}
+          {welcome ? <div ref={setTheme} className="welcome-theme-slot" /> : <ThemeSwitch placement={placement} />}
         </div>
       </div>
       {wide ? signIn : null}
@@ -88,6 +96,7 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
     () => signInPageReadyOrLimit(scheduler),
   );
   const [links, setLinks] = useState<HTMLDivElement | null>(null);
+  const [theme, setTheme] = useState<HTMLDivElement | null>(null);
   const [languageNotSaved, setLanguageNotSaved] = useState(false);
   const latestLanguageSave = useRef(0);
   const previousLanguageSave = useRef<Promise<void>>(Promise.resolve());
@@ -127,7 +136,7 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
     <div className="min-h-dvh bg-bg text-text">
       <SkipLink />
       {signedIn ? (
-        <header className={headerClass}>
+        <header className="public-header public-header-signed-in">
           <HomeLink />
           <LanguageSwitch
             onChosen={(language): void => {
@@ -137,33 +146,25 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
               });
             }}
           />
-          <ActionButton
-            busy={signing.state === 'busy'}
-            onClick={signing.signOut}
-            className="inline-flex min-h-11 items-center px-2 text-small text-accent-text hover:underline"
-          >
+          <ActionButton busy={signing.state === 'busy'} onClick={signing.signOut} className="public-sign-out">
             {signing.state === 'busy' ? t('frame.signingOut') : t('frame.signOut')}
           </ActionButton>
         </header>
       ) : (
-        <SignedOutHeader setLinks={setLinks} />
+        <SignedOutHeader setLinks={setLinks} setTheme={setTheme} />
       )}
       {signedIn && languageNotSaved ? (
-        <p role="alert" className="mx-auto w-full max-w-page px-4 text-small text-danger tablet:px-8 desktop:px-14">
+        <p role="alert" className="public-alert">
           {t('frame.languageNotSaved')}
         </p>
       ) : null}
       {signedIn && signing.state === 'failed' ? (
-        <p role="alert" className="mx-auto w-full max-w-page px-4 text-small text-danger tablet:px-8 desktop:px-14">
+        <p role="alert" className="public-alert">
           {t('frame.signOutFailed')}
         </p>
       ) : null}
-      <main
-        id={mainContentId}
-        tabIndex={-1}
-        className="mx-auto w-full max-w-page px-4 py-10 outline-none tablet:px-8 desktop:px-14"
-      >
-        {children ?? <Outlet context={links} />}
+      <main id={mainContentId} tabIndex={-1} className="public-main">
+        {children ?? <Outlet context={{ links, theme } satisfies WelcomeHeaderSlots} />}
       </main>
     </div>
   );

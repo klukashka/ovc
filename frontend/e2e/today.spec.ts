@@ -213,9 +213,28 @@ test.describe('Today', () => {
     ]);
     await expect(checklist(page).getByRole('link', { name: 'Open your profile' })).toHaveAttribute(
       'href',
-      '/settings/profile',
+      '/settings/profile#details',
     );
   });
+
+  for (const repeat of [false, true]) {
+    test(`profile name receives focus from the checklist, repeat=${String(repeat)}`, async ({ page, deployment }) => {
+      const tutor = await seedVerifiedUser(deployment, 'New tutor', 'en');
+      await signInThroughTheApi(page, tutor);
+      await page.goto('/today');
+      const link = checklist(page).getByRole('link', { name: 'Open your profile' });
+      const name = page.getByRole('textbox', { name: 'Name', exact: true });
+      if (repeat) {
+        await link.click();
+        await name.waitFor();
+        await page.goBack();
+      }
+
+      await link.click();
+
+      await expect(name).toBeFocused();
+    });
+  }
 
   test('a tutor with a bio, a student, a lesson and an assignment sees no checklist', async ({
     page,

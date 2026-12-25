@@ -87,8 +87,11 @@ async function showPublicFrame(
   }
   const i18n = await createI18n('ru');
   const router = createMemoryRouter(
-    [{ path: '/', element: <PublicFrame />, children: welcome ? [{ index: true, element: <WelcomePage /> }] : [] }],
-    { initialEntries: ['/'] },
+    [
+      { path: '/', element: <PublicFrame />, children: [{ index: true, element: <WelcomePage /> }] },
+      { path: '/privacy', element: <PublicFrame /> },
+    ],
+    { initialEntries: [welcome ? '/' : '/privacy'] },
   );
   render(
     <MediaQueriesContext value={queries}>
@@ -103,7 +106,7 @@ async function showPublicFrame(
       </PreferencesContext>
     </MediaQueriesContext>,
   );
-  await screen.findByRole('button', { name: 'English' });
+  screen.getByRole('button', { name: 'English' });
   return { server, session };
 }
 

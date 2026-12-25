@@ -18,6 +18,7 @@ import { SearchField } from '../../components/ui/SearchField.tsx';
 import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
+import { GroupIcon } from '../../components/ui/icons.tsx';
 import { Avatar } from '../../components/ui/Avatar.tsx';
 import { ChannelFilters } from './ChannelFilters.tsx';
 import { type ChannelFilter, channelFilter, channelFilterSearch } from './filters.ts';
@@ -231,12 +232,19 @@ function ChannelPages({
                 aria-current={selected ? 'page' : undefined}
                 className={`flex min-h-14 min-w-0 items-center gap-2 border-b border-border px-3 py-2 ${selected ? selectedRowClass : channel.writable ? 'hover:bg-hover' : 'bg-hover text-text-muted'}`}
               >
-                <Avatar
-                  name={channel.label_kind === null ? channelLabel(channel, texts) : ''}
-                  avatarId={null}
-                  size="medium"
-                  colour={channel.colour}
-                />
+                <span className="relative inline-flex shrink-0">
+                  <Avatar
+                    name={channel.label_kind === null ? channelLabel(channel, texts) : ''}
+                    avatarId={null}
+                    size="medium"
+                    colour={channel.colour}
+                  />
+                  {channel.kind === 'group' ? (
+                    <span className="absolute -end-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full border border-surface bg-accent-soft text-accent-text">
+                      <GroupIcon size={14} />
+                    </span>
+                  ) : null}
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-1">
                     <span

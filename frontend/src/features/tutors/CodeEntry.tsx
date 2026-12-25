@@ -35,10 +35,12 @@ export function CodeEntry({
   label,
   waiting,
   replaceWhenSent,
+  expanded = true,
 }: {
   readonly label: string;
   readonly waiting: boolean;
   readonly replaceWhenSent: boolean;
+  readonly expanded?: boolean;
 }): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
@@ -48,6 +50,7 @@ export function CodeEntry({
 
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>): void {
     event.preventDefault();
+    if (!expanded) return;
     const form = event.currentTarget;
     const code = stringField(new FormData(form), 'code').trim();
     action.run(async (): Promise<ActionState> => {
@@ -79,31 +82,44 @@ export function CodeEntry({
   const error = action.state.kind === 'refused' ? action.state.error : null;
   return (
     <form
-      aria-label={label}
+      aria-label={expanded ? label : undefined}
+      hidden={!expanded && refusal === null && !sent}
       onSubmit={submit}
       onChange={() => {
         if (action.state.kind !== 'busy') {
           action.reset();
         }
       }}
-      className="flex max-w-sm flex-col gap-3"
+      className="max-w-sm"
     >
-      {refusal === null ? null : <FormAlert>{refusal}</FormAlert>}
-      {sent ? (
-        <FormNotice key={sentCount} takeFocus>
-          {t('outcome.request_sent')}
-        </FormNotice>
-      ) : null}
-      <TextField
-        label={label}
-        name="code"
-        autoComplete="off"
-        maxLength={64}
-        hint={t('tutors.codeHint')}
-        error={fieldMessage(t, error, 'code')}
-      />
-      <div className={phoneFullWidthClass}>
-        <SubmitButton busy={action.busy}>{t('tutors.sendRequest')}</SubmitButton>
+      <div className="flex flex-col gap-3">
+        {refusal === null ? null : expanded ? (
+          <FormAlert>{refusal}</FormAlert>
+        ) : (
+          <p role="alert" className="text-danger">
+            {refusal}
+          </p>
+        )}
+        {sent ? (
+          <FormNotice key={sentCount} takeFocus={expanded}>
+            {t('outcome.request_sent')}
+          </FormNotice>
+        ) : null}
+        <div hidden={!expanded}>
+          <div className="flex flex-col gap-3">
+            <TextField
+              label={label}
+              name="code"
+              autoComplete="off"
+              maxLength={64}
+              hint={t('tutors.codeHint')}
+              error={fieldMessage(t, error, 'code')}
+            />
+            <div className={phoneFullWidthClass}>
+              <SubmitButton busy={action.busy}>{t('tutors.sendRequest')}</SubmitButton>
+            </div>
+          </div>
+        </div>
       </div>
     </form>
   );

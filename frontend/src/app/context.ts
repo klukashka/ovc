@@ -6,10 +6,17 @@ import {
   useLayoutEffect,
   useMemo,
   useReducer,
+  useState,
   useSyncExternalStore,
 } from 'react';
 
 import type { PreferenceStore } from '../lib/preferences/store.ts';
+import {
+  type ThemePreference,
+  applyThemePreference,
+  darkSchemeQuery,
+  storedThemePreference,
+} from './accountPreferences.ts';
 import type { ElementWidth } from '../components/frame/panelWidths.ts';
 export type { ElementWidth } from '../components/frame/panelWidths.ts';
 
@@ -63,6 +70,19 @@ export const MediaQueriesContext = createContext<MediaQueries>(windowMediaQuerie
 export function useMediaQuery(query: string): boolean {
   const source = useContext(MediaQueriesContext)(query);
   return useSyncExternalStore(source.subscribe, source.snapshot);
+}
+
+export function useThemeChoice(): readonly [ThemePreference, (theme: ThemePreference) => void] {
+  const preferences = usePreferences();
+  const prefersDark = useMediaQuery(darkSchemeQuery);
+  const [chosen, setChosen] = useState<ThemePreference>(() => storedThemePreference(preferences));
+
+  function choose(theme: ThemePreference): void {
+    applyThemePreference(theme, preferences, document.documentElement, prefersDark);
+    setChosen(theme);
+  }
+
+  return [chosen, choose];
 }
 
 export const wideLayoutQuery = '(min-width: 1024px)';
