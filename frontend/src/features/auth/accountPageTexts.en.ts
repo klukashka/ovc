@@ -21,6 +21,7 @@ export const accountPageTexts = {
     study: 'I study',
     studyHint: 'With a code or a link from your tutor.',
     tutorCode: 'Tutor code',
+    requestCode: 'If you have no link, ask your tutor for a code and enter it below.',
     tutorCodeHint: 'Got a link from your tutor? Open it instead.',
     haveAccount: 'Already have an account? Sign in',
     submit: 'Sign up',

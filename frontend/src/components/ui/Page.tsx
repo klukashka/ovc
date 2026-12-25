@@ -26,6 +26,7 @@ const titleClass: Record<TitleSize, string> = {
 export function Page({
   title: titleKey,
   headingText,
+  headingMark,
   documentTitle,
   headingDir,
   width = 'wide',
@@ -42,6 +43,7 @@ export function Page({
 }: {
   readonly title?: ParseKeys;
   readonly headingText?: string;
+  readonly headingMark?: ReactNode;
   readonly documentTitle?: string;
   readonly headingDir?: 'auto';
   readonly width?: PageWidth;
@@ -78,6 +80,11 @@ export function Page({
       dir={headingDir}
       className={`${titleClass[titleSize]} min-w-0 [overflow-wrap:anywhere] ${titleHiddenOnDesktop ? ' desktop:sr-only' : ''}`}
     >
+      {headingMark === undefined ? null : (
+        <span aria-hidden="true" className="me-2 inline-flex align-middle">
+          {headingMark}
+        </span>
+      )}
       {title}
     </h1>
   );

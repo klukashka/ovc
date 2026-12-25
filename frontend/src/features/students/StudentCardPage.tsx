@@ -623,7 +623,10 @@ function AccountDetails({
   return (
     <section className="flex flex-col gap-1">
       <h2 className="text-label text-text-muted">{t('studentCard.account')}</h2>
-      <p className="text-strong">{account.name}</p>
+      <p>
+        <span className="text-small text-text-muted">{t('studentCard.accountLabel')} · </span>
+        <bdi className="text-strong">{account.name}</bdi>
+      </p>
       {account.email === shownEmail ? null : (
         <p className="text-small text-text-muted">{t('studentCard.accountEmail', { email: account.email })}</p>
       )}
@@ -1411,6 +1414,7 @@ export function StudentCardPage(): ReactElement {
             )}
             {me.state === 'active' && lessonAudience(shown) ? (
               <ScheduleLessonAction
+                secondary={tab === 'finance'}
                 audience={{ kind: 'one_to_one', id: shown.id, name: shown.display_name }}
                 opener={cardNewLessonOpener}
                 onScheduled={() => {

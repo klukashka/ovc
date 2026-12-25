@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactElement, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useScheduler } from '../../app/clock.ts';
+import { useCurrentMinute, useScheduler } from '../../app/clock.ts';
 import { SelectChevron, selectClass } from '../../components/ui/Form.tsx';
 import { SearchField } from '../../components/ui/SearchField.tsx';
 import type { Language } from '../../lib/i18n/resources.ts';
@@ -28,6 +28,7 @@ export function TimezoneField({
 }): ReactElement {
   const { t } = useTranslation();
   const scheduler = useScheduler();
+  const now = useCurrentMinute();
   const searchId = useId();
   const legendId = useId();
   const emptyId = useId();
@@ -37,6 +38,14 @@ export function TimezoneField({
   const [selected, setSelected] = useState(defaultValue);
   const choices = useMemo(() => timezoneChoices(defaultValue, language, openedAt), [defaultValue, language, openedAt]);
   const shown = matchingChoices(choices, search, selected);
+  let shownTime: string | undefined;
+  try {
+    shownTime = new Intl.DateTimeFormat(language, { timeZone: selected, hour: '2-digit', minute: '2-digit' }).format(
+      now,
+    );
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+  }
   const nothingFound = search.trim() !== '' && shown.every((choice) => choice.zone === selected);
   const described = [nothingFound ? emptyId : null, error === undefined ? null : errorId]
     .filter((id) => id !== null)
@@ -80,6 +89,9 @@ export function TimezoneField({
         </select>
         <SelectChevron />
       </div>
+      {shownTime === undefined ? null : (
+        <p className="text-small text-text-muted">{t('settings.localTime', { time: shownTime })}</p>
+      )}
       <p id={emptyId} aria-live="polite" className={nothingFound ? 'text-small text-text-muted' : 'sr-only'}>
         {nothingFound ? t('settings.timezoneNothingFound') : null}
       </p>

@@ -20,14 +20,22 @@ export function lessonWhen(t: TFunction, item: CalendarItem, me: Me): string {
   return `${day}, ${times}`;
 }
 
-export function NextLessonLine({ item, me }: { readonly item: CalendarItem | null; readonly me: Me }): ReactElement {
+export function NextLessonLine({
+  item,
+  me,
+  column = false,
+}: {
+  readonly column?: boolean;
+  readonly item: CalendarItem | null;
+  readonly me: Me;
+}): ReactElement {
   const { t } = useTranslation();
   if (item === null) {
     return <span className="text-small text-text-muted">{t('lessons.noNextLesson')}</span>;
   }
   return (
     <span className="flex min-w-0 flex-col text-small">
-      <span className="text-text-muted">{t('lessons.nextLesson')}</span>
+      {column ? null : <span className="text-text-muted">{t('lessons.nextLesson')}</span>}
       <span className="tabular">{lessonWhen(t, item, me)}</span>
     </span>
   );
