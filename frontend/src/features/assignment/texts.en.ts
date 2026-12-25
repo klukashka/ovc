@@ -1,4 +1,7 @@
 export const assignmentTexts = {
+  startWork: 'Start',
+  resumeWork: 'Continue',
+  skippedLink: 'Unanswered · {count}. Go to the first skipped question',
   question: 'Question {number}',
   mode: {
     label: 'Answer format',

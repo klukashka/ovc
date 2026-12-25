@@ -80,9 +80,10 @@ async function issuedToAnna(
   deployment: Deployment,
   withSentinels = false,
   policy: AnswerPolicy = 'after_check',
+  withMaterial = false,
 ): Promise<IssuedWork> {
   const actors = await pavelWithAnna(deployment);
-  const template = await createPastSimpleTemplate(deployment, actors.pavel, { withSentinels });
+  const template = await createPastSimpleTemplate(deployment, actors.pavel, { withSentinels, withMaterial });
   const issueId = await issueThroughTheApi(
     deployment,
     actors.pavel,
@@ -635,6 +636,18 @@ test.describe('answering an assignment', () => {
     await expect(question(page, 3).getByRole('alert')).toHaveText('This file type is not allowed here');
     await expect(question(page, 3).getByRole('alert')).toBeFocused();
     expect(uploads).toEqual([]);
+  });
+
+  test('the unanswered count jumps to the first skipped field without submitting', async ({ page, deployment }) => {
+    const { anna, submissionId } = await issuedToAnna(deployment, false, 'after_check', true);
+    await openAssignment(page, anna, submissionId);
+    await expect(page.getByRole('link', { name: /Irregular verbs/ })).toBeVisible();
+    await textAnswer(page).fill('went');
+
+    await page.getByRole('button', { name: 'Unanswered · 2. Go to the first skipped question', exact: true }).click();
+
+    await expect(question(page, 1).getByRole('radio').first()).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('Submit saves the pending answer and opens the confirmation on Cancel, listing the unanswered questions, with Submit before Cancel', async ({

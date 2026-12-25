@@ -143,16 +143,18 @@ function OptionsEditor({
           const number = index + 1;
           return (
             <li key={option.id} className="flex items-center gap-2">
-              <input
-                type={block.type === 'single_choice' ? 'radio' : 'checkbox'}
-                name={id('correct')}
-                checked={option.correct}
-                aria-label={t('builder.correct', { number })}
-                onChange={(event) => {
-                  mark(index, event.target.checked);
-                }}
-                className="size-5 shrink-0"
-              />
+              <label className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-hover">
+                <input
+                  type={block.type === 'single_choice' ? 'radio' : 'checkbox'}
+                  name={id('correct')}
+                  checked={option.correct}
+                  aria-label={t('builder.correct', { number })}
+                  onChange={(event) => {
+                    mark(index, event.target.checked);
+                  }}
+                  className="size-5 shrink-0"
+                />
+              </label>
               <input
                 id={id(`option-${option.id}`)}
                 type="text"
@@ -473,12 +475,13 @@ function PicturesEditor({
               aria-disabled={full}
               aria-label={t('builder.addPicture')}
               data-hint={t('builder.addPicture')}
-              className="picture-add aria-disabled:opacity-60 flex size-32 items-center justify-center rounded-md border border-dashed border-border-strong text-icon hover:border-accent hover:bg-accent-soft hover:text-accent-text"
+              className="picture-add aria-disabled:opacity-60 inline-flex min-h-11 items-center justify-center gap-2 px-3 rounded-action border border-border-strong text-icon hover:border-accent hover:bg-accent-soft hover:text-accent-text"
               onClick={() => {
                 if (!full) fileInput.current?.click();
               }}
             >
-              <PlusIcon size={24} />
+              <PlusIcon size={20} />
+              {t('builder.addPicture')}
             </button>
           </li>
         ) : null}
@@ -672,6 +675,7 @@ function QuestionEditor({
       <TextArea
         id={id('first')}
         label={t('builder.prompt')}
+        hintOnFocus
         hint={t('builder.markdownHint')}
         value={block.prompt}
         limit={limits.text}
@@ -942,6 +946,7 @@ export function BlockCard({
         <TextArea
           id={id('first')}
           label={t('builder.text')}
+          hintOnFocus
           hint={t('builder.markdownHint')}
           value={block.text}
           limit={limits.text}

@@ -320,7 +320,7 @@ export function ReviewQueuePage(): ReactElement {
   const texts = useFeatureTexts('homework', homeworkTextLoaders);
   const me = useSignedInAccount();
   return (
-    <Page width="fluid">
+    <Page width="fluid" titleHiddenOnDesktop>
       {texts.ready ? (
         <>
           <HomeworkTabs current="review" />

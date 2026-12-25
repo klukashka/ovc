@@ -62,6 +62,11 @@ async function filterChoiceTask(page: Page, bank: SharedBank): Promise<void> {
   await page.getByRole('heading', { level: 1, name: 'Банк заданий' }).waitFor();
   await page.getByText(/^Найдено \d/).waitFor();
   await choose(page, 'Предмет', bank.subject.name);
+  await page
+    .getByRole('main')
+    .locator('details > summary')
+    .filter({ hasText: /^Фильтры$/ })
+    .click();
   await choose(page, 'Экзамен', bank.exam.name);
   await page
     .getByLabel('Линия', { exact: true })

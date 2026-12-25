@@ -106,8 +106,21 @@ async function choose(page: Page, label: string, option: string): Promise<void> 
   await page.getByLabel(label, { exact: true }).selectOption({ label: option });
 }
 
+async function openFilters(page: Page): Promise<void> {
+  const disclosure = page
+    .getByRole('main')
+    .locator('details')
+    .filter({
+      has: page.locator('summary').filter({ hasText: /^(?:Фильтры|Filters)(?: · \d+)?$/ }),
+    });
+  if ((await disclosure.getAttribute('open')) === null) {
+    await disclosure.locator(':scope > summary').click();
+  }
+}
+
 async function chooseLine(page: Page, bank: SharedBank, line: number): Promise<void> {
   await choose(page, 'Предмет', bank.subject.name);
+  await openFilters(page);
   await choose(page, 'Экзамен', bank.exam.name);
   await page
     .getByLabel('Линия', { exact: true })
@@ -140,6 +153,7 @@ function clearSearch(page: Page): Locator {
 
 async function showSubjectTypeAndWord(page: Page, bank: SharedBank): Promise<void> {
   await choose(page, 'Предмет', bank.subject.name);
+  await openFilters(page);
   await choose(page, 'Тип блока', 'Один вариант');
   await page.getByRole('search').getByRole('searchbox').fill(searchWord);
   const answer = page.waitForResponse(
@@ -470,6 +484,7 @@ test.describe('общий банк', () => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openSharedBank(page, tutor);
+    await openFilters(page);
     await choose(page, 'Коллекция', 'Не проверено');
     await choose(page, 'Сортировка', 'Сначала ФИПИ');
     await showSubjectTypeAndWord(page, bank);

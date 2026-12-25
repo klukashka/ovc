@@ -6,6 +6,8 @@ export const bankTexts: BankTexts = {
   shared: 'Общий банк',
   own: 'Мой банк',
   newTask: 'Новое задание',
+  noCatalogue: 'В этом разделе пока нет заданий',
+  noCatalogueBody: 'Когда появятся задания, вы увидите их здесь.',
   filters: 'Фильтры',
   search: 'Поиск по тексту заданий',
   show: 'Показать',

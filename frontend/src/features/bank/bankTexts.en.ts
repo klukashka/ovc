@@ -4,6 +4,8 @@ export const bankTexts = {
   shared: 'Shared bank',
   own: 'My bank',
   newTask: 'New task',
+  noCatalogue: 'No tasks in this section yet',
+  noCatalogueBody: 'Tasks will appear here when available.',
   filters: 'Filters',
   search: 'Search the task texts',
   show: 'Show',

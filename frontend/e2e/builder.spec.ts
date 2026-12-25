@@ -2209,7 +2209,9 @@ test.describe('builder pictures', () => {
     await expect(add).toBeDisabled();
     await expect(group.locator('input[type="file"]')).toBeDisabled();
     const tile = await boxOf(add);
-    expect([tile.width, tile.height]).toEqual([128, 128]);
+    expect(tile.width).toBeGreaterThanOrEqual(44);
+    expect(tile.height).toBeGreaterThanOrEqual(44);
+    await expect(add).toHaveText('Add picture to the prompt');
 
     await question.getByRole('button', { name: 'Detach picture one.png', exact: true }).press('Space');
 
