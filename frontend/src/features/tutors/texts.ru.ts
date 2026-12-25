@@ -38,6 +38,8 @@ export const myTutorsTexts: MyTutorsTexts = {
   messageTutor: 'Написать репетитору · {name}',
   noProfileDetails: 'Репетитор пока не указал предметы и описание.',
   program: 'Программа',
+  programHelp: 'Репетитор публикует материалы программы. Время занятий можно посмотреть в расписании.',
+  activeTitle: 'Сейчас вы занимаетесь',
   programEmpty: 'Опубликованных уроков пока нет',
   individualProgram: 'Индивидуальная программа',
   homework: 'Домашнее задание',

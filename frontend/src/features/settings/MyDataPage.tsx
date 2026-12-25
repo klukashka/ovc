@@ -567,7 +567,11 @@ function ExportSection({ me }: { readonly me: Me }): ReactElement {
 
   return (
     <>
-      <SettingsSection heading={t('myData.heading')} description={t('myData.explanation')} fullWidth>
+      <SettingsSection heading={t('myData.heading')} fullWidth>
+        <div className="flex max-w-reading flex-col gap-2 text-small text-text-muted">
+          <p>{t('myData.explanation')}</p>
+          <p>{t('myData.retention')}</p>
+        </div>
         {content()}
       </SettingsSection>
       <ModalDialog

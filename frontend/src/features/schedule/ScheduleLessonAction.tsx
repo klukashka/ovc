@@ -63,12 +63,14 @@ export function NewLessonButton({
 }
 
 export function ScheduleLessonAction({
+  secondary = false,
   audience,
   opener,
   onScheduled,
 }: {
   readonly audience: Audience;
   readonly opener: string;
+  readonly secondary?: boolean;
   readonly onScheduled: () => void;
 }): ReactElement {
   const { t } = useTranslation();
@@ -77,7 +79,12 @@ export function ScheduleLessonAction({
   const openNewLesson = useOpenNewLesson(audience, opener, button);
   return (
     <div>
-      <button ref={button} type="button" onClick={openNewLesson} className={primaryButtonClass}>
+      <button
+        ref={button}
+        type="button"
+        onClick={openNewLesson}
+        className={secondary ? quietButtonClass : primaryButtonClass}
+      >
         {t('lessons.schedule')}
       </button>
       <LiveNotice message={announcement} />

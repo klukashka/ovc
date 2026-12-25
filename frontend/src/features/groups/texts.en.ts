@@ -48,6 +48,8 @@ export const groupsTexts = {
   emptyBody: 'A group brings several of your students together.',
   memberCount: '{count, plural, =0 {No students} one {# student} other {# students}}',
   memberCountOf: 'Students: {count} of {limit}',
+  activeGroup: 'Active',
+  accountLabel: 'Account name',
   archived: 'Archived',
   back: 'All groups',
   details: 'Name and colour',

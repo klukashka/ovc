@@ -1,5 +1,7 @@
 export const homeworkPanelTexts = {
   noMoreLessons: 'No other lessons today',
+  localLesson: 'Your local time',
+  sourceLesson: 'In the lesson time zone',
   agenda: 'Lessons today',
   noLessons: 'No lessons today',
   openSchedule: 'Open the schedule',

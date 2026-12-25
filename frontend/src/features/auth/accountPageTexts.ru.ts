@@ -23,6 +23,7 @@ export const accountPageTexts: AccountPageTexts = {
     study: 'Я учусь',
     studyHint: 'По коду или ссылке от своего репетитора.',
     tutorCode: 'Код репетитора',
+    requestCode: 'Если ссылки нет, попросите у репетитора код и введите его ниже.',
     tutorCodeHint: 'Получили ссылку от репетитора? Откройте её вместо этого.',
     haveAccount: 'Уже есть аккаунт? Войти',
     submit: 'Зарегистрироваться',
