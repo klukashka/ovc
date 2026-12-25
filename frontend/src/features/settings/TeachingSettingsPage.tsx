@@ -417,8 +417,10 @@ export function TeachingSettingsPage(): ReactElement {
       <SettingsLayout>
         <div className="flex flex-col border-b border-border">
           <TutorCodeSection />
-          <StorageUsage />
           <BlockedStudentsSection />
+          <div className="mt-6 border-t border-border">
+            <StorageUsage />
+          </div>
         </div>
       </SettingsLayout>
     </Page>

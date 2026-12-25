@@ -407,7 +407,8 @@ for (const language of ['ru', 'en'] as const) {
       const [agreement] = await Promise.all([page.waitForEvent('popup'), link.click()]);
 
       await expect(form.getByText(ru ? /дождитесь согласия/ : /wait for their consent/)).toBeVisible();
-      await expect(link).toHaveAttribute('href', '/terms');
+      await expect(link).toHaveAttribute('href', '/terms#student-notice');
+      await expect(agreement.locator('#student-notice')).toBeInViewport();
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       const name = form.getByLabel(ru ? 'Имя' : 'Name', { exact: true });

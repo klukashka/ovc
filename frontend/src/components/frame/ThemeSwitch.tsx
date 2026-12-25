@@ -1,3 +1,4 @@
+import { ActionMenu } from '../ui/ActionMenu.tsx';
 import { type ReactElement, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,7 +21,13 @@ const themeChoices = [
   readonly Icon: (props: IconProps) => ReactElement;
 }[];
 
-export function ThemeSwitch({ placement = 'alone' }: { readonly placement?: SwitchPlacement }): ReactElement {
+export function ThemeSwitch({
+  placement = 'alone',
+  compact = false,
+}: {
+  readonly compact?: boolean;
+  readonly placement?: SwitchPlacement;
+}): ReactElement {
   const { t } = useTranslation();
   const preferences = usePreferences();
   const prefersDark = useMediaQuery(darkSchemeQuery);
@@ -31,6 +38,26 @@ export function ThemeSwitch({ placement = 'alone' }: { readonly placement?: Swit
     setChosen(theme);
   }
 
+  if (compact) {
+    const Icon = themeChoices.find((choice) => choice.theme === chosen)?.Icon ?? SystemIcon;
+    return (
+      <div role="group" aria-label={t('theme.label')} className={switchGroupClass[placement]}>
+        <ActionMenu
+          align="fit"
+          unavailable={false}
+          label={t('theme.label') + ' · ' + t(`theme.${chosen}`)}
+          items={themeChoices.map(({ theme }) => ({
+            label: t(`theme.${theme}`),
+            onChoose: () => {
+              choose(theme);
+            },
+          }))}
+        >
+          <Icon />
+        </ActionMenu>
+      </div>
+    );
+  }
   return (
     <div role="group" aria-label={t('theme.label')} className={switchGroupClass[placement]}>
       {themeChoices.map(({ theme, Icon }) => {

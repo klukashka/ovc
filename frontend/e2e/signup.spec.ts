@@ -723,7 +723,7 @@ test('a signed-in account can sign out from the public frame', async ({ page, de
 
   await page.getByRole('banner').getByRole('button', { name: 'Выйти' }).click();
 
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Войти' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Войти', exact: true })).toBeVisible();
   await expect(page.getByRole('banner').getByRole('button', { name: 'Выйти' })).toHaveCount(0);
 });
 

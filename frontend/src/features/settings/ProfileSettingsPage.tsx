@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ReactElement, type SyntheticEvent, useId, useRef, useState } from 'react';
+import { useEffect, type ChangeEvent, type ReactElement, type SyntheticEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
@@ -299,6 +299,16 @@ function DetailsSection({ me, work }: { readonly me: Me; readonly work: PendingW
   const error = saving.kind === 'refused' ? saving.error : null;
   const bioError = fieldMessage(t, error, 'bio');
   const bio = useStoredValue<HTMLTextAreaElement>(me.bio ?? '', 0, valueAccess);
+  const details = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (window.location.hash !== '#details') return;
+    const frame = window.requestAnimationFrame(() => {
+      details.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
   const [initialBio] = useState(me.bio ?? '');
 
   function onSubmit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>): void {
@@ -322,7 +332,14 @@ function DetailsSection({ me, work }: { readonly me: Me; readonly work: PendingW
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={settle} aria-labelledby={headingId} className="flex flex-col gap-4">
+    <form
+      id="details"
+      ref={details}
+      onSubmit={onSubmit}
+      onChange={settle}
+      aria-labelledby={headingId}
+      className="flex flex-col gap-4"
+    >
       <h2 id={headingId} className="text-heading">
         {t('settings.details')}
       </h2>

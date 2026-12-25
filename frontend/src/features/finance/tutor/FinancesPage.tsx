@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { type ReactElement, useState } from 'react';
+import { ChevronRightIcon } from '../../../components/ui/icons.tsx';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -42,7 +43,7 @@ export function Totals({
 }): ReactElement {
   const { t } = useTranslation();
   return (
-    <p className="flex flex-wrap gap-x-6 gap-y-1 tabular wrap-anywhere">
+    <p className="flex flex-col gap-1 tabular wrap-anywhere">
       <span className="text-strong">
         {t('finance.debtTotal', { amount: formatMoney(summary.debt_total, language), count: summary.debtor_count })}
       </span>
@@ -94,7 +95,10 @@ export function BalanceRow({
             dir="auto"
             to={`/students/${encodeURIComponent(row.relationship_id)}?tab=finance`}
           >
-            {row.name}
+            <bdi>{row.name}</bdi>
+            <span className="ms-1 inline-flex align-middle text-icon">
+              <ChevronRightIcon size={16} />
+            </span>
           </Link>
         )}
         {!former && row.pending_marks > 0 ? (
