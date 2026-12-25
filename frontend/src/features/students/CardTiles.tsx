@@ -16,7 +16,7 @@ function Tile({ title, children }: { readonly title: string; readonly children: 
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-surface p-3"
+      className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border py-2 tablet:flex-col tablet:justify-start tablet:rounded-action tablet:border tablet:bg-surface tablet:p-3"
     >
       <h2 id={headingId} className="text-label text-text-muted">
         {title}
@@ -73,7 +73,7 @@ export function CardTiles({ card }: { readonly card: StudentCardDetail }): React
     return null;
   }
   return (
-    <div data-part="card-tiles" className="grid gap-3 tablet:grid-cols-3">
+    <div data-part="card-tiles" className="grid tablet:grid-cols-3 tablet:gap-3">
       <Tile title={t('studentCard.tileLesson')}>
         <LessonTile card={card} />
       </Tile>

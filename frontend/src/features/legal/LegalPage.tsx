@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useApiClient } from '../../lib/api/client.ts';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +44,12 @@ export function LegalText({
   const resolved = i18n.resolvedLanguage ?? null;
   const language: LegalLanguage = isLanguage(resolved) ? resolved : 'ru';
   const { metadata, body } = legalDocument(language, name);
+  const notice = useRef<HTMLDivElement>(null);
+  const offset =
+    name === 'terms' ? body.indexOf(language === 'ru' ? '**Памятка репетитору.**' : '**Tutor instructions.**') : -1;
+  useEffect(() => {
+    if (window.location.hash === '#student-notice') notice.current?.scrollIntoView();
+  }, [offset]);
   return (
     <>
       <p className="text-small text-text-muted">
@@ -54,7 +60,12 @@ export function LegalText({
       </p>
       {contact}
       <div className="text-body-phone tablet:text-body">
-        <Markdown source={body} />
+        <Markdown source={offset < 0 ? body : body.slice(0, offset)} />
+        {offset < 0 ? null : (
+          <div ref={notice} className="mt-4 scroll-mt-24" id="student-notice">
+            <Markdown source={body.slice(offset)} />
+          </div>
+        )}
       </div>
     </>
   );

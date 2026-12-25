@@ -337,7 +337,7 @@ export function MessagesPage(): ReactElement {
   const phone = useMediaQuery(phoneLayoutQuery);
   return (
     <div className={phone && channelId !== undefined && texts !== null ? '[&>article>header]:sr-only' : undefined}>
-      <Page width="fluid" titleHiddenOnDesktop>
+      <Page width="fluid" {...(phone ? { title: 'section.chats' as const } : {})} titleHiddenOnDesktop>
         {failed ? <LoadFailed error={asApiError(undefined)} onRetry={retry} /> : null}
         {texts === null ? <DelayedLoading /> : <MessagesContent texts={texts} />}
       </Page>

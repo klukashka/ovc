@@ -27,7 +27,8 @@ function HomeLink(): ReactElement {
 }
 
 function SignedOutHeader({ setLinks }: { readonly setLinks: (target: HTMLDivElement | null) => void }): ReactElement {
-  const welcome = useLocation().pathname === '/';
+  const { pathname } = useLocation();
+  const welcome = pathname === '/';
   const wide = useMediaQuery(wideLayoutQuery);
   const strip = !wide && !welcome;
   const placement = strip ? 'strip' : 'alone';
@@ -43,16 +44,19 @@ function SignedOutHeader({ setLinks }: { readonly setLinks: (target: HTMLDivElem
   }, []);
 
   const { t } = useTranslation();
-  const signIn = (
-    <nav ref={remember} aria-label={t('frame.navigation')} className="flex items-center gap-1.5 tablet:gap-2">
-      <Link to={signInAddress} className={`${quietButtonClass} ${headerButtonSize}`}>
-        {t('public.signIn')}
-      </Link>
-      <Link to="/signup" className={`${primaryButtonClass} ${headerButtonSize}`}>
-        {t(welcome ? 'public.createAccount' : 'public.signUp')}
-      </Link>
-    </nav>
-  );
+  const signIn =
+    pathname === signInAddress ? null : (
+      <nav ref={remember} aria-label={t('frame.navigation')} className="flex items-center gap-1.5 tablet:gap-2">
+        <Link to={signInAddress} className={`${quietButtonClass} ${headerButtonSize}`}>
+          {t('public.signIn')}
+        </Link>
+        {pathname === '/signup' || pathname.startsWith('/signup/') ? null : (
+          <Link to="/signup" className={`${primaryButtonClass} ${headerButtonSize}`}>
+            {t(welcome ? 'public.createAccount' : 'public.signUp')}
+          </Link>
+        )}
+      </nav>
+    );
   const narrowClass = 'mx-auto flex w-full max-w-page flex-wrap items-center px-4 py-4 tablet:px-8';
   return (
     <header id={welcome ? 'top' : undefined} className={welcome ? 'welcome-header' : wide ? headerClass : narrowClass}>
@@ -65,7 +69,7 @@ function SignedOutHeader({ setLinks }: { readonly setLinks: (target: HTMLDivElem
         >
           <LanguageSwitch placement={placement} />
           {strip ? <span aria-hidden="true" className="mx-1 h-6 w-px bg-border-strong" /> : null}
-          <ThemeSwitch placement={placement} />
+          <ThemeSwitch compact={welcome} placement={placement} />
         </div>
       </div>
       {wide ? signIn : null}
