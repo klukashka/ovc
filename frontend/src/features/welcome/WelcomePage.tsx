@@ -208,6 +208,10 @@ function WelcomeContent(): ReactElement {
           <p>{t('welcome.intro')}</p>
           <div className="actions">
             <Signup />
+            <Link className="link" to="/signup/student">
+              {t('welcome.studentEntry')}
+              <TourIcon name="right" />
+            </Link>
             <a
               href="#example"
               className="link"
