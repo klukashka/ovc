@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+
 import { apiErrorFrom, useApiClient } from '../../lib/api/client.ts';
-import { isLocalDate } from '../../lib/time/localDates.ts';
 import type { components } from '../../lib/api/schema.ts';
+import { useSession, useSessionState } from '../../lib/api/session.ts';
+import { isLocalDate } from '../../lib/time/localDates.ts';
 
 export interface Recurrence {
   readonly date: string;
@@ -34,18 +36,28 @@ export function previewBody(rule: Recurrence): components['schemas']['LessonPrev
 
 export function usePreview(rule: Recurrence): readonly string[] | null {
   const client = useApiClient();
+  const session = useSession();
+  const state = useSessionState();
+  const accountId = state.kind === 'signedIn' ? state.me.id : null;
+  const epoch = session.currentEpoch();
   const body = previewBody(rule);
+  const enabled = accountId !== null && body !== null;
   const query = useQuery({
-    queryKey: ['lesson-preview', body],
-    enabled: body !== null,
+    queryKey: ['lesson-preview', accountId, epoch, body],
+    enabled,
     retry: false,
     gcTime: 0,
-    queryFn: async ({ signal }): Promise<string[]> => {
-      if (body === null) return [];
-      const { data, error, response } = await client.POST('/api/v1/lessons/preview', { body, signal });
+    queryFn: async (): Promise<string[] | null> => {
+      const ownsRequest = (): boolean => {
+        const current = session.snapshot();
+        return current.kind === 'signedIn' && current.me.id === accountId && session.currentEpoch() === epoch;
+      };
+      if (body === null || !ownsRequest()) return null;
+      const { data, error, response } = await client.POST('/api/v1/lessons/preview', { body });
+      if (!ownsRequest()) return null;
       if (data === undefined) throw apiErrorFrom(response.status, error);
       return data.dates.filter(isLocalDate);
     },
   });
-  return body === null || query.isFetching ? null : (query.data ?? null);
+  return !enabled || query.isFetching ? null : (query.data ?? null);
 }
