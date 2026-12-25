@@ -55,6 +55,7 @@
 
   --radius-sm: 6px;
   --radius-md: 8px;
+  --radius-action: 12px;
   --radius-lg: 10px;
   --radius-full: 9999px;
 
@@ -350,6 +351,12 @@
 }
 
 @layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+  }
+
   html {
     background-color: var(--color-bg);
     color: var(--color-text);

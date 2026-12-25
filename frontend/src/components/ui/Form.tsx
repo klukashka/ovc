@@ -9,13 +9,13 @@ export const fieldClass =
   'min-h-11 w-full rounded-md border border-border-strong bg-field px-3 text-body-phone text-text aria-invalid:border-danger tablet:text-body';
 export const linkClass = 'inline-flex min-h-11 items-center text-accent-text hover:underline';
 export const primaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-4 text-button text-on-accent hover:bg-accent-hover aria-disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center rounded-action bg-accent px-4 text-button text-on-accent hover:bg-accent-hover aria-disabled:opacity-60';
 export const quietButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-border-strong px-4 text-button text-text hover:bg-hover active:bg-border aria-disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center rounded-action border border-border-strong px-4 text-button text-text hover:bg-hover active:bg-border aria-disabled:opacity-60';
 export const dangerFilledButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-danger bg-danger px-4 text-button text-on-accent hover:bg-danger/90 aria-disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center rounded-action border border-danger bg-danger px-4 text-button text-on-accent hover:bg-danger/90 aria-disabled:opacity-60';
 export const actionClass =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border-strong px-3 text-strong text-text hover:bg-hover active:bg-border aria-disabled:opacity-60 [&>svg]:shrink-0 [&>svg]:text-icon';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-action border border-border-strong px-3 text-strong text-text hover:bg-hover active:bg-border aria-disabled:opacity-60 [&>svg]:shrink-0 [&>svg]:text-icon';
 export const selectClass =
   'h-11 w-full appearance-none rounded-md border border-border-strong bg-field pr-9 pl-3 text-text aria-invalid:border-danger';
 export const phoneFullWidthClass = 'flex flex-col tablet:block';

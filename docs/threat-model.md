@@ -849,3 +849,7 @@ For T-20, the controller in [the video specification](../knowledge/specs/realtim
 ## Video compute adapter (pending owner review)
 
 For T-19 and T-20, bind the compute client to one operator-configured project and machine. Allow only pinned HTTPS origins, reject redirects and unexpected identities, limit responses and timeouts, and never log credentials, server details or response bodies. A malformed or ambiguous inspection cannot authorize a power command. [Proposal 0013](proposals/0013-video-host-power.md) requires separate proof of credential scope and exclusive control before deployment.
+
+## Shared controls and focus (pending owner review)
+
+For T-5, T-6 and T-14, focus and hover only change presentation. A focused tab can scroll into view without changing the active route or loading another person's data. The accessible name, disabled state and confirmation of destructive actions remain independent of the control shape. No new diagnostics, requests or URL fields are needed.

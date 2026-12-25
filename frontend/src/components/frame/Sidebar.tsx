@@ -228,7 +228,7 @@ function AccountMenu({
         className={
           rail
             ? 'flex size-11 items-center justify-center rounded-sm hover:bg-hover'
-            : 'flex min-h-11 w-full items-center gap-2.5 rounded-sm ps-2.5 pe-2 text-left hover:bg-hover'
+            : 'flex min-h-11 w-full items-center gap-2.5 rounded-sm ps-2.5 pe-3 text-left hover:bg-hover'
         }
       >
         <span
@@ -251,14 +251,14 @@ function AccountMenu({
             onClick={() => {
               setOpen(false);
             }}
-            className="flex min-h-11 items-center rounded-sm px-2.5 text-small hover:bg-hover desktop:pointer-fine:min-h-8"
+            className="flex min-h-11 items-center rounded-sm px-3 text-small hover:bg-hover desktop:pointer-fine:min-h-8"
           >
             {t('section.settings')}
           </Link>
           <ActionButton
             busy={signing.state === 'busy'}
             onClick={signing.signOut}
-            className="flex min-h-11 w-full items-center rounded-sm px-2.5 text-left text-small hover:bg-hover desktop:pointer-fine:min-h-8"
+            className="flex min-h-11 w-full items-center rounded-sm px-3 text-left text-small hover:bg-hover desktop:pointer-fine:min-h-8"
           >
             {signing.state === 'busy' ? t('frame.signingOut') : t('frame.signOut')}
           </ActionButton>
