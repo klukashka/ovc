@@ -170,7 +170,7 @@ export function FirstRunChecklist({
               </div>
             </>
           );
-          const row = '-mx-2 flex min-h-11 items-center gap-3 rounded-md px-2 py-4';
+          const row = '-mx-3 flex min-h-11 items-center gap-3 rounded-md px-3 py-4';
           const key = step.name + '-' + String(step.done);
           return (
             <li key={key} data-row={key} data-step={step.name} data-done={step.done}>

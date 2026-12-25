@@ -76,7 +76,7 @@ export function StudentProgram({
                 <li key={lesson.program_id + '/' + lesson.id}>
                   <button
                     type="button"
-                    className="min-h-11 w-full px-2 text-start [overflow-wrap:anywhere] hover:bg-hover aria-current:bg-accent-soft"
+                    className="min-h-11 w-full px-3 text-start [overflow-wrap:anywhere] hover:bg-hover aria-current:bg-accent-soft"
                     aria-current={lesson === active ? 'step' : undefined}
                     onClick={() => {
                       const next = new URLSearchParams(params);

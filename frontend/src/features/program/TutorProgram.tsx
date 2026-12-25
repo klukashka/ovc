@@ -219,7 +219,7 @@ export function TutorProgram({
                 disabled={edit !== null}
                 type="button"
                 aria-current={lesson.id === active?.id ? 'step' : undefined}
-                className="min-h-11 w-full rounded-sm px-2 text-start [overflow-wrap:anywhere] hover:bg-hover aria-current:bg-accent-soft"
+                className="min-h-11 w-full rounded-sm px-3 text-start [overflow-wrap:anywhere] hover:bg-hover aria-current:bg-accent-soft"
                 onClick={() => {
                   publish.reset();
                   select(lesson.id);

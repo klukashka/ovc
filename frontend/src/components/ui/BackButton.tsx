@@ -5,7 +5,7 @@ import { ArrowLeftIcon } from './icons.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 export const backButtonClass =
-  'inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-border-strong text-icon hover:bg-hover hover:text-text active:bg-border';
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-full text-icon hover:bg-hover hover:text-text active:bg-border';
 
 function leaveInstead(onLeave: () => void): (event: MouseEvent<HTMLAnchorElement>) => void {
   return (event) => {

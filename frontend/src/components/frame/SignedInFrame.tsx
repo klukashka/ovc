@@ -44,10 +44,10 @@ import { SkipLink, mainContentId } from './SkipLink.tsx';
 const widthMotion = 'duration-(--duration-menu) ease-quiet';
 
 const iconButton =
-  'relative inline-flex target items-center justify-center rounded-sm text-icon transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text';
+  'relative inline-flex size-11 items-center justify-center rounded-full text-icon transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text';
 
 const toggleClass =
-  'relative inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-icon transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text';
+  'relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-icon transition-colors duration-(--duration-press) ease-quiet hover:bg-hover hover:text-text';
 
 function NewsDot(): ReactElement {
   return <span aria-hidden="true" className="absolute top-1 right-1 size-news-dot rounded-full bg-accent-text" />;

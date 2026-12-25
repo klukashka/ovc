@@ -229,7 +229,7 @@ function ChannelPages({
               <Link
                 to={`/messages/${encodeURIComponent(channel.id)}${channelFilterSearch(filter)}`}
                 aria-current={selected ? 'page' : undefined}
-                className={`flex min-h-14 min-w-0 items-center gap-2 border-b border-border px-2 py-2 ${selected ? selectedRowClass : channel.writable ? 'hover:bg-hover' : 'bg-hover text-text-muted'}`}
+                className={`flex min-h-14 min-w-0 items-center gap-2 border-b border-border px-3 py-2 ${selected ? selectedRowClass : channel.writable ? 'hover:bg-hover' : 'bg-hover text-text-muted'}`}
               >
                 <Avatar
                   name={channel.label_kind === null ? channelLabel(channel, texts) : ''}
