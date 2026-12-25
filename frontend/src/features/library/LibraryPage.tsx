@@ -227,7 +227,7 @@ function LibrarySearch({
 
   return (
     <div className="flex w-full flex-col gap-1 desktop:ml-auto desktop:max-w-[360px]">
-      <label htmlFor={inputId} className="sr-only">
+      <label htmlFor={inputId} className="text-label">
         {t('library.search')}
       </label>
       <SearchField

@@ -494,7 +494,12 @@ function StudentBlockView({
     return block.material === null ? <></> : <MaterialEntry material={block.material} origin={origin} />;
   }
   return (
-    <fieldset aria-describedby={promptId} data-question={block.id} className="flex min-w-0 flex-col gap-3">
+    <fieldset
+      aria-describedby={promptId}
+      data-question={block.id}
+      tabIndex={-1}
+      className="flex min-w-0 flex-col gap-3"
+    >
       <legend className="mb-2 text-small text-text-muted">
         {answering === null || answering.editable.size === 0
           ? t('assignment.question', { number })
@@ -505,7 +510,9 @@ function StudentBlockView({
       </div>
       <Pictures images={block.images} origin={origin} onAddressFailed={onAddressFailed} />
       {block.resources ? <TaskResources resources={block.resources} /> : null}
-      <AnswerField block={block} answering={answering} />
+      <div data-answer-controls="" className="contents">
+        <AnswerField block={block} answering={answering} />
+      </div>
       {answering === null ? null : answering.below(block)}
     </fieldset>
   );

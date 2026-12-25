@@ -872,3 +872,10 @@ responses. Hiding a redundant selector does not grant or revoke a relationship.
 T-5, T-6 and T-13 (pending owner review). The optional next-date lookup uses the existing authenticated
 preview endpoint with timing fields alone. It neither creates a lesson nor discloses participants or
 material identifiers. Moving the device picker does not change upload admission or ownership.
+
+## Assignment action review
+
+T-5, T-9 and T-13 (pending owner review). The mobile issue action reuses the existing ready-item
+and role checks. The progress shortcut only examines the student's draft and moves focus locally.
+Neither scoring information nor a solution enters the new labels. Image selection uses the existing
+upload checks and storage limits.

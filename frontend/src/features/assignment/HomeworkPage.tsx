@@ -149,6 +149,12 @@ function AssignmentRow({
           <Link data-row-link="" to={assignmentAddress(item.submission_id)} dir="auto" className={rowLinkClass}>
             {item.title}
           </Link>
+          {status === 'todo' &&
+          (item.status === 'not_started' || item.status === 'draft' || item.status === 'returned') ? (
+            <span className="pointer-events-none text-small font-medium text-accent-text">
+              {t(item.status === 'not_started' ? 'assignment.startWork' : 'assignment.resumeWork')}
+            </span>
+          ) : null}
           {item.issued_before_reclaim ? <ReclaimCue /> : null}
           {status === 'checked' && item.feedback_excerpt !== null ? (
             <span dir="auto" className="text-small break-words text-text-muted">

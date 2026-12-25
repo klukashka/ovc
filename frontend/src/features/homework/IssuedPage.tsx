@@ -41,11 +41,23 @@ const statusTabClass = 'inline-flex min-h-11 items-center rounded-md px-3 text-s
 const currentStatusClass = `${statusTabClass} bg-hover font-medium text-text`;
 const otherStatusClass = `${statusTabClass} text-text-muted hover:text-text`;
 
-function IssueProgress({ progress }: { readonly progress: IssueItem['progress'] }): ReactElement {
+function IssueProgress({
+  progress,
+  active,
+}: {
+  readonly active: boolean;
+  readonly progress: IssueItem['progress'];
+}): ReactElement {
+  const { t } = useTranslation();
   return (
     <span className="flex flex-col items-start gap-1">
-      <ProgressText progress={progress} full />
       <ToCheckBadge count={progress.needs_checking} />
+      {active && progress.needs_checking === 0 ? (
+        <span className="text-small font-medium text-text">{t('homework.awaiting')}</span>
+      ) : null}
+      <span className="text-small text-text-muted">
+        <ProgressText progress={progress} full />
+      </span>
     </span>
   );
 }
@@ -210,7 +222,7 @@ function IssuedList({
                 <span className={`flex flex-col gap-0.5 text-small text-text-muted ${narrowOnlyClass}`}>
                   <AudienceLabel audience={item.audience} groups={groups.data ?? []} />
                   <DeadlineText deadline={item.deadline_at} />
-                  <IssueProgress progress={item.progress} />
+                  <IssueProgress active={status === 'active'} progress={item.progress} />
                 </span>
               </span>
             </th>
@@ -226,7 +238,7 @@ function IssuedList({
               </span>
             </td>
             <td className={secondaryCellClass}>
-              <IssueProgress progress={item.progress} />
+              <IssueProgress active={status === 'active'} progress={item.progress} />
             </td>
           </tr>
         ))}

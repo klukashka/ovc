@@ -556,6 +556,34 @@ function IssueForm({
                 </div>
               ) : null}
               <div className="flex flex-col gap-2">
+                <dl className="flex flex-col gap-3">
+                  <FormSummaryRow
+                    icon={audience?.kind === 'group' ? <GroupIcon /> : <StudentIcon />}
+                    label={t('homework.issueForm.summary.who')}
+                  >
+                    {audience === null ? (
+                      <span className="text-text-muted">{t('homework.issueForm.summary.notChosen')}</span>
+                    ) : (
+                      <span className="flex flex-col">
+                        <span dir="auto">{audience.name}</span>
+                        <span
+                          id={summaryId}
+                          aria-hidden={detail.students === null ? true : undefined}
+                          className={
+                            detail.students === null
+                              ? 'invisible text-small text-text-muted'
+                              : 'text-small text-text-muted'
+                          }
+                        >
+                          {detail.students === null ? '\u00a0' : t('homework.summary', { count: detail.students })}
+                        </span>
+                      </span>
+                    )}
+                  </FormSummaryRow>
+                  <FormSummaryRow icon={<EyeIcon />} label={t('homework.issueForm.summary.answers')}>
+                    {t(`homework.policies.${policy}`)}
+                  </FormSummaryRow>
+                </dl>
                 <ActionButton
                   busy={action.busy}
                   unavailable={template === null || audience === null}
@@ -587,27 +615,6 @@ function IssueForm({
               </span>
             )}
           </FormSummaryRow>
-          <FormSummaryRow
-            icon={audience?.kind === 'group' ? <GroupIcon /> : <StudentIcon />}
-            label={t('homework.issueForm.summary.who')}
-          >
-            {audience === null ? (
-              <span className="text-text-muted">{t('homework.issueForm.summary.notChosen')}</span>
-            ) : (
-              <span className="flex flex-col">
-                <span dir="auto">{audience.name}</span>
-                <span
-                  id={summaryId}
-                  aria-hidden={detail.students === null ? true : undefined}
-                  className={
-                    detail.students === null ? 'invisible text-small text-text-muted' : 'text-small text-text-muted'
-                  }
-                >
-                  {detail.students === null ? '\u00a0' : t('homework.summary', { count: detail.students })}
-                </span>
-              </span>
-            )}
-          </FormSummaryRow>
           <FormSummaryRow icon={<CalendarIcon />} label={t('homework.issueForm.summary.lesson')}>
             {chosenLesson === undefined ? (
               <span className="text-text-muted">{t('homework.fields.noLesson')}</span>
@@ -621,9 +628,6 @@ function IssueForm({
             tone={deadlineOn ? 'plain' : 'warning'}
           >
             {deadlineSummary(t, me, deadlineOn, chosenDeadline)}
-          </FormSummaryRow>
-          <FormSummaryRow icon={<EyeIcon />} label={t('homework.issueForm.summary.answers')}>
-            {t(`homework.policies.${policy}`)}
           </FormSummaryRow>
         </FormSummary>
       </FormStepsLayout>

@@ -68,6 +68,15 @@ export function BankFilters({
     );
   }
 
+  const count = [
+    draft.examId,
+    draft.sectionId,
+    draft.topicId,
+    draft.part,
+    draft.line,
+    draft.blockType,
+    ...(bank === 'shared' ? [draft.collection, draft.first] : []),
+  ].filter((value) => value !== null).length;
   return (
     <div className={`flex flex-col gap-3 ${compact ? 'tablet:gap-1' : ''}`}>
       <form
@@ -110,56 +119,70 @@ export function BankFilters({
           <SearchIcon size={20} />
         </button>
       </form>
-      <div
-        className={`grid grid-cols-1 items-end gap-x-3 gap-y-2 tablet:grid-cols-[repeat(auto-fit,minmax(192px,1fr))] ${compact ? 'tablet:gap-y-1 tablet:*:gap-0 desktop:pointer-fine:[&_select]:h-10' : ''}`}
-      >
-        {select('subjectId', t('bank.subject'), choices.subjects, t('bank.anySubject'))}
-        {select('examId', t('bank.exam'), choices.exams, t('bank.anyExam'))}
-        {draft.examId === null ? null : (
-          <>
-            {select('part', t('bank.part'), choices.parts, t('bank.anyPart'))}
-            {select('line', t('bank.line'), choices.lines, t('bank.anyLine'))}
-          </>
-        )}
-        {select('sectionId', t('bank.section'), choices.sections, t('bank.anySection'))}
-        {select('topicId', t('bank.topic'), choices.topics, t('bank.anyTopic'))}
-        {bank === 'shared' ? (
-          <>
+      <div className={`flex flex-col gap-3 ${compact ? 'relative tablet:gap-1' : ''}`}>
+        <div
+          className={`grid grid-cols-1 items-end gap-x-3 gap-y-2 ${compact ? 'tablet:grid-cols-2 tablet:*:gap-0 desktop:pointer-fine:[&_select]:h-10' : 'tablet:grid-cols-[repeat(auto-fit,minmax(192px,1fr))]'}`}
+        >
+          {select('subjectId', t('bank.subject'), choices.subjects, t('bank.anySubject'))}
+        </div>
+        <details open={compact || undefined}>
+          <summary
+            className={`w-fit cursor-pointer rounded-action px-3 py-3 text-button hover:bg-hover ${compact ? 'tablet:absolute tablet:end-0 tablet:top-2' : ''}`}
+          >
+            {t('bank.filters')}
+            {count === 0 ? '' : ' · ' + String(count)}
+          </summary>
+          <div
+            className={`grid grid-cols-1 items-end gap-x-3 gap-y-2 tablet:grid-cols-[repeat(auto-fit,minmax(192px,1fr))] ${compact ? 'tablet:gap-y-1 tablet:*:gap-0 desktop:pointer-fine:[&_select]:h-10' : ''}`}
+          >
+            {select('examId', t('bank.exam'), choices.exams, t('bank.anyExam'))}
+            {draft.examId === null ? null : (
+              <>
+                {select('part', t('bank.part'), choices.parts, t('bank.anyPart'))}
+                {select('line', t('bank.line'), choices.lines, t('bank.anyLine'))}
+              </>
+            )}
+            {select('sectionId', t('bank.section'), choices.sections, t('bank.anySection'))}
+            {select('topicId', t('bank.topic'), choices.topics, t('bank.anyTopic'))}
+            {bank === 'shared' ? (
+              <>
+                <NodeSelect
+                  id={`${prefix}-collection`}
+                  label={t('bank.collection')}
+                  value={draft.collection}
+                  choices={(['fipi', 'ovc', 'pending'] as const).map((value) => ({ value, label: t(`bank.${value}`) }))}
+                  emptyLabel={t('bank.anyCollection')}
+                  onChange={(value) => {
+                    onChange({
+                      ...draft,
+                      collection: value === 'fipi' || value === 'ovc' || value === 'pending' ? value : null,
+                    });
+                  }}
+                />
+                <NodeSelect
+                  id={`${prefix}-first`}
+                  label={t('bank.sort')}
+                  value={draft.first}
+                  choices={(['fipi', 'ovc'] as const).map((value) => ({ value, label: t(`bank.first_${value}`) }))}
+                  emptyLabel={t('bank.defaultOrder')}
+                  onChange={(value) => {
+                    onChange({ ...draft, first: value === 'fipi' || value === 'ovc' ? value : null });
+                  }}
+                />
+              </>
+            ) : null}
             <NodeSelect
-              id={`${prefix}-collection`}
-              label={t('bank.collection')}
-              value={draft.collection}
-              choices={(['fipi', 'ovc', 'pending'] as const).map((value) => ({ value, label: t(`bank.${value}`) }))}
-              emptyLabel={t('bank.anyCollection')}
-              onChange={(value) => {
-                onChange({
-                  ...draft,
-                  collection: value === 'fipi' || value === 'ovc' || value === 'pending' ? value : null,
-                });
+              id={`${prefix}-type`}
+              label={t('bank.blockType')}
+              value={draft.blockType}
+              choices={blockTypes.map((type) => ({ value: type, label: t(`bank.types.${type}`) }))}
+              emptyLabel={t('bank.anyType')}
+              onChange={(next) => {
+                onChange({ ...draft, blockType: isBlockType(next) ? next : null });
               }}
             />
-            <NodeSelect
-              id={`${prefix}-first`}
-              label={t('bank.sort')}
-              value={draft.first}
-              choices={(['fipi', 'ovc'] as const).map((value) => ({ value, label: t(`bank.first_${value}`) }))}
-              emptyLabel={t('bank.defaultOrder')}
-              onChange={(value) => {
-                onChange({ ...draft, first: value === 'fipi' || value === 'ovc' ? value : null });
-              }}
-            />
-          </>
-        ) : null}
-        <NodeSelect
-          id={`${prefix}-type`}
-          label={t('bank.blockType')}
-          value={draft.blockType}
-          choices={blockTypes.map((type) => ({ value: type, label: t(`bank.types.${type}`) }))}
-          emptyLabel={t('bank.anyType')}
-          onChange={(next) => {
-            onChange({ ...draft, blockType: isBlockType(next) ? next : null });
-          }}
-        />
+          </div>
+        </details>
       </div>
     </div>
   );
