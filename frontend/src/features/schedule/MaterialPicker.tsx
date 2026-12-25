@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 
 import { useDebouncedValue } from '../../app/clock.ts';
 import { folderStepClass } from '../../components/ui/Actions.tsx';
-import { quietButtonClass } from '../../components/ui/Form.tsx';
 import { FolderIcon } from '../../components/ui/icons.tsx';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -13,7 +12,6 @@ import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { searchDelayMilliseconds } from './AudiencePicker.tsx';
 import { type LibraryItem, fetchLibraryPage, searchLimit, searchTerm } from '../library/api.ts';
-import { DeviceMaterial } from './DeviceMaterial.tsx';
 import { useMaterialTexts } from './materialTexts.ts';
 import { type PickedMaterial, lessonMaterialLimit, libraryPickerKey, pickedFromLibrary } from './materials.ts';
 
@@ -338,80 +336,5 @@ export function MaterialPicker({
         />
       </div>
     </div>
-  );
-}
-
-export function MaterialsField({
-  busy,
-  chosen,
-  onChange,
-}: {
-  readonly busy?: boolean;
-  readonly chosen: readonly PickedMaterial[];
-  readonly onChange: (chosen: readonly PickedMaterial[]) => void;
-}): ReactElement {
-  const texts = useMaterialTexts();
-  const legendId = useId();
-  const searchField = useRef<HTMLInputElement>(null);
-  const focusOnOpen = useRef(false);
-  const [opened, setOpened] = useState(false);
-  const [uploadVersion, setUploadVersion] = useState(0);
-
-  useEffect(() => {
-    if (focusOnOpen.current) {
-      searchField.current?.focus();
-    }
-    focusOnOpen.current = false;
-  });
-
-  return (
-    <fieldset aria-labelledby={legendId} className="flex flex-col gap-2">
-      <legend id={legendId} className="text-label">
-        {texts.materials}
-      </legend>
-      {busy !== undefined ? (
-        <DeviceMaterial
-          disabled={busy || chosen.length >= lessonMaterialLimit}
-          onAdded={(material) => {
-            if (chosen.length < lessonMaterialLimit && !chosen.some((item) => item.id === material.id)) {
-              onChange([...chosen, material]);
-              setUploadVersion((version) => version + 1);
-            }
-          }}
-        />
-      ) : null}
-      {opened ? (
-        <MaterialPicker key={uploadVersion} chosen={chosen} searchField={searchField} onChange={onChange} />
-      ) : (
-        <>
-          {chosen.length === 0 ? (
-            <p className="text-small text-text-muted">{texts.noMaterials}</p>
-          ) : (
-            <ul className="flex flex-col gap-1 text-small">
-              {chosen.map((material) => (
-                <li key={material.id} dir="auto" className="break-words">
-                  {material.title}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p>
-            <button
-              type="button"
-              onClick={() => {
-                focusOnOpen.current = true;
-                setOpened(true);
-              }}
-              className={quietButtonClass}
-            >
-              {texts.attachMaterial}
-            </button>
-          </p>
-        </>
-      )}
-      {!opened && chosen.length >= lessonMaterialLimit ? (
-        <p className="text-small text-text-muted">{texts.materialsLimit}</p>
-      ) : null}
-    </fieldset>
   );
 }

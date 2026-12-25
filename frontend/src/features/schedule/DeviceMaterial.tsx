@@ -1,7 +1,7 @@
-import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { quietButtonClass } from '../../components/ui/Form.tsx';
+import { UploadIcon } from '../../components/ui/icons.tsx';
 import { LoadFailed } from '../../components/ui/LoadState.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
@@ -13,9 +13,13 @@ import { type PickedMaterial, pickedFromLibrary } from './materials.ts';
 import { useMaterialTexts } from './materialTexts.ts';
 
 export function DeviceMaterial({
+  className,
+  describedBy,
   disabled,
   onAdded,
 }: {
+  readonly className: string;
+  readonly describedBy: string;
   readonly disabled: boolean;
   readonly onAdded: (material: PickedMaterial) => void;
 }): ReactElement {
@@ -26,7 +30,6 @@ export function DeviceMaterial({
   const client = useApiClient();
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const hint = useId();
   const [upload, setUpload] = useState<LibraryUpload | null>(null);
   const [error, setError] = useState<'oneFile' | 'expiredUpload' | null>(null);
   const unavailable = disabled || me.role !== 'tutor' || me.state !== 'active' || !library.ready || upload !== null;
@@ -48,9 +51,8 @@ export function DeviceMaterial({
     setUpload(new LibraryUpload(client, session, file));
   }
 
-  if (library.failed) return <LoadFailed error={asApiError(undefined)} onRetry={library.retry} />;
   return (
-    <div className="flex flex-col gap-1">
+    <>
       <input
         ref={input}
         className="sr-only"
@@ -65,9 +67,10 @@ export function DeviceMaterial({
       />
       <button
         type="button"
-        className={quietButtonClass}
+        className={className}
         ref={opener}
-        aria-describedby={hint}
+        aria-describedby={describedBy}
+        aria-haspopup="dialog"
         aria-disabled={unavailable}
         onClick={() => {
           if (!unavailable) input.current?.click();
@@ -81,13 +84,16 @@ export function DeviceMaterial({
           accept(event.dataTransfer.files);
         }}
       >
+        <UploadIcon />
         {texts.device}
       </button>
-      <p id={hint} className="text-small text-text-muted">
-        {texts.uploadHint}
-      </p>
+      {library.failed ? (
+        <div className="col-span-full">
+          <LoadFailed error={asApiError(undefined)} onRetry={library.retry} />
+        </div>
+      ) : null}
       {error === null ? null : (
-        <p role="alert" className="text-small text-danger">
+        <p role="alert" className="col-span-full text-small text-danger">
           {texts[error]}
         </p>
       )}
@@ -110,6 +116,6 @@ export function DeviceMaterial({
         />,
         document.body,
       )}
-    </div>
+    </>
   );
 }

@@ -185,6 +185,14 @@ export function ArrowDownIcon(props: IconProps): ReactElement {
   );
 }
 
+export function UploadIcon(props: IconProps): ReactElement {
+  return (
+    <Outline {...props}>
+      <path d="M8 10V2M4.5 5.5 8 2l3.5 3.5M2.5 10v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3" />
+    </Outline>
+  );
+}
+
 export function ChevronLeftIcon(props: IconProps): ReactElement {
   return (
     <Outline {...props}>

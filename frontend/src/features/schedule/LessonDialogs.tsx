@@ -28,7 +28,7 @@ import {
   lessonDurationLimits,
 } from './api.ts';
 import { InputField, descriptionLimit, titleLimit } from './LessonFields.tsx';
-import { MaterialsField } from './MaterialPicker.tsx';
+import { MaterialsField } from './MaterialsField.tsx';
 import { type PickedMaterial, idsOf, pickedOf, sameMaterials } from './materials.ts';
 import { OverlapWarning } from './OverlapWarning.tsx';
 
@@ -342,7 +342,9 @@ export function EditForm({
             </p>
           )}
         </div>
-        {scope === 'following' ? <MaterialsField chosen={materials} onChange={setMaterials} /> : null}
+        {scope === 'following' ? (
+          <MaterialsField busy={action.busy} chosen={materials} onChange={setMaterials} />
+        ) : null}
       </form>
       {refusal === null ? null : <FormAlert key={refusals}>{refusal}</FormAlert>}
       {overlap === null ? null : (

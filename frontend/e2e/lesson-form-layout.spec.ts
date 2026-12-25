@@ -11,7 +11,9 @@ const languages = [
     language: 'ru',
     locale: 'ru-RU',
     newLesson: 'Новый урок',
-    attachMaterial: 'Прикрепить материал',
+    fromLibrary: 'Из библиотеки',
+    fromDevice: 'С устройства',
+    materialCount: '0 из 20',
     create: 'Создать урок',
     nothingFound: 'Ничего не найдено',
     editLesson: 'Изменить урок',
@@ -26,7 +28,9 @@ const languages = [
     language: 'en',
     locale: 'en-GB',
     newLesson: 'New lesson',
-    attachMaterial: 'Attach material',
+    fromLibrary: 'From library',
+    fromDevice: 'From device',
+    materialCount: '0 of 20',
     create: 'Create lesson',
     nothingFound: 'Nothing found',
     editLesson: 'Edit lesson',
@@ -186,12 +190,28 @@ for (const language of languages) {
         await expect(form.getByLabel(language.date, { exact: true })).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
         await expect(form.getByText(language.nothingFound, { exact: true })).toBeVisible();
         await expectLessonFieldLayout(form, viewport.columns);
-        const lastField = await form.getByRole('button', { name: language.attachMaterial, exact: true }).boundingBox();
-        const create = await form.getByRole('button', { name: language.create, exact: true }).boundingBox();
+        const library = form.getByRole('button', { name: language.fromLibrary, exact: true });
+        const device = form.getByRole('button', { name: language.fromDevice, exact: true });
+        await expect(form.getByText(language.materialCount, { exact: true })).toBeVisible();
+        const sources = await Promise.all([library.boundingBox(), device.boundingBox()]);
+        const [first, lastField] = sources;
+        if (first === null || lastField === null) throw new Error('the lesson form has no material actions');
+        expect(first.height).toBeGreaterThanOrEqual(44);
+        expect(lastField.height).toBeGreaterThanOrEqual(44);
+        expectAligned(first.width, lastField.width);
         if (viewport.columns) {
-          expect(create?.x ?? 0).toBeGreaterThanOrEqual((lastField?.x ?? Infinity) + (lastField?.width ?? 0));
+          expectAligned(first.y, lastField.y);
+          expect(first.x + first.width).toBeLessThan(lastField.x);
         } else {
-          expect(create?.y ?? 0).toBeGreaterThanOrEqual((lastField?.y ?? Infinity) + (lastField?.height ?? 0));
+          expectAligned(first.x, lastField.x);
+          expect(first.y + first.height).toBeLessThan(lastField.y);
+        }
+        const create = await form.getByRole('button', { name: language.create, exact: true }).boundingBox();
+        if (create === null) throw new Error('the lesson form has no create button');
+        if (viewport.columns) {
+          expect(create.x).toBeGreaterThanOrEqual(lastField.x + lastField.width);
+        } else {
+          expect(create.y).toBeGreaterThanOrEqual(lastField.y + lastField.height);
         }
       });
 

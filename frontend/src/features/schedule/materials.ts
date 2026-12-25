@@ -13,6 +13,7 @@ export interface PickedMaterial {
   readonly id: string;
   readonly title: string;
   readonly filename: string;
+  readonly uploadedFromDevice?: true;
 }
 
 export function pickedOf(materials: readonly LessonMaterial[]): readonly PickedMaterial[] {

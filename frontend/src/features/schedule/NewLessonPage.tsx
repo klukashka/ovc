@@ -46,7 +46,7 @@ import {
 } from './lessonCreate.ts';
 import { InputField, titleLimit } from './LessonFields.tsx';
 import { useMaterialTexts } from './materialTexts.ts';
-import { MaterialsField } from './MaterialPicker.tsx';
+import { MaterialsField } from './MaterialsField.tsx';
 import { type PickedMaterial, idsOf } from './materials.ts';
 import { type LessonPrefill, nextFullHour } from './newLesson.ts';
 import { newLessonFormTextLoaders } from './newLessonTexts.ts';
@@ -432,7 +432,7 @@ function NewLessonForm({
               )}
             </div>
             <DescriptionField error={problems.message('description')} />
-            <MaterialsField busy={action.busy} chosen={materials} onChange={setMaterials} />
+            <MaterialsField busy={action.busy} chosen={materials} onChange={setMaterials} withDevice />
           </FormStep>
         </form>
         <FormSummary

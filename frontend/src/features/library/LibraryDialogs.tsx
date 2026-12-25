@@ -817,13 +817,13 @@ export function UploadStatus({
   const label = state.kind === 'uploaded' ? t('library.uploaded') : t('library.uploading');
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-small break-words text-text-muted">
+      <p role="status" className="text-small break-words text-text-muted">
         {label} <span dir="auto">{upload.file.name}</span>
       </p>
       <progress
         aria-label={`${label} ${upload.file.name}`}
-        value={state.kind === 'uploading' ? state.loaded : 1}
-        max={state.kind === 'uploading' ? (state.total ?? upload.file.size) : 1}
+        value={state.kind === 'uploading' ? (state.total === null ? undefined : state.loaded) : 1}
+        max={state.kind === 'uploading' ? (state.total ?? undefined) : 1}
         className="w-full"
       />
     </div>

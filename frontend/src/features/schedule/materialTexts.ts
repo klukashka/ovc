@@ -6,6 +6,12 @@ export interface MaterialTexts {
   readonly materials: string;
   readonly noMaterials: string;
   readonly device: string;
+  readonly fromLibrary: string;
+  readonly count: (count: number, limit: number) => string;
+  readonly attach: string;
+  readonly close: string;
+  readonly remove: (title: string) => string;
+  readonly uploaded: string;
   readonly uploadHint: string;
   readonly expiredUpload: string;
   readonly oneFile: string;
@@ -26,7 +32,13 @@ const materialTexts: Readonly<Record<Language, MaterialTexts>> = {
     materials: 'Materials',
     noMaterials: 'No materials',
     device: 'From device',
-    uploadHint: 'Choose or drop one file. Saving adds it to your library even if you discard this lesson.',
+    fromLibrary: 'From library',
+    count: (count, limit) => `${String(count)} of ${String(limit)}`,
+    attach: 'Attach',
+    close: 'Close',
+    remove: (title) => `Remove ${title} from the lesson`,
+    uploaded: 'Uploaded',
+    uploadHint: 'Uploaded files stay in your library even if you discard the lesson draft.',
     expiredUpload: 'The upload is no longer available. Choose the file again.',
     oneFile: 'Choose one file at a time.',
     attachMaterial: 'Attach material',
@@ -44,8 +56,13 @@ const materialTexts: Readonly<Record<Language, MaterialTexts>> = {
     materials: 'Материалы',
     noMaterials: 'Материалов нет',
     device: 'С устройства',
-    uploadHint:
-      'Выберите или перетащите один файл. После сохранения он останется в библиотеке, даже если вы отмените создание урока.',
+    fromLibrary: 'Из библиотеки',
+    count: (count, limit) => `${String(count)} из ${String(limit)}`,
+    attach: 'Прикрепить',
+    close: 'Закрыть',
+    remove: (title) => `Убрать ${title} из урока`,
+    uploaded: 'Загружено',
+    uploadHint: 'Загруженные файлы останутся в библиотеке, даже если отменить создание урока.',
     expiredUpload: 'Загрузка больше недоступна. Выберите файл ещё раз.',
     oneFile: 'Выберите один файл за раз.',
     attachMaterial: 'Прикрепить материал',

@@ -52,7 +52,7 @@ export class LibraryUpload {
     this.file = file;
     this.context = context;
     const refused = sizeRefusal(file, context);
-    this.state = refused ?? { kind: 'uploading', loaded: 0, total: file.size };
+    this.state = refused ?? { kind: 'uploading', loaded: 0, total: null };
     if (refused === null) {
       void this.send(client, session);
     }

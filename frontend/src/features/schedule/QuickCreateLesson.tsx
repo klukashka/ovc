@@ -11,7 +11,7 @@ import { RangeFields } from './RangeFields.tsx';
 import { type SelectedSlot } from './lessonRange.ts';
 import { isoWeekday } from '../../lib/time/localDates.ts';
 import { DescriptionField, SeriesFields } from './LessonDetails.tsx';
-import { MaterialsField } from './MaterialPicker.tsx';
+import { MaterialsField } from './MaterialsField.tsx';
 import { type PickedMaterial, idsOf } from './materials.ts';
 import { useMaterialTexts } from './materialTexts.ts';
 import {
@@ -376,10 +376,7 @@ export function QuickCreateLesson({
             />
           ) : null}
           <DescriptionField error={problems.message('description')} />
-          <details>
-            <summary className="cursor-pointer py-3 text-label">{texts.materials}</summary>
-            <MaterialsField busy={action.busy} chosen={materials} onChange={setMaterials} />
-          </details>
+          <MaterialsField busy={action.busy} chosen={materials} onChange={setMaterials} withDevice />
           {error?.code === 'email_not_verified' ? <Refusal state={action.state} confirmation="schedule" /> : null}
           {refusal === null ? null : <FormAlert key={creation.refusals}>{refusal}</FormAlert>}
           {creation.overlap === null ? null : (

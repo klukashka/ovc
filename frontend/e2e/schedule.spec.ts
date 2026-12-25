@@ -23,6 +23,7 @@ import {
   signUpAndConfirmTutor,
 } from './fixtures.ts';
 import { createReadyTemplate, issueThroughTheApi } from './homework.ts';
+import { createLibraryFolder, createLibraryMaterial } from './materials.ts';
 import { recordShownRegion, shownRegion } from './observers.ts';
 import { expectRefetchedAfterTheSocketIsReady, trafficAfterReady } from './realtime.ts';
 import {
@@ -250,6 +251,18 @@ async function prepareQuick(page: Page, deployment: Deployment, control: TestCon
   await page.goto(weekAddress(date));
   const dialog = await openQuick(page, date);
   return { ...tutor, date, dialog };
+}
+
+function draftLibraryPicker(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Из библиотеки', exact: true });
+}
+
+function draftLibraryButton(draft: Locator): Locator {
+  return draft.getByRole('button', { name: 'Из библиотеки', exact: true });
+}
+
+function draftMaterialChoice(picker: Locator, title: string): Locator {
+  return picker.getByRole('list', { name: 'Материалы' }).getByRole('checkbox', { name: title, exact: true });
 }
 
 async function calendarLessons(
@@ -986,6 +999,12 @@ test.describe('schedule for a tutor in Russian', () => {
       await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
       await dialog.getByLabel('Название').fill('Разговорная практика');
       await dialog.getByRole('button', { name: '45 мин', exact: true }).click();
+      await createLibraryMaterial(deployment, maria, 'Таблица глаголов');
+      const picker = draftLibraryPicker(page);
+      await draftLibraryButton(dialog).click();
+      await draftMaterialChoice(picker, 'Таблица глаголов').check();
+      await picker.getByRole('button', { name: 'Прикрепить', exact: true }).click();
+      await picker.waitFor({ state: 'hidden' });
 
       await dialog.getByRole('button', { name: 'Создать урок', exact: true }).click();
 
@@ -998,7 +1017,60 @@ test.describe('schedule for a tutor in Russian', () => {
         starts_at: new Date(moscowInstant(date, '14:30')).toISOString().replace('.000Z', 'Z'),
         duration_minutes: 45,
         audience: { relationship_id: cardId },
+        materials: [{ title: 'Таблица глаголов' }],
       });
+    });
+
+    test('schedule › Escape closes the library picker and keeps the quick draft', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria, date, dialog } = await prepareQuick(page, deployment, control);
+      const folder = await createLibraryFolder(deployment, maria, 'Грамматика');
+      await createLibraryMaterial(deployment, maria, 'Таблица глаголов', folder);
+      await dialog.getByRole('button', { name: 'Анна', exact: true }).click();
+      const title = dialog.getByLabel('Название', { exact: true });
+      await title.fill('Разговорная практика');
+      const field = dialog.getByRole('group', { name: 'Материалы' });
+      const library = draftLibraryButton(dialog);
+      const picker = draftLibraryPicker(page);
+      await library.click();
+      await picker.getByRole('button', { name: 'Грамматика', exact: true }).click();
+      await draftMaterialChoice(picker, 'Таблица глаголов').check();
+
+      await page.keyboard.press('Escape');
+
+      await expect(picker).toBeHidden();
+      await expect(library).toBeFocused();
+      await expect(field.getByRole('button', { name: 'С устройства' })).toBeVisible();
+      await expect(field.getByText('0 из 20')).toBeVisible();
+      await expect(title).toHaveValue('Разговорная практика');
+      expect(await calendarLessons(deployment, maria, date)).toHaveLength(0);
+    });
+
+    test('schedule › attaching from the picker changes only the quick draft', async ({
+      page,
+      deployment,
+      control,
+    }): Promise<void> => {
+      const { maria, date, dialog } = await prepareQuick(page, deployment, control);
+      const folder = await createLibraryFolder(deployment, maria, 'Грамматика');
+      await createLibraryMaterial(deployment, maria, 'Таблица глаголов', folder);
+      const field = dialog.getByRole('group', { name: 'Материалы' });
+      const library = draftLibraryButton(dialog);
+      const picker = draftLibraryPicker(page);
+      await library.click();
+      await picker.getByRole('searchbox', { name: 'Поиск по библиотеке' }).fill('глаголов');
+      await draftMaterialChoice(picker, 'Таблица глаголов').check();
+
+      await picker.getByRole('button', { name: 'Прикрепить', exact: true }).click();
+
+      await expect(picker).toBeHidden();
+      await expect(library).toBeFocused();
+      await expect(field.getByText('1 из 20')).toBeVisible();
+      await expect(field.getByRole('listitem')).toContainText('Таблица глаголов');
+      expect(await calendarLessons(deployment, maria, date)).toHaveLength(0);
     });
 
     test('schedule › quick create without an audience shows its message under the search and focuses the search', async ({

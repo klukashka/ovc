@@ -1050,6 +1050,14 @@ function attachDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: 'Прикрепить материал' });
 }
 
+function draftPicker(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Из библиотеки', exact: true });
+}
+
+function draftMaterials(scope: Locator): Locator {
+  return scope.getByRole('group', { name: 'Материалы' });
+}
+
 function librarySearch(scope: Locator): Locator {
   return scope.getByRole('searchbox', { name: 'Поиск по библиотеке' });
 }
@@ -1393,8 +1401,10 @@ test.describe('lesson materials for a tutor in Russian', () => {
     await signInThroughTheApi(page, tutor);
     await page.goto('/schedule/new');
     const form = newLessonDialog(page);
-    await form.getByRole('button', { name: 'Прикрепить материал' }).click();
-    for (const title of titles) await libraryChoice(form, title).check();
+    await form.getByRole('button', { name: 'Из библиотеки' }).click();
+    const picker = draftPicker(page);
+    for (const title of titles) await libraryChoice(picker, title).check();
+    await picker.getByRole('button', { name: 'Прикрепить', exact: true }).click();
     const device = form.getByRole('button', { name: 'С устройства' });
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), device.click()]);
     await chooser.setFiles(worksheetFile);
@@ -1404,7 +1414,8 @@ test.describe('lesson materials for a tutor in Russian', () => {
 
     await expect(device).toBeFocused();
     await expect(device).toHaveAttribute('aria-disabled', 'true');
-    await expect(form.getByRole('checkbox', { checked: true })).toHaveCount(20);
+    await expect(draftMaterials(form).getByText('20 из 20')).toBeVisible();
+    await expect(draftMaterials(form).getByRole('listitem')).toHaveCount(20);
   });
 
   test('lesson › cancelling a dropped file leaves the lesson draft unchanged', async ({ page, deployment }) => {
@@ -1432,8 +1443,41 @@ test.describe('lesson materials for a tutor in Russian', () => {
 
     expect(prevented).toBe(true);
     await expect(device).toBeFocused();
-    await expect(form.getByText('Материалов нет')).toBeVisible();
+    await expect(draftMaterials(form).getByText('0 из 20')).toBeVisible();
+    await expect(draftMaterials(form).getByRole('listitem')).toHaveCount(0);
     await expect(form.getByLabel('Название')).toHaveValue('Алгебра');
+  });
+
+  test('lesson › a refused device file keeps the title and attached materials in the draft', async ({
+    page,
+    deployment,
+    diagnostics,
+  }) => {
+    const maria = await seedVerifiedUser(deployment, 'Мария');
+    await createLibraryMaterial(deployment, maria, 'Рабочий лист');
+    await signInThroughTheApi(page, maria);
+    await page.goto('/schedule/new');
+    const form = newLessonDialog(page);
+    const title = form.getByLabel('Название', { exact: true });
+    await title.fill('Алгебра');
+    const field = draftMaterials(form);
+    await field.getByRole('button', { name: 'Из библиотеки' }).click();
+    const picker = draftPicker(page);
+    await libraryChoice(picker, 'Рабочий лист').check();
+    await picker.getByRole('button', { name: 'Прикрепить', exact: true }).click();
+    const device = field.getByRole('button', { name: 'С устройства' });
+    diagnostics.expectFailure({ method: 'POST', path: '/api/v1/uploads?context=library', status: 415 });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), device.click()]);
+    await chooser.setFiles({ name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+    const upload = page.getByRole('dialog', { name: 'Загрузить материал' });
+    await upload.getByRole('alert').waitFor();
+
+    await upload.getByRole('button', { name: 'Отмена' }).click();
+
+    await expect(device).toBeFocused();
+    await expect(title).toHaveValue('Алгебра');
+    await expect(field.getByText('1 из 20')).toBeVisible();
+    await expect(field.getByRole('listitem')).toContainText('Рабочий лист');
   });
 
   test('lesson › saving a device file selects the library material without submitting the lesson', async ({
@@ -1454,22 +1498,101 @@ test.describe('lesson materials for a tutor in Russian', () => {
 
     await expect(upload).toBeHidden();
     await expect(device).toBeFocused();
-    await expect(form.getByText('Лист из файла', { exact: true })).toBeVisible();
+    const field = draftMaterials(form);
+    const row = field.getByRole('listitem');
+    await expect(row.getByText('Лист из файла', { exact: true })).toBeVisible();
+    await expect(row.getByText('Загружено', { exact: true })).toBeVisible();
+    await expect(field.getByText('1 из 20')).toBeVisible();
     await expect(form.getByRole('alert')).toHaveCount(0);
     await expect(newLessonHeading(page)).toBeVisible();
   });
 
-  test('lesson › Attach material in New lesson opens the picker on its search field', async ({ page, deployment }) => {
+  test('lesson › a newly uploaded file is already checked once when the picker opens', async ({ page, deployment }) => {
+    const maria = await seedVerifiedUser(deployment, 'Мария');
+    await signInThroughTheApi(page, maria);
+    await page.goto('/schedule/new');
+    const form = newLessonDialog(page);
+    const upload = page.getByRole('dialog', { name: 'Загрузить материал' });
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      form.getByRole('button', { name: 'С устройства' }).click(),
+    ]);
+    await chooser.setFiles(worksheetFile);
+    await upload.getByLabel('Название').fill('Лист из файла');
+    await upload.getByRole('button', { name: 'Сохранить' }).click();
+    await upload.waitFor({ state: 'hidden' });
+    const picker = draftPicker(page);
+    const uploaded = picker.getByRole('checkbox', { name: 'Лист из файла', exact: true });
+
+    await form.getByRole('button', { name: 'Из библиотеки' }).click();
+
+    await expect(uploaded).toHaveCount(1);
+    await expect(uploaded).toBeChecked();
+  });
+
+  for (const dismissal of ['Отмена', 'Закрыть']) {
+    test(`lesson › dismissing the picker with ${dismissal} preserves the draft and returns focus`, async ({
+      page,
+      deployment,
+    }) => {
+      const maria = await seedVerifiedUser(deployment, 'Мария');
+      await createLibraryMaterial(deployment, maria, 'Рабочий лист');
+      await signInThroughTheApi(page, maria);
+      await page.goto('/schedule/new');
+      const field = draftMaterials(newLessonDialog(page));
+      const library = field.getByRole('button', { name: 'Из библиотеки' });
+      const picker = draftPicker(page);
+      await library.click();
+      await libraryChoice(picker, 'Рабочий лист').check();
+      await picker.getByRole('button', { name: 'Прикрепить', exact: true }).click();
+      await picker.waitFor({ state: 'hidden' });
+      await library.click();
+      await picker.getByRole('checkbox', { name: 'Рабочий лист', exact: true }).uncheck();
+
+      await picker.getByRole('button', { name: dismissal, exact: true }).click();
+
+      await expect(picker).toBeHidden();
+      await expect(library).toBeFocused();
+      await expect(field.getByText('1 из 20')).toBeVisible();
+      await expect(field.getByRole('listitem')).toContainText('Рабочий лист');
+    });
+  }
+
+  test('lesson › removing a draft attachment keeps the material in the library', async ({ page, deployment }) => {
+    const maria = await seedVerifiedUser(deployment, 'Мария');
+    const materialId = await createLibraryMaterial(deployment, maria, 'Рабочий лист');
+    await signInThroughTheApi(page, maria);
+    await page.goto('/schedule/new');
+    const field = draftMaterials(newLessonDialog(page));
+    const library = field.getByRole('button', { name: 'Из библиотеки' });
+    const picker = draftPicker(page);
+    await library.click();
+    await libraryChoice(picker, 'Рабочий лист').check();
+    await picker.getByRole('button', { name: 'Прикрепить', exact: true }).click();
+    await picker.waitFor({ state: 'hidden' });
+
+    await field.getByRole('button', { name: 'Убрать Рабочий лист из урока' }).click();
+
+    await expect(library).toBeFocused();
+    await expect(field.getByText('0 из 20')).toBeVisible();
+    await expect(field.getByRole('listitem')).toHaveCount(0);
+    const result = await callApi(deployment, await accessToken(deployment, maria), 'GET', '/library');
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ items: [{ id: materialId, title: 'Рабочий лист' }] });
+  });
+
+  test('lesson › From library in New lesson opens the picker on its search field', async ({ page, deployment }) => {
     const maria = await seedVerifiedUser(deployment, 'Мария');
     await signInThroughTheApi(page, maria);
     await page.goto('/schedule');
     await page.getByRole('button', { name: 'Новый урок' }).click();
-    await expect(newLessonHeading(page)).toBeFocused();
     const dialog = newLessonDialog(page);
+    const library = dialog.getByRole('button', { name: 'Из библиотеки' });
+    const picker = draftPicker(page);
 
-    await dialog.getByRole('button', { name: 'Прикрепить материал' }).click();
+    await library.click();
 
-    await expect(librarySearch(dialog)).toBeFocused();
+    await expect(librarySearch(picker)).toBeFocused();
   });
 
   test('lesson › a series scheduled in New lesson with a material found by search carries it on every lesson', async ({
@@ -1482,12 +1605,15 @@ test.describe('lesson materials for a tutor in Russian', () => {
     await createLibraryMaterial(deployment, seed.maria, 'Рабочий лист');
     await createLibraryMaterial(deployment, seed.maria, 'Таблица глаголов');
     const dialog = newLessonDialog(page);
-    await dialog.getByRole('button', { name: 'Прикрепить материал' }).click();
-    await libraryChoice(dialog, 'Таблица глаголов').waitFor();
+    await dialog.getByRole('button', { name: 'Из библиотеки' }).click();
+    const picker = draftPicker(page);
+    await libraryChoice(picker, 'Таблица глаголов').waitFor();
+    await librarySearch(picker).fill('лист');
+    await libraryChoice(picker, 'Таблица глаголов').waitFor({ state: 'detached' });
+    await libraryChoice(picker, 'Рабочий лист').check();
+    await picker.getByRole('button', { name: 'Прикрепить', exact: true }).click();
+    await picker.waitFor({ state: 'hidden' });
 
-    await librarySearch(dialog).fill('лист');
-    await libraryChoice(dialog, 'Таблица глаголов').waitFor({ state: 'detached' });
-    await libraryChoice(dialog, 'Рабочий лист').check();
     await dialog.getByRole('button', { name: 'Создать урок' }).click();
 
     await expect(newLessonHeading(page)).toHaveCount(0);
@@ -1497,7 +1623,7 @@ test.describe('lesson materials for a tutor in Russian', () => {
     expect(titles.filter((materials) => materials.length > 0)).toEqual(Array(8).fill(['Рабочий лист']));
   });
 
-  test('lesson › Attach material in Edit lesson opens the picker on its search field', async ({
+  test('lesson › From library in Edit lesson opens the picker on its search field', async ({
     page,
     deployment,
     control,
@@ -1507,9 +1633,12 @@ test.describe('lesson materials for a tutor in Russian', () => {
     const lessons = await seriesWithMaterial(deployment, seed, await tomorrow(control.now), worksheet);
     const dialog = await openFollowingEdit(page, seed, secondLessonOf({ lessons }));
 
-    await dialog.getByRole('button', { name: 'Прикрепить материал' }).click();
+    const library = dialog.getByRole('button', { name: 'Из библиотеки' });
+    const picker = draftPicker(page);
 
-    await expect(librarySearch(dialog)).toBeFocused();
+    await library.click();
+
+    await expect(librarySearch(picker)).toBeFocused();
   });
 
   test('lesson › editing this and following lessons replaces the materials of the following lessons', async ({
@@ -1524,9 +1653,11 @@ test.describe('lesson materials for a tutor in Russian', () => {
     const dialog = await openFollowingEdit(page, seed, secondLessonOf({ lessons }));
     await dialog.getByRole('group', { name: 'Материалы' }).getByText('Рабочий лист').waitFor();
 
-    await dialog.getByRole('button', { name: 'Прикрепить материал' }).click();
-    await dialog.getByRole('list', { name: 'Выбрано' }).getByRole('checkbox', { name: 'Рабочий лист' }).uncheck();
-    await libraryChoice(dialog, 'Таблица глаголов').check();
+    await dialog.getByRole('button', { name: 'Из библиотеки' }).click();
+    const picker = draftPicker(page);
+    await picker.getByRole('list', { name: 'Выбрано' }).getByRole('checkbox', { name: 'Рабочий лист' }).uncheck();
+    await libraryChoice(picker, 'Таблица глаголов').check();
+    await picker.getByRole('button', { name: 'Прикрепить', exact: true }).click();
     await dialog.getByRole('button', { name: 'Сохранить' }).click();
 
     await expect(dialog).toBeHidden();

@@ -871,7 +871,13 @@ responses. Hiding a redundant selector does not grant or revoke a relationship.
 
 T-5, T-6 and T-13 (pending owner review). The optional next-date lookup uses the existing authenticated
 preview endpoint with timing fields alone. It neither creates a lesson nor discloses participants or
-material identifiers. Moving the device picker does not change upload admission or ownership.
+material identifiers.
+
+T-5, T-6, T-13, T-14 and T-20 (pending owner review). The lesson editor keeps library selections
+local until the tutor confirms them. Cancelling the picker discards those changes. Saving a device
+upload creates a library item even if the tutor later discards the lesson draft. Removing a material
+from the draft only detaches the reference. File names and material titles render as text. The server
+still enforces upload limits, ownership, lesson access and attachment checks for each request.
 
 ## Assignment action review
 
