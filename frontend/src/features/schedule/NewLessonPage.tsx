@@ -241,7 +241,7 @@ function NewLessonForm({
     }
   }
 
-  function inputChanged(event: SyntheticEvent<HTMLFormElement>): void {
+  function fieldChanged(event: SyntheticEvent<HTMLFormElement>): void {
     readWhen();
     const target = event.target;
     if (!(
@@ -290,8 +290,7 @@ function NewLessonForm({
           ref={form}
           id={formId}
           onSubmit={submit}
-          onInput={inputChanged}
-          onChange={inputChanged}
+          onChange={fieldChanged}
           noValidate
           className="flex min-w-0 flex-col gap-4"
         >
