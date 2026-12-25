@@ -879,6 +879,12 @@ upload creates a library item even if the tutor later discards the lesson draft.
 from the draft only detaches the reference. File names and material titles render as text. The server
 still enforces upload limits, ownership, lesson access and attachment checks for each request.
 
+The browser keys preview results by account, session generation and timing rule. It checks the
+account and session generation before sending a request and after reading the response. An account
+switch or a new session discards delayed results from the previous session. A request can finish
+after the rule changes or the editor closes, and its dates are available only to the matching rule
+in the originating session.
+
 ## Assignment action review
 
 T-5, T-9 and T-13 (pending owner review). The mobile issue action reuses the existing ready-item
