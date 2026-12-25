@@ -339,6 +339,31 @@ function topBar(): HTMLElement {
   return bar;
 }
 
+for (const layout of [true, 'rail'] as const) {
+  const form = layout === 'rail' ? 'rail' : 'expanded sidebar';
+  test(`the tutor's ${form} lists sections in order without group headings or rules`, async () => {
+    const tutor = account('tutor');
+
+    await renderFrame(tutor, '/schedule', layout);
+
+    const navigation = screen.getByRole('navigation', { name: 'Основная навигация' });
+    const sidebar = within(navigation);
+    expect(sidebar.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Сегодня',
+      'Расписание',
+      'Задания',
+      'Ученики',
+      'Группы',
+      'Сообщения',
+      'Финансы',
+      'Настройки',
+    ]);
+    for (const item of sidebar.getAllByRole('listitem')) {
+      expect([...item.children]).toEqual([within(item).getByRole('link')]);
+    }
+  });
+}
+
 describe('the signed-in frame of a student', () => {
   test('shows the student sections in English and no tutor sections', async () => {
     await renderFrame(account('student'), '/homework', true, 'en');

@@ -71,15 +71,6 @@ function SidebarItem({
   const label = t(`section.${section.key}`);
   return (
     <li>
-      {section.group === undefined ? null : (
-        <div aria-hidden="true" className="flex h-9 items-center px-3.5 text-label font-medium text-text-muted">
-          {rail ? (
-            <span className="flex-1 border-t border-border" />
-          ) : (
-            <span className="truncate">{t(section.group)}</span>
-          )}
-        </div>
-      )}
       <Link
         to={section.to}
         onClick={onNavigate}

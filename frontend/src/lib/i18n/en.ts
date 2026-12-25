@@ -47,9 +47,6 @@ export const en: Resources = {
   },
   connection: { offline: 'No connection — reconnecting…', recovered: 'Connection restored', reason: 'No connection' },
   frame: {
-    teachingGroup: 'Teaching',
-    peopleGroup: 'Students and chats',
-    managementGroup: 'Management',
     sidebarWidth: 'Sidebar width',
     panelWidthValue: '{count} pixels',
     panelNarrower: 'Narrower',
