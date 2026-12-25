@@ -12,6 +12,7 @@ export const schedulePageTexts = {
   newLesson: 'New lesson',
   tutorFilter: 'Tutor',
   allTutors: 'All tutors',
+  jump: 'Go to next lesson',
   weekGrid: 'Lessons of the week',
   monthGrid: 'Lessons of the month',
   agenda: 'Lessons by day',

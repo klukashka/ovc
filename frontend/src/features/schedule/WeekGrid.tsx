@@ -258,6 +258,17 @@ export function WeekGrid({
   const { t } = useTranslation();
   const scheduler = useScheduler();
   const scroller = useRef<HTMLDivElement>(null);
+  const minute = useCurrentMinute();
+  const next = items
+    .filter((item) => (item.status === 'live' || item.status === 'scheduled') && Date.parse(item.ends_at) > minute)
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))[0];
+  function jump(): void {
+    const link = Array.from(scroller.current?.querySelectorAll<HTMLAnchorElement>('a[data-lesson-id]') ?? []).find(
+      (el) => el.dataset.lessonId === next?.id,
+    );
+    link?.focus({ preventScroll: true });
+    link?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
   const openedWeek = useRef<LocalDate | null>(null);
   const weekStart = range.days[0] ?? null;
   const { handlers, preview } = useRangeDrag(range.days[0], selected, onSlot, timeZone);
@@ -274,6 +285,15 @@ export function WeekGrid({
 
   return (
     <section aria-label={t('schedulePage.weekGrid')} className="flex flex-col">
+      {next === undefined ? null : (
+        <button
+          type="button"
+          onClick={jump}
+          className="min-h-11 self-end rounded-action px-3 text-small text-accent-text hover:bg-hover"
+        >
+          {t('schedulePage.jump')}
+        </button>
+      )}
       <ol className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] border-b border-border">
         <li aria-hidden="true" />
         {range.days.map((day) => (

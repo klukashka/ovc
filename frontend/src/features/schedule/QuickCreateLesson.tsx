@@ -135,8 +135,10 @@ export function QuickCreateLesson({
   }
   const [materials, setMaterials] = useState<readonly PickedMaterial[]>([]);
   const texts = useMaterialTexts();
-  const [invalidSlot, setInvalidSlot] = useState<SelectedSlot | null>(null);
-  const invalid = invalidSlot === slot;
+  const [invalidSlot, setInvalidSlot] = useState<{ slot: SelectedSlot; field: 'start' | 'end' | 'duration' } | null>(
+    null,
+  );
+  const invalid = invalidSlot?.slot === slot ? invalidSlot.field : null;
   const [audience, setAudience] = useState<Audience | null>(null);
   const [title, setTitle] = useState((): string => defaultTitle(t, null));
   const [titleEdited, setTitleEdited] = useState(false);
@@ -209,8 +211,15 @@ export function QuickCreateLesson({
       problems.refuse([{ field: 'weekdays', message: t('newLessonForm.weekdaysRequired'), source: 'client' }]);
       return;
     }
-    if (invalid || chosenDuration(durationField.current) === null) {
-      setInvalidSlot(slot);
+    if (invalid === 'end' || invalid === 'start') {
+      form.current
+        .querySelector<HTMLInputElement>(invalid === 'start' ? '[name="start"]' : '[data-range-end="time"]')
+        ?.focus();
+      return;
+    }
+    if (chosenDuration(durationField.current) === null) {
+      setInvalidSlot({ slot, field: 'duration' });
+      durationField.current?.focus();
       return;
     }
     creation.send(lessonBody(data, audience, title, repeat, idsOf(materials)), allowOverlap);
@@ -310,17 +319,19 @@ export function QuickCreateLesson({
             )}
           </div>
           <RangeFields
+            invalid={invalid === 'end'}
+            invalidStart={invalid === 'start'}
             slot={slot}
             zone={me.timezone}
             onRange={(value) => {
               setInvalidSlot(null);
               onRange(value);
             }}
-            onInvalid={() => {
-              setInvalidSlot(slot);
+            onInvalid={(field) => {
+              setInvalidSlot({ slot, field });
             }}
           />
-          {invalid ? <FormAlert>{t('newLessonForm.quick.invalidRange')}</FormAlert> : null}
+
           <InputField
             label={t('newLesson.duration')}
             name="duration_minutes"
@@ -330,7 +341,9 @@ export function QuickCreateLesson({
             min={lessonDurationLimits.minimum}
             max={lessonDurationLimits.maximum}
             step={lessonDurationLimits.step}
-            error={problems.message('duration_minutes')}
+            error={
+              invalid === 'duration' ? t('newLessonForm.quick.invalidRange') : problems.message('duration_minutes')
+            }
           />
           <ul aria-label={t('newLessonForm.durationPresets')} className="flex flex-wrap gap-2">
             {durationPresets.map((preset): ReactElement => (
@@ -353,6 +366,10 @@ export function QuickCreateLesson({
           <RepeatPicker initialWeeks={0} onRepeat={setRepeat} message={problems.message} />
           {repeat ? (
             <SeriesFields
+              onSuggested={(date) => {
+                setRule((previous) => ({ ...previous, endDate: date }));
+                problems.edited('end_date', undefined);
+              }}
               message={problems.message}
               when={{ ...rule, date: slot.date, start: slot.start }}
               chosenWeekdays={[isoWeekday(slot.date)]}
@@ -378,7 +395,7 @@ export function QuickCreateLesson({
               }}
             />
           )}
-          <div className="sticky bottom-0 bg-surface py-2">
+          <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 border-t border-border bg-surface px-4 py-4">
             <FormActions>
               <ActionButton
                 type="submit"

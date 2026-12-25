@@ -922,7 +922,7 @@ async function phoneLayoutOfTodayAndSchedule(page: Page, now: number, title: str
     pageOverflow: await form.evaluate((node) => node.scrollWidth - node.clientWidth),
     sheet: await boxOf(form),
   };
-  await form.getByRole('button', { name: 'Close new lesson' }).click();
+  await form.getByRole('button', { name: 'Discard draft' }).click();
   await form.waitFor({ state: 'detached' });
   return { ...today, ...schedule, newLessonPage };
 }

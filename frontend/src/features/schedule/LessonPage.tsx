@@ -49,7 +49,7 @@ import { BackButton } from '../../components/ui/BackButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { tutorFinanceKey } from '../../lib/api/financeKeys.ts';
 import { type Me, useSession, useSignedInAccount } from '../../lib/api/session.ts';
-import { formatDate, localeOf } from '../../lib/format/dates.ts';
+import { formatDate, formatDateTime, localeOf } from '../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { type LocalDate, isLocalDate, localDateOf, utcOffsetText } from '../../lib/time/localDates.ts';
 import { cityOf } from '../../lib/time/timezoneCities.ts';
@@ -157,7 +157,14 @@ function PhaseWord({
 }
 
 function dateAndTime(t: TFunction, lesson: LessonDetail, me: Me): string {
-  const day = formatLongDay(localDateOf(Date.parse(lesson.starts_at), me.timezone), me.language);
+  const startDay = localDateOf(Date.parse(lesson.starts_at), me.timezone);
+  const endDay = localDateOf(Date.parse(lesson.ends_at), me.timezone);
+  if (startDay !== endDay) {
+    const start = formatDateTime(lesson.starts_at, me.language, me.timezone);
+    const end = formatDateTime(lesson.ends_at, me.language, me.timezone);
+    return `${start} – ${end}`;
+  }
+  const day = formatLongDay(startDay, me.language);
   const times = t('lesson.timeRange', {
     start: formatClock(lesson.starts_at, me.language, me.timezone),
     end: formatClock(lesson.ends_at, me.language, me.timezone),
@@ -247,19 +254,31 @@ function AboutLesson({
       <h2 className="text-heading">{t('lessonPage.about')}</h2>
       <dl className="border-b border-border">
         <Detail term={t('lessonPage.dateAndTime')}>
-          <span className="block">{dateAndTime(t, lesson, me)}</span>
+          <span className="block font-semibold">{dateAndTime(t, lesson, me)}</span>
           {other === null ? null : <span className="block text-small text-text-muted">{other}</span>}
         </Detail>
+        {audienceDetailShown ? (
+          <Detail term={t(group ? 'lessonPage.groupName' : 'lessonPage.student')}>
+            <span dir="auto" className="font-semibold">
+              {audienceLabel(t, lesson.audience)}
+            </span>
+          </Detail>
+        ) : null}
+        {lesson.tutor === null ? null : (
+          <Detail term={t('lessonPage.tutor')}>
+            <span className="inline-flex items-center gap-1.5">
+              <ColourDot colour={lesson.tutor.colour} />
+              <span dir="auto" className="font-semibold">
+                {lesson.tutor.name}
+              </span>
+            </span>
+          </Detail>
+        )}
         <Detail term={t('lessonPage.format')}>
           {audienceDetailShown
             ? t(group ? 'lessonPage.formatGroup' : 'lessonPage.formatIndividual')
             : audienceLabel(t, lesson.audience)}
         </Detail>
-        {audienceDetailShown ? (
-          <Detail term={t(group ? 'lessonPage.groupName' : 'lessonPage.student')}>
-            <span dir="auto">{audienceLabel(t, lesson.audience)}</span>
-          </Detail>
-        ) : null}
         {members === null || members.length === 0 ? null : (
           <Detail term={t('lessonPage.members')}>
             <ul className="flex flex-col gap-1">
@@ -269,14 +288,6 @@ function AboutLesson({
                 </li>
               ))}
             </ul>
-          </Detail>
-        )}
-        {lesson.tutor === null ? null : (
-          <Detail term={t('lessonPage.tutor')}>
-            <span className="inline-flex items-center gap-1.5">
-              <ColourDot colour={lesson.tutor.colour} />
-              <span dir="auto">{lesson.tutor.name}</span>
-            </span>
           </Detail>
         )}
         {lesson.series === null ? null : (

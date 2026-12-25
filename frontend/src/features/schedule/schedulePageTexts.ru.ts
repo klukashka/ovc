@@ -14,6 +14,7 @@ export const schedulePageTexts: SchedulePageTexts = {
   newLesson: 'Новый урок',
   tutorFilter: 'Репетитор',
   allTutors: 'Все репетиторы',
+  jump: 'К ближайшему уроку',
   weekGrid: 'Уроки недели',
   monthGrid: 'Уроки месяца',
   agenda: 'Уроки по дням',

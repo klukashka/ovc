@@ -684,7 +684,7 @@ test.describe('lesson page for a tutor in Russian', () => {
     control,
   }) => {
     const { seed, series } = await endedSeriesWithNewLessonOpen(page, deployment, control.now);
-    await newLessonDialog(page).getByLabel('Дата окончания').fill(addDays(series.secondDate, 27));
+    await newLessonDialog(page).getByLabel('Дата окончания', { exact: true }).fill(addDays(series.secondDate, 27));
 
     await newLessonDialog(page).getByRole('button', { name: 'Создать урок' }).click();
 
@@ -723,7 +723,7 @@ test.describe('lesson page for a tutor in Russian', () => {
     await endSeriesDialog(page).getByRole('button', { name: 'Завершить серию' }).click();
     await newLessonDialog(page).getByRole('button', { name: 'Изменить', exact: true }).waitFor();
 
-    await newLessonDialog(page).getByLabel('Дата окончания').fill(addDays(series.secondDate, 26));
+    await newLessonDialog(page).getByLabel('Дата окончания', { exact: true }).fill(addDays(series.secondDate, 26));
     await newLessonDialog(page).getByRole('button', { name: 'Создать урок' }).click();
 
     await expect(newLessonHeading(page)).toHaveCount(0);
@@ -1478,7 +1478,7 @@ test.describe('lesson materials for a tutor in Russian', () => {
     control,
   }) => {
     const { seed, series } = await endedSeriesWithNewLessonOpen(page, deployment, control.now);
-    await newLessonDialog(page).getByLabel('Дата окончания').fill(addDays(series.secondDate, 27));
+    await newLessonDialog(page).getByLabel('Дата окончания', { exact: true }).fill(addDays(series.secondDate, 27));
     await createLibraryMaterial(deployment, seed.maria, 'Рабочий лист');
     await createLibraryMaterial(deployment, seed.maria, 'Таблица глаголов');
     const dialog = newLessonDialog(page);

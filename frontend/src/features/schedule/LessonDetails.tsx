@@ -13,14 +13,20 @@ export function SeriesFields({
   message,
   when,
   chosenWeekdays,
+  onSuggested,
 }: {
   readonly message: (field: string) => string | undefined;
   readonly when: Recurrence;
+  readonly onSuggested: (date: string) => void;
   readonly chosenWeekdays: readonly number[];
 }): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const dates = usePreview(when);
+  const offer = !when.openEnded && (dates?.length === 0 || when.endDate < when.date);
+  const fallback = usePreview(offer ? { ...when, openEnded: true } : { ...when, weekdays: [] });
+  const first = offer ? fallback?.[0] : undefined;
+  const endField = useRef<HTMLInputElement>(null);
   const endPicker = useId();
   const [open, setOpen] = useState(false);
   const weekdaysId = useId();
@@ -53,6 +59,9 @@ export function SeriesFields({
             </li>
           ))}
         </ul>
+        {when.weekdays.length === 0 && weekdaysError === undefined ? (
+          <p className="text-small text-text-muted">{t('newLessonForm.daysHint')}</p>
+        ) : null}
         {weekdaysError === undefined ? null : (
           <p id={weekdaysErrorId} className="text-small text-danger">
             {weekdaysError}
@@ -83,11 +92,27 @@ export function SeriesFields({
         <InputField
           label={t('newLessonForm.endDate')}
           name="end_date"
+          inputRef={endField}
           type="date"
           defaultValue={when.endDate}
           error={message('end_date')}
         />
       )}
+      {first !== undefined && isLocalDate(first) && first > when.endDate ? (
+        <button
+          type="button"
+          className={quietButtonClass}
+          onClick={() => {
+            const field = endField.current;
+            if (!field) return;
+            field.value = first;
+            field.focus();
+            onSuggested(first);
+          }}
+        >
+          {t('newLessonForm.useDate', { date: formatFullDate(first, me.language) })}
+        </button>
+      ) : null}
       <p aria-live="polite" className="text-small text-text-muted">
         {dates === null ? null : dates.length === 0 ? (
           t('newLessonForm.noDates')

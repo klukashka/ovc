@@ -369,6 +369,17 @@ export function MaterialsField({
       <legend id={legendId} className="text-label">
         {texts.materials}
       </legend>
+      {busy !== undefined ? (
+        <DeviceMaterial
+          disabled={busy || chosen.length >= lessonMaterialLimit}
+          onAdded={(material) => {
+            if (chosen.length < lessonMaterialLimit && !chosen.some((item) => item.id === material.id)) {
+              onChange([...chosen, material]);
+              setUploadVersion((version) => version + 1);
+            }
+          }}
+        />
+      ) : null}
       {opened ? (
         <MaterialPicker key={uploadVersion} chosen={chosen} searchField={searchField} onChange={onChange} />
       ) : (
@@ -400,17 +411,6 @@ export function MaterialsField({
       )}
       {!opened && chosen.length >= lessonMaterialLimit ? (
         <p className="text-small text-text-muted">{texts.materialsLimit}</p>
-      ) : null}
-      {busy !== undefined ? (
-        <DeviceMaterial
-          disabled={busy || chosen.length >= lessonMaterialLimit}
-          onAdded={(material) => {
-            if (chosen.length < lessonMaterialLimit && !chosen.some((item) => item.id === material.id)) {
-              onChange([...chosen, material]);
-              setUploadVersion((version) => version + 1);
-            }
-          }}
-        />
       ) : null}
     </fieldset>
   );

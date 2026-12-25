@@ -253,6 +253,7 @@ function CompactBlock({
       data-lesson-id={item.id}
       data-status={item.status}
       title={tooltipOf(t, item, times)}
+      data-hint={tooltipOf(t, item, times)}
       className={`flex h-full min-w-0 items-center gap-1 overflow-hidden rounded-sm border border-l-4 border-border px-1 whitespace-nowrap hover:border-border-strong ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <GridStatusIcon item={item} />
@@ -283,6 +284,7 @@ function ShortBlock({ item, times }: { readonly item: CalendarItem; readonly tim
       data-lesson-id={item.id}
       data-status={item.status}
       title={tooltipOf(t, item, times)}
+      data-hint={tooltipOf(t, item, times)}
       className={`flex h-full min-w-0 flex-col overflow-hidden rounded-sm border border-l-4 border-border px-2 text-small hover:border-border-strong ${item.moved ? '' : 'gap-0.5 py-0.5'} ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <span aria-hidden="true" className="flex min-w-0 items-center gap-1">
@@ -343,6 +345,7 @@ function FillBlock({ item, times }: { readonly item: CalendarItem; readonly time
       data-lesson-id={item.id}
       data-status={item.status}
       title={tooltipOf(t, item, times)}
+      data-hint={tooltipOf(t, item, times)}
       className={`flex h-full min-w-0 flex-col overflow-hidden rounded-sm border border-l-4 border-border px-2 text-small hover:border-border-strong ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <span className="flex min-w-0 items-center gap-1">

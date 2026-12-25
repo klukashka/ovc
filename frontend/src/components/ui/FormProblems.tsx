@@ -95,7 +95,11 @@ export function ErrorSummary({
       role="alert"
       tabIndex={-1}
       aria-labelledby={headingId}
-      className="flex flex-col gap-2 rounded-lg border-2 border-danger bg-surface px-5 py-4 outline-none"
+      className={
+        problems.length === 1
+          ? 'flex flex-col gap-1 border-l-2 border-danger px-3 py-2 outline-none'
+          : 'flex flex-col gap-2 rounded-lg border-2 border-danger bg-surface px-5 py-4 outline-none'
+      }
     >
       <h2 id={headingId} className="text-heading">
         {t('form.errorSummary')}

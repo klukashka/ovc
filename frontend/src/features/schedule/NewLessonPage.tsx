@@ -28,6 +28,8 @@ import { BackButton } from '../../components/ui/BackButton.tsx';
 import { asApiError } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { EndFields, rangeEnd } from './RangeFields.tsx';
+import { formatDateTime } from '../../lib/format/dates.ts';
 import { isLocalDate } from '../../lib/time/localDates.ts';
 import { lessonDurationLimits } from './api.ts';
 import { type Audience, AudiencePicker, audienceOf } from './AudiencePicker.tsx';
@@ -181,6 +183,7 @@ function NewLessonForm({
     interval: prefill.intervalWeeks ?? 1,
     endDate: prefill.date,
   }));
+  const [invalidEnd, setInvalidEnd] = useState(false);
   const problems = useFieldProblems();
   const creation = useLessonCreation(action, problems.refuse);
   const { refusals, overlap, startedBy } = creation;
@@ -201,6 +204,10 @@ function NewLessonForm({
   }
 
   function send(allowOverlap: boolean): void {
+    if (invalidEnd) {
+      form.current?.querySelector<HTMLInputElement>('[data-range-end="time"]')?.focus();
+      return;
+    }
     const element = form.current;
     if (element === null) {
       return;
@@ -244,6 +251,7 @@ function NewLessonForm({
     )) {
       return;
     }
+    if (['date', 'start', 'duration_minutes'].includes(target.name)) setInvalidEnd(false);
     const field = inputProblemField[target.name] ?? target.name;
     const data = form.current === null ? null : new FormData(form.current);
     problems.edited(field, field === 'weekdays' && data !== null ? weekdaysProblem(data) : undefined);
@@ -252,6 +260,7 @@ function NewLessonForm({
   const doneText = t('newLessonForm.stepDone');
   const whoComplete = audience !== null;
   const whenComplete =
+    !invalidEnd &&
     whoComplete &&
     isLocalDate(when.date) &&
     when.start !== '' &&
@@ -261,6 +270,10 @@ function NewLessonForm({
   const detailsComplete =
     whenComplete && title.trim() !== '' && detailFields.every((field) => problems.message(field) === undefined);
   const durationMinutes = Number(when.duration);
+  const range =
+    isLocalDate(when.date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(when.start) && isLessonDuration(durationMinutes)
+      ? { date: when.date, start: when.start, durationMinutes }
+      : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -336,9 +349,29 @@ function NewLessonForm({
                 error={problems.message('duration_minutes')}
               />
             </div>
+            {range === null ? null : (
+              <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2 text-label">
+                <EndFields
+                  invalid={invalidEnd}
+                  slot={range}
+                  zone={me.timezone}
+                  onRange={(value) => {
+                    if (durationField.current !== null) durationField.current.value = String(value.durationMinutes);
+                    setInvalidEnd(false);
+                    problems.edited('duration_minutes', undefined);
+                    readWhen();
+                  }}
+                  onInvalid={() => {
+                    setInvalidEnd(true);
+                  }}
+                />
+              </div>
+            )}
+
             <DurationPresets
               durationField={durationField}
               onPreset={() => {
+                setInvalidEnd(false);
                 problems.edited('duration_minutes', undefined);
                 readWhen();
               }}
@@ -356,7 +389,15 @@ function NewLessonForm({
               message={problems.message}
             />
             {repeat ? (
-              <SeriesFields message={problems.message} when={when} chosenWeekdays={prefill.weekdays ?? []} />
+              <SeriesFields
+                onSuggested={() => {
+                  problems.edited('end_date', undefined);
+                  readWhen();
+                }}
+                message={problems.message}
+                when={when}
+                chosenWeekdays={prefill.weekdays ?? []}
+              />
             ) : null}
           </FormStep>
           <FormStep number={3} title={t('newLessonForm.steps.details')} complete={detailsComplete} doneText={doneText}>
@@ -453,6 +494,12 @@ function NewLessonForm({
                   : when.start}
               </span>
               <span className="text-small text-text-muted">
+                {invalidEnd || range === null ? null : (
+                  <span className="block">
+                    {t('newLessonForm.quick.endTime')} ·{' '}
+                    {formatDateTime(new Date(rangeEnd(range, me.timezone)).toISOString(), me.language, me.timezone)}
+                  </span>
+                )}
                 {t('newLessonForm.summary.zone', { zone: me.timezone })}
               </span>
             </span>
