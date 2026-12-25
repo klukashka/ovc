@@ -204,7 +204,7 @@ describe('a member row', () => {
     expect(document.querySelector('.text-text-muted')).toBeNull();
   });
 
-  test('a member whose card shows the account shows the account name under the card name', async () => {
+  test('matching account and card names appear once', async () => {
     const seeded = await seededGroup(['Anna']);
     const shown = memberNamed(seeded.group, 'Anna');
 
@@ -216,6 +216,22 @@ describe('a member row', () => {
     );
 
     expect(screen.getByRole('link', { name: 'Anna' })).toBeDefined();
-    expect(document.querySelector('.text-text-muted')?.textContent).toBe(shown.name);
+    expect(shown.name).toBe('Anna');
+    expect(document.querySelector('.text-text-muted')).toBeNull();
+  });
+
+  test('a distinct account name is labelled below the card name', async () => {
+    const seeded = await seededGroup(['Anna']);
+    const shown: GroupMember = { ...memberNamed(seeded.group, 'Anna'), name: 'Anna Smith' };
+
+    await show(
+      seeded,
+      <MemoryRouter>
+        <MemberLabel member={shown} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Anna' })).toBeDefined();
+    expect(document.querySelector('.text-text-muted')?.textContent).toBe('Account name · Anna Smith');
   });
 });

@@ -121,6 +121,7 @@ export function ReceiptFilename({ name }: { readonly name: string }): ReactEleme
 }
 
 export function ReceiptField({ receipt }: { readonly receipt: Receipt }): ReactElement {
+  const { t } = useTranslation();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const { name, labels, problem, progress, choose, error } = receipt;
@@ -129,22 +130,25 @@ export function ReceiptField({ receipt }: { readonly receipt: Receipt }): ReactE
       <label className="text-label" htmlFor={id}>
         {labels.file}
       </label>
-      <input
-        type="file"
-        className="min-h-11 w-full min-w-0 text-transparent file:me-2 file:min-h-11 file:rounded-md file:bg-surface file:px-3 file:text-text file:border file:border-border-strong"
-        ref={input}
-        id={id}
-        accept={types.join(',')}
-        aria-invalid={problem !== undefined}
-        aria-describedby={problem === undefined ? undefined : id + '-error'}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          if (file !== undefined) {
-            choose(file);
-            event.currentTarget.value = '';
-          }
-        }}
-      />
+      <div className={quietButtonClass + ' relative w-fit focus-within:outline-2 focus-within:outline-accent'}>
+        <span aria-hidden="true">{t('pickFile')}</span>
+        <input
+          type="file"
+          className="absolute inset-0 size-full min-w-0 cursor-pointer opacity-0"
+          ref={input}
+          id={id}
+          accept={types.join(',')}
+          aria-invalid={problem !== undefined}
+          aria-describedby={problem === undefined ? undefined : id + '-error'}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            if (file !== undefined) {
+              choose(file);
+              event.currentTarget.value = '';
+            }
+          }}
+        />
+      </div>
       {name === undefined ? null : (
         <div className="flex items-center justify-between gap-2">
           <ReceiptFilename name={name} />

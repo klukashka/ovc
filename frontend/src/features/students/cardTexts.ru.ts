@@ -12,6 +12,7 @@ export const studentCardTexts: StudentCardTexts = {
   lessons: 'Уроки',
   back: 'Все ученики',
   account: 'Аккаунт ученика',
+  accountLabel: 'Имя в аккаунте',
   accountEmail: 'Email аккаунта: {email}',
   tileLesson: 'Урок',
   tileWork: 'Задания',

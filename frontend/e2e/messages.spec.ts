@@ -508,7 +508,7 @@ test.describe('text messages', () => {
     expect(backShown).toBe(true);
     expect(studentOpeningFocus).toBe(true);
     expect(focusAfterWidening).toBe(true);
-    await expect(studentPage.getByRole('heading', { level: 1, name: 'Messages', exact: true })).toBeFocused();
+    await expect(studentPage.getByRole('heading', { level: 1, name: 'Chats', exact: true })).toBeFocused();
     await expect(studentPage.getByRole('navigation', { name: 'Main navigation', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Student card', exact: true })).toHaveAttribute(
       'href',
@@ -1937,7 +1937,7 @@ test.describe('chat list filters over their own chats', () => {
       'true',
     );
     await expect(channelRows(page)).toHaveCount(1);
-    await expect(page.getByRole('heading', { level: 1, name: 'Messages', exact: true })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'Chats', exact: true })).toBeFocused();
   });
 
   test("the tutor's own last message in a direct row shows Read after the student opens the chat", async ({

@@ -726,6 +726,7 @@ function AddMembersDialog({
 }
 
 export function MemberLabel({ member }: { readonly member: GroupMember }): ReactElement {
+  const { t } = useTranslation();
   return (
     <span className="flex min-w-0 flex-1 flex-col">
       <Link
@@ -734,7 +735,11 @@ export function MemberLabel({ member }: { readonly member: GroupMember }): React
       >
         {member.display_name}
       </Link>
-      {member.name === null ? null : <span className="truncate text-small text-text-muted">{member.name}</span>}
+      {member.name === null || member.name === member.display_name ? null : (
+        <span className="truncate text-small text-text-muted">
+          {t('groups.accountLabel')} · <bdi>{member.name}</bdi>
+        </span>
+      )}
     </span>
   );
 }
@@ -1153,10 +1158,7 @@ function GroupView({
   const programTab = { key: 'program', to: `${address}?tab=program`, label: t('homework.program.tab') } as const;
   return (
     <>
-      <p className="flex items-center gap-2 text-text-muted">
-        <GroupDot colour={group.colour} />
-        {group.archived_at === null ? null : <StatusWord tone="muted">{t('groups.archived')}</StatusWord>}
-      </p>
+      {group.archived_at === null ? null : <StatusWord tone="muted">{t('groups.archived')}</StatusWord>}
       {homework ? (
         <RouteTabs
           label={t('groups.sections')}
@@ -1427,7 +1429,7 @@ export function GroupPage(): ReactElement {
   return (
     <Page
       {...(notFound ? { title: 'page.notFound' as const } : {})}
-      {...(shown === null ? {} : { headingText: shown.name })}
+      {...(shown === null ? {} : { headingText: shown.name, headingMark: <GroupDot colour={shown.colour} /> })}
       focusTitle={notFound}
       {...(groupTexts.ready ? { back: <BackButton to="/groups" label={t('groups.back')} /> } : {})}
       actionsBelowTitleOnPhones
