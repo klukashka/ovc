@@ -441,6 +441,26 @@ test.describe('schedule for a tutor in Russian', () => {
       expect(box.width).toBeLessThanOrEqual(360);
     });
 
+    test('schedule › narrowing the window keeps quick create and its focused search in view', async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      const { dialog } = await prepareQuick(page, deployment, control);
+      const search = dialog.getByRole('searchbox');
+      const query = 'Ученик вне списка';
+      await search.fill(query);
+      await dialog.getByText('Ничего не найдено', { exact: true }).waitFor();
+      const viewport = { width: 800, height: 720 };
+
+      await page.setViewportSize(viewport);
+
+      await expect.poll(async () => isInside(await dialog.boundingBox(), { x: 0, y: 0, ...viewport })).toBe(true);
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue(query);
+      expect(isInside(await search.boundingBox(), await dialog.boundingBox())).toBe(true);
+    });
+
     test('schedule › dragging the bottom edge by half an hour retains the start', async ({
       page,
       deployment,
@@ -543,6 +563,30 @@ test.describe('schedule for a tutor in Russian', () => {
       expect(stored).not.toContain('Анна');
     });
 
+    test('schedule › reopening a scrolled draft brings its focused audience search fully into view', async ({
+      page,
+      deployment,
+      control,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 600 });
+      const { dialog } = await prepareQuick(page, deployment, control);
+      const search = dialog.getByRole('searchbox');
+      const query = 'Ученик вне списка';
+      await search.fill(query);
+      await dialog.getByText('Ничего не найдено', { exact: true }).waitFor();
+      await dialog.evaluate((element) => {
+        element.scrollTop = 160;
+      });
+      await dialog.getByRole('button', { name: 'К расписанию' }).click();
+      await dialog.waitFor({ state: 'hidden' });
+
+      await page.getByRole('button', { name: 'Новый урок', exact: true }).click();
+
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue(query);
+      expect(isInside(await search.boundingBox(), await dialog.boundingBox())).toBe(true);
+    });
+
     test('schedule › reopening a folded lesson keeps an untouched title as the default', async ({
       page,
       deployment,
@@ -561,6 +605,7 @@ test.describe('schedule for a tutor in Russian', () => {
       await page.locator('[data-part="selected-slot"]').first().click();
 
       await expect(page.getByLabel('Название')).toHaveValue('Урок Разговорная группа');
+      await expect(dialog.getByRole('button', { name: 'Изменить', exact: true })).toBeFocused();
     });
 
     test('schedule › an untouched title follows a new audience after reopening a draft', async ({
@@ -1401,6 +1446,30 @@ test.describe('schedule for a tutor in Russian', () => {
     await form.getByRole('group', { name: 'Дни недели' }).getByRole('checkbox').first().check();
 
     await expect(lessonSummary(form).getByText(/^До /)).toBeVisible();
+  });
+
+  test('schedule › the form from Today keeps the recurrence across browser events', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Репетитор');
+    const settings = await callApi(deployment, await accessToken(deployment, tutor), 'PATCH', '/tutor/settings', {
+      onboarding_dismissed: true,
+    });
+    if (settings.status !== 200) throw new Error(`dismissing the Today checklist returned ${String(settings.status)}`);
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/today');
+    await page.getByRole('link', { name: 'Новый урок', exact: true }).click();
+    const repeat = page.getByLabel('Повторять', { exact: true });
+    await repeat.focus();
+
+    await repeat.evaluate((element) => {
+      if (!(element instanceof HTMLSelectElement)) throw new Error('recurrence is not a select');
+      element.value = '1';
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await repeat.dispatchEvent('change');
+
+    await expect(repeat).toBeFocused();
+    await expect(repeat).toHaveValue('1');
+    await expect(page.getByRole('group', { name: 'Дни недели' }).getByRole('checkbox')).toHaveCount(7);
   });
 
   test('schedule › on a phone the New lesson summary follows the steps with Create lesson at its end', async ({
