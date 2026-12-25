@@ -6,15 +6,15 @@ import { WarningIcon } from './icons.tsx';
 export type MenuTrigger = 'icon' | 'primary';
 
 export const menuButtonClass =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border-strong px-3 text-button text-text hover:bg-hover active:bg-border aria-disabled:opacity-60';
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-2 text-button text-icon hover:text-text hover:bg-hover active:bg-border aria-disabled:opacity-60';
 
 const menuItemClass =
-  'flex min-h-11 w-full items-center gap-2 rounded-sm px-2.5 text-left text-small hover:bg-hover aria-disabled:opacity-60 desktop:pointer-fine:min-h-8';
+  'flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-small hover:bg-hover aria-disabled:opacity-60';
 
 const dangerMenuItemClass = `${menuItemClass} text-danger`;
 
 const hintedMenuItemClass =
-  'flex min-h-11 w-full flex-col items-start justify-center gap-0.5 rounded-sm px-2.5 py-1.5 text-left text-small hover:bg-hover aria-disabled:opacity-60';
+  'flex min-h-11 w-full flex-col items-start justify-center gap-0.5 rounded-md px-3 py-2.5 text-left text-small hover:bg-hover aria-disabled:opacity-60';
 
 const triggerClass: Readonly<Record<MenuTrigger, string>> = {
   icon: menuButtonClass,

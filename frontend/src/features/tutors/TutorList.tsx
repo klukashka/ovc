@@ -163,7 +163,7 @@ function TutorCell({
   return (
     <th scope="row" className={primaryCellClass}>
       <details className="group rounded-lg border border-border bg-surface">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-2 text-start hover:bg-hover [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-start hover:bg-hover [&::-webkit-details-marker]:hidden">
           <Avatar name={profile.name} avatarId={profile.avatar_id} colour={tutor.colour} />
           <span dir="auto" className="min-w-0 flex-1 text-strong">
             {profile.name}

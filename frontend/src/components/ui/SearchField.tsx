@@ -69,7 +69,7 @@ export function SearchField({
             onValueChange('');
             input.current?.focus();
           }}
-          className="absolute end-0 top-0 inline-flex size-11 items-center justify-center rounded-md text-icon hover:text-text"
+          className="absolute end-0 top-0 inline-flex size-11 items-center justify-center rounded-full text-icon hover:bg-hover hover:text-text"
         >
           <CrossIcon size={16} />
         </button>

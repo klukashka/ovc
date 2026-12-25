@@ -1811,6 +1811,25 @@ test.describe('homework tab names', () => {
     return (await homeworkTabs(page).locator('[aria-current="page"]').textContent()) ?? '';
   }
 
+  for (const key of ['Tab', 'Shift+Tab'] as const) {
+    test(`${key} reveals the full homework tab without navigating on a phone`, async ({ page, deployment }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openRussianLibrary(page, deployment);
+      const links = homeworkTabs(page).getByRole('link');
+      const destination = key === 'Tab' ? links.last() : links.first();
+      const before = page.url();
+      if (key === 'Shift+Tab') await links.last().focus();
+      await links.nth(key === 'Tab' ? -2 : 1).focus();
+
+      await page.keyboard.press(key);
+
+      await expect(destination).toBeFocused();
+      await expect(destination).toBeInViewport({ ratio: 0.99 });
+      await expect(page).toHaveURL(before);
+      await expect(links.first()).toHaveAttribute('aria-current', 'page');
+    });
+  }
+
   test('the Issued page’s heading equals its tab name', async ({ page, deployment }) => {
     await openRussianLibrary(page, deployment);
 

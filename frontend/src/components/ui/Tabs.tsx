@@ -38,12 +38,12 @@ function useCurrentTabInView(
     if (!element || !tab) {
       return undefined;
     }
-    revealTab(element, tab);
+    revealTab(element, element.querySelector<HTMLElement>('a:focus') ?? tab);
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver(() => {
-            revealTab(element, tab);
+            revealTab(element, element.querySelector<HTMLElement>('a:focus') ?? tab);
           });
     observer?.observe(tab);
     observer?.observe(element);
@@ -75,7 +75,13 @@ export function RouteTabs<K extends string>({
   };
   return (
     <nav aria-label={label} aria-busy={busy} className="border-b border-border">
-      <ul ref={list} className={phoneListClass[onPhones]}>
+      <ul
+        ref={list}
+        className={phoneListClass[onPhones]}
+        onFocus={(event) => {
+          if (onPhones === 'scroll') revealTab(event.currentTarget, event.target);
+        }}
+      >
         {tabs.map((tab) => (
           <li key={tab.key}>
             <Link to={tab.to} aria-current={tab.key === current ? 'page' : undefined} className={linkClass(tab.key)}>

@@ -4,7 +4,7 @@ import { ActionButton } from './Form.tsx';
 import { CrossIcon } from './icons.tsx';
 
 const closeButtonClass =
-  'inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-danger text-danger hover:bg-danger/10 active:bg-danger/20 aria-disabled:opacity-60 dark:border-2 dark:*:stroke-2';
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-full text-icon hover:bg-hover hover:text-text active:bg-border aria-disabled:opacity-60';
 
 export function CloseButton({
   label,

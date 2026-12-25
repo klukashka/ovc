@@ -7,7 +7,7 @@ import { Tooltip } from './Tooltip.tsx';
 export { actionClass } from './Form.tsx';
 
 export const folderStepClass =
-  'inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-2 text-start text-small text-accent-text hover:bg-hover [&>svg]:shrink-0 [&>svg]:text-icon';
+  'inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-action px-3 py-2 text-start text-small text-accent-text hover:bg-hover [&>svg]:shrink-0 [&>svg]:text-icon';
 
 export function IconButton({
   id,

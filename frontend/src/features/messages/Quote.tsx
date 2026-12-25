@@ -48,7 +48,7 @@ export function Quote({
   return (
     <button
       type="button"
-      className="block w-full min-w-0 border-l-2 border-accent py-0.5 pl-2 text-left hover:bg-hover"
+      className="block w-full min-w-0 border-l-2 border-accent py-2 px-3 text-left hover:bg-hover"
       onClick={() => {
         onJump(quote);
       }}

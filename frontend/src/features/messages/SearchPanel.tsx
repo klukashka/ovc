@@ -188,7 +188,7 @@ export function SearchPanel({
               <button
                 type="button"
                 data-result=""
-                className="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-hover"
+                className="flex w-full flex-col gap-0.5 rounded-md px-3 py-2.5 text-left hover:bg-hover"
                 onClick={() => {
                   onOpen(item);
                 }}

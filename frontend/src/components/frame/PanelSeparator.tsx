@@ -333,7 +333,7 @@ export function PanelSeparator({
               type="button"
               tabIndex={0}
               aria-disabled={choice.disabled}
-              className="flex min-h-11 w-full items-center rounded-sm px-2.5 text-small hover:bg-hover desktop:pointer-fine:min-h-8"
+              className="flex min-h-11 w-full items-center rounded-sm px-3 text-small hover:bg-hover desktop:pointer-fine:min-h-8"
               onBlur={closeWhenFocusLeaves}
               onKeyDown={closeOnEscape}
               onClick={(): void => {
@@ -346,7 +346,7 @@ export function PanelSeparator({
           <button
             type="button"
             tabIndex={0}
-            className="flex min-h-11 w-full items-center rounded-sm px-2.5 text-small hover:bg-hover desktop:pointer-fine:min-h-8"
+            className="flex min-h-11 w-full items-center rounded-sm px-3 text-small hover:bg-hover desktop:pointer-fine:min-h-8"
             onBlur={closeWhenFocusLeaves}
             onKeyDown={closeOnEscape}
             onClick={(): void => {

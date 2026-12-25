@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDownIcon } from './icons.tsx';
 
 const showMoreClass =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-accent-soft px-5 text-strong text-accent-text hover:bg-accent-soft/70 active:bg-accent-soft/50 aria-disabled:opacity-60 [&>svg]:shrink-0';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-action bg-accent-soft px-5 text-strong text-accent-text hover:bg-accent-soft/70 active:bg-accent-soft/50 aria-disabled:opacity-60 [&>svg]:shrink-0';
 
 export interface ShowMoreProgress {
   readonly shown: number;
