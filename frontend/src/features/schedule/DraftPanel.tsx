@@ -52,7 +52,6 @@ export function DraftPanel({
       place(panel, anchor);
     };
     position();
-    (initialFocus.current ?? fallbackFocus.current)?.focus({ preventScroll: true });
     const observer = new ResizeObserver(position);
     observer.observe(panel);
     window.addEventListener('resize', position);
@@ -60,7 +59,13 @@ export function DraftPanel({
       observer.disconnect();
       window.removeEventListener('resize', position);
     };
-  }, [anchor, folded, initialFocus, fallbackFocus]);
+  }, [anchor, folded]);
+  useLayoutEffect(() => {
+    const panel = ref.current;
+    if (!panel || folded) return;
+    panel.scrollTop = 0;
+    (initialFocus.current ?? fallbackFocus.current)?.focus({ preventScroll: true });
+  }, [folded, initialFocus, fallbackFocus]);
   useLayoutEffect(() => {
     const key = (event: KeyboardEvent): void => {
       if (event.key === 'Escape' && !event.defaultPrevented && !busy && !document.querySelector('dialog:modal')) {
@@ -99,7 +104,7 @@ export function DraftPanel({
       aria-busy={busy}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
-      className="fixed z-50 m-0 max-h-[calc(100dvh-2rem)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-border bg-surface p-4 text-text shadow-raised max-tablet:inset-x-0! max-tablet:top-auto! max-tablet:bottom-0 max-tablet:max-h-[88dvh] max-tablet:w-full max-tablet:max-w-full dark:border-border-strong"
+      className="fixed inset-y-0 z-50 m-0 max-h-[calc(100dvh-2rem)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-border bg-surface p-4 text-text shadow-raised max-tablet:inset-x-0! max-tablet:top-auto! max-tablet:max-h-[88dvh] max-tablet:w-full max-tablet:max-w-full dark:border-border-strong"
     >
       {children}
     </dialog>,
