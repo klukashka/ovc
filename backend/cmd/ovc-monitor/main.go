@@ -168,8 +168,16 @@ func viewer(bind, name string, files map[string]asset, data *cache) http.Handler
 				w.WriteHeader(503)
 				return
 			}
+			body, webRemaining := s.response(now, r.Header.Get("X-OVC-Web-TTL") == "1")
+			if body == nil {
+				w.WriteHeader(503)
+				return
+			}
+			if webRemaining > 0 {
+				h.Set("X-Web-Remaining-Ms", strconv.FormatInt(webRemaining.Milliseconds(), 10))
+			}
 			h.Set("X-Remaining-Ms", strconv.FormatInt((freshness-now.Sub(s.at)).Milliseconds(), 10))
-			a, ok = asset{"application/json", s.body}, true
+			a, ok = asset{"application/json", body}, true
 		}
 		if !ok {
 			w.WriteHeader(404)
