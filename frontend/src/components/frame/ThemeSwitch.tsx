@@ -1,44 +1,33 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ThemePreference } from '../../app/accountPreferences.ts';
 import { useThemeChoice } from '../../app/context.ts';
-import { type IconProps, MoonIcon, SunIcon, SystemIcon } from '../ui/icons.tsx';
-import { type SwitchPlacement, switchGroupClass } from './switchPlacement.ts';
+import { MoonIcon, SunIcon, SystemIcon } from '../ui/icons.tsx';
 
-const themeChoices = [
-  { theme: 'system', Icon: SystemIcon },
-  { theme: 'light', Icon: SunIcon },
-  { theme: 'dark', Icon: MoonIcon },
-] as const satisfies readonly {
-  readonly theme: ThemePreference;
-  readonly Icon: (props: IconProps) => ReactElement;
-}[];
+const cycle = {
+  system: { Icon: SystemIcon, next: 'light' },
+  light: { Icon: SunIcon, next: 'dark' },
+  dark: { Icon: MoonIcon, next: 'system' },
+} as const;
 
-export function ThemeSwitch({ placement = 'alone' }: { readonly placement?: SwitchPlacement }): ReactElement {
+export function ThemeSwitch(): ReactElement {
   const { t } = useTranslation();
   const [chosen, choose] = useThemeChoice();
+  const { Icon, next } = cycle[chosen];
+  const label = t(`theme.cycle.${chosen}`);
   return (
-    <div role="group" aria-label={t('theme.label')} className={switchGroupClass[placement]}>
-      {themeChoices.map(({ theme, Icon }) => {
-        const pressed = chosen === theme;
-        const name = t(`theme.${theme}`);
-        return (
-          <button
-            key={theme}
-            type="button"
-            aria-pressed={pressed}
-            aria-label={name}
-            data-hint={name}
-            onClick={() => {
-              choose(theme);
-            }}
-            className="public-theme-option"
-          >
-            <Icon />
-          </button>
-        );
-      })}
+    <div role="group" aria-label={t('theme.label')} className="flex p-0.5">
+      <button
+        type="button"
+        aria-label={label}
+        data-hint={label}
+        onClick={() => {
+          choose(next);
+        }}
+        className="public-theme-cycle"
+      >
+        <Icon key={chosen} size={20} />
+      </button>
     </div>
   );
 }

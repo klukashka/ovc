@@ -36,10 +36,12 @@ export const en: Resources = {
     en: 'English',
   },
   theme: {
+    cycle: {
+      system: 'System theme → Light',
+      light: 'Light theme → Dark',
+      dark: 'Dark theme → System',
+    },
     label: 'Theme',
-    system: 'Same as the system',
-    light: 'Light',
-    dark: 'Dark',
   },
   role: {
     tutor: 'Tutor',

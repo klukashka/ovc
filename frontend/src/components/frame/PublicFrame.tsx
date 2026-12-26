@@ -25,21 +25,13 @@ function HomeLink(): ReactElement {
 
 export interface WelcomeHeaderSlots {
   readonly links: HTMLDivElement | null;
-  readonly theme: HTMLDivElement | null;
 }
 
-function SignedOutHeader({
-  setLinks,
-  setTheme,
-}: {
-  readonly setLinks: (target: HTMLDivElement | null) => void;
-  readonly setTheme: (target: HTMLDivElement | null) => void;
-}): ReactElement {
+function SignedOutHeader({ setLinks }: { readonly setLinks: (target: HTMLDivElement | null) => void }): ReactElement {
   const { pathname } = useLocation();
   const welcome = pathname === '/';
   const wide = useMediaQuery(wideLayoutQuery);
   const strip = !wide && !welcome;
-  const placement = strip ? 'strip' : 'alone';
   const focusedLink = useRef(-1);
   const remember = useCallback((nav: HTMLElement | null): (() => void) | undefined => {
     if (nav === null) return undefined;
@@ -69,12 +61,9 @@ function SignedOutHeader({
       <HomeLink />
       {welcome ? <div ref={setLinks} className="welcome-links-slot" /> : null}
       {wide ? null : signIn}
-      <div className={strip ? 'flex w-full' : 'contents'}>
-        <div className={strip ? 'public-switch-strip' : welcome ? 'welcome-switches' : 'contents'}>
-          <LanguageSwitch placement={placement} />
-          {strip ? <span aria-hidden="true" className="public-switch-divider" /> : null}
-          {welcome ? <div ref={setTheme} className="welcome-theme-slot" /> : <ThemeSwitch placement={placement} />}
-        </div>
+      <div className={strip ? 'public-switch-strip' : welcome ? 'welcome-switches' : 'contents'}>
+        <LanguageSwitch />
+        <ThemeSwitch />
       </div>
       {wide ? signIn : null}
     </header>
@@ -96,7 +85,6 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
     () => signInPageReadyOrLimit(scheduler),
   );
   const [links, setLinks] = useState<HTMLDivElement | null>(null);
-  const [theme, setTheme] = useState<HTMLDivElement | null>(null);
   const [languageNotSaved, setLanguageNotSaved] = useState(false);
   const latestLanguageSave = useRef(0);
   const previousLanguageSave = useRef<Promise<void>>(Promise.resolve());
@@ -151,7 +139,7 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
           </ActionButton>
         </header>
       ) : (
-        <SignedOutHeader setLinks={setLinks} setTheme={setTheme} />
+        <SignedOutHeader setLinks={setLinks} />
       )}
       {signedIn && languageNotSaved ? (
         <p role="alert" className="public-alert">
@@ -164,7 +152,7 @@ export function PublicFrame({ children }: { readonly children?: ReactNode }): Re
         </p>
       ) : null}
       <main id={mainContentId} tabIndex={-1} className="public-main">
-        {children ?? <Outlet context={{ links, theme } satisfies WelcomeHeaderSlots} />}
+        {children ?? <Outlet context={{ links } satisfies WelcomeHeaderSlots} />}
       </main>
     </div>
   );

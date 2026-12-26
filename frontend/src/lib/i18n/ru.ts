@@ -36,10 +36,12 @@ export const ru = {
     en: 'English',
   },
   theme: {
+    cycle: {
+      system: 'Тема как в системе → Светлая',
+      light: 'Светлая тема → Тёмная',
+      dark: 'Тёмная тема → Как в системе',
+    },
     label: 'Тема',
-    system: 'Как в системе',
-    light: 'Светлая',
-    dark: 'Тёмная',
   },
   role: {
     tutor: 'Репетитор',

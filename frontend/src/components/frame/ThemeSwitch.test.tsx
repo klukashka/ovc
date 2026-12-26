@@ -30,62 +30,55 @@ async function showThemeSwitch(preferences: PreferenceStore, scheme: readonly st
   );
 }
 
-function themeButton(name: string): HTMLElement {
-  return screen.getByRole('button', { name });
+function cycleButton(): HTMLElement {
+  return screen.getByRole('button');
 }
 
-function pressedThemes(): string[] {
-  return screen
-    .getAllByRole('button')
-    .filter((button) => button.getAttribute('aria-pressed') === 'true')
-    .map((button) => button.getAttribute('aria-label') ?? '');
-}
-
-function press(name: string): void {
+function press(): void {
   act(() => {
-    themeButton(name).click();
+    cycleButton().click();
   });
 }
 
 describe('ThemeSwitch', () => {
-  test('choosing Dark presses it, applies the dark theme and remembers the choice', async () => {
-    const preferences = memoryPreferenceStore();
+  test.each([
+    ['system', 'light', 'light', 'Светлая тема → Тёмная'],
+    ['light', 'dark', 'dark', 'Тёмная тема → Как в системе'],
+    ['dark', 'system', 'light', 'Тема как в системе → Светлая'],
+  ] as const)('cycles from %s to %s without replacing the focused button', async (initial, choice, applied, label) => {
+    const preferences = memoryPreferenceStore({ [preferenceKeys.theme]: initial });
     await showThemeSwitch(preferences, lightScheme);
+    const button = cycleButton();
+    button.focus();
 
-    press('Тёмная');
+    press();
 
-    expect(pressedThemes()).toEqual(['Тёмная']);
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(document.documentElement.dataset.themePreference).toBe('dark');
-    expect(preferences.read(preferenceKeys.theme)).toBe('dark');
+    expect(document.activeElement).toBe(button);
+    expect(cycleButton()).toBe(button);
+    expect(button.getAttribute('aria-label')).toBe(label);
+    expect(button.dataset.hint).toBe(label);
+    expect(document.documentElement.dataset.theme).toBe(applied);
+    expect(document.documentElement.dataset.themePreference).toBe(choice);
+    expect(preferences.read(preferenceKeys.theme)).toBe(choice);
   });
 
-  test('choosing System applies the scheme the media query reports', async () => {
-    const preferences = memoryPreferenceStore({ [preferenceKeys.theme]: 'light' });
+  test('returning from Dark to System keeps the dark scheme when the system prefers it', async () => {
+    const preferences = memoryPreferenceStore({ [preferenceKeys.theme]: 'dark' });
     await showThemeSwitch(preferences, darkScheme);
 
-    press('Как в системе');
+    press();
 
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(document.documentElement.dataset.themePreference).toBe('system');
     expect(preferences.read(preferenceKeys.theme)).toBe('system');
   });
 
-  test('the pressed button keeps focus after a choice', async () => {
-    await showThemeSwitch(memoryPreferenceStore(), lightScheme);
-    themeButton('Светлая').focus();
-
-    press('Светлая');
-
-    expect(document.activeElement).toBe(themeButton('Светлая'));
-  });
-
-  test('a stored value outside the closed set shows System pressed', async () => {
-    const preferences = memoryPreferenceStore({ [preferenceKeys.theme]: 'sepia' });
+  test.each([null, 'sepia'])('starts at System without rewriting the stored value %s', async (initial) => {
+    const preferences = memoryPreferenceStore(initial === null ? {} : { [preferenceKeys.theme]: initial });
 
     await showThemeSwitch(preferences, lightScheme);
 
-    expect(pressedThemes()).toEqual(['Как в системе']);
-    expect(preferences.read(preferenceKeys.theme)).toBe('sepia');
+    expect(cycleButton().getAttribute('aria-label')).toBe('Тема как в системе → Светлая');
+    expect(preferences.read(preferenceKeys.theme)).toBe(initial);
   });
 });

@@ -452,18 +452,10 @@ function themeGroup(page: Page): Locator {
   return page.getByRole('group', { name: 'Тема', exact: true });
 }
 
-function themeButton(page: Page, name: string): Locator {
-  return themeGroup(page).getByRole('button', { name, exact: true });
-}
-
-async function chooseTheme(page: Page, name: string): Promise<void> {
-  if (new URL(page.url()).pathname === '/') {
-    await themeGroup(page).getByRole('button').click();
-    await themeButton(page, name).click();
-    return;
-  }
-  await themeButton(page, name).click();
-  await expect(themeButton(page, name)).toHaveAttribute('aria-pressed', 'true');
+async function cycleToDark(page: Page): Promise<void> {
+  const button = themeGroup(page).getByRole('button');
+  await button.click();
+  await button.click();
 }
 
 async function signInThroughTheForm(page: Page, email: string, password: string): Promise<void> {
@@ -484,21 +476,21 @@ function accountWrites(page: Page): string[] {
   return writes;
 }
 
-test('public theme switch: choosing Dark on Welcome applies it and keeps focus on Dark', async ({
+test('public theme switch: choosing Dark on Welcome applies it and keeps focus on the theme button', async ({
   page,
 }): Promise<void> => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openWelcome(page);
-  const dark = themeGroup(page).getByRole('button');
-  await dark.focus();
+  const button = themeGroup(page).getByRole('button');
+  await button.focus();
 
-  await dark.press('Enter');
-  await themeButton(page, 'Тёмная').click();
+  await button.press('Enter');
+  await button.press('Space');
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'dark');
-  await expect(dark).toBeFocused();
-  await expect(dark).toHaveAccessibleName(/Тёмная/);
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAccessibleName('Тёмная тема → Как в системе');
 });
 
 test('public theme switch: a signed-out choice is applied again after a reload, with no account write', async ({
@@ -507,12 +499,12 @@ test('public theme switch: a signed-out choice is applied again after a reload, 
   await page.emulateMedia({ colorScheme: 'light' });
   await openWelcome(page);
   const writes = accountWrites(page);
-  await chooseTheme(page, 'Тёмная');
+  await cycleToDark(page);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(themeGroup(page).getByRole('button')).toHaveAccessibleName(/Тёмная/);
+  await expect(themeGroup(page).getByRole('button')).toHaveAccessibleName('Тёмная тема → Как в системе');
   expect(writes).toEqual([]);
 });
 
@@ -521,9 +513,9 @@ test('public theme switch: System under a light colour scheme applies the light 
 }): Promise<void> => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openWelcome(page);
-  await chooseTheme(page, 'Тёмная');
+  await cycleToDark(page);
 
-  await chooseTheme(page, 'Как в системе');
+  await themeGroup(page).getByRole('button').click();
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system');
@@ -532,10 +524,10 @@ test('public theme switch: System under a light colour scheme applies the light 
 test('public theme switch: System follows a change of the colour scheme to dark', async ({ page }): Promise<void> => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openWelcome(page);
-  await chooseTheme(page, 'Как в системе');
 
   await page.emulateMedia({ colorScheme: 'dark' });
 
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
@@ -544,7 +536,7 @@ test('public theme switch: a signed-out choice stores only the known preference 
 }): Promise<void> => {
   await openWelcome(page);
 
-  await chooseTheme(page, 'Тёмная');
+  await cycleToDark(page);
 
   const stored = await page.evaluate(() => ({
     local: Object.keys(globalThis.localStorage).sort(),
@@ -570,9 +562,14 @@ for (const path of [
 ]) {
   test(`public theme switch is shown on ${path}`, async ({ page }): Promise<void> => {
     await page.goto(path);
+    await themeGroup(page).waitFor();
+    const address = page.url();
 
-    await expect(themeGroup(page)).toBeVisible();
-    await expect(themeGroup(page).getByRole('button')).toHaveCount(3);
+    await cycleToDark(page);
+
+    await expect(themeGroup(page).getByRole('button')).toHaveCount(1);
+    await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'dark');
+    await expect(page).toHaveURL(address);
   });
 }
 
@@ -584,7 +581,7 @@ test("the account's theme replaces a signed-out choice at sign-in", async ({ pag
   expect(saved.status).toBe(200);
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/login');
-  await chooseTheme(page, 'Тёмная');
+  await cycleToDark(page);
 
   await signInThroughTheForm(page, account.email, account.password);
 
@@ -602,6 +599,27 @@ test('public theme switch is hidden on a public page while signed in', async ({ 
 });
 
 for (const width of [360, 320]) {
+  test(`the theme button is separate from the language options after opening signup at ${String(width)} px`, async ({
+    page,
+  }): Promise<void> => {
+    await page.setViewportSize({ width, height: 800 });
+    await openWelcome(page);
+    await cycleToDark(page);
+
+    await page.getByRole('banner').getByRole('link', { name: 'Создать аккаунт', exact: true }).click();
+
+    await expect(page).toHaveURL('/signup');
+    const button = themeGroup(page).getByRole('button');
+    await expect(button).toHaveAccessibleName('Тёмная тема → Как в системе');
+    const language = await page.getByRole('group', { name: 'Язык', exact: true }).boundingBox();
+    const theme = await button.boundingBox();
+    if (language === null || theme === null) throw new Error('Missing header controls');
+    expect(theme.x - language.x - language.width).toBeGreaterThanOrEqual(12);
+    expect(theme.width).toBeGreaterThanOrEqual(44);
+    expect(theme.height).toBeGreaterThanOrEqual(44);
+    expect(theme.x + theme.width).toBeLessThanOrEqual(width);
+  });
+
   test(`the phone header takes two rows at ${String(width)} px`, async ({ page }): Promise<void> => {
     await page.setViewportSize({ width, height: 800 });
 
@@ -645,7 +663,7 @@ for (const [crossing, from, to, rows] of [
   ['narrowing below 1024 px', 1280, 800, 2],
   ['widening to 1024 px', 800, 1280, 1],
 ] as const) {
-  test(`the public header keeps focus on Dark when ${crossing}`, async ({ page }): Promise<void> => {
+  test(`the public header keeps focus on the theme button when ${crossing}`, async ({ page }): Promise<void> => {
     await page.setViewportSize({ width: from, height: 800 });
     await openWelcome(page);
     await themeGroup(page).getByRole('button').focus();

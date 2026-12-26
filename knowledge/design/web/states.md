@@ -687,14 +687,14 @@ Slice 4. Email notification texts in the app: the email groups, Settings → Not
 
 ## Public frame
 
-Texts of the theme switch in the [public frame](navigation.md#frames) (redesign R12, pending owner review). The option words are each button's accessible name and its tooltip; they match the theme field of Settings, Account.
+Texts of the theme switch in the [public frame](navigation.md#frames) (redesign R12, pending owner review). The single button's accessible name and tooltip identify the current mode and the next one. Account settings retain their independent selector.
 
 | Key | English | Russian | Chunk |
 |---|---|---|---|
 | `theme.label` | Theme | Тема | global language chunk |
-| `theme.system` | Same as the system | Как в системе | global language chunk |
-| `theme.light` | Light | Светлая | global language chunk |
-| `theme.dark` | Dark | Тёмная | global language chunk |
+| `theme.cycle.system` | System theme → Light | Тема как в системе → Светлая | global language chunk |
+| `theme.cycle.light` | Light theme → Dark | Светлая тема → Тёмная | global language chunk |
+| `theme.cycle.dark` | Dark theme → System | Тёмная тема → Как в системе | global language chunk |
 
 ## Phone frame
 

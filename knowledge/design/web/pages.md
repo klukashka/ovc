@@ -949,7 +949,7 @@ Report a payment names the tutor and focuses the amount (1 to 100,000 ₽). Foll
 
 ## Cross-page action and spacing review
 
-The public home offers a direct student route and a theme menu. Authentication pages omit duplicate
+The public home offers a direct student route and the same cycling theme button as the other signed-out pages. Authentication pages omit duplicate
 header actions. The invitation reminder opens the student notice in the agreement in a new tab.
 The checklist profile link focuses the name field. Ordinary profile links open the overview.
 Narrow card summaries use rows. Chat times have labels and group status stays visible. Group colours
