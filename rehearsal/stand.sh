@@ -8,7 +8,7 @@ verify_profile() {
   sha256sum -c - <<'PROFILE'
 fbf5cfd4260fe1cf9e0bc4a8b5fe3556136b0e2194cbe4023d1c84abb35a4a55  compose.yaml
 fdb1e55e7b5896a471580fff16ec4f49d3be51165bfa57090cc25c50127eb086  init.sh
-ec522672a32a89ff7a550cfcd994ba9dd0970a2980aecc8f46bd42d5b4176aa7  nginx.conf
+ccf2cc9137d345f2043b9a01a3ae906653251a602361237183b8fa3094cc7887  nginx.conf
 PROFILE
 }
 case "${1:-}" in

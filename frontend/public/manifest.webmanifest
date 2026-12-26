@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "OVC",
+  "short_name": "OVC",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#4f6815",
+  "background_color": "#f5f1e8",
+  "icons": [
+    { "src": "/ovc-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/ovc-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/ovc-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

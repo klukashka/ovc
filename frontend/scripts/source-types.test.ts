@@ -28,10 +28,18 @@ describe('source file types', () => {
   });
 
   test('allows only linted scripts and static assets in public', () => {
-    const paths = ['public/theme-init.js', 'public/favicon.svg', 'public/a.mjs', 'public/b.html', 'public/c.cjs'];
+    const paths = [
+      'public/theme-init.js',
+      'public/favicon.svg',
+      'public/manifest.webmanifest',
+      'public/other.webmanifest',
+      'public/a.mjs',
+      'public/b.html',
+      'public/c.cjs',
+    ];
 
     const unlinted = unlintedFiles(paths, publicExtensions);
 
-    expect(unlinted).toEqual(['public/a.mjs', 'public/b.html', 'public/c.cjs']);
+    expect(unlinted).toEqual(['public/other.webmanifest', 'public/a.mjs', 'public/b.html', 'public/c.cjs']);
   });
 });
