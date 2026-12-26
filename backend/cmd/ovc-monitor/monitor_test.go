@@ -1,0 +1,343 @@
+package main
+
+import (
+	"ovc/backend/internal/adapters/clock"
+
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"ovc/backend/internal/core"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func require(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func fixture(t *testing.T, at time.Time) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("../../../admin/example.json")
+	require(t, err)
+	return bytes.Replace(raw, []byte(`"at":0`), []byte(`"at":`+strconv.FormatInt(at.Unix(), 10)), 1)
+}
+func TestInvalidSample(t *testing.T) {
+	now := (clock.System{}).Now()
+	good := fixture(t, now)
+	bad := [][]byte{nil, []byte("{}"), append(bytes.Clone(good), good...), bytes.Repeat([]byte{' '}, sampleLimit+1)}
+	for _, pair := range [][2]string{{`"web":0`, `"web":0,"web":0`}, {`"web":0`, `"address":1`}, {`"web":0`, `"web":null`}, {`"users":1248`, `"users":1`}, {`"meet":0`, `"meet":3`}, {`"mainCPU":32`, `"mainCPU":101`}} {
+		bad = append(bad, bytes.Replace(good, []byte(pair[0]), []byte(pair[1]), 1))
+	}
+
+	var accepted []int
+	for i, raw := range bad {
+		if parse(raw) != nil {
+			accepted = append(accepted, i)
+		}
+	}
+
+	if len(accepted) != 0 {
+		t.Fatalf("accepted %v", accepted)
+	}
+}
+func TestFreshness(t *testing.T) {
+	now := (clock.System{}).Now().Truncate(time.Second)
+	s := parse(fixture(t, now))
+
+	before := s.valid(now.Add(-1))
+	fresh := s.valid(now.Add(freshness - 1))
+	expired := s.valid(now.Add(freshness))
+
+	if before || !fresh || expired {
+		t.Fatal("freshness boundary")
+	}
+}
+func TestNetworkPolicy(t *testing.T) {
+	cases := []struct {
+		local, peer string
+		ok          bool
+	}{
+		{"0.0.0.0:443", "10.0.0.1", false}, {"192.0.2.1:443", "10.0.0.1", false}, {"10.0.0.1:443", "192.0.2.1", false},
+		{"10.0.0.1:443", "10.0.0.2", true}, {"127.0.0.1:8000", "10.0.0.1", false}, {"127.0.0.1:8000", "127.0.0.1", true},
+	}
+
+	results := make([]bool, len(cases))
+	for i, v := range cases {
+		_, err := settings([]string{v.local, v.peer, "a", "b", "c", "d", "e", "f", "g"})
+		results[i] = err == nil
+	}
+
+	for i, v := range cases {
+		if results[i] != v.ok {
+			t.Errorf("case %d", i)
+		}
+	}
+}
+
+type identity struct {
+	cert  *x509.Certificate
+	key   ed25519.PrivateKey
+	paths [2]string
+}
+
+func issue(t *testing.T, dir string, serial int64, issuer *identity) identity {
+	t.Helper()
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	require(t, err)
+	leaf := &x509.Certificate{SerialNumber: big.NewInt(serial), NotBefore: (clock.System{}).Now().Add(-time.Minute), NotAfter: (clock.System{}).Now().Add(time.Hour), BasicConstraintsValid: true, KeyUsage: x509.KeyUsageDigitalSignature}
+	if issuer == nil {
+		leaf.IsCA = true
+		leaf.KeyUsage |= x509.KeyUsageCertSign
+		issuer = &identity{cert: leaf, key: key}
+	} else if serial == 2 {
+		leaf.IPAddresses = []net.IP{net.IPv4(127, 0, 0, 1)}
+		leaf.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	} else {
+		leaf.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+	}
+	raw, err := x509.CreateCertificate(rand.Reader, leaf, issuer.cert, pub, issuer.key)
+	require(t, err)
+	cert, err := x509.ParseCertificate(raw)
+	require(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	require(t, err)
+	path := filepath.Join(dir, fmt.Sprint(serial))
+	require(t, os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: raw}), 0600))
+	require(t, os.WriteFile(path+".key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0600))
+	return identity{cert, key, [2]string{path, path + ".key"}}
+}
+func TestPrivateListener(t *testing.T) {
+	dir := t.TempDir()
+	ca := issue(t, dir, 1, nil)
+	site := issue(t, dir, 2, &ca)
+	owner := issue(t, dir, 3, &ca)
+	other := issue(t, dir, 4, &ca)
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	require(t, err)
+	bind := netip.MustParseAddrPort(listener.Addr().String())
+	c := config{bind, bind.Addr(), site.paths[0], site.paths[1], ca.paths[0], owner.paths[0], filepath.Join(dir, "sample"), "../../../admin/web", dir}
+	for _, subset := range []string{"latin", "cyrillic"} {
+		for _, weight := range []string{"400", "500", "600"} {
+			require(t, os.WriteFile(filepath.Join(dir, "golos-text-"+subset+"-"+weight+"-normal.woff2"), []byte("fixture"), 0600))
+		}
+	}
+	data := new(cache)
+	logging := core.NewLogging(io.Discard, slog.LevelInfo, core.LogFormatJSON)
+	t.Cleanup(func() { require(t, logging.Close()) })
+	srv, err := server(c, data, logging)
+	require(t, err)
+	finished := make(chan error, 1)
+	go func() {
+		finished <- srv.Serve(tls.NewListener(&bounded{listener, c.peer, make(chan struct{}, 16)}, srv.TLSConfig))
+	}()
+	t.Cleanup(func() {
+		require(t, srv.Close())
+		if err := <-finished; !errors.Is(err, http.ErrServerClosed) {
+			t.Error(err)
+		}
+	})
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.cert)
+	request := func(who *identity, method, path string) int {
+		tc := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}
+		if who != nil {
+			pair, err := tls.LoadX509KeyPair(who.paths[0], who.paths[1])
+			require(t, err)
+			tc.Certificates = []tls.Certificate{pair}
+		}
+		client := http.Client{Transport: &http.Transport{TLSClientConfig: tc, DisableKeepAlives: true}, Timeout: 3 * time.Second}
+		r, err := http.NewRequestWithContext(t.Context(), method, "https://"+bind.String()+path, nil)
+		require(t, err)
+		res, err := client.Do(r)
+		if err != nil {
+			return 0
+		}
+		_, readErr := io.Copy(io.Discard, res.Body)
+		require(t, res.Body.Close())
+		require(t, readErr)
+		return res.StatusCode
+	}
+	require(t, os.WriteFile(c.input, fixture(t, (clock.System{}).Now()), 0600))
+	data.refresh(c.input)
+
+	anon := request(nil, "GET", "/")
+	unpinned := request(&other, "GET", "/")
+	allowed := request(&owner, "GET", "/")
+	write := request(&owner, "POST", "/snapshot")
+	unknown := request(&owner, "GET", "/users")
+	require(t, os.Remove(c.input))
+	cached := request(&owner, "GET", "/snapshot")
+	data.refresh(c.input)
+	missing := request(&owner, "GET", "/snapshot")
+
+	if anon != 0 || unpinned != 0 || allowed != 200 || write != 403 || unknown != 404 || cached != 200 || missing != 503 {
+		t.Fatal(anon, unpinned, allowed, write, unknown, cached, missing)
+	}
+}
+
+func TestAuthority(t *testing.T) {
+	bind := "10.0.0.5:443"
+	implicit := authority("10.0.0.5", bind)
+	explicit := authority(bind, bind)
+	foreign := authority("10.0.0.50", bind)
+	otherPort := authority("10.0.0.5", "10.0.0.5:8443")
+	if !implicit || !explicit || foreign || otherPort {
+		t.Fatal("unexpected HTTPS authority decision")
+	}
+}
+
+func TestAssetLink(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "index.html")
+	require(t, os.WriteFile(filepath.Join(dir, "real"), []byte("test"), 0600))
+	require(t, os.Symlink("real", path))
+	b, err := readAsset(path)
+	if err == nil || b != nil {
+		t.Fatal("followed a link")
+	}
+}
+
+func TestBoundedListener(t *testing.T) {
+	for _, wrongPeer := range []bool{true, false} {
+		t.Run(strconv.FormatBool(wrongPeer), func(t *testing.T) {
+			l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
+			require(t, err)
+			peer := netip.MustParseAddr("127.0.0.1")
+			if wrongPeer {
+				peer = netip.MustParseAddr("127.0.0.2")
+			}
+			listener := &bounded{l, peer, make(chan struct{}, 1)}
+			if !wrongPeer {
+				listener.slots <- struct{}{}
+			}
+			done := make(chan error, 1)
+			go func() {
+				c, err := listener.Accept()
+				if c != nil {
+					err = c.Close()
+				}
+				done <- err
+			}()
+			conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(t.Context(), "tcp4", l.Addr().String())
+			require(t, err)
+			require(t, conn.SetDeadline((clock.System{}).Now().Add(time.Second)))
+
+			var b [1]byte
+			_, readErr := conn.Read(b[:])
+			require(t, conn.Close())
+			require(t, listener.Close())
+			acceptErr := <-done
+
+			if !errors.Is(readErr, io.EOF) || !errors.Is(acceptErr, net.ErrClosed) {
+				t.Fatal("unauthorized or excess connection not rejected")
+			}
+		})
+	}
+}
+
+func TestReaders(t *testing.T) {
+	data := new(cache)
+	fresh := parse(fixture(t, (clock.System{}).Now()))
+	data.latest.Store(fresh)
+	var readers sync.WaitGroup
+	failures := make(chan bool, 8)
+
+	for range 8 {
+		readers.Go(func() {
+			for range 1000 {
+				v := data.latest.Load()
+				if v != nil && !bytes.Equal(v.body, fresh.body) {
+					failures <- true
+					return
+				}
+			}
+		})
+	}
+	for range 1000 {
+		data.latest.Store(nil)
+		data.latest.Store(fresh)
+	}
+	readers.Wait()
+
+	if len(failures) > 0 {
+		t.Fatal("partial snapshot")
+	}
+}
+
+func TestReadOnlyRoutes(t *testing.T) {
+	data := new(cache)
+	now := (clock.System{}).Now()
+	leaf := &x509.Certificate{NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Minute)}
+	state := &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{leaf}}}
+	data.latest.Store(parse(fixture(t, now)))
+	handler := viewer("10.0.0.1:443", nil, data)
+	for _, c := range []struct {
+		name, host, path, site string
+		code                   int
+	}{
+		{"owner", "10.0.0.1", "/snapshot", "same-origin", 200},
+		{"other host", "10.0.0.2", "/snapshot", "same-origin", 403},
+		{"external", "10.0.0.1", "/snapshot", "cross-site", 403},
+		{"query", "10.0.0.1", "/snapshot?refresh=true", "same-origin", 403},
+		{"unknown", "10.0.0.1", "/accounts", "same-origin", 404},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, c.path, nil)
+			r.Host = c.host
+			r.TLS = state
+			r.Header.Set("Sec-Fetch-Site", c.site)
+			w := httptest.NewRecorder()
+
+			handler.ServeHTTP(w, r)
+
+			if !validID.MatchString(w.Header().Get("X-Request-ID")) || w.Code != c.code || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") || w.Header().Get("Access-Control-Allow-Origin") != "" {
+				t.Fatal("unexpected HTTP policy", w.Code)
+			}
+			if (c.code == 200) != (w.Body.Len() > 0 && w.Header().Get("X-Remaining-Ms") != "") {
+				t.Fatal("unexpected response")
+			}
+		})
+	}
+}
+
+func TestSafeTransitions(t *testing.T) {
+	var out bytes.Buffer
+	logging := core.NewLogging(&out, slog.LevelInfo, core.LogFormatJSON)
+	old := slog.Default()
+	slog.SetDefault(logging.Logger)
+	defer slog.SetDefault(old)
+	data := new(cache)
+	path := filepath.Join(t.TempDir(), "private-file-name")
+	good := fixture(t, (clock.System{}).Now())
+
+	data.refresh(path)
+	data.refresh(path)
+	require(t, os.WriteFile(path, good, 0600))
+	data.refresh(path)
+	logging.ServerErrorLog("monitor.http.error").Print("TLS handshake error private-peer")
+	require(t, logging.Close())
+
+	events := out.String()
+	if strings.Count(events, "monitor.snapshot.unavailable") != 1 || strings.Count(events, "monitor.snapshot.available") != 1 || !strings.Contains(events, "tls_handshake") || strings.Contains(events, "private-") || strings.Contains(events, "mainCPU") {
+		t.Fatal("missing, duplicated or unsafe diagnostic")
+	}
+}

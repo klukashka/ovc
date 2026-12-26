@@ -1,0 +1,108 @@
+package main
+
+import (
+	"ovc/backend/internal/adapters/clock"
+
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+
+	"sync/atomic"
+	"time"
+)
+
+const freshness = 30 * time.Second
+const sampleLimit = 4096
+
+var limits = map[string]int64{
+	"at": 1 << 40, "users": 1e8, "online": 1e8, "rooms": 4, "lessons": 1e7, "apiMs": 600000, "queue": 1e7,
+	"web": 2, "database": 2, "storage": 2, "meet": 3, "mail": 2,
+	"mainCPU": 100, "mainMemory": 100, "mainDisk": 100, "mainOut": 1e9,
+	"meetCPU": 100, "meetMemory": 100, "meetDisk": 100, "meetOut": 1e9,
+}
+
+type sample struct {
+	at   time.Time
+	body []byte
+}
+type cache struct {
+	latest      atomic.Pointer[sample]
+	initialized atomic.Bool
+}
+
+func (s *sample) valid(now time.Time) bool {
+	return s != nil && !now.Before(s.at) && now.Sub(s.at) < freshness
+}
+
+func parse(raw []byte) *sample {
+	if len(raw) > sampleLimit {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	fields := make(map[string]int64, len(limits))
+	for dec.More() {
+		k, err := dec.Token()
+		name, ok := k.(string)
+		max, known := limits[name]
+		_, seen := fields[name]
+		if err != nil || !ok || !known || seen {
+			return nil
+		}
+		var value *int64
+		if dec.Decode(&value) != nil || value == nil || *value < 0 || *value > max {
+			return nil
+		}
+		fields[name] = *value
+	}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') || len(fields) != len(limits) {
+		return nil
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) || fields["online"] > fields["users"] || fields["meet"] == 3 && fields["rooms"] != 0 {
+		return nil
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return nil
+	}
+	return &sample{time.Unix(fields["at"], 0), body}
+}
+func readSample(path string) *sample {
+	raw, err := readRegular(path, sampleLimit)
+	if err != nil {
+		return nil
+	}
+	return parse(raw)
+}
+func (c *cache) refresh(path string) {
+	s := readSample(path)
+	if !s.valid((clock.System{}).Now()) {
+		s = nil
+	}
+	previous := c.latest.Swap(s)
+	first := !c.initialized.Swap(true)
+	if (first || previous != nil) && s == nil {
+		slog.Warn("monitor.snapshot.unavailable", "kind", "invalid_or_stale")
+	}
+	if previous == nil && s != nil {
+		slog.Info("monitor.snapshot.available")
+	}
+}
+func (c *cache) collect(path string, done <-chan struct{}) {
+	defer c.latest.Store(nil)
+	c.refresh(path)
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-t.C:
+			c.refresh(path)
+		}
+	}
+}

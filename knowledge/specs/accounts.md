@@ -4,7 +4,7 @@ Behavior for FR-1, FR-2, FR-3 and FR-16. Decisions: [ADR-0005](../../docs/decisi
 
 ## Roles and accounts
 
-- An account has one role, `tutor` or `student`, fixed at creation. The operator is not an account role and has no HTTP surface; operator actions exist only in the local `ovc-admin` command.
+- An account has one role, `tutor` or `student`, fixed at creation. The operator is not an account role. The [private monitor](admin-monitor.md) accepts a separate owner identity for aggregate observations only; operator actions exist only in the local `ovc-admin` command.
 - **Account states:**
   - `unverified`: email not confirmed;
   - `active`;

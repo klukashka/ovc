@@ -1,0 +1,284 @@
+'use strict';
+const node = (id) => document.getElementById(id);
+const ru = navigator.language.toLowerCase().split('-')[0] === 'ru';
+const local = (r, e) => (ru ? r : e);
+const locale = local('ru-RU', 'en-US');
+document.documentElement.lang = local('ru', 'en');
+for (const el of document.querySelectorAll('[data-en]')) {
+  const label = Array.from(el.childNodes).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+  label.textContent = local(label.textContent, el.dataset.en);
+}
+document.querySelector('nav').setAttribute('aria-label', local('Панель', 'Dashboard'));
+node('theme').setAttribute('aria-label', local('Тёмная тема', 'Dark mode'));
+const clock = new Intl.DateTimeFormat(locale, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZone: 'Europe/Moscow',
+});
+const format = (n) => n.toLocaleString(locale);
+const services = {
+  web: local('Сайт и API', 'Website & API'),
+  database: local('База данных', 'Database'),
+  meet: local('Видеосервер', 'Video server'),
+  storage: local('Хранилище', 'Storage'),
+  mail: local('Почта', 'Email'),
+};
+const levels = [
+  local('В норме', 'Healthy'),
+  local('Задержка', 'Delayed'),
+  local('Сбой', 'Down'),
+  local('Спит', 'Asleep'),
+];
+let current, expiry, timer, active;
+let samples = [];
+let host = 'main';
+let monitoring = false;
+function card(label, value, detail) {
+  const el = document.createElement('article');
+  for (const [tag, text] of [
+    ['small', label],
+    ['strong', value],
+    ['small', detail],
+  ]) {
+    const part = document.createElement(tag);
+    part.textContent = text;
+    el.append(part);
+  }
+  return el;
+}
+function draw() {
+  if (!current) return;
+  document.querySelector('canvas').hidden = false;
+  const canvas = document.querySelector('canvas');
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight;
+  const scale = Math.min(devicePixelRatio, 2);
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  const style = getComputedStyle(document.body);
+  const key = monitoring ? host + 'CPU' : 'online';
+  const muted = (v) => monitoring && host === 'meet' && v.meet === 3;
+  const points = samples.filter((v) => !muted(v));
+  if (muted(current)) {
+    canvas.hidden = true;
+    node('range').textContent = local('Сервер спит. Нет текущих показателей.', 'Server asleep. No current readings.');
+    return;
+  }
+  canvas.hidden = false;
+  const peak = Math.max(1, ...points.map((v) => v[key]));
+  const step = 10 ** Math.max(0, Math.floor(Math.log10(peak)) - 1);
+  const max = monitoring ? 100 : Math.ceil((peak * 1.08) / step) * step;
+  const ink = style.getPropertyValue('--accent');
+  ctx.font = '12px Golos, sans-serif';
+  const label = (n) => format(n) + (monitoring ? '%' : '');
+  const left = ctx.measureText(label(max)).width + 12,
+    right = w - 8,
+    bottom = h - 12;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = style.getPropertyValue('--muted');
+  ctx.strokeStyle = style.getPropertyValue('--line');
+  for (let i = 0; i <= 2; i++) {
+    const y = bottom - (i * (bottom - 12)) / 2;
+    ctx.fillText(label(Math.round((max * i) / 2)), 0, y);
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+  }
+  const span = Math.max(30, current.at - (points[0]?.at ?? current.at));
+  const runs = [];
+  let interrupted = true;
+  for (const v of samples) {
+    if (muted(v)) {
+      interrupted = true;
+      continue;
+    }
+    if (interrupted || v.at - runs.at(-1).at(-1).at > 15) runs.push([]);
+    interrupted = false;
+    runs.at(-1).push(v);
+  }
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const run of runs) {
+    const line = run.map((v, i) => {
+      const window = run.slice(0, i + 1).filter((t) => v.at - t.at < 60);
+      const mean = window.reduce((sum, t) => sum + t[key], 0) / window.length;
+      return { x: right - ((current.at - v.at) * (right - left)) / span, y: bottom - (mean * (bottom - 12)) / max };
+    });
+    const end = line.at(-1);
+    ctx.beginPath();
+    ctx.moveTo(line[0].x, line[0].y);
+    for (let i = 1; i < line.length - 1; i++) {
+      const a = line[i],
+        b = line[i + 1];
+      ctx.quadraticCurveTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    }
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+    ctx.lineTo(end.x, bottom);
+    ctx.lineTo(line[0].x, bottom);
+    ctx.closePath();
+    ctx.globalAlpha = 0.065;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    if (run === runs.at(-1) || run.length === 1) {
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, 3.3, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+  node('range').textContent =
+    points.length < 2
+      ? local('История появится после следующих замеров', 'Waiting for more readings')
+      : clock.format(points[0].at * 1000) +
+        ' – ' +
+        clock.format(points.at(-1).at * 1000) +
+        local(' МСК · максимум ', ' MSK · peak ') +
+        format(maxValue(points, key)) +
+        (monitoring ? '%' : '');
+}
+function maxValue(points, key) {
+  return Math.max(...points.map((v) => v[key]));
+}
+function render() {
+  node('overview').setAttribute('aria-pressed', String(!monitoring));
+  node('monitor').setAttribute('aria-pressed', String(monitoring));
+  document.querySelector('h1').textContent = monitoring
+    ? local('Мониторинг', 'Monitoring')
+    : local('Обзор', 'Overview');
+  node('hosts').hidden = !monitoring;
+  for (const id of ['main', 'meet']) node(id).setAttribute('aria-pressed', String(host === id));
+  const s = current;
+  if (!s) return;
+  const sleeping = host === 'meet' && s.meet === 3;
+  const reading = (key, unit) => (sleeping ? '—' : format(s[host + key]) + unit);
+  node('cards').replaceChildren(
+    ...(monitoring
+      ? [
+          card(local('Процессор', 'CPU'), reading('CPU', '%'), local('Загрузка', 'Load')),
+          card(local('Память', 'Memory'), reading('Memory', '%'), local('Использовано', 'Used')),
+          card(local('Диск', 'Disk'), reading('Disk', '%'), local('Занято', 'Used')),
+          card(local('Исходящий', 'Outbound'), reading('Out', ''), local('кбит/с', 'kbit/s')),
+        ]
+      : [
+          card(local('Пользователи', 'Users'), format(s.users), local('Всего аккаунтов', 'Total accounts')),
+          card(local('Сейчас онлайн', 'Online now'), format(s.online), local('Пользователей', 'Users')),
+          card(local('Идут уроки', 'Live lessons'), format(s.rooms), local('Видеокомнат', 'Video rooms')),
+          card(local('Уроков сегодня', 'Lessons today'), format(s.lessons), local('По расписанию', 'Scheduled')),
+        ]),
+  );
+  node('metric').textContent = monitoring
+    ? local('Загрузка CPU · ', 'CPU load · ') + node(host).textContent
+    : local('Пользователи онлайн', 'Online users');
+  const alerts = [];
+  node('services').replaceChildren(
+    ...Object.entries(services).map(([k, label]) => {
+      const item = document.createElement('div'),
+        value = document.createElement('span');
+      item.className = 'service';
+      item.textContent = label;
+      value.className = ['ok', 'degraded', 'down', 'sleep'][s[k]];
+      value.textContent = (k === 'web' && s[k] !== 2 ? format(s.apiMs) + local(' мс · ', ' ms · ') : '') + levels[s[k]];
+      item.append(value);
+      if (s[k] === 1 || s[k] === 2) alerts.push(label + ' — ' + levels[s[k]].toLowerCase());
+      return item;
+    }),
+  );
+  node('notice').textContent = alerts.join(' · ');
+  node('stamp').textContent = local('Снимок в ', 'Snapshot at ') + clock.format(s.at * 1000) + local(' МСК', ' MSK');
+  node('video').textContent =
+    s.meet === 3
+      ? local('Meet спит. Панель не запускает сервер.', 'Meet is asleep. The dashboard will not wake it.')
+      : local('Открыто комнат: ', 'Open rooms: ') +
+        format(s.rooms) +
+        local(
+          '. Лимит беты — 4 индивидуальных или 1 групповое занятие.',
+          '. Beta limit is 4 individual lessons or 1 group lesson.',
+        );
+  node('queue').textContent = local('Писем в очереди: ', 'Queued emails: ') + format(s.queue);
+  node('content').hidden = false;
+  draw();
+}
+function unavailable() {
+  current = null;
+  if (node('content').contains(document.activeElement))
+    node(monitoring ? 'monitor' : 'overview').focus({ preventScroll: true });
+  node('content').hidden = true;
+  node('stamp').textContent = '';
+  node('notice').textContent = local('Нет свежих данных. Показатели скрыты.', 'No fresh data. Metrics hidden.');
+}
+async function update() {
+  if (document.hidden) return;
+  const request = new AbortController();
+  active = request;
+  const stop = setTimeout(() => request.abort(), 4000);
+  const start = performance.now();
+  const wall = Date.now();
+  try {
+    const res = await fetch('/snapshot', { cache: 'no-store', redirect: 'error', signal: request.signal });
+    if (!res.ok) throw Error();
+    const s = await res.json();
+    if (active !== request) return;
+    const left = Number(res.headers.get('X-Remaining-Ms')) - Math.max(performance.now() - start, Date.now() - wall);
+    if (!(left > 0 && left <= 30000)) throw Error();
+    clearTimeout(expiry);
+    expiry = setTimeout(unavailable, left);
+    if (samples.length && samples.at(-1).at > s.at) samples = [];
+    samples = samples.filter((v) => s.at - v.at < 1800 && v.at !== s.at).slice(-179);
+    samples.push(s);
+    current = s;
+    render();
+  } catch {
+    if (active === request) unavailable();
+  } finally {
+    clearTimeout(stop);
+    if (active === request) {
+      active = null;
+      timer = setTimeout(update, 10000);
+    }
+  }
+}
+function stop() {
+  clearTimeout(timer);
+  clearTimeout(expiry);
+  active?.abort();
+  active = null;
+  unavailable();
+}
+document.addEventListener('visibilitychange', () => {
+  stop();
+  if (!document.hidden) update();
+});
+window.addEventListener('pagehide', stop);
+window.addEventListener('pageshow', () => {
+  if (active || timer) stop();
+  update();
+});
+node('overview').onclick = () => {
+  monitoring = false;
+  render();
+};
+node('monitor').onclick = () => {
+  monitoring = true;
+  render();
+};
+for (const id of ['main', 'meet'])
+  node(id).onclick = () => {
+    host = id;
+    render();
+  };
+function theme(dark) {
+  document.body.classList.toggle('dark', dark);
+  node('theme').setAttribute('aria-pressed', String(dark));
+  draw();
+}
+node('theme').onclick = () => theme(!document.body.classList.contains('dark'));
+theme(matchMedia('(prefers-color-scheme: dark)').matches);
+window.addEventListener('resize', draw);
+document.fonts.ready.then(draw);
