@@ -829,6 +829,19 @@ type ProgramReader struct {
 	GroupID        *domain.GroupID
 }
 
+type PushSubscription struct {
+	ID           domain.PushSubscriptionID
+	SessionID    domain.SessionID
+	UserID       domain.UserID
+	EndpointHash []byte
+	Endpoint     []byte
+	P256dh       []byte
+	Auth         []byte
+	PushService  domain.PushService
+	VapidKeyID   []byte
+	CreatedAt    time.Time
+}
+
 type QuotaCharge struct {
 	TutorID      domain.UserID
 	AttachmentID domain.AttachmentID

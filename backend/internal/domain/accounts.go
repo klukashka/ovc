@@ -64,6 +64,10 @@ func (id UserID) String() string {
 	return formatUUID(id)
 }
 
+func (id SessionID) String() string {
+	return formatUUID(id)
+}
+
 func formatUUID(id [16]byte) string {
 	const digits = "0123456789abcdef"
 	text := make([]byte, 0, 36)

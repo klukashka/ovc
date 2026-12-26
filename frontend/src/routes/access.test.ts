@@ -14,6 +14,7 @@ function account(role: Me['role'], state: Me['state'], reclaimPending = false): 
     timezone: 'Europe/Moscow',
     avatar_id: null,
     reclaim_pending: reclaimPending,
+    web_push: null,
     role,
     state,
     language: 'en',

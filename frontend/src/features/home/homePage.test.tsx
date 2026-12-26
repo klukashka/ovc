@@ -632,6 +632,7 @@ function unconfirmedStudent(): Me {
     timezone: 'Europe/Moscow',
     avatar_id: null,
     reclaim_pending: false,
+    web_push: null,
     role: 'student',
     state: 'unverified',
     language: 'en',

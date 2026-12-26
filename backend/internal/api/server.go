@@ -88,6 +88,7 @@ type Options struct {
 	Finance       *finance.Service
 	Schedule      *schedule.Service
 	Preferences   *notifications.Preferences
+	Push          *notifications.PushSubscriptions
 	Inbox         *notifications.Inbox
 	Chat          *chat.Service
 	Library       *library.Service
@@ -111,11 +112,14 @@ func newHandler(options Options, registerExtra func(*router)) (http.Handler, err
 	downloads := options.Downloads.withDefaults()
 	routes := &router{
 		operator: options.PublicOperator,
-		api:      api, auth: options.Auth, files: options.Files, tutoring: options.Tutoring, schedule: options.Schedule, finance: options.Finance, preferences: options.Preferences,
+		api:      api, auth: options.Auth, files: options.Files, tutoring: options.Tutoring, schedule: options.Schedule, finance: options.Finance, preferences: options.Preferences, push: options.Push,
 		inbox: options.Inbox, chat: options.Chat, library: options.Library, bank: options.Bank, homework: options.Homework, exports: options.Exports, meetings: options.Meetings, uploads: options.Uploads.withDefaults(),
 		downloads: downloads, addresses: newAddressDownloads(downloads.PerAddress, downloads.ActivePerAddress), now: options.Now, logger: options.Logger,
 	}
 	routes.registerAll(readiness.run)
+	if options.Push != nil {
+		routes.registerPushRoutes()
+	}
 	registerExtra(routes)
 	if options.DocsEnabled {
 		document, err := json.Marshal(api.OpenAPI())
@@ -154,7 +158,9 @@ func durationOr(value time.Duration, fallback time.Duration) time.Duration {
 
 func OpenAPIDocument() ([]byte, error) {
 	api := newAPI(http.NewServeMux())
-	(&router{api: api, logger: slog.New(slog.DiscardHandler)}).registerAll(nil)
+	routes := &router{api: api, logger: slog.New(slog.DiscardHandler)}
+	routes.registerAll(nil)
+	routes.registerPushRoutes()
 	document, err := json.MarshalIndent(api.OpenAPI(), "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("encode the OpenAPI document: %w", err)
@@ -165,6 +171,7 @@ func OpenAPIDocument() ([]byte, error) {
 func Operations() []OperationAudience {
 	routes := &router{api: newAPI(http.NewServeMux()), logger: slog.New(slog.DiscardHandler)}
 	routes.registerAll(nil)
+	routes.registerPushRoutes()
 	return routes.operations
 }
 
