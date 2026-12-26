@@ -1,5 +1,5 @@
 [Unit]
-Description=OVC host metrics collector
+Description=OVC private monitor host metrics collector
 StartLimitIntervalSec=60
 StartLimitBurst=3
 
@@ -7,7 +7,7 @@ StartLimitBurst=3
 User=ovcmoncollect
 Group=ovcmonread
 Slice=ovcmonitor.slice
-ExecStart=/opt/ovc-monitor/bin/ovc-monitor-collect /run/ovc-monitor/snapshot.json / @UPLINK@
+ExecStart=/opt/ovc-monitor/bin/ovc-monitor-collect /run/ovc-monitor/snapshot.json / @UPLINK@ /run/ovc-monitor-web-health/reading.json
 UMask=0027
 NoNewPrivileges=yes
 CapabilityBoundingSet=

@@ -1,5 +1,5 @@
 [Unit]
-Description=OVC private owner monitor
+Description=OVC private owner monitor (HTTPS viewer)
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=60
