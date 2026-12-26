@@ -6,6 +6,7 @@ function policyWithFrames(frameSource: string): string {
     "font-src 'self'",
     "img-src 'self'",
     "manifest-src 'self'",
+    "worker-src 'self'",
     "media-src 'self' blob:",
     "connect-src 'self'",
     `frame-src ${frameSource}`,

@@ -15,6 +15,7 @@ import {
   moduleGraphPath,
 } from './scripts/bundle-budget.ts';
 import { developmentLogger, developmentTls } from './scripts/development-tls.ts';
+import { pushWorker } from './scripts/push-worker.ts';
 import { realtimePath } from './src/lib/realtime/socket.ts';
 import { previewHeaders, responseHeaders } from './security-headers.ts';
 
@@ -125,7 +126,14 @@ export function frontendConfiguration(mode: string, environment: Readonly<Record
   const apiTarget = environment.OVC_FRONTEND_API_TARGET ?? defaultApiTarget;
   return {
     ...(mode === 'measurement-dev-tls' ? { customLogger: developmentLogger() } : {}),
-    plugins: [react(), tailwindcss(), languageChunksHoldOnlyTexts(), moveBuildManifest(), writeModuleGraph()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      languageChunksHoldOnlyTexts(),
+      moveBuildManifest(),
+      writeModuleGraph(),
+      pushWorker(),
+    ],
     build: {
       assetsInlineLimit: 0,
       modulePreload: {
