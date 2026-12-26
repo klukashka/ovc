@@ -3,6 +3,7 @@ import { extname, join, relative, resolve } from 'node:path';
 
 export const sourceExtensions: ReadonlySet<string> = new Set(['.ts', '.tsx', '.css']);
 export const namedDataFiles: ReadonlySet<string> = new Set([
+  'public/manifest.webmanifest',
   'src/lib/time/timezone-cities.json',
   'src/legal/ru/privacy.md',
   'src/legal/ru/consent.md',
