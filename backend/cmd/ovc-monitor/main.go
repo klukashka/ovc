@@ -3,11 +3,8 @@ package main
 import (
 	"ovc/backend/internal/adapters/clock"
 
-	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -30,14 +27,14 @@ import (
 var errDenied = errors.New("invalid monitor configuration")
 
 type config struct {
-	bind                                       netip.AddrPort
-	peer                                       netip.Addr
-	cert, key, ca, owner, input, assets, fonts string
+	bind                            netip.AddrPort
+	peer                            netip.Addr
+	cert, key, input, assets, fonts string
 }
 
 func private(ip netip.Addr) bool { return ip.Is4() && (ip.IsLoopback() || ip.IsPrivate()) }
 func settings(args []string) (config, error) {
-	if len(args) != 9 {
+	if len(args) != 7 {
 		return config{}, errDenied
 	}
 	bind, e := netip.ParseAddrPort(args[0])
@@ -45,39 +42,14 @@ func settings(args []string) (config, error) {
 	if e != nil || f != nil || bind.Port() == 0 || !private(bind.Addr()) || !private(peer) || peer.IsLoopback() != bind.Addr().IsLoopback() {
 		return config{}, errDenied
 	}
-	return config{bind, peer, args[2], args[3], args[4], args[5], args[6], args[7], args[8]}, nil
+	return config{bind, peer, args[2], args[3], args[4], args[5], args[6]}, nil
 }
 func security(c config) (*tls.Config, error) {
 	pair, err := tls.LoadX509KeyPair(c.cert, c.key)
 	if err != nil || pair.Leaf == nil || pair.Leaf.VerifyHostname(c.bind.Addr().String()) != nil {
 		return nil, errDenied
 	}
-	roots := x509.NewCertPool()
-	ca, err := os.ReadFile(c.ca)
-	if err != nil || !roots.AppendCertsFromPEM(ca) {
-		return nil, errDenied
-	}
-	owner, err := os.ReadFile(c.owner)
-	if err != nil {
-		return nil, errDenied
-	}
-	block, rest := pem.Decode(owner)
-	if block == nil || block.Type != "CERTIFICATE" || len(bytes.TrimSpace(rest)) != 0 {
-		return nil, errDenied
-	}
-	leaf, err := x509.ParseCertificate(block.Bytes)
-	if err != nil || leaf.IsCA {
-		return nil, errDenied
-	}
-	if _, err = leaf.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
-		return nil, errDenied
-	}
-	return &tls.Config{Certificates: []tls.Certificate{pair}, ClientCAs: roots, ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13, SessionTicketsDisabled: true, VerifyConnection: func(cs tls.ConnectionState) error {
-		if len(cs.VerifiedChains) == 0 || len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].Raw, leaf.Raw) {
-			return errDenied
-		}
-		return nil
-	}}, nil
+	return &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13, SessionTicketsDisabled: true}, nil
 }
 
 type asset struct {
@@ -166,7 +138,7 @@ func viewer(bind string, files map[string]asset, data *cache) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		site := r.Header.Get("Sec-Fetch-Site")
-		if !authority(r.Host, bind) || r.Method != "GET" || r.RequestURI != r.URL.Path || r.ContentLength != 0 || r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !(clock.System{}).Now().Before(r.TLS.VerifiedChains[0][0].NotAfter) || site != "" && site != "none" && site != "same-origin" {
+		if !authority(r.Host, bind) || r.Method != "GET" || r.RequestURI != r.URL.Path || r.ContentLength != 0 || r.TLS == nil || site != "" && site != "none" && site != "same-origin" {
 			w.WriteHeader(403)
 			return
 		}

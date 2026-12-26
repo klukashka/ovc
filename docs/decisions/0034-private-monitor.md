@@ -11,7 +11,7 @@ Repeated live queries from dashboards can slow down lessons. The command line re
 
 ## Decision
 
-Permit one independent HTTPS viewer of allowlisted aggregate health measures. Its listener and peer are explicit private addresses on a dedicated network; loopback is for isolated tests. Require a dedicated client CA and an exact owner certificate on every connection. No public ingress, credentials shared with the product, account access, operation endpoints, database access or live provider calls. A timer reads one bounded local snapshot independently of visitors. Fail closed on missing or stale observations. No live activation is authorized by this record.
+Permit one independent HTTPS viewer of allowlisted aggregate health measures. Its listener and peer are explicit private addresses on a dedicated network; loopback is for isolated tests. Authenticate the owner Mac at the WireGuard boundary. Browsers validate the HTTPS server certificate for the private listener address. No public ingress, credentials shared with the product, account access, operation endpoints, database access or live provider calls. A timer reads one bounded local snapshot independently of visitors. Fail closed on missing or stale observations. No live activation is authorized by this record.
 
 ## Alternatives considered
 
@@ -19,7 +19,7 @@ Public origin reuse expands exposure. Polling live dependencies per tab multipli
 
 ## Consequences
 
-Private networking, certificate rotation and loss of the device require an operator outside the viewer. Rotate by replacing the pinned certificate and restarting the viewer, terminating existing connections. Set a resource budget independent of the API before enabling a live instance.
+Private networking, server certificate rotation and loss of the device require an operator outside the viewer. Revoke a lost Mac by closing the viewer ingress, removing its WireGuard peer and restarting or stopping the viewer to terminate existing connections. Set a resource budget independent of the API before enabling a live instance.
 
 ## Where it is applied
 
@@ -35,7 +35,9 @@ The owner approved implementing a separate Linux host collector and rehearsing i
 
 ## WireGuard and the production readiness trial
 
-The owner approved a dedicated WireGuard tunnel for one owner Mac on 2026-12-26, wording pending owner review. Once separately authorized for provisioning, the application host may accept one public IPv4 UDP listener for WireGuard. This is a scoped network exception alongside [ADR-0033](0033-free-beta-exceptions.md#ssh-access). The private HTTPS listener accepts only the Mac's tunnel address on the tunnel interface and still requires the pinned mTLS client identity. The peers route only the opposite tunnel address. The deployment adds no forwarding or address translation and keeps the site's existing routes, ingress and SSH access. Restrict the public UDP source range where the Mac's connectivity permits. A new VPN peer or an unrestricted UDP source range needs a separate decision.
+The owner approved a dedicated WireGuard tunnel for one owner Mac on 2026-12-26, wording pending owner review. Once separately authorized for provisioning, the application host may accept one public IPv4 UDP listener for WireGuard. This is a scoped network exception alongside [ADR-0033](0033-free-beta-exceptions.md#ssh-access). The private HTTPS listener accepts only the Mac's tunnel address on the tunnel interface. The peers route only the opposite tunnel address. The deployment adds no forwarding or address translation and keeps the site's existing routes, ingress and SSH access. Restrict the public UDP source range where the Mac's connectivity permits. A new VPN peer or an unrestricted UDP source range needs a separate decision.
+
+The owner approved removing browser client certificates for the read-only monitor on 2026-12-26, wording pending owner review. This supersedes the original mTLS requirement. A process on the enrolled Mac that can use the tunnel can read the aggregate. A disclosed WireGuard key can grant the same access until it is revoked. Retain the exact WireGuard peer, per-interface firewall and address checks, and verify the HTTPS server identity in Chrome and Safari.
 
 The isolated container rehearsal is preliminary evidence for the collector and HTTPS boundary. With no spare Linux VM, verify the effective systemd controls and impact in a separately approved, time-limited trial on the application host. Use the combined limit of 5% of one core and 96 MiB. Compare p95 over two comparable windows of ordinary API traffic, with the monitor stopped and running. Use a temporary, bounded nginx timing log written only for selected API traffic. Its fields are a fixed read or write class, response status and duration. Keep the existing log policy and remove the temporary log at the end of the trial.
 
