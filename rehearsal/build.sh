@@ -16,7 +16,7 @@ done
 test "$(node -v)" = "v$(cat frontend/.node-version)"
 (cd frontend && pnpm install --frozen-lockfile && node scripts/check-release-age.ts && pnpm build)
 test -z "$(find frontend/dist ! -type d ! -type f -print)"
-test -z "$(find frontend/dist -type f ! \( -name '*.html' -o -name '*.css' -o -name '*.js' -o -name '*.svg' -o -name '*.woff' -o -name '*.woff2' -o -name '*.png' -o -name '*.webp' \) -print)"
+test -z "$(find frontend/dist -type f ! \( -path frontend/dist/manifest.webmanifest -o -name '*.html' -o -name '*.css' -o -name '*.js' -o -name '*.svg' -o -name '*.woff' -o -name '*.woff2' -o -name '*.png' -o -name '*.webp' \) -print)"
 test -f frontend/dist/index.html
 cp -R frontend/dist "$out/web"
 chmod -R a+rX "$out/web"
