@@ -488,6 +488,12 @@ The first cycle queued at the uncertain outcome is unchanged and normally ends u
 - **Join links:** issued only after reading the exact current generation, built from the configured endpoint with `meetingID`, `createTime`, `fullName`, `role` and `userID` and no `userdata-*` parameter, and returned only as a redacting `JoinLink`. No provider-supplied address is used.
 - **Tests:** the shared provider contract and transport checks run on a real in-process TLS server with injected roots. It parses and checks each request's signature and implements room state. Opt-in remote commands are not prepared yet; every remote criterion stays `unverified`.
 
+### Whiteboard room authorisation
+
+Pending owner review. A server-side board database operation requires an authenticated tutor session and a verified provider identity containing the lesson, provider meeting ID, create time and participant. Lock the account credentials before the tutor profile so deletion and block operations serialise before session or lesson locks. Resolve the lesson through the tutor's existing scope and use the remaining lifecycle lock order from Join. Refuse outside the live lesson window, if the active room has no released join, if its generation differs or if the provider participant is not the tutor's existing participant. A closed or replaced room cannot authorise a write or a read. In-room students see shared objects through the running room's collaboration only.
+
+The guard rechecks and holds a shared lock on the exact OVC session row during the database callback. Revocation and the guarded action are ordered by that lock. File I/O belongs outside that transaction and a future publisher must re-enter the guard before publishing. A future private bridge establishes the provider proof and its OVC session binding, and saved-board access additionally checks the board's own tutor scope. This guard exposes neither a route nor stored board content.
+
 ### Join flow
 
 When the admission fence rejects a new room, roll back the reservation and return 503 `video_host_not_ready` before dispatching Create for the new room. The client closes the unused tab, explains that the video server is not ready and suggests a manual retry in a minute. This is guidance, not a readiness deadline. Every retry repeats authorization and admission.
