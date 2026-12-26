@@ -167,6 +167,8 @@ test('the production build serves an installable OVC manifest and its icons', as
   const policy = entry.headers()['content-security-policy'];
   const manifestPolicy = policy?.split(/;\s*/).filter((rule) => rule.startsWith('manifest-src '));
   expect(manifestPolicy).toEqual(["manifest-src 'self'"]);
+  const workerPolicy = policy?.split(/;\s*/).filter((rule) => rule.startsWith('worker-src '));
+  expect(workerPolicy).toEqual(["worker-src 'self'"]);
   expect(manifest.ok()).toBe(true);
   expect(manifest.headers()['content-type']).toMatch(/^application\/manifest\+json\b/);
   expect(manifestBody).toMatchObject({
@@ -189,4 +191,21 @@ test('the production build serves an installable OVC manifest and its icons', as
     expect(body.toString('hex', 0, 8), path).toBe('89504e470d0a1a0a');
     expect([body.readUInt32BE(16), body.readUInt32BE(20)], path).toEqual([edge, edge]);
   }
+});
+
+test('the push worker is served as a standalone script with fresh headers', async ({ request }) => {
+  const path = '/sw.js?lang=ru';
+
+  const response = await request.get(path, { maxRedirects: 0 });
+  const source = await response.text();
+  const headers = response.headers();
+  const policy = headers['content-security-policy'];
+
+  expect(response.ok()).toBe(true);
+  expect(headers['content-type']).toMatch(/^(?:application|text)\/javascript\b/);
+  expect(headers['cache-control']).toBe('no-cache');
+  expect(headers['service-worker-allowed']).toBeUndefined();
+  expect(policy?.split(/;\s*/).filter((rule) => rule.startsWith('worker-src '))).toEqual(["worker-src 'self'"]);
+  expect(source).toContain('notificationclick');
+  expect(source).not.toMatch(/\b(?:fetch|caches|indexedDB|importScripts)\b|sourceMappingURL/);
 });

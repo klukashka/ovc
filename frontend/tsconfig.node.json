@@ -22,6 +22,7 @@
     "src/lib/api/uploadContract.ts",
     "src/lib/api/transportContract.ts",
     "src/lib/i18n/languages.ts",
+    "src/lib/push/workerMessages.ts",
     "src/legal/document.ts",
     "src/legal/registration.ts",
     "src/lib/realtime/frames.ts",
