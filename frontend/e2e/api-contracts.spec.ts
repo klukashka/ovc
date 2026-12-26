@@ -140,3 +140,55 @@ test('the preview server has no build manifest to serve', async ({ request, depl
 
   expect(bodies.filter((body) => body.includes('isEntry'))).toEqual([]);
 });
+
+test('the production build serves an installable OVC manifest and its icons', async ({ request }) => {
+  const manifestPath = '/manifest.webmanifest';
+  const icons = [
+    { path: '/ovc-192.png', edge: 192, purpose: 'any' },
+    { path: '/ovc-512.png', edge: 512, purpose: 'any' },
+    { path: '/ovc-maskable-512.png', edge: 512, purpose: 'maskable' },
+  ];
+  const appleIcon = { path: '/apple-touch-icon.png', edge: 180 };
+
+  const [entry, manifest, ...iconResponses] = await Promise.all([
+    request.get('/'),
+    request.get(manifestPath, { maxRedirects: 0 }),
+    ...[...icons, appleIcon].map(async ({ path, edge }) => {
+      const response = await request.get(path, { maxRedirects: 0 });
+      return { path, edge, response, body: await response.body() };
+    }),
+  ]);
+  const page = await entry.text();
+  const manifestBody: unknown = await manifest.json();
+
+  expect(entry.ok()).toBe(true);
+  expect(page).toContain(`<link rel="manifest" href="${manifestPath}"`);
+  expect(page).toContain(`<link rel="apple-touch-icon" href="${appleIcon.path}"`);
+  const manifestPolicy = entry
+    .headers()
+    ['content-security-policy']?.split(/;\s*/)
+    .filter((rule) => rule.startsWith('manifest-src '));
+  expect(manifestPolicy).toEqual(["manifest-src 'self'"]);
+  expect(manifest.ok()).toBe(true);
+  expect(manifest.headers()['content-type']).toMatch(/^application\/manifest\+json\b/);
+  expect(manifestBody).toMatchObject({
+    id: '/',
+    scope: '/',
+    start_url: '/',
+    name: 'OVC',
+    short_name: 'OVC',
+    display: 'standalone',
+    icons: icons.map(({ path, edge, purpose }) => ({
+      src: path,
+      sizes: `${edge}x${edge}`,
+      type: 'image/png',
+      purpose,
+    })),
+  });
+  for (const { path, edge, response, body } of iconResponses) {
+    expect(response.ok(), path).toBe(true);
+    expect(response.headers()['content-type'], path).toMatch(/^image\/png\b/);
+    expect(body.toString('hex', 0, 8), path).toBe('89504e470d0a1a0a');
+    expect([body.readUInt32BE(16), body.readUInt32BE(20)], path).toEqual([edge, edge]);
+  }
+});
