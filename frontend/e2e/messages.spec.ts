@@ -121,7 +121,9 @@ test.describe('Messages panes', (): void => {
     await paneFixture(page, deployment, 840);
     await seedPanelWidths(page, '232', '300');
     await page.reload();
-    await listSeparator(page).waitFor();
+    await settledComposer(page);
+    await expect(page.getByRole('heading', { level: 2, name: 'Ученик', exact: true })).toBeFocused();
+    await expect(listSeparator(page)).toHaveAttribute('aria-valuemax', '296');
 
     await listSeparator(page).press('Enter');
 
