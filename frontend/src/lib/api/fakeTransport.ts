@@ -833,6 +833,7 @@ export class FakeAuthServer {
         timezone: 'Europe/Moscow',
         avatar_id: seed.avatarId ?? null,
         reclaim_pending: false,
+        web_push: null,
         role: seed.role ?? 'tutor',
         state: seed.state ?? 'active',
         language: 'ru',

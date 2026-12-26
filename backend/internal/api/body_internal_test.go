@@ -168,7 +168,9 @@ func TestValidBodiesAreAccepted(t *testing.T) {
 func TestEveryRegisteredOperationSetsTheBodyLimits(t *testing.T) {
 	t.Parallel()
 	humaAPI := newAPI(http.NewServeMux())
-	(&router{api: humaAPI, logger: slog.New(slog.DiscardHandler)}).registerAll(nil)
+	routes := &router{api: humaAPI, logger: slog.New(slog.DiscardHandler)}
+	routes.registerAll(nil)
+	routes.registerPushRoutes()
 
 	var operations []*huma.Operation
 	for _, item := range humaAPI.OpenAPI().Paths {
@@ -189,6 +191,8 @@ func TestEveryRegisteredOperationSetsTheBodyLimits(t *testing.T) {
 			wantBytes, wantTimeout = uploadBodyBytes, uploadReadDeadline
 		case "unsubscribe":
 			wantBytes = domain.UnsubscribeFormMaxBytes
+		case "push-subscription-put":
+			wantBytes = pushBodyLimit + 1
 		}
 		if registered.MaxBodyBytes != wantBytes || registered.BodyReadTimeout != wantTimeout {
 			t.Fatalf("%s has limits %d and %s", registered.OperationID, registered.MaxBodyBytes, registered.BodyReadTimeout)

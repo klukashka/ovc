@@ -99,6 +99,7 @@ type router struct {
 	finance     *finance.Service
 	schedule    *schedule.Service
 	preferences *notifications.Preferences
+	push        *notifications.PushSubscriptions
 	inbox       *notifications.Inbox
 	chat        *chat.Service
 	library     *library.Service
@@ -381,7 +382,7 @@ func (r *router) me(ctx context.Context, _ *struct{}) (*meOutput, error) {
 	if err != nil {
 		return nil, r.internal(ctx, "users.me.failed", err)
 	}
-	return &meOutput{CacheControl: noStore, Body: meBody(profile)}, nil
+	return &meOutput{CacheControl: noStore, Body: r.meBody(profile)}, nil
 }
 
 func (r *router) loginError(ctx context.Context, err error) error {
