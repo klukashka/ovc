@@ -23,7 +23,7 @@ type counters struct {
 }
 
 type availability struct {
-	cpu, memory, disk, outbound bool
+	cpu, memory, disk, outbound, web bool
 }
 
 var errSource = errors.New("invalid host counters")
@@ -196,5 +196,5 @@ func readings(previous, next counters, disk string) snapshot {
 }
 
 func availableSources(sample snapshot) availability {
-	return availability{sample.MainCPU != nil, sample.MainMemory != nil, sample.MainDisk != nil, sample.MainOut != nil}
+	return availability{sample.MainCPU != nil, sample.MainMemory != nil, sample.MainDisk != nil, sample.MainOut != nil, sample.Web != nil}
 }

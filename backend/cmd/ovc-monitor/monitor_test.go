@@ -155,6 +155,47 @@ func TestFreshness(t *testing.T) {
 		t.Fatal("freshness boundary")
 	}
 }
+
+func TestSiteHealthExpiresBeforeSnapshot(t *testing.T) {
+	now := time.Unix(1000, 0)
+	raw := bytes.Replace(fixture(t, now), []byte(`"web":0`), []byte(`"web":2,"webAt":855`), 1)
+	s := parse(raw)
+	if s == nil {
+		t.Fatal("rejected valid timed site health")
+	}
+
+	fresh, remaining := s.response(now, true)
+	if remaining != 5*time.Second || !bytes.Contains(fresh, []byte(`"web":2`)) || bytes.Contains(fresh, []byte(`"webAt"`)) {
+		t.Fatalf("unexpected response for active site health: %s, %v", fresh, remaining)
+	}
+
+	expiry := now.Add(5 * time.Second)
+	expired, remaining := s.response(expiry, true)
+	if !s.valid(expiry) || remaining != 0 || !bytes.Contains(expired, []byte(`"web":null`)) ||
+		!bytes.Contains(expired, []byte(`"mainCPU":32`)) {
+		t.Fatalf("expected only the timed site health to expire: %s, %v", expired, remaining)
+	}
+	oldClient, remaining := s.response(now, false)
+	if remaining != 0 || !bytes.Equal(oldClient, expired) {
+		t.Fatal("a client without independent expiry must not receive timed site health")
+	}
+}
+
+func TestInvalidSiteHealthTimestamps(t *testing.T) {
+	now := time.Unix(1000, 0)
+	for _, field := range []string{
+		`"web":0,"webAt":1001`, `"web":0,"webAt":850`, `"web":null,"webAt":1000`,
+		`"web":0,"webAt":null`, `"web":0,"webAt":1000,"webAt":999`,
+	} {
+		t.Run(field, func(t *testing.T) {
+			raw := bytes.Replace(fixture(t, now), []byte(`"web":0`), []byte(field), 1)
+			if parse(raw) != nil {
+				t.Fatal("accepted invalid site health timestamp")
+			}
+		})
+	}
+}
+
 func TestNetworkPolicy(t *testing.T) {
 	cases := []struct {
 		local, peer string

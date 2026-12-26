@@ -1,0 +1,23 @@
+[Unit]
+Description=Publish the existing OVC site health result for the private monitor
+
+[Service]
+Type=oneshot
+User=root
+Group=ovcmonread
+Slice=ovcmonitor.slice
+ExecStart=/usr/bin/python3 -IB /opt/ovc-monitor/bin/export-web-health.py
+TimeoutStartSec=3s
+UMask=0027
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/etc/ovc -/opt/ovc -/run/docker.sock -/run/ovc-live-web -/etc/ovc-monitor -/etc/letsencrypt -/etc/wireguard
+ReadWritePaths=/run/ovc-monitor-web-health
+SystemCallFilter=~@network-io
+IPAddressDeny=any
