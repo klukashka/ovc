@@ -28,3 +28,7 @@ Private networking, certificate rotation and loss of the device require an opera
 ## First implementation boundary
 
 The owner approved a separate executable in the existing Go module on 2026-12-26. Only Overview and Monitoring are in the first implementation. Approval of the interactive design does not authorize a privileged API, an additional operator device or production deployment. Further capabilities require a new decision before implementation. Wording pending owner review.
+
+## Host observations
+
+The owner approved implementing a separate Linux host collector and rehearsing it on an isolated stand. It publishes bounded host observations to the viewer's local input file under a separate operating system identity. Metrics whose sources are unavailable remain explicitly unknown. The collector makes no product database or provider calls. See the [deployment runbook](../../admin/README.md) for limits and activation checks. Approval to provision production networking, issue keys or deploy remains separate. Wording pending owner review.

@@ -16,7 +16,8 @@ const clock = new Intl.DateTimeFormat(locale, {
   second: '2-digit',
   timeZone: 'Europe/Moscow',
 });
-const format = (n) => n.toLocaleString(locale);
+const noData = local('Нет данных', 'No data');
+const format = (n, unit = '') => (n === null ? noData : n.toLocaleString(locale) + unit);
 const services = {
   web: local('Сайт и API', 'Website & API'),
   database: local('База данных', 'Database'),
@@ -43,14 +44,26 @@ function card(label, value, detail) {
   ]) {
     const part = document.createElement(tag);
     part.textContent = text;
+    if (tag === 'strong' && text === noData) part.className = 'reading-unavailable';
     el.append(part);
   }
   return el;
 }
 function draw() {
   if (!current) return;
-  document.querySelector('canvas').hidden = false;
   const canvas = document.querySelector('canvas');
+  const key = monitoring ? host + 'CPU' : 'online';
+  const muted = (v) => monitoring && host === 'meet' && v.meet === 3;
+  const missing = (v) => v[key] === null || muted(v);
+  if (missing(current)) {
+    canvas.hidden = true;
+    node('range').textContent = muted(current)
+      ? local('Сервер спит. Нет текущих показателей.', 'Server asleep. No current readings.')
+      : noData;
+    return;
+  }
+  canvas.hidden = false;
+  const points = samples.filter((v) => !missing(v));
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   const scale = Math.min(devicePixelRatio, 2);
@@ -59,15 +72,6 @@ function draw() {
   const ctx = canvas.getContext('2d');
   ctx.scale(scale, scale);
   const style = getComputedStyle(document.body);
-  const key = monitoring ? host + 'CPU' : 'online';
-  const muted = (v) => monitoring && host === 'meet' && v.meet === 3;
-  const points = samples.filter((v) => !muted(v));
-  if (muted(current)) {
-    canvas.hidden = true;
-    node('range').textContent = local('Сервер спит. Нет текущих показателей.', 'Server asleep. No current readings.');
-    return;
-  }
-  canvas.hidden = false;
   const peak = Math.max(1, ...points.map((v) => v[key]));
   const step = 10 ** Math.max(0, Math.floor(Math.log10(peak)) - 1);
   const max = monitoring ? 100 : Math.ceil((peak * 1.08) / step) * step;
@@ -92,7 +96,7 @@ function draw() {
   const runs = [];
   let interrupted = true;
   for (const v of samples) {
-    if (muted(v)) {
+    if (missing(v)) {
       interrupted = true;
       continue;
     }
@@ -157,7 +161,7 @@ function render() {
   const s = current;
   if (!s) return;
   const sleeping = host === 'meet' && s.meet === 3;
-  const reading = (key, unit) => (sleeping ? '—' : format(s[host + key]) + unit);
+  const reading = (key, unit) => (sleeping ? '—' : format(s[host + key], unit));
   node('cards').replaceChildren(
     ...(monitoring
       ? [
@@ -183,8 +187,11 @@ function render() {
         value = document.createElement('span');
       item.className = 'service';
       item.textContent = label;
-      value.className = ['ok', 'degraded', 'down', 'sleep'][s[k]];
-      value.textContent = (k === 'web' && s[k] !== 2 ? format(s.apiMs) + local(' мс · ', ' ms · ') : '') + levels[s[k]];
+      const level = s[k];
+      value.className = level === null ? '' : ['ok', 'degraded', 'down', 'sleep'][level];
+      const latency =
+        k === 'web' && level !== 2 && s.apiMs !== null ? format(s.apiMs, local(' мс · ', ' ms · ')) : '';
+      value.textContent = latency + (level === null ? noData : levels[level]);
       item.append(value);
       if (s[k] === 1 || s[k] === 2) alerts.push(label + ' — ' + levels[s[k]].toLowerCase());
       return item;
@@ -195,7 +202,9 @@ function render() {
   node('video').textContent =
     s.meet === 3
       ? local('Meet спит. Панель не запускает сервер.', 'Meet is asleep. The dashboard will not wake it.')
-      : local('Открыто комнат: ', 'Open rooms: ') +
+      : s.rooms === null
+        ? local('Видеокомнаты: ', 'Video rooms: ') + noData
+        : local('Открыто комнат: ', 'Open rooms: ') +
         format(s.rooms) +
         local(
           '. Лимит беты — 4 индивидуальных или 1 групповое занятие.',

@@ -18,12 +18,13 @@ import (
 	"os"
 	"ovc/backend/internal/core"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strconv"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 var errDenied = errors.New("invalid monitor configuration")
@@ -86,28 +87,22 @@ type asset struct {
 
 func readAsset(path string) ([]byte, error) { return readRegular(path, 1<<20) }
 func readRegular(path string, limit int64) ([]byte, error) {
-	dir, err := os.OpenRoot(filepath.Dir(path))
+	dir, err := unix.Open(filepath.Dir(path), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, errDenied
 	}
-	b, readErr := readFrom(dir, filepath.Base(path), limit)
-	if closeErr := dir.Close(); readErr != nil || closeErr != nil {
-		return nil, errDenied
+	name := filepath.Base(path)
+	fd, openErr := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	dirCloseErr := unix.Close(dir)
+	if openErr != nil || fd < 0 {
+		return nil, errors.Join(errDenied, dirCloseErr)
 	}
-	return b, nil
-}
-
-func readFrom(dir *os.Root, name string, limit int64) ([]byte, error) {
-	info, err := dir.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, errDenied
+	if dirCloseErr != nil {
+		return nil, errors.Join(errDenied, dirCloseErr, unix.Close(fd))
 	}
-	f, err := dir.Open(name)
-	if err != nil {
-		return nil, errDenied
-	}
+	f := os.NewFile(uintptr(fd), name)
 	opened, statErr := f.Stat()
-	if statErr != nil || !os.SameFile(info, opened) {
+	if statErr != nil || !opened.Mode().IsRegular() || opened.Size() > limit {
 		return nil, errors.Join(errDenied, f.Close())
 	}
 	b, readErr := io.ReadAll(io.LimitReader(f, limit+1))
@@ -149,15 +144,10 @@ func authority(host, bind string) bool {
 	return host == bind || host+":443" == bind
 }
 
-var validID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
-
 func viewer(bind string, files map[string]asset, data *cache) http.Handler {
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := core.NewRandomID()
-		if ids := r.Header.Values("X-Request-ID"); len(ids) == 1 && validID.MatchString(ids[0]) {
-			id = ids[0]
-		}
 		ctx := core.WithRequestID(r.Context(), id)
 		w.Header().Set("X-Request-ID", id)
 		defer func() {

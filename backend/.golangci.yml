@@ -92,9 +92,19 @@ linters:
           files:
             - $all
             - "!**/internal/adapters/listener/**"
+            - "!**/cmd/ovc-monitor/main.go"
           deny:
             - pkg: golang.org/x/sys
-              desc: socket options belong to internal/adapters/listener
+              desc: system calls belong to the listener and the monitor's file reader
+        monitorfiles:
+          list-mode: strict
+          files:
+            - "**/cmd/ovc-monitor/main.go"
+          allow:
+            - $gostd
+            - ovc/backend/internal/adapters/clock$
+            - ovc/backend/internal/core$
+            - golang.org/x/sys/unix$
         huma:
           files:
             - $all
