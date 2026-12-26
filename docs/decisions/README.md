@@ -40,6 +40,7 @@ One record per significant decision, in the MADR shape: context, decision, alter
 | [ADR-0030](0030-receipt-upload-cleanup-adoption.md) | Receipt uploads adopt the durable journal with a separate limit of 256 unresolved intents (pending owner review) | accepted, 2026-12-15 |
 | [ADR-0031](0031-private-rehearsal.md) | Operator-only rehearsal on VK Cloud (pending owner review) | accepted for preparation, 2026-12-18 |
 | [ADR-0033](0033-free-beta-exceptions.md) | Operating exceptions for the free public beta (wording pending owner review) | owner decision, 2026-12-20 |
+| [ADR-0034](0034-private-monitor.md) | Private owner monitor (pending owner review) | owner decision, 2026-12-26 |
 
 ## Writing a new record
 

@@ -1,0 +1,374 @@
+@font-face {
+  font-family: Golos;
+  src: url('/golos-text-latin-400-normal.woff2');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0000-03FF, U+2000-2FFF;
+}
+@font-face {
+  font-family: Golos;
+  src: url('/golos-text-cyrillic-400-normal.woff2');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0400-04FF, U+2116;
+}
+@font-face {
+  font-family: Golos;
+  src: url('/golos-text-latin-500-normal.woff2');
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0000-03FF, U+2000-2FFF;
+}
+@font-face {
+  font-family: Golos;
+  src: url('/golos-text-cyrillic-500-normal.woff2');
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0400-04FF, U+2116;
+}
+@font-face {
+  font-family: Golos;
+  src: url('/golos-text-latin-600-normal.woff2');
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0000-03FF, U+2000-2FFF;
+}
+@font-face {
+  font-family: Golos;
+  src: url('/golos-text-cyrillic-600-normal.woff2');
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0400-04FF, U+2116;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  --bg: #f5f1e8;
+  --paper: #fff;
+  --side: #ede8dc;
+  --ink: #24221d;
+  --muted: #635d51;
+  --line: #ddd6c6;
+  --accent: #4f6815;
+  --active: #e0e7cd;
+  --ok: #0b6f49;
+  --warn: #8f5800;
+  --bad: #ae2f25;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    15px/1.47 Golos,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body.dark {
+  --bg: #262119;
+  --paper: #302b22;
+  --side: #1e1a13;
+  --ink: #efe9dc;
+  --muted: #bcb3a1;
+  --line: #4d473c;
+  --accent: #b9d06b;
+  --active: #40492a;
+  --ok: #6ed2a0;
+  --warn: #f0b55d;
+  --bad: #f98f81;
+  color-scheme: dark;
+}
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 224px;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  padding: 26px 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.brand,
+button,
+header,
+.service {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand {
+  padding: 0 10px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+nav {
+  margin: 34px 0;
+}
+button {
+  font: inherit;
+  font-weight: 500;
+  min-height: 44px;
+  cursor: pointer;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 10px;
+}
+nav button {
+  width: 100%;
+  margin-bottom: 4px;
+}
+svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+}
+button[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--accent);
+}
+button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.owner {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding: 18px 10px 0;
+  font-weight: 500;
+}
+small,
+#stamp {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+main {
+  margin-left: 224px;
+  padding: 28px 3vw;
+  max-width: 1320px;
+}
+header,
+.service {
+  justify-content: space-between;
+}
+#theme {
+  width: 44px;
+  justify-content: center;
+  border-radius: 50%;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.8px;
+}
+h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+#notice:not(:empty) {
+  margin-top: 18px;
+  background: var(--paper);
+  border-radius: 10px;
+  border-left: 4px solid currentColor;
+  padding: 14px 18px;
+  color: var(--warn);
+}
+#hosts:not([hidden]) {
+  display: flex;
+  gap: 4px;
+  margin: 18px 0 0;
+  flex-wrap: wrap;
+}
+#cards,
+.cols {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.cols {
+  grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+  margin-bottom: 16px;
+}
+section,
+#cards {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 20px;
+  border-radius: 16px;
+  min-width: 0;
+}
+#cards {
+  padding: 20px 0;
+  gap: 0;
+}
+article + article {
+  border-left: 1px solid var(--line);
+}
+article {
+  min-width: 0;
+  padding: 0 20px;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+strong {
+  display: block;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  margin-top: 8px;
+}
+canvas:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: 205px;
+  margin: 14px 0;
+}
+.service {
+  padding: 16px 0;
+  flex-wrap: wrap;
+}
+.service + .service {
+  border-top: 1px solid var(--line);
+}
+.service span {
+  font-size: 14px;
+  color: var(--ok);
+}
+.service .degraded {
+  color: var(--warn);
+}
+.service .down {
+  color: var(--bad);
+}
+.service .sleep {
+  color: var(--muted);
+}
+section p {
+  margin-top: 8px;
+}
+@media (max-width: 1040px) {
+  article:nth-child(3) {
+    border-left: 0;
+  }
+  aside {
+    width: 180px;
+    padding-inline: 8px;
+  }
+  main {
+    margin-left: 180px;
+  }
+  .cols {
+    grid-template-columns: 1fr;
+  }
+  #cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+}
+@media (max-width: 760px) {
+  aside {
+    position: static;
+    width: auto;
+    display: block;
+    padding: 14px 8px 0;
+    border: 0;
+    background: none;
+  }
+  .brand img {
+    width: 30px;
+    height: 30px;
+  }
+  nav {
+    position: fixed;
+    bottom: 0;
+    inset-inline: 0;
+    margin: 0;
+    display: flex;
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+    z-index: 1;
+    padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+  }
+  nav button {
+    justify-content: center;
+    margin: 0;
+    padding: 6px 4px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .owner {
+    display: none;
+  }
+  main {
+    margin: 0;
+    padding: 14px 14px 100px;
+  }
+  #theme {
+    position: absolute;
+    top: 8px;
+    right: 14px;
+  }
+  h1,
+  strong {
+    font-size: 26px;
+  }
+  #cards,
+  .cols {
+    gap: 10px;
+    margin-top: 14px;
+  }
+  #cards {
+    padding: 14px 0;
+    column-gap: 0;
+  }
+  article {
+    padding: 0 14px;
+  }
+  section {
+    padding: 14px;
+  }
+  small,
+  #stamp {
+    font-size: 13px;
+  }
+  canvas {
+    height: 155px;
+  }
+  .service {
+    padding: 12px 0;
+  }
+}
+
+@media (max-width: 760px) {
+  nav button {
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+  }
+  html {
+    scroll-padding-bottom: 100px;
+  }
+  main {
+    padding-bottom: max(110px, calc(90px + env(safe-area-inset-bottom)));
+  }
+}

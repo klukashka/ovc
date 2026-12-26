@@ -33,3 +33,4 @@ Copy [template.md](template.md) to `NNNN-short-title.md` with the next free numb
 | [0009 A task bank for building assignments by subject and topic](0009-task-bank.md) | accepted, 2026-12-05, with ADR-0027 and the specifications of change B2 (pending owner review) | the change that inserts the task bank stage (`BANK`) into slice 10 between the interface rework stage and the finance stage schedules it; the bank ships after the lawyer's answers to its open questions |
 | [0010 Student and group programs](0010-student-and-group-programs.md) | draft, pending owner review | the owner authorized development on 2026-12-15 |
 | [0013 Power management for a dedicated video host](0013-video-host-power.md) | draft, pending owner review | isolated policy first, separate approval before cloud operations |
+| [0014 Private owner monitor](0014-private-monitor.md) | accepted in scope, wording pending owner review | [ADR-0034](../decisions/0034-private-monitor.md) |

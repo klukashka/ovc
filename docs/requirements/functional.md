@@ -174,6 +174,8 @@ Specified in [pages](../../knowledge/design/web/pages.md).
 - **FR-16.1** An operator lists users, blocks, unblocks and restores accounts, and changes a tutor's quotas with a command-line tool. A blocked user cannot sign in, and their sessions and live connections end.
 - **FR-16.2** An operator imports, publishes, takes down and restores shared tasks, and maintains the task bank's taxonomy and exam structures, with the same command-line tool; each action is audited (task bank stage, pending owner review).
 
+- **FR-16.3** The owner may inspect aggregate health over a separate private HTTPS interface with dedicated device authentication. Overview and Monitoring use the same bounded snapshot on desktop and mobile. The viewer cannot access individual accounts or change service state ([ADR-0034](../decisions/0034-private-monitor.md), pending owner review).
+
 Specified in [administration command](../../knowledge/specs/accounts.md#administration-command).
 
 ## FR-17 Languages
