@@ -365,6 +365,18 @@ The change that removes the notification list routes and in-app action rows remo
 
 Every route of this section that takes an identifier has an entry in the denial table: `GET /home?tutor=` with another student's relationship, an `ended`, `discarded` or `reclaim_pending` one answers `404`.
 
+### Web Push subscription
+
+The subscription endpoints use the confirmed `user` audience and are registered only while Web Push is on (slice 10.4, pending owner review). Every subscription response is `Cache-Control: no-store`. The shared `GET /users/me` and `PATCH /users/me` response includes `web_push`, either `null` when push is off or the account is unconfirmed, or `{public_key}` with the current VAPID public key.
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/push/subscription` | `200 {subscribed}` for the current session and key. |
+| PUT | `/push/subscription` | At most 4 KiB of JSON, `{endpoint, keys: {p256dh, auth}}`. Register or replace the current session's subscription in one transaction, then `204`. A canonical endpoint in another session moves to this session only when the browser key material and VAPID key identifier match the existing binding. A mismatch returns `409 conflict` and preserves that binding. The browser must request a fresh subscription. A repeated identical registration keeps its row. A replacement or move retires the old row and creates a new one. |
+| DELETE | `/push/subscription` | Remove the current session's subscription, then `204` even if absent. |
+
+Apply the common audience and session refusals first. On `PUT`, enforce the bounded body and media type, then parse and validate its JSON shape. Count structurally valid registration attempts against `push_subscriptions_hour` (20 per account per hour, `429 rate_limited` with `Retry-After`). A body exceeding 4 KiB gets `413`; a non-JSON media type gets `415`. Invalid endpoint or key material gets `422 validation_failed` with a path and `invalid`. A registration that would exceed ten subscriptions per account gets `409 conflict`. `p256dh` is a valid uncompressed P-256 point, and `auth` decodes to 16 bytes. Both are unpadded base64url. Endpoints have a maximum of 2,048 bytes and must parse as HTTPS on port 443 with no user information or fragment and with a host in the [code allowlist](../research/web-push-services-2026-12-26.md). Responses and error fields never include submitted address or key material. When push is off, the three subscription methods return the same `404` as an unknown route.
+
 ### Home
 
 Specified for slice 10 (pending owner review). `GET /home` replaces Today's and Home's separate reads, keeping each panel's content and visibility rules ([Today](../design/web/pages.md#today), [Home](../design/web/pages.md#home)). The answer of each role holds only its own top-level keys, never the other role's, not even as `null`; the student's answer is a student schema whose structs live in the student schema package under its conventions test, and the [answer-key contract test](homework.md#the-answer-key-contract-test) asserts the exact key set of each role's answer. Every list is capped; apart from `recent_updates`, each comes with its true count (counts capped at 100 where stated), so the answer has a fixed upper size; "Show more", join-request decisions, Join (`POST /lessons/{id}/join`) and the next lesson's room state (`GET /lessons/{id}`) keep their own routes. The access record carries the role and the part counts, including the number of `recent_updates`, only ([observability](observability.md#component-coverage)).

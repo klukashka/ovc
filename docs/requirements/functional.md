@@ -151,6 +151,8 @@ Specified in [chat](../../knowledge/specs/realtime-and-video.md#chat).
 - **FR-13.3** Users turn off each optional email group in settings or with one click from the email. Invitation, confirmation, password-reset, duplicate sign-up notice, relationship-ended, tutor-deleted, export-requested and (after the MVP) storage-full emails cannot be turned off. Finance and morning summary preferences cover their optional reminders. (finance stage, pending owner review)
 - **FR-13.4** Emails use the recipient's language and timezone and reflect the lesson as it is when the email is sent.
 
+- **FR-13.5** Users turn lesson push notifications on and off for the current device in Settings. Push sends lesson reminders and changes permitted for the account's role. It shows fixed text in the user's language with no names, lesson times or lesson content. Selecting a notification opens the lesson through the usual OVC access checks. Ending the session that subscribed stops further sends to its subscription. Email and lesson views remain available. Web Push stays off in production until the two decisions required by [ADR-0015](../decisions/0015-web-push.md) are recorded and the owner separately approves activation (slice 10.4, pending owner review).
+
 Specified in [notifications](../../knowledge/specs/notifications.md).
 
 ## FR-14 Files

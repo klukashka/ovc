@@ -650,6 +650,23 @@ Settings redesign texts, pending owner review. Existing section names, Save / Sa
 
 Slice 4. Email notification texts in the app: the email groups, Settings → Notifications, the unsubscribe page and the sign-out messages. The in-app notification texts were replaced by [Recent updates](#recent-updates) (pending owner review).
 
+**Device notifications** (slice 10.4, pending owner review):
+
+| Element | English | Русский |
+|---|---|---|
+| Heading | Notifications on this device | Уведомления на этом устройстве |
+| Enable | Turn on device notifications | Включить уведомления на устройстве |
+| Disable | Turn off device notifications | Выключить уведомления на устройстве |
+| On | Device notifications are on. | Уведомления на устройстве включены. |
+| Off | Device notifications are off. | Уведомления на устройстве выключены. |
+| Permission denied | Allow notifications for OVC in your browser or system settings, then try again. | Разрешите уведомления для OVC в настройках браузера или системы и попробуйте ещё раз. |
+| Unavailable | This browser cannot turn on device notifications here. | В этом браузере здесь нельзя включить уведомления. |
+| Save failure | Could not save device notifications. Try again. | Не удалось сохранить настройку уведомлений. Попробуйте ещё раз. |
+| Home Screen guide | On iPhone or iPad with iOS or iPadOS 16.4 or later, open OVC in Safari, tap Share and Add to Home Screen. Open OVC from its icon, then turn on device notifications in Settings. Messages show only a short, general notice. Email preferences are separate. | На iPhone или iPad с iOS или iPadOS 16.4 и новее откройте OVC в Safari, нажмите «Поделиться» и «На экран „Домой“». Запустите OVC с ярлыка и включите уведомления в настройках. В уведомлении виден только короткий общий текст. Почта настраивается отдельно. |
+| Reminder | A lesson reminder from OVC | Напоминание об уроке от OVC |
+| Lesson moved, cancelled or series changed | A schedule update from OVC | Изменение в расписании от OVC |
+| Fallback | A notification from OVC | Уведомление от OVC |
+
 **Email groups,** in Settings → Notifications and on the unsubscribe page, each with the one-line description Settings shows below its name:
 
 | Group | English | Русский | Description (English) | Description (Русский) |
