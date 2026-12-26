@@ -589,7 +589,7 @@ func (s *Service) PurgeUploadsOf(ctx context.Context, repos repositories.Reposit
 
 var deletableKeyPrefixes = []string{
 	domain.ReceiptKeyPrefix, domain.AvatarKeyPrefix, domain.ChatKeyPrefix, domain.LibraryKeyPrefix, domain.PromptImageKeyPrefix, domain.AnswerKeyPrefix,
-	domain.CorrectedKeyPrefix,
+	domain.CorrectedKeyPrefix, domain.WhiteboardKeyPrefix,
 }
 
 func (s *Service) DeleteObject(ctx context.Context, row repositories.ClaimedOutboxRow, now time.Time) (domain.OutboxDoneReason, error) {

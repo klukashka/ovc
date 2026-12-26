@@ -121,12 +121,13 @@ func VariableNames() []string {
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
 		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varOperatorAddress, varPublishOperator, varCloudProcessor, varMailProcessor, varBankStorage, varPreviewDirectory, varRendererSocket, varRendererImageID,
-	}, storageVariableNames()...)
+	}, append(storageVariableNames(), whiteboardBridgeVariables()...)...)
 }
 
 type Lookup func(name string) (string, bool)
 
 type Settings struct {
+	WhiteboardBridge               WhiteboardBridgeSettings
 	YandexIDClient                 string
 	VKIDClient                     string
 	ProgramPreviewDir              string
@@ -325,6 +326,9 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 		presentationProvider = ""
 	}
 	settings.MeetingProvider = provider
+	if process == ProcessAPI {
+		problems = append(problems, settings.loadWhiteboardBridge(lookup)...)
+	}
 	if provider == MeetingProviderBBB {
 		secret, _ := lookup(varBBBSecret)
 		endpoint, _ := lookup(varBBBURL)
