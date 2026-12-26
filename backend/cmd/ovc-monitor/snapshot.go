@@ -15,6 +15,7 @@ import (
 
 const freshness = 30 * time.Second
 const sampleLimit = 4096
+const webFreshness = 150 * time.Second
 
 var limits = map[string]int64{
 	"at": 1 << 40, "users": 1e8, "online": 1e8, "rooms": 4, "lessons": 1e7, "apiMs": 600000, "queue": 1e7,
@@ -24,8 +25,10 @@ var limits = map[string]int64{
 }
 
 type sample struct {
-	at   time.Time
-	body []byte
+	at             time.Time
+	body           []byte
+	webExpires     time.Time
+	bodyWithoutWeb []byte
 }
 type cache struct {
 	latest      atomic.Pointer[sample]
@@ -34,6 +37,17 @@ type cache struct {
 
 func (s *sample) valid(now time.Time) bool {
 	return s != nil && !now.Before(s.at) && now.Sub(s.at) < freshness
+}
+
+func (s *sample) response(now time.Time, timedWeb bool) (body []byte, webRemaining time.Duration) {
+	if s.webExpires.IsZero() {
+		return s.body, 0
+	}
+	remaining := s.webExpires.Sub(now).Truncate(time.Millisecond)
+	if !timedWeb || remaining <= 0 {
+		return s.bodyWithoutWeb, 0
+	}
+	return s.body, remaining
 }
 
 func parse(raw []byte) *sample {
@@ -46,8 +60,16 @@ func parse(raw []byte) *sample {
 	}
 	fields := make(map[string]*int64, len(limits))
 	hasReading := false
+	hasOtherReading := false
+	var webAt *int64
 	for dec.More() {
 		k, err := dec.Token()
+		if err == nil && k == "webAt" {
+			if webAt != nil || dec.Decode(&webAt) != nil || webAt == nil || *webAt <= 0 {
+				return nil
+			}
+			continue
+		}
 		name, ok := k.(string)
 		max, known := limits[name]
 		_, seen := fields[name]
@@ -59,6 +81,7 @@ func parse(raw []byte) *sample {
 			return nil
 		}
 		hasReading = hasReading || name != "at" && value != nil
+		hasOtherReading = hasOtherReading || name != "at" && name != "web" && value != nil
 		fields[name] = value
 	}
 	if t, err := dec.Token(); err != nil || t != json.Delim('}') || len(fields) != len(limits) {
@@ -71,11 +94,26 @@ func parse(raw []byte) *sample {
 	if users != nil && online != nil && *online > *users || meet != nil && *meet == 3 && rooms != nil && *rooms != 0 {
 		return nil
 	}
+	at := *fields["at"]
+	if webAt != nil && (fields["web"] == nil || *webAt > at || at-*webAt >= int64(webFreshness/time.Second)) {
+		return nil
+	}
 	body, err := json.Marshal(fields)
 	if err != nil {
 		return nil
 	}
-	return &sample{time.Unix(*fields["at"], 0), body}
+	result := &sample{at: time.Unix(at, 0), body: body}
+	if webAt != nil {
+		result.webExpires = time.Unix(*webAt, 0).Add(webFreshness)
+		if hasOtherReading {
+			fields["web"] = nil
+			result.bodyWithoutWeb, err = json.Marshal(fields)
+			if err != nil {
+				return nil
+			}
+		}
+	}
+	return result
 }
 func readSample(path string) *sample {
 	raw, err := readRegular(path, sampleLimit)

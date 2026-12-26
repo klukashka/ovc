@@ -31,7 +31,7 @@ const levels = [
   local('Сбой', 'Down'),
   local('Спит', 'Asleep'),
 ];
-let current, expiry, timer, active;
+let current, expiry, webExpiry, timer, active;
 let samples = [];
 let host = 'main';
 let monitoring = false;
@@ -215,6 +215,7 @@ function render() {
   draw();
 }
 function unavailable() {
+  clearTimeout(webExpiry);
   current = null;
   if (node('content').contains(document.activeElement))
     node(monitoring ? 'monitor' : 'overview').focus({ preventScroll: true });
@@ -222,6 +223,7 @@ function unavailable() {
   node('stamp').textContent = '';
   node('notice').textContent = local('Нет свежих данных. Показатели скрыты.', 'No fresh data. Metrics hidden.');
 }
+const hasReadings = (sample) => Object.entries(sample).some(([key, value]) => key !== 'at' && value !== null);
 async function update() {
   if (document.hidden) return;
   const request = new AbortController();
@@ -230,14 +232,33 @@ async function update() {
   const start = performance.now();
   const wall = Date.now();
   try {
-    const res = await fetch('/snapshot', { cache: 'no-store', redirect: 'error', signal: request.signal });
+    const res = await fetch('/snapshot', {
+      cache: 'no-store',
+      headers: { 'X-OVC-Web-TTL': '1' },
+      redirect: 'error',
+      signal: request.signal,
+    });
     if (!res.ok) throw Error();
     const s = await res.json();
     if (active !== request) return;
-    const left = Number(res.headers.get('X-Remaining-Ms')) - Math.max(performance.now() - start, Date.now() - wall);
+    const elapsed = Math.max(performance.now() - start, Date.now() - wall);
+    const left = Number(res.headers.get('X-Remaining-Ms')) - elapsed;
     if (!(left > 0 && left <= 30000)) throw Error();
     clearTimeout(expiry);
     expiry = setTimeout(unavailable, left);
+    clearTimeout(webExpiry);
+    const webRemaining = res.headers.get('X-Web-Remaining-Ms');
+    if (webRemaining !== null) {
+      const webLeft = Number(webRemaining) - elapsed;
+      if (webLeft > 0 && webLeft < left) {
+        webExpiry = setTimeout(() => {
+          s.web = null;
+          if (hasReadings(s)) render();
+          else unavailable();
+        }, webLeft);
+      } else if (!(webLeft > 0)) s.web = null;
+    }
+    if (!hasReadings(s)) throw Error();
     if (samples.length && samples.at(-1).at > s.at) samples = [];
     samples = samples.filter((v) => s.at - v.at < 1800 && v.at !== s.at).slice(-179);
     samples.push(s);

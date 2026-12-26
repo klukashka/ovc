@@ -25,6 +25,7 @@ var errOversize = errors.New("snapshot exceeds size limit")
 
 type config struct {
 	output, disk, network string
+	webHealth             string
 }
 
 type snapshot struct {
@@ -36,6 +37,7 @@ type snapshot struct {
 	APIMs      *int64  `json:"apiMs"`
 	Queue      *int64  `json:"queue"`
 	Web        *int64  `json:"web"`
+	WebAt      *int64  `json:"webAt,omitempty"`
 	Database   *int64  `json:"database"`
 	Storage    *int64  `json:"storage"`
 	Meet       *int64  `json:"meet"`
@@ -51,10 +53,17 @@ type snapshot struct {
 }
 
 func settings(args []string) (config, error) {
-	if len(args) != 3 || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) || !interfaceName.MatchString(args[2]) {
+	if (len(args) != 3 && len(args) != 4) || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) || !interfaceName.MatchString(args[2]) {
 		return config{}, errConfiguration
 	}
-	return config{output: filepath.Clean(args[0]), disk: filepath.Clean(args[1]), network: args[2]}, nil
+	c := config{output: filepath.Clean(args[0]), disk: filepath.Clean(args[1]), network: args[2]}
+	if len(args) == 4 {
+		if !filepath.IsAbs(args[3]) {
+			return config{}, errConfiguration
+		}
+		c.webHealth = filepath.Clean(args[3])
+	}
+	return c, nil
 }
 
 func publish(path string, sample snapshot) (result error) {
@@ -99,10 +108,13 @@ func collect(ctx context.Context, c config, logger *slog.Logger, wall clock.Syst
 		at := wall.Now()
 		next := readCounters(at, c.network)
 		sample := readings(previous, next, c.disk)
+		if web := readWebHealth(c.webHealth, at); web != nil {
+			sample.Web, sample.WebAt = web.Web, &web.At
+		}
 		available := availableSources(sample)
 		if !reported || available != last {
 			logger.Info("monitor.collector.sources", "cpu_available", available.cpu, "memory_available", available.memory,
-				"disk_available", available.disk, "outbound_available", available.outbound)
+				"disk_available", available.disk, "outbound_available", available.outbound, "web_available", available.web)
 			last, reported = available, true
 		}
 		if err := publish(c.output, sample); err != nil {
