@@ -236,6 +236,58 @@ for (const name of ['Я ученик. Как присоединиться?', '1 
 
     await expect(page.getByRole('button', { name: 'Понятно' })).toBeFocused();
   });
+  for (const width of [1440, 360]) {
+    test(`the example dialog for ${name} keeps words intact at ${String(width)}px`, async ({ page }): Promise<void> => {
+      await page.setViewportSize({ width, height: 850 });
+      await openWelcome(page);
+      const dialog = page.getByRole('dialog');
+
+      await page.getByRole('button', { name, exact: true }).click();
+
+      await expect(dialog.locator('p')).toHaveCount(3);
+      await page.evaluate(async (): Promise<void> => {
+        await document.fonts.ready;
+      });
+      const layout = await dialog.evaluate(
+        (element): { wholeWords: boolean; gap: number; closeOffset: number; fits: boolean } => {
+          const title = element.querySelector('h2');
+          const text = title?.firstChild;
+          const first = element.querySelector('p');
+          const close = element.querySelector('button');
+          if (!title || !text || !first || !close) throw new Error('Missing dialog content');
+          const range = document.createRange();
+          const words = [...(text.textContent ?? '').matchAll(/\S+/gu)];
+          const box = title.getBoundingClientRect();
+          return {
+            wholeWords:
+              words.length > 0 &&
+              words.every((word): boolean => {
+                range.setStart(text, word.index);
+                range.setEnd(text, word.index + word[0].length);
+                return new Set(Array.from(range.getClientRects(), (rect): number => Math.round(rect.top))).size === 1;
+              }),
+            gap: first.getBoundingClientRect().top - box.bottom,
+            closeOffset: Math.abs(close.getBoundingClientRect().top - box.top),
+            fits: element.scrollWidth <= element.clientWidth,
+          };
+        },
+      );
+      expect(layout.wholeWords).toBe(true);
+      expect(layout.gap).toBeGreaterThanOrEqual(12);
+      expect(layout.closeOffset).toBeLessThanOrEqual(10);
+      expect(layout.fits).toBe(true);
+    });
+  }
+  test(`the scrolling example dialog for ${name} starts at its heading`, async ({ page }): Promise<void> => {
+    await page.setViewportSize({ width: 360, height: 240 });
+    await openWelcome(page);
+    const heading = page.getByRole('dialog').getByRole('heading');
+
+    await page.getByRole('button', { name, exact: true }).click();
+
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport({ ratio: 0.95 });
+  });
   test(`closing the example dialog restores focus to ${name}`, async ({ page }): Promise<void> => {
     await openWelcome(page);
     const opener = page.getByRole('button', { name, exact: true });

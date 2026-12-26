@@ -125,7 +125,7 @@ export const welcomeTexts = {
     'Check each student’s balance and lesson history. Students can report a payment and attach a receipt for you to confirm.',
   joinTitle: 'How to join your tutor',
   joinBody:
-    'Students must be at least 14. If you are 14–17 and do not yet have full legal capacity, show the documents listed in the user agreement to your legal representative before signing up. They must know about your participation and agree to it. Open your invitation or enter your tutor code at sign-up. Already registered? Add the code under My tutors.',
+    'Students must be at least 14. If you are 14–17 and do not yet have full legal capacity, show the documents listed in the user agreement to your legal representative before signing up. They must know about your participation and agree to it.\n\nOpen your invitation or enter your tutor code at sign-up.\n\nAlready registered? Add the code under My tutors.',
   chatTitle: 'Sample chat',
   from1: 'Sasha · 17:42',
   message1: 'Hi! Are we meeting at six today?',
