@@ -1,0 +1,8 @@
+add table ip ovc_monitor_https
+flush table ip ovc_monitor_https
+table ip ovc_monitor_https {
+    chain incoming {
+        type nat hook prerouting priority -110; policy accept;
+        iifname "wg-ovc" ip saddr 10.203.83.2 ip daddr 10.203.83.1 tcp dport 443 dnat to 10.203.83.1:8443
+    }
+}
