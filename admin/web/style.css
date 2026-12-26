@@ -236,6 +236,11 @@ strong {
   letter-spacing: -1px;
   margin-top: 8px;
 }
+.reading-unavailable {
+  color: var(--muted);
+  font-size: 16px;
+  letter-spacing: normal;
+}
 canvas:not([hidden]) {
   display: block;
   width: 100%;
@@ -251,6 +256,9 @@ canvas:not([hidden]) {
 }
 .service span {
   font-size: 14px;
+  color: var(--muted);
+}
+.service .ok {
   color: var(--ok);
 }
 .service .degraded {
@@ -258,9 +266,6 @@ canvas:not([hidden]) {
 }
 .service .down {
   color: var(--bad);
-}
-.service .sleep {
-  color: var(--muted);
 }
 section p {
   margin-top: 8px;

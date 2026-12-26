@@ -44,7 +44,8 @@ func parse(raw []byte) *sample {
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return nil
 	}
-	fields := make(map[string]int64, len(limits))
+	fields := make(map[string]*int64, len(limits))
+	hasReading := false
 	for dec.More() {
 		k, err := dec.Token()
 		name, ok := k.(string)
@@ -54,22 +55,27 @@ func parse(raw []byte) *sample {
 			return nil
 		}
 		var value *int64
-		if dec.Decode(&value) != nil || value == nil || *value < 0 || *value > max {
+		if dec.Decode(&value) != nil || value == nil && name == "at" || value != nil && (*value < 0 || *value > max) {
 			return nil
 		}
-		fields[name] = *value
+		hasReading = hasReading || name != "at" && value != nil
+		fields[name] = value
 	}
 	if t, err := dec.Token(); err != nil || t != json.Delim('}') || len(fields) != len(limits) {
 		return nil
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) || fields["online"] > fields["users"] || fields["meet"] == 3 && fields["rooms"] != 0 {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) || !hasReading {
+		return nil
+	}
+	users, online, meet, rooms := fields["users"], fields["online"], fields["meet"], fields["rooms"]
+	if users != nil && online != nil && *online > *users || meet != nil && *meet == 3 && rooms != nil && *rooms != 0 {
 		return nil
 	}
 	body, err := json.Marshal(fields)
 	if err != nil {
 		return nil
 	}
-	return &sample{time.Unix(fields["at"], 0), body}
+	return &sample{time.Unix(*fields["at"], 0), body}
 }
 func readSample(path string) *sample {
 	raw, err := readRegular(path, sampleLimit)
