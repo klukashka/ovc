@@ -75,7 +75,7 @@ func (t downloadTokens) receiptToken(claims downloadClaims, role domain.Role, vi
 		code = financeRecordCode
 	case domain.ReferenceMessage, domain.ReferenceAnswer, domain.ReferenceReviewItem, domain.ReferenceMaterial,
 		domain.ReferenceTemplate, domain.ReferenceIssueSnapshot, domain.ReferenceLesson, domain.ReferenceSeries,
-		domain.ReferenceAvatar, domain.ReferenceBankTask, domain.ReferenceSharedTask:
+		domain.ReferenceAvatar, domain.ReferenceBankTask, domain.ReferenceSharedTask, domain.ReferenceWhiteboard:
 		return "", errUnmintableReference
 	default:
 		return "", errUnmintableReference

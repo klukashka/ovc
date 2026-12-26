@@ -207,6 +207,7 @@ func (r *router) registerAll(readiness ReadinessFunc) {
 	r.registerFinance()
 	r.registerChat()
 	r.registerLibrary()
+	r.registerWhiteboards()
 	r.registerBank()
 	r.registerIssues()
 	r.registerSubmissions()
