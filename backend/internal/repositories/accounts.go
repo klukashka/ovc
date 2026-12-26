@@ -186,6 +186,11 @@ func (r Sessions) ByID(ctx context.Context, id domain.SessionID) (Session, error
 	return one(session, err, "session by id")
 }
 
+func (r Sessions) ForBoardShare(ctx context.Context, id domain.SessionID) (dbgen.GetSessionForBoardShareRow, error) {
+	session, err := r.queries.GetSessionForBoardShare(ctx, id)
+	return one(session, err, "lock session for board")
+}
+
 func (r Sessions) Principal(ctx context.Context, id domain.SessionID) (SessionPrincipal, error) {
 	principal, err := r.queries.GetSessionPrincipal(ctx, id)
 	return one(principal, err, "session principal")

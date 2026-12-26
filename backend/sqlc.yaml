@@ -10,6 +10,31 @@ sql:
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         overrides:
+          - column: whiteboard_room_sessions.meeting_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: MeetingID
+          - column: whiteboard_room_sessions.session_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: SessionID
+          - column: whiteboard_room_sessions.participant_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: ParticipantID
+          - column: whiteboards.attachment_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: AttachmentID
+          - column: whiteboards.tutor_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: whiteboards.source_lesson_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: LessonID
+              pointer: true
           - column: morning_summaries.tutor_id
             go_type:
               import: ovc/backend/internal/domain
