@@ -15,9 +15,12 @@ import (
 	"os"
 	"ovc/backend/internal/core"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,16 +28,18 @@ import (
 )
 
 var errDenied = errors.New("invalid monitor configuration")
+var dnsName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 type config struct {
 	bind                            netip.AddrPort
 	peer                            netip.Addr
 	cert, key, input, assets, fonts string
+	name                            string
 }
 
 func private(ip netip.Addr) bool { return ip.Is4() && (ip.IsLoopback() || ip.IsPrivate()) }
 func settings(args []string) (config, error) {
-	if len(args) != 7 {
+	if len(args) != 7 && len(args) != 8 {
 		return config{}, errDenied
 	}
 	bind, e := netip.ParseAddrPort(args[0])
@@ -42,11 +47,21 @@ func settings(args []string) (config, error) {
 	if e != nil || f != nil || bind.Port() == 0 || !private(bind.Addr()) || !private(peer) || peer.IsLoopback() != bind.Addr().IsLoopback() {
 		return config{}, errDenied
 	}
-	return config{bind, peer, args[2], args[3], args[4], args[5], args[6]}, nil
+	c := config{bind: bind, peer: peer, cert: args[2], key: args[3], input: args[4], assets: args[5], fonts: args[6]}
+	if len(args) == 8 {
+		c.name = args[7]
+		if len(c.name) > 253 || !dnsName.MatchString(c.name) {
+			return config{}, errDenied
+		}
+	}
+	return c, nil
 }
 func security(c config) (*tls.Config, error) {
 	pair, err := tls.LoadX509KeyPair(c.cert, c.key)
 	if err != nil || pair.Leaf == nil || pair.Leaf.VerifyHostname(c.bind.Addr().String()) != nil {
+		return nil, errDenied
+	}
+	if c.name != "" && !slices.Contains(pair.Leaf.DNSNames, c.name) {
 		return nil, errDenied
 	}
 	return &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13, SessionTicketsDisabled: true}, nil
@@ -112,11 +127,14 @@ func assets(c config) (map[string]asset, error) {
 	}
 	return files, nil
 }
-func authority(host, bind string) bool {
-	return host == bind || host+":443" == bind
+func authority(host, bind, name string) bool {
+	if host == bind || host+":443" == bind {
+		return true
+	}
+	return name != "" && (strings.EqualFold(host, name) || strings.EqualFold(host, name+":443"))
 }
 
-func viewer(bind string, files map[string]asset, data *cache) http.Handler {
+func viewer(bind, name string, files map[string]asset, data *cache) http.Handler {
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := core.NewRandomID()
@@ -138,7 +156,7 @@ func viewer(bind string, files map[string]asset, data *cache) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		site := r.Header.Get("Sec-Fetch-Site")
-		if !authority(r.Host, bind) || r.Method != "GET" || r.RequestURI != r.URL.Path || r.ContentLength != 0 || r.TLS == nil || site != "" && site != "none" && site != "same-origin" {
+		if !authority(r.Host, bind, name) || r.Method != "GET" || r.RequestURI != r.URL.Path || r.ContentLength != 0 || r.TLS == nil || site != "" && site != "none" && site != "same-origin" {
 			w.WriteHeader(403)
 			return
 		}
@@ -204,7 +222,7 @@ func server(c config, data *cache, logging *core.Logging) (*http.Server, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &http.Server{TLSConfig: tc, Handler: viewer(c.bind.String(), files, data), ErrorLog: logging.ServerErrorLog("monitor.http.error"), ReadTimeout: 4 * time.Second, ReadHeaderTimeout: 3 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192}, nil
+	return &http.Server{TLSConfig: tc, Handler: viewer(c.bind.String(), c.name, files, data), ErrorLog: logging.ServerErrorLog("monitor.http.error"), ReadTimeout: 4 * time.Second, ReadHeaderTimeout: 3 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192}, nil
 }
 func run(logging *core.Logging) error {
 	c, err := settings(os.Args[1:])

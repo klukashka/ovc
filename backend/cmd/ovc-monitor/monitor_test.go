@@ -180,6 +180,27 @@ func TestNetworkPolicy(t *testing.T) {
 	}
 }
 
+func TestNamedSettings(t *testing.T) {
+	const approved = "admin.example.test"
+	names := []string{approved, "", "*.example.test", "https://admin.example.test", "admin.example.test:443", "10.0.0.1"}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			args := []string{"10.0.0.1:8443", "10.0.0.2", "a", "b", "c", "d", "e", name}
+
+			c, err := settings(args)
+
+			if name == approved {
+				require(t, err)
+				if c.name != approved {
+					t.Fatal("dedicated hostname was ignored")
+				}
+			} else if !errors.Is(err, errDenied) {
+				t.Errorf("accepted invalid hostname %q", name)
+			}
+		})
+	}
+}
+
 type identity struct {
 	cert  *x509.Certificate
 	key   ed25519.PrivateKey
@@ -197,6 +218,7 @@ func issue(t *testing.T, dir string, serial int64, issuer *identity) identity {
 		issuer = &identity{cert: leaf, key: key}
 	} else {
 		leaf.IPAddresses = []net.IP{net.IPv4(127, 0, 0, 1)}
+		leaf.DNSNames = []string{"admin.example.test"}
 		leaf.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 	}
 	raw, err := x509.CreateCertificate(rand.Reader, leaf, issuer.cert, pub, issuer.key)
@@ -210,6 +232,19 @@ func issue(t *testing.T, dir string, serial int64, issuer *identity) identity {
 	require(t, os.WriteFile(path+".key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0600))
 	return identity{cert, key, [2]string{path, path + ".key"}}
 }
+func TestSecurityRequiresNamedSAN(t *testing.T) {
+	dir := t.TempDir()
+	ca := issue(t, dir, 1, nil)
+	site := issue(t, dir, 2, &ca)
+	c := config{bind: netip.MustParseAddrPort("127.0.0.1:8443"), cert: site.paths[0], key: site.paths[1], name: "other.example.test"}
+
+	_, err := security(c)
+
+	if !errors.Is(err, errDenied) {
+		t.Fatal("accepted an HTTPS certificate without the configured hostname")
+	}
+}
+
 func TestPrivateListener(t *testing.T) {
 	dir := t.TempDir()
 	ca := issue(t, dir, 1, nil)
@@ -217,7 +252,7 @@ func TestPrivateListener(t *testing.T) {
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
 	require(t, err)
 	bind := netip.MustParseAddrPort(listener.Addr().String())
-	c := config{bind, bind.Addr(), site.paths[0], site.paths[1], filepath.Join(dir, "sample"), "../../../admin/web", dir}
+	c := config{bind: bind, peer: bind.Addr(), cert: site.paths[0], key: site.paths[1], input: filepath.Join(dir, "sample"), assets: "../../../admin/web", fonts: dir, name: "admin.example.test"}
 	for _, subset := range []string{"latin", "cyrillic"} {
 		for _, weight := range []string{"400", "500", "600"} {
 			require(t, os.WriteFile(filepath.Join(dir, "golos-text-"+subset+"-"+weight+"-normal.woff2"), []byte("fixture"), 0600))
@@ -240,11 +275,13 @@ func TestPrivateListener(t *testing.T) {
 	})
 	roots := x509.NewCertPool()
 	roots.AddCert(ca.cert)
-	request := func(trust *x509.CertPool, method, path string) (int, error) {
+	request := func(trust *x509.CertPool, method, path, serverName, host string) (int, error) {
 		tc := &tls.Config{RootCAs: trust, MinVersion: tls.VersionTLS13}
 		client := http.Client{Transport: &http.Transport{TLSClientConfig: tc, DisableKeepAlives: true}, Timeout: 3 * time.Second}
 		r, err := http.NewRequestWithContext(t.Context(), method, "https://"+bind.String()+path, nil)
 		require(t, err)
+		tc.ServerName = serverName
+		r.Host = host
 		res, err := client.Do(r)
 		if err != nil {
 			return 0, err
@@ -255,14 +292,16 @@ func TestPrivateListener(t *testing.T) {
 		return res.StatusCode, nil
 	}
 	trustedRequest := func(method, path string) int {
-		code, err := request(roots, method, path)
+		code, err := request(roots, method, path, "", bind.String())
 		require(t, err)
 		return code
 	}
 	require(t, os.WriteFile(c.input, fixture(t, (clock.System{}).Now()), 0600))
 	data.refresh(c.input)
 
-	_, untrusted := request(x509.NewCertPool(), "GET", "/")
+	_, untrusted := request(x509.NewCertPool(), "GET", "/", "", bind.String())
+	named, namedErr := request(roots, "GET", "/snapshot", c.name, c.name)
+	foreign, foreignErr := request(roots, "GET", "/snapshot", c.name, "foreign.example.test")
 	allowed := trustedRequest("GET", "/")
 	write := trustedRequest("POST", "/snapshot")
 	unknown := trustedRequest("GET", "/users")
@@ -271,6 +310,9 @@ func TestPrivateListener(t *testing.T) {
 	data.refresh(c.input)
 	missing := trustedRequest("GET", "/snapshot")
 
+	if namedErr != nil || named != http.StatusOK || foreignErr != nil || foreign != http.StatusForbidden {
+		t.Fatalf("unexpected HTTPS authority result: approved (%d, %v), foreign (%d, %v)", named, namedErr, foreign, foreignErr)
+	}
 	if !errors.As(untrusted, new(x509.UnknownAuthorityError)) || allowed != 200 || write != 403 || unknown != 404 || cached != 200 || missing != 503 {
 		t.Fatal(untrusted, allowed, write, unknown, cached, missing)
 	}
@@ -278,12 +320,31 @@ func TestPrivateListener(t *testing.T) {
 
 func TestAuthority(t *testing.T) {
 	bind := "10.0.0.5:443"
-	implicit := authority("10.0.0.5", bind)
-	explicit := authority(bind, bind)
-	foreign := authority("10.0.0.50", bind)
-	otherPort := authority("10.0.0.5", "10.0.0.5:8443")
+	implicit := authority("10.0.0.5", bind, "")
+	explicit := authority(bind, bind, "")
+	foreign := authority("10.0.0.50", bind, "")
+	otherPort := authority("10.0.0.5", "10.0.0.5:8443", "")
 	if !implicit || !explicit || foreign || otherPort {
 		t.Fatal("unexpected HTTPS authority decision")
+	}
+}
+
+func TestNamedAuthority(t *testing.T) {
+	const name = "admin.example.test"
+	for _, c := range []struct {
+		host string
+		want bool
+	}{
+		{name, true}, {"Admin.example.test:443", true}, {name + ":8443", false},
+		{name + ".other.test", false}, {"other.test", false}, {"", false},
+	} {
+		t.Run(c.host, func(t *testing.T) {
+			allowed := authority(c.host, "10.0.0.5:8443", name)
+
+			if allowed != c.want {
+				t.Errorf("authority %q allowed=%t, want %t", c.host, allowed, c.want)
+			}
+		})
 	}
 }
 
@@ -369,7 +430,7 @@ func TestReadOnlyRoutes(t *testing.T) {
 	data := new(cache)
 	now := (clock.System{}).Now()
 	data.latest.Store(parse(fixture(t, now)))
-	handler := viewer("10.0.0.1:443", nil, data)
+	handler := viewer("10.0.0.1:443", "", nil, data)
 	for _, c := range []struct {
 		name, host, path, site string
 		code                   int
