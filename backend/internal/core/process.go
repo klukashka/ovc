@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 )
 
@@ -47,7 +48,12 @@ func LogStarted(ctx context.Context, logger *slog.Logger, process Process, setti
 }
 
 func LogFailed(ctx context.Context, logger *slog.Logger, process Process, err error) {
-	logger.LogAttrs(ctx, slog.LevelError, "process.failed", slog.String("process", string(process)), slog.String("kind", ErrorKind(err)))
+	attributes := []slog.Attr{slog.String("process", string(process)), slog.String("kind", ErrorKind(err))}
+	var refusal *TestControlRefusal
+	if errors.As(err, &refusal) && refusal.WebPush {
+		attributes = append(attributes, slog.String("setting", varWebPush), slog.String("reason", refusal.Problem))
+	}
+	logger.LogAttrs(ctx, slog.LevelError, "process.failed", attributes...)
 }
 
 func LogStopped(ctx context.Context, logger *slog.Logger, process Process, reason string) {

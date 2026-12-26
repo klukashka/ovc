@@ -360,6 +360,11 @@ func newAuthHarnessConfigured(
 		Exports:     exportService,
 		Meetings:    lifecycle,
 	}
+	if settings.WebPush.Enabled {
+		options.Push = notifications.NewPushSubscriptions(notifications.PushSubscriptionDependencies{
+			Store: store, Clock: shared, Random: random, Cipher: cipher, Keys: keys, Logger: logger, Settings: settings.WebPush,
+		})
+	}
 	for _, hook := range hooks {
 		hook(&options, shared, logger, database)
 	}
@@ -1061,7 +1066,7 @@ func TestLogoutRevokesTheSessionAndLogoutAllEverySession(t *testing.T) {
 
 func TestEveryOperationDeclaresAnAudience(t *testing.T) {
 	t.Parallel()
-	h := newAuthHarness(t)
+	h := newPushHarness(t)
 	document, err := api.OpenAPIDocument()
 	if err != nil {
 		t.Fatal(err)

@@ -162,6 +162,22 @@ func TestTestControlRefusesNonTestDatabaseNames(t *testing.T) {
 	}
 }
 
+func TestPushDatabaseGuardChecksActualConnectedName(t *testing.T) {
+	t.Parallel()
+	production := testdb.NewNamed(t, "ovc_"+core.NewRandomID()[:8]+"_prod", false)
+	settings := core.Settings{
+		DatabaseURL: core.NewSecret("postgres://ovc@127.0.0.1/ovc_test"),
+		WebPush:     core.WebPushSettings{Enabled: true},
+	}
+
+	err := core.VerifyTestControlDatabase(context.Background(), settings, production.Pool)
+
+	var refusal *core.TestControlRefusal
+	if !errors.As(err, &refusal) || !refusal.WebPush {
+		t.Fatalf("expected a refusal for the actual database name, got %v", err)
+	}
+}
+
 func TestTestControlChecksEveryDatabaseHostBeforeConnecting(t *testing.T) {
 	cases := map[string]struct {
 		url     string

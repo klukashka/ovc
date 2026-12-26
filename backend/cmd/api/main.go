@@ -193,6 +193,10 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	if err != nil {
 		return err
 	}
+	push, err := startup.NewPushSubscriptions(logging.Logger, settings, database, source, random)
+	if err != nil {
+		return err
+	}
 	chatService := startup.NewChat(logging.Logger, database, source, random, fileService)
 	defer chatService.Close()
 	libraryService, err := startup.NewLibrary(logging.Logger, settings, database, source, random, fileService)
@@ -232,6 +236,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		Schedule:    scheduleService,
 		Finance:     financeService,
 		Preferences: preferences,
+		Push:        push,
 		Inbox:       startup.NewInbox(logging.Logger, database, source),
 		Chat:        chatService,
 		Library:     libraryService,
