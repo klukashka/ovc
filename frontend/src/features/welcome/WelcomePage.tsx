@@ -1,4 +1,4 @@
-import { type ReactElement, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMediaQuery, useThemeChoice, wideLayoutQuery } from '../../app/context.ts';
 import { useTranslation } from 'react-i18next';
@@ -224,7 +224,20 @@ function WelcomeContent(): ReactElement {
   const [panel, setPanel] = useState<'join' | 'chat' | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const example = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const dialog = title.current?.closest('dialog');
+    if (panel !== null && dialog?.open) {
+      if (dialog.scrollHeight > dialog.clientHeight) {
+        dialog.scrollTop = 0;
+      } else {
+        close.current?.focus();
+      }
+    }
+  }, [panel]);
+
   return (
     <div className="welcome">
       <SectionLinks />
@@ -291,13 +304,15 @@ function WelcomeContent(): ReactElement {
         busy={false}
         labelledBy="welcome-panel"
         returnFocus={opener}
-        initialFocus={close}
+        initialFocus={title}
         onClose={() => {
           setPanel(null);
         }}
       >
         <div className="bar">
-          <h2 id="welcome-panel">{t(panel === 'chat' ? 'welcome.chatTitle' : 'welcome.joinTitle')}</h2>
+          <h2 ref={title} tabIndex={-1} id="welcome-panel">
+            {t(panel === 'chat' ? 'welcome.chatTitle' : 'welcome.joinTitle')}
+          </h2>
           <CloseButton
             label={t('welcome.close')}
             onClick={() => {
@@ -313,7 +328,13 @@ function WelcomeContent(): ReactElement {
             </p>
           ))
         ) : (
-          <p className="my-4">{t('welcome.joinBody')}</p>
+          <div className="join-instructions">
+            {t('welcome.joinBody')
+              .split('\n\n')
+              .map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+          </div>
         )}
         <button
           type="button"
