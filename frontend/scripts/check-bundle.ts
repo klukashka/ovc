@@ -23,6 +23,7 @@ import {
   tutorOnlyFolders,
   unexpectedServedEntries,
 } from './bundle-budget.ts';
+import { pushWorkerEntry, pushWorkerFileName } from './push-worker.ts';
 
 const frontendRoot = resolve(import.meta.dirname, '..');
 const distRoot = resolve(frontendRoot, 'dist');
@@ -100,8 +101,19 @@ if (publicFiles.problems.length > 0) {
   process.stderr.write(`${publicFiles.problems.join('\n')}\n`);
   process.exit(1);
 }
-const unexpected = unexpectedServedEntries(servedEntries(distRoot), {
-  trackedPublicFiles: publicFiles.files,
+const worker = manifest.get(pushWorkerEntry);
+const entries = servedEntries(distRoot);
+if (
+  worker?.isEntry !== true ||
+  worker.file !== pushWorkerFileName ||
+  !entries.some(({ path, kind }) => path === worker.file && kind === 'file')
+) {
+  process.stderr.write('the build must emit the standalone push worker as /sw.js\n');
+  process.exit(1);
+}
+const rootFiles = new Set([...publicFiles.files, worker.file]);
+const unexpected = unexpectedServedEntries(entries, {
+  trackedPublicFiles: rootFiles,
   namedAssets: manifestNamedFiles(manifest),
 });
 if (unexpected.length > 0) {
