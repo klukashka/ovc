@@ -3,7 +3,7 @@
 - Status: owner decision, 2026-12-26, wording pending owner review
 - Reviewed: scope approved by the owner, final text pending
 - Decider: project owner
-- Related: [ADR-0008](0008-hosting-and-data-residency.md), [proposal 0014](../proposals/0014-private-monitor.md)
+- Related: [ADR-0008](0008-hosting-and-data-residency.md), [ADR-0033](0033-free-beta-exceptions.md#ssh-access), [proposal 0014](../proposals/0014-private-monitor.md)
 
 ## Context
 
@@ -28,3 +28,15 @@ Private networking, certificate rotation and loss of the device require an opera
 ## First implementation boundary
 
 The owner approved a separate executable in the existing Go module on 2026-12-26. Only Overview and Monitoring are in the first implementation. Approval of the interactive design does not authorize a privileged API, an additional operator device or production deployment. Further capabilities require a new decision before implementation. Wording pending owner review.
+
+## Host observations
+
+The owner approved implementing a separate Linux host collector and rehearsing it on an isolated stand. It publishes bounded host observations to the viewer's local input file under a separate operating system identity. Metrics whose sources are unavailable remain explicitly unknown. The collector makes no product database or provider calls. See the [deployment runbook](../../admin/README.md) for limits and activation checks. Approval to provision production networking, issue keys or deploy remains separate. Wording pending owner review.
+
+## WireGuard and the production readiness trial
+
+The owner approved a dedicated WireGuard tunnel for one owner Mac on 2026-12-26, wording pending owner review. Once separately authorized for provisioning, the application host may accept one public IPv4 UDP listener for WireGuard. This is a scoped network exception alongside [ADR-0033](0033-free-beta-exceptions.md#ssh-access). The private HTTPS listener accepts only the Mac's tunnel address on the tunnel interface and still requires the pinned mTLS client identity. The peers route only the opposite tunnel address. The deployment adds no forwarding or address translation and keeps the site's existing routes, ingress and SSH access. Restrict the public UDP source range where the Mac's connectivity permits. A new VPN peer or an unrestricted UDP source range needs a separate decision.
+
+The isolated container rehearsal is preliminary evidence for the collector and HTTPS boundary. With no spare Linux VM, verify the effective systemd controls and impact in a separately approved, time-limited trial on the application host. Use the combined limit of 5% of one core and 96 MiB. Compare p95 over two comparable windows of ordinary API traffic, with the monitor stopped and running. Use a temporary, bounded nginx timing log written only for selected API traffic. Its fields are a fixed read or write class, response status and duration. Keep the existing log policy and remove the temporary log at the end of the trial.
+
+The trial passes only with adequate samples, p95 at most 105% of baseline and within the applicable latency target, no new `5xx`, failed lesson joins or OOM events, and an independent availability signal. Stop the trial on a budget or availability breach. If observations are insufficient at the deadline, record the result as unverified and stop the monitor. The [runbook](../../admin/README.md) defines the checks and rollback. Approval of this decision does not authorize provisioning the network, changing nginx, issuing credentials, or installing or starting the service on the working VM.

@@ -8,6 +8,8 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -24,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -44,7 +47,7 @@ func TestInvalidSample(t *testing.T) {
 	now := (clock.System{}).Now()
 	good := fixture(t, now)
 	bad := [][]byte{nil, []byte("{}"), append(bytes.Clone(good), good...), bytes.Repeat([]byte{' '}, sampleLimit+1)}
-	for _, pair := range [][2]string{{`"web":0`, `"web":0,"web":0`}, {`"web":0`, `"address":1`}, {`"web":0`, `"web":null`}, {`"users":1248`, `"users":1`}, {`"meet":0`, `"meet":3`}, {`"mainCPU":32`, `"mainCPU":101`}} {
+	for _, pair := range [][2]string{{`"web":0`, `"web":0,"web":0`}, {`"web":0`, `"address":1`}, {`"web":0`, `"web":"up"`}, {`"users":1248`, `"users":1`}, {`"meet":0`, `"meet":3`}, {`"mainCPU":32`, `"mainCPU":101`}} {
 		bad = append(bad, bytes.Replace(good, []byte(pair[0]), []byte(pair[1]), 1))
 	}
 
@@ -57,6 +60,87 @@ func TestInvalidSample(t *testing.T) {
 
 	if len(accepted) != 0 {
 		t.Fatalf("accepted %v", accepted)
+	}
+}
+
+func TestPartialSamplePreservesUnknownAndZero(t *testing.T) {
+	raw := fixture(t, (clock.System{}).Now())
+	raw = bytes.Replace(raw, []byte(`"users":1248`), []byte(`"users":null`), 1)
+	raw = bytes.Replace(raw, []byte(`"mainCPU":32`), []byte(`"mainCPU":0`), 1)
+
+	got := parse(raw)
+
+	if got == nil || !bytes.Contains(got.body, []byte(`"users":null`)) || !bytes.Contains(got.body, []byte(`"mainCPU":0`)) {
+		t.Fatal("partial snapshot lost a reading or turned an unavailable value into zero")
+	}
+}
+
+func TestAllReadingsUnavailableClearsSnapshot(t *testing.T) {
+	now := (clock.System{}).Now()
+	data := new(cache)
+	data.latest.Store(parse(fixture(t, now)))
+	fields := make(map[string]*int64, len(limits))
+	for name := range limits {
+		fields[name] = nil
+	}
+	at := now.Unix()
+	fields["at"] = &at
+	raw, err := json.Marshal(fields)
+	require(t, err)
+	path := filepath.Join(t.TempDir(), "snapshot")
+	require(t, os.WriteFile(path, raw, 0600))
+
+	data.refresh(path)
+
+	if data.latest.Load() != nil {
+		t.Fatal("collector lost all sources but the previous sample survived")
+	}
+}
+
+func TestSnapshotReaderRefusesFIFO(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "snapshot")
+	require(t, syscall.Mkfifo(path, 0600))
+
+	got := readSample(path)
+
+	if got != nil {
+		t.Fatal("snapshot reader accepted a FIFO")
+	}
+}
+
+func TestSnapshotReaderAllowsAtomicReplacement(t *testing.T) {
+	now := (clock.System{}).Now()
+	raw := fixture(t, now)
+	dir := t.TempDir()
+	path, temp := filepath.Join(dir, "snapshot"), filepath.Join(dir, "next")
+	require(t, os.WriteFile(path, raw, 0600))
+	var writer sync.WaitGroup
+	wrote := make(chan error, 1)
+
+	writer.Go(func() {
+		for range 64 {
+			if err := os.WriteFile(temp, raw, 0600); err != nil {
+				wrote <- err
+				return
+			}
+			if err := os.Rename(temp, path); err != nil {
+				wrote <- err
+				return
+			}
+		}
+		wrote <- nil
+	})
+	var unavailable int
+	for range 64 {
+		if readSample(path) == nil {
+			unavailable++
+		}
+	}
+	writer.Wait()
+
+	require(t, <-wrote)
+	if unavailable != 0 {
+		t.Fatalf("valid snapshots were unavailable %d times", unavailable)
 	}
 }
 func TestFreshness(t *testing.T) {
@@ -305,11 +389,13 @@ func TestReadOnlyRoutes(t *testing.T) {
 			r.Host = c.host
 			r.TLS = state
 			r.Header.Set("Sec-Fetch-Site", c.site)
+			r.Header.Set("X-Request-ID", "client-provided-id")
 			w := httptest.NewRecorder()
 
 			handler.ServeHTTP(w, r)
 
-			if !validID.MatchString(w.Header().Get("X-Request-ID")) || w.Code != c.code || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") || w.Header().Get("Access-Control-Allow-Origin") != "" {
+			id, err := hex.DecodeString(w.Header().Get("X-Request-ID"))
+			if err != nil || len(id) != 16 || w.Code != c.code || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") || w.Header().Get("Access-Control-Allow-Origin") != "" {
 				t.Fatal("unexpected HTTP policy", w.Code)
 			}
 			if (c.code == 200) != (w.Body.Len() > 0 && w.Header().Get("X-Remaining-Ms") != "") {

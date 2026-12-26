@@ -1,0 +1,23 @@
+[Unit]
+Description=OVC host metrics collector
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+User=ovcmoncollect
+Group=ovcmonread
+Slice=ovcmonitor.slice
+ExecStart=/opt/ovc-monitor/bin/ovc-monitor-collect /run/ovc-monitor/snapshot.json / @UPLINK@
+UMask=0027
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ReadWritePaths=/run/ovc-monitor
+SystemCallFilter=~@network-io
+IPAddressDeny=any
+Restart=on-failure
+RestartSec=10s

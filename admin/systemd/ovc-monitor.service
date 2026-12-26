@@ -1,0 +1,27 @@
+[Unit]
+Description=OVC private owner monitor
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+User=ovcmonview
+Group=ovcmonview
+SupplementaryGroups=ovcmonread
+Slice=ovcmonitor.slice
+ExecStart=/opt/ovc-monitor/bin/ovc-monitor @PRIVATE_BIND@ @MAC_PEER@ /etc/ovc-monitor/tls/server.crt /etc/ovc-monitor/tls/server.key /etc/ovc-monitor/tls/client-ca.crt /etc/ovc-monitor/tls/owner.crt /run/ovc-monitor/snapshot.json /opt/ovc-monitor/admin/web /opt/ovc-monitor/fonts
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET
+SystemCallFilter=~connect
+IPAddressAllow=@MAC_PEER@/32
+IPAddressDeny=any
+Restart=on-failure
+RestartSec=10s
