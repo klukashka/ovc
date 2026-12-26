@@ -166,7 +166,7 @@ func TestNetworkPolicy(t *testing.T) {
 
 	results := make([]bool, len(cases))
 	for i, v := range cases {
-		_, err := settings([]string{v.local, v.peer, "a", "b", "c", "d", "e", "f", "g"})
+		_, err := settings([]string{v.local, v.peer, "a", "b", "c", "d", "e"})
 		results[i] = err == nil
 	}
 
@@ -174,6 +174,9 @@ func TestNetworkPolicy(t *testing.T) {
 		if results[i] != v.ok {
 			t.Errorf("case %d", i)
 		}
+	}
+	if _, err := settings([]string{"10.0.0.1:443", "10.0.0.2", "a", "b", "c", "d", "e", "f", "g"}); !errors.Is(err, errDenied) {
+		t.Fatal("previous client-certificate arguments must fail closed")
 	}
 }
 
@@ -192,11 +195,9 @@ func issue(t *testing.T, dir string, serial int64, issuer *identity) identity {
 		leaf.IsCA = true
 		leaf.KeyUsage |= x509.KeyUsageCertSign
 		issuer = &identity{cert: leaf, key: key}
-	} else if serial == 2 {
+	} else {
 		leaf.IPAddresses = []net.IP{net.IPv4(127, 0, 0, 1)}
 		leaf.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-	} else {
-		leaf.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 	}
 	raw, err := x509.CreateCertificate(rand.Reader, leaf, issuer.cert, pub, issuer.key)
 	require(t, err)
@@ -213,12 +214,10 @@ func TestPrivateListener(t *testing.T) {
 	dir := t.TempDir()
 	ca := issue(t, dir, 1, nil)
 	site := issue(t, dir, 2, &ca)
-	owner := issue(t, dir, 3, &ca)
-	other := issue(t, dir, 4, &ca)
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
 	require(t, err)
 	bind := netip.MustParseAddrPort(listener.Addr().String())
-	c := config{bind, bind.Addr(), site.paths[0], site.paths[1], ca.paths[0], owner.paths[0], filepath.Join(dir, "sample"), "../../../admin/web", dir}
+	c := config{bind, bind.Addr(), site.paths[0], site.paths[1], filepath.Join(dir, "sample"), "../../../admin/web", dir}
 	for _, subset := range []string{"latin", "cyrillic"} {
 		for _, weight := range []string{"400", "500", "600"} {
 			require(t, os.WriteFile(filepath.Join(dir, "golos-text-"+subset+"-"+weight+"-normal.woff2"), []byte("fixture"), 0600))
@@ -241,40 +240,39 @@ func TestPrivateListener(t *testing.T) {
 	})
 	roots := x509.NewCertPool()
 	roots.AddCert(ca.cert)
-	request := func(who *identity, method, path string) int {
-		tc := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}
-		if who != nil {
-			pair, err := tls.LoadX509KeyPair(who.paths[0], who.paths[1])
-			require(t, err)
-			tc.Certificates = []tls.Certificate{pair}
-		}
+	request := func(trust *x509.CertPool, method, path string) (int, error) {
+		tc := &tls.Config{RootCAs: trust, MinVersion: tls.VersionTLS13}
 		client := http.Client{Transport: &http.Transport{TLSClientConfig: tc, DisableKeepAlives: true}, Timeout: 3 * time.Second}
 		r, err := http.NewRequestWithContext(t.Context(), method, "https://"+bind.String()+path, nil)
 		require(t, err)
 		res, err := client.Do(r)
 		if err != nil {
-			return 0
+			return 0, err
 		}
 		_, readErr := io.Copy(io.Discard, res.Body)
 		require(t, res.Body.Close())
 		require(t, readErr)
-		return res.StatusCode
+		return res.StatusCode, nil
+	}
+	trustedRequest := func(method, path string) int {
+		code, err := request(roots, method, path)
+		require(t, err)
+		return code
 	}
 	require(t, os.WriteFile(c.input, fixture(t, (clock.System{}).Now()), 0600))
 	data.refresh(c.input)
 
-	anon := request(nil, "GET", "/")
-	unpinned := request(&other, "GET", "/")
-	allowed := request(&owner, "GET", "/")
-	write := request(&owner, "POST", "/snapshot")
-	unknown := request(&owner, "GET", "/users")
+	_, untrusted := request(x509.NewCertPool(), "GET", "/")
+	allowed := trustedRequest("GET", "/")
+	write := trustedRequest("POST", "/snapshot")
+	unknown := trustedRequest("GET", "/users")
 	require(t, os.Remove(c.input))
-	cached := request(&owner, "GET", "/snapshot")
+	cached := trustedRequest("GET", "/snapshot")
 	data.refresh(c.input)
-	missing := request(&owner, "GET", "/snapshot")
+	missing := trustedRequest("GET", "/snapshot")
 
-	if anon != 0 || unpinned != 0 || allowed != 200 || write != 403 || unknown != 404 || cached != 200 || missing != 503 {
-		t.Fatal(anon, unpinned, allowed, write, unknown, cached, missing)
+	if !errors.As(untrusted, new(x509.UnknownAuthorityError)) || allowed != 200 || write != 403 || unknown != 404 || cached != 200 || missing != 503 {
+		t.Fatal(untrusted, allowed, write, unknown, cached, missing)
 	}
 }
 
@@ -370,8 +368,6 @@ func TestReaders(t *testing.T) {
 func TestReadOnlyRoutes(t *testing.T) {
 	data := new(cache)
 	now := (clock.System{}).Now()
-	leaf := &x509.Certificate{NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Minute)}
-	state := &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{leaf}}}
 	data.latest.Store(parse(fixture(t, now)))
 	handler := viewer("10.0.0.1:443", nil, data)
 	for _, c := range []struct {
@@ -387,7 +383,7 @@ func TestReadOnlyRoutes(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, c.path, nil)
 			r.Host = c.host
-			r.TLS = state
+			r.TLS = new(tls.ConnectionState)
 			r.Header.Set("Sec-Fetch-Site", c.site)
 			r.Header.Set("X-Request-ID", "client-provided-id")
 			w := httptest.NewRecorder()
