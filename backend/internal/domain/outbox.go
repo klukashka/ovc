@@ -58,6 +58,7 @@ type OutboxLane string
 
 const (
 	LaneEmail         OutboxLane = "email"
+	LanePush          OutboxLane = "push"
 	LaneProviderCall  OutboxLane = "provider_call"
 	LaneRecordingCopy OutboxLane = "recording_copy"
 	LaneStorageDelete OutboxLane = "storage_delete"

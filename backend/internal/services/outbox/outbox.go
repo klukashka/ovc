@@ -95,8 +95,13 @@ func (s *Service) Fail(ctx context.Context, claim Claim, cause error, now time.T
 	if err != nil {
 		return err
 	}
+	delay := domain.OutboxRetryDelay(claim.Row.Attempts, fraction)
+	var push domain.PushDeliveryError
+	if errors.As(cause, &push) {
+		delay = max(delay, push.Delay)
+	}
 	retried, err := outbox.Retry(ctx, repositories.OutboxRetry{
-		ID: claim.Row.ID, Lease: claim.Lease, NextAttemptAt: now.Add(domain.OutboxRetryDelay(claim.Row.Attempts, fraction)), ErrorCode: code,
+		ID: claim.Row.ID, Lease: claim.Lease, NextAttemptAt: now.Add(delay), ErrorCode: code,
 	})
 	if err != nil {
 		return err
@@ -131,6 +136,9 @@ func (s *Service) ReclaimExpired(ctx context.Context, now time.Time) error {
 }
 
 func (s *Service) Cleanup(ctx context.Context, now time.Time) (int64, error) {
+	if err := s.store.Repositories().Push.DeleteExpiredOperations(ctx, now.Add(-domain.PushEventTTL)); err != nil {
+		return 0, err
+	}
 	var deleted int64
 	for range cleanupMaxRounds {
 		rows, err := s.store.Repositories().Outbox.DeleteFinished(ctx, repositories.FinishedOutboxPurge{
@@ -181,6 +189,10 @@ func rowAttributes(lane domain.OutboxLane, row repositories.ClaimedOutboxRow) []
 }
 
 func errorCode(cause error) string {
+	var push domain.PushDeliveryError
+	if errors.As(cause, &push) {
+		return push.Code
+	}
 	if errors.Is(cause, domain.ErrPermanentEffect) {
 		return "permanent"
 	}

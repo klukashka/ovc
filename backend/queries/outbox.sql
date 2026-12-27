@@ -28,7 +28,7 @@ WITH claimable AS MATERIALIZED (
     WHERE outbox.id = claimable.id
     RETURNING outbox.id, outbox.attempts
 )
-SELECT claimed_row.id, claimed_row.priority, claimed_row.kind, claimed_row.payload, claimed_row.idempotency_key, claimed.attempts
+SELECT claimed_row.id, claimed_row.priority, claimed_row.kind, claimed_row.payload, claimed_row.idempotency_key, claimed_row.created_at, claimed.attempts
 FROM claimed
 JOIN outbox AS claimed_row ON claimed_row.id = claimed.id
 ORDER BY claimed_row.priority, claimed_row.next_attempt_at;

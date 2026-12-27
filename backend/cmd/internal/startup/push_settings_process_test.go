@@ -6,12 +6,14 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"ovc/backend/internal/core"
+	"ovc/backend/internal/domain"
 	"ovc/backend/internal/testdb"
 )
 
@@ -79,5 +81,46 @@ func TestPushStartupGuardAcceptsTestDatabase(t *testing.T) {
 	}
 	if unanswered := answeredElsewhere(output.String(), ready, push); len(unanswered) != 0 {
 		t.Fatalf("another process answered the requests %v", unanswered)
+	}
+}
+
+func TestPushWorkerStartupRefusesNonlocalDatabases(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "push-key")
+	public, err := core.GenerateWebPushKey(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scenario := range []struct {
+		name       string
+		assignment string
+		reason     string
+	}{
+		{"production name", "OVC_DATABASE_URL=postgres://ovc@127.0.0.1:1/ovc_prod", "the database name must end in _test or _dev"},
+		{"non-loopback host", "OVC_DATABASE_URL=postgres://ovc@192.0.2.1:1/ovc_test", "the database host must be loopback or a Unix socket"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			result := runBinary(t, "worker", []string{
+				scenario.assignment, "OVC_MAIL_BACKEND=sink", "OVC_WEB_PUSH=on", "OVC_WEB_PUSH_PUBLIC_KEY=" + public,
+				"OVC_WEB_PUSH_PRIVATE_KEY_FILE=" + path, "OVC_WEB_PUSH_CONTACT=mailto:notifications@example.test",
+			})
+			if result.exitCode != 1 || !strings.Contains(result.stderr, "OVC_WEB_PUSH=on refused: "+scenario.reason) {
+				t.Fatalf("worker refused with unexpected result (exit %d)", result.exitCode)
+			}
+		})
+	}
+}
+
+func TestPushAdminPrintsOnlyThePublicKey(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "push-key")
+	generated := runBinary(t, "ovc-admin", nil, "push", "generate-keys", file)
+	if _, err := domain.ParsePushPublicKey(strings.TrimSuffix(generated.stdout, "\n")); err != nil ||
+		generated.exitCode != 0 || generated.stderr != "" {
+		t.Fatalf("unexpected generate-keys output (exit %d)", generated.exitCode)
+	}
+	existing := runBinary(t, "ovc-admin", nil, "push", "generate-keys", file)
+	if existing.exitCode == 0 || existing.stdout != "" {
+		t.Fatalf("generate-keys accepted an existing file (exit %d)", existing.exitCode)
 	}
 }

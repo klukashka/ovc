@@ -455,6 +455,7 @@ func (s *Service) queueMoved(ctx context.Context, repos repositories.Repositorie
 		}
 		if err := s.queueLessonEmail(ctx, repos, lessonEmail{
 			kind: domain.EventLessonMoved, priority: domain.PriorityNormal, payload: payload, key: key, now: now,
+			push: domain.PushEvent{Kind: domain.EventLessonMoved, Lesson: hexID(write.selected.ID), Recipient: hexID(target), Revision: revision},
 		}); err != nil {
 			return err
 		}
@@ -751,11 +752,25 @@ func (s *Service) queueSeriesChanged(
 	if err != nil {
 		return err
 	}
+	students := audience.students()
+	if s.deps.WebPush && len(students) != 0 {
+		members := make([]string, 0, len(affected))
+		for _, lesson := range affected {
+			members = append(members, hexID(lesson))
+		}
+		encoded, err := encodeJSON(members)
+		if err != nil {
+			return err
+		}
+		if err := repos.Push.StoreSeriesOperation(ctx, operation, encoded, now); err != nil {
+			return err
+		}
+	}
 	listed := make([]string, 0, min(len(affected), domain.SeriesChangeLessonLimit))
 	for _, lesson := range affected[:min(len(affected), domain.SeriesChangeLessonLimit)] {
 		listed = append(listed, hexID(lesson))
 	}
-	for _, target := range audience.students() {
+	for _, target := range students {
 		key := domain.SeriesChangedKey(operation, target)
 		payload, err := encodeJSON(domain.SeriesChangedPayload{
 			Operation: hexID(operation), Tutor: hexID(write.account.ID), Subject: hexID(write.selected.ID), Lessons: listed, Recipient: hexID(target),
@@ -765,6 +780,7 @@ func (s *Service) queueSeriesChanged(
 		}
 		if err := s.queueLessonEmail(ctx, repos, lessonEmail{
 			kind: domain.EventLessonSeriesChanged, priority: domain.PriorityNormal, payload: payload, key: key, now: now,
+			push: domain.PushEvent{Kind: domain.EventLessonSeriesChanged, Operation: hexID(operation), Recipient: hexID(target)},
 		}); err != nil {
 			return err
 		}
