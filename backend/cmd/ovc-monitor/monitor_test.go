@@ -556,3 +556,24 @@ func TestSafeTransitions(t *testing.T) {
 		t.Fatal("missing, duplicated or unsafe diagnostic")
 	}
 }
+
+func TestLongWindowAPIP95AndSparseReadingExpireTogether(t *testing.T) {
+	now := time.Unix(7205, 0)
+	raw := bytes.Replace(fixture(t, now), []byte(`"web":0`), []byte(
+		`"web":0,"apiLatency":{"at":7060,"read":{"hours":24,"coverageSec":3600,"count":22,"p95Ms":9,"lastMs":null},`+
+			`"write":{"hours":168,"coverageSec":3600,"count":3,"p95Ms":null,"lastMs":5}}`), 1)
+	s := parse(raw)
+	if s == nil {
+		t.Fatal("expected new timed API reading")
+	}
+	body, _, ttl := s.response(now, true, true)
+	expired, _, expiredTTL := s.response(now.Add(5*time.Second), true, true)
+
+	if ttl != 5*time.Second || !bytes.Contains(body, []byte(`"through":3600`)) ||
+		!bytes.Contains(body, []byte(`"lastMs":5`)) || bytes.Contains(body, []byte(`"at":7060`)) {
+		t.Fatalf("wrong timed response: %s %v", body, ttl)
+	}
+	if expiredTTL != 0 || bytes.Contains(expired, []byte(`"apiLatency"`)) || !bytes.Contains(expired, []byte(`"web":0`)) {
+		t.Fatalf("latency metadata did not expire independently: %s %v", expired, expiredTTL)
+	}
+}

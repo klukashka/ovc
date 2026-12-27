@@ -25,10 +25,10 @@ func TestAPILatencyUsesCompletedRequests(t *testing.T) {
 			return at
 		},
 		NewRequestID: func() string { return "test" },
-		ObserveLatency: func(write bool, milliseconds int64) {
+		ObserveLatency: func(write bool, milliseconds int64, completedAt time.Time) {
 			classes = append(classes, write)
-			if milliseconds != 17 {
-				t.Errorf("wrong elapsed time %d", milliseconds)
+			if milliseconds != 17 || !completedAt.Equal(at.Add(-17*time.Millisecond)) {
+				t.Errorf("wrong elapsed time %d or completion time %v", milliseconds, completedAt)
 			}
 		},
 		Mount: func(mux *http.ServeMux) {
@@ -68,13 +68,44 @@ func TestAPILatencyUsesCompletedRequests(t *testing.T) {
 	}
 }
 
+func TestAPIWriteEligibilityPreservesFirstHeaderValue(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		status  int
+		headers http.Header
+		include bool
+	}{
+		{name: "no content", status: http.StatusNoContent, include: true},
+		{name: "no content with attachment", status: http.StatusNoContent, headers: http.Header{"Content-Disposition": {"attachment"}}},
+		{name: "first disposition empty", status: http.StatusNoContent, headers: http.Header{"Content-Disposition": {"", "attachment"}}, include: true},
+		{name: "JSON with parameters", status: http.StatusCreated, headers: http.Header{"Content-Type": {"application/json; charset=utf-8"}}, include: true},
+		{name: "first content type non-JSON", status: http.StatusCreated, headers: http.Header{"Content-Type": {"text/plain", "application/json"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/p95-synthetic", nil)
+			request.Pattern = "POST /api/v1/p95-synthetic"
+			response := httptest.NewRecorder()
+			for name, values := range test.headers {
+				response.Header()[name] = values
+			}
+			recorder := &responseRecorder{ResponseWriter: response, status: test.status}
+
+			write, include := apiLatencyClass(request, recorder)
+
+			if include != test.include || write != test.include {
+				t.Fatalf("classified %q as write=%t, include=%t", test.name, write, include)
+			}
+		})
+	}
+}
+
 func TestAPILatencyOmitsTransportWriteFailure(t *testing.T) {
 	at := clock.System{}
 	observed := make(chan bool, 1)
 	written := make(chan error, 1)
 	handler, err := NewHandler(Options{
 		Logger: slog.New(slog.DiscardHandler), Now: at.Now, NewRequestID: func() string { return "test" },
-		ObserveLatency: func(bool, int64) { observed <- true },
+		ObserveLatency: func(bool, int64, time.Time) { observed <- true },
 		Mount: func(mux *http.ServeMux) {
 			mux.HandleFunc("GET /api/v1/p95-broken", func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
@@ -195,7 +226,7 @@ func benchmarkAPILatency(b *testing.B, method string) {
 		}
 		mode = 1 - mode
 	}
-	if len(readings[0]) < apilatency.MinCount || len(readings[1]) < apilatency.MinCount {
+	if len(readings[0]) < 100 || len(readings[1]) < 100 {
 		return
 	}
 	p95 := func(samples []int64) float64 {

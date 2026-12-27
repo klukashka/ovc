@@ -150,6 +150,44 @@ function draw() {
 function maxValue(points, key) {
   return Math.max(...points.map((v) => v[key]));
 }
+const apiDuration = (n) => format(n, local(' мс', ' ms'));
+const apiHour = new Intl.DateTimeFormat(locale, {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Europe/Moscow',
+});
+function apiTiming(label, sample, legacy, through) {
+  const timing = document.createElement('span');
+  timing.className = 'api-latency';
+  if (!sample) {
+    const text = legacy == null ? noData : local('p95 за 10 мин ≈ ', '10-min p95 ≈ ') + apiDuration(legacy);
+    timing.textContent = label + ' · ' + text;
+    return timing;
+  }
+  const period = sample.hours === 24 ? local('24 ч', '24 h') : local('7 дн.', '7 days');
+  const end = apiHour.format(through * 1000);
+  const count = local('запросов: ', 'Requests: ') + format(sample.count);
+  const parts = [label, period + local(' до ', ' until ') + end + local(' МСК', ' MSK'), count];
+  if (sample.coverageSec < sample.hours * 3600) {
+    const hours = Math.floor(sample.coverageSec / 3600);
+    const remaining = Math.floor((sample.coverageSec % 3600) / 60);
+    const coverage = hours ? format(hours, local(' ч ', ' h ')) + format(remaining, local(' мин', ' min')) :
+      format(remaining, local(' мин', ' min'));
+    parts.push(local('История: ', 'History: ') + coverage);
+  }
+  if (sample.count >= 20) {
+    parts.push(sample.p95Ms === null ? local('p95 > 60 с', 'p95 > 60 s') : 'p95 ≈ ' + apiDuration(sample.p95Ms));
+    if (sample.count < 100) parts.push(local('Малая выборка', 'Small sample'));
+  } else {
+    parts.push(local('Мало данных для p95', 'Too few samples for p95'));
+    if (sample.lastMs !== null) {
+      const last = sample.lastMs > 60000 ? local('> 60 с', '> 60 s') : apiDuration(sample.lastMs);
+      parts.push(local('Последний замер: ', 'Last measurement: ') + last);
+    }
+  }
+  timing.textContent = parts.join(' · ');
+  return timing;
+}
 function render() {
   node('overview').setAttribute('aria-pressed', String(!monitoring));
   node('monitor').setAttribute('aria-pressed', String(monitoring));
@@ -194,12 +232,10 @@ function render() {
       value.textContent = latency + (level === null ? noData : levels[level]);
       item.append(value);
       if (k === 'web') {
-        const timing = document.createElement('span');
-        timing.className = 'api-latency';
-        const duration = (v) => v == null ? noData : '≈ ' + format(v, local(' мс', ' ms'));
-        timing.textContent = local('p95 за 10 мин · Чтение ', '10-min p95 · Reads ') +
-          duration(s.apiReadP95Ms) + local(' · Запись ', ' · Writes ') + duration(s.apiWriteP95Ms);
-        item.append(timing);
+        item.append(
+          apiTiming(local('Чтение', 'Reads'), s.apiLatency?.read, s.apiReadP95Ms, s.apiLatency?.through),
+          apiTiming(local('Запись', 'Writes'), s.apiLatency?.write, s.apiWriteP95Ms, s.apiLatency?.through),
+        );
       }
       if (s[k] === 1 || s[k] === 2) alerts.push(label + ' — ' + levels[s[k]].toLowerCase());
       return item;
@@ -229,18 +265,20 @@ function unavailable() {
   if (node('content').contains(document.activeElement))
     node(monitoring ? 'monitor' : 'overview').focus({ preventScroll: true });
   node('content').hidden = true;
+  for (const timing of document.querySelectorAll('.api-latency')) timing.remove();
   node('stamp').textContent = '';
   node('notice').textContent = local('Нет свежих данных. Показатели скрыты.', 'No fresh data. Metrics hidden.');
 }
 const hasReadings = (sample) => Object.entries(sample).some(([key, value]) => key !== 'at' && value !== null);
-function sourceExpiry(res, header, elapsed, snapshotLeft, sample, fields) {
+function sourceExpiry(res, header, elapsed, snapshotLeft, sample, fields, required = false) {
   const remaining = res.headers.get(header);
-  if (remaining === null) return;
-  const left = Number(remaining) - elapsed;
+  if (remaining === null && !required) return;
+  const ttl = Number(remaining);
+  const left = ttl - elapsed;
   const clear = () => {
     for (const key of fields) sample[key] = null;
   };
-  if (!(left > 0)) clear();
+  if (!(left > 0 && ttl <= 150000)) clear();
   else if (left < snapshotLeft) {
     return setTimeout(() => {
       clear();
@@ -274,11 +312,11 @@ async function update() {
     clearTimeout(webExpiry);
     clearTimeout(apiExpiry);
     webExpiry = sourceExpiry(res, 'X-Web-Remaining-Ms', elapsed, left, s, ['web']);
-    apiExpiry = sourceExpiry(res, 'X-API-Remaining-Ms', elapsed, left, s, ['apiReadP95Ms', 'apiWriteP95Ms']);
+    apiExpiry = sourceExpiry(res, 'X-API-Remaining-Ms', elapsed, left, s, ['apiLatency', 'apiReadP95Ms', 'apiWriteP95Ms'], true);
     if (!hasReadings(s)) throw Error();
     if (samples.length && samples.at(-1).at > s.at) samples = [];
     samples = samples.filter((v) => s.at - v.at < 1800 && v.at !== s.at).slice(-179);
-    samples.push(s);
+    samples.push({ at: s.at, online: s.online, mainCPU: s.mainCPU, meetCPU: s.meetCPU, meet: s.meet });
     current = s;
     render();
   } catch {

@@ -100,7 +100,7 @@ type Options struct {
 	Uploads       UploadTiming
 	Downloads     DownloadTiming
 
-	ObserveLatency func(write bool, milliseconds int64)
+	ObserveLatency func(write bool, milliseconds int64, completedAt time.Time)
 }
 
 func NewHandler(options Options) (http.Handler, error) {

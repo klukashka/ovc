@@ -53,9 +53,7 @@ type snapshot struct {
 	MeetDisk   *int64  `json:"meetDisk"`
 	MeetOut    *int64  `json:"meetOut"`
 
-	APIReadP95Ms  *int64 `json:"apiReadP95Ms,omitempty"`
-	APIWriteP95Ms *int64 `json:"apiWriteP95Ms,omitempty"`
-	APIP95At      *int64 `json:"apiP95At,omitempty"`
+	APILatency *apilatency.Reading `json:"apiLatency,omitempty"`
 }
 
 func settings(args []string) (config, error) {
@@ -123,10 +121,7 @@ func collect(ctx context.Context, c config, logger *slog.Logger, wall clock.Syst
 		if web := readWebHealth(c.webHealth, at); web != nil {
 			sample.Web, sample.WebAt = web.Web, &web.At
 		}
-		latency := apilatency.Parse(readProjection(c.apiLatency, apilatency.MaxSize), at)
-		if latency != nil && (latency.ReadP95Ms != nil || latency.WriteP95Ms != nil) {
-			sample.APIReadP95Ms, sample.APIWriteP95Ms, sample.APIP95At = latency.ReadP95Ms, latency.WriteP95Ms, &latency.At
-		}
+		sample.APILatency = apilatency.Parse(readProjection(c.apiLatency, apilatency.MaxSize), at)
 		available := availableSources(sample)
 		if !reported || available != last {
 			logger.Info("monitor.collector.sources", "cpu_available", available.cpu, "memory_available", available.memory,
