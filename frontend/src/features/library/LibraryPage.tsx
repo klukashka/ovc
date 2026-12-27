@@ -73,6 +73,7 @@ import { MovedNotice } from './MovedNotice.tsx';
 import { type Moved, forgetOwnTask } from './moveUndo.ts';
 import { libraryTextLoaders } from './texts.ts';
 import { LibraryUpload } from './upload.ts';
+import { WhiteboardLibrary } from './WhiteboardLibrary.tsx';
 
 const searchDelayMilliseconds = 300;
 
@@ -790,6 +791,9 @@ export function LibraryPage(): ReactElement {
       )}
       {alert?.view !== viewKey ? null : <FormAlert key={alert.count}>{alert.message}</FormAlert>}
       <div aria-busy={homeworkTexts.pending} className="flex min-w-0 flex-col gap-4">
+        {me.state === 'active' && me.email_verified && !searching && folder === null ? (
+          <WhiteboardLibrary key={me.id} account={me.id} />
+        ) : null}
         <FolderChoice nodes={nodes} current={searching ? null : folder} />
         <div className="flex flex-col gap-3 desktop:flex-row desktop:items-center desktop:gap-6">
           {searching || firstPage === undefined ? null : <Breadcrumbs library={firstPage} />}

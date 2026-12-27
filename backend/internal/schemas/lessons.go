@@ -127,6 +127,7 @@ type LessonMaterialsUpdate struct {
 }
 
 type LessonJoin struct {
+	BoardProof   string `json:"board_proof,omitempty"`
 	URL          string `json:"url"`
 	EmbedAllowed bool   `json:"embed_allowed"`
 }

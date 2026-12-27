@@ -19,8 +19,25 @@ type PurgeStep func(ctx context.Context, repos repositories.Repositories, tutor 
 
 func (p Purge) TutorSteps() []PurgeStep {
 	return []PurgeStep{
-		p.lessonMaterialsBatch, p.seriesMaterialsBatch, p.templateReferencesBatch, p.materialReferencesBatch, templatesBatch, materialsBatch, foldersBatch,
+		p.whiteboardBatch, p.lessonMaterialsBatch, p.seriesMaterialsBatch, p.templateReferencesBatch, p.materialReferencesBatch, templatesBatch, materialsBatch, foldersBatch,
 	}
+}
+
+func (p Purge) whiteboardBatch(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, batch int32, now time.Time) (int64, error) {
+	if err := repos.TutorProfiles.Lock(ctx, tutor); err != nil {
+		return 0, err
+	}
+	ids, err := repos.Whiteboards.RemoveBatch(ctx, tutor, batch)
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	if err := repos.Whiteboards.RemoveReferences(ctx, ids); err != nil {
+		return 0, err
+	}
+	if err := (release{random: p.Random, logger: p.Logger, kind: domain.ReferenceWhiteboard}).attachments(ctx, repos, ids, now); err != nil {
+		return 0, err
+	}
+	return int64(len(ids)), nil
 }
 
 func (p Purge) lessonMaterialsBatch(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, batch int32, now time.Time) (int64, error) {

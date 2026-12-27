@@ -46,20 +46,21 @@ const (
 )
 
 type LifecycleDependencies struct {
-	Rooms        *Rooms
-	Store        *repositories.Store
-	Provider     meeting.Provider
-	Clock        clock.Source
-	Random       core.RandomSource
-	Keys         core.Keys
-	Logger       *slog.Logger
-	Enabled      bool
-	Embed        *core.Switch
-	ProviderCall time.Duration
-	HintPermits  int
-	HintWait     time.Duration
-	HintLogNow   func() time.Time
-	Budget       time.Duration
+	Rooms         *Rooms
+	Store         *repositories.Store
+	Provider      meeting.Provider
+	Clock         clock.Source
+	Random        core.RandomSource
+	Keys          core.Keys
+	Logger        *slog.Logger
+	Enabled       bool
+	BoardSessions bool
+	Embed         *core.Switch
+	ProviderCall  time.Duration
+	HintPermits   int
+	HintWait      time.Duration
+	HintLogNow    func() time.Time
+	Budget        time.Duration
 }
 
 type Lifecycle struct {
@@ -95,6 +96,7 @@ type Actor struct {
 type JoinTicket struct {
 	Link         meeting.JoinLink
 	EmbedAllowed bool
+	BoardProof   core.Secret
 }
 
 func (l *Lifecycle) Join(ctx context.Context, actor Actor, id domain.LessonID) (ticket JoinTicket, err error) {
@@ -450,7 +452,7 @@ func (l *Lifecycle) tutorJoin(ctx context.Context, actor Actor, id domain.Lesson
 	if err != nil {
 		return JoinTicket{}, err
 	}
-	participant, err := l.participant(ctx, room, actor, guard)
+	participant, boardProof, err := l.tutorParticipant(ctx, room, actor, guard)
 	if err != nil {
 		return JoinTicket{}, err
 	}
@@ -462,7 +464,7 @@ func (l *Lifecycle) tutorJoin(ctx context.Context, actor Actor, id domain.Lesson
 	if err != nil {
 		return JoinTicket{}, err
 	}
-	return JoinTicket{Link: link, EmbedAllowed: l.deps.Embed.On()}, nil
+	return JoinTicket{Link: link, EmbedAllowed: l.deps.Embed.On(), BoardProof: boardProof}, nil
 }
 
 func (l *Lifecycle) participant(ctx context.Context, room Room, actor Actor, guard RoomGuard) (domain.ParticipantID, error) {
