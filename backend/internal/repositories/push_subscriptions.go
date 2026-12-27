@@ -61,3 +61,57 @@ func (r PushSubscriptions) DeleteOfSession(ctx context.Context, user domain.User
 	})
 	return one(service, err, "delete push subscription of session")
 }
+
+func (r PushSubscriptions) Clear(ctx context.Context) error {
+	return done(r.queries.RemovePushSubscriptionsWhenOff(ctx), "clear push subscriptions")
+}
+
+func (r PushSubscriptions) DropOldKey(ctx context.Context, keyID []byte) error {
+	return done(r.queries.RemovePushSubscriptionsForOldKey(ctx, keyID), "retire push subscriptions for the old key")
+}
+
+func (r PushSubscriptions) LiveIDs(ctx context.Context, user domain.UserID, keyID []byte, now time.Time) ([]domain.PushSubscriptionID, error) {
+	rows, err := r.queries.LivePushSubscriptionIDs(ctx, dbgen.LivePushSubscriptionIDsParams{UserID: user, VapidKeyID: keyID, At: now})
+	return rows, done(err, "list live push subscriptions")
+}
+
+func (r PushSubscriptions) ByID(ctx context.Context, id domain.PushSubscriptionID) (PushSubscription, error) {
+	row, err := r.queries.PushSubscriptionByID(ctx, id)
+	return one(row, err, "read push subscription")
+}
+
+func (r PushSubscriptions) LockByID(ctx context.Context, id domain.PushSubscriptionID) (PushSubscription, error) {
+	row, err := r.queries.LockPushSubscriptionByID(ctx, id)
+	return one(row, err, "lock push subscription")
+}
+
+func (r PushSubscriptions) LockActiveRecipient(ctx context.Context, id domain.UserID) error {
+	selected, err := r.queries.LockActivePushRecipient(ctx, id)
+	_, err = one(selected, err, "lock active push recipient")
+	return err
+}
+
+func (r PushSubscriptions) StoreSeriesOperation(ctx context.Context, id domain.OperationID, lessons []byte) error {
+	return done(r.queries.StorePushSeriesOperation(ctx, dbgen.StorePushSeriesOperationParams{
+		ID: id, AffectedLessons: lessons,
+	}), "store affected push series lessons")
+}
+
+func (r PushSubscriptions) SeriesLessons(ctx context.Context, id domain.OperationID) ([]byte, error) {
+	lessons, err := r.queries.PushSeriesAffectedLessons(ctx, id)
+	return one(lessons, err, "read affected push series lessons")
+}
+
+func (r PushSubscriptions) DeleteUnusedOperations(ctx context.Context) error {
+	return done(r.queries.DeleteUnusedPushSeriesOperations(ctx), "delete unused push series operations")
+}
+
+func (r PushSubscriptions) RecordFanOut(ctx context.Context, id domain.OutboxID) (bool, error) {
+	count, err := r.queries.RecordPushFanOut(ctx, id)
+	return count != 0, done(err, "record push fan-out")
+}
+
+func (r PushSubscriptions) LockGroupMembership(ctx context.Context, group domain.GroupID, student domain.UserID) error {
+	_, err := r.queries.LockPushGroupMembership(ctx, dbgen.LockPushGroupMembershipParams{GroupID: group, StudentID: &student})
+	return done(err, "lock push group membership")
+}

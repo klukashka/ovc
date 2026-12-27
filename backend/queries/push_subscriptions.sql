@@ -30,3 +30,54 @@ DELETE FROM push_subscriptions WHERE id = @id;
 
 -- name: DeletePushSubscriptionOfSession :one
 DELETE FROM push_subscriptions WHERE session_id = @session_id AND user_id = @user_id RETURNING push_service;
+
+-- name: RemovePushSubscriptionsWhenOff :exec
+DELETE FROM push_subscriptions;
+
+-- name: RemovePushSubscriptionsForOldKey :exec
+DELETE FROM push_subscriptions WHERE vapid_key_id <> @vapid_key_id;
+
+-- name: LivePushSubscriptionIDs :many
+SELECT ps.id
+FROM push_subscriptions ps
+JOIN sessions s ON s.id = ps.session_id AND s.user_id = ps.user_id
+WHERE ps.user_id = @user_id AND ps.vapid_key_id = @vapid_key_id
+  AND s.revoked_at IS NULL AND s.expires_at > sqlc.arg(at)::timestamptz
+ORDER BY ps.id;
+
+-- name: PushSubscriptionByID :one
+SELECT * FROM push_subscriptions WHERE id = @id;
+
+-- name: LockPushSubscriptionByID :one
+SELECT * FROM push_subscriptions WHERE id = @id FOR UPDATE;
+
+-- name: LockActivePushRecipient :one
+SELECT id FROM users WHERE id = @id AND state = 'active' FOR SHARE;
+
+-- name: StorePushSeriesOperation :exec
+INSERT INTO push_series_operations (id, affected_lessons)
+VALUES (@id, @affected_lessons)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: PushSeriesAffectedLessons :one
+SELECT affected_lessons FROM push_series_operations WHERE id = @id;
+
+-- name: DeleteUnusedPushSeriesOperations :exec
+DELETE FROM push_series_operations AS operation
+WHERE NOT EXISTS (
+    SELECT 1 FROM outbox
+    WHERE lane = 'push' AND status IN ('pending', 'in_progress')
+      AND payload ? 'operation' AND payload->>'operation' = replace(operation.id::text, '-', '')
+);
+
+-- name: RecordPushFanOut :execrows
+INSERT INTO push_fan_out_receipts (outbox_id) VALUES (@outbox_id)
+ON CONFLICT (outbox_id) DO NOTHING;
+
+-- name: LockPushGroupMembership :many
+SELECT memberships.relationship_id
+FROM group_members memberships
+JOIN relationships card ON card.id = memberships.relationship_id
+WHERE memberships.group_id = @group_id AND card.student_id = @student_id
+ORDER BY memberships.relationship_id
+FOR SHARE OF card, memberships;
