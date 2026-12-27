@@ -501,6 +501,7 @@ func (s *Service) queueReminderEmail(ctx context.Context, repos repositories.Rep
 	return s.queueLessonEmail(ctx, repos, lessonEmail{
 		kind: reminder.kind.Event, priority: domain.PriorityHigh, payload: payload,
 		key: domain.LessonReminderKey(reminder.kind.Event, reminder.lesson.ID, recipient, reminder.revision), now: reminder.now,
+		push: domain.PushEvent{Kind: reminder.kind.Event, Lesson: hexID(reminder.lesson.ID), Recipient: hexID(recipient), Revision: reminder.revision},
 	})
 }
 
@@ -508,6 +509,7 @@ type lessonEmail struct {
 	kind     domain.OutboxKind
 	priority domain.OutboxPriority
 	payload  []byte
+	push     domain.PushEvent
 	key      string
 	now      time.Time
 }
@@ -517,9 +519,24 @@ func (s *Service) queueLessonEmail(ctx context.Context, repos repositories.Repos
 	if err != nil {
 		return err
 	}
-	_, err = repos.Outbox.Insert(ctx, repositories.NewOutboxRow{
+	inserted, err := repos.Outbox.Insert(ctx, repositories.NewOutboxRow{
 		ID: id, Lane: domain.LaneEmail, Priority: email.priority, Kind: email.kind, Payload: email.payload,
 		IdempotencyKey: email.key, NextAttemptAt: email.now, CreatedAt: email.now,
+	})
+	if err != nil || !inserted || !s.deps.WebPush || email.push.Kind == "" {
+		return err
+	}
+	id, err = core.NewID[domain.OutboxID](s.deps.Random)
+	if err != nil {
+		return err
+	}
+	payload, err := encodeJSON(email.push)
+	if err != nil {
+		return err
+	}
+	_, err = repos.Outbox.Insert(ctx, repositories.NewOutboxRow{
+		ID: id, Lane: domain.LanePush, Priority: email.priority, Kind: domain.KindPushFanOut, Payload: payload,
+		IdempotencyKey: "push:" + email.key, NextAttemptAt: email.now, CreatedAt: email.now,
 	})
 	return err
 }
