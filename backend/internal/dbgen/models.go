@@ -1119,3 +1119,18 @@ type VideoHost struct {
 	Phase     string
 	ChangedAt time.Time
 }
+
+type Whiteboard struct {
+	AttachmentID   domain.AttachmentID
+	TutorID        domain.UserID
+	SourceLessonID *domain.LessonID
+	Title          string
+	CreatedAt      time.Time
+}
+
+type WhiteboardRoomSession struct {
+	MeetingID          domain.MeetingID
+	SessionID          domain.SessionID
+	ParticipantID      domain.ParticipantID
+	BrowserProofDigest []byte
+}

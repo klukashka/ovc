@@ -6,6 +6,9 @@ VALUES (@id, @user_id, 1, @refresh_hash, @expires_at, @created_at, @created_at);
 SELECT id, user_id, generation, refresh_hash, expires_at, last_used_at, revoked_at, created_at
 FROM sessions WHERE id = @id;
 
+-- name: GetSessionForBoardShare :one
+SELECT id, user_id, revoked_at, expires_at FROM sessions WHERE id = @id FOR SHARE;
+
 -- name: RotateSession :one
 UPDATE sessions
 SET generation = generation + 1,

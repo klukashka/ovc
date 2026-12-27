@@ -344,6 +344,8 @@ FR-3.
 
 ### Library
 
+- **Whiteboards** (pending owner review): a disclosure on the confirmed tutor’s library root opens a list of saved board titles and dates. The list loads when opened and explains where to reopen an editable copy in a video lesson.
+
 FR-6. Built in slice 8 from `GET /library`, `GET /library/folders` and the library routes ([library](../../specs/homework.md#library)); the Issue actions, the Issued and Needs checking tabs and the Homework count arrive with slice 9 (pending owner review), as the bullet on issuing below describes.
 
 - **Layout:** the desktop layout standard: a one-line header "Library" with one primary action "Create" and the menu "More library actions" holding "Upload material", "New folder" and "Blank template" (redesign R7a of the visual redesign plan, owner's decisions of 2026-11-29, pending owner review; until R7a the header held "New task" and "New template", and the menu only Upload and New folder). "Create" is a [menu](#shared-behavior) with a filled primary trigger and two entries, each with a one-line hint: "Task with questions" ("Checked automatically and answers you check") opens [New task](#interface-rework-stage-desktop-contracts) with no question, and "Simple task" ("Instructions, materials and the student’s answer") opens it with one tutor-checked text-answer question seeded in memory ([the one-page task](../../specs/homework.md#the-one-page-task)); both are presets of the one New task page, and the menu shows once the Library and Homework texts have both loaded. On a computer the folder tree in the side column and the items as a table in the main column, with search in one row above it; below 1024 px the interim one-column frame, with the folder tree as a drop-down above the items.

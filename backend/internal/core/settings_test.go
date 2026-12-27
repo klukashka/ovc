@@ -494,8 +494,12 @@ func TestDatabaseURLRefusalNeverShowsTheValue(t *testing.T) {
 	}
 }
 
-func TestEveryVariableIsDocumentedInEnvExample(t *testing.T) {
+func TestEveryVariableIsDocumented(t *testing.T) {
 	example, err := os.ReadFile("../../.env.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridgeInstructions, err := os.ReadFile("../../../meet/whiteboards/README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,6 +513,12 @@ func TestEveryVariableIsDocumentedInEnvExample(t *testing.T) {
 
 	var missing []string
 	for _, name := range core.VariableNames() {
+		if strings.HasPrefix(name, "OVC_WHITEBOARD_BRIDGE_") {
+			if documented[name] || !strings.Contains(string(bridgeInstructions), "`"+name+"`") {
+				t.Errorf("%s must be documented in the BBB setup and omitted from the development example", name)
+			}
+			continue
+		}
 		if !documented[name] {
 			missing = append(missing, name)
 		}

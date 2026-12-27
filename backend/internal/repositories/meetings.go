@@ -230,6 +230,10 @@ func (r Meetings) Participant(ctx context.Context, lesson domain.LessonID, accou
 	if err := r.queries.InsertLessonParticipant(ctx, dbgen.InsertLessonParticipantParams{LessonID: lesson, AccountID: account, ParticipantID: candidate, Now: now}); err != nil {
 		return domain.ParticipantID{}, done(err, "insert a lesson participant")
 	}
+	return r.ExistingParticipant(ctx, lesson, account)
+}
+
+func (r Meetings) ExistingParticipant(ctx context.Context, lesson domain.LessonID, account domain.UserID) (domain.ParticipantID, error) {
 	row, err := r.queries.GetLessonParticipant(ctx, dbgen.GetLessonParticipantParams{LessonID: lesson, AccountID: account})
 	return one(row, err, "get a lesson participant")
 }

@@ -113,6 +113,29 @@ func (q *Queries) GetSession(ctx context.Context, id domain.SessionID) (GetSessi
 	return i, err
 }
 
+const getSessionForBoardShare = `-- name: GetSessionForBoardShare :one
+SELECT id, user_id, revoked_at, expires_at FROM sessions WHERE id = $1 FOR SHARE
+`
+
+type GetSessionForBoardShareRow struct {
+	ID        domain.SessionID
+	UserID    domain.UserID
+	RevokedAt *time.Time
+	ExpiresAt time.Time
+}
+
+func (q *Queries) GetSessionForBoardShare(ctx context.Context, id domain.SessionID) (GetSessionForBoardShareRow, error) {
+	row := q.db.QueryRow(ctx, getSessionForBoardShare, id)
+	var i GetSessionForBoardShareRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.RevokedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const getSessionPrincipal = `-- name: GetSessionPrincipal :one
 SELECT sessions.id, sessions.user_id, sessions.revoked_at, sessions.expires_at, users.role, users.state
 FROM sessions
