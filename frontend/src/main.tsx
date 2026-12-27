@@ -18,6 +18,7 @@ import { httpAuthTransport } from './lib/api/transport.ts';
 import { createI18n } from './lib/i18n/i18n.ts';
 import { isLanguage } from './lib/i18n/resources.ts';
 import { browserPreferenceStoreOrMemory } from './lib/preferences/store.ts';
+import { applyPushAccount } from './lib/push/pushLifecycleEntry.ts';
 import { lastInputWasKeyboard } from './components/frame/inputModality.ts';
 import { createRouter } from './routes/router.tsx';
 
@@ -64,6 +65,15 @@ session.subscribe(() => {
       .catch(reportError);
   }
   ownAccountCache(account);
+  if (state.kind === 'signedOut' || (state.kind === 'signedIn' && account !== appliedAccount)) {
+    const epoch = session.currentEpoch();
+    applyPushAccount(
+      session,
+      account,
+      session.currentAccessToken(),
+      () => session.currentEpoch() === epoch && session.snapshot() === state,
+    );
+  }
   if (account === null || account === appliedAccount) {
     appliedAccount = account;
     return;
@@ -78,7 +88,30 @@ session.subscribe(() => {
   ).catch(reportError);
 });
 followSystemTheme(document.documentElement, window.matchMedia(darkSchemeQuery));
-void session.start();
+const router = createRouter();
+const oauthQuery = new URLSearchParams(location.search);
+if (location.pathname === '/login' && oauthQuery.get('external') === 'finish') {
+  const signal = AbortSignal.timeout(10_000);
+  const outcome = (success: boolean): void => {
+    if (location.pathname !== '/login') return;
+    if (success) oauthQuery.delete('external');
+    else oauthQuery.set('external', 'failed');
+    void router.navigate({ search: oauthQuery.toString() }, { replace: true });
+  };
+  const recover = (): void => {
+    outcome(false);
+    void session.start();
+  };
+  signal.addEventListener('abort', recover, { once: true });
+  void import('./features/auth/finishExternalSignIn.ts')
+    .then(({ finishExternalSignIn }) => finishExternalSignIn(session, signal, recover, outcome))
+    .catch(() => {
+      signal.removeEventListener('abort', recover);
+      if (!signal.aborted) recover();
+    });
+} else {
+  void session.start();
+}
 
 let firstHint: { target: Element; started: number; focus: boolean } | undefined;
 let cancelLoad: (() => void) | undefined;
@@ -169,7 +202,7 @@ createRoot(rootElement).render(
           <ApiClientContext value={apiClient}>
             <QueryClientProvider client={queryClient}>
               <I18nextProvider i18n={i18n}>
-                <RouterProvider router={createRouter()} flushSync={flushSync} />
+                <RouterProvider router={router} flushSync={flushSync} />
               </I18nextProvider>
             </QueryClientProvider>
           </ApiClientContext>

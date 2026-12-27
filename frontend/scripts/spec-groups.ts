@@ -2,14 +2,28 @@ import { basename, join } from 'node:path';
 
 import { devices, type Project } from '@playwright/test';
 
-const chromiumOnly = new Set(['session-transport.spec.ts', 'api-contracts.spec.ts', 'realtime-contract.spec.ts']);
+const chromiumOnly = new Set([
+  'session-transport.spec.ts',
+  'api-contracts.spec.ts',
+  'realtime-contract.spec.ts',
+  'push-device-denied.spec.ts',
+  'push-device.spec.ts',
+]);
 
 const groups: string[][] = [
   ['desktop-layout.spec.ts', 'lesson-lobby.spec.ts'],
   ['builder.spec.ts', 'new-task.spec.ts', 'language.spec.ts'],
   ['messages.spec.ts', 'realtime.spec.ts', 'lesson-form-layout.spec.ts'],
   ['schedule.spec.ts', 'navigation.spec.ts', 'my-data.spec.ts', 'session-cookie.spec.ts'],
-  ['homework.spec.ts', 'today.spec.ts', 'ending.spec.ts', 'realtime-contract.spec.ts', 'email-settings.spec.ts'],
+  [
+    'homework.spec.ts',
+    'today.spec.ts',
+    'ending.spec.ts',
+    'realtime-contract.spec.ts',
+    'email-settings.spec.ts',
+    'push-device-denied.spec.ts',
+    'push-device.spec.ts',
+  ],
   [
     'students.spec.ts',
     'review.spec.ts',

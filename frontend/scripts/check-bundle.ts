@@ -127,6 +127,10 @@ if (pages.length === 0) {
 }
 const budget = checkBundle(manifest, pages, gzipSize);
 const graph = parseModuleGraph(moduleGraphJson());
+if (graph.modules.some(({ id }) => id.startsWith('src/lib/push/') && id.endsWith('.fixture.ts'))) {
+  process.stderr.write('the served build imports a synthetic Push fixture\n');
+  process.exit(1);
+}
 const reports = [
   budget,
   ...ownedPages.map((owned) => checkPageChunk(manifest, graph, pages, gzipSize, owned)),
