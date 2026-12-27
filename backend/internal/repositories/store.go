@@ -43,6 +43,7 @@ type Repositories struct {
 	Digests         Digests
 	Presence        Presence
 	Library         Library
+	Whiteboards     Whiteboards
 	Bank            Bank
 	BankImport      BankImport
 	LessonMaterials LessonMaterials
@@ -147,6 +148,7 @@ func newRepositories(queries *dbgen.Queries, invalidations *exportInvalidations)
 		Digests:         Digests{queries: queries},
 		Presence:        Presence{queries: queries},
 		Library:         Library{queries: queries},
+		Whiteboards:     Whiteboards{queries: queries},
 		Bank:            Bank{queries: queries},
 		BankImport:      BankImport{queries: queries},
 		LessonMaterials: LessonMaterials{queries: queries},

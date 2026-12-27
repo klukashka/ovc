@@ -1,5 +1,8 @@
 export const libraryTexts = {
   root: 'Library',
+  whiteboards: 'Whiteboards',
+  whiteboardsEmpty: 'Save a whiteboard during a video lesson and it will appear here.',
+  whiteboardsReuse: 'In your next video lesson, choose Whiteboard and then Open whiteboard.',
   allFolders: 'All folders',
   newAssignment: 'New assignment',
   blankTemplate: 'Blank template',
