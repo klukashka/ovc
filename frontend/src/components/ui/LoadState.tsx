@@ -9,7 +9,7 @@ import { Page, type PageWidth } from './Page.tsx';
 
 export const loadingDelayMilliseconds = 300;
 
-export function DelayedLoading(): ReactElement {
+export function DelayedLoading({ inline = false }: { readonly inline?: boolean } = {}): ReactElement {
   const { t } = useTranslation();
   const [shown, setShown] = useState(false);
 
@@ -22,6 +22,13 @@ export function DelayedLoading(): ReactElement {
     };
   }, []);
 
+  if (inline) {
+    return (
+      <span role="status" className="text-small text-text-muted">
+        {shown ? t('session.loading') : null}
+      </span>
+    );
+  }
   return (
     <div role="status" aria-busy="true" className="flex flex-col gap-3">
       {shown ? (
