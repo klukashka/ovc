@@ -3,7 +3,14 @@ import { open } from 'node:fs/promises';
 
 import type { Locator, Page } from '@playwright/test';
 
-import { type TestAccount, newTestAccount, registerTutor, signInThroughTheApi, testNetAddress } from './accounts.ts';
+import {
+  type TestAccount,
+  newTestAccount,
+  pageLoaded,
+  registerTutor,
+  signInThroughTheApi,
+  testNetAddress,
+} from './accounts.ts';
 import type { Deployment } from './deployment.ts';
 import {
   chooseFromPageMenu,
@@ -197,6 +204,37 @@ async function uploadThroughTheMenu(page: Page, file: UploadFile): Promise<void>
 }
 
 test.use({ locale: 'en-GB', viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+
+test('the closed whiteboard section is idle and loads when opened', async ({ page, deployment }) => {
+  const tutor = await seedVerifiedUser(deployment, 'Whiteboard Tutor', 'en');
+  const whiteboardsPath = '/api/v1/library/whiteboards';
+  let requests = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === whiteboardsPath) {
+      requests += 1;
+    }
+  });
+  await openLibrary(page, tutor);
+
+  const section = page.locator('details').filter({ has: page.getByText('Whiteboards', { exact: true }) });
+  const summary = section.locator('summary');
+  await expect(summary).toBeVisible();
+  await expect(section).toHaveJSProperty('open', false);
+  await pageLoaded(page);
+  expect(requests).toBe(0);
+
+  const response = page.waitForResponse((reply) => new URL(reply.url()).pathname === whiteboardsPath);
+  await summary.click();
+  expect((await response).ok()).toBe(true);
+  const empty = section.getByText('Save a whiteboard during a video lesson and it will appear here.');
+  await expect(empty).toBeVisible();
+  await pageLoaded(page);
+
+  await summary.click();
+  await expect(section).toHaveJSProperty('open', false);
+  await expect(empty).toBeHidden();
+  await pageLoaded(page);
+});
 
 test.describe('library folders', () => {
   test('New folder opens on its name field', async ({ page, deployment }) => {

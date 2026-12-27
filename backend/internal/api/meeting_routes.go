@@ -63,7 +63,7 @@ func (r *router) joinLesson(ctx context.Context, input *lessonInput) (*lessonJoi
 	if err != nil {
 		return nil, r.meetingError(ctx, "lessons.join.failed", err)
 	}
-	return &lessonJoinOutput{CacheControl: noStore, Body: schemas.LessonJoin{URL: ticket.Link.Reveal(), EmbedAllowed: ticket.EmbedAllowed}}, nil
+	return &lessonJoinOutput{CacheControl: noStore, Body: schemas.LessonJoin{URL: ticket.Link.Reveal(), EmbedAllowed: ticket.EmbedAllowed, BoardProof: ticket.BoardProof.Reveal()}}, nil
 }
 
 func (r *router) endLesson(ctx context.Context, input *lessonInput) (*lessonOutput, error) {
@@ -91,7 +91,7 @@ func (r *router) restartRoom(ctx context.Context, input *lessonInput) (*lessonJo
 	if err != nil {
 		return nil, r.meetingError(ctx, "lessons.restart_room.failed", err)
 	}
-	return &lessonJoinOutput{CacheControl: noStore, Body: schemas.LessonJoin{URL: ticket.Link.Reveal(), EmbedAllowed: ticket.EmbedAllowed}}, nil
+	return &lessonJoinOutput{CacheControl: noStore, Body: schemas.LessonJoin{URL: ticket.Link.Reveal(), EmbedAllowed: ticket.EmbedAllowed, BoardProof: ticket.BoardProof.Reveal()}}, nil
 }
 
 func (r *router) endedHint(ctx context.Context, input *endedHintInput) (*endedHintOutput, error) {

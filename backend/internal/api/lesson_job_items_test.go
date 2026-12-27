@@ -1,8 +1,6 @@
 package api_test
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -14,65 +12,6 @@ import (
 )
 
 const groupRowLock = "SELECT " + lockedRowPosition + " FROM groups WHERE id = $1::uuid FOR NO KEY UPDATE"
-
-type queuedHolder struct {
-	row       contestedRow
-	granted   chan error
-	acquired  bool
-	committed bool
-	finish    func(statement string, key string) error
-}
-
-func (h *authHarness) queueRowHolder(t *testing.T, lockQuery string, key string) *queuedHolder {
-	t.Helper()
-	transaction, err := h.database.Pool.Begin(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	queued := &queuedHolder{granted: make(chan error, 1)}
-	queued.finish = func(statement string, key string) error {
-		queued.committed = true
-		if _, err := transaction.Exec(context.Background(), statement, key); err != nil {
-			return errors.Join(err, transaction.Rollback(context.Background()))
-		}
-		return transaction.Commit(context.Background())
-	}
-	t.Cleanup(func() {
-		if queued.acquired && !queued.committed {
-			if err := transaction.Rollback(context.Background()); err != nil {
-				t.Error(err)
-			}
-		}
-	})
-	if err := transaction.QueryRow(context.Background(), "SELECT pg_backend_pid()").Scan(&queued.row.holder); err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		queued.granted <- transaction.QueryRow(context.Background(), lockQuery, key).Scan(&queued.row.relation, &queued.row.page, &queued.row.tuple)
-	}()
-	return queued
-}
-
-func (h *authHarness) awaitHolder(t *testing.T, queued *queuedHolder) {
-	t.Helper()
-	select {
-	case err := <-queued.granted:
-		queued.acquired = true
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(pauseDeadline):
-		t.Fatal("the queued holder never got its row")
-	}
-	h.contested = &queued.row
-}
-
-func (h *authHarness) commitHolderAfter(t *testing.T, queued *queuedHolder, statement string, key string) {
-	t.Helper()
-	if err := queued.finish(statement, key); err != nil {
-		t.Fatal(err)
-	}
-}
 
 type groupLessonParties struct {
 	tutor  domain.UserID
@@ -123,16 +62,24 @@ func TestTheStatusJobLeavesALessonToTheNextRunWhenItsGroupChangesTwice(t *testin
 	t.Parallel()
 	h := newAuthHarness(t)
 	parties := h.dueGroupLesson(t)
-	release := h.holdRowThen(t, groupRowLock, parties.group, removeMember(parties.cards[1]))
+	newMember := h.linkedCard(t, parties.tutor, 13, domain.RelationshipActive)
+	removeNewMember := h.holdRowThenEach(t,
+		"SELECT "+lockedRowPosition+" FROM relationships WHERE id = $1::uuid FOR NO KEY UPDATE",
+		newMember,
+		[]string{
+			"SELECT groups.id FROM groups JOIN group_members ON group_members.group_id = groups.id WHERE group_members.relationship_id = $1::uuid FOR NO KEY UPDATE OF groups",
+			"DELETE FROM group_members WHERE relationship_id = $1::uuid",
+		},
+	)
+	newMemberRow := h.contested
+	addNewMember := h.holdRowThen(t, groupRowLock, parties.group, addMember(newMember, parties.tutor))
+
 	ticked := h.tickInBackground(t)
 	h.waitForLockWaiters(t, 1)
-	second := h.queueRowHolder(t, groupRowLock, parties.group)
-	h.waitForLockWaiters(t, 2)
-
-	release()
-	h.awaitHolder(t, second)
+	addNewMember()
+	h.contested = newMemberRow
 	h.waitForLockWaiters(t, 1)
-	h.commitHolderAfter(t, second, addMember(parties.cards[1], parties.tutor), parties.group)
+	removeNewMember()
 	awaitTick(t, ticked)
 	afterTheDeferringRun := h.lessonState(t, parties.lesson)
 	h.tickAt(t, firstLessonEnd.Add(2*time.Hour+31*time.Minute))

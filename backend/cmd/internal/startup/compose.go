@@ -535,7 +535,7 @@ func composeMeetings(
 	})
 	lifecycle := meetings.NewLifecycle(meetings.LifecycleDependencies{
 		Rooms: rooms, Store: store, Provider: provider, Clock: source, Random: random, Keys: keys, Logger: logger,
-		Enabled: settings.TestControl || kind == domain.MeetingProviderBBB, Embed: embed, ProviderCall: timing.ProviderCall,
+		Enabled: settings.TestControl || kind == domain.MeetingProviderBBB, BoardSessions: settings.WhiteboardBridge.Address != "", Embed: embed, ProviderCall: timing.ProviderCall,
 	})
 	return MeetingServices{Lifecycle: lifecycle, recovery: meetings.New(store, provider, kind, logger)}, nil
 }
