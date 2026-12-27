@@ -16,6 +16,7 @@ import (
 	"ovc/backend/internal/adapters/mail"
 	"ovc/backend/internal/adapters/meeting"
 	"ovc/backend/internal/adapters/storage"
+	"ovc/backend/internal/adapters/webpush"
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/realtime"
@@ -38,6 +39,7 @@ import (
 )
 
 const (
+	pushLaneConcurrency     = 4
 	hashWait                = 5 * time.Second
 	emailLaneConcurrency    = 10
 	deleteLaneConcurrency   = 4
@@ -166,7 +168,7 @@ func NewSchedule(
 	if err != nil {
 		return nil, err
 	}
-	return schedule.New(schedule.Dependencies{Store: repositories.NewStore(database.Pool), Clock: source, Random: random, Keys: keys, Logger: logger, Addresses: fileService, Embed: embed}), nil
+	return schedule.New(schedule.Dependencies{Store: repositories.NewStore(database.Pool), Clock: source, Random: random, Keys: keys, Logger: logger, Addresses: fileService, Embed: embed, WebPush: settings.WebPush.Enabled}), nil
 }
 
 func NewAccounts(
@@ -290,7 +292,7 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 	homeworkService := homework.New(homework.Dependencies{
 		Store: store, Clock: source, Random: random, Keys: keys, Addresses: fileService, Templates: libraryService, Logger: logger,
 	})
-	scheduleService := schedule.New(schedule.Dependencies{Store: store, Clock: source, Random: random, Keys: keys, Logger: logger, Addresses: fileService})
+	scheduleService := schedule.New(schedule.Dependencies{Store: store, Clock: source, Random: random, Keys: keys, Logger: logger, Addresses: fileService, WebPush: settings.WebPush.Enabled})
 	bankService := bank.New(bank.Dependencies{
 		Store: store, Clock: source, Random: random, Logger: logger, Library: libraryService, Addresses: fileService, Scheduler: core.SystemScheduler{},
 		Monotonic: clock.System{}.Now, Search: bank.DefaultSearchSettings(),
@@ -351,6 +353,21 @@ func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings,
 		{Name: domain.LaneProviderCall, Concurrency: providerLaneConcurrency, PerformMeetingRecovery: video.recovery.Cleanup, Perform: video.Lifecycle.CheckEndedHint},
 		{Name: domain.LaneEmail, Concurrency: emailLaneConcurrency, Perform: notifier.Deliver},
 		{Name: domain.LaneStorageDelete, Concurrency: deleteLaneConcurrency, Perform: fileService.DeleteObject},
+	}
+	if settings.Process == core.ProcessWorker && settings.WebPush.Enabled {
+		key, err := core.DecodeWebPushKey(settings.WebPush.PrivateKey)
+		if err != nil {
+			return nil, err
+		}
+		signer, err := webpush.NewVAPIDSigner(key.Bytes(), settings.WebPush.Contact)
+		if err != nil {
+			return nil, err
+		}
+		push := notifications.NewPushDelivery(notifications.PushDeliveryDependencies{
+			Store: store, Clock: source, Random: random, Cipher: cipher, Keys: keys, Logger: logger,
+			Sender: webpush.NewSender(signer), KeyID: settings.WebPush.KeyID,
+		})
+		lanes = append(lanes, worker.Lane{Name: domain.LanePush, Concurrency: pushLaneConcurrency, Perform: push.Perform})
 	}
 	jobs := []worker.Job{
 		{Name: domain.JobMeetingRecovery, Every: time.Minute, Run: meetingScanner.Run},

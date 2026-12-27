@@ -118,7 +118,7 @@ const (
 func VariableNames() []string {
 	return append([]string{
 		varHTTPAddr, varDatabaseURL, varDBPoolSize, varLogLevel, varLogFormat, varAPIDocsEnabled, varAPILatencyEnabled, varStudentLowBalance,
-		varTestControl, varWebPush, varWebPushPublicKey, varClock, varMeetingProvider, varBBBURL, varBBBSecret, varBBBAlgorithm, varBBBEmbed, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
+		varTestControl, varWebPush, varWebPushPublicKey, varWebPushKeyFile, varWebPushContact, varClock, varMeetingProvider, varBBBURL, varBBBSecret, varBBBAlgorithm, varBBBEmbed, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
 		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varOperatorAddress, varPublishOperator, varCloudProcessor, varMailProcessor, varBankStorage, varPreviewDirectory, varRendererSocket, varRendererImageID,
@@ -387,6 +387,15 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 		problems = append(problems, mailProblems...)
 		settings.SMTP = smtp
 		settings.MailFrom = from
+		pushSender := from
+		if settings.MailBackend == MailBackendSink {
+			pushSender = "notifications@example.test"
+		}
+		push, pushErr := loadWorkerWebPush(lookup, pushSender)
+		if pushErr != nil {
+			problems = append(problems, pushErr)
+		}
+		settings.WebPush = push
 	}
 
 	if process == ProcessWorker || process == ProcessAdmin || (process == ProcessAPI && settings.TestControl) {

@@ -128,7 +128,7 @@ func (b lessonReminderEmail) Build(ctx context.Context, row repositories.Claimed
 	optional := &Optional{Recipient: recipient.ID, Group: domain.EmailGroupLessonReminders, Capped: !toTutor}
 	composition := Composition{Recipient: AccountRecipient(recipient.State), Optional: optional}
 	if !toTutor {
-		inAudience, err := b.emails.inAudience(ctx, repos, lesson, recipient.ID)
+		inAudience, err := inCurrentLessonAudience(ctx, repos, lesson, recipient.ID)
 		if err != nil || !inAudience {
 			return Composition{Obsolete: !inAudience}, err
 		}
@@ -145,7 +145,7 @@ func (b lessonReminderEmail) Build(ctx context.Context, row repositories.Claimed
 	return composition, err
 }
 
-func (l *LessonEmails) inAudience(ctx context.Context, repos repositories.Repositories, lesson repositories.LessonForEmail, student domain.UserID) (bool, error) {
+func inCurrentLessonAudience(ctx context.Context, repos repositories.Repositories, lesson repositories.LessonForEmail, student domain.UserID) (bool, error) {
 	if lesson.RelationshipID != nil {
 		state := domain.RelationshipState(lesson.CardState)
 		return state == domain.RelationshipActive && lesson.CardStudentID != nil && *lesson.CardStudentID == student, nil

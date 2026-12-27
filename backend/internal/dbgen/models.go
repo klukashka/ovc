@@ -829,6 +829,15 @@ type ProgramReader struct {
 	GroupID        *domain.GroupID
 }
 
+type PushFanOutReceipt struct {
+	OutboxID domain.OutboxID
+}
+
+type PushSeriesOperation struct {
+	ID              domain.OperationID
+	AffectedLessons []byte
+}
+
 type PushSubscription struct {
 	ID           domain.PushSubscriptionID
 	SessionID    domain.SessionID

@@ -26,9 +26,9 @@ WITH claimable AS MATERIALIZED (
     SET status = 'in_progress', attempts = outbox.attempts + 1, lease_token = $4, lease_expires_at = $5
     FROM claimable
     WHERE outbox.id = claimable.id
-    RETURNING outbox.id, outbox.attempts
+    RETURNING outbox.id, outbox.attempts, outbox.lease_token
 )
-SELECT claimed_row.id, claimed_row.priority, claimed_row.kind, claimed_row.payload, claimed_row.idempotency_key, claimed.attempts
+SELECT claimed_row.id, claimed_row.priority, claimed_row.kind, claimed_row.payload, claimed_row.idempotency_key, claimed_row.created_at, claimed.attempts, claimed.lease_token
 FROM claimed
 JOIN outbox AS claimed_row ON claimed_row.id = claimed.id
 ORDER BY claimed_row.priority, claimed_row.next_attempt_at
@@ -48,7 +48,9 @@ type ClaimOutboxRow struct {
 	Kind           domain.OutboxKind
 	Payload        []byte
 	IdempotencyKey string
+	CreatedAt      time.Time
 	Attempts       int32
+	LeaseToken     pgtype.UUID
 }
 
 func (q *Queries) ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) ([]ClaimOutboxRow, error) {
@@ -72,7 +74,9 @@ func (q *Queries) ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) ([]Cla
 			&i.Kind,
 			&i.Payload,
 			&i.IdempotencyKey,
+			&i.CreatedAt,
 			&i.Attempts,
+			&i.LeaseToken,
 		); err != nil {
 			return nil, err
 		}
@@ -311,6 +315,25 @@ func (q *Queries) KillOutbox(ctx context.Context, arg KillOutboxParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lockPushAttempt = `-- name: LockPushAttempt :one
+SELECT lease_expires_at FROM outbox
+WHERE id = $1 AND lane = 'push' AND kind = 'push.send'
+  AND status = 'in_progress' AND lease_token = $2
+FOR SHARE
+`
+
+type LockPushAttemptParams struct {
+	ID         domain.OutboxID
+	LeaseToken *domain.LeaseToken
+}
+
+func (q *Queries) LockPushAttempt(ctx context.Context, arg LockPushAttemptParams) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, lockPushAttempt, arg.ID, arg.LeaseToken)
+	var lease_expires_at *time.Time
+	err := row.Scan(&lease_expires_at)
+	return lease_expires_at, err
 }
 
 const reclaimExpiredOutbox = `-- name: ReclaimExpiredOutbox :many
