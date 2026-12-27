@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"ovc/backend/internal/adapters/apilatency"
 	"ovc/backend/internal/adapters/clock"
 	"ovc/backend/internal/core"
 )
@@ -26,6 +27,7 @@ var errOversize = errors.New("snapshot exceeds size limit")
 type config struct {
 	output, disk, network string
 	webHealth             string
+	apiLatency            string
 }
 
 type snapshot struct {
@@ -50,18 +52,28 @@ type snapshot struct {
 	MeetMemory *int64  `json:"meetMemory"`
 	MeetDisk   *int64  `json:"meetDisk"`
 	MeetOut    *int64  `json:"meetOut"`
+
+	APIReadP95Ms  *int64 `json:"apiReadP95Ms,omitempty"`
+	APIWriteP95Ms *int64 `json:"apiWriteP95Ms,omitempty"`
+	APIP95At      *int64 `json:"apiP95At,omitempty"`
 }
 
 func settings(args []string) (config, error) {
-	if (len(args) != 3 && len(args) != 4) || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) || !interfaceName.MatchString(args[2]) {
+	if len(args) < 3 || len(args) > 5 || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) || !interfaceName.MatchString(args[2]) {
 		return config{}, errConfiguration
 	}
 	c := config{output: filepath.Clean(args[0]), disk: filepath.Clean(args[1]), network: args[2]}
-	if len(args) == 4 {
+	if len(args) >= 4 {
 		if !filepath.IsAbs(args[3]) {
 			return config{}, errConfiguration
 		}
 		c.webHealth = filepath.Clean(args[3])
+	}
+	if len(args) == 5 {
+		if !filepath.IsAbs(args[4]) {
+			return config{}, errConfiguration
+		}
+		c.apiLatency = filepath.Clean(args[4])
 	}
 	return c, nil
 }
@@ -110,6 +122,10 @@ func collect(ctx context.Context, c config, logger *slog.Logger, wall clock.Syst
 		sample := readings(previous, next, c.disk)
 		if web := readWebHealth(c.webHealth, at); web != nil {
 			sample.Web, sample.WebAt = web.Web, &web.At
+		}
+		latency := apilatency.Parse(readProjection(c.apiLatency, apilatency.MaxSize), at)
+		if latency != nil && (latency.ReadP95Ms != nil || latency.WriteP95Ms != nil) {
+			sample.APIReadP95Ms, sample.APIWriteP95Ms, sample.APIP95At = latency.ReadP95Ms, latency.WriteP95Ms, &latency.At
 		}
 		available := availableSources(sample)
 		if !reported || available != last {

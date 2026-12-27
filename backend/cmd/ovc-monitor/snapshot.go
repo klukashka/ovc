@@ -8,9 +8,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-
+	"maps"
 	"sync/atomic"
 	"time"
+
+	"ovc/backend/internal/adapters/apilatency"
 )
 
 const freshness = 30 * time.Second
@@ -25,10 +27,10 @@ var limits = map[string]int64{
 }
 
 type sample struct {
-	at             time.Time
-	body           []byte
-	webExpires     time.Time
-	bodyWithoutWeb []byte
+	at         time.Time
+	webExpires time.Time
+	apiExpires time.Time
+	variants   [4][]byte
 }
 type cache struct {
 	latest      atomic.Pointer[sample]
@@ -39,15 +41,28 @@ func (s *sample) valid(now time.Time) bool {
 	return s != nil && !now.Before(s.at) && now.Sub(s.at) < freshness
 }
 
-func (s *sample) response(now time.Time, timedWeb bool) (body []byte, webRemaining time.Duration) {
-	if s.webExpires.IsZero() {
-		return s.body, 0
+const (
+	hideWeb = 1 << iota
+	hideAPI
+)
+
+func (s *sample) response(now time.Time, timedWeb, timedAPI bool) (body []byte, webRemaining, apiRemaining time.Duration) {
+	var mask int
+	if !s.webExpires.IsZero() {
+		webRemaining = s.webExpires.Sub(now).Truncate(time.Millisecond)
+		if !timedWeb || webRemaining <= 0 {
+			mask |= hideWeb
+			webRemaining = 0
+		}
 	}
-	remaining := s.webExpires.Sub(now).Truncate(time.Millisecond)
-	if !timedWeb || remaining <= 0 {
-		return s.bodyWithoutWeb, 0
+	if !s.apiExpires.IsZero() {
+		apiRemaining = s.apiExpires.Sub(now).Truncate(time.Millisecond)
+		if !timedAPI || apiRemaining <= 0 {
+			mask |= hideAPI
+			apiRemaining = 0
+		}
 	}
-	return s.body, remaining
+	return s.variants[mask], webRemaining, apiRemaining
 }
 
 func parse(raw []byte) *sample {
@@ -59,61 +74,96 @@ func parse(raw []byte) *sample {
 		return nil
 	}
 	fields := make(map[string]*int64, len(limits))
-	hasReading := false
-	hasOtherReading := false
-	var webAt *int64
 	for dec.More() {
 		k, err := dec.Token()
-		if err == nil && k == "webAt" {
-			if webAt != nil || dec.Decode(&webAt) != nil || webAt == nil || *webAt <= 0 {
-				return nil
-			}
-			continue
-		}
 		name, ok := k.(string)
 		max, known := limits[name]
+		switch name {
+		case "webAt", "apiP95At":
+			max, known = limits["at"], true
+		case "apiReadP95Ms", "apiWriteP95Ms":
+			max, known = apilatency.MaxMilliseconds, true
+		}
 		_, seen := fields[name]
 		if err != nil || !ok || !known || seen {
 			return nil
 		}
 		var value *int64
-		if dec.Decode(&value) != nil || value == nil && name == "at" || value != nil && (*value < 0 || *value > max) {
+		if dec.Decode(&value) != nil || value == nil && (name == "at" || name == "webAt" || name == "apiP95At") ||
+			value != nil && (*value < 0 || *value > max) {
 			return nil
 		}
-		hasReading = hasReading || name != "at" && value != nil
-		hasOtherReading = hasOtherReading || name != "at" && name != "web" && value != nil
 		fields[name] = value
 	}
-	if t, err := dec.Token(); err != nil || t != json.Delim('}') || len(fields) != len(limits) {
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
 		return nil
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) || !hasReading {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil
+	}
+	for key := range limits {
+		if _, ok := fields[key]; !ok {
+			return nil
+		}
 	}
 	users, online, meet, rooms := fields["users"], fields["online"], fields["meet"], fields["rooms"]
 	if users != nil && online != nil && *online > *users || meet != nil && *meet == 3 && rooms != nil && *rooms != 0 {
 		return nil
 	}
 	at := *fields["at"]
-	if webAt != nil && (fields["web"] == nil || *webAt > at || at-*webAt >= int64(webFreshness/time.Second)) {
+	webAt, apiAt := fields["webAt"], fields["apiP95At"]
+	hasAPI := fields["apiReadP95Ms"] != nil || fields["apiWriteP95Ms"] != nil
+	if webAt != nil && (fields["web"] == nil || !freshSource(at, *webAt, webFreshness)) ||
+		hasAPI != (apiAt != nil) || apiAt != nil && !freshSource(at, *apiAt, apilatency.MaxAge) {
 		return nil
 	}
-	body, err := json.Marshal(fields)
-	if err != nil {
-		return nil
-	}
-	result := &sample{at: time.Unix(at, 0), body: body}
+	delete(fields, "webAt")
+	delete(fields, "apiP95At")
+	result := &sample{at: time.Unix(at, 0)}
 	if webAt != nil {
 		result.webExpires = time.Unix(*webAt, 0).Add(webFreshness)
-		if hasOtherReading {
-			fields["web"] = nil
-			result.bodyWithoutWeb, err = json.Marshal(fields)
-			if err != nil {
-				return nil
+	}
+	if apiAt != nil {
+		result.apiExpires = time.Unix(*apiAt, 0).Add(apilatency.MaxAge)
+	}
+	if !result.encode(fields) {
+		return nil
+	}
+	return result
+}
+
+func freshSource(at, source int64, maxAge time.Duration) bool {
+	return source > 0 && source <= at && at-source < int64(maxAge/time.Second)
+}
+
+func (s *sample) encode(fields map[string]*int64) bool {
+	for mask := range s.variants {
+		if mask&hideWeb != 0 && s.webExpires.IsZero() || mask&hideAPI != 0 && s.apiExpires.IsZero() {
+			continue
+		}
+		exposed := fields
+		if mask != 0 {
+			exposed = maps.Clone(fields)
+		}
+		if mask&hideWeb != 0 {
+			exposed["web"] = nil
+		}
+		if mask&hideAPI != 0 {
+			delete(exposed, "apiReadP95Ms")
+			delete(exposed, "apiWriteP95Ms")
+		}
+		for name, value := range exposed {
+			if name != "at" && value != nil {
+				encoded, err := json.Marshal(exposed)
+				if err != nil {
+					return false
+				}
+				s.variants[mask] = encoded
+				break
 			}
 		}
 	}
-	return result
+	return s.variants[0] != nil
 }
 func readSample(path string) *sample {
 	raw, err := readRegular(path, sampleLimit)

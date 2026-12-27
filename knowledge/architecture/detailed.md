@@ -86,6 +86,7 @@ One Go module ([ADR-0012](../../docs/decisions/0012-go-backend.md)). Executables
 | `migrations` | goose SQL migrations, embedded with `//go:embed` | [Data model](../specs/data-model.md) |
 | `cmd/api`, `cmd/worker`, `cmd/ovc-admin` | Composition roots: the API server (with the `migrate` and `openapi` subcommands), the worker process and, from slice 2, the operator command; `cmd/internal/startup` holds their shared start-up code: migration checks, signal handling, safe failure descriptions and the wiring of the files, accounts, mail and worker services | — |
 | `cmd/ovc-monitor`, `cmd/ovc-monitor-collect` | Separate owner-only HTTPS viewer and Linux host collector. The collector writes the bounded snapshot and the viewer reads it on a timer. | [Private monitor](../specs/admin-monitor.md) |
+| `internal/adapters/apilatency` | Bounded API latency counters and once-minute local projection, owned by the API command and read by the private collector. | [Private monitor](../specs/admin-monitor.md) |
 
 ### Frontend (`frontend/src/`)
 
@@ -271,6 +272,7 @@ Settings are read once from the environment into one typed struct in `internal/c
 | `OVC_SMTP_HOST`, `OVC_SMTP_PORT`, `OVC_SMTP_TLS`, `OVC_SMTP_USERNAME`, `OVC_SMTP_PASSWORD`, `OVC_MAIL_FROM` | SMTP for the worker with `OVC_MAIL_BACKEND=smtp`: host name, port (587 by default), `starttls` (default) or `implicit` TLS, an optional user name with its password (a secret, set together), and one sender address |
 | `OVC_OPERATOR_NAME`, `OVC_OPERATOR_EMAIL` | The operator's name and contact address for the operator line of the invitation email (ADR-0024 item 6), required by the worker and by the API with `OVC_TEST_CONTROL=1` (whose in-process worker sends email), with no default: the name is 1 to 200 characters of valid UTF-8 after trimming, with no control, format, line or paragraph separator characters; the address is one plain address of at most 254 bytes with no display name, comment or list. Public operator data, not secrets, and never logged |
 | `OVC_API_DOCS_ENABLED` | `true` serves the OpenAPI JSON at `/api/docs/openapi.json`; `false` by default and in production |
+| `OVC_API_LATENCY_ENABLED` | API only. `1` enables the bounded private latency projection. `0` is the default. |
 | `OVC_TEST_CONTROL` | Enable the test control routes, including the mail sink route; refused unless the meeting provider is `fake`, mail is the sink, the listen address and, for the API and the worker, the storage endpoint are loopback IP literals, and the database is a test or development database |
 | `OVC_CLOCK` | `system`, or `test` for the shared test clock (only with `OVC_TEST_CONTROL=1`) |
 | `OVC_DB_POOL_SIZE` | Connections per process: 20 for the API and 10 for the worker by default, plus one dedicated listening connection per API instance |

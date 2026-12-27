@@ -18,7 +18,11 @@ type webHealth struct {
 	Web *int64 `json:"web"`
 }
 
-func readWebHealth(path string, now time.Time) (result *webHealth) {
+func readWebHealth(path string, now time.Time) *webHealth {
+	return parseWebHealth(readProjection(path, webHealthLimit), now)
+}
+
+func readProjection(path string, limit int) (result []byte) {
 	if path == "" {
 		return nil
 	}
@@ -41,14 +45,14 @@ func readWebHealth(path string, now time.Time) (result *webHealth) {
 		}
 	}()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > webHealthLimit {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > int64(limit) {
 		return nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(file, webHealthLimit+1))
-	if err != nil || len(raw) > webHealthLimit {
+	raw, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
+	if err != nil || len(raw) > limit {
 		return nil
 	}
-	return parseWebHealth(raw, now)
+	return raw
 }
 
 func parseWebHealth(raw []byte, now time.Time) *webHealth {

@@ -6,8 +6,9 @@ StartLimitBurst=3
 [Service]
 User=ovcmoncollect
 Group=ovcmonread
+SupplementaryGroups=ovcmonlatency
 Slice=ovcmonitor.slice
-ExecStart=/opt/ovc-monitor/bin/ovc-monitor-collect /run/ovc-monitor/snapshot.json / @UPLINK@ /run/ovc-monitor-web-health/reading.json
+ExecStart=/opt/ovc-monitor/bin/ovc-monitor-collect /run/ovc-monitor/snapshot.json / @UPLINK@ /run/ovc-monitor-web-health/reading.json /run/ovc-api-latency/reading.json
 UMask=0027
 NoNewPrivileges=yes
 CapabilityBoundingSet=

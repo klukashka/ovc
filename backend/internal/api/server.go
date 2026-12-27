@@ -99,6 +99,8 @@ type Options struct {
 	Realtime      *realtime.Gateway
 	Uploads       UploadTiming
 	Downloads     DownloadTiming
+
+	ObserveLatency func(write bool, milliseconds int64)
 }
 
 func NewHandler(options Options) (http.Handler, error) {
@@ -140,12 +142,13 @@ func newHandler(options Options, registerExtra func(*router)) (http.Handler, err
 		options.Mount(mux)
 	}
 	return &outermost{
-		next:          mux,
-		logger:        options.Logger,
-		now:           options.Now,
-		newRequestID:  options.NewRequestID,
-		readDeadline:  durationOr(options.ReadDeadline, requestReadDeadline),
-		writeDeadline: durationOr(options.WriteDeadline, requestWriteDeadline),
+		next:           mux,
+		logger:         options.Logger,
+		now:            options.Now,
+		newRequestID:   options.NewRequestID,
+		readDeadline:   durationOr(options.ReadDeadline, requestReadDeadline),
+		writeDeadline:  durationOr(options.WriteDeadline, requestWriteDeadline),
+		observeLatency: options.ObserveLatency,
 	}, nil
 }
 

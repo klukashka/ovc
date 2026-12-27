@@ -31,7 +31,7 @@ const levels = [
   local('Сбой', 'Down'),
   local('Спит', 'Asleep'),
 ];
-let current, expiry, webExpiry, timer, active;
+let current, expiry, webExpiry, apiExpiry, timer, active;
 let samples = [];
 let host = 'main';
 let monitoring = false;
@@ -193,6 +193,14 @@ function render() {
         k === 'web' && level !== 2 && s.apiMs !== null ? format(s.apiMs, local(' мс · ', ' ms · ')) : '';
       value.textContent = latency + (level === null ? noData : levels[level]);
       item.append(value);
+      if (k === 'web') {
+        const timing = document.createElement('span');
+        timing.className = 'api-latency';
+        const duration = (v) => v == null ? noData : '≈ ' + format(v, local(' мс', ' ms'));
+        timing.textContent = local('p95 за 10 мин · Чтение ', '10-min p95 · Reads ') +
+          duration(s.apiReadP95Ms) + local(' · Запись ', ' · Writes ') + duration(s.apiWriteP95Ms);
+        item.append(timing);
+      }
       if (s[k] === 1 || s[k] === 2) alerts.push(label + ' — ' + levels[s[k]].toLowerCase());
       return item;
     }),
@@ -216,6 +224,7 @@ function render() {
 }
 function unavailable() {
   clearTimeout(webExpiry);
+  clearTimeout(apiExpiry);
   current = null;
   if (node('content').contains(document.activeElement))
     node(monitoring ? 'monitor' : 'overview').focus({ preventScroll: true });
@@ -224,6 +233,22 @@ function unavailable() {
   node('notice').textContent = local('Нет свежих данных. Показатели скрыты.', 'No fresh data. Metrics hidden.');
 }
 const hasReadings = (sample) => Object.entries(sample).some(([key, value]) => key !== 'at' && value !== null);
+function sourceExpiry(res, header, elapsed, snapshotLeft, sample, fields) {
+  const remaining = res.headers.get(header);
+  if (remaining === null) return;
+  const left = Number(remaining) - elapsed;
+  const clear = () => {
+    for (const key of fields) sample[key] = null;
+  };
+  if (!(left > 0)) clear();
+  else if (left < snapshotLeft) {
+    return setTimeout(() => {
+      clear();
+      if (hasReadings(sample)) render();
+      else unavailable();
+    }, left);
+  }
+}
 async function update() {
   if (document.hidden) return;
   const request = new AbortController();
@@ -234,7 +259,7 @@ async function update() {
   try {
     const res = await fetch('/snapshot', {
       cache: 'no-store',
-      headers: { 'X-OVC-Web-TTL': '1' },
+      headers: { 'X-OVC-Web-TTL': '1', 'X-OVC-API-TTL': '1' },
       redirect: 'error',
       signal: request.signal,
     });
@@ -247,17 +272,9 @@ async function update() {
     clearTimeout(expiry);
     expiry = setTimeout(unavailable, left);
     clearTimeout(webExpiry);
-    const webRemaining = res.headers.get('X-Web-Remaining-Ms');
-    if (webRemaining !== null) {
-      const webLeft = Number(webRemaining) - elapsed;
-      if (webLeft > 0 && webLeft < left) {
-        webExpiry = setTimeout(() => {
-          s.web = null;
-          if (hasReadings(s)) render();
-          else unavailable();
-        }, webLeft);
-      } else if (!(webLeft > 0)) s.web = null;
-    }
+    clearTimeout(apiExpiry);
+    webExpiry = sourceExpiry(res, 'X-Web-Remaining-Ms', elapsed, left, s, ['web']);
+    apiExpiry = sourceExpiry(res, 'X-API-Remaining-Ms', elapsed, left, s, ['apiReadP95Ms', 'apiWriteP95Ms']);
     if (!hasReadings(s)) throw Error();
     if (samples.length && samples.at(-1).at > s.at) samples = [];
     samples = samples.filter((v) => s.at - v.at < 1800 && v.at !== s.at).slice(-179);

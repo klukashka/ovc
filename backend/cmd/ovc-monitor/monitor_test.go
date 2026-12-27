@@ -70,7 +70,7 @@ func TestPartialSamplePreservesUnknownAndZero(t *testing.T) {
 
 	got := parse(raw)
 
-	if got == nil || !bytes.Contains(got.body, []byte(`"users":null`)) || !bytes.Contains(got.body, []byte(`"mainCPU":0`)) {
+	if got == nil || !bytes.Contains(got.variants[0], []byte(`"users":null`)) || !bytes.Contains(got.variants[0], []byte(`"mainCPU":0`)) {
 		t.Fatal("partial snapshot lost a reading or turned an unavailable value into zero")
 	}
 }
@@ -164,18 +164,18 @@ func TestSiteHealthExpiresBeforeSnapshot(t *testing.T) {
 		t.Fatal("rejected valid timed site health")
 	}
 
-	fresh, remaining := s.response(now, true)
+	fresh, remaining, _ := s.response(now, true, true)
 	if remaining != 5*time.Second || !bytes.Contains(fresh, []byte(`"web":2`)) || bytes.Contains(fresh, []byte(`"webAt"`)) {
 		t.Fatalf("unexpected response for active site health: %s, %v", fresh, remaining)
 	}
 
 	expiry := now.Add(5 * time.Second)
-	expired, remaining := s.response(expiry, true)
+	expired, remaining, _ := s.response(expiry, true, true)
 	if !s.valid(expiry) || remaining != 0 || !bytes.Contains(expired, []byte(`"web":null`)) ||
 		!bytes.Contains(expired, []byte(`"mainCPU":32`)) {
 		t.Fatalf("expected only the timed site health to expire: %s, %v", expired, remaining)
 	}
-	oldClient, remaining := s.response(now, false)
+	oldClient, remaining, _ := s.response(now, false, false)
 	if remaining != 0 || !bytes.Equal(oldClient, expired) {
 		t.Fatal("a client without independent expiry must not receive timed site health")
 	}
@@ -193,6 +193,37 @@ func TestInvalidSiteHealthTimestamps(t *testing.T) {
 				t.Fatal("accepted invalid site health timestamp")
 			}
 		})
+	}
+}
+
+func TestAPIP95HasIndependentExpiry(t *testing.T) {
+	now := time.Unix(1000, 0)
+	raw := bytes.Replace(fixture(t, now), []byte(`"web":0`),
+		[]byte(`"web":0,"webAt":855,"apiReadP95Ms":80,"apiP95At":860`), 1)
+	s := parse(raw)
+	if s == nil {
+		t.Fatal("expected compatible snapshot with a single measured API class")
+	}
+
+	both, web, latency := s.response(now, true, true)
+	noWeb, endedWeb, activeAPI := s.response(now.Add(5*time.Second), true, true)
+	legacy, legacyWeb, legacyAPI := s.response(now, true, false)
+	expired, expiredWeb, expiredAPI := s.response(now.Add(10*time.Second), true, true)
+
+	if web != 5*time.Second || latency != 10*time.Second || !bytes.Contains(both, []byte(`"apiReadP95Ms":80`)) ||
+		bytes.Contains(both, []byte(`"apiP95At"`)) {
+		t.Fatalf("bad timed response: %s, %v, %v", both, web, latency)
+	}
+	if endedWeb != 0 || activeAPI != 5*time.Second || !bytes.Contains(noWeb, []byte(`"web":null`)) ||
+		!bytes.Contains(noWeb, []byte(`"apiReadP95Ms":80`)) {
+		t.Fatalf("site expiry hid the latency: %s, %v, %v", noWeb, endedWeb, activeAPI)
+	}
+	if legacyWeb != 5*time.Second || legacyAPI != 0 || bytes.Contains(legacy, []byte(`"apiReadP95Ms"`)) {
+		t.Fatalf("old client received timed API latency: %s, %v, %v", legacy, legacyWeb, legacyAPI)
+	}
+	if expiredWeb != 0 || expiredAPI != 0 || bytes.Contains(expired, []byte(`"apiReadP95Ms"`)) ||
+		!bytes.Contains(expired, []byte(`"mainCPU":32`)) {
+		t.Fatalf("API expiry hid an independent reading: %s, %v, %v", expired, expiredWeb, expiredAPI)
 	}
 }
 
@@ -449,7 +480,7 @@ func TestReaders(t *testing.T) {
 		readers.Go(func() {
 			for range 1000 {
 				v := data.latest.Load()
-				if v != nil && !bytes.Equal(v.body, fresh.body) {
+				if v != nil && !bytes.Equal(v.variants[0], fresh.variants[0]) {
 					failures <- true
 					return
 				}
