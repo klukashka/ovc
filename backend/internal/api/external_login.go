@@ -11,6 +11,7 @@ import (
 	"ovc/backend/internal/core"
 
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/schemas"
 	"ovc/backend/internal/services/accounts"
 )
 
@@ -50,6 +51,19 @@ type externalCallback struct {
 	Device   string `query:"device_id"`
 	Browser  string `cookie:"__Host-ovc_id_browser"`
 	Next     string `cookie:"__Host-ovc_id_next"`
+}
+
+const externalFinishCookie = "__Host-ovc_external_finish"
+
+type externalFinishInput struct {
+	Handoff string `cookie:"__Host-ovc_external_finish"`
+	Refresh string `cookie:"__Host-ovc_refresh"`
+}
+
+type externalFinishOutput struct {
+	SetCookie    []string `header:"Set-Cookie"`
+	CacheControl string   `header:"Cache-Control"`
+	Body         *schemas.AccessToken
 }
 
 type externalRedirect struct {
@@ -92,6 +106,11 @@ func (r *router) registerExternalLogin() {
 	callback := operation("external-callback", http.MethodGet, "/api/v1/auth/external/{provider}/callback")
 	callback.DefaultStatus = http.StatusSeeOther
 	register(r, callback, AudiencePublic, r.externalCallback)
+
+	finish := operation("external-finish", http.MethodPost, "/api/v1/auth/external/finish")
+	finish.Middlewares = append(finish.Middlewares, r.requireOrigin)
+	finish.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden)
+	register(r, finish, AudiencePublic, r.externalFinish)
 	link := operation("external-link", http.MethodPost, "/api/v1/auth/external/link")
 	link.DefaultStatus = http.StatusNoContent
 	link.Middlewares = append(link.Middlewares, r.requireOrigin)
@@ -164,12 +183,25 @@ func (r *router) externalCallback(ctx context.Context, in *externalCallback) (*e
 		r.logger.LogAttrs(ctx, slog.LevelWarn, "auth.external.callback.failed", slog.String("stage", "exchange"), slog.String("kind", core.ErrorKind(err)))
 		return out, nil
 	}
-	result, err := r.auth.Accounts.CompleteExternalLogin(ctx, in.Provider, subject)
+	complete := r.auth.Accounts.CompleteExternalLogin
+	if r.push != nil {
+		complete = r.auth.Accounts.PrepareExternalBrowserLogin
+	}
+	result, err := complete(ctx, in.Provider, subject)
 	if err != nil {
 		r.logger.LogAttrs(ctx, slog.LevelWarn, "auth.external.callback.failed", slog.String("stage", "account"), slog.String("kind", core.ErrorKind(err)))
 		return out, nil
 	}
 	out.SetCookie = append(out.SetCookie, externalCookie("__Host-ovc_id_next", "", -time.Second, http.SameSiteLaxMode))
+	if result.Handoff != "" {
+		location := url.Values{"external": {"finish"}}
+		if next, err := url.QueryUnescape(in.Next); err == nil && len(next) <= 1024 && strings.HasPrefix(next, "/") {
+			location.Set("next", next)
+		}
+		out.Location = "/login?" + location.Encode()
+		out.SetCookie = append(out.SetCookie, externalCookie(externalFinishCookie, result.Handoff, accounts.ExternalLoginLifetime, http.SameSiteStrictMode))
+		return out, nil
+	}
 	if result.Session != nil {
 		out.Location = "/"
 		if next, err := url.QueryUnescape(in.Next); err == nil && len(next) <= 1024 && strings.HasPrefix(next, "/") {
@@ -181,6 +213,22 @@ func (r *router) externalCallback(ctx context.Context, in *externalCallback) (*e
 	out.Location = "/login?external=choose"
 	out.SetCookie[1] = externalCookie("__Host-ovc_id_ticket", result.Ticket, accounts.ExternalLoginLifetime, http.SameSiteStrictMode)
 	return out, nil
+}
+
+func (r *router) externalFinish(ctx context.Context, input *externalFinishInput) (*externalFinishOutput, error) {
+	if r.push == nil || input.Handoff == "" {
+		return nil, NewError(ctx, domain.ErrorSignInRefused)
+	}
+	previous := r.previousBrowserPush(input.Refresh)
+	signIn, err := r.auth.Accounts.FinishExternalBrowserLogin(ctx, input.Handoff, previous)
+	if err != nil {
+		return nil, r.loginError(ctx, err)
+	}
+	session := tokens(signIn)
+	return &externalFinishOutput{
+		SetCookie:    []string{session.SetCookie, externalCookie(externalFinishCookie, "", -time.Second, http.SameSiteStrictMode)},
+		CacheControl: noStore, Body: session.Body,
+	}, nil
 }
 
 func (r *router) externalLink(ctx context.Context, in *externalLink) (*acceptedOutput, error) {

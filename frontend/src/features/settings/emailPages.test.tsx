@@ -9,7 +9,9 @@ import { ApiClientContext, createApiClient } from '../../lib/api/client.ts';
 import { FakeAuthServer, manualScheduler, memoryLocks } from '../../lib/api/fakeTransport.ts';
 import { Session, SessionContext } from '../../lib/api/session.ts';
 import { createI18n } from '../../lib/i18n/i18n.ts';
+import { syntheticPushDevice } from '../../lib/push/pushDevice.fixture.ts';
 import { AddressTokenHolder } from '../auth/AddressToken.tsx';
+import { PushDeviceContext } from './DeviceNotifications.tsx';
 import { NotificationSettingsPage } from './NotificationSettingsPage.tsx';
 import { UnsubscribePage } from './UnsubscribePage.tsx';
 import { settingsTexts as englishSettingsTexts } from './settingsTexts.en.ts';
@@ -148,6 +150,25 @@ describe('the unsubscribe page', () => {
 });
 
 describe('the email settings', () => {
+  test('push off hides the device action and installation guide even on a supported device', async () => {
+    const server = fakeServer();
+    const session = sessionOn(server);
+    const device = syntheticPushDevice();
+    await session.signIn(email, password);
+    await show(
+      session,
+      <PushDeviceContext value={device}>
+        <NotificationSettingsPage />
+      </PushDeviceContext>,
+      '/settings/notifications',
+    );
+
+    await screen.findByRole('switch', { name: 'Проверенные работы' });
+    expect(screen.queryByRole('heading', { name: 'Уведомления на этом устройстве' })).toBeNull();
+    expect(screen.queryByText(/На iPhone или iPad с iOS или iPadOS 16.4/)).toBeNull();
+    expect(device.activity).toEqual([]);
+  });
+
   test('a student sees six groups, and a failed save puts the switch back, keeps focus on it and offers a retry', async () => {
     const server = fakeServer();
     const session = sessionOn(server);
