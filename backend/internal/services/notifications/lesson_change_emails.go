@@ -62,7 +62,7 @@ func (b lessonMovedEmail) Build(ctx context.Context, row repositories.ClaimedOut
 	if err != nil || !found {
 		return Composition{Obsolete: !found}, err
 	}
-	inAudience, err := b.emails.inAudience(ctx, repos, lesson, recipient.ID)
+	inAudience, err := inCurrentLessonAudience(ctx, repos, lesson, recipient.ID)
 	if err != nil || !inAudience {
 		return Composition{Obsolete: !inAudience}, err
 	}

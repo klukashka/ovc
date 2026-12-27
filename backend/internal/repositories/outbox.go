@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"ovc/backend/internal/dbgen"
 	"ovc/backend/internal/domain"
 )
@@ -171,4 +173,20 @@ func (r Outbox) DeleteFinished(ctx context.Context, purge FinishedOutboxPurge) (
 func (r Outbox) ByKey(ctx context.Context, key string) (OutboxRow, error) {
 	row, err := r.queries.GetOutboxByKey(ctx, key)
 	return one(row, err, "outbox row by key")
+}
+
+func (r Outbox) LockPushAttempt(ctx context.Context, id domain.OutboxID, token pgtype.UUID) (time.Time, error) {
+	if !token.Valid {
+		return time.Time{}, ErrNotFound
+	}
+	lease := domain.LeaseToken(token.Bytes)
+	expires, err := r.queries.LockPushAttempt(ctx, dbgen.LockPushAttemptParams{ID: id, LeaseToken: &lease})
+	expires, err = one(expires, err, "lock matching push attempt")
+	if err != nil {
+		return time.Time{}, err
+	}
+	if expires == nil {
+		return time.Time{}, ErrNotFound
+	}
+	return *expires, nil
 }
