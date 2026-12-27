@@ -212,6 +212,10 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	if err != nil {
 		return err
 	}
+	bridge, err := whiteboardBridge(settings.WhiteboardBridge, video.Lifecycle, fileService, logging.Logger)
+	if err != nil {
+		return err
+	}
 	live, err := startup.NewRealtime(logging.Logger, settings, database, source, random, accountService, chatService)
 	if err != nil {
 		return err
@@ -296,18 +300,40 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	}
 	serveErrors := core.Run(ctx, logging.Logger, "http-server", server.ListenAndServe)
 
+	var bridgeErrors <-chan error
+	if bridge != nil {
+		bridgeErrors = core.Run(ctx, logging.Logger, "whiteboard-bridge", func() error {
+			return bridge.ListenAndServeTLS("", "")
+		})
+	}
+	defer func() {
+		if bridge != nil {
+			if err := bridge.Close(); err != nil {
+				logging.Logger.Warn("whiteboard.bridge.close_failed")
+			}
+		}
+	}()
 	select {
 	case err := <-serveErrors:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
 		return fmt.Errorf("serve http: %w", err)
+	case err := <-bridgeErrors:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("serve the whiteboard bridge: %w", err)
+		}
 	case <-ctx.Done():
 	}
 	shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	stopUploadDeadline := context.AfterFunc(shutdownContext, stopUploads)
 	defer stopUploadDeadline()
+	if bridge != nil {
+		if err := bridge.Shutdown(shutdownContext); err != nil {
+			return fmt.Errorf("shut down the whiteboard bridge: %w", err)
+		}
+	}
 	live.Gateway.Shutdown(shutdownContext)
 	if err := server.Shutdown(shutdownContext); err != nil {
 		return fmt.Errorf("shut down http: %w", err)
