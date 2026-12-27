@@ -164,7 +164,9 @@ export const test = base.extend<
     observedBrowser: ObservedBrowser;
     diagnosticRegistry: DiagnosticRegistry;
   },
-  { deployment: Deployment; bankPictureRelay: boolean } & SharedActors & MeasurementWorkerOptions & ClockWorkerOptions
+  { deployment: Deployment; bankPictureRelay: boolean; pushFixture: 'granted' | 'denied' | undefined } & SharedActors &
+    MeasurementWorkerOptions &
+    ClockWorkerOptions
 >({
   diagnosticRegistry: [
     async ({ browserName }, use, testInfo): Promise<void> => {
@@ -184,9 +186,10 @@ export const test = base.extend<
   measurementDatabaseMode: [undefined, { scope: 'worker', option: true }],
   clockMovedFarAhead: [false, { scope: 'worker', option: true }],
   bankPictureRelay: [false, { scope: 'worker', option: true }],
+  pushFixture: [undefined, { scope: 'worker', option: true }],
   deployment: [
     async (
-      { browserName, measurementDatabaseMode, clockMovedFarAhead, bankPictureRelay },
+      { browserName, measurementDatabaseMode, clockMovedFarAhead, bankPictureRelay, pushFixture },
       use,
       workerInfo,
     ): Promise<void> => {
@@ -198,6 +201,7 @@ export const test = base.extend<
         'preview',
         undefined,
         bankPictureRelay,
+        pushFixture,
       );
       try {
         await use(deployment);
@@ -299,7 +303,7 @@ function describeFailure(failure: ExpectedFailure): string {
 }
 
 export interface DiagnosticRegistry {
-  readonly watch: (context: BrowserContext) => Promise<void>;
+  readonly watch: (context: BrowserContext, workerPreviewOrigin?: string) => Promise<void>;
   readonly console: (page: Page) => ReturnType<typeof observeBrowserContext>;
   readonly verify: (testInfo: TestInfo) => Promise<void>;
 }
@@ -313,9 +317,9 @@ async function attachDiagnosticDetails(testInfo: TestInfo, details: DiagnosticDe
 export function diagnosticRegistry(engine: string): DiagnosticRegistry {
   const watched = new Map<BrowserContext, ReturnType<typeof observeBrowserContext>>();
   return {
-    watch: async (context): Promise<void> => {
+    watch: async (context, workerPreviewOrigin): Promise<void> => {
       if (watched.has(context)) return;
-      watched.set(context, observeBrowserContext(context, engine, 'journey'));
+      watched.set(context, observeBrowserContext(context, engine, 'journey', workerPreviewOrigin));
       await installPolicyObserver(context);
     },
     console: (page): ReturnType<typeof observeBrowserContext> => {

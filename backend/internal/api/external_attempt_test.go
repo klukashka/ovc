@@ -249,7 +249,7 @@ func reclaimedRegistration(t *testing.T) (*authHarness, string) {
 		t.Fatal(err)
 	}
 	replacement := "replacement owner password"
-	if _, err := h.accounts.ConfirmEmail(t.Context(), nil, token, &replacement); err != nil {
+	if _, err := h.accounts.ConfirmEmail(t.Context(), nil, token, &replacement, nil); err != nil {
 		t.Fatal("mailbox reclaim", err)
 	}
 	return h, replacement
