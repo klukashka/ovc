@@ -23,6 +23,7 @@ type registerInput struct {
 
 type verifyEmailInput struct {
 	Verification string `cookie:"__Host-ovc_id_verify"`
+	Refresh      string `cookie:"__Host-ovc_refresh"`
 	ContentType  string `header:"Content-Type"`
 	Body         schemas.VerifyEmailRequest
 }
@@ -137,7 +138,11 @@ func (r *router) verifyEmail(ctx context.Context, input *verifyEmailInput) (*ver
 			return &verifyEmailOutput{CacheControl: noStore, SetCookie: externalCookie("__Host-ovc_id_verify", "", -time.Second, http.SameSiteStrictMode), Body: schemas.EmailConfirmed{Outcome: confirmed.Outcome}}, nil
 		}
 	}
-	confirmation, err := r.auth.Accounts.ConfirmEmail(ctx, caller, input.Body.Token, input.Body.NewPassword)
+	previous, err := r.previousBrowserPush(ctx, input.Refresh)
+	if err != nil {
+		return nil, r.internal(ctx, "auth.verify_email.previous_session_failed", err)
+	}
+	confirmation, err := r.auth.Accounts.ConfirmEmail(ctx, caller, input.Body.Token, input.Body.NewPassword, previous)
 	if err != nil {
 		return nil, r.flowError(ctx, "auth.verify_email.failed", err)
 	}

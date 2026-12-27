@@ -2,9 +2,18 @@
 SELECT pg_advisory_xact_lock(709435502148639462::bigint);
 
 -- name: LockLivePushSession :one
-SELECT expires_at FROM sessions
+SELECT expires_at, push_browser_retired FROM sessions
 WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL
 FOR SHARE;
+
+-- name: RetireBrowserPushSession :one
+UPDATE sessions AS session
+SET push_browser_retired = true
+FROM users AS account
+WHERE session.id = @session_id AND session.user_id = account.id
+  AND session.revoked_at IS NULL AND session.expires_at > sqlc.arg(at)::timestamptz
+  AND account.state = 'active' AND NOT session.push_browser_retired
+RETURNING session.user_id;
 
 -- name: LockPushSubscriptionByEndpoint :one
 SELECT * FROM push_subscriptions WHERE endpoint_hash = @endpoint_hash FOR UPDATE;
@@ -19,7 +28,13 @@ SELECT count(*) FROM push_subscriptions WHERE user_id = @user_id;
 SELECT EXISTS (
     SELECT 1 FROM push_subscriptions
     WHERE session_id = @session_id AND user_id = @user_id AND vapid_key_id = @vapid_key_id
+      AND (sqlc.narg(endpoint_hash)::bytea IS NULL OR endpoint_hash = sqlc.narg(endpoint_hash)::bytea)
 );
+
+-- name: PushBindingCredentials :one
+SELECT id, p256dh, auth FROM push_subscriptions
+WHERE session_id = @session_id AND user_id = @user_id AND vapid_key_id = @vapid_key_id
+  AND endpoint_hash = @endpoint_hash;
 
 -- name: CreatePushSubscription :exec
 INSERT INTO push_subscriptions (id, session_id, user_id, endpoint_hash, endpoint, p256dh, auth, push_service, vapid_key_id, created_at)
@@ -42,7 +57,7 @@ SELECT ps.id
 FROM push_subscriptions ps
 JOIN sessions s ON s.id = ps.session_id AND s.user_id = ps.user_id
 WHERE ps.user_id = @user_id AND ps.vapid_key_id = @vapid_key_id
-  AND s.revoked_at IS NULL AND s.expires_at > sqlc.arg(at)::timestamptz
+  AND s.revoked_at IS NULL AND NOT s.push_browser_retired AND s.expires_at > sqlc.arg(at)::timestamptz
 ORDER BY ps.id;
 
 -- name: PushSubscriptionByID :one

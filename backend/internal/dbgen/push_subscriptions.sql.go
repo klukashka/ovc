@@ -100,17 +100,24 @@ const hasPushSubscription = `-- name: HasPushSubscription :one
 SELECT EXISTS (
     SELECT 1 FROM push_subscriptions
     WHERE session_id = $1 AND user_id = $2 AND vapid_key_id = $3
+      AND ($4::bytea IS NULL OR endpoint_hash = $4::bytea)
 )
 `
 
 type HasPushSubscriptionParams struct {
-	SessionID  domain.SessionID
-	UserID     domain.UserID
-	VapidKeyID []byte
+	SessionID    domain.SessionID
+	UserID       domain.UserID
+	VapidKeyID   []byte
+	EndpointHash []byte
 }
 
 func (q *Queries) HasPushSubscription(ctx context.Context, arg HasPushSubscriptionParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasPushSubscription, arg.SessionID, arg.UserID, arg.VapidKeyID)
+	row := q.db.QueryRow(ctx, hasPushSubscription,
+		arg.SessionID,
+		arg.UserID,
+		arg.VapidKeyID,
+		arg.EndpointHash,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -121,7 +128,7 @@ SELECT ps.id
 FROM push_subscriptions ps
 JOIN sessions s ON s.id = ps.session_id AND s.user_id = ps.user_id
 WHERE ps.user_id = $1 AND ps.vapid_key_id = $2
-  AND s.revoked_at IS NULL AND s.expires_at > $3::timestamptz
+  AND s.revoked_at IS NULL AND NOT s.push_browser_retired AND s.expires_at > $3::timestamptz
 ORDER BY ps.id
 `
 
@@ -163,7 +170,7 @@ func (q *Queries) LockActivePushRecipient(ctx context.Context, id domain.UserID)
 }
 
 const lockLivePushSession = `-- name: LockLivePushSession :one
-SELECT expires_at FROM sessions
+SELECT expires_at, push_browser_retired FROM sessions
 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
 FOR SHARE
 `
@@ -173,11 +180,16 @@ type LockLivePushSessionParams struct {
 	UserID domain.UserID
 }
 
-func (q *Queries) LockLivePushSession(ctx context.Context, arg LockLivePushSessionParams) (time.Time, error) {
+type LockLivePushSessionRow struct {
+	ExpiresAt          time.Time
+	PushBrowserRetired bool
+}
+
+func (q *Queries) LockLivePushSession(ctx context.Context, arg LockLivePushSessionParams) (LockLivePushSessionRow, error) {
 	row := q.db.QueryRow(ctx, lockLivePushSession, arg.ID, arg.UserID)
-	var expires_at time.Time
-	err := row.Scan(&expires_at)
-	return expires_at, err
+	var i LockLivePushSessionRow
+	err := row.Scan(&i.ExpiresAt, &i.PushBrowserRetired)
+	return i, err
 }
 
 const lockPushGroupMembership = `-- name: LockPushGroupMembership :many
@@ -289,6 +301,37 @@ func (q *Queries) LockPushSubscriptionBySession(ctx context.Context, sessionID d
 	return i, err
 }
 
+const pushBindingCredentials = `-- name: PushBindingCredentials :one
+SELECT id, p256dh, auth FROM push_subscriptions
+WHERE session_id = $1 AND user_id = $2 AND vapid_key_id = $3
+  AND endpoint_hash = $4
+`
+
+type PushBindingCredentialsParams struct {
+	SessionID    domain.SessionID
+	UserID       domain.UserID
+	VapidKeyID   []byte
+	EndpointHash []byte
+}
+
+type PushBindingCredentialsRow struct {
+	ID     domain.PushSubscriptionID
+	P256dh []byte
+	Auth   []byte
+}
+
+func (q *Queries) PushBindingCredentials(ctx context.Context, arg PushBindingCredentialsParams) (PushBindingCredentialsRow, error) {
+	row := q.db.QueryRow(ctx, pushBindingCredentials,
+		arg.SessionID,
+		arg.UserID,
+		arg.VapidKeyID,
+		arg.EndpointHash,
+	)
+	var i PushBindingCredentialsRow
+	err := row.Scan(&i.ID, &i.P256dh, &i.Auth)
+	return i, err
+}
+
 const pushSeriesAffectedLessons = `-- name: PushSeriesAffectedLessons :one
 SELECT affected_lessons FROM push_series_operations WHERE id = $1
 `
@@ -351,6 +394,28 @@ DELETE FROM push_subscriptions
 func (q *Queries) RemovePushSubscriptionsWhenOff(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, removePushSubscriptionsWhenOff)
 	return err
+}
+
+const retireBrowserPushSession = `-- name: RetireBrowserPushSession :one
+UPDATE sessions AS session
+SET push_browser_retired = true
+FROM users AS account
+WHERE session.id = $1 AND session.user_id = account.id
+  AND session.revoked_at IS NULL AND session.expires_at > $2::timestamptz
+  AND account.state = 'active' AND NOT session.push_browser_retired
+RETURNING session.user_id
+`
+
+type RetireBrowserPushSessionParams struct {
+	SessionID domain.SessionID
+	At        time.Time
+}
+
+func (q *Queries) RetireBrowserPushSession(ctx context.Context, arg RetireBrowserPushSessionParams) (domain.UserID, error) {
+	row := q.db.QueryRow(ctx, retireBrowserPushSession, arg.SessionID, arg.At)
+	var user_id domain.UserID
+	err := row.Scan(&user_id)
+	return user_id, err
 }
 
 const storePushSeriesOperation = `-- name: StorePushSeriesOperation :exec

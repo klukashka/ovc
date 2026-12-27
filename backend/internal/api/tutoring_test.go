@@ -388,6 +388,7 @@ var denialCases = map[string]denialCase{
 
 	"POST /api/v1/auth/external/{provider}/start":                        externalStartDenied,
 	"GET /api/v1/auth/external/{provider}/callback":                      externalCallbackDenied,
+	"POST /api/v1/auth/external/finish":                                  externalFinishDenied,
 	"GET " + materialListRoute:                                           foreignProgramMaterial(http.MethodGet, false),
 	"GET " + materialListRoute + "/{material}":                           foreignProgramMaterial(http.MethodGet, true),
 	"PUT " + materialSetRoute:                                            foreignProgramMaterial(http.MethodPut, false),
@@ -519,6 +520,7 @@ var bodyIdentifierDenialCases = map[string]denialCase{
 
 var denialStatuses = map[string]int{
 	"GET /api/v1/auth/external/{provider}/callback":    http.StatusSeeOther,
+	"POST /api/v1/auth/external/finish":                http.StatusUnauthorized,
 	"POST /api/v1/invitations/{token}/accept":          http.StatusConflict,
 	"GET /api/v1/integrations/bbb/{routing_key}/ended": http.StatusOK,
 	"DELETE /api/v1/bank/basket/{entry_id}":            http.StatusNoContent,

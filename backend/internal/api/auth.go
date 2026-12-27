@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -217,6 +218,7 @@ func (r *router) writeError(ctx huma.Context, code domain.ErrorCode) {
 
 type loginInput struct {
 	ContentType string `header:"Content-Type"`
+	Refresh     string `cookie:"__Host-ovc_refresh"`
 	Body        schemas.LoginRequest
 }
 
@@ -229,11 +231,23 @@ type tokenOutput struct {
 
 type refreshInput struct {
 	Refresh string `cookie:"__Host-ovc_refresh"`
+	Session string `header:"X-OVC-Refresh-Session"`
+}
+
+type clearEndedInput struct {
+	Refresh string `cookie:"__Host-ovc_refresh"`
+	Session string `header:"X-OVC-Ended-Session"`
+}
+
+type clearEndedOutput struct {
+	SetCookie    string `header:"Set-Cookie"`
+	CacheControl string `header:"Cache-Control"`
 }
 
 type signOutOutput struct {
 	SetCookie    string `header:"Set-Cookie"`
 	CacheControl string `header:"Cache-Control"`
+	ClearEnded   string `header:"X-OVC-Clear-Ended"`
 }
 
 type meOutput struct {
@@ -253,9 +267,14 @@ func (r *router) registerAuth() {
 	refresh := operation("auth-refresh", http.MethodPost, "/api/v1/auth/refresh")
 	refresh.DefaultStatus = http.StatusOK
 	refresh.Middlewares = append(refresh.Middlewares, r.requireOrigin)
-	refresh.Responses = map[string]*huma.Response{"204": {Description: "No refresh cookie: signed out"}}
+	refresh.Responses = map[string]*huma.Response{"204": {Description: "No matching refresh cookie: signed out"}}
 	refresh.Errors = []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError}
 	register(r, refresh, AudienceRefreshCookie, r.refresh)
+	clearEnded := operation("auth-clear-ended", http.MethodPost, "/api/v1/auth/refresh/clear-ended")
+	clearEnded.DefaultStatus = http.StatusNoContent
+	clearEnded.Middlewares = append(clearEnded.Middlewares, r.requireOrigin)
+	clearEnded.Errors = errorsOf(http.StatusForbidden)
+	register(r, clearEnded, AudienceRefreshCookie, r.clearEnded)
 	logout := operation("auth-logout", http.MethodPost, "/api/v1/auth/logout")
 	logout.DefaultStatus = http.StatusNoContent
 	register(r, logout, AudienceUnverifiedOK, r.logout)
@@ -340,18 +359,35 @@ func (r *router) login(ctx context.Context, input *loginInput) (*tokenOutput, er
 	if mediaType, _, err := mime.ParseMediaType(input.ContentType); err != nil || mediaType != "application/json" {
 		return nil, NewError(ctx, domain.ErrorUnsupportedMediaType)
 	}
-	signIn, err := r.auth.Accounts.Login(ctx, input.Body.Email, input.Body.Password, clientAddress(ctx))
+	previous, err := r.previousBrowserPush(ctx, input.Refresh)
+	if err != nil {
+		return nil, r.internal(ctx, "auth.login.previous_session_failed", err)
+	}
+	signIn, err := r.auth.Accounts.Login(ctx, input.Body.Email, input.Body.Password, clientAddress(ctx), previous)
 	if err != nil {
 		return nil, r.loginError(ctx, err)
 	}
 	return tokens(signIn), nil
 }
 
+func (r *router) previousBrowserPush(ctx context.Context, refresh string) (*domain.SessionID, error) {
+	if r.push == nil || refresh == "" {
+		return nil, nil
+	}
+	return r.auth.Accounts.BrowserPushSession(ctx, refresh)
+}
+
 func (r *router) refresh(ctx context.Context, input *refreshInput) (*tokenOutput, error) {
 	if input.Refresh == "" {
 		return &tokenOutput{Status: http.StatusNoContent, CacheControl: noStore}, nil
 	}
-	signIn, err := r.auth.Accounts.Refresh(ctx, input.Refresh)
+	if input.Session != "" {
+		id, ok := decodeSessionID(input.Session)
+		if !ok || !r.auth.Accounts.RefreshCookieNamesSession(input.Refresh, id) {
+			return &tokenOutput{Status: http.StatusNoContent, CacheControl: noStore}, nil
+		}
+	}
+	signIn, err := r.auth.Accounts.Refresh(ctx, input.Refresh, r.push != nil)
 	switch {
 	case err == nil:
 		return tokens(signIn), nil
@@ -367,14 +403,46 @@ func (r *router) logout(ctx context.Context, _ *struct{}) (*signOutOutput, error
 	if err := r.auth.Accounts.Logout(ctx, principalFrom(ctx)); err != nil {
 		return nil, r.internal(ctx, "auth.logout.failed", err)
 	}
-	return &signOutOutput{SetCookie: clearedCookie(), CacheControl: noStore}, nil
+	return r.endedSession(), nil
 }
 
 func (r *router) logoutAll(ctx context.Context, _ *struct{}) (*signOutOutput, error) {
 	if err := r.auth.Accounts.LogoutAll(ctx, principalFrom(ctx)); err != nil {
 		return nil, r.flowError(ctx, "auth.logout_all.failed", err)
 	}
-	return &signOutOutput{SetCookie: clearedCookie(), CacheControl: noStore}, nil
+	return r.endedSession(), nil
+}
+
+func (r *router) endedSession() *signOutOutput {
+	if r.push != nil {
+		return &signOutOutput{CacheControl: noStore, ClearEnded: "1"}
+	}
+	return &signOutOutput{CacheControl: noStore, SetCookie: clearedCookie()}
+}
+
+func (r *router) clearEnded(ctx context.Context, input *clearEndedInput) (*clearEndedOutput, error) {
+	out := &clearEndedOutput{CacheControl: noStore}
+	id, ok := decodeSessionID(input.Session)
+	if r.push == nil || !ok {
+		return out, nil
+	}
+	ended, err := r.auth.Accounts.EndedRefreshCookie(ctx, input.Refresh, id)
+	if err != nil {
+		return nil, r.internal(ctx, "auth.clear_ended.failed", err)
+	}
+	if ended {
+		out.SetCookie = clearedCookie()
+	}
+	return out, nil
+}
+
+func decodeSessionID(value string) (domain.SessionID, bool) {
+	var id domain.SessionID
+	if len(value) != hex.EncodedLen(len(id)) {
+		return id, false
+	}
+	_, err := hex.Decode(id[:], []byte(value))
+	return id, err == nil && hex.EncodeToString(id[:]) == value
 }
 
 func (r *router) me(ctx context.Context, _ *struct{}) (*meOutput, error) {

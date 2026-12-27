@@ -249,7 +249,7 @@ func reclaimedRegistration(t *testing.T) (*authHarness, string) {
 		t.Fatal(err)
 	}
 	replacement := "replacement owner password"
-	if _, err := h.accounts.ConfirmEmail(t.Context(), nil, token, &replacement); err != nil {
+	if _, err := h.accounts.ConfirmEmail(t.Context(), nil, token, &replacement, nil); err != nil {
 		t.Fatal("mailbox reclaim", err)
 	}
 	return h, replacement
@@ -379,4 +379,11 @@ func TestDisabledExternalCallbackPreservesBrowserState(t *testing.T) {
 			}
 		})
 	}
+}
+
+func externalFinishDenied(t *testing.T, h *authHarness) (response, response) {
+	t.Helper()
+	const route = "/api/v1/auth/external/finish"
+	return h.send(t, http.MethodPost, route, "", map[string]string{"Origin": publicOrigin}),
+		h.send(t, http.MethodPost, route, "", map[string]string{"Origin": publicOrigin, "Cookie": "__Host-ovc_external_finish=invalid"})
 }

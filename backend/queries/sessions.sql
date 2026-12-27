@@ -7,7 +7,10 @@ SELECT * FROM sessions WHERE id = @id;
 
 -- name: RotateSession :one
 UPDATE sessions
-SET generation = generation + 1, refresh_hash = @new_refresh_hash, last_used_at = @now
+SET generation = generation + 1,
+    previous_push_refresh_hash = CASE WHEN sqlc.arg(keep_previous_for_push)::boolean THEN refresh_hash END,
+    refresh_hash = @new_refresh_hash,
+    last_used_at = @now
 WHERE id = @id
     AND generation = @generation
     AND refresh_hash = @refresh_hash

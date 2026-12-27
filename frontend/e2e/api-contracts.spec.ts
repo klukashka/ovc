@@ -1,3 +1,4 @@
+import { signInThroughTheApi } from './accounts.ts';
 import { expect, seedVerifiedUser, test } from './fixtures.ts';
 import { accessToken, callApi, createCard, invitationToken, seedActiveStudent, tutorCode } from './tutoring.ts';
 
@@ -208,4 +209,46 @@ test('the push worker is served as a standalone script with fresh headers', asyn
   expect(policy?.split(/;\s*/).filter((rule) => rule.startsWith('worker-src '))).toEqual(["worker-src 'self'"]);
   expect(source).toContain('notificationclick');
   expect(source).not.toMatch(/\b(?:fetch|caches|indexedDB|importScripts)\b|sourceMappingURL/);
+});
+
+test('the browser updates the push worker language and removes it when push is off', async ({ page, deployment }) => {
+  await page.goto('/favicon.svg');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js?lang=ru', { scope: '/' });
+    await navigator.serviceWorker.ready;
+  });
+  try {
+    await page.reload();
+    await expect
+      .poll(async () => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+      .toContain('lang=ru');
+
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js?lang=en', { scope: '/' });
+    });
+
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.scriptURL),
+      )
+      .toContain('lang=en');
+    expect(
+      await page.evaluate(async () =>
+        (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription(),
+      ),
+    ).toBeNull();
+
+    const tutor = await seedVerifiedUser(deployment, 'Test tutor', 'en');
+    await signInThroughTheApi(page, tutor);
+    await page.goto('/settings/notifications');
+    await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
+    await expect
+      .poll(async () => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length))
+      .toBe(0);
+  } finally {
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      await registration?.unregister();
+    });
+  }
 });

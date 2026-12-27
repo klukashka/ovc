@@ -939,14 +939,16 @@ type SeriesMaterial struct {
 }
 
 type Session struct {
-	ID          domain.SessionID
-	UserID      domain.UserID
-	Generation  int64
-	RefreshHash []byte
-	ExpiresAt   time.Time
-	RevokedAt   *time.Time
-	LastUsedAt  time.Time
-	CreatedAt   time.Time
+	ID                      domain.SessionID
+	UserID                  domain.UserID
+	Generation              int64
+	RefreshHash             []byte
+	ExpiresAt               time.Time
+	RevokedAt               *time.Time
+	LastUsedAt              time.Time
+	CreatedAt               time.Time
+	PushBrowserRetired      bool
+	PreviousPushRefreshHash []byte
 }
 
 type SharedTask struct {

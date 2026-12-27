@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -24,6 +26,11 @@ type pushSubscriptionInput struct {
 	Body schemas.PushSubscriptionRequest
 }
 
+type pushStatusInput struct {
+	EndpointDigest string `header:"X-OVC-Push-Endpoint-Digest" doc:"Optional lowercase hexadecimal SHA-256 of the canonical browser push endpoint"`
+	BindingDigest  string `header:"X-OVC-Push-Binding-Digest" doc:"Optional lowercase hexadecimal SHA-256 of the concatenated raw endpoint digest, browser public key and auth secret. Requires X-OVC-Push-Endpoint-Digest"`
+}
+
 type pushSubscriptionOutput struct {
 	CacheControl string `header:"Cache-Control"`
 	Body         schemas.PushSubscriptionStatus
@@ -42,7 +49,7 @@ func (r *router) registerPushRoutes() {
 	})
 
 	read := operation("push-subscription-get", http.MethodGet, pushSubscriptionPath)
-	read.Errors = errorsOf(http.StatusUnauthorized, http.StatusForbidden)
+	read.Errors = errorsOf(http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden)
 	register(r, read, AudienceUser, r.pushSubscription)
 
 	put := operation("push-subscription-put", http.MethodPut, pushSubscriptionPath)
@@ -59,12 +66,31 @@ func (r *router) registerPushRoutes() {
 	register(r, remove, AudienceUser, r.unregisterPushSubscription)
 }
 
-func (r *router) pushSubscription(ctx context.Context, _ *struct{}) (*pushSubscriptionOutput, error) {
-	subscribed, err := r.push.Subscribed(ctx, principalFrom(ctx))
+func (r *router) pushSubscription(ctx context.Context, input *pushStatusInput) (*pushSubscriptionOutput, error) {
+	endpoint, endpointOK := decodePushDigest(input.EndpointDigest)
+	binding, bindingOK := decodePushDigest(input.BindingDigest)
+	if !endpointOK || !bindingOK || (binding != nil && endpoint == nil) {
+		return nil, NewError(ctx, domain.ErrorBadRequest)
+	}
+	subscribed, err := r.push.Subscribed(ctx, principalFrom(ctx), endpoint, binding)
 	if err != nil {
 		return nil, r.flowError(ctx, "push.subscription_read_failed", err)
 	}
 	return &pushSubscriptionOutput{CacheControl: noStore, Body: schemas.PushSubscriptionStatus{Subscribed: subscribed}}, nil
+}
+
+func decodePushDigest(value string) ([]byte, bool) {
+	if value == "" {
+		return nil, true
+	}
+	var decoded [sha256.Size]byte
+	if len(value) != hex.EncodedLen(len(decoded)) {
+		return nil, false
+	}
+	if _, err := hex.Decode(decoded[:], []byte(value)); err != nil || hex.EncodeToString(decoded[:]) != value {
+		return nil, false
+	}
+	return decoded[:], true
 }
 
 func (r *router) registerPushSubscription(ctx context.Context, input *pushSubscriptionInput) (*pushWriteOutput, error) {

@@ -20,9 +20,15 @@ func (r PushSubscriptions) LockRegistration(ctx context.Context) error {
 	return done(r.queries.LockPushRegistration(ctx), "lock push registration")
 }
 
-func (r PushSubscriptions) LockLiveSession(ctx context.Context, user domain.UserID, session domain.SessionID) (time.Time, error) {
-	expires, err := r.queries.LockLivePushSession(ctx, dbgen.LockLivePushSessionParams{ID: session, UserID: user})
-	return one(expires, err, "lock live push session")
+func (r PushSubscriptions) LockLiveSession(ctx context.Context, user domain.UserID, session domain.SessionID) (time.Time, bool, error) {
+	row, err := r.queries.LockLivePushSession(ctx, dbgen.LockLivePushSessionParams{ID: session, UserID: user})
+	row, err = one(row, err, "lock live push session")
+	return row.ExpiresAt, row.PushBrowserRetired, err
+}
+
+func (r PushSubscriptions) RetireBrowserSession(ctx context.Context, session domain.SessionID, now time.Time) (domain.UserID, error) {
+	user, err := r.queries.RetireBrowserPushSession(ctx, dbgen.RetireBrowserPushSessionParams{SessionID: session, At: now})
+	return one(user, err, "retire previous browser push session")
 }
 
 func (r PushSubscriptions) LockByEndpoint(ctx context.Context, hash []byte) (PushSubscription, error) {
@@ -40,15 +46,22 @@ func (r PushSubscriptions) Count(ctx context.Context, user domain.UserID) (int64
 	return counted(count, err, "count push subscriptions")
 }
 
-func (r PushSubscriptions) Has(ctx context.Context, user domain.UserID, session domain.SessionID, keyID []byte) (bool, error) {
+func (r PushSubscriptions) Has(ctx context.Context, user domain.UserID, session domain.SessionID, keyID, digest []byte) (bool, error) {
 	found, err := r.queries.HasPushSubscription(ctx, dbgen.HasPushSubscriptionParams{
-		UserID: user, SessionID: session, VapidKeyID: keyID,
+		UserID: user, SessionID: session, VapidKeyID: keyID, EndpointHash: digest,
 	})
 	return found, done(err, "check push subscription")
 }
 
 func (r PushSubscriptions) Create(ctx context.Context, subscription NewPushSubscription) error {
 	return done(r.queries.CreatePushSubscription(ctx, subscription), "create push subscription")
+}
+
+func (r PushSubscriptions) BindingCredentials(ctx context.Context, user domain.UserID, session domain.SessionID, keyID, endpointHash []byte) (dbgen.PushBindingCredentialsRow, error) {
+	row, err := r.queries.PushBindingCredentials(ctx, dbgen.PushBindingCredentialsParams{
+		UserID: user, SessionID: session, VapidKeyID: keyID, EndpointHash: endpointHash,
+	})
+	return one(row, err, "read exact push binding credentials")
 }
 
 func (r PushSubscriptions) Delete(ctx context.Context, id domain.PushSubscriptionID) error {

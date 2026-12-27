@@ -82,7 +82,7 @@ func (q *Queries) DeleteRevokedSessions(ctx context.Context, arg DeleteRevokedSe
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, user_id, generation, refresh_hash, expires_at, revoked_at, last_used_at, created_at FROM sessions WHERE id = $1
+SELECT id, user_id, generation, refresh_hash, expires_at, revoked_at, last_used_at, created_at, push_browser_retired, previous_push_refresh_hash FROM sessions WHERE id = $1
 `
 
 func (q *Queries) GetSession(ctx context.Context, id domain.SessionID) (Session, error) {
@@ -97,6 +97,8 @@ func (q *Queries) GetSession(ctx context.Context, id domain.SessionID) (Session,
 		&i.RevokedAt,
 		&i.LastUsedAt,
 		&i.CreatedAt,
+		&i.PushBrowserRetired,
+		&i.PreviousPushRefreshHash,
 	)
 	return i, err
 }
@@ -229,25 +231,30 @@ func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessions
 
 const rotateSession = `-- name: RotateSession :one
 UPDATE sessions
-SET generation = generation + 1, refresh_hash = $1, last_used_at = $2
-WHERE id = $3
-    AND generation = $4
-    AND refresh_hash = $5
+SET generation = generation + 1,
+    previous_push_refresh_hash = CASE WHEN $1::boolean THEN refresh_hash END,
+    refresh_hash = $2,
+    last_used_at = $3
+WHERE id = $4
+    AND generation = $5
+    AND refresh_hash = $6
     AND revoked_at IS NULL
-    AND expires_at > $2
+    AND expires_at > $3
 RETURNING generation
 `
 
 type RotateSessionParams struct {
-	NewRefreshHash []byte
-	Now            time.Time
-	ID             domain.SessionID
-	Generation     int64
-	RefreshHash    []byte
+	KeepPreviousForPush bool
+	NewRefreshHash      []byte
+	Now                 time.Time
+	ID                  domain.SessionID
+	Generation          int64
+	RefreshHash         []byte
 }
 
 func (q *Queries) RotateSession(ctx context.Context, arg RotateSessionParams) (int64, error) {
 	row := q.db.QueryRow(ctx, rotateSession,
+		arg.KeepPreviousForPush,
 		arg.NewRefreshHash,
 		arg.Now,
 		arg.ID,

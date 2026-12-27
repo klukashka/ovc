@@ -9,6 +9,7 @@
   "include": [
     "types",
     "vite.config.ts",
+    "vite.push-fixture.config.ts",
     "security-headers.ts",
     "eslint.config.ts",
     "playwright.config.ts",

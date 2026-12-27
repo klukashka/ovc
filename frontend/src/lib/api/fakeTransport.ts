@@ -1480,7 +1480,7 @@ export class FakeAuthServer {
   transport(): AuthTransport {
     return {
       login: (email, password) => this.login(email, password),
-      refresh: (signal) => this.refresh(signal),
+      refresh: (signal, sessionId) => this.refresh(signal, sessionId),
       me: (token, signal) => this.checkAccount(token, signal),
       send: (request, upload) => this.send(request, upload),
     };
@@ -1506,10 +1506,14 @@ export class FakeAuthServer {
     return json(200, { access_token: this.issue(session.id), expires_in: accessTokenSeconds });
   }
 
-  private async refresh(signal: AbortSignal): Promise<Response> {
+  private async refresh(signal: AbortSignal, sessionId?: string): Promise<Response> {
     if (this.refreshBodies !== null) signal.throwIfAborted();
     const presented = this.storedRefresh;
     await nextTurn();
+    if (sessionId !== undefined && sessionId !== presented?.sessionId.toString(16).padStart(32, '0')) {
+      this.refreshCount += 1;
+      return new Response(null, { status: 204 });
+    }
     const lost = this.lostRefreshes > 0;
     if (lost) {
       this.lostRefreshes -= 1;
@@ -2515,7 +2519,8 @@ export class FakeAuthServer {
 
   private issue(sessionId: number): string {
     this.issued += 1;
-    const token = `fake-access-${String(this.issued)}`;
+    const claims = btoa(JSON.stringify({ sid: sessionId.toString(16).padStart(32, '0') })).replace(/=+$/u, '');
+    const token = `fake-access-${String(this.issued)}.${claims}.test`;
     this.tokens.set(token, { sessionId, issuedAt: this.nowSeconds });
     return token;
   }

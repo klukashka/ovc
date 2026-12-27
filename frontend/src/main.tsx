@@ -18,6 +18,7 @@ import { httpAuthTransport } from './lib/api/transport.ts';
 import { createI18n } from './lib/i18n/i18n.ts';
 import { isLanguage } from './lib/i18n/resources.ts';
 import { browserPreferenceStoreOrMemory } from './lib/preferences/store.ts';
+import { applyPushAccount } from './lib/push/pushLifecycleEntry.ts';
 import { lastInputWasKeyboard } from './components/frame/inputModality.ts';
 import { createRouter } from './routes/router.tsx';
 
@@ -64,6 +65,15 @@ session.subscribe(() => {
       .catch(reportError);
   }
   ownAccountCache(account);
+  if (state.kind === 'signedOut' || (state.kind === 'signedIn' && account !== appliedAccount)) {
+    const epoch = session.currentEpoch();
+    applyPushAccount(
+      session,
+      account,
+      session.currentAccessToken(),
+      () => session.currentEpoch() === epoch && session.snapshot() === state,
+    );
+  }
   if (account === null || account === appliedAccount) {
     appliedAccount = account;
     return;
@@ -78,7 +88,14 @@ session.subscribe(() => {
   ).catch(reportError);
 });
 followSystemTheme(document.documentElement, window.matchMedia(darkSchemeQuery));
-void session.start();
+if (location.pathname === '/login' && new URLSearchParams(location.search).get('external') === 'finish') {
+  await import('./features/auth/finishExternalSignIn.ts').then(
+    ({ finishExternalSignIn }) => finishExternalSignIn(session),
+    () => session.start(),
+  );
+} else {
+  void session.start();
+}
 
 let firstHint: { target: Element; started: number; focus: boolean } | undefined;
 let cancelLoad: (() => void) | undefined;

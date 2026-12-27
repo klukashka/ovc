@@ -1,5 +1,5 @@
 import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createECDH, randomBytes } from 'node:crypto';
 import {
   chmodSync,
   closeSync,
@@ -29,6 +29,7 @@ import {
   processAncestors,
   releaseRunLock,
 } from './run-lock.ts';
+import { type PushFaultRelay, startPushFaultRelay } from './push-fault-relay.ts';
 import { type RoomOriginServer, startRoomOrigin } from './room-origin.ts';
 import { assertOutputRootIsReal, playwrightOutputRoot } from './run-output.ts';
 
@@ -40,6 +41,7 @@ const binariesRoot = join(outputRoot, 'bin');
 const tlsRoot = join(outputRoot, 'tls');
 const runLockPath = machineRunLockPath(process.platform, userInfo().homedir);
 const runOutputsRoot = playwrightOutputRoot(frontendRoot);
+const pushFixtureConfig = 'vite.push-fixture.config.ts';
 const previewCertificate = join(tlsRoot, 'preview-certificate.pem');
 const previewPrivateKey = join(tlsRoot, 'preview-private-key.pem');
 export const readinessDeadlineMilliseconds = 30_000;
@@ -110,6 +112,7 @@ export interface Deployment {
   readonly administer: (args: readonly string[]) => void;
   readonly administerBank: (args: readonly string[]) => BankAdminResult;
   readonly bankApiRelay?: BankApiRelay;
+  readonly pushFaultRelay?: PushFaultRelay;
   readonly startMeasurementPeer?: () => Promise<MeasurementPeer>;
   readonly measurementProcessIds?: () => readonly number[];
   readonly measurementQuery?: (sql: string) => string;
@@ -434,7 +437,7 @@ function start(
   for (const stream of [child.stdout, child.stderr]) {
     if (redactProxyErrors) {
       createInterface({ input: stream }).on('line', (line) => {
-        log.write(line.includes('http proxy error:') ? 'bank_preview_proxy_error\n' : `${line}\n`);
+        log.write(line.includes('http proxy error:') ? 'preview_proxy_error\n' : `${line}\n`);
       });
     } else stream.pipe(log, { end: false });
   }
@@ -714,8 +717,12 @@ export async function startDeployment(
   frontendMode: 'preview' | 'measurement-dev-tls' = 'preview',
   lifecycle?: DevelopmentLifecycleObserver,
   bankPictureRelay = false,
+  pushFixture?: 'granted' | 'denied',
 ): Promise<Deployment> {
   assertFrontendPreparation(frontendMode, tlsRoot);
+  if (pushFixture !== undefined && (frontendMode !== 'preview' || measurement !== undefined || bankPictureRelay)) {
+    throw new Error('the synthetic push deployment requires the isolated preview configuration');
+  }
   mkdirSync(outputRoot, { recursive: true });
   const apiAddress = `127.0.0.1:${String(firstApiPort + slot)}`;
   const previewPort = firstPreviewPort + slot;
@@ -730,15 +737,25 @@ export async function startDeployment(
   const database = `ovc_e2e_${randomBytes(6).toString('hex')}_test`;
   runInPostgresContainer('createdb', connection, [database]);
   const environment = backendEnvironment(database, settings, apiAddress, origin, roomOrigin);
+  if (pushFixture !== undefined) {
+    const key = createECDH('prime256v1').generateKeys();
+    environment.OVC_WEB_PUSH = 'on';
+    environment.OVC_WEB_PUSH_PUBLIC_KEY = key.toString('base64url');
+  }
   const processes: ManagedProcess[] = [];
   let bankApiRelay: BankApiRelay | undefined;
+  let pushFaultRelay: PushFaultRelay | undefined;
   let roomServer: RoomOriginServer | undefined;
   let temporaryTls: string | undefined;
+  let pushOutput: string | undefined;
   const heldMeasurements = new Set<() => Promise<void>>();
   const teardown = async (): Promise<void> => {
     const released = await Promise.allSettled([...heldMeasurements].map((release) => release()));
     const room = await Promise.allSettled(roomServer === undefined ? [] : [roomServer.stop()]);
-    const relay = await Promise.allSettled(bankApiRelay === undefined ? [] : [bankApiRelay.stop()]);
+    const relay = await Promise.allSettled([
+      ...(bankApiRelay === undefined ? [] : [bankApiRelay.stop()]),
+      ...(pushFaultRelay === undefined ? [] : [pushFaultRelay.stop()]),
+    ]);
     const stopped = await Promise.allSettled(processes.map((managed) => stop(managed)));
     const problems = [...failures(released), ...failures(room), ...failures(relay), ...failures(stopped)];
     if (temporaryTls !== undefined && processes.every((managed) => hasExited(managed.child))) {
@@ -746,6 +763,13 @@ export async function startDeployment(
         rmSync(temporaryTls, { recursive: true });
       } catch {
         problems.push(new Error('development_fixture_tls_cleanup_failed'));
+      }
+    }
+    if (pushOutput !== undefined && processes.every((managed) => hasExited(managed.child))) {
+      try {
+        rmSync(pushOutput, { recursive: true });
+      } catch (error) {
+        problems.push(new Error('push_fixture_output_cleanup_failed', { cause: error }));
       }
     }
     try {
@@ -780,10 +804,20 @@ export async function startDeployment(
     }
     const initialClock = new Date(Math.max(Date.now(), activation)).toISOString();
     const api = start('api', join(binariesRoot, 'api'), [], environment, `api-${label}-${String(slot)}.log`);
-    processes.push(
-      api,
-      start('worker', join(binariesRoot, 'worker'), [], environment, `worker-${label}-${String(slot)}.log`),
-    );
+    processes.push(api);
+    if (pushFixture === undefined) {
+      processes.push(
+        start('worker', join(binariesRoot, 'worker'), [], environment, `worker-${label}-${String(slot)}.log`),
+      );
+    } else {
+      pushOutput = mkdtempSync(join(outputRoot, 'push-fixture-'));
+      const mode = pushFixture === 'denied' ? 'push-fixture-denied' : 'push-fixture';
+      execFileSync(
+        join(frontendRoot, 'node_modules', '.bin', 'vite'),
+        ['build', '--config', pushFixtureConfig, '--outDir', pushOutput, '--mode', mode],
+        { cwd: frontendRoot, stdio: 'inherit', env: { PATH: process.env.PATH, HOME: process.env.HOME } },
+      );
+    }
     for (const managed of processes) {
       const pid = managed.child.pid;
       if (pid !== undefined) lifecycle?.processStarted(pid);
@@ -800,12 +834,14 @@ export async function startDeployment(
     }
     roomServer = await startRoomOrigin(tls, roomPort, firstApiPort + slot);
     if (bankPictureRelay) bankApiRelay = await startBankApiRelay(firstApiPort + slot);
+    if (pushFixture !== undefined) pushFaultRelay = await startPushFaultRelay(firstApiPort + slot);
     await lifecycle?.beforeFrontendStart?.(previewPort);
     const preview = start(
       frontendMode === 'preview' ? 'preview' : 'development',
       join(frontendRoot, 'node_modules', '.bin', 'vite'),
       [
         ...(frontendMode === 'preview' ? ['preview'] : ['--mode', 'measurement-dev-tls']),
+        ...(pushOutput === undefined ? [] : ['--config', pushFixtureConfig, '--outDir', pushOutput]),
         '--port',
         String(previewPort),
         '--strictPort',
@@ -814,13 +850,14 @@ export async function startDeployment(
         PATH: process.env.PATH,
         HOME: process.env.HOME,
         OVC_FRONTEND_API_TARGET: bankApiRelay?.url ?? apiUrl,
+        ...(pushFaultRelay === undefined ? {} : { OVC_FRONTEND_PUSH_FAULT_RELAY: pushFaultRelay.url }),
         OVC_FRONTEND_TEST_ROOM_ORIGIN: roomOrigin,
         OVC_FRONTEND_PREVIEW_CERTIFICATE: tls.certificate,
         OVC_FRONTEND_PREVIEW_PRIVATE_KEY: tls.privateKey,
       },
       `preview-${label}-${String(slot)}.log`,
       previewExits,
-      bankPictureRelay,
+      bankPictureRelay || pushFaultRelay !== undefined,
     );
     processes.push(preview);
     if (preview.child.pid !== undefined) lifecycle?.processStarted(preview.child.pid);
@@ -890,6 +927,7 @@ export async function startDeployment(
     administer,
     administerBank: (args): BankAdminResult => runBankAdmin(args, environment),
     ...(bankApiRelay === undefined ? {} : { bankApiRelay }),
+    ...(pushFaultRelay === undefined ? {} : { pushFaultRelay }),
     stop: teardown,
     ...(measurement === undefined
       ? {}
