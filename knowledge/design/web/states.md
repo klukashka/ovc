@@ -662,6 +662,7 @@ Slice 4. Email notification texts in the app: the email groups, Settings → Not
 | Permission denied | Allow notifications for OVC in your browser or system settings, then try again. | Разрешите уведомления для OVC в настройках браузера или системы и попробуйте ещё раз. |
 | Unavailable | This browser cannot turn on device notifications here. | В этом браузере здесь нельзя включить уведомления. |
 | Save failure | Could not save device notifications. Try again. | Не удалось сохранить настройку уведомлений. Попробуйте ещё раз. |
+| Unknown registration state | Could not confirm whether device notifications are on. You can turn them off. | Не удалось проверить, включены ли уведомления на устройстве. Их можно отключить. |
 | Home Screen guide | On iPhone or iPad with iOS or iPadOS 16.4 or later, open OVC in Safari, tap Share and Add to Home Screen. Open OVC from its icon, then turn on device notifications in Settings. Messages show only a short, general notice. Email preferences are separate. | На iPhone или iPad с iOS или iPadOS 16.4 и новее откройте OVC в Safari, нажмите «Поделиться» и «На экран „Домой“». Запустите OVC с ярлыка и включите уведомления в настройках. В уведомлении виден только короткий общий текст. Почта настраивается отдельно. |
 | Reminder | A lesson reminder from OVC | Напоминание об уроке от OVC |
 | Lesson moved, cancelled or series changed | A schedule update from OVC | Изменение в расписании от OVC |

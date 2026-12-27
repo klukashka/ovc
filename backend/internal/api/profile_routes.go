@@ -182,7 +182,7 @@ func (r *router) deleteMe(ctx context.Context, input *deleteAccountInput) (*sign
 	if err := r.auth.Accounts.DeleteAccount(ctx, principalFrom(ctx), input.Body.Password); err != nil {
 		return nil, r.flowError(ctx, "users.me.delete_failed", err)
 	}
-	return &signOutOutput{SetCookie: clearedCookie(), CacheControl: noStore}, nil
+	return r.endedSession(), nil
 }
 
 func (r *router) upload(ctx context.Context, input *uploadInput) (*uploadOutput, error) {

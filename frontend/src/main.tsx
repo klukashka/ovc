@@ -18,6 +18,7 @@ import { httpAuthTransport } from './lib/api/transport.ts';
 import { createI18n } from './lib/i18n/i18n.ts';
 import { isLanguage } from './lib/i18n/resources.ts';
 import { browserPreferenceStoreOrMemory } from './lib/preferences/store.ts';
+import { applyPushAccount } from './lib/push/pushLifecycleEntry.ts';
 import { lastInputWasKeyboard } from './components/frame/inputModality.ts';
 import { createRouter } from './routes/router.tsx';
 
@@ -64,6 +65,15 @@ session.subscribe(() => {
       .catch(reportError);
   }
   ownAccountCache(account);
+  if (state.kind === 'signedOut' || (state.kind === 'signedIn' && account !== appliedAccount)) {
+    const epoch = session.currentEpoch();
+    applyPushAccount(
+      session,
+      account,
+      session.currentAccessToken(),
+      () => session.currentEpoch() === epoch && session.snapshot() === state,
+    );
+  }
   if (account === null || account === appliedAccount) {
     appliedAccount = account;
     return;
@@ -78,7 +88,46 @@ session.subscribe(() => {
   ).catch(reportError);
 });
 followSystemTheme(document.documentElement, window.matchMedia(darkSchemeQuery));
-void session.start();
+const router = createRouter();
+if (location.pathname === '/login' && new URLSearchParams(location.search).get('external') === 'finish') {
+  const signal = AbortSignal.timeout(10_000);
+  const showOutcome = (success: boolean): void => {
+    const address = new URL(location.href);
+    if (address.pathname === '/login' && address.searchParams.get('external') === 'finish') {
+      if (success) address.searchParams.delete('external');
+      else address.searchParams.set('external', 'failed');
+      void router.navigate(address.pathname + address.search + address.hash, { replace: true });
+    }
+  };
+  let finished = false;
+  const recover = (): void => {
+    if (finished) return;
+    finished = true;
+    showOutcome(false);
+    void session.start();
+  };
+  signal.addEventListener('abort', recover, { once: true });
+  void import('./features/auth/finishExternalSignIn.ts')
+    .then(({ requestExternalSignIn }) => requestExternalSignIn(session, signal))
+    .then(async (token) => {
+      signal.throwIfAborted();
+      finished = true;
+      signal.removeEventListener('abort', recover);
+      await session.adopt(token).catch(() => undefined);
+      if (session.snapshot().kind === 'signedIn') showOutcome(true);
+      else {
+        showOutcome(false);
+        void session.start();
+      }
+    })
+    .catch(() => {
+      signal.removeEventListener('abort', recover);
+      if (finished) showOutcome(false);
+      else recover();
+    });
+} else {
+  void session.start();
+}
 
 let firstHint: { target: Element; started: number; focus: boolean } | undefined;
 let cancelLoad: (() => void) | undefined;
@@ -169,7 +218,7 @@ createRoot(rootElement).render(
           <ApiClientContext value={apiClient}>
             <QueryClientProvider client={queryClient}>
               <I18nextProvider i18n={i18n}>
-                <RouterProvider router={createRouter()} flushSync={flushSync} />
+                <RouterProvider router={router} flushSync={flushSync} />
               </I18nextProvider>
             </QueryClientProvider>
           </ApiClientContext>

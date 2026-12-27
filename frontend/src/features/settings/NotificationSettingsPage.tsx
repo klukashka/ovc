@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactElement, type Ref, useId, useRef, useState } from 'react';
+import { type ReactElement, type Ref, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { errorMessage, quietButtonClass } from '../../components/ui/Form.tsx';
@@ -9,6 +9,8 @@ import { type ApiClient, type ApiError, apiErrorFrom, asApiError, useApiClient }
 import { type SessionState, useSession, useSignedInAccount } from '../../lib/api/session.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
+import { pushSessionID } from '../../lib/push/pushBinding.ts';
+import { DeviceNotifications } from './DeviceNotifications.tsx';
 import { emailSettingsTextLoaders } from './emailSettingsTexts.ts';
 import { SettingsLayout } from './SettingsLayout.tsx';
 import { settingsTextLoaders } from './settingsTexts.ts';
@@ -249,6 +251,11 @@ export function NotificationSettingsPage(): ReactElement {
   const { t } = useTranslation();
   const client = useApiClient();
   const headingId = useId();
+  const me = useSignedInAccount();
+  const session = useSession();
+  const epoch = session.currentEpoch();
+  const accessToken = useSyncExternalStore(session.subscribeTokens, session.currentAccessToken);
+  const pushSession = pushSessionID(accessToken);
   const query = useQuery({
     queryKey: emailPreferencesKey,
     queryFn: () => fetchEmailPreferences(client),
@@ -305,6 +312,15 @@ export function NotificationSettingsPage(): ReactElement {
           {body()}
           <p className="text-small text-text-muted">{t('emailSettings.required')}</p>
         </section>
+        {me.web_push == null || pushSession === null ? null : (
+          <DeviceNotifications
+            key={`${String(epoch)}:${pushSession}:${me.web_push.public_key}`}
+            publicKey={me.web_push.public_key}
+            accountId={me.id}
+            epoch={epoch}
+            sessionId={pushSession}
+          />
+        )}
       </SettingsLayout>
     </Page>
   );

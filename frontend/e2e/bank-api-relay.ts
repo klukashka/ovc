@@ -30,7 +30,7 @@ const hopHeaders = [
   'upgrade',
 ];
 
-function endToEndHeaders(rawHeaders: readonly string[]): string[] {
+export function endToEndHeaders(rawHeaders: readonly string[]): string[] {
   const omitted = new Set(hopHeaders);
   for (let i = 0; i < rawHeaders.length; i += 2) {
     if (rawHeaders[i]?.toLowerCase() !== 'connection') continue;

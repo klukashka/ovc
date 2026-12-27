@@ -10,6 +10,7 @@ import {
   unsharedLocks,
 } from './fakeTransport.ts';
 import { type LockManagerLike, Session, drainOwnedResponse, ownedResponseBodyLimit } from './session.ts';
+import { sessionBoundPushFetch } from '../push/pushSession.ts';
 import { FollowingQueryClient, accountCacheOwnership } from '../../app/queryClient.ts';
 
 const origin = 'https://ovc.example';
@@ -100,6 +101,26 @@ describe('the session refresh', () => {
     expect(shared.server.refreshes).toBe(1);
   });
 
+  test.each(['PUT', 'DELETE'])(
+    'a guarded push %s is not retried in a newer session of the same user',
+    async (method) => {
+      const shared = browser();
+      const original = await signedInTab(shared);
+      const token = original.currentAccessToken();
+      shared.server.advance(16 * 60);
+      await signedInTab(shared);
+      const mark = shared.server.sentTokens.length;
+      const send = sessionBoundPushFetch(original, (): boolean => original.currentAccessToken() === token);
+
+      const attempt = send(`${origin}/api/v1/push/subscription`, { method });
+
+      await expect(attempt).rejects.toHaveProperty('name', 'AbortError');
+      expect(signedInAs(original)).toBe(first.id);
+      expect(sentSince(shared, mark)).toEqual([token]);
+      expect(original.currentAccessToken()).not.toBe(token);
+    },
+  );
+
   test('an unexpired revoked session ends after account refusal without a refresh', async () => {
     const shared = browser();
     const session = await signedInTab(shared);
@@ -144,7 +165,7 @@ describe('the session refresh', () => {
     const request = readAccount(session);
 
     await expect(request).rejects.toMatchObject({ status: 503, code: 'service_unavailable' });
-    expect(sentSince(shared, mark)).toEqual(['fake-access-1']);
+    expect(sentSince(shared, mark).map((token) => token.split('.')[0])).toEqual(['fake-access-1']);
     expect(session.snapshot().kind).toBe('signedIn');
   });
 
@@ -159,7 +180,7 @@ describe('the session refresh', () => {
     const answer = await readAccount(session);
 
     expect(answer.status).toBe(200);
-    expect(sentSince(shared, mark)).toEqual(['fake-access-1', 'fake-access-3']);
+    expect(sentSince(shared, mark).map((token) => token.split('.')[0])).toEqual(['fake-access-1', 'fake-access-3']);
     expect(shared.server.refreshes).toBe(2);
   });
 
@@ -437,6 +458,106 @@ describe('session', () => {
     expect(result).toEqual({ kind: 'ended', reason: 'sessionEnded' });
     expect(shared.server.refreshes).toBe(refreshesBeforeRefusal + 1);
     expect(otherTab.snapshot()).toEqual({ kind: 'signedOut', reason: 'sessionEnded' });
+  });
+
+  test('sign-out retries after the access token expires while waiting for the ending lock', async () => {
+    const locks = observedLocks();
+    const shared = browser(locks);
+    const session = await signedInTab(shared);
+    let release = (): void => undefined;
+    const held = locks.request(
+      'ovc-ending',
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    await locks.requested('ovc-ending', 1);
+    const ending = session.signOut();
+    await locks.requested('ovc-ending', 2);
+    shared.server.advance(16 * 60);
+    shared.server.failNextAccountCheck();
+    release();
+    await held;
+    await ending;
+
+    expect(shared.server.refreshes).toBe(1);
+    expect(session.snapshot()).toEqual({ kind: 'signedOut', reason: 'signedOut' });
+  });
+
+  test('a scoped sign-out refresh releases the lock without accepting a late response', async () => {
+    const body = new SignalAwareRefreshBodies({ hold: true });
+    const scheduler = manualScheduler();
+    const shared = { server: new FakeAuthServer({ refreshBodies: body }), locks: memoryLocks() };
+    shared.server.addAccount(first);
+    const session = await signedInTab(shared, scheduler);
+    const original = session.currentAccessToken();
+    shared.server.advance(16 * 60);
+
+    const ending = session.signOut().catch((error: unknown) => error);
+    await body.reading;
+    const following = shared.locks.request('ovc-refresh', () => Promise.resolve('lock released'));
+    scheduler.pass(15_000);
+
+    expect(await ending).toMatchObject({ name: 'TimeoutError' });
+    expect(await following).toBe('lock released');
+    expect(session.currentAccessToken()).toBe(original);
+    expect(shared.server.signOuts).toBe(0);
+    await body.dispose();
+  });
+
+  test('an expired email confirmation does not send a queued refresh after its deadline', async () => {
+    const scheduler = manualScheduler();
+    const locks = observedLocks();
+    const shared = browser(locks);
+    let now = 0;
+    const session = new Session({
+      origin,
+      transport: shared.server.transport(),
+      scheduler: {
+        schedule: (delay, task): (() => void) => scheduler.schedule(delay, task),
+        wallClock: (): number => now,
+      },
+      locks,
+    });
+    await session.signIn(first.email, first.password);
+    now = 16 * 60_000;
+    shared.server.advance(16 * 60);
+    let release = (): void => undefined;
+    const held = locks.request(
+      'ovc-refresh',
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    await locks.requested('ovc-refresh', 2);
+
+    const confirming = session
+      .cookieBoundFetch(`${origin}/api/v1/auth/verify-email`, { method: 'POST' })
+      .catch((error: unknown) => error);
+    await locks.requested('ovc-refresh', 3);
+    scheduler.pass(15_000);
+    release();
+    await held;
+    await locks.request('ovc-refresh', () => Promise.resolve());
+
+    expect(await confirming).toMatchObject({ name: 'TimeoutError' });
+    expect(shared.server.refreshes).toBe(0);
+  });
+
+  test('an expired sign-out leaves a different session of the same account untouched', async () => {
+    const shared = browser();
+    const older = await signedInTab(shared);
+    shared.server.advance(16 * 60);
+    const newer = await signedInTab(shared);
+    const rotations = shared.server.refreshesGranted;
+
+    await expect(older.signOut()).rejects.toMatchObject({ code: 'token_expired' });
+
+    expect(shared.server.refreshesGranted).toBe(rotations);
+    expect(shared.server.sessionIsLive(2)).toBe(true);
+    expect((await readAccount(newer)).status).toBe(200);
   });
 
   test('a socket refusal in another tab stops waiting for a stalled sign-out after 15 seconds and refreshes', async () => {
