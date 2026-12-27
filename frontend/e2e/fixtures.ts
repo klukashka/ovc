@@ -31,7 +31,12 @@ import type { BankRequestPhaseKind } from './diagnostic-expectations.ts';
 import { type Deployment, readE2ESettings, startDeployment } from './deployment.ts';
 import { redactAddress, redactPath } from './diagnostic-redaction.ts';
 import { type SocketSlotHolder, socketSlotHolder } from './realtime.ts';
-import { type FailedRequest, PageActivityRecorder, isUnexpectedFailure } from './request-failures.ts';
+import {
+  type FailedRequest,
+  PageActivityRecorder,
+  isCancellationText,
+  isUnexpectedFailure,
+} from './request-failures.ts';
 import { createGroup, seedActiveStudent, seedActiveStudentsThroughCode, seedJoinRequests } from './tutoring.ts';
 
 export interface SentMail {
@@ -279,6 +284,7 @@ export interface PageDiagnostics {
   readonly beginBankRequestPhase: (kind: BankRequestPhaseKind, count: number) => BankRequestExpectation;
   readonly expectFailure: (failure: ExpectedFailure) => void;
   readonly expectAbortedRequest: (path: RegExp) => void;
+  readonly allowCancelledRequest: (request: Request) => void;
   readonly finishHttpPhase: () => Promise<void>;
   readonly beginLanguageFailure: (language: 'en' | 'ru') => void;
   readonly finishLanguageFailure: () => Promise<void>;
@@ -375,6 +381,7 @@ export function watchPage(page: Page, origin: string, registry: DiagnosticRegist
   const failures: string[] = [];
   const expected: string[] = [];
   const abortedPaths = consoleExpectation.abortedPaths;
+  const allowedCancellations = new WeakSet<Request>();
   const recorder = new PageActivityRecorder();
   const startOf = new Map<Request, number>();
   const answeredRequests = new Set<Request>();
@@ -407,6 +414,7 @@ export function watchPage(page: Page, origin: string, registry: DiagnosticRegist
   const unexpectedRequests = (): FailedAt[] =>
     unexpectedAborts(failedRequests, abortedPaths).filter(
       (failure) =>
+        !(allowedCancellations.has(failure.request) && isCancellationText(failure.failed.reason)) &&
         !registry.console(page).expectedBankFailure(failure.request) &&
         isUnexpectedFailure(failure.failed, recorder.activity()),
     );
@@ -444,6 +452,9 @@ export function watchPage(page: Page, origin: string, registry: DiagnosticRegist
     finishLanguageFailure: (): Promise<void> => registry.console(page).finishLanguageFailure(page),
     expectAbortedRequest: (path): void => {
       abortedPaths.push(path);
+    },
+    allowCancelledRequest: (request): void => {
+      allowedCancellations.add(request);
     },
     expectConsoleError: (text): void => {
       consoleExpectation.expected.push(text);
@@ -488,6 +499,7 @@ export const diagnosedTest = test.extend<{ diagnostics: Diagnostics }>({
         beginLanguageFailure: main.beginLanguageFailure,
         finishLanguageFailure: main.finishLanguageFailure,
         expectAbortedRequest: main.expectAbortedRequest,
+        allowCancelledRequest: main.allowCancelledRequest,
         expectConsoleError: main.expectConsoleError,
         expectConsoleWarning: main.expectConsoleWarning,
         watch: (other): Promise<PageDiagnostics> => {

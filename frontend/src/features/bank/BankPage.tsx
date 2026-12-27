@@ -55,7 +55,7 @@ function HeldEmptyState({
   readonly children: ReactElement;
 }): ReactElement {
   return held ? (
-    <div aria-busy={busy} inert className="w-full opacity-60">
+    <div aria-busy={busy} inert className="w-full">
       {children}
     </div>
   ) : (
@@ -239,10 +239,14 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const [problem, setProblem] = useState<BankRefusal | null>(null);
   const [refreshProblem, setRefreshProblem] = useState<BankRefusal | null>(null);
   const [refusals, setRefusals] = useState(0);
-  const [settledBank, setSettledBank] = useState<BankKind | null>(null);
+  const [bankLoad, setBankLoad] = useState({ bank, switched: false, settled: false });
+  if (bankLoad.bank !== bank) {
+    setBankLoad({ bank, switched: true, settled: false });
+  }
   const showButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
-  const switching = results !== null && results.bank !== bank && settledBank !== bank;
+  const switching = results !== null && results.bank !== bank && !bankLoad.settled;
+  const showSwitchLoading = bankLoad.switched && !bankLoad.settled;
   const { pictures, imageFailed, retry } = useAddressRefresh(switching ? null : results, refresh, setRefreshProblem);
 
   useEffect(() => {
@@ -251,7 +255,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       if (!active || outcome.kind === 'superseded') {
         return;
       }
-      setSettledBank(bank);
+      setBankLoad((current) => (current.bank === bank && !current.settled ? { ...current, settled: true } : current));
       if (outcome.kind === 'shown') {
         setProblem(null);
         setRefreshProblem(null);
@@ -287,7 +291,8 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
   const shown = results?.bank === bank ? results : null;
   const previous = switching ? results : null;
   const listed = shown ?? previous;
-  const stale = shown === null || !sameFilters(visibleFilters(bank, draft), shown.filters);
+  const comparedFilters = shown?.filters ?? visibleFilters(bank, applied);
+  const stale = !sameFilters(visibleFilters(bank, draft), comparedFilters);
   const emptyOwn =
     listed !== null && listed.bank === 'own' && listed.total === 0 && sameFilters(listed.filters, noFilters);
   const busy = loading === 'search' || loading === 'refresh';
@@ -305,15 +310,27 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
 
   return (
     <>
-      <SegmentedControl
-        name={{ label: t('bank.switch') }}
-        segments={banks.map((value) => ({ value, label: t(`bank.${value}`) }))}
-        chosen={bank}
-        onChoose={(value) => {
-          setSettledBank(null);
-          setSearchParams(value === 'own' ? { bank: 'own' } : {});
-        }}
-      />
+      <div className="flex items-center gap-2">
+        <SegmentedControl
+          name={{ label: t('bank.switch') }}
+          segments={banks.map((value) => ({ value, label: t(`bank.${value}`) }))}
+          chosen={bank}
+          onChoose={(value) => {
+            if (value === bank) return;
+            setSearchParams(value === 'own' ? { bank: 'own' } : {});
+          }}
+        />
+        <div className="grid shrink-0 text-small">
+          <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+            {t('session.loading')}
+          </span>
+          {showSwitchLoading && (
+            <div className="col-start-1 row-start-1">
+              <DelayedLoading key={bank} inline />
+            </div>
+          )}
+        </div>
+      </div>
       <BankFilters
         bank={bank}
         nodes={nodes}
@@ -347,7 +364,9 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
       </p>
       {listed === null ? (
         loading === null ? null : (
-          <DelayedLoading />
+          <div aria-hidden={showSwitchLoading || undefined}>
+            <DelayedLoading />
+          </div>
         )
       ) : emptyOwn ? (
         <HeldEmptyState held={previous !== null} busy={busy}>
@@ -381,7 +400,7 @@ function BankBrowser({ bank, nodes }: { readonly bank: BankKind; readonly nodes:
           </EmptyState>
         </HeldEmptyState>
       ) : (
-        <div aria-busy={busy} inert={previous !== null} className={previous === null ? 'w-full' : 'w-full opacity-60'}>
+        <div aria-busy={busy} inert={previous !== null} className="w-full">
           <TaskList
             key={listed.searchId}
             results={listed}
