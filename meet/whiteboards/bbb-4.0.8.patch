@@ -1,0 +1,145 @@
+--- a/bigbluebutton-web/grails-app/controllers/org/bigbluebutton/web/UrlMappings.groovy
++++ b/bigbluebutton-web/grails-app/controllers/org/bigbluebutton/web/UrlMappings.groovy
+@@ -67,2 +67,14 @@
+       action = [GET: 'downloadFile']
++    }
++
++    "/bigbluebutton/ovc/whiteboards/list"(controller: "ovcWhiteboard") {
++      action = [POST: 'list']
++    }
++
++    "/bigbluebutton/ovc/whiteboards/save"(controller: "ovcWhiteboard") {
++      action = [POST: 'save']
++    }
++
++    "/bigbluebutton/ovc/whiteboards/open"(controller: "ovcWhiteboard") {
++      action = [POST: 'open']
+     }
+--- a/bigbluebutton-html5/imports/ui/components/whiteboard/component.jsx
++++ b/bigbluebutton-html5/imports/ui/components/whiteboard/component.jsx
+@@ -31,2 +31,4 @@
+ import Styled from './styles';
++import Auth from '/imports/ui/services/auth';
++import OvcWhiteboards from './OvcWhiteboards';
+ import {
+@@ -2713,43 +2715,64 @@
+   return (
+-    <div
+-      ref={whiteboardRef}
+-      id="whiteboard-element"
+-      key={`animations=-${animations}-${whiteboardToolbarAutoHide}-${language}-${presentationId}-${fitToWidth}`}
+-    >
+-      <Tldraw
+-        autoFocus={false}
+-        key={`tldrawv2-${presentationId}-${animations}`}
+-        forceMobile
+-        hideUi={!(hasWBAccess || isPresenter)}
+-        onMount={handleTldrawMount}
+-        tools={customTools}
+-        overrides={customUiOverrides}
+-      />
+-      {!isPresenter && !hasWBAccess && (
+-        <div
+-          aria-hidden="true"
+-          style={{
+-            position: 'absolute',
+-            inset: 0,
+-            zIndex: 300,
+-            touchAction: 'none',
++    <>
++      <div
++        ref={whiteboardRef}
++        id="whiteboard-element"
++        key={`animations=-${animations}-${whiteboardToolbarAutoHide}-${language}-${presentationId}-${fitToWidth}`}
++      >
++        <Tldraw
++          autoFocus={false}
++          key={`tldrawv2-${presentationId}-${animations}`}
++          forceMobile
++          hideUi={!(hasWBAccess || isPresenter)}
++          onMount={handleTldrawMount}
++          tools={customTools}
++          overrides={customUiOverrides}
++        />
++        {!isPresenter && !hasWBAccess && (
++          <div
++            aria-hidden="true"
++            style={{
++              position: 'absolute',
++              inset: 0,
++              zIndex: 300,
++              touchAction: 'none',
++            }}
++          />
++        )}
++        <Styled.TldrawV2GlobalStyle
++          {...{
++            hasWBAccess,
++            bgSelected: bgSelectedRef.current,
++            isPresenter,
++            isRTL,
++            isMultiUserActive,
++            isToolbarVisible,
++            presentationHeight,
++            cursorType,
++            pointerDiameter,
++            hiddenGeoShapes,
++            viewerCanPan,
+           }}
+         />
+-      )}
+-      <Styled.TldrawV2GlobalStyle
+-        {...{
+-          hasWBAccess,
+-          bgSelected: bgSelectedRef.current,
+-          isPresenter,
+-          isRTL,
+-          isMultiUserActive,
+-          isToolbarVisible,
+-          presentationHeight,
+-          cursorType,
+-          pointerDiameter,
+-          hiddenGeoShapes,
+-          viewerCanPan,
+-        }}
+-      />
+-    </div>
++      </div>
++      <OvcWhiteboards
++          locale={locale}
++          darkTheme={props.darkTheme}
++          enabled={isPresenter && isModerator && typeof props.readPageAnnotations === 'function'
++          && window.meetingClientSettings?.public?.whiteboard?.ovcLibraryEnabled === true}
++          provider={{
++            currentPage: () => Number(curPageIdRef.current),
++            pageCount: () => currentPresentationPageRef.current?.totalPages ?? 0,
++            goToPage: skipToSlide,
++            presentation: () => presentationIdRef.current,
++            shapeLimit: () => maxNumberOfAnnotations || 3000,
++            editor: () => tlEditorRef.current,
++            sessionToken: () => Auth.sessionToken,
++            readPageAnnotations: props.readPageAnnotations,
++            isReady: (editor, number) => Number(curPageIdRef.current) === number
++              && editor.getCurrentPageId() === `page:${number}`
++              && Boolean(editor.getShape(`shape:BG-${number}`)),
++          }}
++        />
++    </>
+   );
+--- a/bigbluebutton-html5/imports/ui/components/whiteboard/container.jsx
++++ b/bigbluebutton-html5/imports/ui/components/whiteboard/container.jsx
+@@ -602,2 +602,14 @@
+           numberOfPages: currentPresentationPage?.totalPages,
++          readPageAnnotations: async (number, target) => {
++            const page = currentPresentationPageRef.current;
++            if (page?.num !== number || page?.presentationId !== target) return null;
++            const result = await refetchInitialPageAnnotations();
++            const current = currentPresentationPageRef.current;
++            if (current?.pageId !== page.pageId || !Array.isArray(result?.data?.pres_annotation_curr)) return null;
++            return result.data.pres_annotation_curr.filter((annotation) => annotation.annotationInfo).map((annotation) => {
++              const shape = JSON.parse(annotation.annotationInfo);
++              if (shape.parentId !== `page:${number}`) throw new Error('The annotation page changed');
++              return { ...shape, id: annotation.annotationId };
++            });
++          },
+           presentationId,

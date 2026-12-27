@@ -199,7 +199,7 @@ func (r *router) upload(ctx context.Context, input *uploadInput) (*uploadOutput,
 		return r.uploadLibrary(ctx, uploaded, request)
 	case domain.ContextAnswer, domain.ContextCorrected:
 		return r.uploadHomework(ctx, uploaded, request)
-	case domain.ContextBankImport:
+	case domain.ContextBankImport, domain.ContextWhiteboard:
 		return nil, NewError(ctx, domain.ErrorNotFound)
 	case domain.ContextAvatar:
 	}
