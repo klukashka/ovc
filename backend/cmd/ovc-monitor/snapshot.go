@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -74,9 +75,19 @@ func parse(raw []byte) *sample {
 		return nil
 	}
 	fields := make(map[string]*int64, len(limits))
+	var latencyRaw json.RawMessage
 	for dec.More() {
 		k, err := dec.Token()
 		name, ok := k.(string)
+		if err != nil || !ok {
+			return nil
+		}
+		if name == "apiLatency" {
+			if latencyRaw != nil || dec.Decode(&latencyRaw) != nil {
+				return nil
+			}
+			continue
+		}
 		max, known := limits[name]
 		switch name {
 		case "webAt", "apiP95At":
@@ -85,7 +96,7 @@ func parse(raw []byte) *sample {
 			max, known = apilatency.MaxMilliseconds, true
 		}
 		_, seen := fields[name]
-		if err != nil || !ok || !known || seen {
+		if !known || seen {
 			return nil
 		}
 		var value *int64
@@ -117,6 +128,14 @@ func parse(raw []byte) *sample {
 		hasAPI != (apiAt != nil) || apiAt != nil && !freshSource(at, *apiAt, apilatency.MaxAge) {
 		return nil
 	}
+	var latency *apilatency.Reading
+	if latencyRaw != nil {
+		latency = apilatency.Parse(latencyRaw, time.Unix(at, 0))
+		if latency == nil || apiAt != nil {
+			return nil
+		}
+		apiAt = &latency.At
+	}
 	delete(fields, "webAt")
 	delete(fields, "apiP95At")
 	result := &sample{at: time.Unix(at, 0)}
@@ -126,7 +145,7 @@ func parse(raw []byte) *sample {
 	if apiAt != nil {
 		result.apiExpires = time.Unix(*apiAt, 0).Add(apilatency.MaxAge)
 	}
-	if !result.encode(fields) {
+	if !result.encode(fields, latency) {
 		return nil
 	}
 	return result
@@ -136,24 +155,42 @@ func freshSource(at, source int64, maxAge time.Duration) bool {
 	return source > 0 && source <= at && at-source < int64(maxAge/time.Second)
 }
 
-func (s *sample) encode(fields map[string]*int64) bool {
+func (s *sample) encode(fields map[string]*int64, latency *apilatency.Reading) bool {
+	values := make(map[string]json.RawMessage, len(fields))
+	for name, value := range fields {
+		if value == nil {
+			values[name] = json.RawMessage("null")
+		} else {
+			values[name] = strconv.AppendInt(nil, *value, 10)
+		}
+	}
+	var timed json.RawMessage
+	if latency != nil {
+		var err error
+		timed, err = json.Marshal(struct {
+			apilatency.Values
+			Through int64 `json:"through"`
+		}{latency.Values, time.Unix(latency.At, 0).Truncate(time.Hour).Unix()})
+		if err != nil {
+			return false
+		}
+	}
 	for mask := range s.variants {
 		if mask&hideWeb != 0 && s.webExpires.IsZero() || mask&hideAPI != 0 && s.apiExpires.IsZero() {
 			continue
 		}
-		exposed := fields
-		if mask != 0 {
-			exposed = maps.Clone(fields)
-		}
+		exposed := maps.Clone(values)
 		if mask&hideWeb != 0 {
-			exposed["web"] = nil
+			exposed["web"] = json.RawMessage("null")
 		}
 		if mask&hideAPI != 0 {
 			delete(exposed, "apiReadP95Ms")
 			delete(exposed, "apiWriteP95Ms")
+		} else if timed != nil {
+			exposed["apiLatency"] = timed
 		}
 		for name, value := range exposed {
-			if name != "at" && value != nil {
+			if name != "at" && !bytes.Equal(value, []byte("null")) {
 				encoded, err := json.Marshal(exposed)
 				if err != nil {
 					return false
@@ -165,6 +202,7 @@ func (s *sample) encode(fields map[string]*int64) bool {
 	}
 	return s.variants[0] != nil
 }
+
 func readSample(path string) *sample {
 	raw, err := readRegular(path, sampleLimit)
 	if err != nil {

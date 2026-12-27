@@ -260,6 +260,12 @@ canvas:not([hidden]) {
 }
 .service .api-latency {
   flex-basis: 100%;
+  min-block-size: 3em;
+}
+@media (max-width: 430px) {
+  .service .api-latency {
+    min-block-size: 5em;
+  }
 }
 .service .ok {
   color: var(--ok);

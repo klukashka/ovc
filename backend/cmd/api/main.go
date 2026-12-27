@@ -296,7 +296,7 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		return err
 	}
 	if latency != nil {
-		publisherCtx, cancelPublisher := context.WithCancel(ctx)
+		publisherCtx, cancelPublisher := context.WithCancel(context.WithoutCancel(ctx))
 		published := core.Run(publisherCtx, logging.Logger, "monitor.api_latency", func() error {
 			latency.Publish(publisherCtx, logging.Logger, systemClock.Now)
 			return nil

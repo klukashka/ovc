@@ -39,7 +39,7 @@ type outermost struct {
 	readDeadline  time.Duration
 	writeDeadline time.Duration
 
-	observeLatency func(write bool, milliseconds int64)
+	observeLatency func(write bool, milliseconds int64, completedAt time.Time)
 }
 
 func (m *outermost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +131,7 @@ func (m *outermost) logAccess(ctx context.Context, r *http.Request, recorder *re
 	}
 	if m.observeLatency != nil && completed && !recorder.writeFailed {
 		if write, include := apiLatencyClass(r, recorder); include {
-			m.observeLatency(write, milliseconds)
+			m.observeLatency(write, milliseconds, now)
 		}
 	}
 	m.logger.LogAttrs(ctx, level, "http.request.completed", attributes...)
@@ -146,8 +146,11 @@ func apiLatencyClass(r *http.Request, recorded *responseRecorder) (write, includ
 	if recorded.status < 200 || recorded.status >= 300 || recorded.status == http.StatusPartialContent {
 		return false, false
 	}
-	content, _, _ := strings.Cut(recorded.Header().Get("Content-Type"), ";")
-	if recorded.status != http.StatusNoContent && content != "application/json" || recorded.Header().Get("Content-Disposition") != "" {
+	headers := recorded.Header()
+	if values := headers["Content-Disposition"]; len(values) > 0 && values[0] != "" {
+		return false, false
+	}
+	if recorded.status != http.StatusNoContent && !jsonLatencyResponse(headers) {
 		return false, false
 	}
 	switch r.Method {
@@ -158,6 +161,15 @@ func apiLatencyClass(r *http.Request, recorded *responseRecorder) (write, includ
 	default:
 		return false, false
 	}
+}
+
+func jsonLatencyResponse(headers http.Header) bool {
+	values := headers["Content-Type"]
+	if len(values) == 0 {
+		return false
+	}
+	content, _, _ := strings.Cut(values[0], ";")
+	return content == "application/json"
 }
 
 func loggedMethod(method string) string {
