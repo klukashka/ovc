@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useSyncExternalStore } from 'react
 import { type ApiError, apiErrorFrom } from './client.ts';
 import { type components, meLanguageValues, meRoleValues, meStateValues, meThemeValues } from './schema.ts';
 import type { AuthTransport, UploadTransfer } from './transport.ts';
+import { accessSessionID } from './accessSessionID.ts';
 
 export type Me = components['schemas']['Me'];
 
@@ -54,6 +55,40 @@ const proactiveRetryMilliseconds = 30_000;
 const apiPrefix = '/api/';
 const superseded: RefreshResult = { kind: 'superseded' };
 const renewed: RefreshResult = { kind: 'renewed' };
+
+async function withinCookieDeadline<Result>(
+  scheduler: Scheduler,
+  run: (signal: AbortSignal) => Promise<Result>,
+  parent?: AbortSignal,
+): Promise<Result> {
+  parent?.throwIfAborted();
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const stop = (): void => {
+    controller.abort(parent?.reason);
+  };
+  const cancel = scheduler.schedule(refreshTimeoutMilliseconds, () => {
+    controller.abort(new DOMException('the browser cookie request timed out', 'TimeoutError'));
+  });
+  let abort = (): void => undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    abort = (): void => {
+      const reason: unknown = signal.reason;
+      reject(
+        reason instanceof Error ? reason : new DOMException('the browser cookie request was cancelled', 'AbortError'),
+      );
+    };
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  parent?.addEventListener('abort', stop, { once: true });
+  try {
+    return await Promise.race([expired, run(signal)]);
+  } finally {
+    cancel();
+    parent?.removeEventListener('abort', stop);
+    signal.removeEventListener('abort', abort);
+  }
+}
 
 function oneOf<Value extends string>(values: readonly Value[], candidate: unknown): candidate is Value {
   return values.some((value) => value === candidate);
@@ -237,6 +272,8 @@ export class Session {
 
   readonly currentEpoch = (): number => this.epoch;
 
+  readonly currentAccessToken = (): string | null => this.token;
+
   readonly subscribeTokens = (listener: (token: string, epoch: number) => void): (() => void) => {
     this.tokenListeners.add(listener);
     return (): void => {
@@ -248,12 +285,16 @@ export class Session {
     work: (send: EndingSend) => Promise<Result>,
     endsWith: (result: Result) => EndingReason | null = () => null,
   ): Promise<Result> => {
+    const epoch = this.epoch;
+    const sessionId = accessSessionID(this.token);
+    const sameSession = (): boolean =>
+      epoch === this.epoch && (sessionId === null || accessSessionID(this.token) === sessionId);
     const running = this.settleRequestsInFlight()
       .then(() => this.endingLockGranted())
-      .then(() => work(this.sendWhileEnding))
+      .then(() => work((request) => this.sendWhileEnding(request, sessionId, sameSession)))
       .then((result) => {
         const reason = endsWith(result);
-        if (reason !== null) this.end({ kind: 'signedOut', reason });
+        if (reason !== null && sameSession()) this.end({ kind: 'signedOut', reason });
         return result;
       });
     this.endingActions.add(running);
@@ -286,6 +327,31 @@ export class Session {
     return this.authorizedRequest(new Request(input, init));
   };
 
+  readonly cookieBoundFetch: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const epoch = this.epoch;
+    return withinCookieDeadline(
+      this.deps.scheduler,
+      async (signal) => {
+        const { sendWithRefreshCookie } = await import('./cookieBoundFetch.ts');
+        return sendWithRefreshCookie(this, this.deps, refreshLock, new Request(request, { signal }), epoch, () =>
+          this.tokenForCookieConfirmation(epoch, signal),
+        );
+      },
+      request.signal,
+    );
+  };
+
+  private async tokenForCookieConfirmation(epoch: number, signal: AbortSignal): Promise<string | null> {
+    const sessionId = accessSessionID(this.token);
+    if (sessionId !== null && this.tokenExpiresAt - this.deps.scheduler.wallClock() <= 1_000) {
+      if ((await this.refreshNow(epoch, sessionId, signal)).kind !== 'renewed') {
+        throw new DOMException('could not renew the session for email confirmation', 'AbortError');
+      }
+    }
+    return this.token;
+  }
+
   readonly authorizedUpload = (request: Request, upload: UploadTransfer): Promise<Response> => {
     if (!this.isOwnApi(request.url)) throw new Error('uploads require the own API');
     const headers = new Headers(request.headers);
@@ -293,8 +359,24 @@ export class Session {
     return this.authorizedRequest(new Request(request, { headers }), upload);
   };
 
-  private readonly sendWhileEnding = (request: Request): Promise<Response> =>
-    this.authorizedRequest(request, undefined, 'ending');
+  private async sendWhileEnding(
+    request: Request,
+    sessionId: string | null,
+    sameSession: () => boolean,
+  ): Promise<Response> {
+    request.signal.throwIfAborted();
+    if (!this.isOwnApi(request.url) || !sameSession()) {
+      throw new DOMException('the session changed before the ending request', 'AbortError');
+    }
+    const response = await this.exchange(request, undefined, { sessionId, sameSession });
+    if (response.ok && sessionId !== null && response.headers.get('X-OVC-Clear-Ended') === '1') {
+      await withinCookieDeadline(this.deps.scheduler, async (signal) => {
+        const { clearEndedCookie } = await import('./cookieBoundFetch.ts');
+        await clearEndedCookie(this.deps, refreshLock, sessionId, signal);
+      }).catch(() => undefined);
+    }
+    return response;
+  }
 
   private passEndingLock(): Promise<void> {
     return new Promise((passed, failed) => {
@@ -342,18 +424,14 @@ export class Session {
     return epoch === this.epoch;
   }
 
-  private async authorizedRequest(
-    request: Request,
-    upload?: UploadTransfer,
-    owner: 'ending' | 'session' = 'session',
-  ): Promise<Response> {
+  private async authorizedRequest(request: Request, upload?: UploadTransfer): Promise<Response> {
     request.signal.throwIfAborted();
-    if (owner === 'session' && this.endingActions.size > 0 && !(await this.survivesOwnEnding())) {
+    if (this.endingActions.size > 0 && !(await this.survivesOwnEnding())) {
       throw new DOMException('the session ended before the request was sent', 'AbortError');
     }
     request.signal.throwIfAborted();
     const exchange = this.exchange(request, upload);
-    if (owner === 'ending' || request.method !== 'GET') return exchange;
+    if (request.method !== 'GET') return exchange;
     this.requestsInFlight.add(exchange);
     try {
       return await exchange;
@@ -379,7 +457,11 @@ export class Session {
     }
   }
 
-  private async exchange(request: Request, upload: UploadTransfer | undefined): Promise<Response> {
+  private async exchange(
+    request: Request,
+    upload: UploadTransfer | undefined,
+    ending?: { sessionId: string | null; sameSession: () => boolean },
+  ): Promise<Response> {
     const retry = request.clone();
     const sentToken = this.token;
     const epoch = this.epoch;
@@ -391,8 +473,22 @@ export class Session {
       if (epoch !== this.epoch) {
         return response;
       }
+      if (ending !== undefined && !ending.sameSession()) return response;
       const replaced = this.token !== null && this.token !== sentToken;
-      if ((replaced || (await this.refresh()).kind === 'renewed') && epoch === this.epoch) {
+      const renew = (): Promise<RefreshResult> => {
+        if (ending?.sessionId == null) return this.refresh();
+        const sessionId = ending.sessionId;
+        return withinCookieDeadline(this.deps.scheduler, (signal) =>
+          this.deps.locks.request(refreshLock, () => {
+            signal.throwIfAborted();
+            return ending.sameSession() ? this.refreshNow(epoch, sessionId, signal) : Promise.resolve(superseded);
+          }),
+        );
+      };
+      if ((replaced || (await renew()).kind === 'renewed') && epoch === this.epoch) {
+        if (ending !== undefined && !ending.sameSession()) {
+          throw new DOMException('the session changed before retrying the ending request', 'AbortError');
+        }
         retry.signal.throwIfAborted();
         const retried = await this.deps.transport.send(this.withToken(retry), upload);
         return epoch === this.epoch ? this.watch(retried, epoch) : retried;
@@ -433,7 +529,13 @@ export class Session {
 
   readonly signIn = async (email: string, password: string): Promise<SignInResult> => {
     const epoch = this.epoch;
-    const response = await this.deps.transport.login(email, password);
+    const response = await withinCookieDeadline(this.deps.scheduler, (signal) =>
+      this.deps.locks.request(refreshLock, () => {
+        signal.throwIfAborted();
+        if (epoch !== this.epoch) throw new Error('the session changed before signing in');
+        return this.deps.transport.login(email, password, signal);
+      }),
+    );
     if (!response.ok) {
       return { kind: 'refused', error: await errorOf(response), retryAfterSeconds: retryAfter(response) };
     }
@@ -473,13 +575,15 @@ export class Session {
   };
 
   readonly signOut = async (): Promise<void> => {
-    const response = await this.whileEnding(
-      (send) => send(new Request(`${this.deps.origin}/api/v1/auth/logout`, { method: 'POST' })),
-      (answer) => (answer.ok || answer.status === 401 ? 'signedOut' : null),
+    await this.whileEnding(
+      async (send) => {
+        const response = await send(new Request(`${this.deps.origin}/api/v1/auth/logout`, { method: 'POST' }));
+        if (response.ok) return;
+        const error = await errorOf(response);
+        if (response.status !== 401 || error.code === 'token_expired') throw error;
+      },
+      () => 'signedOut',
     );
-    if (!response.ok && response.status !== 401) {
-      throw await errorOf(response);
-    }
   };
 
   private async installAccount(token: unknown, epoch: number): Promise<void> {
@@ -524,9 +628,13 @@ export class Session {
     return response;
   }
 
-  private async refreshNow(epoch: number): Promise<RefreshResult> {
-    const signal = AbortSignal.timeout(refreshTimeoutMilliseconds);
-    const response = await this.deps.transport.refresh(signal);
+  private async refreshNow(
+    epoch: number,
+    sessionId?: string,
+    signal = AbortSignal.timeout(refreshTimeoutMilliseconds),
+  ): Promise<RefreshResult> {
+    const response = await this.deps.transport.refresh(signal, sessionId);
+    if (sessionId !== undefined) signal.throwIfAborted();
     if (epoch !== this.epoch) {
       if (response.status === 401 || response.status === 204)
         await drainOwnedResponse(response, signal, 'refresh_refusal');
@@ -540,12 +648,13 @@ export class Session {
       if (!isAccessToken(token)) {
         throw new Error('the server answered an access token of an unexpected shape');
       }
-      const owner = await this.ownerOf(token, epoch);
-      if (owner === 'superseded') {
-        return superseded;
-      }
-      if (owner === 'another') {
-        return this.endWith('anonymous');
+      if (sessionId === undefined) {
+        const owner = await this.ownerOf(token, epoch);
+        if (owner === 'superseded') return superseded;
+        if (owner === 'another') return this.endWith('anonymous');
+      } else {
+        signal.throwIfAborted();
+        if (accessSessionID(token.access_token) !== sessionId) return superseded;
       }
       this.acceptToken(token);
       return renewed;
@@ -557,6 +666,7 @@ export class Session {
       return endedEpoch === this.epoch ? ended : superseded;
     }
     const error = await errorOf(response);
+    if (sessionId !== undefined) signal.throwIfAborted();
     if (epoch !== this.epoch) {
       return superseded;
     }

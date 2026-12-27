@@ -18,7 +18,7 @@ type (
 	User              = dbgen.User
 	NewUser           = dbgen.CreateUserParams
 	TutorProfile      = dbgen.TutorProfile
-	Session           = dbgen.Session
+	Session           = dbgen.GetSessionRow
 	NewSession        = dbgen.CreateSessionParams
 	SessionRotation   = dbgen.RotateSessionParams
 	EmailToken        = dbgen.EmailToken

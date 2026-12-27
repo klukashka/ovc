@@ -118,7 +118,7 @@ func New(dependencies Dependencies) *Service {
 	return &Service{deps: dependencies}
 }
 
-func (s *Service) Login(ctx context.Context, email string, password string, address netip.Addr) (SignIn, error) {
+func (s *Service) Login(ctx context.Context, email string, password string, address netip.Addr, previousPush *BrowserPushProof) (SignIn, error) {
 	now, err := s.deps.Clock.Instant(ctx)
 	if err != nil {
 		return SignIn{}, err
@@ -171,7 +171,7 @@ func (s *Service) Login(ctx context.Context, email string, password string, addr
 		}
 		verifiedHash = rehashed
 	}
-	signIn, err := s.startSession(ctx, user.ID, verifiedHash, now)
+	signIn, err := s.startSession(ctx, user.ID, verifiedHash, now, previousPush)
 	if errors.Is(err, errCredentialsChanged) {
 		s.loginFailed(ctx, "changed")
 		return SignIn{}, ErrInvalidCredentials
@@ -187,7 +187,7 @@ func (s *Service) Login(ctx context.Context, email string, password string, addr
 	return signIn, nil
 }
 
-func (s *Service) Refresh(ctx context.Context, value string) (SignIn, error) {
+func (s *Service) Refresh(ctx context.Context, value string, keepPreviousForPush bool) (SignIn, error) {
 	now, err := s.deps.Clock.Instant(ctx)
 	if err != nil {
 		return SignIn{}, err
@@ -227,7 +227,7 @@ func (s *Service) Refresh(ctx context.Context, value string) (SignIn, error) {
 	if user.State == domain.AccountDeleted {
 		return SignIn{}, ErrUnauthenticated
 	}
-	return s.rotate(ctx, session, cookie, presented[:], now)
+	return s.rotate(ctx, session, cookie, presented[:], now, keepPreviousForPush)
 }
 
 func (s *Service) Authenticate(ctx context.Context, token string) (Principal, error) {
@@ -422,7 +422,7 @@ func (s *Service) newSession(user domain.UserID, now time.Time) (pendingSession,
 	return pendingSession{row: row, random: random}, nil
 }
 
-func (s *Service) startSession(ctx context.Context, user domain.UserID, verifiedHash string, now time.Time) (SignIn, error) {
+func (s *Service) startSession(ctx context.Context, user domain.UserID, verifiedHash string, now time.Time, previousPush *BrowserPushProof) (SignIn, error) {
 	session, err := s.newSession(user, now)
 	if err != nil {
 		return SignIn{}, err
@@ -441,6 +441,9 @@ func (s *Service) startSession(ctx context.Context, user domain.UserID, verified
 		if locked.State == domain.AccountBlocked {
 			return ErrAccountBlocked
 		}
+		if err := retirePreviousBrowserPush(ctx, repos, previousPush, session.row.ID, now); err != nil {
+			return err
+		}
 		return repos.Sessions.Create(ctx, session.row)
 	})
 	if err != nil {
@@ -449,7 +452,7 @@ func (s *Service) startSession(ctx context.Context, user domain.UserID, verified
 	return s.signIn(user, session.row.ID, 1, session.random, session.row.ExpiresAt, now)
 }
 
-func (s *Service) rotate(ctx context.Context, session repositories.Session, cookie refreshCookie, presented []byte, now time.Time) (SignIn, error) {
+func (s *Service) rotate(ctx context.Context, session repositories.Session, cookie refreshCookie, presented []byte, now time.Time, keepPreviousForPush bool) (SignIn, error) {
 	random, _, err := core.RandomToken(s.deps.Random, refreshRandomBytes)
 	if err != nil {
 		return SignIn{}, err
@@ -457,6 +460,7 @@ func (s *Service) rotate(ctx context.Context, session repositories.Session, cook
 	next := sha256.Sum256(random)
 	generation, err := s.deps.Store.Repositories().Sessions.Rotate(ctx, repositories.SessionRotation{
 		ID: session.ID, Generation: cookie.generation, RefreshHash: presented, NewRefreshHash: next[:], Now: now,
+		KeepPreviousForPush: keepPreviousForPush,
 	})
 	if errors.Is(err, repositories.ErrNotFound) {
 		return SignIn{}, s.lostRotation(ctx, session, cookie.generation, now)

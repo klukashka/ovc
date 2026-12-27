@@ -1,4 +1,8 @@
-import { expect, seedVerifiedUser, test } from './fixtures.ts';
+import { chromium } from '@playwright/test';
+
+import { signInThroughTheApi } from './accounts.ts';
+import { previewCertificatePublicKeyPin } from './deployment.ts';
+import { diagnosedTest, expect, seedVerifiedUser, test } from './fixtures.ts';
 import { accessToken, callApi, createCard, invitationToken, seedActiveStudent, tutorCode } from './tutoring.ts';
 
 import { contentSecurityPolicyWithTestRoom } from '../security-headers.ts';
@@ -209,3 +213,52 @@ test('the push worker is served as a standalone script with fresh headers', asyn
   expect(source).toContain('notificationclick');
   expect(source).not.toMatch(/\b(?:fetch|caches|indexedDB|importScripts)\b|sourceMappingURL/);
 });
+
+diagnosedTest(
+  'the browser updates the push worker language and removes it when push is off',
+  async ({ deployment, diagnostics, diagnosticRegistry }) => {
+    const browser = await chromium.launch({
+      args: [`--ignore-certificate-errors-spki-list=${previewCertificatePublicKeyPin()}`],
+    });
+    const context = await browser.newContext({ baseURL: deployment.origin });
+    try {
+      await diagnosticRegistry.watch(context);
+      const page = await context.newPage();
+      await diagnostics.watch(page);
+      await page.goto('/favicon.svg');
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.register('/sw.js?lang=ru', { scope: '/' });
+        await navigator.serviceWorker.ready;
+      });
+      await page.reload();
+      await expect
+        .poll(async () => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+        .toContain('lang=ru');
+
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.register('/sw.js?lang=en', { scope: '/' });
+      });
+
+      await expect
+        .poll(async () =>
+          page.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.scriptURL),
+        )
+        .toContain('lang=en');
+      expect(
+        await page.evaluate(async () =>
+          (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription(),
+        ),
+      ).toBeNull();
+
+      const tutor = await seedVerifiedUser(deployment, 'Test tutor', 'en');
+      await signInThroughTheApi(page, tutor);
+      await page.goto('/settings/notifications');
+      await expect(page.getByRole('heading', { name: 'Notification settings', exact: true })).toBeVisible();
+      await expect
+        .poll(async () => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length))
+        .toBe(0);
+    } finally {
+      await diagnostics.closeContext(context).finally(() => browser.close());
+    }
+  },
+);

@@ -164,7 +164,9 @@ export const test = base.extend<
     observedBrowser: ObservedBrowser;
     diagnosticRegistry: DiagnosticRegistry;
   },
-  { deployment: Deployment; bankPictureRelay: boolean } & SharedActors & MeasurementWorkerOptions & ClockWorkerOptions
+  { deployment: Deployment; bankPictureRelay: boolean; pushFixture: 'granted' | 'denied' | undefined } & SharedActors &
+    MeasurementWorkerOptions &
+    ClockWorkerOptions
 >({
   diagnosticRegistry: [
     async ({ browserName }, use, testInfo): Promise<void> => {
@@ -184,9 +186,10 @@ export const test = base.extend<
   measurementDatabaseMode: [undefined, { scope: 'worker', option: true }],
   clockMovedFarAhead: [false, { scope: 'worker', option: true }],
   bankPictureRelay: [false, { scope: 'worker', option: true }],
+  pushFixture: [undefined, { scope: 'worker', option: true }],
   deployment: [
     async (
-      { browserName, measurementDatabaseMode, clockMovedFarAhead, bankPictureRelay },
+      { browserName, measurementDatabaseMode, clockMovedFarAhead, bankPictureRelay, pushFixture },
       use,
       workerInfo,
     ): Promise<void> => {
@@ -198,6 +201,7 @@ export const test = base.extend<
         'preview',
         undefined,
         bankPictureRelay,
+        pushFixture,
       );
       try {
         await use(deployment);

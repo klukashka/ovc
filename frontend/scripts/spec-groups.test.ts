@@ -46,7 +46,13 @@ test('each engine keeps its device, exclusions and exact suite inventory', () =>
   for (const file of specs) {
     const expected =
       !file.endsWith('.spec.ts') ||
-      ['session-transport.spec.ts', 'api-contracts.spec.ts', 'realtime-contract.spec.ts'].includes(basename(file))
+      [
+        'session-transport.spec.ts',
+        'api-contracts.spec.ts',
+        'realtime-contract.spec.ts',
+        'push-device.spec.ts',
+        'push-device-denied.spec.ts',
+      ].includes(basename(file))
         ? ['chromium']
         : engines;
     expect(

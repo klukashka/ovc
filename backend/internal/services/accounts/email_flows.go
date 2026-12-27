@@ -327,7 +327,7 @@ func (s *Service) ForgotPassword(ctx context.Context, email string, address neti
 	return s.requestEmailSilently(ctx, normalized, recipient, domain.EmailPurposeReset, now)
 }
 
-func (s *Service) ConfirmEmail(ctx context.Context, caller *Principal, token string, newPassword *string) (Confirmation, error) {
+func (s *Service) ConfirmEmail(ctx context.Context, caller *Principal, token string, newPassword *string, previousPush *BrowserPushProof) (Confirmation, error) {
 	now, err := s.deps.Clock.Instant(ctx)
 	if err != nil {
 		return Confirmation{}, err
@@ -366,6 +366,9 @@ func (s *Service) ConfirmEmail(ctx context.Context, caller *Principal, token str
 			return err
 		}
 		if _, err := repos.Sessions.RevokeAllOf(ctx, stored.UserID, now); err != nil {
+			return err
+		}
+		if err := retirePreviousBrowserPush(ctx, repos, previousPush, session.row.ID, now); err != nil {
 			return err
 		}
 		if err := repos.Sessions.Create(ctx, session.row); err != nil {

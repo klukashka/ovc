@@ -49,6 +49,11 @@ for (const role of ['tutor', 'student'] as const) {
         }),
       ).toBeFocused();
       await expect(navigation(page).getByRole('link')).toHaveText(allowed.map((item) => item.name));
+      if (section.path === 'notifications') {
+        await expect(page.getByRole('heading', { name: 'Необязательные письма' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Уведомления на этом устройстве' })).toHaveCount(0);
+        expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+      }
     });
   }
 
