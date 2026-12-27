@@ -20,6 +20,7 @@ const tutor: Me = {
   language: 'en',
   name: 'Maria',
   reclaim_pending: false,
+  web_push: null,
   role: 'tutor',
   state: 'active',
   theme: 'light',

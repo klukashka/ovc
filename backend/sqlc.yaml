@@ -10,6 +10,22 @@ sql:
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         overrides:
+          - column: push_subscriptions.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: PushSubscriptionID
+          - column: push_subscriptions.session_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: SessionID
+          - column: push_subscriptions.user_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: UserID
+          - column: push_subscriptions.push_service
+            go_type:
+              import: ovc/backend/internal/domain
+              type: PushService
           - column: morning_summaries.tutor_id
             go_type:
               import: ovc/backend/internal/domain

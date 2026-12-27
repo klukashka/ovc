@@ -131,9 +131,13 @@ func SQLDatabase(pool *pgxpool.Pool) *sql.DB {
 
 type TestControlRefusal struct {
 	Problem string
+	WebPush bool
 }
 
 func (e *TestControlRefusal) Error() string {
+	if e.WebPush {
+		return "OVC_WEB_PUSH=on refused: " + e.Problem
+	}
 	return "OVC_TEST_CONTROL=1 or OVC_MAIL_BACKEND=sink refused: " + e.Problem
 }
 
@@ -146,14 +150,14 @@ func VerifyTestControlHosts(ctx context.Context, settings Settings) error {
 		return &SettingsError{Variable: varDatabaseURL, Problem: "is not a valid PostgreSQL connection string"}
 	}
 	if !testDatabaseName.MatchString(config.ConnConfig.Database) {
-		return &TestControlRefusal{Problem: "the database name must end in _test or _dev"}
+		return &TestControlRefusal{Problem: "the database name must end in _test or _dev", WebPush: settings.WebPush.Enabled}
 	}
 	local, err := allHostsLocal(ctx, config.ConnConfig)
 	if err != nil {
 		return err
 	}
 	if !local {
-		return &TestControlRefusal{Problem: "the database host must be loopback or a Unix socket"}
+		return &TestControlRefusal{Problem: "the database host must be loopback or a Unix socket", WebPush: settings.WebPush.Enabled}
 	}
 	return nil
 }
@@ -197,7 +201,7 @@ func VerifyTestControlDatabase(ctx context.Context, settings Settings, pool *pgx
 		return fmt.Errorf("read database name: %w", err)
 	}
 	if !testDatabaseName.MatchString(name) {
-		return &TestControlRefusal{Problem: "the database name must end in _test or _dev"}
+		return &TestControlRefusal{Problem: "the database name must end in _test or _dev", WebPush: settings.WebPush.Enabled}
 	}
 	return nil
 }

@@ -32,6 +32,7 @@ type Repositories struct {
 	Finance         Finance
 	Programs        Programs
 	Preferences     EmailPreferences
+	Push            PushSubscriptions
 	Signals         Signals
 	Notifications   Notifications
 	Lessons         Lessons
@@ -123,6 +124,7 @@ func newRepositories(queries *dbgen.Queries, invalidations *exportInvalidations)
 		Sessions:        Sessions{queries: queries},
 		EmailTokens:     EmailTokens{queries: queries},
 		RateLimits:      RateLimits{queries: queries},
+		Push:            PushSubscriptions{queries: queries},
 		Attachments:     Attachments{queries: queries},
 		UploadIntents:   UploadIntents{queries: queries},
 		Exports:         Exports{queries: queries},

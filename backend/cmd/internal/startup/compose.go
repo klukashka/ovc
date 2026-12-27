@@ -198,6 +198,24 @@ func NewAccounts(
 	}), nil
 }
 
+func NewPushSubscriptions(logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source, random core.RandomSource) (*notifications.PushSubscriptions, error) {
+	if !settings.WebPush.Enabled {
+		return nil, nil
+	}
+	keys, err := core.DeriveKeys(settings.JWTSecret)
+	if err != nil {
+		return nil, err
+	}
+	cipher, err := core.NewFieldCipher(settings.FieldKey, random)
+	if err != nil {
+		return nil, err
+	}
+	return notifications.NewPushSubscriptions(notifications.PushSubscriptionDependencies{
+		Store: repositories.NewStore(database.Pool), Clock: source, Random: random,
+		Cipher: cipher, Keys: keys, Logger: logger, Settings: settings.WebPush,
+	}), nil
+}
+
 func NewPreferences(logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source) (*notifications.Preferences, error) {
 	keys, err := core.DeriveKeys(settings.JWTSecret)
 	if err != nil {

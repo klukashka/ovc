@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"ovc/backend/internal/domain"
 )
 
@@ -46,8 +48,18 @@ type Me struct {
 	Theme                  domain.Theme        `json:"theme" enum:"light,dark,system"`
 	AvatarID               *string             `json:"avatar_id" format:"uuid" nullable:"true"`
 	ReclaimPending         bool                `json:"reclaim_pending"`
+	WebPush                *WebPush            `json:"web_push"`
 	Bio                    *string             `json:"bio,omitempty"`
 	Subjects               *[]string           `json:"subjects,omitempty"`
+}
+
+func (Me) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	push := schema.Properties["web_push"]
+	if push == nil || push.Ref == "" {
+		panic("the current profile schema lost its Web Push reference")
+	}
+	schema.Properties["web_push"] = &huma.Schema{OneOf: []*huma.Schema{push, {Type: "null"}}}
+	return schema
 }
 
 type RegisterRequest struct {

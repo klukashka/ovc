@@ -39,6 +39,7 @@ const student: Me = {
   theme: 'light',
   avatar_id: null,
   reclaim_pending: false,
+  web_push: null,
 };
 
 const tutor: Me = {

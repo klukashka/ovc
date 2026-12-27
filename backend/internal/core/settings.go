@@ -117,7 +117,7 @@ const (
 func VariableNames() []string {
 	return append([]string{
 		varHTTPAddr, varDatabaseURL, varDBPoolSize, varLogLevel, varLogFormat, varAPIDocsEnabled, varStudentLowBalance,
-		varTestControl, varClock, varMeetingProvider, varBBBURL, varBBBSecret, varBBBAlgorithm, varBBBEmbed, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
+		varTestControl, varWebPush, varWebPushPublicKey, varClock, varMeetingProvider, varBBBURL, varBBBSecret, varBBBAlgorithm, varBBBEmbed, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
 		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varOperatorAddress, varPublishOperator, varCloudProcessor, varMailProcessor, varBankStorage, varPreviewDirectory, varRendererSocket, varRendererImageID,
@@ -141,6 +141,7 @@ type Settings struct {
 	APIDocsEnabled                 bool
 	FinanceStudentLowBalanceEmails bool
 	TestControl                    bool
+	WebPush                        WebPushSettings
 	Clock                          ClockMode
 	MeetingProvider                MeetingProvider
 	BBBSecret                      Secret
@@ -311,6 +312,14 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 		problems = append(problems, err)
 	}
 	settings.TestControl = testControl
+
+	if process == ProcessAPI {
+		push, err := loadAPIWebPush(lookup)
+		if err != nil {
+			problems = append(problems, err)
+		}
+		settings.WebPush = push
+	}
 
 	clock, err := oneOf(lookup, varClock, ClockSystem, ClockSystem, ClockTest)
 	if err != nil {
@@ -677,7 +686,7 @@ func narrowEnoughToTrust(prefix netip.Prefix) bool {
 }
 
 func (s Settings) RequiresTestDatabase() bool {
-	return s.TestControl || (s.Process == ProcessWorker && s.MailBackend == MailBackendSink)
+	return s.TestControl || s.WebPush.Enabled || (s.Process == ProcessWorker && s.MailBackend == MailBackendSink)
 }
 
 func IsFakeRoomOrigin(origin string) bool {

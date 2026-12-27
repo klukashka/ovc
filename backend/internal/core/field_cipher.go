@@ -70,6 +70,30 @@ func invitationAdditionalData(invitation domain.InvitationID) []byte {
 }
 
 func (c FieldCipher) SealForInvitation(invitation domain.InvitationID, plaintext []byte) ([]byte, error) {
+	return c.seal(invitationAdditionalData(invitation), plaintext)
+}
+
+func (c FieldCipher) OpenForInvitation(invitation domain.InvitationID, sealed []byte) ([]byte, error) {
+	return c.open(invitationAdditionalData(invitation), sealed)
+}
+
+type PushSubscriptionField string
+
+const (
+	PushSubscriptionEndpoint PushSubscriptionField = "push_subscription_endpoint"
+	PushSubscriptionP256DH   PushSubscriptionField = "push_subscription_p256dh"
+	PushSubscriptionAuth     PushSubscriptionField = "push_subscription_auth"
+)
+
+func (c FieldCipher) SealForPushSubscription(id domain.PushSubscriptionID, field PushSubscriptionField, plaintext []byte) ([]byte, error) {
+	return c.seal(append([]byte(field), id[:]...), plaintext)
+}
+
+func (c FieldCipher) OpenForPushSubscription(id domain.PushSubscriptionID, field PushSubscriptionField, sealed []byte) ([]byte, error) {
+	return c.open(append([]byte(field), id[:]...), sealed)
+}
+
+func (c FieldCipher) seal(additionalData, plaintext []byte) ([]byte, error) {
 	if c.aead == nil || c.random == nil {
 		return nil, ErrFieldCipherUnset
 	}
@@ -78,10 +102,10 @@ func (c FieldCipher) SealForInvitation(invitation domain.InvitationID, plaintext
 	if _, err := io.ReadFull(c.random, sealed); err != nil {
 		return nil, fmt.Errorf("read the field cipher nonce: %w", err)
 	}
-	return aead.Seal(sealed, sealed[:fieldNonceBytes], plaintext, invitationAdditionalData(invitation)), nil
+	return aead.Seal(sealed, sealed[:fieldNonceBytes], plaintext, additionalData), nil
 }
 
-func (c FieldCipher) OpenForInvitation(invitation domain.InvitationID, sealed []byte) ([]byte, error) {
+func (c FieldCipher) open(additionalData, sealed []byte) ([]byte, error) {
 	if c.aead == nil {
 		return nil, ErrFieldCipherUnset
 	}
@@ -89,7 +113,7 @@ func (c FieldCipher) OpenForInvitation(invitation domain.InvitationID, sealed []
 	if len(sealed) < fieldNonceBytes+aead.Overhead() {
 		return nil, ErrFieldCiphertextInvalid
 	}
-	plaintext, err := aead.Open(nil, sealed[:fieldNonceBytes], sealed[fieldNonceBytes:], invitationAdditionalData(invitation))
+	plaintext, err := aead.Open(nil, sealed[:fieldNonceBytes], sealed[fieldNonceBytes:], additionalData)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrFieldCiphertextInvalid, err)
 	}

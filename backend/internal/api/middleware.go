@@ -19,6 +19,7 @@ const (
 	requestIDHeader      = "X-Request-ID"
 	requestReadDeadline  = 30 * time.Second
 	requestWriteDeadline = 35 * time.Second
+	pushWriteBudget      = 5 * time.Second
 	unmatchedRoute       = "unmatched"
 	healthPrefix         = "GET /api/v1/health/"
 )
@@ -43,6 +44,12 @@ func (m *outermost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := m.now()
 	requestID := m.requestID(r)
 	ctx := core.WithRequestReadState(withAccessCounts(core.WithRequestActor(core.WithRequestID(r.Context(), requestID))))
+	if r.URL.Path == pushSubscriptionPath && (r.Method == http.MethodPut || r.Method == http.MethodDelete) {
+		budget := min(pushWriteBudget, m.writeDeadline-m.writeDeadline/4)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, start.Add(budget))
+		defer cancel()
+	}
 	r = r.WithContext(ctx)
 	setBaseHeaders(w.Header(), requestID)
 	recorder := &responseRecorder{ResponseWriter: w, status: http.StatusOK, ctx: ctx, logger: m.logger}

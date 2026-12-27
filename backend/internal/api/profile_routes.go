@@ -172,7 +172,7 @@ func (r *router) updateMe(ctx context.Context, input *profilePatchInput) (*meOut
 	if err != nil {
 		return nil, r.flowError(ctx, "users.me.update_failed", err)
 	}
-	return &meOutput{CacheControl: noStore, Body: meBody(profile)}, nil
+	return &meOutput{CacheControl: noStore, Body: r.meBody(profile)}, nil
 }
 
 func (r *router) deleteMe(ctx context.Context, input *deleteAccountInput) (*signOutOutput, error) {
@@ -308,11 +308,14 @@ func (r *router) avatarRefusal(ctx context.Context, err error) error {
 	return r.internal(ctx, "avatars.get.failed", err)
 }
 
-func meBody(profile accounts.Profile) schemas.Me {
+func (r *router) meBody(profile accounts.Profile) schemas.Me {
 	body := schemas.Me{ExternalConsentCurrent: profile.ExternalConsentCurrent, PasswordSetupRequired: profile.PasswordSetupRequired,
 		ID: profile.ID.String(), Role: profile.Role, State: profile.State, Email: profile.Email, EmailVerified: profile.EmailVerified,
 		Name: profile.Name, Language: profile.Language, Timezone: profile.Timezone, Theme: profile.Theme,
 		ReclaimPending: profile.ReclaimPending,
+	}
+	if r.push != nil && profile.State == domain.AccountActive {
+		body.WebPush = &schemas.WebPush{PublicKey: r.push.PublicKey()}
 	}
 	if profile.AvatarID != nil {
 		id := profile.AvatarID.String()
