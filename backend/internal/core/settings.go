@@ -83,6 +83,7 @@ const (
 	varLogFormat         = "OVC_LOG_FORMAT"
 	varStudentLowBalance = "OVC_FINANCE_STUDENT_LOW_BALANCE_EMAILS"
 	varAPIDocsEnabled    = "OVC_API_DOCS_ENABLED"
+	varAPILatencyEnabled = "OVC_API_LATENCY_ENABLED"
 	varTestControl       = "OVC_TEST_CONTROL"
 	varClock             = "OVC_CLOCK"
 	varBBBURL            = "OVC_BBB_URL"
@@ -116,7 +117,7 @@ const (
 
 func VariableNames() []string {
 	return append([]string{
-		varHTTPAddr, varDatabaseURL, varDBPoolSize, varLogLevel, varLogFormat, varAPIDocsEnabled, varStudentLowBalance,
+		varHTTPAddr, varDatabaseURL, varDBPoolSize, varLogLevel, varLogFormat, varAPIDocsEnabled, varAPILatencyEnabled, varStudentLowBalance,
 		varTestControl, varWebPush, varWebPushPublicKey, varClock, varMeetingProvider, varBBBURL, varBBBSecret, varBBBAlgorithm, varBBBEmbed, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
 		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
@@ -139,6 +140,7 @@ type Settings struct {
 	LogLevel                       slog.Level
 	LogFormat                      LogFormat
 	APIDocsEnabled                 bool
+	APILatencyEnabled              bool
 	FinanceStudentLowBalanceEmails bool
 	TestControl                    bool
 	WebPush                        WebPushSettings
@@ -314,6 +316,11 @@ func Load(lookup Lookup, process Process) (Settings, error) {
 	settings.TestControl = testControl
 
 	if process == ProcessAPI {
+		enabled, err := boolOr(lookup, varAPILatencyEnabled, false, "1", "0")
+		if err != nil {
+			problems = append(problems, err)
+		}
+		settings.APILatencyEnabled = enabled
 		push, err := loadAPIWebPush(lookup)
 		if err != nil {
 			problems = append(problems, err)

@@ -258,6 +258,9 @@ canvas:not([hidden]) {
   font-size: 14px;
   color: var(--muted);
 }
+.service .api-latency {
+  flex-basis: 100%;
+}
 .service .ok {
   color: var(--ok);
 }

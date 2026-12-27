@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ovc/backend/cmd/internal/startup"
+	"ovc/backend/internal/adapters/apilatency"
 	"ovc/backend/internal/adapters/clock"
 	"ovc/backend/internal/adapters/identity"
 	"ovc/backend/internal/adapters/mail"
@@ -248,6 +249,11 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 		DocsEnabled: settings.APIDocsEnabled,
 		Auth:        api.Auth{IdentityProviders: providers, Accounts: accountService, PublicOrigin: settings.PublicURL, TrustedProxies: settings.TrustedProxies},
 	}
+	var latency *apilatency.Meter
+	if settings.APILatencyEnabled {
+		latency = new(apilatency.Meter)
+		options.ObserveLatency = latency.Observe
+	}
 	if settings.TestControl {
 		sink := mail.NewSink(database.Pool, random)
 		background, err := startup.NewWorker(ctx, logging.Logger, settings, database, source, sink, random, objects)
@@ -284,6 +290,17 @@ func serve(ctx context.Context, settings core.Settings, logging *core.Logging) e
 	handler, err := api.NewHandler(options)
 	if err != nil {
 		return err
+	}
+	if latency != nil {
+		publisherCtx, cancelPublisher := context.WithCancel(ctx)
+		published := core.Run(publisherCtx, logging.Logger, "monitor.api_latency", func() error {
+			latency.Publish(publisherCtx, logging.Logger, systemClock.Now)
+			return nil
+		})
+		defer func() {
+			cancelPublisher()
+			<-published
+		}()
 	}
 
 	server := &http.Server{

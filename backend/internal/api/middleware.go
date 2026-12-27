@@ -38,6 +38,8 @@ type outermost struct {
 	newRequestID  func() string
 	readDeadline  time.Duration
 	writeDeadline time.Duration
+
+	observeLatency func(write bool, milliseconds int64)
 }
 
 func (m *outermost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -57,16 +59,16 @@ func (m *outermost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		recovered := recover()
 		if recovered == nil {
-			m.logAccess(ctx, r, recorder, start)
+			m.logAccess(ctx, r, recorder, start, true)
 			return
 		}
 		if recoveredErr, ok := recovered.(error); ok && errors.Is(recoveredErr, http.ErrAbortHandler) {
-			m.logAccess(ctx, r, recorder, start)
+			m.logAccess(ctx, r, recorder, start, false)
 			panic(http.ErrAbortHandler)
 		}
 		core.LogPanic(ctx, m.logger, "http", fmt.Sprintf("%T", recovered))
 		if recorder.wroteHeader {
-			m.logAccess(ctx, r, recorder, start)
+			m.logAccess(ctx, r, recorder, start, false)
 			panic(http.ErrAbortHandler)
 		}
 		headers := w.Header()
@@ -75,7 +77,7 @@ func (m *outermost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		setBaseHeaders(headers, requestID)
 		writeError(ctx, m.logger, recorder, domain.ErrorInternal)
-		m.logAccess(ctx, r, recorder, start)
+		m.logAccess(ctx, r, recorder, start, false)
 	}()
 
 	controller := http.NewResponseController(recorder)
@@ -106,7 +108,7 @@ func (m *outermost) requestID(r *http.Request) string {
 	return m.newRequestID()
 }
 
-func (m *outermost) logAccess(ctx context.Context, r *http.Request, recorder *responseRecorder, start time.Time) {
+func (m *outermost) logAccess(ctx context.Context, r *http.Request, recorder *responseRecorder, start time.Time, completed bool) {
 	route := r.Pattern
 	if route == "" {
 		route = unmatchedRoute
@@ -115,16 +117,47 @@ func (m *outermost) logAccess(ctx context.Context, r *http.Request, recorder *re
 	if strings.HasPrefix(route, healthPrefix) {
 		level = slog.LevelDebug
 	}
+	now := m.now()
+	milliseconds := now.Sub(start).Milliseconds()
 	attributes := append([]slog.Attr{
 		slog.String("method", loggedMethod(r.Method)),
 		slog.String("route", route),
 		slog.Int("status", recorder.status),
-		slog.Int64("duration_ms", m.now().Sub(start).Milliseconds()),
+		slog.Int64("duration_ms", milliseconds),
 	}, accessCountAttributes(ctx)...)
 	if core.ClientWentAway(r.Context(), m.now()) {
 		attributes = append(attributes, slog.Bool("aborted", true))
+		completed = false
+	}
+	if m.observeLatency != nil && completed && !recorder.writeFailed {
+		if write, include := apiLatencyClass(r, recorder); include {
+			m.observeLatency(write, milliseconds)
+		}
 	}
 	m.logger.LogAttrs(ctx, level, "http.request.completed", attributes...)
+}
+
+func apiLatencyClass(r *http.Request, recorded *responseRecorder) (write, include bool) {
+	_, route, _ := strings.Cut(r.Pattern, " ")
+	if !strings.HasPrefix(route, "/api/v1/") || strings.HasPrefix(route, "/api/v1/health/") ||
+		route == realtimePath || route == "/api/v1/uploads" {
+		return false, false
+	}
+	if recorded.status < 200 || recorded.status >= 300 || recorded.status == http.StatusPartialContent {
+		return false, false
+	}
+	content, _, _ := strings.Cut(recorded.Header().Get("Content-Type"), ";")
+	if recorded.status != http.StatusNoContent && content != "application/json" || recorded.Header().Get("Content-Disposition") != "" {
+		return false, false
+	}
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		return false, true
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true, true
+	default:
+		return false, false
+	}
 }
 
 func loggedMethod(method string) string {
@@ -139,6 +172,7 @@ type responseRecorder struct {
 	ctx         context.Context
 	status      int
 	wroteHeader bool
+	writeFailed bool
 	intercepted bool
 	logger      *slog.Logger
 }
@@ -169,7 +203,9 @@ func (r *responseRecorder) Write(body []byte) (int, error) {
 	if r.intercepted {
 		return len(body), nil
 	}
-	return r.ResponseWriter.Write(body)
+	written, err := r.ResponseWriter.Write(body)
+	r.writeFailed = r.writeFailed || err != nil || written != len(body)
+	return written, err
 }
 
 func (r *responseRecorder) Unwrap() http.ResponseWriter {
