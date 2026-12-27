@@ -484,6 +484,8 @@ From F6b `POST /uploads?context=receipt&scope=relationship:<id>` uses [receipt r
 
 ## Files
 
+The confirmed owning tutor can call `GET /library/whiteboards` for up to 100 saved boards in newest-first order. The response uses `Cache-Control: no-store` and contains only the board `id`, `title` and `created_at`. A tutor receives only their own entries. Other audiences receive `not_found`. Snapshot reads and saves use the separate [BBB bridge](realtime-and-video.md#whiteboard-room-authorisation).
+
 Behavior: [files](files.md).
 
 | Method | Path | Who | Purpose |

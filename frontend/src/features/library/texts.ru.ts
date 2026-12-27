@@ -2,6 +2,9 @@ import type { LibraryTexts } from './texts.ts';
 
 export const libraryTexts: LibraryTexts = {
   root: 'Библиотека',
+  whiteboards: 'Доски',
+  whiteboardsEmpty: 'Сохраните доску во время видеоурока, и она появится здесь.',
+  whiteboardsReuse: 'На следующем видеоуроке выберите «Доска» и «Открыть доску».',
   allFolders: 'Все папки',
   newAssignment: 'Новое задание',
   blankTemplate: 'Пустой шаблон',
