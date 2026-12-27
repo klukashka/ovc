@@ -20,6 +20,7 @@ const (
 type AttachmentContext string
 
 const (
+	ContextWhiteboard  AttachmentContext = "whiteboard"
 	ContextReceipt     AttachmentContext = "receipt"
 	ContextAvatar      AttachmentContext = "avatar"
 	ContextPromptImage AttachmentContext = "prompt_image"
@@ -42,6 +43,7 @@ const (
 type ReferenceKind string
 
 const (
+	ReferenceWhiteboard    ReferenceKind = "whiteboard"
 	ReferencePaymentMark   ReferenceKind = "payment_mark"
 	ReferenceLedgerEntry   ReferenceKind = "ledger_entry"
 	ReferenceFinanceRecord ReferenceKind = "finance_record"
@@ -105,6 +107,7 @@ const (
 	LibraryOpenUploadsPerTutor                     = 20
 	LibraryUploadsPerHour                          = 60
 	LibraryKeyPrefix                               = "library/"
+	WhiteboardKeyPrefix                            = "whiteboards/"
 	PromptImageKeyPrefix                           = "prompts/"
 )
 

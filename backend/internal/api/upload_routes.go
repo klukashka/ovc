@@ -213,7 +213,7 @@ func streamedUploadLimit(uploaded domain.AttachmentContext) (int64, bool) {
 		return domain.PromptImageMaxBytes, true
 	case domain.ContextAnswer, domain.ContextCorrected:
 		return domain.HomeworkMaxBytes, true
-	case domain.ContextAvatar, domain.ContextBankImport:
+	case domain.ContextAvatar, domain.ContextBankImport, domain.ContextWhiteboard:
 		return 0, false
 	}
 	return 0, false

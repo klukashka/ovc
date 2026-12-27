@@ -11,23 +11,24 @@ import (
 type fileKind string
 
 const (
-	kindJPEG      fileKind = "jpeg"
-	kindPNG       fileKind = "png"
-	kindWebP      fileKind = "webp"
-	kindGIF       fileKind = "gif"
-	kindPDF       fileKind = "pdf"
-	kindDOCX      fileKind = "docx"
-	kindXLSX      fileKind = "xlsx"
-	kindPPTX      fileKind = "pptx"
-	kindODT       fileKind = "odt"
-	kindODS       fileKind = "ods"
-	kindODP       fileKind = "odp"
-	kindMP3       fileKind = "mp3"
-	kindM4A       fileKind = "m4a"
-	kindOGG       fileKind = "ogg"
-	kindWAV       fileKind = "wav"
-	kindMP4       fileKind = "mp4"
-	kindPlainText fileKind = "text"
+	kindJPEG       fileKind = "jpeg"
+	kindPNG        fileKind = "png"
+	kindWebP       fileKind = "webp"
+	kindGIF        fileKind = "gif"
+	kindPDF        fileKind = "pdf"
+	kindDOCX       fileKind = "docx"
+	kindXLSX       fileKind = "xlsx"
+	kindPPTX       fileKind = "pptx"
+	kindODT        fileKind = "odt"
+	kindODS        fileKind = "ods"
+	kindODP        fileKind = "odp"
+	kindMP3        fileKind = "mp3"
+	kindM4A        fileKind = "m4a"
+	kindOGG        fileKind = "ogg"
+	kindWAV        fileKind = "wav"
+	kindMP4        fileKind = "mp4"
+	kindPlainText  fileKind = "text"
+	kindWhiteboard fileKind = "whiteboard"
 )
 
 type kindRule struct {
@@ -54,6 +55,7 @@ var kindRules = []kindRule{
 	{kindWAV, "audio/wav", []string{".wav"}},
 	{kindMP4, "video/mp4", []string{".mp4"}},
 	{kindPlainText, "text/plain", []string{".txt"}},
+	{kindWhiteboard, "application/gzip", []string{".ovcboard"}},
 }
 
 func ruleOf(kind fileKind) kindRule {
@@ -141,6 +143,8 @@ func detectKind(head []byte, name string) (fileKind, bool) {
 
 func magicKind(head []byte) (fileKind, bool) {
 	switch {
+	case bytes.HasPrefix(head, []byte{0x1F, 0x8B, 0x08}):
+		return kindWhiteboard, true
 	case bytes.HasPrefix(head, []byte{0xFF, 0xD8, 0xFF}):
 		return kindJPEG, true
 	case bytes.HasPrefix(head, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}):

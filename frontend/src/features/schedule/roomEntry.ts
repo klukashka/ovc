@@ -165,7 +165,7 @@ export function useRoomEntry(lessonId: string): {
       return fail({ kind: 'embedUnavailable' });
     }
     if (tab !== null) {
-      if (!tab.navigate(data.url)) {
+      if (!tab.navigate(data.url, data.board_proof, () => signIn.currentEpoch() === epoch)) {
         return fail({ kind: 'abandoned' });
       }
       setSession({ kind: 'inTab', roomSeenOpen: false, lastRead });
