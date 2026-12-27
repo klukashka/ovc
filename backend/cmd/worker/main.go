@@ -10,6 +10,7 @@ import (
 	"ovc/backend/internal/adapters/clock"
 	"ovc/backend/internal/adapters/storage"
 	"ovc/backend/internal/core"
+	"ovc/backend/internal/repositories"
 )
 
 func main() {
@@ -57,6 +58,9 @@ func work(ctx context.Context, settings core.Settings, logging *core.Logging) er
 	if err := startup.CheckMigrations(ctx, database.SQL, logging.Logger); err != nil {
 		return err
 	}
+	if err := retirePushSubscriptions(ctx, repositories.NewStore(database.Pool).Repositories().Push, settings.WebPush); err != nil {
+		return err
+	}
 	if settings.Clock == core.ClockTest {
 		<-ctx.Done()
 		return nil
@@ -68,4 +72,11 @@ func work(ctx context.Context, settings core.Settings, logging *core.Logging) er
 		return errors.Join(err, mailer.Close())
 	}
 	return errors.Join(background.Run(ctx), mailer.Close())
+}
+
+func retirePushSubscriptions(ctx context.Context, subscriptions repositories.PushSubscriptions, settings core.WebPushSettings) error {
+	if !settings.Enabled {
+		return subscriptions.Clear(ctx)
+	}
+	return subscriptions.DropOldKey(ctx, settings.KeyID[:])
 }

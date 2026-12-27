@@ -70,6 +70,7 @@ type Dependencies struct {
 
 	Addresses Addresses
 	Embed     *core.Switch
+	WebPush   bool
 }
 
 type Service struct {

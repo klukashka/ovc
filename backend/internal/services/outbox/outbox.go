@@ -95,8 +95,13 @@ func (s *Service) Fail(ctx context.Context, claim Claim, cause error, now time.T
 	if err != nil {
 		return err
 	}
+	delay := domain.OutboxRetryDelay(claim.Row.Attempts, fraction)
+	var push domain.PushDeliveryError
+	if errors.As(cause, &push) {
+		delay = max(delay, push.Delay)
+	}
 	retried, err := outbox.Retry(ctx, repositories.OutboxRetry{
-		ID: claim.Row.ID, Lease: claim.Lease, NextAttemptAt: now.Add(domain.OutboxRetryDelay(claim.Row.Attempts, fraction)), ErrorCode: code,
+		ID: claim.Row.ID, Lease: claim.Lease, NextAttemptAt: now.Add(delay), ErrorCode: code,
 	})
 	if err != nil {
 		return err
@@ -132,9 +137,20 @@ func (s *Service) ReclaimExpired(ctx context.Context, now time.Time) error {
 
 func (s *Service) Cleanup(ctx context.Context, now time.Time) (int64, error) {
 	var deleted int64
-	for range cleanupMaxRounds {
-		rows, err := s.store.Repositories().Outbox.DeleteFinished(ctx, repositories.FinishedOutboxPurge{
-			DoneBefore: now.Add(-doneRetention), DeadBefore: now.Add(-deadRetention), BatchSize: cleanupBatchSize,
+	for round := range cleanupMaxRounds {
+		var rows int64
+		err := s.store.WithTx(ctx, func(repos repositories.Repositories) error {
+			removed, err := repos.Outbox.DeleteFinished(ctx, repositories.FinishedOutboxPurge{
+				DoneBefore: now.Add(-doneRetention), DeadBefore: now.Add(-deadRetention), BatchSize: cleanupBatchSize,
+			})
+			if err != nil {
+				return err
+			}
+			rows = removed
+			if rows < cleanupBatchSize || round == cleanupMaxRounds-1 {
+				return repos.Push.DeleteUnusedOperations(ctx)
+			}
+			return nil
 		})
 		if err != nil {
 			return deleted, err
@@ -181,6 +197,10 @@ func rowAttributes(lane domain.OutboxLane, row repositories.ClaimedOutboxRow) []
 }
 
 func errorCode(cause error) string {
+	var push domain.PushDeliveryError
+	if errors.As(cause, &push) {
+		return push.Code
+	}
 	if errors.Is(cause, domain.ErrPermanentEffect) {
 		return "permanent"
 	}
