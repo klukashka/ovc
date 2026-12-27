@@ -146,6 +146,7 @@ func (s *Service) queueCancelled(ctx context.Context, repos repositories.Reposit
 		}
 		if err := s.queueLessonEmail(ctx, repos, lessonEmail{
 			kind: domain.EventLessonCancelled, priority: domain.PriorityNormal, payload: payload, key: key, now: now,
+			push: domain.PushEvent{Kind: domain.EventLessonCancelled, Lesson: hexID(write.selected.ID), Recipient: hexID(target)},
 		}); err != nil {
 			return err
 		}

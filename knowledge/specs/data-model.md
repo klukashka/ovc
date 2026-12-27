@@ -888,7 +888,7 @@ Slice 4. `user_id` (references the user, `ON DELETE CASCADE`), `email_group` (`l
 | Column | Notes |
 |---|---|
 | `id` | |
-| `lane` | `email`, `provider_call`, `recording_copy`, `storage_delete` |
+| `lane` | `email`, `provider_call`, `recording_copy`, `storage_delete`, `push` |
 | `kind` | the event or effect name; the `storage_delete` lane gains `export_intent` and `export_object` ([ADR-0025](../../docs/decisions/0025-export-upload-cleanup-adoption.md), pending owner review; implemented by changes E1a to E1d, pending owner review) |
 | `payload` | identifiers only |
 | `priority` | 0 high, 1 normal |
