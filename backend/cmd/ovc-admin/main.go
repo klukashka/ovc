@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"os/user"
@@ -22,6 +23,9 @@ func main() {
 }
 
 func run() int {
+	if len(os.Args) > 1 && os.Args[1] == "push" {
+		return managePush(os.Args[2:])
+	}
 	settings, err := core.LoadFromEnvironment(core.ProcessAdmin)
 	if err != nil {
 		admin.Report(os.Stderr, "configuration: "+err.Error())
@@ -70,4 +74,21 @@ func source(settings core.Settings, database *core.Database) clock.Source {
 		return clock.NewShared(database.Pool)
 	}
 	return clock.System{}
+}
+
+func managePush(args []string) int {
+	if len(args) != 2 || args[0] != "generate-keys" {
+		admin.Report(os.Stderr, "usage: ovc-admin push generate-keys <private-key-file>")
+		return admin.ExitRefused
+	}
+	public, err := core.GenerateWebPushKey(args[1])
+	if err != nil {
+		admin.Report(os.Stderr, err.Error())
+		return admin.ExitRefused
+	}
+	if _, err := fmt.Fprintln(os.Stdout, public); err != nil {
+		admin.Report(os.Stderr, "could not print the Web Push public key")
+		return admin.ExitRefused
+	}
+	return 0
 }
