@@ -3,11 +3,15 @@ INSERT INTO sessions (id, user_id, generation, refresh_hash, expires_at, last_us
 VALUES (@id, @user_id, 1, @refresh_hash, @expires_at, @created_at, @created_at);
 
 -- name: GetSession :one
-SELECT * FROM sessions WHERE id = @id;
+SELECT id, user_id, generation, refresh_hash, expires_at, last_used_at, revoked_at, created_at
+FROM sessions WHERE id = @id;
 
 -- name: RotateSession :one
 UPDATE sessions
-SET generation = generation + 1, refresh_hash = @new_refresh_hash, last_used_at = @now
+SET generation = generation + 1,
+    previous_push_refresh_hash = CASE WHEN sqlc.arg(keep_previous_for_push)::boolean THEN refresh_hash END,
+    refresh_hash = @new_refresh_hash,
+    last_used_at = @now
 WHERE id = @id
     AND generation = @generation
     AND refresh_hash = @refresh_hash

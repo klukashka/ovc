@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -58,8 +59,24 @@ func (p *PushSubscriptions) PublicKey() string {
 	return p.deps.Settings.PublicKey
 }
 
-func (p *PushSubscriptions) Subscribed(ctx context.Context, principal accounts.Principal) (bool, error) {
-	return p.deps.Store.Repositories().Push.Has(ctx, principal.UserID, principal.SessionID, p.deps.Settings.KeyID[:])
+func (p *PushSubscriptions) Subscribed(ctx context.Context, principal accounts.Principal, endpointDigest, bindingDigest []byte) (bool, error) {
+	repo := p.deps.Store.Repositories().Push
+	if bindingDigest == nil {
+		return repo.Has(ctx, principal.UserID, principal.SessionID, p.deps.Settings.KeyID[:], endpointDigest)
+	}
+	row, err := repo.BindingCredentials(ctx, principal.UserID, principal.SessionID, p.deps.Settings.KeyID[:], endpointDigest)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	key, auth, err := p.bindingKeys(row.ID, row.P256dh, row.Auth)
+	if err != nil {
+		return false, err
+	}
+	exact := sha256.Sum256(bytes.Join([][]byte{endpointDigest, key, auth}, nil))
+	return subtle.ConstantTimeCompare(exact[:], bindingDigest) == 1, nil
 }
 
 func (p *PushSubscriptions) Register(ctx context.Context, principal accounts.Principal, registration PushRegistration) error {
@@ -79,7 +96,7 @@ func (p *PushSubscriptions) Register(ctx context.Context, principal accounts.Pri
 		if err := repos.Push.LockRegistration(ctx); err != nil {
 			return err
 		}
-		lockedAt, err := p.lockSession(ctx, repos, principal, now)
+		lockedAt, err := p.lockSession(ctx, repos, principal, now, true)
 		if err != nil {
 			return err
 		}
@@ -102,7 +119,7 @@ func (p *PushSubscriptions) Unregister(ctx context.Context, principal accounts.P
 	}
 	var service domain.PushService
 	err = p.deps.Store.WithTx(ctx, func(repos repositories.Repositories) error {
-		if _, err := p.lockSession(ctx, repos, principal, now); err != nil {
+		if _, err := p.lockSession(ctx, repos, principal, now, false); err != nil {
 			return err
 		}
 		var err error
@@ -121,11 +138,11 @@ func (p *PushSubscriptions) Unregister(ctx context.Context, principal accounts.P
 	return nil
 }
 
-func (p *PushSubscriptions) lockSession(ctx context.Context, repos repositories.Repositories, principal accounts.Principal, now time.Time) (time.Time, error) {
+func (p *PushSubscriptions) lockSession(ctx context.Context, repos repositories.Repositories, principal accounts.Principal, now time.Time, registration bool) (time.Time, error) {
 	if err := accounts.LockActingAccount(ctx, repos, principal, now, domain.AccountActive); err != nil {
 		return time.Time{}, err
 	}
-	expires, err := repos.Push.LockLiveSession(ctx, principal.UserID, principal.SessionID)
+	expires, retired, err := repos.Push.LockLiveSession(ctx, principal.UserID, principal.SessionID)
 	if errors.Is(err, repositories.ErrNotFound) {
 		return time.Time{}, accounts.ErrUnauthenticated
 	}
@@ -138,6 +155,9 @@ func (p *PushSubscriptions) lockSession(ctx context.Context, repos repositories.
 	}
 	if !lockedAt.Before(expires) {
 		return time.Time{}, accounts.ErrUnauthenticated
+	}
+	if registration && retired {
+		return time.Time{}, ErrPushSubscriptionConflict
 	}
 	return lockedAt, nil
 }
@@ -239,15 +259,20 @@ func (p *PushSubscriptions) matches(row repositories.PushSubscription, credentia
 	if subtle.ConstantTimeCompare(row.VapidKeyID, p.deps.Settings.KeyID[:]) == 0 {
 		return false, nil
 	}
-	key, err := p.deps.Cipher.OpenForPushSubscription(row.ID, core.PushSubscriptionP256DH, row.P256dh)
-	if err != nil {
-		return false, err
-	}
-	auth, err := p.deps.Cipher.OpenForPushSubscription(row.ID, core.PushSubscriptionAuth, row.Auth)
+	key, auth, err := p.bindingKeys(row.ID, row.P256dh, row.Auth)
 	if err != nil {
 		return false, err
 	}
 	return subtle.ConstantTimeCompare(key, credentials.p256dh)&subtle.ConstantTimeCompare(auth, credentials.auth) == 1, nil
+}
+
+func (p *PushSubscriptions) bindingKeys(id domain.PushSubscriptionID, encryptedKey, encryptedAuth []byte) ([]byte, []byte, error) {
+	key, err := p.deps.Cipher.OpenForPushSubscription(id, core.PushSubscriptionP256DH, encryptedKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	auth, err := p.deps.Cipher.OpenForPushSubscription(id, core.PushSubscriptionAuth, encryptedAuth)
+	return key, auth, err
 }
 
 func (p *PushSubscriptions) encryptedRegistration(principal accounts.Principal, credentials pushCredentials, hash [sha256.Size]byte, now time.Time) (repositories.NewPushSubscription, error) {

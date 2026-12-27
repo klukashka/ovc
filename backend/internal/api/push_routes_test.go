@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -22,6 +23,7 @@ import (
 	"ovc/backend/internal/api"
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/schemas"
 	"ovc/backend/internal/services/export"
 	"ovc/backend/internal/testdb"
@@ -486,5 +488,322 @@ func TestPushRegistrationCompletesBeforeAWaitingRevocation(t *testing.T) {
 	h.mustAnswer(t, revoked, http.StatusNoContent)
 	if err != nil || count != 0 {
 		t.Fatalf("the waiting revocation left a subscription: %d %v", count, err)
+	}
+}
+
+func TestPushEndpointDigestMatchesOnlyTheCurrentSession(t *testing.T) {
+	t.Parallel()
+	h := newPushHarness(t)
+	h.seedUser(t, 1, tutorEmail, accountPassword, currentHash)
+	first := accessToken(t, h.login(t, tutorEmail, accountPassword))
+	second := accessToken(t, h.login(t, tutorEmail, accountPassword))
+	const canonical = "https://fcm.googleapis.com/send/digest-fixture?x=%2f"
+	input, _, _ := pushRegistration(t, strings.Replace(canonical, "fcm.googleapis.com", "FCM.GoogleAPIs.com:443", 1))
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, input, jsonCall(first)), http.StatusNoContent)
+
+	for _, scenario := range []struct {
+		token, endpoint string
+		want            bool
+	}{
+		{first, canonical, true},
+		{first, canonical + "&y=1", false},
+		{second, canonical, false},
+	} {
+		digest := sha256.Sum256([]byte(scenario.endpoint))
+		headers := authorised(scenario.token)
+		digestHeader := hex.EncodeToString(digest[:])
+		headers["X-OVC-Push-Endpoint-Digest"] = digestHeader
+		result := h.send(t, http.MethodGet, pushPath, "", headers)
+		h.mustAnswer(t, result, http.StatusOK)
+		var status schemas.PushSubscriptionStatus
+		if err := json.Unmarshal([]byte(result.body), &status); err != nil || status.Subscribed != scenario.want ||
+			result.headers.Get("Cache-Control") != "no-store" {
+			t.Fatal("the exact push status did not match its session")
+		}
+		if strings.Contains(result.body, digestHeader) || strings.Contains(h.logs.String(), digestHeader) {
+			t.Fatal("the query digest escaped to API output or logs")
+		}
+	}
+	headers := authorised(first)
+	headers["X-OVC-Push-Endpoint-Digest"] = strings.Repeat("g", 64)
+	result := h.send(t, http.MethodGet, pushPath, "", headers)
+	h.mustAnswer(t, result, http.StatusBadRequest)
+	if malformed := headers["X-OVC-Push-Endpoint-Digest"]; strings.Contains(result.body, malformed) || strings.Contains(h.logs.String(), malformed) {
+		t.Fatal("the malformed digest escaped to API output or logs")
+	}
+}
+
+func TestPushExactBindingRequiresMatchingBrowserKeys(t *testing.T) {
+	t.Parallel()
+	h := newPushHarness(t)
+	h.seedUser(t, 1, tutorEmail, accountPassword, currentHash)
+	token := accessToken(t, h.login(t, tutorEmail, accountPassword))
+	const endpoint = "https://fcm.googleapis.com/send/reused-endpoint"
+	older, oldKey, oldAuth := pushRegistration(t, endpoint)
+	newer, newKey, newAuth := pushRegistration(t, endpoint)
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, older, jsonCall(token)), http.StatusNoContent)
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, newer, jsonCall(token)), http.StatusNoContent)
+
+	endpointHash := sha256.Sum256([]byte(endpoint))
+	for _, entry := range []struct {
+		key, auth []byte
+		want      bool
+	}{
+		{oldKey, oldAuth, false},
+		{newKey, oldAuth, false},
+		{oldKey, newAuth, false},
+		{newKey, newAuth, true},
+	} {
+		exact := sha256.Sum256(bytes.Join([][]byte{endpointHash[:], entry.key, entry.auth}, nil))
+		headers := authorised(token)
+		headers["X-OVC-Push-Endpoint-Digest"] = hex.EncodeToString(endpointHash[:])
+		headers["X-OVC-Push-Binding-Digest"] = hex.EncodeToString(exact[:])
+		status := h.send(t, http.MethodGet, pushPath, "", headers)
+		h.mustAnswer(t, status, http.StatusOK)
+		var body schemas.PushSubscriptionStatus
+		if err := json.Unmarshal([]byte(status.body), &body); err != nil || body.Subscribed != entry.want {
+			t.Fatal("the exact status accepted a different set of browser credentials")
+		}
+		if strings.Contains(h.logs.String(), headers["X-OVC-Push-Binding-Digest"]) {
+			t.Fatal("the exact binding digest escaped to logs")
+		}
+	}
+}
+
+func TestBrowserSignInRetiresOnlyThePreviousPushBinding(t *testing.T) {
+	t.Parallel()
+	h := newPushHarness(t)
+	h.seedUser(t, 1, tutorEmail, accountPassword, currentHash)
+	const otherEmail = "next-browser@example.test"
+	h.seedUser(t, 2, otherEmail, accountPassword, currentHash)
+	browser := h.login(t, tutorEmail, accountPassword)
+	previous := accessToken(t, browser)
+	otherDevice := accessToken(t, h.login(t, tutorEmail, accountPassword))
+	binding, _, _ := pushRegistration(t, "https://fcm.googleapis.com/send/previous-browser")
+	unrelated, _, _ := pushRegistration(t, "https://fcm.googleapis.com/send/unrelated-device")
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, binding, jsonCall(previous)), http.StatusNoContent)
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, unrelated, jsonCall(otherDevice)), http.StatusNoContent)
+	headers := map[string]string{
+		"Origin": publicOrigin, "Content-Type": "application/json",
+		"Cookie": schemas.RefreshCookieName + "=" + refreshValue(t, browser),
+	}
+
+	wrong := fmt.Sprintf(`{"email":%q,"password":"incorrect password"}`, otherEmail)
+	h.mustAnswer(t, h.send(t, http.MethodPost, "/api/v1/auth/login", wrong, headers), http.StatusUnauthorized)
+	active := h.send(t, http.MethodGet, pushPath, "", authorised(previous))
+	if active.status != http.StatusOK || !strings.Contains(active.body, `"subscribed":true`) {
+		t.Fatal("a failed sign-in retired the previous binding")
+	}
+
+	originalCookie := refreshValue(t, browser)
+	rotation := h.refresh(t, originalCookie)
+	h.mustAnswer(t, rotation, http.StatusOK)
+	previousCookie := refreshValue(t, rotation)
+	h.mustAnswer(t, h.refresh(t, previousCookie), http.StatusOK)
+	valid := fmt.Sprintf(`{"email":%q,"password":%q}`, otherEmail, accountPassword)
+	wrongProof := strings.Split(previousCookie, ".")
+	wrongProof[2] = base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	for _, unproved := range []string{originalCookie, strings.Join(wrongProof, ".")} {
+		headers["Cookie"] = schemas.RefreshCookieName + "=" + unproved
+		h.mustAnswer(t, h.send(t, http.MethodPost, "/api/v1/auth/login", valid, headers), http.StatusOK)
+		active = h.send(t, http.MethodGet, pushPath, "", authorised(previous))
+		if active.status != http.StatusOK || !strings.Contains(active.body, `"subscribed":true`) {
+			t.Fatal("an older generation or incorrect previous value retired the binding")
+		}
+	}
+	headers["Cookie"] = schemas.RefreshCookieName + "=" + previousCookie
+	h.mustAnswer(t, h.send(t, http.MethodPost, "/api/v1/auth/login", valid, headers), http.StatusOK)
+	previousStatus := h.send(t, http.MethodGet, pushPath, "", authorised(previous))
+	deviceStatus := h.send(t, http.MethodGet, pushPath, "", authorised(otherDevice))
+	if previousStatus.status != http.StatusOK || !strings.Contains(previousStatus.body, `"subscribed":false`) ||
+		deviceStatus.status != http.StatusOK || !strings.Contains(deviceStatus.body, `"subscribed":true`) {
+		t.Fatal("the replacement did not retire only the preceding browser's push binding")
+	}
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, binding, jsonCall(previous)), http.StatusConflict)
+	h.mustAnswer(t, h.me(t, previous), http.StatusOK)
+}
+
+func TestExternalBrowserFinishRetiresTheBrowserSessionAtCompletion(t *testing.T) {
+	t.Parallel()
+	h := newPushHarness(t)
+	ctx := t.Context()
+	h.seedUser(t, 1, tutorEmail, accountPassword, currentHash)
+	const otherEmail = "external-finish@example.test"
+	target := h.seedUser(t, 2, otherEmail, accountPassword, currentHash)
+	_, err := h.store.Repositories().Users.LinkIdentity(ctx, repositories.IdentityLink{
+		Provider: "vk", Subject: "linked-browser-finish", UserID: target,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier := accessToken(t, h.login(t, tutorEmail, accountPassword))
+	independent, _, _ := pushRegistration(t, "https://fcm.googleapis.com/send/independent-finish-device")
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, independent, jsonCall(earlier)), http.StatusNoContent)
+
+	result, err := h.accounts.PrepareExternalBrowserLogin(ctx, "vk", "linked-browser-finish")
+	if err != nil || result.Handoff == "" || result.Session != nil {
+		t.Fatal("the provider callback did not defer browser sign-in", err)
+	}
+
+	currentBrowser := h.login(t, tutorEmail, accountPassword)
+	current := accessToken(t, currentBrowser)
+	binding, _, _ := pushRegistration(t, "https://fcm.googleapis.com/send/current-finish-device")
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, binding, jsonCall(current)), http.StatusNoContent)
+
+	cookieBeforeRotation := refreshValue(t, currentBrowser)
+	rotation := h.refresh(t, cookieBeforeRotation)
+	h.mustAnswer(t, rotation, http.StatusOK)
+	if refreshValue(t, rotation) == cookieBeforeRotation {
+		t.Fatal("the browser cookie did not rotate")
+	}
+	const finish = "/api/v1/auth/external/finish"
+	requestCookies := "__Host-ovc_external_finish=" + result.Handoff +
+		"; " + schemas.RefreshCookieName + "=" + cookieBeforeRotation
+	h.mustAnswer(t, h.send(t, http.MethodPost, finish, "", map[string]string{
+		"Origin": "https://example.test", "Cookie": requestCookies,
+	}), http.StatusForbidden)
+	headers := map[string]string{"Origin": publicOrigin, "Cookie": requestCookies}
+	signedIn := accessToken(t, h.send(t, http.MethodPost, finish, "", headers))
+	if session := h.sessionOf(t, signedIn); session == h.sessionOf(t, current) {
+		t.Fatal("external completion reused the previous session")
+	}
+	for _, scenario := range []struct{ token, value string }{
+		{earlier, `"subscribed":true`},
+		{current, `"subscribed":false`},
+		{signedIn, `"subscribed":false`},
+	} {
+		status := h.send(t, http.MethodGet, pushPath, "", authorised(scenario.token))
+		if status.status != http.StatusOK || !strings.Contains(status.body, scenario.value) {
+			t.Fatal("external completion retired the wrong session or enabled push by itself")
+		}
+	}
+	h.mustAnswer(t, h.send(t, http.MethodPost, finish, "", headers), http.StatusUnauthorized)
+	stillSignedIn := h.refresh(t, refreshValue(t, rotation))
+	h.mustAnswer(t, stillSignedIn, http.StatusOK)
+	h.mustAnswer(t, h.refresh(t, refreshValue(t, rotation)), http.StatusUnauthorized)
+}
+
+func TestMailboxConfirmationReplacesOnlyTheBrowserPushSession(t *testing.T) {
+	t.Parallel()
+	h := newPushHarness(t)
+	h.seedUser(t, 1, tutorEmail, accountPassword, currentHash)
+	browser := h.login(t, tutorEmail, accountPassword)
+	previous := accessToken(t, browser)
+	binding, _, _ := pushRegistration(t, "https://fcm.googleapis.com/send/confirmation-previous-device")
+	h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, binding, jsonCall(previous)), http.StatusNoContent)
+
+	h.mustAnswer(t, h.register(t, tutorSignUp(newcomerEmail)), http.StatusAccepted)
+	h.tick(t)
+	confirmation := latestToken(t, h.mailTo(t, newcomerEmail), confirmSubject)
+	body := fmt.Sprintf(`{"token":%q,"new_password":"mailbox owner password"}`, confirmation)
+	confirmed := h.postJSON(t, "/api/v1/auth/verify-email", body, map[string]string{
+		"Cookie": schemas.RefreshCookieName + "=" + refreshValue(t, browser),
+	})
+	newSession := accessToken(t, confirmed)
+	retired := h.send(t, http.MethodGet, pushPath, "", authorised(previous))
+	fresh := h.send(t, http.MethodGet, pushPath, "", authorised(newSession))
+	if retired.status != http.StatusOK || !strings.Contains(retired.body, `"subscribed":false`) ||
+		fresh.status != http.StatusOK || !strings.Contains(fresh.body, `"subscribed":false`) {
+		t.Fatal("confirmation failed to retire the previous browser binding or enabled a new one")
+	}
+}
+
+func TestEndingAnOlderTabPreservesTheCurrentBrowserCookieAndPush(t *testing.T) {
+	for _, scenario := range []struct {
+		method, path, body string
+	}{
+		{http.MethodPost, "/api/v1/auth/logout", ""},
+		{http.MethodPost, "/api/v1/auth/logout-all", ""},
+		{http.MethodDelete, "/api/v1/users/me", fmt.Sprintf(`{"password":%q}`, accountPassword)},
+	} {
+		t.Run(scenario.path, func(t *testing.T) {
+			t.Parallel()
+			h := newPushHarness(t)
+			h.seedUser(t, 1, tutorEmail, accountPassword, currentHash)
+			const newerEmail = "current-browser@example.test"
+			h.seedUser(t, 2, newerEmail, accountPassword, currentHash)
+			oldBrowser := h.login(t, tutorEmail, accountPassword)
+			older := accessToken(t, oldBrowser)
+			browser := h.login(t, newerEmail, accountPassword)
+			current := accessToken(t, browser)
+			cookie := refreshValue(t, browser)
+			binding, _, _ := pushRegistration(t, "https://fcm.googleapis.com/send/retained-browser")
+			h.mustAnswer(t, h.send(t, http.MethodPut, pushPath, binding, jsonCall(current)), http.StatusNoContent)
+
+			sessionHex := func(cookie string) string {
+				value, err := base64.RawURLEncoding.DecodeString(strings.SplitN(cookie, ".", 2)[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				return hex.EncodeToString(value)
+			}
+			clear := func(origin, cookie, endedCookie string) response {
+				return h.send(t, http.MethodPost, "/api/v1/auth/refresh/clear-ended", "", map[string]string{
+					"Origin": origin, "Cookie": schemas.RefreshCookieName + "=" + cookie,
+					"X-OVC-Ended-Session": sessionHex(endedCookie),
+				})
+			}
+			ended := h.send(t, scenario.method, scenario.path, scenario.body, jsonCall(older))
+			h.mustAnswer(t, ended, http.StatusNoContent)
+			if ended.headers.Get("Set-Cookie") != "" || ended.headers.Get("X-OVC-Clear-Ended") != "1" {
+				t.Fatal("ending a session must request separate cookie cleanup")
+			}
+			for _, requested := range []string{refreshValue(t, oldBrowser), cookie} {
+				cleanup := clear(publicOrigin, cookie, requested)
+				h.mustAnswer(t, cleanup, http.StatusNoContent)
+				if cleanup.headers.Get("Set-Cookie") != "" {
+					t.Fatal("cleanup tried to clear the active browser cookie")
+				}
+			}
+			status := h.send(t, http.MethodGet, pushPath, "", authorised(current))
+			if status.status != http.StatusOK || !strings.Contains(status.body, `"subscribed":true`) {
+				t.Fatal("ending the older tab changed the active browser binding")
+			}
+			refreshed := h.refresh(t, cookie)
+			h.mustAnswer(t, refreshed, http.StatusOK)
+			rotated := refreshValue(t, refreshed)
+			for _, invalid := range [][]string{{""}, {sessionHex(cookie), sessionHex(cookie)}} {
+				refused := h.sendHeaders(t, http.MethodPost, "/api/v1/auth/refresh", "", http.Header{
+					"Origin": {publicOrigin}, "Cookie": {schemas.RefreshCookieName + "=" + cookie},
+					"X-Ovc-Refresh-Session": invalid,
+				})
+				h.mustAnswer(t, refused, http.StatusBadRequest)
+				if refused.headers.Get("Set-Cookie") != "" {
+					t.Fatal("an invalid refresh scope changed the cookie")
+				}
+			}
+			for _, presented := range []string{rotated, cookie} {
+				stale := h.send(t, http.MethodPost, "/api/v1/auth/refresh", "", map[string]string{
+					"Origin": publicOrigin, "Cookie": schemas.RefreshCookieName + "=" + presented,
+					"X-OVC-Refresh-Session": sessionHex(refreshValue(t, oldBrowser)),
+				})
+				h.mustAnswer(t, stale, http.StatusNoContent)
+				if stale.headers.Get("Set-Cookie") != "" {
+					t.Fatal("the older tab's scoped refresh changed the newer tab's cookie")
+				}
+			}
+			freshToken := accessToken(t, refreshed)
+			h.mustAnswer(t, h.me(t, freshToken), http.StatusOK)
+			status = h.send(t, http.MethodGet, pushPath, "", authorised(freshToken))
+			if status.status != http.StatusOK || !strings.Contains(status.body, `"subscribed":true`) {
+				t.Fatal("a scoped refresh for the older tab changed the newer browser binding")
+			}
+			matching := jsonCall(freshToken)
+			ended = h.send(t, http.MethodPost, "/api/v1/auth/logout", "", matching)
+			h.mustAnswer(t, ended, http.StatusNoContent)
+			if ended.headers.Get("Set-Cookie") != "" {
+				t.Fatal("revocation cleared a cookie before the separate cleanup")
+			}
+			refused := clear("https://other.example.test", rotated, cookie)
+			h.mustAnswer(t, refused, http.StatusForbidden)
+			if refused.headers.Get("Set-Cookie") != "" {
+				t.Fatal("a cross-origin cleanup tried to clear a cookie")
+			}
+			cleanup := clear(publicOrigin, rotated, cookie)
+			h.mustAnswer(t, cleanup, http.StatusNoContent)
+			if !strings.Contains(cleanup.headers.Get("Set-Cookie"), "Max-Age=0") {
+				t.Fatal("cleanup did not clear the rotated cookie of the ended session")
+			}
+		})
 	}
 }

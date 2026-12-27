@@ -821,10 +821,12 @@ test('reset refusal holds reject a real wrong-method request and preserve a borr
   page,
   deployment,
 }) => {
-  const startup = page.waitForResponse(`${deployment.origin}/api/v1/auth/refresh`);
-  await page.goto('/login');
-  expect(await (await startup).finished()).toBeNull();
   const address = `${deployment.origin}/api/v1/auth/refresh`;
+  const startup = page.waitForResponse(
+    (response) => response.url() === address && response.request().method() === 'POST',
+  );
+  await page.goto('/login');
+  expect((await startup).status()).toBe(204);
   let borrowed = 0;
   const sentinel = async (route: Route): Promise<void> => {
     borrowed += 1;

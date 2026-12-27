@@ -149,7 +149,7 @@ func (s *Seeder) startSeededSession(ctx context.Context, user domain.UserID, enc
 	if err != nil {
 		return SignIn{}, err
 	}
-	signIn, err := s.service.startSession(ctx, user, encoded, now)
+	signIn, err := s.service.startSession(ctx, user, encoded, now, nil)
 	if errors.Is(err, errCredentialsChanged) {
 		return SignIn{}, ErrNotSeeded
 	}

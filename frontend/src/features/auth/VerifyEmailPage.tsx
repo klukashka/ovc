@@ -18,7 +18,7 @@ import { ChevronRightIcon, DoorIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
 import { TextsLoadingPage } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
-import { type ApiError, apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
+import { type ApiError, apiErrorFrom, asApiError, createApiClient } from '../../lib/api/client.ts';
 import type { components } from '../../lib/api/schema.ts';
 import { type SessionState, useSession, useSessionState } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
@@ -99,8 +99,8 @@ export function VerifyEmailPage(): ReactElement {
 function EmailConfirmation(): ReactElement {
   const { t } = useTranslation();
   const token = useAddressToken();
-  const client = useApiClient();
   const session = useSession();
+  const client = createApiClient(location.origin, session.cookieBoundFetch);
   const sessionState = useSessionState();
   const [confirmation, setConfirmation] = useState<Confirmation>({ kind: 'waiting' });
   const sent = useRef(false);
