@@ -20,6 +20,7 @@ interface PushWindow {
 interface PushWorkerScope {
   readonly location: { readonly href: string; readonly origin: string };
   readonly navigator: { readonly language: string };
+  skipWaiting(): Promise<void>;
   readonly registration: { showNotification(title: string, options: NotificationOptions): Promise<void> };
   readonly clients: {
     matchAll(options: { type: 'window'; includeUncontrolled: true }): Promise<readonly PushWindow[]>;
@@ -30,6 +31,7 @@ interface PushWorkerScope {
 }
 
 const worker = self as unknown as PushWorkerScope;
+void worker.skipWaiting();
 const language = pushLanguage(worker.location.href, worker.navigator.language);
 
 async function openNotification(data: unknown): Promise<void> {

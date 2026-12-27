@@ -74,6 +74,23 @@ test.each([
   expect(result.httpFailures + result.consoleFailures).toBeGreaterThan(0);
 });
 
+test('two identical completed refusals own exactly two matching console errors', () => {
+  const phase = negative();
+  phase.add({ method: 'POST', address, status: 401 });
+  for (const id of [1, 2]) {
+    phase.start(id, 'POST', address);
+    phase.response(id, 401, 'Unauthorized');
+    phase.complete(id, true);
+  }
+
+  phase.capture(native401, address);
+  phase.capture(native401, address);
+  phase.capture(native401, address);
+  const result = phase.finish();
+
+  expect(result).toEqual({ httpFailures: 0, consoleFailures: 1 });
+});
+
 test('a declared refusal of a declared request is declared', () => {
   const phase = negative();
   phase.start(1, 'POST', address);

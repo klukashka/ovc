@@ -211,7 +211,7 @@ func (p *PushDelivery) authorize(ctx context.Context, row repositories.ClaimedOu
 		if err := repos.Push.LockActiveRecipient(ctx, binding.UserID); err != nil {
 			return ignoreMissingPushRow(err)
 		}
-		expires, err := repos.Push.LockLiveSession(ctx, binding.UserID, binding.SessionID)
+		expires, retired, err := repos.Push.LockLiveSession(ctx, binding.UserID, binding.SessionID)
 		if err != nil {
 			return ignoreMissingPushRow(err)
 		}
@@ -228,7 +228,7 @@ func (p *PushDelivery) authorize(ctx context.Context, row repositories.ClaimedOu
 			return err
 		}
 		instant, err := p.deps.Clock.InstantWithin(ctx, repos.TestClock)
-		if err != nil || !instant.Before(expires) || !instant.Before(row.CreatedAt.Add(domain.PushEventTTL)) {
+		if err != nil || retired || !instant.Before(expires) || !instant.Before(row.CreatedAt.Add(domain.PushEventTTL)) {
 			return err
 		}
 		if !ok {
