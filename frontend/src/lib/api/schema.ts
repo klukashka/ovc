@@ -47,6 +47,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/external/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["external-finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/external/link": {
         parameters: {
             query?: never;
@@ -217,6 +233,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["auth-refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/refresh/clear-ended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth-clear-ended"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5644,6 +5676,103 @@ export interface operations {
             };
         };
     };
+    "external-finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                "__Host-ovc_external_finish"?: string;
+                "__Host-ovc_refresh"?: string;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessToken"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "external-link": {
         parameters: {
             query?: never;
@@ -5802,7 +5931,9 @@ export interface operations {
                 "Content-Type"?: string;
             };
             path?: never;
-            cookie?: never;
+            cookie?: {
+                "__Host-ovc_refresh"?: string;
+            };
         };
         requestBody: {
             content: {
@@ -5918,6 +6049,7 @@ export interface operations {
                 headers: {
                     "Cache-Control"?: string;
                     "Set-Cookie"?: string;
+                    "X-OVC-Clear-Ended"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -5947,6 +6079,7 @@ export interface operations {
                 headers: {
                     "Cache-Control"?: string;
                     "Set-Cookie"?: string;
+                    "X-OVC-Clear-Ended"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -6240,7 +6373,9 @@ export interface operations {
     "auth-refresh": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-OVC-Refresh-Session"?: string;
+            };
             path?: never;
             cookie?: {
                 "__Host-ovc_refresh"?: string;
@@ -6259,7 +6394,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccessToken"];
                 };
             };
-            /** @description No refresh cookie: signed out */
+            /** @description No matching refresh cookie: signed out */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -6304,6 +6439,93 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "auth-clear-ended": {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-OVC-Ended-Session"?: string;
+            };
+            path?: never;
+            cookie?: {
+                "__Host-ovc_refresh"?: string;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6410,6 +6632,7 @@ export interface operations {
             path?: never;
             cookie?: {
                 "__Host-ovc_id_verify"?: string;
+                "__Host-ovc_refresh"?: string;
             };
         };
         requestBody: {
@@ -21356,7 +21579,12 @@ export interface operations {
     "push-subscription-get": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional lowercase hexadecimal SHA-256 of the canonical browser push endpoint */
+                "X-OVC-Push-Endpoint-Digest"?: string;
+                /** @description Optional lowercase hexadecimal SHA-256 of the concatenated raw endpoint digest, browser public key and auth secret. Requires X-OVC-Push-Endpoint-Digest */
+                "X-OVC-Push-Binding-Digest"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25125,6 +25353,7 @@ export interface operations {
                 headers: {
                     "Cache-Control"?: string;
                     "Set-Cookie"?: string;
+                    "X-OVC-Clear-Ended"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
