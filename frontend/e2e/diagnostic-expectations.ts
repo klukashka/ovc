@@ -119,12 +119,13 @@ export class HttpNegativePhase {
           request.text === event.text &&
           (event.address === '' || event.address === request.address),
       );
-      if (possible.length !== 1) consoleFailures += 1;
-      else {
-        const matched = possible[0];
-        if (matched === undefined) throw new Error('http_negative_unique_match_missing');
-        matched.consumed = true;
-      }
+      const matched = possible[0];
+      if (
+        matched === undefined ||
+        possible.some((request) => request.method !== matched.method || request.address !== matched.address)
+      ) {
+        consoleFailures += 1;
+      } else matched.consumed = true;
     }
     const httpFailures =
       this.faults +
