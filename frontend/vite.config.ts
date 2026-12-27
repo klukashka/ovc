@@ -22,6 +22,22 @@ import { previewHeaders, responseHeaders } from './security-headers.ts';
 const defaultApiTarget = 'http://127.0.0.1:8000';
 const idleApiConnectionMilliseconds = 60_000;
 
+// The shell already imports these UI modules on every route. Keep them together so
+// the first load does not carry a separate compressed wrapper for each one.
+const startupUiModules = [
+  'src/app/handles.ts',
+  'src/components/ui/CloseButton.tsx',
+  'src/components/ui/ConfirmationPrompt.tsx',
+  'src/components/ui/Form.tsx',
+  'src/components/ui/LiveNotice.tsx',
+  'src/components/ui/LoadState.tsx',
+  'src/components/ui/Page.tsx',
+  'src/components/ui/Refusal.tsx',
+  'src/components/ui/action.ts',
+  'src/components/ui/icons.tsx',
+  'src/components/ui/serverValue.ts',
+];
+
 function apiProxy(target: string): Record<string, ProxyOptions> {
   const reusedConnections = new Agent({ keepAlive: true, timeout: idleApiConnectionMilliseconds });
   return {
@@ -147,6 +163,12 @@ export function frontendConfiguration(mode: string, environment: Readonly<Record
           codeSplitting: {
             groups: [
               ...firstLoadGroups(),
+              {
+                name: 'startup-ui',
+                test: (id): boolean => startupUiModules.some((module) => id.endsWith(`/${module}`)),
+                priority: 1,
+                includeDependenciesRecursively: false,
+              },
               {
                 name: 'paged-queries',
                 test: /[\\/]@tanstack[\\/](?:react-query|query-core)[\\/]build[\\/]modern[\\/](?:useInfiniteQuery|infiniteQueryObserver)\.js$/,

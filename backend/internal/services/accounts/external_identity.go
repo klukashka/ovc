@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/netip"
@@ -17,9 +18,18 @@ import (
 type ExternalResult struct {
 	Session *SignIn
 	Ticket  string
+	Handoff string
 }
 
 func (s *Service) CompleteExternalLogin(ctx context.Context, provider, subject string) (ExternalResult, error) {
+	return s.completeExternalLogin(ctx, provider, subject, false)
+}
+
+func (s *Service) PrepareExternalBrowserLogin(ctx context.Context, provider, subject string) (ExternalResult, error) {
+	return s.completeExternalLogin(ctx, provider, subject, true)
+}
+
+func (s *Service) completeExternalLogin(ctx context.Context, provider, subject string, deferSignIn bool) (ExternalResult, error) {
 	now, err := s.deps.Clock.Instant(ctx)
 	if err != nil {
 		return ExternalResult{}, err
@@ -27,44 +37,19 @@ func (s *Service) CompleteExternalLogin(ctx context.Context, provider, subject s
 	var result ExternalResult
 	var signedIn domain.UserID
 	err = s.deps.Store.WithTx(ctx, func(repos repositories.Repositories) error {
-		user, err := repos.Users.IdentityOwner(ctx, provider, subject)
+		user, err := activeExternalOwner(ctx, repos, provider, subject)
 		if errors.Is(err, repositories.ErrNotFound) {
-			_, ticket, err := core.RandomToken(s.deps.Random, 32)
-			if err != nil {
-				return err
-			}
-			hash := sha256.Sum256([]byte(ticket))
-			result.Ticket = ticket
-			return repos.Users.StoreIdentityReceipt(ctx, repositories.NewIdentityReceipt{Provider: provider, Subject: subject, TicketHash: hash[:], ExpiresAt: now.Add(ExternalLoginLifetime)})
+			result.Ticket, err = s.issueExternalReceipt(ctx, repos, provider, subject, now, false)
+			return err
 		}
 		if err != nil {
 			return err
 		}
-		locked, err := repos.Users.LockCredentials(ctx, user)
-		if err != nil {
+		if deferSignIn {
+			result.Handoff, err = s.issueExternalReceipt(ctx, repos, provider, subject, now, true)
 			return err
 		}
-		if locked.State == domain.AccountBlocked {
-			return ErrAccountBlocked
-		}
-		if locked.State != domain.AccountActive {
-			return ErrInvalidCredentials
-		}
-		current, err := repos.Users.IdentityOwner(ctx, provider, subject)
-		if errors.Is(err, repositories.ErrNotFound) || (err == nil && current != user) {
-			return ErrInvalidCredentials
-		}
-		if err != nil {
-			return err
-		}
-		session, err := s.newSession(user, now)
-		if err != nil {
-			return err
-		}
-		if err := repos.Sessions.Create(ctx, session.row); err != nil {
-			return err
-		}
-		signIn, err := s.signIn(user, session.row.ID, 1, session.random, session.row.ExpiresAt, now)
+		signIn, err := s.createExternalSession(ctx, repos, user, nil, now)
 		if err != nil {
 			return err
 		}
@@ -79,6 +64,101 @@ func (s *Service) CompleteExternalLogin(ctx context.Context, provider, subject s
 		s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "auth.login.succeeded", userAttribute(signedIn))
 	}
 	return result, nil
+}
+
+func activeExternalOwner(ctx context.Context, repos repositories.Repositories, provider, subject string) (domain.UserID, error) {
+	user, err := repos.Users.IdentityOwner(ctx, provider, subject)
+	if err != nil {
+		return domain.UserID{}, err
+	}
+	locked, err := repos.Users.LockCredentials(ctx, user)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return domain.UserID{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		return domain.UserID{}, err
+	}
+	if locked.State == domain.AccountBlocked {
+		return domain.UserID{}, ErrAccountBlocked
+	}
+	if locked.State != domain.AccountActive {
+		return domain.UserID{}, ErrInvalidCredentials
+	}
+	current, err := repos.Users.IdentityOwner(ctx, provider, subject)
+	if errors.Is(err, repositories.ErrNotFound) || (err == nil && current != user) {
+		return domain.UserID{}, ErrInvalidCredentials
+	}
+	return current, err
+}
+
+func (s *Service) issueExternalReceipt(ctx context.Context, repos repositories.Repositories, provider, subject string, now time.Time, browserHandoff bool) (string, error) {
+	_, ticket, err := core.RandomToken(s.deps.Random, 32)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256([]byte(ticket))
+	if browserHandoff {
+		digest = externalLoginHandoffDigest(ticket)
+	}
+	err = repos.Users.StoreIdentityReceipt(ctx, repositories.NewIdentityReceipt{
+		Provider: provider, Subject: subject, TicketHash: digest[:], ExpiresAt: now.Add(ExternalLoginLifetime),
+	})
+	return ticket, err
+}
+
+func externalLoginHandoffDigest(token string) [sha256.Size]byte {
+	return sha256.Sum256([]byte("auth-external-browser-handoff:" + token))
+}
+
+func (s *Service) createExternalSession(ctx context.Context, repos repositories.Repositories, user domain.UserID, previous *BrowserPushProof, now time.Time) (SignIn, error) {
+	session, err := s.newSession(user, now)
+	if err != nil {
+		return SignIn{}, err
+	}
+	if err := retirePreviousBrowserPush(ctx, repos, previous, session.row.ID, now); err != nil {
+		return SignIn{}, err
+	}
+	if err := repos.Sessions.Create(ctx, session.row); err != nil {
+		return SignIn{}, err
+	}
+	return s.signIn(user, session.row.ID, 1, session.random, session.row.ExpiresAt, now)
+}
+
+func (s *Service) FinishExternalBrowserLogin(ctx context.Context, handoff string, previous *BrowserPushProof) (SignIn, error) {
+	decoded, err := base64.RawURLEncoding.DecodeString(handoff)
+	if err != nil || len(decoded) != 32 || base64.RawURLEncoding.EncodeToString(decoded) != handoff {
+		return SignIn{}, ErrInvalidCredentials
+	}
+	now, err := s.deps.Clock.Instant(ctx)
+	if err != nil {
+		return SignIn{}, err
+	}
+	digest := externalLoginHandoffDigest(handoff)
+	var signIn SignIn
+	var user domain.UserID
+	err = s.deps.Store.WithTx(ctx, func(repos repositories.Repositories) error {
+		proof, err := repos.Users.ConsumeIdentityReceipt(ctx, digest[:], now)
+		if errors.Is(err, repositories.ErrNotFound) {
+			return ErrInvalidCredentials
+		}
+		if err != nil {
+			return err
+		}
+		user, err = activeExternalOwner(ctx, repos, proof.Provider, proof.Subject)
+		if errors.Is(err, repositories.ErrNotFound) {
+			return ErrInvalidCredentials
+		}
+		if err != nil {
+			return err
+		}
+		signIn, err = s.createExternalSession(ctx, repos, user, previous, now)
+		return err
+	})
+	if err != nil {
+		return SignIn{}, err
+	}
+	s.deps.Logger.LogAttrs(ctx, slog.LevelInfo, "auth.login.succeeded", userAttribute(user))
+	return signIn, nil
 }
 
 func consumeReceipt(ctx context.Context, repos repositories.Repositories, ticket string, now time.Time) (repositories.IdentityReceipt, error) {

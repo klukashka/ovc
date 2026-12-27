@@ -8,6 +8,19 @@ export const emailSettingsTexts = {
   money: 'Money',
   studentLowBalance: 'When your balance with a tutor falls below the threshold.',
   notSending: 'Not currently sent',
+  device: {
+    heading: 'Notifications on this device',
+    enable: 'Turn on device notifications',
+    disable: 'Turn off device notifications',
+    on: 'Device notifications are on.',
+    off: 'Device notifications are off.',
+    denied: 'Allow notifications for OVC in your browser or system settings, then try again.',
+    unavailable: 'This browser cannot turn on device notifications here.',
+    saveFailed: 'Could not save device notifications. Try again.',
+    saveUnknown: 'Could not confirm whether device notifications are on. You can turn them off.',
+    guide:
+      'In a supported browser, turn on device notifications here and allow them if asked. On iPhone or iPad with iOS or iPadOS 16.4 or later, open OVC in Safari, tap Share and Add to Home Screen, then open OVC from its icon. Device notifications contain only a short, general message. Email and notifications in OVC continue to work.',
+  },
   groups: {
     lesson_reminders: 'Lesson reminders',
     lesson_changes: 'Lesson changes',

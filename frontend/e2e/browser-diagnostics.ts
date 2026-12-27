@@ -131,6 +131,7 @@ export function observeBrowserContext(
   context: BrowserContext,
   engine: string,
   stage = 'journey',
+  workerPreviewOrigin?: string,
 ): {
   readonly finish: () => Promise<void>;
   readonly records: () => readonly DiagnosticRecord[];
@@ -249,6 +250,16 @@ export function observeBrowserContext(
   context.on('page', (page) => {
     navigationsOf(page);
   });
+  if (workerPreviewOrigin !== undefined && !/^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(workerPreviewOrigin)) {
+    throw new Error('the expected push worker is restricted to the loopback preview');
+  }
+  const workerScriptAddresses = new Set(
+    workerPreviewOrigin === undefined
+      ? []
+      : ['ru', 'en'].map((language) => `${workerPreviewOrigin}/sw.js?lang=${language}`),
+  );
+  const workerScripts = new WeakSet<Request>();
+  const installedWorkerScripts = new Set<string>();
   const issuedBeforeItsFrame = new WeakSet<Request>();
   const pageOf = (request: Request): Page | null => {
     try {
@@ -263,6 +274,10 @@ export function observeBrowserContext(
     }
   };
   context.on('request', (request) => {
+    if (request.serviceWorker() !== null && request.method() === 'GET' && workerScriptAddresses.has(request.url())) {
+      workerScripts.add(request);
+      return;
+    }
     const page = pageOf(request);
     if (page === null) return;
     startedAt.set(
@@ -289,6 +304,14 @@ export function observeBrowserContext(
   });
   context.on('requestfailed', (request) => {
     terminalRequests.add(request);
+    if (workerScripts.has(request)) {
+      record('request_failure', null, {
+        method: request.method(),
+        address: request.url(),
+        reason: request.failure()?.errorText ?? 'unknown',
+      });
+      return;
+    }
     const page = pageOf(request);
     const bankEntry = bankRequests.get(request);
     if (bankEntry !== undefined) {
@@ -329,6 +352,11 @@ export function observeBrowserContext(
   });
   context.on('response', (response) => {
     answered.add(response.request());
+    if (workerScripts.has(response.request())) {
+      if (response.status() === 200 || response.status() === 304) installedWorkerScripts.add(response.url());
+      else record('http_error', null, { method: 'GET', path: response.url(), status: response.status() });
+      return;
+    }
     const bankEntry = bankRequests.get(response.request());
     if (
       bankEntry?.phase.response(bankEntry.id, response.request().method(), response.url(), response.status()) === true
@@ -543,6 +571,9 @@ export function observeBrowserContext(
           sum + entry.expected.length + [...entry.expectedWarnings.values()].filter((seen) => seen === 0).length,
         0,
       );
+      if ([...workerScriptAddresses].some((address) => !installedWorkerScripts.has(address))) {
+        throw new Error('the preview did not load both expected push worker scripts');
+      }
       if (records.size !== 0 || missing !== 0) {
         const shown = details.slice(0, failureDetailLimit);
         throw new Error(

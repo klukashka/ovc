@@ -9,6 +9,7 @@
   "include": [
     "types",
     "vite.config.ts",
+    "vite.push-fixture.config.ts",
     "security-headers.ts",
     "eslint.config.ts",
     "playwright.config.ts",
@@ -22,6 +23,7 @@
     "src/lib/api/uploadContract.ts",
     "src/lib/api/transportContract.ts",
     "src/lib/i18n/languages.ts",
+    "src/lib/push/pushLocks.ts",
     "src/lib/push/workerMessages.ts",
     "src/legal/document.ts",
     "src/legal/registration.ts",
