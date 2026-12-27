@@ -82,6 +82,20 @@ func (q *Queries) DeletePushSubscriptionOfSession(ctx context.Context, arg Delet
 	return push_service, err
 }
 
+const deleteUnusedPushSeriesOperations = `-- name: DeleteUnusedPushSeriesOperations :exec
+DELETE FROM push_series_operations AS operation
+WHERE NOT EXISTS (
+    SELECT 1 FROM outbox
+    WHERE lane = 'push' AND status IN ('pending', 'in_progress')
+      AND payload ? 'operation' AND payload->>'operation' = replace(operation.id::text, '-', '')
+)
+`
+
+func (q *Queries) DeleteUnusedPushSeriesOperations(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteUnusedPushSeriesOperations)
+	return err
+}
+
 const hasPushSubscription = `-- name: HasPushSubscription :one
 SELECT EXISTS (
     SELECT 1 FROM push_subscriptions
@@ -102,6 +116,52 @@ func (q *Queries) HasPushSubscription(ctx context.Context, arg HasPushSubscripti
 	return exists, err
 }
 
+const livePushSubscriptionIDs = `-- name: LivePushSubscriptionIDs :many
+SELECT ps.id
+FROM push_subscriptions ps
+JOIN sessions s ON s.id = ps.session_id AND s.user_id = ps.user_id
+WHERE ps.user_id = $1 AND ps.vapid_key_id = $2
+  AND s.revoked_at IS NULL AND s.expires_at > $3::timestamptz
+ORDER BY ps.id
+`
+
+type LivePushSubscriptionIDsParams struct {
+	UserID     domain.UserID
+	VapidKeyID []byte
+	At         time.Time
+}
+
+func (q *Queries) LivePushSubscriptionIDs(ctx context.Context, arg LivePushSubscriptionIDsParams) ([]domain.PushSubscriptionID, error) {
+	rows, err := q.db.Query(ctx, livePushSubscriptionIDs, arg.UserID, arg.VapidKeyID, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []domain.PushSubscriptionID
+	for rows.Next() {
+		var id domain.PushSubscriptionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockActivePushRecipient = `-- name: LockActivePushRecipient :one
+SELECT id FROM users WHERE id = $1 AND state = 'active' FOR SHARE
+`
+
+func (q *Queries) LockActivePushRecipient(ctx context.Context, id domain.UserID) (domain.UserID, error) {
+	row := q.db.QueryRow(ctx, lockActivePushRecipient, id)
+	var id_2 domain.UserID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const lockLivePushSession = `-- name: LockLivePushSession :one
 SELECT expires_at FROM sessions
 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
@@ -120,6 +180,40 @@ func (q *Queries) LockLivePushSession(ctx context.Context, arg LockLivePushSessi
 	return expires_at, err
 }
 
+const lockPushGroupMembership = `-- name: LockPushGroupMembership :many
+SELECT memberships.relationship_id
+FROM group_members memberships
+JOIN relationships card ON card.id = memberships.relationship_id
+WHERE memberships.group_id = $1 AND card.student_id = $2
+ORDER BY memberships.relationship_id
+FOR SHARE OF card, memberships
+`
+
+type LockPushGroupMembershipParams struct {
+	GroupID   domain.GroupID
+	StudentID *domain.UserID
+}
+
+func (q *Queries) LockPushGroupMembership(ctx context.Context, arg LockPushGroupMembershipParams) ([]domain.RelationshipID, error) {
+	rows, err := q.db.Query(ctx, lockPushGroupMembership, arg.GroupID, arg.StudentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []domain.RelationshipID
+	for rows.Next() {
+		var relationship_id domain.RelationshipID
+		if err := rows.Scan(&relationship_id); err != nil {
+			return nil, err
+		}
+		items = append(items, relationship_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPushRegistration = `-- name: LockPushRegistration :exec
 SELECT pg_advisory_xact_lock(709435502148639462::bigint)
 `
@@ -135,6 +229,28 @@ SELECT id, session_id, user_id, endpoint_hash, endpoint, p256dh, auth, push_serv
 
 func (q *Queries) LockPushSubscriptionByEndpoint(ctx context.Context, endpointHash []byte) (PushSubscription, error) {
 	row := q.db.QueryRow(ctx, lockPushSubscriptionByEndpoint, endpointHash)
+	var i PushSubscription
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.UserID,
+		&i.EndpointHash,
+		&i.Endpoint,
+		&i.P256dh,
+		&i.Auth,
+		&i.PushService,
+		&i.VapidKeyID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const lockPushSubscriptionByID = `-- name: LockPushSubscriptionByID :one
+SELECT id, session_id, user_id, endpoint_hash, endpoint, p256dh, auth, push_service, vapid_key_id, created_at FROM push_subscriptions WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockPushSubscriptionByID(ctx context.Context, id domain.PushSubscriptionID) (PushSubscription, error) {
+	row := q.db.QueryRow(ctx, lockPushSubscriptionByID, id)
 	var i PushSubscription
 	err := row.Scan(
 		&i.ID,
@@ -171,4 +287,84 @@ func (q *Queries) LockPushSubscriptionBySession(ctx context.Context, sessionID d
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const pushSeriesAffectedLessons = `-- name: PushSeriesAffectedLessons :one
+SELECT affected_lessons FROM push_series_operations WHERE id = $1
+`
+
+func (q *Queries) PushSeriesAffectedLessons(ctx context.Context, id domain.OperationID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, pushSeriesAffectedLessons, id)
+	var affected_lessons []byte
+	err := row.Scan(&affected_lessons)
+	return affected_lessons, err
+}
+
+const pushSubscriptionByID = `-- name: PushSubscriptionByID :one
+SELECT id, session_id, user_id, endpoint_hash, endpoint, p256dh, auth, push_service, vapid_key_id, created_at FROM push_subscriptions WHERE id = $1
+`
+
+func (q *Queries) PushSubscriptionByID(ctx context.Context, id domain.PushSubscriptionID) (PushSubscription, error) {
+	row := q.db.QueryRow(ctx, pushSubscriptionByID, id)
+	var i PushSubscription
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.UserID,
+		&i.EndpointHash,
+		&i.Endpoint,
+		&i.P256dh,
+		&i.Auth,
+		&i.PushService,
+		&i.VapidKeyID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const recordPushFanOut = `-- name: RecordPushFanOut :execrows
+INSERT INTO push_fan_out_receipts (outbox_id) VALUES ($1)
+ON CONFLICT (outbox_id) DO NOTHING
+`
+
+func (q *Queries) RecordPushFanOut(ctx context.Context, outboxID domain.OutboxID) (int64, error) {
+	result, err := q.db.Exec(ctx, recordPushFanOut, outboxID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const removePushSubscriptionsForOldKey = `-- name: RemovePushSubscriptionsForOldKey :exec
+DELETE FROM push_subscriptions WHERE vapid_key_id <> $1
+`
+
+func (q *Queries) RemovePushSubscriptionsForOldKey(ctx context.Context, vapidKeyID []byte) error {
+	_, err := q.db.Exec(ctx, removePushSubscriptionsForOldKey, vapidKeyID)
+	return err
+}
+
+const removePushSubscriptionsWhenOff = `-- name: RemovePushSubscriptionsWhenOff :exec
+DELETE FROM push_subscriptions
+`
+
+func (q *Queries) RemovePushSubscriptionsWhenOff(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, removePushSubscriptionsWhenOff)
+	return err
+}
+
+const storePushSeriesOperation = `-- name: StorePushSeriesOperation :exec
+INSERT INTO push_series_operations (id, affected_lessons)
+VALUES ($1, $2)
+ON CONFLICT (id) DO NOTHING
+`
+
+type StorePushSeriesOperationParams struct {
+	ID              domain.OperationID
+	AffectedLessons []byte
+}
+
+func (q *Queries) StorePushSeriesOperation(ctx context.Context, arg StorePushSeriesOperationParams) error {
+	_, err := q.db.Exec(ctx, storePushSeriesOperation, arg.ID, arg.AffectedLessons)
+	return err
 }
