@@ -26,9 +26,9 @@ WITH claimable AS MATERIALIZED (
     SET status = 'in_progress', attempts = outbox.attempts + 1, lease_token = @lease_token, lease_expires_at = @lease_expires_at
     FROM claimable
     WHERE outbox.id = claimable.id
-    RETURNING outbox.id, outbox.attempts
+    RETURNING outbox.id, outbox.attempts, outbox.lease_token
 )
-SELECT claimed_row.id, claimed_row.priority, claimed_row.kind, claimed_row.payload, claimed_row.idempotency_key, claimed.attempts
+SELECT claimed_row.id, claimed_row.priority, claimed_row.kind, claimed_row.payload, claimed_row.idempotency_key, claimed_row.created_at, claimed.attempts, claimed.lease_token
 FROM claimed
 JOIN outbox AS claimed_row ON claimed_row.id = claimed.id
 ORDER BY claimed_row.priority, claimed_row.next_attempt_at;
@@ -86,3 +86,9 @@ WHERE id IN (
 
 -- name: GetOutboxByKey :one
 SELECT * FROM outbox WHERE idempotency_key = @idempotency_key;
+
+-- name: LockPushAttempt :one
+SELECT lease_expires_at FROM outbox
+WHERE id = @id AND lane = 'push' AND kind = 'push.send'
+  AND status = 'in_progress' AND lease_token = @lease_token
+FOR SHARE;
