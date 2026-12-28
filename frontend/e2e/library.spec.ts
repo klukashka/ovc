@@ -205,35 +205,47 @@ async function uploadThroughTheMenu(page: Page, file: UploadFile): Promise<void>
 
 test.use({ locale: 'en-GB', viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 
-test('the closed whiteboard section is idle and loads when opened', async ({ page, deployment }) => {
+test('the library loads its whiteboards on All and opens the dedicated tab', async ({ page, deployment }) => {
   const tutor = await seedVerifiedUser(deployment, 'Whiteboard Tutor', 'en');
   const whiteboardsPath = '/api/v1/library/whiteboards';
-  let requests = 0;
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname === whiteboardsPath) {
-      requests += 1;
-    }
-  });
-  await openLibrary(page, tutor);
-
-  const section = page.locator('details').filter({ has: page.getByText('Whiteboards', { exact: true }) });
-  const summary = section.locator('summary');
-  await expect(summary).toBeVisible();
-  await expect(section).toHaveJSProperty('open', false);
-  await pageLoaded(page);
-  expect(requests).toBe(0);
-
   const response = page.waitForResponse((reply) => new URL(reply.url()).pathname === whiteboardsPath);
-  await summary.click();
+  await openLibrary(page, tutor);
   expect((await response).ok()).toBe(true);
-  const empty = section.getByText('Save a whiteboard during a video lesson and it will appear here.');
-  await expect(empty).toBeVisible();
-  await pageLoaded(page);
 
-  await summary.click();
-  await expect(section).toHaveJSProperty('open', false);
+  const navigation = page.getByRole('navigation', { name: 'Library sections' });
+  const tab = navigation.getByRole('link', { name: 'Whiteboards' });
+  await expect(tab).toBeVisible();
+  await tab.click();
+  const empty = page.getByText('Save a whiteboard during a video lesson and it will appear here.');
+  await expect(empty).toBeVisible();
+
+  await navigation.getByRole('link', { name: 'Files' }).click();
   await expect(empty).toBeHidden();
+  await expect(navigation.getByRole('link', { name: 'Files' })).toHaveAttribute('aria-current', 'page');
   await pageLoaded(page);
+});
+
+test('library search keeps its starting folder when switching types', async ({ page, deployment }) => {
+  const tutor = await seedVerifiedUser(deployment, 'Library Search Tutor', 'en');
+  const folderId = await createFolder(deployment, tutor, 'Practice');
+  await createTemplate(deployment, tutor, 'Ёлка — задания', folderId);
+  await openLibrary(page, tutor);
+  await items(page).getByRole('link', { name: 'Practice', exact: true }).click();
+
+  const search = page.getByRole('searchbox', { name: 'Search the library' });
+  await search.fill('елка -');
+  await page.waitForURL((url) => url.searchParams.get('q') === 'елка -' && url.searchParams.get('folder') === folderId);
+
+  const navigation = page.getByRole('navigation', { name: 'Library sections' });
+  await navigation.getByRole('link', { name: 'Whiteboards' }).click();
+  await page.waitForURL((url) => url.searchParams.get('view') === 'boards');
+  await navigation.getByRole('link', { name: 'Homework templates' }).click();
+  await page.waitForURL((url) => url.searchParams.get('view') === 'templates');
+
+  await page.getByRole('button', { name: 'Clear the search', exact: true }).click();
+
+  await expect(page.getByRole('navigation', { name: 'Folder path' }).getByText('Practice')).toBeVisible();
+  await expect(items(page).getByRole('link', { name: 'Ёлка — задания', exact: true })).toBeVisible();
 });
 
 test.describe('library folders', () => {

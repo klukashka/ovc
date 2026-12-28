@@ -60,6 +60,8 @@ The legal document addresses and links below follow [ADR-0024](../../../docs/dec
 
 ## Tutor addresses
 
+The tutor's Library and Homework have separate sidebar entries. On a phone, Library is in More, and Homework remains in the bottom bar.
+
 | Address | Page |
 |---|---|
 | `/today` | Today (home) |
@@ -70,7 +72,7 @@ The legal document addresses and links below follow [ADR-0024](../../../docs/dec
 | `/students/{id}` | Student card |
 | `/groups`, `/groups/{id}` | Groups, group page |
 | `/finances` | Tutor balances, optionally filtered by debt |
-| `/homework/library?folder=&q=` | Library; from slice 8. `folder` and `q` are not sent together: a search ignores the folder, and an unknown folder shows Not found |
+| `/homework/library?view=templates\|files\|boards&folder=&q=` | Library; All when `view` is omitted. A search ignores the folder, and an unknown folder shows Not found |
 | `/homework/new-task` | New task: write a task with attachments and questions and issue it on one page ([the one-page task](../../specs/homework.md#the-one-page-task)); an unconfirmed tutor sees the "Confirm your email" notice in its place (interface rework stage, specified 2026-11-23 by change U1b, pending owner review; built by H1 on 2026-11-24, pending owner review) |
 | `/homework/issue?template=` | Issue, a page at every width instead of the dialog; a template that is not the tutor's, deleted or not ready shows Not found or its completeness problems as the dialog did (interface rework stage, specified 2026-11-23 by change U1b, pending owner review; built by change U2) |
 | `/homework/templates/{id}` | Builder; from slice 8. "New assignment" in the library creates a template titled with the localised "New assignment" and opens it here; a deleted or foreign template shows Not found |
@@ -78,7 +80,7 @@ The legal document addresses and links below follow [ADR-0024](../../../docs/dec
 | `/homework/issued/{id}` | Issue page with its submissions; from slice 9. The Analytics tab comes after the MVP; a foreign or unknown issue shows Not found |
 | `/homework/review?issue=&group=&student=` | Needs checking; from slice 9. A filter the API refuses shows "This filter is not available." |
 | `/homework/review/{submissionId}?issue=&group=&student=` | Review; from slice 9. The filters are the queue's, kept for "Back to the queue" and "Next submission"; a submission of another tutor shows Not found |
-| `/bank?bank=shared\|own` | [Task bank](pages.md#task-bank), in the Homework section as its tab «Банк заданий» (built by change B5a, pending owner review); `shared` when no bank is given; an unconfirmed tutor sees the "Confirm your email" notice in its place (task bank stage, designed by change B2, pending implementation and owner review) |
+| `/bank?bank=shared\|own` | [Task bank](pages.md#task-bank), in the Library section as its tab «Банк заданий» (built by change B5a, pending owner review); `shared` when no bank is given; an unconfirmed tutor sees the "Confirm your email" notice in its place (task bank stage, designed by change B2, pending implementation and owner review) |
 | `/bank/tasks/new`, `/bank/tasks/{id}` | [Own-bank task editor](pages.md#own-bank-task-editor); a task that is not the tutor's, or deleted, shows Not found (task bank stage, designed by change B2, pending implementation and owner review) |
 | `/bank/basket` | [Basket and variants](pages.md#basket-and-variants) (task bank stage, designed by change B2 and built by B5b, pending owner review) |
 | `/messages`, `/messages/{channelId}` | Messages |
