@@ -89,6 +89,10 @@ export async function pasteBoard(provider, snapshot, signal, progress) {
   for (let index = progress.next; index < snapshot.pages.length; index += 1) {
     const { content } = snapshot.pages[index];
     const editor = await selectPage(provider, index + 1, signal, progress.presentation);
+    signal.throwIfAborted();
+    if (provider.presentation() !== progress.presentation || provider.currentPage() !== index + 1) {
+      throw new BoardFailure('failed');
+    }
     if (content.shapes.length > 0) {
       if (!progress.pending) {
         progress.pending = { ids: insertPage(provider, editor, content) };

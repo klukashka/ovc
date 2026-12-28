@@ -1126,6 +1126,10 @@ type Whiteboard struct {
 	SourceLessonID *domain.LessonID
 	Title          string
 	CreatedAt      time.Time
+	ID             domain.WhiteboardID
+	Revision       int64
+	IsCopy         bool
+	CopiedFromID   *domain.WhiteboardID
 }
 
 type WhiteboardRoomSession struct {

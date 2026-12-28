@@ -484,7 +484,7 @@ From F6b `POST /uploads?context=receipt&scope=relationship:<id>` uses [receipt r
 
 ## Files
 
-The confirmed owning tutor can call `GET /library/whiteboards` for up to 100 saved boards in newest-first order. The response uses `Cache-Control: no-store` and contains only the board `id`, `title` and `created_at`. A tutor receives only their own entries. Other audiences receive `not_found`. Snapshot reads and saves use the separate [BBB bridge](realtime-and-video.md#whiteboard-room-authorisation).
+The confirmed tutor can call `GET /library/whiteboards` for up to 200 owned boards in newest-first order. Its entries carry `id`, `title` and `created_at`, with `is_copy: true` for a retained lesson copy. `GET /library/whiteboards/{id}` returns `{revision, title, snapshot}` to the confirmed owner only. `PUT /library/whiteboards/{id}` accepts the same fields and returns the new revision. An out-of-date revision returns 409 and leaves both stored boards and the current revision untouched. An unverified tutor gets 403, a student or an authenticated non-owner gets 404. Every successful reply uses `Cache-Control: no-store`. The snapshot contains editor state without object-store URLs or providers' credentials. The editor allows up to four concurrent requests per operation and one per tutor per operation in a process. `DELETE /library/whiteboards/{id}` returns 204 for an owned lesson copy and 404 for an original, a missing copy or a copy owned by another tutor. A save also uses the library upload-intent and byte quotas.
 
 Behavior: [files](files.md).
 

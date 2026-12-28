@@ -241,7 +241,13 @@ func (s *Service) admitUpload(
 	if err != nil {
 		return err
 	}
-	if use.FileUsageBytes+use.PendingBytes >= use.FileQuotaBytes {
+	credit, err := target.replacementCredit(ctx, repos, opened.tutor)
+	if err != nil {
+		return err
+	}
+	used := use.FileUsageBytes + use.PendingBytes
+	if (target.replacement == nil && used >= use.FileQuotaBytes) ||
+		(target.replacement != nil && used+reserved-credit > use.FileQuotaBytes) {
 		return s.quotaRefusal(ctx, opened)
 	}
 	return nil
@@ -545,7 +551,7 @@ func (s *Service) settleUpload(ctx context.Context, target uploadTarget, opened 
 			refusal = err
 			return s.discardLocked(ctx, repos, opened, true, now)
 		}
-		if err := s.exactChecks(ctx, repos, target.policy, opened, content.size, now); err != nil {
+		if err := s.exactChecks(ctx, repos, target, opened, content.size, now); err != nil {
 			if !refusalOfChecks(err) {
 				return err
 			}
@@ -592,7 +598,8 @@ func (s *Service) settleUpload(ctx context.Context, target uploadTarget, opened 
 	return refusal
 }
 
-func (s *Service) exactChecks(ctx context.Context, repos repositories.Repositories, policy uploadPolicy, opened openUpload, size int64, now time.Time) error {
+func (s *Service) exactChecks(ctx context.Context, repos repositories.Repositories, target uploadTarget, opened openUpload, size int64, now time.Time) error {
+	policy := target.policy
 	excluded := opened.id
 	if daily, counted := policy.dailyCap(opened); counted {
 		day := utcDay(opened.created)
@@ -624,7 +631,11 @@ func (s *Service) exactChecks(ctx context.Context, repos repositories.Repositori
 	if err != nil {
 		return err
 	}
-	if use.FileUsageBytes+use.PendingBytes+size > use.FileQuotaBytes {
+	credit, err := target.replacementCredit(ctx, repos, opened.tutor)
+	if err != nil {
+		return err
+	}
+	if use.FileUsageBytes+use.PendingBytes+size-credit > use.FileQuotaBytes {
 		return s.quotaRefusal(ctx, opened)
 	}
 	return nil

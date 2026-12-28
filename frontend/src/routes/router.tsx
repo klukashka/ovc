@@ -35,6 +35,10 @@ const financesPage = lazyPage(
 const groupsPage = lazyPage(async () => (await import('../features/groups/GroupsPage.tsx')).GroupsPage, 'fluid');
 const groupPage = lazyPage(async () => (await import('../features/groups/GroupPage.tsx')).GroupPage);
 const libraryPage = lazyPage(async () => (await import('../features/library/LibraryPage.tsx')).LibraryPage, 'fluid');
+const boardEditorPage = lazyPage(
+  async () => (await import('../features/library/boards/BoardEditorPage.tsx')).BoardEditorPage,
+  'fluid',
+);
 const builderPage = lazyPage(async () => (await import('../features/builder/BuilderPage.tsx')).BuilderPage);
 const bankPage = lazyPage(async () => (await import('../features/bank/BankPage.tsx')).BankPage, 'fluid');
 const ownTaskEditorPage = lazyPage(async () => (await import('../features/bank/OwnTaskEditor.tsx')).OwnTaskEditorPage);
@@ -102,6 +106,7 @@ export const tutorPages: RouteObject[] = [
   page('/groups/:groupId', 'page.group', groupPage),
   page('/schedule/new', 'page.newLesson', newLessonPage),
   page('/homework/library', 'page.library', libraryPage),
+  page('/homework/library/whiteboards/:boardId', 'page.library', boardEditorPage),
   page('/homework/issue', 'page.issueAssignment', issueAssignmentPage),
   page('/homework/new-task', 'page.newTask', newTaskPage),
   page('/homework/templates/:templateId', 'page.builder', builderPage),

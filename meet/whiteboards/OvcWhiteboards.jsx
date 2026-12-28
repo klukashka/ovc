@@ -1,37 +1,55 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './ovc-whiteboards.css';
 import { BoardFailure, captureBoard, pasteBoard } from './editor-boards';
 
 let roomProof = '';
+let importSession = null;
+let pendingImports = new Map();
+
+function importsFor(session) {
+  if (session !== importSession) {
+    importSession = session;
+    pendingImports = new Map();
+  }
+  return pendingImports;
+}
 window.addEventListener('message', (event) => {
   const expected = window.meetingClientSettings?.public?.whiteboard?.ovcLibraryOrigin;
   if (!expected || event.origin !== expected || event.data?.type !== 'ovc-room-board-proof' ||
       typeof event.data.proof !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(event.data.proof)) return;
   roomProof = event.data.proof;
 });
-window.addEventListener('pagehide', () => { roomProof = ''; });
+window.addEventListener('pagehide', () => {
+  roomProof = '';
+  importSession = null;
+  pendingImports = new Map();
+});
 
 const labels = {
   ru: {
     trigger: 'Доска', save: 'Сохранить в библиотеку', open: 'Открыть доску', title: 'Название доски',
     close: 'Закрыть', working: 'Подождите…', saved: 'Доска сохранена', opened: 'Копия открыта',
+    openedTemporary: 'Копия открыта в комнате. В библиотеке достигнут лимит сохранённых копий.',
     empty: 'Сохранённых досок пока нет', unsupported: 'Сохранить можно текст, фигуры и штрихи.',
     display: 'Открыть копию', failed: 'Действие не удалось. Проверьте, что урок ещё идёт, и попробуйте снова.',
     space: 'В текущей презентации недостаточно страниц для этой копии.',
     quota: 'В библиотеке больше нет места для новых досок.',
     rejoin: 'Чтобы открыть библиотеку, войдите в комнату из расписания OVC.',
     retryPages: 'Часть страниц открыта. Выберите эту доску ещё раз, чтобы продолжить.',
+    originalChanged: 'В этой презентации остались страницы предыдущего открытия. Продолжите с той же версией доски или выберите новую презентацию.',
     pageNotice: 'При сохранении страницы переключаются у всех участников.',
   },
   en: {
     trigger: 'Whiteboard', save: 'Save to library', open: 'Open whiteboard', title: 'Whiteboard title',
     close: 'Close', working: 'Please wait…', saved: 'Whiteboard saved', opened: 'Copy opened',
+    openedTemporary: 'The copy is open in the room. The library has reached its saved copy limit.',
     empty: 'You have no saved whiteboards yet', unsupported: 'You can save text, shapes and pen strokes.',
     display: 'Open a copy', failed: 'The action failed. Check that the lesson is still running and try again.',
     space: 'This presentation does not have enough pages for the copy.',
     quota: 'The library has no room for another whiteboard.',
     rejoin: 'Join the room from your OVC schedule to use the whiteboard library.',
     retryPages: 'Some pages opened. Choose the same whiteboard again to continue.',
+    originalChanged: 'This presentation contains pages from an earlier opening. Continue with the same board revision or use a new presentation.',
     pageNotice: 'Saving switches pages for everyone in the room.',
   },
 };
@@ -51,7 +69,12 @@ async function boardRequest(sessionToken, action, fields, signal) {
     if (result.status === 422) throw new BoardFailure('unsupported');
     throw new BoardFailure('failed');
   }
-  return result.json();
+  const data = await result.json();
+  return action === 'open' ? {
+    snapshot: data,
+    copy: result.headers.get('X-OVC-Board-Id'),
+    retained: result.headers.get('X-OVC-Board-Retained') !== 'false',
+  } : data;
 }
 
 export default function OvcWhiteboards({ locale, provider, darkTheme, enabled = true }) {
@@ -63,13 +86,14 @@ export default function OvcWhiteboards({ locale, provider, darkTheme, enabled = 
   const [title, setTitle] = useState('');
   const running = useRef(null);
   const opener = useRef(null);
-  const openings = useRef(new Map());
 
-  useEffect(() => () => running.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (!enabled) running.current?.abort();
+    return () => running.current?.abort();
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) {
-      running.current?.abort();
       setView(null);
       setNotice(null);
     }
@@ -121,22 +145,41 @@ export default function OvcWhiteboards({ locale, provider, darkTheme, enabled = 
   function open(board) {
     void run(async (signal) => {
       const presentation = provider.presentation();
-      const snapshot = await boardRequest(provider.sessionToken(), 'open', { board }, signal);
-      if (presentation !== provider.presentation()) throw new BoardFailure('failed');
-      const key = `${presentation}:${board}`;
-      const progress = openings.current.get(key) ?? { next: 0, presentation };
-      openings.current.set(key, progress);
+      const session = provider.sessionToken();
+      const { snapshot, copy, retained } = await boardRequest(session, 'open', { board }, signal);
+      if (presentation !== provider.presentation() || session !== provider.sessionToken()) throw new BoardFailure('failed');
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(snapshot)));
+      signal.throwIfAborted();
+      const revision = new Uint8Array(hash).join('.');
+      if (session !== provider.sessionToken()) throw new BoardFailure('failed');
+      const openings = importsFor(session);
+      const previous = openings.get(presentation);
+      const alias = previous !== undefined && (previous.source === board || previous.copy === board ||
+        (copy !== null && previous.copy === copy));
+      if (previous !== undefined && (!alias || revision !== previous.revision)) throw new BoardFailure('originalChanged');
+      if (previous?.active) throw new BoardFailure('retryPages');
+      const progress = previous ?? { next: 0, presentation, revision, source: board, copy };
+      if (copy !== null) progress.copy = copy;
+      progress.active = true;
+      openings.set(presentation, progress);
       try {
-        await pasteBoard(provider, snapshot, signal, progress);
+        const guardedProvider = {
+          ...provider,
+          presentation: () => provider.sessionToken() === session ? provider.presentation() : null,
+        };
+        await pasteBoard(guardedProvider, snapshot, signal, progress);
       } catch (error) {
         if (progress.next > 0 || progress.pending) throw new BoardFailure('retryPages');
-        openings.current.delete(key);
+        openings.delete(presentation);
         throw error;
+      } finally {
+        progress.active = false;
       }
-      openings.current.delete(key);
-    }, () => {
+      openings.delete(presentation);
+      return retained;
+    }, (retained) => {
       setView(null);
-      setNotice('opened');
+      setNotice(retained ? 'opened' : 'openedTemporary');
       opener.current?.focus();
     });
   }
@@ -173,7 +216,7 @@ export default function OvcWhiteboards({ locale, provider, darkTheme, enabled = 
               <button type="submit" disabled={busy || !title.trim()}>{text.save}</button>
             </form>
           )}
-          {view === 'open' && !busy && (!notice || notice === 'retryPages') && (items.length === 0 ? <p>{text.empty}</p> : (
+          {view === 'open' && !busy && (!notice || notice === 'retryPages' || notice === 'originalChanged') && (items.length === 0 ? <p>{text.empty}</p> : (
             <ul>{items.map((item) => (
               <li key={item.id}>
                 <button type="button" onClick={() => open(item.id)}>
