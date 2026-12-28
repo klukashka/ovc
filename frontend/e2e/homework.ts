@@ -1,3 +1,5 @@
+import type { Locator, Page } from '@playwright/test';
+
 import { randomUUID } from 'node:crypto';
 
 import { type TestAccount, testNetAddress } from './accounts.ts';
@@ -227,4 +229,32 @@ export async function withdrawThroughTheApi(
   issueId: string,
 ): Promise<void> {
   await send(deployment, tutor, 'POST', `/issues/${issueId}/withdraw`, 200);
+}
+
+const renameLabels = {
+  en: { rename: 'Rename assignment', title: 'Title', save: 'Save' },
+  ru: { rename: 'Переименовать задание', title: 'Название', save: 'Сохранить' },
+} as const;
+
+export function renameAssignmentButton(page: Page, language: keyof typeof renameLabels = 'en'): Locator {
+  return page.getByRole('button', { name: renameLabels[language].rename, exact: true });
+}
+
+export function assignmentTitleField(page: Page, language: keyof typeof renameLabels = 'en'): Locator {
+  const labels = renameLabels[language];
+  return page.getByRole('dialog', { name: labels.rename }).getByRole('textbox', { name: labels.title, exact: true });
+}
+
+export async function renameAssignment(
+  page: Page,
+  title: string,
+  language: keyof typeof renameLabels = 'en',
+): Promise<void> {
+  const labels = renameLabels[language];
+  await renameAssignmentButton(page, language).click();
+  await assignmentTitleField(page, language).fill(title);
+  await page
+    .getByRole('dialog', { name: labels.rename })
+    .getByRole('button', { name: labels.save, exact: true })
+    .click();
 }

@@ -1305,7 +1305,7 @@ async function sweepHomeworkPages(page: Page, pages: readonly SweptPage[]): Prom
 }
 
 function titleFieldOf(page: Page): Locator {
-  return page.getByRole('textbox', { name: 'Title', exact: true });
+  return page.getByRole('button', { name: 'Rename assignment', exact: true });
 }
 
 function markCheckedOf(page: Page): Locator {

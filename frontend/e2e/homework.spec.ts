@@ -825,7 +825,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
 
     await page.reload();
 
-    await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Rename assignment', exact: true })).toBeVisible();
     await expect(page.getByText('Add an accepted answer', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/homework/templates/${template.id}$`));
   });
@@ -848,7 +848,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     diagnostics.expectFailure({ method: 'POST', path: '/api/v1/issues', status: 409 });
     await page.getByRole('button', { name: 'Issue', exact: true }).click();
     await page.getByRole('link', { name: 'Open in the builder', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Title', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Rename assignment', exact: true }).waitFor();
 
     await page.goBack();
 

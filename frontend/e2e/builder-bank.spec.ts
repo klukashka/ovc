@@ -1,3 +1,4 @@
+import { assignmentTitleField, renameAssignment, renameAssignmentButton } from './homework.ts';
 import type { Locator, Page, Request, Response } from '@playwright/test';
 
 import { type TestAccount, signInThroughTheApi } from './accounts.ts';
@@ -72,12 +73,8 @@ function isTemplateSave(response: Response, templateId: string): boolean {
 async function openBuilder(page: Page, tutor: TestAccount, templateId: string): Promise<void> {
   await signInThroughTheApi(page, tutor);
   await page.goto(`/homework/templates/${templateId}`);
-  await titleField(page).waitFor();
+  await renameAssignmentButton(page, 'ru').waitFor();
   await page.getByRole('button', { name: 'Добавить блок', exact: true }).click();
-}
-
-function titleField(page: Page): Locator {
-  return page.getByRole('textbox', { name: 'Название', exact: true });
 }
 
 function entry(page: Page): Locator {
@@ -488,8 +485,10 @@ test.describe('лист «Из банка заданий» в конструкт
     await sheet(page).getByRole('button', { name: 'Обновить', exact: true }).click();
 
     await expect(sheet(page)).toBeHidden();
-    await expect(titleField(page)).toBeFocused();
-    await expect(titleField(page)).toHaveValue('Вариант с другого устройства');
+    await expect(renameAssignmentButton(page, 'ru')).toBeFocused();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Вариант с другого устройства', exact: true }),
+    ).toBeVisible();
   });
 });
 
@@ -530,18 +529,13 @@ test.describe('открытие листа и картинки в нём', () =>
     await expect(sheet(page)).toHaveCount(0);
   });
 
-  test('«Из банка заданий» with a blank title keeps the sheet closed and focuses the title', async ({
-    page,
-    deployment,
-  }) => {
+  test('an empty rename keeps the bank drawer closed and the title focused', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     const template = await createInstructionTemplate(deployment, tutor, 'Вариант', 1);
     await openBuilder(page, tutor, template.id);
-    await titleField(page).fill('');
+    await renameAssignment(page, '', 'ru');
 
-    await entry(page).click();
-
-    await expect(titleField(page)).toBeFocused();
+    await expect(assignmentTitleField(page, 'ru')).toBeFocused();
     await expect(sheet(page)).toHaveCount(0);
   });
 
