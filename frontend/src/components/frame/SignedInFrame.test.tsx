@@ -351,6 +351,7 @@ for (const layout of [true, 'rail'] as const) {
     expect(sidebar.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Сегодня',
       'Расписание',
+      'Библиотека',
       'Задания',
       'Ученики',
       'Группы',
@@ -358,6 +359,8 @@ for (const layout of [true, 'rail'] as const) {
       'Финансы',
       'Настройки',
     ]);
+    expect(sidebar.getByRole('link', { name: 'Библиотека' }).getAttribute('href')).toBe('/homework/library');
+    expect(sidebar.getByRole('link', { name: 'Задания' }).getAttribute('href')).toBe('/homework/issued');
     for (const item of sidebar.getAllByRole('listitem')) {
       expect([...item.children]).toEqual([within(item).getByRole('link')]);
     }
@@ -618,7 +621,7 @@ describe('the phone frame', () => {
 
     expect(linkLabels(bar)).toEqual(['Today', 'Schedule', 'Homework', 'Chats']);
     expect(within(bar).getByRole('link', { name: 'Homework' }).getAttribute('aria-label')).toBeNull();
-    expect(linkLabels(sheet())).toEqual(['Students', 'Groups', 'Finances', 'Settings']);
+    expect(linkLabels(sheet())).toEqual(['Library', 'Students', 'Groups', 'Finances', 'Settings']);
   });
 
   test('a page the sheet lists marks its sheet row current and no bar link', async () => {

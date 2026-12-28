@@ -1,6 +1,6 @@
 import { FakeChatServer } from './fakeChat.ts';
 import { type FakeGroupSeed, FakeGroupServer, type GroupCandidate } from './fakeGroups.ts';
-import { type FakeLibrarySeed, FakeLibraryServer, type SeededFakeLibrary } from './fakeLibrary.ts';
+import { type FakeLibrarySeed, FakeLibraryServer, type SeededFakeLibrary, whiteboardsPath } from './fakeLibrary.ts';
 import {
   type PublishedLesson,
   type FeedbackSeenRequest,
@@ -459,7 +459,7 @@ function fakeAudienceRefusal(method: string, path: string, caller: Me): Response
     (path.startsWith(submissionPathPrefix) && caller.role === 'student') ||
     (method === 'GET' &&
       (path === calendarPath || path === '/api/v1/tutors' || path === homePath || path === tutorCodePath)) ||
-    path.startsWith('/api/v1/library') ||
+    (path.startsWith('/api/v1/library') && path !== whiteboardsPath) ||
     (method === 'GET' &&
       (path === '/api/v1/channels' ||
         path === '/api/v1/channels/unread' ||

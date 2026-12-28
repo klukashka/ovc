@@ -323,7 +323,7 @@ test.describe('below 768 px', () => {
 
     await bottomBar(page).getByRole('button', { name: 'Ещё' }).click();
 
-    await expect(moreSheet(page).getByRole('link', { name: 'Ученики' })).toBeFocused();
+    await expect(moreSheet(page).getByRole('link', { name: 'Библиотека' })).toBeFocused();
     const sizes = await page.evaluate(() => {
       const frame = [
         ...document.querySelectorAll('header, nav[aria-label="Основная навигация"], dialog[aria-label="Ещё"]'),
@@ -377,7 +377,7 @@ test.describe('below 768 px', () => {
 
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
 
-    await expect(moreSheet(page).getByRole('link', { name: 'Ученики' })).toBeFocused();
+    await expect(moreSheet(page).getByRole('link', { name: 'Библиотека' })).toBeFocused();
   });
 
   test('Tab from the sheet’s Sign out stays inside the sheet on Close', async ({ signedInPage: page }) => {

@@ -773,3 +773,37 @@ func TestLibraryWritesWaitForAReclaimOnTheUserRow(t *testing.T) {
 		t.Fatal("the squatter's write landed after the reclaim")
 	}
 }
+
+func TestLibraryKindFiltersBeforePagination(t *testing.T) {
+	t.Parallel()
+	h := newFlowHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	first := h.createMaterial(t, token, h.pendingLibraryFile(t, tutor, 49, 1, 10), "Algebra A", nil)
+	second := h.createMaterial(t, token, h.pendingLibraryFile(t, tutor, 49, 2, 10), "Algebra C", nil)
+	template := h.createTemplate(t, token, "Algebra B", nil)
+
+	invalid := h.libraryAnswer(t, token, url.Values{"kind": {"task"}})
+	if invalid.status != http.StatusUnprocessableEntity {
+		t.Fatalf("an unknown kind answered %s", describe(invalid))
+	}
+
+	query := url.Values{"kind": {"material"}, "q": {"algebra"}, "limit": {"1"}}
+	page := h.libraryPage(t, token, query)
+	if !slices.Equal(itemIDs(page.Items), []string{first.ID}) || page.NextCursor == nil {
+		t.Fatalf("first page: %+v", page)
+	}
+	query.Set("cursor", *page.NextCursor)
+	page = h.libraryPage(t, token, query)
+	if !slices.Equal(itemIDs(page.Items), []string{second.ID}) || page.NextCursor != nil {
+		t.Fatalf("second page: %+v", page)
+	}
+
+	page = h.libraryPage(t, token, url.Values{"kind": {"template"}, "q": {"algebra"}, "limit": {"1"}})
+	if !slices.Equal(itemIDs(page.Items), []string{template.ID}) {
+		t.Fatalf("templates: %+v", page)
+	}
+	page = h.libraryPage(t, token, url.Values{"q": {"algebra"}})
+	if !slices.Equal(itemIDs(page.Items), []string{first.ID, template.ID, second.ID}) {
+		t.Fatalf("all kinds: %+v", page)
+	}
+}

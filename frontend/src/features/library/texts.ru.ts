@@ -1,6 +1,14 @@
 import type { LibraryTexts } from './texts.ts';
 
 export const libraryTexts: LibraryTexts = {
+  navigation: 'Разделы библиотеки',
+  allTab: 'Всё',
+  templatesTab: 'Домашние задания',
+  filesTab: 'Файлы',
+  boardsTab: 'Доски',
+  bankTab: 'Банк заданий',
+  templatesEmpty: 'Здесь пока нет шаблонов заданий',
+  templatesHint: 'Сохранённые задания для повторной выдачи ученикам и группам.',
   root: 'Библиотека',
   whiteboards: 'Доски',
   whiteboardsEmpty: 'Сохраните доску во время видеоурока, и она появится здесь.',
