@@ -369,6 +369,8 @@ FR-6. Built in slice 8 from `GET /library`, `GET /library/folders` and the libra
 - **Phone** (slice 10 change G0, page group G4, pending owner review): the header keeps "Create" and the menu "More library actions" (R7a, pending owner review); the folder drop-down stands above the items, as below 1024 px, and the folder path and the search each sit on their own row (redesign R19, pending owner review); the table keeps the Name column, with the kind and the date under the name, and each row's menu on a 44 px target.
 - **Phone, interface rework stage** (pending owner review): the desktop rework of the interface rework stage does not change this section; its phone design is deferred by the owner's decision of 2026-11-23.
 
+- **Board editor.** A board title in the Boards view opens its editable original. A retained lesson copy is marked separately and can be deleted from its own row after confirmation. Cancel returns focus to the row action, and deletion focuses the nearest remaining board or the page heading. The editor fits the saved objects within the canvas, keeps the page controls reachable and offers text, pen and basic shapes. Save checks the current revision. Leaving with unsaved changes offers to stay or discard the draft. See the [board editor reference](../../research/ui-reference-board-editor-2026-12-28.md).
+
 ### Builder
 
 FR-7, FR-8.1. Built in slice 8 at `/homework/templates/{id}` from `GET`, `PUT` and `/student-view` of [templates](../../specs/homework.md#templates); Issue arrives with slice 9 (pending owner review), as the bullet on issuing below describes.

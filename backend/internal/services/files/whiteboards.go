@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 	"ovc/backend/internal/repositories"
 	"ovc/backend/internal/services/accounts"
@@ -76,7 +77,7 @@ func (s *Service) SaveRoomWhiteboard(ctx context.Context, guard WhiteboardRoomGu
 		if err != nil {
 			return err
 		}
-		if count >= maxWhiteboardsPerTutor {
+		if count.Originals >= maxWhiteboardsPerTutor {
 			return ErrWhiteboardLimit
 		}
 		attachment, err := repos.Attachments.Lock(ctx, uploaded.ID)
@@ -98,7 +99,7 @@ func (s *Service) SaveRoomWhiteboard(ctx context.Context, guard WhiteboardRoomGu
 		if !charged {
 			return ErrQuotaExceeded
 		}
-		entry = WhiteboardEntry{AttachmentID: uploaded.ID, Title: title, CreatedAt: room.Now}
+		entry = WhiteboardEntry{ID: domain.WhiteboardID(uploaded.ID), Title: title, CreatedAt: room.Now}
 		return nil
 	})
 	if err != nil {
@@ -107,51 +108,136 @@ func (s *Service) SaveRoomWhiteboard(ctx context.Context, guard WhiteboardRoomGu
 	return entry, nil
 }
 
-func (s *Service) OpenRoomWhiteboard(ctx context.Context, guard WhiteboardRoomGuard, id domain.AttachmentID) ([]byte, error) {
-	load := func(object *repositories.WhiteboardObject) meetings.TutorBoardTransaction {
-		return func(ctx context.Context, repos repositories.Repositories, room meetings.TutorBoardRoom) error {
-			found, err := repos.Whiteboards.Object(ctx, room.Tutor, id)
-			if errors.Is(err, repositories.ErrNotFound) {
-				return ErrNotFound
-			}
-			if err != nil {
-				return err
-			}
-			*object = found
+type WhiteboardRevision struct {
+	Title    string
+	Number   int64
+	Snapshot []byte
+}
+
+type whiteboardReader func(context.Context) (repositories.WhiteboardObject, error)
+
+func whiteboardObject(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, id domain.WhiteboardID) (repositories.WhiteboardObject, error) {
+	object, err := repos.Whiteboards.Object(ctx, tutor, id)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return repositories.WhiteboardObject{}, ErrNotFound
+	}
+	return object, err
+}
+
+type RoomWhiteboardSnapshot struct {
+	ID       domain.WhiteboardID
+	Snapshot []byte
+	Retained bool
+}
+
+func (s *Service) OpenRoomWhiteboard(ctx context.Context, guard WhiteboardRoomGuard, id domain.WhiteboardID) (RoomWhiteboardSnapshot, error) {
+	var copyID domain.WhiteboardID
+	var needsCopy bool
+	err := guard(ctx, func(ctx context.Context, repos repositories.Repositories, room meetings.TutorBoardRoom) error {
+		original, err := whiteboardObject(ctx, repos, room.Tutor, id)
+		if err != nil {
+			return err
+		}
+		if original.IsCopy && original.SourceLessonID != nil && *original.SourceLessonID == room.Lesson {
+			copyID = id
 			return nil
 		}
+		copyID, err = repos.Whiteboards.LessonCopy(ctx, room.Tutor, room.Lesson, id)
+		if errors.Is(err, repositories.ErrNotFound) {
+			copyID, needsCopy = id, true
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		return RoomWhiteboardSnapshot{}, err
 	}
-	var object repositories.WhiteboardObject
-	if err := guard(ctx, load(&object)); err != nil {
-		return nil, err
+	revision, err := s.openWhiteboard(ctx, func(ctx context.Context) (repositories.WhiteboardObject, error) {
+		var entry repositories.WhiteboardObject
+		err := guard(ctx, func(ctx context.Context, repos repositories.Repositories, room meetings.TutorBoardRoom) error {
+			var err error
+			entry, err = whiteboardObject(ctx, repos, room.Tutor, copyID)
+			return err
+		})
+		return entry, err
+	})
+	if err != nil {
+		return RoomWhiteboardSnapshot{}, err
+	}
+	if !needsCopy {
+		return RoomWhiteboardSnapshot{ID: copyID, Snapshot: revision.Snapshot, Retained: true}, nil
+	}
+	return s.keepRoomWhiteboardCopy(ctx, guard, id, revision)
+}
+
+func (s *Service) keepRoomWhiteboardCopy(
+	ctx context.Context, guard WhiteboardRoomGuard, id domain.WhiteboardID, revision WhiteboardRevision,
+) (RoomWhiteboardSnapshot, error) {
+	result := RoomWhiteboardSnapshot{ID: id, Snapshot: revision.Snapshot}
+	err := guard(ctx, func(ctx context.Context, repos repositories.Repositories, room meetings.TutorBoardRoom) error {
+		original, err := whiteboardObject(ctx, repos, room.Tutor, id)
+		if err != nil {
+			return err
+		}
+		if original.Revision != revision.Number {
+			return ErrWhiteboardRevision
+		}
+		_, err = repos.Whiteboards.LessonCopy(ctx, room.Tutor, room.Lesson, id)
+		if err == nil {
+			return ErrWhiteboardRevision
+		}
+		if !errors.Is(err, repositories.ErrNotFound) {
+			return err
+		}
+		count, err := repos.Whiteboards.Count(ctx, room.Tutor)
+		if err != nil || count.Copies >= maxWhiteboardsPerTutor {
+			return err
+		}
+		copyID, err := core.NewID[domain.WhiteboardID](s.deps.Random)
+		if err != nil {
+			return err
+		}
+		if err := repos.Whiteboards.Copy(ctx, room.Tutor, room.Lesson, copyID, id, original.AttachmentID, original.Title, room.Now); err != nil {
+			return err
+		}
+		result.ID, result.Retained = copyID, true
+		return nil
+	})
+	return result, err
+}
+
+func (s *Service) openWhiteboard(ctx context.Context, current whiteboardReader) (WhiteboardRevision, error) {
+	object, err := current(ctx)
+	if err != nil {
+		return WhiteboardRevision{}, err
 	}
 	body, err := s.deps.Objects.Open(ctx, object.StorageKey)
 	if err != nil {
-		return nil, err
+		return WhiteboardRevision{}, err
 	}
 	stored, readErr := io.ReadAll(io.LimitReader(body, boards.MaxStoredSnapshotBytes+1))
 	if err := errors.Join(readErr, body.Close()); err != nil {
-		return nil, err
+		return WhiteboardRevision{}, err
 	}
 	sum := sha256.Sum256(stored)
 	if object.SizeBytes == nil || *object.SizeBytes != int64(len(stored)) || !bytes.Equal(sum[:], object.Sha256) {
-		return nil, ErrWhiteboardObject
+		return WhiteboardRevision{}, ErrWhiteboardObject
 	}
 	snapshot, err := boards.DecodeSnapshot(stored)
 	if err != nil {
-		return nil, err
+		return WhiteboardRevision{}, err
 	}
 	if err := boards.ValidateEditableSnapshot(snapshot); err != nil {
-		return nil, err
+		return WhiteboardRevision{}, err
 	}
-	var current repositories.WhiteboardObject
-	if err := guard(ctx, load(&current)); err != nil {
-		return nil, err
+	latest, err := current(ctx)
+	if err != nil {
+		return WhiteboardRevision{}, err
 	}
-	if current.StorageKey != object.StorageKey {
-		return nil, ErrWhiteboardObject
+	if latest.AttachmentID != object.AttachmentID || latest.Revision != object.Revision {
+		return WhiteboardRevision{}, ErrWhiteboardRevision
 	}
-	return snapshot, nil
+	return WhiteboardRevision{Title: object.Title, Number: object.Revision, Snapshot: snapshot}, nil
 }
 
 func (s *Service) ListRoomWhiteboards(ctx context.Context, guard WhiteboardRoomGuard) ([]WhiteboardEntry, error) {

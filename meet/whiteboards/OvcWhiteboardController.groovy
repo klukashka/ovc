@@ -121,6 +121,16 @@ class OvcWhiteboardController {
                     render status: 502
                 } else {
                     response.status = answer.statusCode()
+                    if (action == 'open' && answer.statusCode() == 200) {
+                        String copy = answer.headers().firstValue('X-OVC-Board-Id').orElse('')
+                        if (copy ==~ /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/) {
+                            response.setHeader('X-OVC-Board-Id', copy)
+                        }
+                        String retained = answer.headers().firstValue('X-OVC-Board-Retained').orElse('')
+                        if (retained == 'true' || retained == 'false') {
+                            response.setHeader('X-OVC-Board-Retained', retained)
+                        }
+                    }
                     response.contentType = 'application/json'
                     response.outputStream.write(answer.body())
                 }
