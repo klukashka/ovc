@@ -34,8 +34,8 @@ import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
 import { issueAssignmentAddress } from '../homework/api.ts';
 import {
+  ConfirmEmailPrompt,
   CreateTaskMenu,
-  HomeworkTabs,
   IssuedNotice,
   homeworkTextLoaders,
   useIssuedResult,
@@ -45,6 +45,7 @@ import {
   type Library,
   type LibraryFolder,
   type LibraryItem,
+  type LibraryKind,
   cutToCodePoints,
   fetchFolders,
   fetchLibraryPage,
@@ -68,12 +69,13 @@ import {
   libraryRowOpener,
   rowKey,
 } from './LibraryDialogs.tsx';
-import { type RowCommand, type RowHandlers, LibraryTable, folderAddress, templateAddress } from './LibraryTable.tsx';
+import { type RowCommand, type RowHandlers, LibraryTable, templateAddress } from './LibraryTable.tsx';
+import { LibraryTabs, type LibraryView, libraryAddress, libraryView } from './LibraryTabs.tsx';
 import { MovedNotice } from './MovedNotice.tsx';
 import { type Moved, forgetOwnTask } from './moveUndo.ts';
 import { libraryTextLoaders } from './texts.ts';
 import { LibraryUpload } from './upload.ts';
-import { WhiteboardLibrary } from './WhiteboardLibrary.tsx';
+import { WhiteboardLibrary, useLibraryWhiteboards } from './WhiteboardLibrary.tsx';
 
 const searchDelayMilliseconds = 300;
 
@@ -120,9 +122,11 @@ function actionRefusal(t: TFunction, state: ActionState): string | null {
 function FolderChoice({
   nodes,
   current,
+  view,
 }: {
   readonly nodes: readonly FolderNode[];
   readonly current: string | null;
+  readonly view: LibraryView;
 }): ReactElement {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -137,7 +141,7 @@ function FolderChoice({
           id={selectId}
           value={current ?? ''}
           onChange={(event) => {
-            void navigate(folderAddress(event.target.value === '' ? null : event.target.value));
+            void navigate(libraryAddress(view, event.target.value === '' ? null : event.target.value));
           }}
           className={selectClass}
         >
@@ -154,7 +158,7 @@ function FolderChoice({
   );
 }
 
-function Breadcrumbs({ library }: { readonly library: Library }): ReactElement {
+function Breadcrumbs({ library, view }: { readonly library: Library; readonly view: LibraryView }): ReactElement {
   const { t } = useTranslation();
   const ancestors = library.path.slice(0, -1);
   const last = library.path.at(-1);
@@ -165,7 +169,7 @@ function Breadcrumbs({ library }: { readonly library: Library }): ReactElement {
           {last === undefined ? (
             <span aria-current="page">{t('library.allFolders')}</span>
           ) : (
-            <Link to={folderAddress(null)} className={linkClass}>
+            <Link to={libraryAddress(view)} className={linkClass}>
               {t('library.allFolders')}
             </Link>
           )}
@@ -173,7 +177,7 @@ function Breadcrumbs({ library }: { readonly library: Library }): ReactElement {
         {ancestors.map((entry) => (
           <li key={entry.id} className="flex items-center gap-1">
             <span aria-hidden="true">›</span>
-            <Link to={folderAddress(entry.id)} dir="auto" className={linkClass}>
+            <Link to={libraryAddress(view, entry.id)} dir="auto" className={linkClass}>
               {entry.name}
             </Link>
           </li>
@@ -296,10 +300,12 @@ function EmptyLibrary({
 
 function NoRows({
   searching,
+  templatesOnly,
   folderActions,
   onClearSearch,
 }: {
   readonly searching: boolean;
+  readonly templatesOnly: boolean;
   readonly folderActions: ReactElement;
   readonly onClearSearch: () => void;
 }): ReactElement {
@@ -311,6 +317,8 @@ function NoRows({
         {t('library.clearSearch')}
       </button>
     </EmptyState>
+  ) : templatesOnly ? (
+    <EmptyState title={t('library.templatesEmpty')} sentence={t('library.templatesHint')} />
   ) : (
     <EmptyState title={t('library.emptyFolder')} sentence={t('library.emptyFolderBody')}>
       {folderActions}
@@ -320,6 +328,7 @@ function NoRows({
 
 function ListBody({
   list,
+  view,
   searching,
   folders,
   items,
@@ -328,11 +337,12 @@ function ListBody({
   handlers,
 }: {
   readonly list: UseInfiniteQueryResult<InfiniteData<Library>>;
+  readonly view: LibraryView;
   readonly searching: boolean;
   readonly folders: readonly LibraryFolder[];
   readonly items: readonly LibraryItem[];
   readonly empty: ReactElement | null;
-  readonly noRows: ReactElement;
+  readonly noRows: ReactElement | null;
   readonly handlers: RowHandlers;
 }): ReactElement {
   const { t } = useTranslation();
@@ -364,19 +374,22 @@ function ListBody({
   if (empty !== null) {
     return empty;
   }
-  if (folders.length === 0 && items.length === 0) {
-    return noRows;
-  }
+  const hasRows = folders.length > 0 || items.length > 0;
   return (
     <div className="flex flex-col gap-4">
-      <LibraryTable
-        label={searching ? t('library.searchResults') : t('library.list')}
-        folders={folders}
-        items={items}
-        me={me}
-        bodyRef={listRef}
-        handlers={handlers}
-      />
+      {hasRows ? (
+        <LibraryTable
+          label={searching ? t('library.searchResults') : t('library.list')}
+          folders={folders}
+          items={items}
+          me={me}
+          bodyRef={listRef}
+          handlers={handlers}
+          view={view}
+        />
+      ) : (
+        noRows
+      )}
       {list.hasNextPage ? (
         <ShowMoreButton
           busy={list.isFetchingNextPage}
@@ -407,12 +420,18 @@ export function LibraryPage(): ReactElement {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const view = libraryView(params);
+  const boardsOnly = view === 'boards';
+  const canListBoards = me.state === 'active' && me.email_verified;
   const folder = params.get('folder');
   const urlQuery = params.get('q');
   const search = urlQuery === null ? null : searchTerm(urlQuery);
   const searching = search !== null;
+  const includeBoards = canListBoards && (boardsOnly || (view === 'all' && (folder === null || searching)));
+  const boards = useLibraryWhiteboards(me.id, search, includeBoards);
   const listFolder = searching ? null : folder;
-  const listKey = libraryListKey(listFolder, search);
+  const kind: LibraryKind | undefined = view === 'templates' ? 'template' : view === 'files' ? 'material' : undefined;
+  const listKey = libraryListKey(listFolder, search, kind);
   const opener = useRef<HTMLElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -434,7 +453,14 @@ export function LibraryPage(): ReactElement {
 
   const list = useInfiniteQuery({
     queryKey: listKey,
-    queryFn: ({ pageParam, signal }) => fetchLibraryPage(client, { folder: listFolder, search }, pageParam, signal),
+    queryFn: ({ pageParam, signal }) =>
+      fetchLibraryPage(
+        client,
+        { folder: listFolder, search, ...(kind === undefined ? {} : { kind }) },
+        pageParam,
+        signal,
+      ),
+    enabled: !boardsOnly,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
     retry: false,
@@ -442,6 +468,7 @@ export function LibraryPage(): ReactElement {
   const folders = useQuery({
     queryKey: libraryFoldersKey,
     queryFn: ({ signal }) => fetchFolders(client, signal),
+    enabled: !boardsOnly,
     retry: false,
   });
   const nodes = folderTree(folders.data ?? []);
@@ -450,7 +477,7 @@ export function LibraryPage(): ReactElement {
   const items: readonly LibraryItem[] = list.data?.pages.flatMap((page) => page.items) ?? [];
   const listError = list.isError ? asApiError(list.error) : null;
   const notFound = listError !== null && list.data === undefined && libraryNotFound(listError, searching);
-  const viewKey = `${listFolder ?? ''}\n${search ?? ''}`;
+  const viewKey = `${view}\n${listFolder ?? ''}\n${search ?? ''}`;
   if (notice !== null && notice.view !== viewKey) {
     setNotice(null);
   }
@@ -716,12 +743,14 @@ export function LibraryPage(): ReactElement {
   }
 
   const rootEmpty =
+    view === 'all' &&
     !searching &&
     folder === null &&
     list.isSuccess &&
     childFolders.length === 0 &&
     items.length === 0 &&
-    !list.hasNextPage;
+    !list.hasNextPage &&
+    (!includeBoards || (boards.isSuccess && boards.data.length === 0));
 
   if (!texts.ready) {
     return (
@@ -742,27 +771,29 @@ export function LibraryPage(): ReactElement {
   return (
     <Page
       width="fluid"
-      action={homeworkTexts.ready ? <CreateTaskMenu opener="library-create" /> : undefined}
+      action={homeworkTexts.ready && !boardsOnly ? <CreateTaskMenu opener="library-create" /> : undefined}
       menu={
-        <ActionMenu
-          label={t('library.moreActions')}
-          busy={createAction.busy}
-          unavailable={createAction.busy}
-          buttonRef={menuButton}
-          items={[
-            { label: t('library.upload'), onChoose: chooseUpload },
-            {
-              label: t('library.newFolder'),
-              onChoose: (): void => {
-                rememberOpener();
-                setDialog({ kind: 'name', subject: { kind: 'newFolder', parentId: folder } });
+        boardsOnly ? undefined : (
+          <ActionMenu
+            label={t('library.moreActions')}
+            busy={createAction.busy}
+            unavailable={createAction.busy}
+            buttonRef={menuButton}
+            items={[
+              { label: t('library.upload'), onChoose: chooseUpload },
+              {
+                label: t('library.newFolder'),
+                onChoose: (): void => {
+                  rememberOpener();
+                  setDialog({ kind: 'name', subject: { kind: 'newFolder', parentId: folder } });
+                },
               },
-            },
-            { label: t('library.blankTemplate'), onChoose: createAssignment },
-          ]}
-        >
-          <MoreIcon />
-        </ActionMenu>
+              { label: t('library.blankTemplate'), onChoose: createAssignment },
+            ]}
+          >
+            <MoreIcon />
+          </ActionMenu>
+        )
       }
     >
       <input
@@ -779,7 +810,7 @@ export function LibraryPage(): ReactElement {
           }
         }}
       />
-      {homeworkTexts.ready ? <HomeworkTabs current="library" /> : null}
+      <LibraryTabs current={view} folder={folder} search={search} />
       {issued === null ? null : <IssuedNotice key={issued.count} issueId={issued.issueId} />}
       {notice?.view !== viewKey ? null : notice.moved === null ? (
         <FocusedNotice
@@ -791,50 +822,60 @@ export function LibraryPage(): ReactElement {
       )}
       {alert?.view !== viewKey ? null : <FormAlert key={alert.count}>{alert.message}</FormAlert>}
       <div aria-busy={homeworkTexts.pending} className="flex min-w-0 flex-col gap-4">
-        {me.state === 'active' && me.email_verified && !searching && folder === null ? (
-          <WhiteboardLibrary key={me.id} account={me.id} />
-        ) : null}
-        <FolderChoice nodes={nodes} current={searching ? null : folder} />
-        <div className="flex flex-col gap-3 desktop:flex-row desktop:items-center desktop:gap-6">
-          {searching || firstPage === undefined ? null : <Breadcrumbs library={firstPage} />}
-          <LibrarySearch urlQuery={search} input={searchInput} onSearch={applySearch} />
-        </div>
-        {list.isError && list.data !== undefined ? (
-          <RefetchFailed
-            error={asApiError(list.error)}
-            onRetry={() => {
-              void list.refetch();
-            }}
-          />
-        ) : null}
-        <ListBody
-          key={viewKey}
-          list={list}
-          searching={searching}
-          folders={childFolders}
-          items={items}
-          empty={rootEmpty ? <EmptyLibrary onChoose={chooseUpload} onFile={acceptFile} /> : null}
-          noRows={
-            <NoRows
+        <LibrarySearch urlQuery={search} input={searchInput} onSearch={applySearch} />
+        {boardsOnly ? (
+          canListBoards ? (
+            <WhiteboardLibrary boards={boards} searching={searching} />
+          ) : (
+            <ConfirmEmailPrompt />
+          )
+        ) : (
+          <>
+            <FolderChoice nodes={nodes} current={searching ? null : folder} view={view} />
+            {searching || firstPage === undefined ? null : <Breadcrumbs library={firstPage} view={view} />}
+            {list.isError && list.data !== undefined ? (
+              <RefetchFailed
+                error={asApiError(list.error)}
+                onRetry={() => {
+                  void list.refetch();
+                }}
+              />
+            ) : null}
+            <ListBody
+              key={viewKey}
+              list={list}
               searching={searching}
-              folderActions={
-                <button type="button" onClick={chooseUpload} className={quietButtonClass}>
-                  {t('library.upload')}
-                </button>
+              view={view}
+              folders={childFolders}
+              items={items}
+              empty={rootEmpty ? <EmptyLibrary onChoose={chooseUpload} onFile={acceptFile} /> : null}
+              noRows={
+                includeBoards && (boards.isPending || boards.isError || (boards.data?.length ?? 0) > 0) ? null : (
+                  <NoRows
+                    searching={searching}
+                    templatesOnly={view === 'templates'}
+                    folderActions={
+                      <button type="button" onClick={chooseUpload} className={quietButtonClass}>
+                        {t('library.upload')}
+                      </button>
+                    }
+                    onClearSearch={() => {
+                      searchInput.current?.focus();
+                      applySearch(null);
+                    }}
+                  />
+                )
               }
-              onClearSearch={() => {
-                searchInput.current?.focus();
-                applySearch(null);
+              handlers={{
+                busyRow,
+                issuable: me.email_verified && homeworkTexts.ready,
+                confirmed: me.email_verified,
+                onCommand,
               }}
             />
-          }
-          handlers={{
-            busyRow,
-            issuable: me.email_verified && homeworkTexts.ready,
-            confirmed: me.email_verified,
-            onCommand,
-          }}
-        />
+            {includeBoards ? <WhiteboardLibrary boards={boards} searching embedded /> : null}
+          </>
+        )}
       </div>
       <NameDialog
         subject={dialog?.kind === 'name' ? dialog.subject : null}

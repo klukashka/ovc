@@ -89,7 +89,7 @@ async function openBank(
   page: Page,
   tutor: TestAccount,
   address = '/bank',
-  heading = 'Банк заданий',
+  heading = 'Библиотека',
   waitUntil: 'load' | 'domcontentloaded' = 'load',
 ): Promise<void> {
   await signInThroughTheApi(page, tutor);
@@ -1128,7 +1128,7 @@ test.describe('адреса картинок', () => {
     pictureHeld = false,
   ): Promise<void> {
     await page.clock.install({ time: await testControl(deployment).now() });
-    await openBank(page, tutor, '/bank?bank=own', 'Банк заданий', pictureHeld ? 'domcontentloaded' : 'load');
+    await openBank(page, tutor, '/bank?bank=own', 'Библиотека', pictureHeld ? 'domcontentloaded' : 'load');
   }
 
   test('an own task picture shows from this site without a referrer', async ({ page, deployment }) => {
@@ -1158,7 +1158,7 @@ test.describe('адреса картинок', () => {
       let outage: ReturnType<typeof bankPictureOutage> | undefined;
       await transition.run(
         async () => {
-          await openBank(page, tutor, '/bank?bank=own', 'Банк заданий', 'domcontentloaded');
+          await openBank(page, tutor, '/bank?bank=own', 'Библиотека', 'domcontentloaded');
           await transition.waitForSocket();
           const request = await pending.requested;
           const address = (await picture(page).getAttribute('src')) ?? '';
@@ -1184,7 +1184,7 @@ test.describe('адреса картинок', () => {
           await expectRecoveredBankPicture(picture(page), address);
           await expect(retry).toHaveCount(0);
           await expect(solutionButton(page)).toHaveAttribute('aria-expanded', 'true');
-          await expect(page.getByRole('heading', { level: 1, name: 'Банк заданий' })).toBeFocused();
+          await expect(page.getByRole('heading', { level: 1, name: 'Библиотека' })).toBeFocused();
         },
         async () => {
           outage?.cancel();
@@ -1214,7 +1214,7 @@ test.describe('адреса картинок', () => {
         let refreshHeld: Awaited<ReturnType<typeof holdBankRefresh>> | undefined;
         await transition.run(
           async () => {
-            await openBank(page, tutor, '/bank?bank=own', 'Банк заданий', 'domcontentloaded');
+            await openBank(page, tutor, '/bank?bank=own', 'Библиотека', 'domcontentloaded');
             await transition.waitForSocket();
             const request = await initial.requested;
             const address = (await picture(page).getAttribute('src')) ?? '';

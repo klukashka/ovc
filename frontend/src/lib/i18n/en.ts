@@ -94,6 +94,7 @@ export const en: Resources = {
     students: 'Students',
     groups: 'Groups',
     homework: 'Homework',
+    library: 'Library',
     messages: 'Messages',
     finances: 'Finances',
     chats: 'Chats',

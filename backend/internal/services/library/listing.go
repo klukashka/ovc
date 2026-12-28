@@ -22,6 +22,7 @@ type ListingQuery struct {
 	Limit     int32
 	Cursor    string
 	WithTasks bool
+	Kind      domain.LibraryItemKind
 }
 
 type LibraryItem struct {
@@ -138,13 +139,19 @@ func (s *Service) listing(
 	if query.Query == nil {
 		listing.Folder, listing.Path, listing.Folders = folderView(rows, tree, names, query.Folder)
 	}
-	materials, err := repos.Library.Materials(ctx, page)
-	if err != nil {
-		return Listing{}, err
+	var materials []repositories.MaterialRow
+	if query.Kind == "" || query.Kind == domain.LibraryItemMaterial {
+		materials, err = repos.Library.Materials(ctx, page)
+		if err != nil {
+			return Listing{}, err
+		}
 	}
-	templates, err := repos.Library.Templates(ctx, page)
-	if err != nil {
-		return Listing{}, err
+	var templates []repositories.TemplateListRow
+	if query.Kind == "" || query.Kind == domain.LibraryItemTemplate {
+		templates, err = repos.Library.Templates(ctx, page)
+		if err != nil {
+			return Listing{}, err
+		}
 	}
 	if listing.TemplateCount, err = repos.Library.LiveTemplateCount(ctx, tutor); err != nil {
 		return Listing{}, err

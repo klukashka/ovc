@@ -24,6 +24,8 @@ Built in slice 8 ([slice 8 plan](../plans/slice-8.md)) by `internal/services/lib
 
 ### Listing and search
 
+`GET /library` accepts an optional `kind=material|template`. Apply it before assembling the page and cursor. Omitting it preserves the combined listing of materials, templates and the tutor's own bank items. The confirmed tutor's saved whiteboards have a separate bounded list. The Library shows saved whiteboards in the All view at the root and includes their titles in search across the library.
+
 - **`GET /library?folder=&q=&limit=&cursor=`** answers one folder of the library: `folder` is a folder identifier of the tutor (any other answers `404`), and without it the root.
 - **The answer** is `{folder: {id, name, parent_id} | null, path: [{id, name}], folders: [{id, name, parent_id}], items: [LibraryItem], next_cursor, template_count}`:
   - `path` lists the folder's path from the root, the folder itself included (at most three entries, empty at the root), and `folders` its child folders, unpaginated (bounded by the folder cap), ordered by normalised name and identifier;

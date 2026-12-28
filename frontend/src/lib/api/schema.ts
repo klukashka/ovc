@@ -17610,6 +17610,7 @@ export interface operations {
                 q?: string;
                 limit?: number;
                 cursor?: string;
+                kind?: "material" | "template";
             };
             header?: never;
             path?: never;
@@ -26065,6 +26066,7 @@ export const pathsApiV1ChannelsGetParametersQueryFilterValues: ReadonlyArray<Fla
 export const pathsApiV1FinanceRecordsGetParametersQueryKindValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/finance/records"]["get"]["parameters"]["query"]["kind"]> = ["income", "expense"];
 export const pathsApiV1FinanceStudentsIdMarksGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/finance/students/{id}/marks"]["get"]["parameters"]["query"]["state"]> = ["pending", "confirmed", "rejected"];
 export const pathsApiV1IssuesGetParametersQueryStatusValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/issues"]["get"]["parameters"]["query"]["status"]> = ["active", "withdrawn"];
+export const pathsApiV1LibraryGetParametersQueryKindValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/library"]["get"]["parameters"]["query"]["kind"]> = ["material", "template"];
 export const pathsApiV1ProgramsScopeIdLessonsGetParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons"]["get"]["parameters"]["path"]["scope"]> = ["students", "groups"];
 export const pathsApiV1ProgramsScopeIdLessonsLesson_idPutParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons/{lesson_id}"]["put"]["parameters"]["path"]["scope"]> = ["students", "groups"];
 export const pathsApiV1ProgramsScopeIdLessonsLesson_idHomeworkGetParametersPathScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/programs/{scope}/{id}/lessons/{lesson_id}/homework"]["get"]["parameters"]["path"]["scope"]> = ["students", "groups"];

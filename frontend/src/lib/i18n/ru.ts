@@ -99,6 +99,7 @@ export const ru = {
     students: 'Ученики',
     groups: 'Группы',
     homework: 'Задания',
+    library: 'Библиотека',
     messages: 'Сообщения',
     finances: 'Финансы',
     chats: 'Чаты',
