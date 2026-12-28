@@ -1387,6 +1387,28 @@ test.describe('builder blocks', () => {
   test('an all-spaces rename shows a validation message and is not saved', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
+    const renameEvents: string[] = [];
+    const renameEventMarker = 'builder-blank-title';
+    page.on('console', (message) => {
+      if (message.type() === 'info' && message.text().startsWith(`${renameEventMarker} `)) {
+        renameEvents.push(message.text());
+      }
+    });
+    await page.addInitScript((marker) => {
+      const observeRenameEvent = (event: Event): void => {
+        if (!(event.target instanceof Element)) return;
+        const form = event.target.closest('dialog[aria-labelledby$="-rename-title"] form');
+        const title = form?.querySelector<HTMLInputElement>('input[type="text"]');
+        if (title === undefined || title === null) return;
+        if (event.type === 'click' && event.target.closest('button[type="submit"]') === null) return;
+        const length = title.value.length;
+        const whitespaceOnly = length > 0 && title.value.trim() === '';
+        console.info(`${marker} ${event.type} length=${String(length)} whitespaceOnly=${String(whitespaceOnly)}`);
+      };
+      for (const kind of ['focus', 'blur', 'input', 'change', 'click', 'submit']) {
+        document.addEventListener(kind, observeRenameEvent, { capture: true, passive: true });
+      }
+    }, renameEventMarker);
     await openBuilder(page, tutor, template.id, { pageClock: true });
     const saves: string[] = [];
     page.on('request', (request) => {
@@ -1401,7 +1423,10 @@ test.describe('builder blocks', () => {
     await renameAssignment(page, '   ');
     await skipSaveDelay(page);
 
-    await expect(page.getByText('Enter a title', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Enter a title', { exact: true }),
+      `Native rename events: ${JSON.stringify(renameEvents)}`,
+    ).toBeVisible();
     await expect(assignmentTitleField(page)).toHaveAttribute('aria-invalid', 'true');
     expect(saves).toEqual([]);
     expect(stringField(await api(deployment, tutor, 'GET', `/library/templates/${template.id}`, 200), 'title')).toBe(
