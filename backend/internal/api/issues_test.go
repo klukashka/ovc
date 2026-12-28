@@ -226,7 +226,7 @@ func TestIssueListFilters(t *testing.T) {
 	soon, later := h.now(t).Add(2*time.Hour), h.now(t).Add(48*time.Hour)
 	toFirst := h.issued(t, parties.tutorToken, issueJSONWith(parties.template.ID, toCard(cards[0]), nil, &soon, "never"))
 	h.advance(t, time.Second)
-	toGroup := h.issued(t, parties.tutorToken, issueJSONWith(parties.template.ID, toGroup(group.ID), nil, &later, "never"))
+	groupIssue := h.issued(t, parties.tutorToken, issueJSONWith(parties.template.ID, toGroup(group.ID), nil, &later, "never"))
 	h.advance(t, time.Second)
 	toSecond := h.issued(t, parties.tutorToken, issueJSON(parties.template.ID, toCard(cards[1])))
 	submitted := h.submissionsOf(t, toSecond.ID)[0].id
@@ -243,16 +243,16 @@ func TestIssueListFilters(t *testing.T) {
 	foreignStudent := h.issuesAnswer(t, otherToken, url.Values{"student": {cards[0]}})
 	foreignGroup := h.issuesAnswer(t, otherToken, url.Values{"group": {group.ID}})
 
-	if got := issueIDs(all.Items); !slices.Equal(got, []string{toSecond.ID, toGroup.ID, toFirst.ID}) {
+	if got := issueIDs(all.Items); !slices.Equal(got, []string{toSecond.ID, groupIssue.ID, toFirst.ID}) {
 		t.Fatalf("the list answered %v", got)
 	}
 	if got := issueIDs(byDeadline.Items); !slices.Equal(got, []string{toFirst.ID}) {
 		t.Fatalf("the deadline filter answered %v", got)
 	}
-	if got := issueIDs(byStudent.Items); !slices.Equal(got, []string{toGroup.ID, toFirst.ID}) || byStudent.Items[0].Submission == nil {
+	if got := issueIDs(byStudent.Items); !slices.Equal(got, []string{groupIssue.ID, toFirst.ID}) || byStudent.Items[0].Submission == nil {
 		t.Fatalf("the student filter answered %v", got)
 	}
-	if got := issueIDs(byGroup.Items); !slices.Equal(got, []string{toGroup.ID}) || byGroup.Items[0].Progress.Students != 2 {
+	if got := issueIDs(byGroup.Items); !slices.Equal(got, []string{groupIssue.ID}) || byGroup.Items[0].Progress.Students != 2 {
 		t.Fatalf("the group filter answered %+v", byGroup.Items)
 	}
 	if got := issueIDs(needsChecking.Items); !slices.Equal(got, []string{toSecond.ID}) || needsChecking.Items[0].Progress.NeedsChecking != 1 {
@@ -261,6 +261,38 @@ func TestIssueListFilters(t *testing.T) {
 	if got := append(issueIDs(paged.Items), issueIDs(rest.Items)...); !slices.Equal(got, issueIDs(all.Items)) || rest.NextCursor != nil {
 		t.Fatalf("the pages answered %v", got)
 	}
+	h.mustAnswer(t, h.withdrawIssue(t, parties.tutorToken, groupIssue.ID), http.StatusOK)
+	mixed := h.issuesPage(t, parties.tutorToken, url.Values{"status": {"all"}, "limit": {"2"}})
+	if mixed.NextCursor == nil {
+		t.Fatal("the mixed-status list did not return a cursor")
+	}
+	mixedRest := h.issuesPage(t, parties.tutorToken, url.Values{"status": {"all"}, "limit": {"2"}, "cursor": {*mixed.NextCursor}})
+	if got := append(issueIDs(mixed.Items), issueIDs(mixedRest.Items)...); !slices.Equal(got, issueIDs(all.Items)) || mixedRest.NextCursor != nil {
+		t.Fatalf("the mixed-status pages answered %v", got)
+	}
+	activeOnly := h.issuesPage(t, parties.tutorToken, url.Values{})
+	if got := issueIDs(activeOnly.Items); !slices.Equal(got, []string{toSecond.ID, toFirst.ID}) {
+		t.Fatalf("the default list contains a withdrawn assignment: %v", got)
+	}
+
+	mixedGroup := h.issued(t, parties.tutorToken, issueJSON(parties.template.ID, toGroup(group.ID)))
+	var firstSubmission string
+	if err := h.database.Pool.QueryRow(t.Context(),
+		"SELECT id::text FROM submissions WHERE issue_id=$1::uuid AND relationship_id=$2::uuid",
+		mixedGroup.ID, cards[0],
+	).Scan(&firstSubmission); err != nil {
+		t.Fatal(err)
+	}
+	h.submitStored(t, firstSubmission, h.now(t))
+	matching := h.issuesPage(t, parties.tutorToken, url.Values{"student": {cards[0]}, "needs_checking": {"true"}})
+	nonMatching := h.issuesPage(t, parties.tutorToken, url.Values{"student": {cards[1]}, "needs_checking": {"true"}})
+	if got := issueIDs(matching.Items); !slices.Equal(got, []string{mixedGroup.ID}) {
+		t.Fatalf("the selected student's work to check answered %v", got)
+	}
+	if got := issueIDs(nonMatching.Items); !slices.Equal(got, []string{toSecond.ID}) {
+		t.Fatalf("the filter included a group assignment with another student's work: %v", got)
+	}
+
 	for name, refused := range map[string]response{"another tutor's student": foreignStudent, "another tutor's group": foreignGroup} {
 		if refused.status != http.StatusNotFound {
 			t.Errorf("%s answered %s", name, describe(refused))

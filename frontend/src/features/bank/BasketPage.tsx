@@ -89,7 +89,7 @@ function Entry({
     <section
       aria-labelledby={headingId}
       data-reorder-item=""
-      className={`flex flex-col gap-2 border-t border-border py-4 data-lifted:-mx-3 data-lifted:px-3 ${liftedItemClass}`}
+      className={`flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 ${liftedItemClass}`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <span
@@ -330,7 +330,7 @@ function BasketContent({
         </div>
       ) : (
         <div className="relative">
-          <div ref={listRef} className="flex flex-col border-b border-border">
+          <div ref={listRef} className="flex flex-col gap-2">
             {entries.map((entry, index) => (
               <Entry
                 key={entry.id}

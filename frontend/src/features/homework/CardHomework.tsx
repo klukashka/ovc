@@ -6,9 +6,10 @@ import {
 } from '@tanstack/react-query';
 import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
-import { linkClass } from '../../components/ui/Form.tsx';
+import { actionClass } from '../../components/ui/Actions.tsx';
+import { ObjectCard } from '../../components/ui/ObjectCard.tsx';
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
@@ -17,8 +18,9 @@ import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { formatDate } from '../../lib/format/dates.ts';
 import { type StudentCardDetail, studentCardKey } from '../students/api.ts';
-import { type IssueFilter, type IssueItem, type IssuePage, fetchIssuePage, issueListKey } from './api.ts';
+import { type IssueFilter, type IssueItem, type IssuePage, fetchIssuePage, issueAddress, issueListKey } from './api.ts';
 import { IssueAssignmentButton } from './IssueAssignment.tsx';
+import { useIssueReturnFocus } from './useIssueReturnFocus.ts';
 import { DeadlineText, ReclaimCue, SubmissionState, pointsText } from './IssueParts.tsx';
 
 const overviewLimit = 5;
@@ -45,26 +47,43 @@ function isOpen(item: IssueItem): boolean {
   return status === 'not_started' || status === 'draft' || status === 'returned' || status === 'submitted';
 }
 
-function CardIssueTitle({
+function CardIssue({
   item,
   relationshipId,
+  issuedDate,
 }: {
   readonly item: IssueItem;
   readonly relationshipId: string;
+  readonly issuedDate?: string;
 }): ReactElement {
-  return item.submission === undefined ? (
-    <span data-row-focus="" tabIndex={-1} dir="auto" className="font-medium outline-none">
-      {item.title}
-    </span>
-  ) : (
-    <Link
-      data-row-focus=""
-      to={`/homework/review/${encodeURIComponent(item.submission.id)}?student=${encodeURIComponent(relationshipId)}`}
-      dir="auto"
-      className={`${linkClass} min-h-0 break-words`}
+  const { t } = useTranslation();
+  const location = useLocation();
+  const submission = item.submission;
+  const review =
+    submission?.status === 'submitted' && item.has_manual_questions ? (
+      <Link
+        className={actionClass}
+        state={{ assignmentOrigin: location.pathname + location.search, focusAssignment: item.id }}
+        to={`/homework/review/${encodeURIComponent(submission.id)}?student=${encodeURIComponent(relationshipId)}`}
+      >
+        {t('homework.list.reviewAction')}
+      </Link>
+    ) : undefined;
+  return (
+    <ObjectCard
+      id={item.id}
+      title={item.title}
+      to={issueAddress(item.id)}
+      state={{ assignmentOrigin: location.pathname + location.search }}
+      action={review}
     >
-      {item.title}
-    </Link>
+      {submission?.issued_before_reclaim === true ? <ReclaimCue /> : null}
+      <span className="text-small text-text-muted">
+        {issuedDate === undefined ? null : <>{issuedDate} · </>}
+        <DeadlineText deadline={item.deadline_at} />
+      </span>
+      <CardIssueState item={item} />
+    </ObjectCard>
   );
 }
 
@@ -92,13 +111,14 @@ export function CardHomeworkTab({ relationshipId }: { readonly relationshipId: s
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   const { listRef, loadingMore } = useFocusOnFirstNewRow<HTMLUListElement>(
     items.length,
-    ':scope > li [data-row-focus]',
+    ':scope > li [data-row-link]',
     query.isFetching,
   );
+  useIssueReturnFocus(listRef, items);
   useFocusAfterRemovedRow(
     listRef,
     items.map((item) => item.id),
-    '[data-row-focus]',
+    '[data-row-link]',
   );
   if (query.data === undefined) {
     return query.isError ? (
@@ -139,19 +159,15 @@ export function CardHomeworkTab({ relationshipId }: { readonly relationshipId: s
       <ul
         ref={listRef}
         aria-label={t('homework.sections.homework')}
-        className={items.length === 0 ? 'hidden' : 'flex w-full flex-col divide-y divide-border border-y border-border'}
+        className={items.length === 0 ? 'hidden' : 'flex w-full flex-col gap-2'}
       >
         {items.map((item) => (
-          <li key={item.id} data-row={item.id} className="flex flex-col gap-1 py-3">
-            <CardIssueTitle item={item} relationshipId={relationshipId} />
-            {item.submission?.issued_before_reclaim === true ? <ReclaimCue /> : null}
-            <span className="text-small text-text-muted">
-              {formatDate(item.issued_at, me.language, me.timezone)}
-              {' · '}
-              <DeadlineText deadline={item.deadline_at} />
-            </span>
-            <CardIssueState item={item} />
-          </li>
+          <CardIssue
+            key={item.id}
+            item={item}
+            relationshipId={relationshipId}
+            issuedDate={formatDate(item.issued_at, me.language, me.timezone)}
+          />
         ))}
       </ul>
       {query.hasNextPage ? (
@@ -173,10 +189,11 @@ export function CardOpenAssignments({ relationshipId }: { readonly relationshipI
   const query = useCardIssues(relationshipId);
   const open = (query.data?.pages[0]?.items ?? []).filter(isOpen).slice(0, overviewLimit);
   const listRef = useRef<HTMLUListElement>(null);
+  useIssueReturnFocus(listRef, open);
   useFocusAfterRemovedRow(
     listRef,
     open.map((item) => item.id),
-    '[data-row-focus]',
+    '[data-row-link]',
   );
   return (
     <section aria-labelledby={headingId} className="flex flex-col items-start gap-3">
@@ -197,19 +214,9 @@ export function CardOpenAssignments({ relationshipId }: { readonly relationshipI
       ) : open.length === 0 ? (
         <p>{t('homework.empty.cardOpen')}</p>
       ) : (
-        <ul
-          ref={listRef}
-          aria-label={t('homework.sections.open')}
-          className="flex w-full flex-col divide-y divide-border border-y border-border"
-        >
+        <ul ref={listRef} aria-label={t('homework.sections.open')} className="flex w-full flex-col gap-2">
           {open.map((item) => (
-            <li key={item.id} data-row={item.id} className="flex flex-col gap-1 py-3">
-              <CardIssueTitle item={item} relationshipId={relationshipId} />
-              <span className="text-small text-text-muted">
-                <DeadlineText deadline={item.deadline_at} />
-              </span>
-              <CardIssueState item={item} />
-            </li>
+            <CardIssue key={item.id} item={item} relationshipId={relationshipId} />
           ))}
         </ul>
       )}

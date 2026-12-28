@@ -6,9 +6,8 @@ import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
 import { linkClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import { useFormResult, useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
-import { ChevronDownIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
+import { ChevronDownIcon, ChevronRightIcon, PlusIcon } from '../../components/ui/icons.tsx';
 import { useFocusAfterReturn } from '../../components/ui/ReturnedNotice.tsx';
-import { RouteTabs } from '../../components/ui/Tabs.tsx';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import type { TextLoaders } from '../../lib/i18n/featureTexts.ts';
 import { issueAddress, issueAssignmentAddress, newTaskAddress } from './api.ts';
@@ -87,7 +86,13 @@ export function IssueAssignmentButton({
 
 const simplePreset: NewTaskPreset = { kind: 'simple' };
 
-export function CreateTaskMenu({ opener }: { readonly opener: string }): ReactElement {
+export function CreateTaskMenu({
+  opener,
+  iconOnly = false,
+}: {
+  readonly opener: string;
+  readonly iconOnly?: boolean;
+}): ReactElement {
   const { t } = useTranslation();
   const me = useSignedInAccount();
   const open = useOpenFormRoute(me.id);
@@ -96,7 +101,7 @@ export function CreateTaskMenu({ opener }: { readonly opener: string }): ReactEl
   return (
     <ActionMenu
       label={t('homework.newTask.create')}
-      trigger="primary"
+      trigger={iconOnly ? 'icon' : 'primary'}
       align="fit"
       unavailable={false}
       buttonRef={button}
@@ -117,29 +122,8 @@ export function CreateTaskMenu({ opener }: { readonly opener: string }): ReactEl
         },
       ]}
     >
-      <ChevronDownIcon />
+      {iconOnly ? <PlusIcon /> : <ChevronDownIcon />}
     </ActionMenu>
-  );
-}
-
-export type HomeworkTab = 'library' | 'bank' | 'issued' | 'review';
-
-const tabs: readonly { readonly key: HomeworkTab; readonly to: string }[] = [
-  { key: 'library', to: '/homework/library' },
-  { key: 'bank', to: '/bank' },
-  { key: 'issued', to: '/homework/issued' },
-  { key: 'review', to: '/homework/review' },
-];
-
-export function HomeworkTabs({ current }: { readonly current: HomeworkTab }): ReactElement {
-  const { t } = useTranslation();
-  return (
-    <RouteTabs
-      label={t('section.homework')}
-      onPhones="scroll"
-      current={current}
-      tabs={tabs.map((entry) => ({ ...entry, label: t(`homework.tabs.${entry.key}`) }))}
-    />
   );
 }
 

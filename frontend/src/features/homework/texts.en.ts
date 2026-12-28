@@ -115,6 +115,15 @@ export const homeworkTexts = {
     change: 'Change',
   },
   list: {
+    all: 'All',
+    reviewAction: 'Check',
+    clearAudience: 'Clear recipient',
+    groupBy: 'Group by',
+    groupNone: 'No grouping',
+    groupAudience: 'Student or group',
+    groupDate: 'Date issued',
+    noChecking: 'No assignments to check',
+    noMatches: 'No assignments for this recipient',
     label: 'Issued assignments',
     filter: 'Show',
     active: 'Active',
@@ -212,6 +221,7 @@ export const homeworkTexts = {
   },
   review: {
     back: 'Back to the queue',
+    backToAssignments: 'Back to assignments',
     next: 'Next submission',
     nextShort: 'Next',
     question: 'Question {number}',

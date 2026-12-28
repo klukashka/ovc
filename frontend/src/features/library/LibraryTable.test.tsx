@@ -84,20 +84,21 @@ afterEach(() => {
 });
 
 describe('a bank task row in the library', () => {
-  test('offers Open, Duplicate, Move and Delete to a confirmed tutor', async () => {
+  test('offers Duplicate, Move and Delete to a confirmed tutor', async () => {
     await shownTable(true);
 
     const commands = openRowMenu();
 
-    expect(commands).toEqual(['Open', 'Duplicate', 'Move', 'Delete']);
+    expect(commands).toEqual(['Duplicate', 'Move', 'Delete']);
   });
 
-  test('offers only Open to an unconfirmed tutor', async () => {
+  test('lets an unconfirmed tutor follow the task link without a row menu', async () => {
     await shownTable(false);
 
-    const commands = openRowMenu();
+    const link = screen.getByRole('link', { name: taskTitle });
 
-    expect(commands).toEqual(['Open']);
+    expect(link.getAttribute('href')).toBe(`/bank/tasks/${ownTask.id}?from=library`);
+    expect(screen.queryByRole('button', { name: `Actions for ${taskTitle}` })).toBeNull();
   });
 
   test('links its title to the bank task editor opened from the library and names its kind and place', async () => {
