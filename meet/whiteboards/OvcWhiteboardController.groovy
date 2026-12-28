@@ -21,11 +21,11 @@ class OvcWhiteboardController {
     MeetingService meetingService
     OvcWhiteboardTransportService ovcWhiteboardTransportService
 
-    def list() { forward('list') }
-    def save() { forward('save') }
-    def open() { forward('open') }
+    def list() { forwardWhiteboardRequest('list') }
+    def save() { forwardWhiteboardRequest('save') }
+    def open() { forwardWhiteboardRequest('open') }
 
-    private void forward(String action) {
+    private void forwardWhiteboardRequest(String action) {
         response.setHeader('Cache-Control', 'no-store')
         response.setHeader('X-Content-Type-Options', 'nosniff')
         String origin = grailsApplication.config.getProperty('ovc.whiteboards.origin', String)
