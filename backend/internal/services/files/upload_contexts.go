@@ -56,9 +56,22 @@ type uploadScope interface {
 }
 
 type uploadTarget struct {
-	policy uploadPolicy
-	scope  uploadScope
-	hourly *hourlyUploads
+	policy      uploadPolicy
+	scope       uploadScope
+	hourly      *hourlyUploads
+	replacement *whiteboardReplacement
+}
+
+type whiteboardReplacement struct {
+	id       domain.WhiteboardID
+	revision int64
+}
+
+func (target uploadTarget) replacementCredit(ctx context.Context, repos repositories.Repositories, tutor domain.UserID) (int64, error) {
+	if target.replacement == nil {
+		return 0, nil
+	}
+	return repos.Whiteboards.ReplacementCredit(ctx, tutor, target.replacement.id, target.replacement.revision)
 }
 
 type channelScope struct {

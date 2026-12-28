@@ -1,10 +1,14 @@
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
-import type { ReactElement } from 'react';
+import { type ReactElement, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
+import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed } from '../../components/ui/LoadState.tsx';
 import { apiErrorFrom, asApiError, useApiClient } from '../../lib/api/client.ts';
 import type { components } from '../../lib/api/schema.ts';
+import { useSignedInAccount } from '../../lib/api/session.ts';
+import { DeleteBoardCopy } from './boards/DeleteBoardCopy.tsx';
 
 type WhiteboardItems = readonly components['schemas']['WhiteboardMetadata'][];
 
@@ -50,6 +54,13 @@ export function WhiteboardLibrary({
   readonly embedded?: boolean;
 }): ReactElement | null {
   const { t, i18n } = useTranslation();
+  const { id: account } = useSignedInAccount();
+  const list = useRef<HTMLUListElement>(null);
+  useFocusAfterRemovedRow(
+    list,
+    (boards.data ?? []).map(({ id }) => id),
+    '[data-row-link]',
+  );
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' });
 
   if (boards.isError) {
@@ -71,18 +82,34 @@ export function WhiteboardLibrary({
   return (
     <section aria-label={t('library.boardsTab')} className="flex flex-col gap-2">
       {embedded ? <h2 className="text-heading">{t('library.boardsTab')}</h2> : null}
-      <ul className="flex flex-col gap-2">
+      <ul ref={list} className="flex flex-col gap-2">
         {boards.data.map((board) => (
           <li
             key={board.id}
-            className="flex flex-wrap items-baseline justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3"
+            data-row={board.id}
+            className="relative isolate flex flex-wrap items-baseline justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3"
           >
-            <span dir="auto" className="min-w-0 break-words font-medium">
-              {board.title}
-            </span>
+            <div className="flex min-w-0 grow basis-40 flex-col gap-1">
+              <Link
+                to={`/homework/library/whiteboards/${encodeURIComponent(board.id)}`}
+                data-row-link=""
+                dir="auto"
+                className="w-fit max-w-full break-words font-medium hover:underline after:absolute after:inset-0 after:rounded-lg after:content-['']"
+              >
+                {board.title}
+              </Link>
+              {board.is_copy === true ? (
+                <span className="text-small text-text-muted">{t('library.boardLessonCopy')}</span>
+              ) : null}
+            </div>
             <time dateTime={board.created_at} className="text-small text-text-muted">
               {dates.format(Date.parse(board.created_at))}
             </time>
+            {board.is_copy === true ? (
+              <div className="relative z-10">
+                <DeleteBoardCopy id={board.id} title={board.title} account={account} />
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>
