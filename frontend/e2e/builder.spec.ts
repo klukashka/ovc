@@ -1398,7 +1398,16 @@ test.describe('builder blocks', () => {
       }
     });
 
-    await renameAssignment(page, '   ');
+    await renameAssignmentButton(page).click();
+    const title = assignmentTitleField(page);
+    await title.selectText();
+    await title.pressSequentially('   ');
+    await expect(title).toHaveValue('   ');
+
+    await page
+      .getByRole('dialog', { name: 'Rename assignment' })
+      .getByRole('button', { name: 'Save', exact: true })
+      .click();
     await skipSaveDelay(page);
 
     await expect(page.getByText('Enter a title', { exact: true })).toBeVisible();
