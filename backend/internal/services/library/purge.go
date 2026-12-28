@@ -27,17 +27,21 @@ func (p Purge) whiteboardBatch(ctx context.Context, repos repositories.Repositor
 	if err := repos.TutorProfiles.Lock(ctx, tutor); err != nil {
 		return 0, err
 	}
-	ids, err := repos.Whiteboards.RemoveBatch(ctx, tutor, batch)
-	if err != nil || len(ids) == 0 {
+	removed, err := repos.Whiteboards.RemoveBatch(ctx, tutor, batch)
+	if err != nil || len(removed) == 0 {
 		return 0, err
 	}
-	if err := repos.Whiteboards.RemoveReferences(ctx, ids); err != nil {
+	attachments := make([]domain.AttachmentID, 0, len(removed))
+	for _, board := range removed {
+		if err := repos.Whiteboards.RemoveReference(ctx, board.ID, board.AttachmentID); err != nil {
+			return 0, err
+		}
+		attachments = append(attachments, board.AttachmentID)
+	}
+	if err := (release{random: p.Random, logger: p.Logger, kind: domain.ReferenceWhiteboard}).attachments(ctx, repos, attachments, now); err != nil {
 		return 0, err
 	}
-	if err := (release{random: p.Random, logger: p.Logger, kind: domain.ReferenceWhiteboard}).attachments(ctx, repos, ids, now); err != nil {
-		return 0, err
-	}
-	return int64(len(ids)), nil
+	return int64(len(removed)), nil
 }
 
 func (p Purge) lessonMaterialsBatch(ctx context.Context, repos repositories.Repositories, tutor domain.UserID, batch int32, now time.Time) (int64, error) {

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"strconv"
 	"time"
 
 	"ovc/backend/internal/core"
@@ -31,6 +32,7 @@ type whiteboardMetadata struct {
 	ID        string `json:"id"`
 	Title     string `json:"title"`
 	CreatedAt string `json:"created_at"`
+	IsCopy    bool   `json:"is_copy,omitempty"`
 }
 
 type whiteboardMetadataList struct {
@@ -39,8 +41,8 @@ type whiteboardMetadataList struct {
 
 func whiteboardMetadataOf(board files.WhiteboardEntry) whiteboardMetadata {
 	return whiteboardMetadata{
-		ID: board.AttachmentID.String(), Title: board.Title,
-		CreatedAt: board.CreatedAt.UTC().Format(time.RFC3339Nano),
+		ID: board.ID.String(), Title: board.Title,
+		CreatedAt: board.CreatedAt.UTC().Format(time.RFC3339Nano), IsCopy: board.IsCopy,
 	}
 }
 
@@ -114,7 +116,7 @@ func NewWhiteboardBridge(lifecycle *meetings.Lifecycle, storage *files.Service, 
 		return nil
 	})
 	register("/internal/whiteboards/open", func(w http.ResponseWriter, ctx context.Context, guard files.WhiteboardRoomGuard, request whiteboardBridgeRequest) error {
-		id, valid := domain.ParseUUID[domain.AttachmentID](request.Board)
+		id, valid := domain.ParseUUID[domain.WhiteboardID](request.Board)
 		if !valid {
 			return meetings.ErrNotFound
 		}
@@ -122,7 +124,9 @@ func NewWhiteboardBridge(lifecycle *meetings.Lifecycle, storage *files.Service, 
 		if err != nil {
 			return err
 		}
-		writeWhiteboardJSON(w, logger, ctx, json.RawMessage(snapshot))
+		w.Header().Set("X-OVC-Board-Id", snapshot.ID.String())
+		w.Header().Set("X-OVC-Board-Retained", strconv.FormatBool(snapshot.Retained))
+		writeWhiteboardJSON(w, logger, ctx, json.RawMessage(snapshot.Snapshot))
 		return nil
 	})
 	return mux
@@ -151,6 +155,8 @@ func whiteboardBridgeStatus(err error) int {
 	case errors.Is(err, meetings.ErrNotFound), errors.Is(err, meetings.ErrUnauthenticated),
 		errors.Is(err, files.ErrNotFound), errors.Is(err, files.ErrOutOfScope):
 		return http.StatusNotFound
+	case errors.Is(err, files.ErrWhiteboardRevision):
+		return http.StatusConflict
 	case errors.Is(err, files.ErrQuotaExceeded), errors.Is(err, files.ErrWhiteboardLimit):
 		return http.StatusInsufficientStorage
 	case errors.Is(err, boards.ErrInvalidSnapshot), errors.Is(err, files.ErrWhiteboardTitle):

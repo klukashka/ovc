@@ -7,6 +7,12 @@ import (
 
 type AttachmentID [16]byte
 
+type WhiteboardID [16]byte
+
+func (id WhiteboardID) String() string {
+	return formatUUID(id)
+}
+
 type EntityID [16]byte
 
 type ScopeKind string
