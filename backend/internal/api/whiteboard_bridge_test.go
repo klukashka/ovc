@@ -262,3 +262,205 @@ func TestWhiteboardBridgePersistsForANewLessonAndRefusesOtherScopes(t *testing.T
 		t.Fatalf("whiteboard purge count %d: %v", count, err)
 	}
 }
+
+func anotherTutorsWhiteboardCopy(method string) denialCase {
+	return func(t *testing.T, h *authHarness) (response, response) {
+		t.Helper()
+		h.at(t, firstLessonStart.Add(-5*time.Minute))
+		parties := h.visibilityParties(t)
+		lesson := groupLesson(t, h, parties)
+		lifecycle := boardLifecycle(h)
+		options := h.options
+		options.Meetings = lifecycle
+		apiURL := h.serve(t, options)
+		peer := whiteboardTestBridge(t, h, lifecycle)
+		snapshot, err := os.ReadFile("testdata/whiteboard-editor-v1.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		proof := tutorBoardProof(t, h, apiURL, parties.tutorToken, lesson)
+		proof["title"] = whiteboardField(t, "A tutor's board")
+		proof["snapshot"] = snapshot
+		saved := whiteboardCall(t, peer, "save", proof)
+		h.mustAnswer(t, saved, http.StatusOK)
+		original := decodeLibrary[struct {
+			ID string `json:"id"`
+		}](t, saved)
+		proof["board"] = whiteboardField(t, original.ID)
+		delete(proof, "title")
+		delete(proof, "snapshot")
+		opened := whiteboardCall(t, peer, "open", proof)
+		h.mustAnswer(t, opened, http.StatusOK)
+		copyID := opened.headers.Get("X-OVC-Board-Id")
+		if copyID == "" || copyID == original.ID {
+			t.Fatal("the fixture did not create a separate lesson copy")
+		}
+
+		body := ""
+		if method == http.MethodPut {
+			encoded, err := json.Marshal(whiteboardEditFixture{Revision: 1, Title: "Foreign edit", Snapshot: snapshot})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body = string(encoded)
+		}
+		_, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 83, "foreign-board@example.test")
+		path := "/api/v1/library/whiteboards/"
+		return h.send(t, method, path+copyID, body, jsonCall(token)),
+			h.send(t, method, path+randomCardID, body, jsonCall(token))
+	}
+}
+
+type whiteboardEditFixture struct {
+	Revision int64           `json:"revision"`
+	Title    string          `json:"title"`
+	Snapshot json.RawMessage `json:"snapshot"`
+}
+
+func TestLibraryWhiteboardEditsKeepTheirIdentityAndRefuseStaleSaves(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	h.at(t, firstLessonStart.Add(-5*time.Minute))
+	parties := h.visibilityParties(t)
+	first := groupLesson(t, h, parties)
+	second := groupLesson(t, h, parties)
+	lifecycle := boardLifecycle(h)
+	options := h.options
+	options.Meetings = lifecycle
+	apiURL := h.serve(t, options)
+	peer := whiteboardTestBridge(t, h, lifecycle)
+
+	snapshot, err := os.ReadFile("testdata/whiteboard-editor-v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := tutorBoardProof(t, h, apiURL, parties.tutorToken, first)
+	proof["title"] = whiteboardField(t, "Library original")
+	proof["snapshot"] = snapshot
+	saved := whiteboardCall(t, peer, "save", proof)
+	h.mustAnswer(t, saved, http.StatusOK)
+	metadata := decodeLibrary[struct {
+		ID string `json:"id"`
+	}](t, saved)
+	path := "/api/v1/library/whiteboards/" + metadata.ID
+	changed := bytes.Replace(snapshot, []byte("Page 1"), []byte("Edited page 1"), 1)
+	if bytes.Equal(changed, snapshot) {
+		t.Fatal("the fixture has no text to edit")
+	}
+	request, err := json.Marshal(whiteboardEditFixture{Revision: 1, Title: "Edited original", Snapshot: changed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, otherToken := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 81, "other-editor@example.test")
+	_, unverifiedToken := h.signedInAs(t, domain.RoleTutor, domain.AccountUnverified, 82, "unverified-editor@example.test")
+
+	student := h.send(t, http.MethodPut, path, string(request), jsonCall(parties.studentToken))
+	other := h.send(t, http.MethodGet, path, "", jsonCall(otherToken))
+	unverified := h.send(t, http.MethodGet, path, "", jsonCall(unverifiedToken))
+	edited := h.send(t, http.MethodPut, path, string(request), jsonCall(parties.tutorToken))
+	stale := h.send(t, http.MethodPut, path, string(request), jsonCall(parties.tutorToken))
+	original := h.send(t, http.MethodGet, path, "", jsonCall(parties.tutorToken))
+	h.mustAnswer(t, h.endCall(t, parties.tutorToken, first), http.StatusOK)
+	h.at(t, h.now(t).Add(time.Minute))
+	h.drainMeetingCleanup(t)
+	next := tutorBoardProof(t, h, apiURL, parties.tutorToken, second)
+	next["board"] = whiteboardField(t, metadata.ID)
+	opened := whiteboardCall(t, peer, "open", next)
+
+	h.mustAnswer(t, student, http.StatusNotFound)
+	h.mustAnswer(t, other, http.StatusNotFound)
+	h.mustAnswer(t, unverified, http.StatusForbidden)
+	h.mustAnswer(t, edited, http.StatusOK)
+	h.mustAnswer(t, stale, http.StatusConflict)
+	h.mustAnswer(t, original, http.StatusOK)
+	h.mustAnswer(t, opened, http.StatusOK)
+	reopened := decodeLibrary[struct {
+		Revision int64           `json:"revision"`
+		Title    string          `json:"title"`
+		Snapshot json.RawMessage `json:"snapshot"`
+	}](t, original)
+	if original.headers.Get("Cache-Control") != "no-store" || reopened.Revision != 2 || reopened.Title != "Edited original" {
+		t.Fatal("the original is not protected or has the wrong revision")
+	}
+	repeated := whiteboardCall(t, peer, "open", next)
+	h.mustAnswer(t, repeated, http.StatusOK)
+	if h.countRows(t, "SELECT count(*) FROM whiteboards WHERE copied_from_id=$1::uuid", metadata.ID) != 1 {
+		t.Fatal("opening the same board twice did not retain exactly one copy for the lesson")
+	}
+	list := h.send(t, http.MethodGet, "/api/v1/library/whiteboards", "", jsonCall(parties.tutorToken))
+	h.mustAnswer(t, list, http.StatusOK)
+	entries := decodeLibrary[struct {
+		Items []struct {
+			ID     string `json:"id"`
+			IsCopy bool   `json:"is_copy"`
+		} `json:"items"`
+	}](t, list)
+	var copyID string
+	for _, entry := range entries.Items {
+		if entry.IsCopy {
+			copyID = entry.ID
+		}
+	}
+	if copyID == "" || copyID == metadata.ID {
+		t.Fatal("the lesson copy has no separate board identity")
+	}
+	if h.countRows(t, "SELECT count(DISTINCT attachment_id) FROM whiteboards WHERE id=$1::uuid OR copied_from_id=$1::uuid", metadata.ID) != 1 {
+		t.Fatal("the unedited lesson copy did not share the stored snapshot")
+	}
+	charge := h.countRows(t, "SELECT file_usage_bytes FROM tutor_profiles WHERE user_id=$1::uuid", parties.tutor.String())
+	h.setQuota(t, parties.tutor, int64(charge), int64(charge))
+	smaller, err := json.Marshal(whiteboardEditFixture{
+		Revision: 2, Title: "Smaller original",
+		Snapshot: json.RawMessage(`{"version":1,"pages":[{"content":{"shapes":[],"rootShapeIds":[],"assets":[]}}]}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := h.send(t, http.MethodPut, path, string(smaller), jsonCall(parties.tutorToken))
+	h.mustAnswer(t, pinned, http.StatusInsufficientStorage)
+	h.setQuota(t, parties.tutor, 1_000_000, int64(charge))
+	copyChanged := bytes.Replace(changed, []byte("Edited page 1"), []byte("Only in the lesson copy"), 1)
+	copyEdit, err := json.Marshal(whiteboardEditFixture{Revision: 1, Title: "Edited lesson copy", Snapshot: copyChanged})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.mustAnswer(t, h.send(t, http.MethodPut, "/api/v1/library/whiteboards/"+copyID, string(copyEdit), jsonCall(parties.tutorToken)), http.StatusOK)
+	stillOriginal := h.send(t, http.MethodGet, path, "", jsonCall(parties.tutorToken))
+	h.mustAnswer(t, stillOriginal, http.StatusOK)
+	if stillOriginal.body != original.body {
+		t.Fatal("editing the lesson copy changed the original")
+	}
+	copyPath := "/api/v1/library/whiteboards/" + copyID
+	deleteCopy := func(token, boardPath string) int {
+		return h.send(t, http.MethodDelete, boardPath, "", jsonCall(token)).status
+	}
+	if deleteCopy(otherToken, copyPath) != http.StatusNotFound ||
+		deleteCopy(parties.studentToken, copyPath) != http.StatusNotFound ||
+		deleteCopy(parties.tutorToken, path) != http.StatusNotFound {
+		t.Fatal("a non-owner or the owner of an original could use copy deletion")
+	}
+	if deleteCopy(parties.tutorToken, copyPath) != http.StatusNoContent ||
+		deleteCopy(parties.tutorToken, copyPath) != http.StatusNotFound {
+		t.Fatal("deleting the owned copy did not free its identifier exactly once")
+	}
+	if h.countRows(t, "SELECT count(*) FROM whiteboards WHERE copied_from_id=$1::uuid", metadata.ID) != 0 ||
+		h.countRows(t, "SELECT count(*) FROM attachment_references WHERE ref_kind='whiteboard' AND ref_id=$1::uuid", copyID) != 0 {
+		t.Fatal("the deleted copy still consumes a slot or references its snapshot")
+	}
+	afterDeletion := h.send(t, http.MethodGet, path, "", jsonCall(parties.tutorToken))
+	h.mustAnswer(t, afterDeletion, http.StatusOK)
+	if afterDeletion.body != original.body {
+		t.Fatal("deleting a copy changed its original")
+	}
+	charge = h.countRows(t, "SELECT file_usage_bytes FROM tutor_profiles WHERE user_id=$1::uuid", parties.tutor.String())
+	h.setQuota(t, parties.tutor, int64(charge), int64(charge))
+	reduced := h.send(t, http.MethodPut, path, string(smaller), jsonCall(parties.tutorToken))
+	h.mustAnswer(t, reduced, http.StatusOK)
+	usage := h.countRows(t, "SELECT file_usage_bytes FROM tutor_profiles WHERE user_id=$1::uuid", parties.tutor.String())
+	if usage >= charge {
+		t.Fatalf("shrinking the only reference did not free quota: before %d, after %d", charge, usage)
+	}
+	if !bytes.Equal(reopened.Snapshot, changed) || !bytes.Equal(bytes.TrimSpace([]byte(opened.body)), changed) {
+		t.Fatal("the editor or the next lesson lost the editable objects")
+	}
+}

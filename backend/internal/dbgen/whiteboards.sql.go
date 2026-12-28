@@ -9,7 +9,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"ovc/backend/internal/domain"
 )
 
@@ -36,23 +35,60 @@ func (q *Queries) BindWhiteboardSession(ctx context.Context, arg BindWhiteboardS
 	return err
 }
 
-const countTutorWhiteboards = `-- name: CountTutorWhiteboards :one
-SELECT count(attachment_id) FROM whiteboards WHERE tutor_id = $1
+const copyWhiteboardToLesson = `-- name: CopyWhiteboardToLesson :exec
+INSERT INTO whiteboards (id, attachment_id, tutor_id, source_lesson_id, copied_from_id, is_copy, title, created_at)
+VALUES ($1, $2, $3, $4, $5, true, $6, $7)
 `
 
-func (q *Queries) CountTutorWhiteboards(ctx context.Context, tutorID domain.UserID) (int64, error) {
+type CopyWhiteboardToLessonParams struct {
+	ID             domain.WhiteboardID
+	AttachmentID   domain.AttachmentID
+	TutorID        domain.UserID
+	SourceLessonID *domain.LessonID
+	CopiedFromID   *domain.WhiteboardID
+	Title          string
+	CreatedAt      time.Time
+}
+
+func (q *Queries) CopyWhiteboardToLesson(ctx context.Context, arg CopyWhiteboardToLessonParams) error {
+	_, err := q.db.Exec(ctx, copyWhiteboardToLesson,
+		arg.ID,
+		arg.AttachmentID,
+		arg.TutorID,
+		arg.SourceLessonID,
+		arg.CopiedFromID,
+		arg.Title,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const countTutorWhiteboards = `-- name: CountTutorWhiteboards :one
+SELECT
+    count(id) FILTER (WHERE NOT is_copy) AS originals,
+    count(id) FILTER (WHERE is_copy) AS copies
+FROM whiteboards WHERE tutor_id = $1
+`
+
+type CountTutorWhiteboardsRow struct {
+	Originals int64
+	Copies    int64
+}
+
+func (q *Queries) CountTutorWhiteboards(ctx context.Context, tutorID domain.UserID) (CountTutorWhiteboardsRow, error) {
 	row := q.db.QueryRow(ctx, countTutorWhiteboards, tutorID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i CountTutorWhiteboardsRow
+	err := row.Scan(&i.Originals, &i.Copies)
+	return i, err
 }
 
 const createWhiteboard = `-- name: CreateWhiteboard :exec
-INSERT INTO whiteboards (attachment_id, tutor_id, source_lesson_id, title, created_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO whiteboards (id, attachment_id, tutor_id, source_lesson_id, title, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreateWhiteboardParams struct {
+	ID             domain.WhiteboardID
 	AttachmentID   domain.AttachmentID
 	TutorID        domain.UserID
 	SourceLessonID *domain.LessonID
@@ -62,6 +98,7 @@ type CreateWhiteboardParams struct {
 
 func (q *Queries) CreateWhiteboard(ctx context.Context, arg CreateWhiteboardParams) error {
 	_, err := q.db.Exec(ctx, createWhiteboard,
+		arg.ID,
 		arg.AttachmentID,
 		arg.TutorID,
 		arg.SourceLessonID,
@@ -71,30 +108,80 @@ func (q *Queries) CreateWhiteboard(ctx context.Context, arg CreateWhiteboardPara
 	return err
 }
 
+const deleteTutorWhiteboardCopy = `-- name: DeleteTutorWhiteboardCopy :one
+DELETE FROM whiteboards
+WHERE tutor_id = $1 AND id = $2 AND is_copy
+RETURNING attachment_id
+`
+
+type DeleteTutorWhiteboardCopyParams struct {
+	TutorID domain.UserID
+	ID      domain.WhiteboardID
+}
+
+func (q *Queries) DeleteTutorWhiteboardCopy(ctx context.Context, arg DeleteTutorWhiteboardCopyParams) (domain.AttachmentID, error) {
+	row := q.db.QueryRow(ctx, deleteTutorWhiteboardCopy, arg.TutorID, arg.ID)
+	var attachment_id domain.AttachmentID
+	err := row.Scan(&attachment_id)
+	return attachment_id, err
+}
+
 const getTutorWhiteboardObject = `-- name: GetTutorWhiteboardObject :one
-SELECT attachments.storage_key, attachments.sha256, attachments.size_bytes
+SELECT attachments.storage_key, attachments.sha256, attachments.size_bytes, whiteboards.attachment_id, whiteboards.revision, whiteboards.title, whiteboards.source_lesson_id, whiteboards.is_copy
 FROM whiteboards
 JOIN attachments ON attachments.id = whiteboards.attachment_id
-WHERE whiteboards.tutor_id = $1 AND whiteboards.attachment_id = $2
+WHERE whiteboards.tutor_id = $1 AND whiteboards.id = $2
     AND attachments.state = 'bound' AND attachments.context = 'whiteboard'
 `
 
 type GetTutorWhiteboardObjectParams struct {
-	TutorID      domain.UserID
-	AttachmentID domain.AttachmentID
+	TutorID domain.UserID
+	ID      domain.WhiteboardID
 }
 
 type GetTutorWhiteboardObjectRow struct {
-	StorageKey string
-	Sha256     []byte
-	SizeBytes  *int64
+	StorageKey     string
+	Sha256         []byte
+	SizeBytes      *int64
+	AttachmentID   domain.AttachmentID
+	Revision       int64
+	Title          string
+	SourceLessonID *domain.LessonID
+	IsCopy         bool
 }
 
 func (q *Queries) GetTutorWhiteboardObject(ctx context.Context, arg GetTutorWhiteboardObjectParams) (GetTutorWhiteboardObjectRow, error) {
-	row := q.db.QueryRow(ctx, getTutorWhiteboardObject, arg.TutorID, arg.AttachmentID)
+	row := q.db.QueryRow(ctx, getTutorWhiteboardObject, arg.TutorID, arg.ID)
 	var i GetTutorWhiteboardObjectRow
-	err := row.Scan(&i.StorageKey, &i.Sha256, &i.SizeBytes)
+	err := row.Scan(
+		&i.StorageKey,
+		&i.Sha256,
+		&i.SizeBytes,
+		&i.AttachmentID,
+		&i.Revision,
+		&i.Title,
+		&i.SourceLessonID,
+		&i.IsCopy,
+	)
 	return i, err
+}
+
+const getWhiteboardLessonCopy = `-- name: GetWhiteboardLessonCopy :one
+SELECT id FROM whiteboards
+WHERE tutor_id = $1 AND source_lesson_id = $2 AND copied_from_id = $3
+`
+
+type GetWhiteboardLessonCopyParams struct {
+	TutorID        domain.UserID
+	SourceLessonID *domain.LessonID
+	CopiedFromID   *domain.WhiteboardID
+}
+
+func (q *Queries) GetWhiteboardLessonCopy(ctx context.Context, arg GetWhiteboardLessonCopyParams) (domain.WhiteboardID, error) {
+	row := q.db.QueryRow(ctx, getWhiteboardLessonCopy, arg.TutorID, arg.SourceLessonID, arg.CopiedFromID)
+	var id domain.WhiteboardID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getWhiteboardSessionParticipant = `-- name: GetWhiteboardSessionParticipant :one
@@ -119,18 +206,19 @@ func (q *Queries) GetWhiteboardSessionParticipant(ctx context.Context, arg GetWh
 }
 
 const listTutorWhiteboards = `-- name: ListTutorWhiteboards :many
-SELECT whiteboards.attachment_id, whiteboards.title, whiteboards.created_at
+SELECT whiteboards.id, whiteboards.title, whiteboards.created_at, whiteboards.is_copy
 FROM whiteboards
 JOIN attachments ON attachments.id = whiteboards.attachment_id
 WHERE whiteboards.tutor_id = $1 AND attachments.state = 'bound' AND attachments.context = 'whiteboard'
-ORDER BY whiteboards.created_at DESC, whiteboards.attachment_id DESC
-LIMIT 100
+ORDER BY whiteboards.created_at DESC, whiteboards.id DESC
+LIMIT 200
 `
 
 type ListTutorWhiteboardsRow struct {
-	AttachmentID domain.AttachmentID
-	Title        string
-	CreatedAt    time.Time
+	ID        domain.WhiteboardID
+	Title     string
+	CreatedAt time.Time
+	IsCopy    bool
 }
 
 func (q *Queries) ListTutorWhiteboards(ctx context.Context, tutorID domain.UserID) ([]ListTutorWhiteboardsRow, error) {
@@ -142,7 +230,12 @@ func (q *Queries) ListTutorWhiteboards(ctx context.Context, tutorID domain.UserI
 	var items []ListTutorWhiteboardsRow
 	for rows.Next() {
 		var i ListTutorWhiteboardsRow
-		if err := rows.Scan(&i.AttachmentID, &i.Title, &i.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.CreatedAt,
+			&i.IsCopy,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -155,14 +248,14 @@ func (q *Queries) ListTutorWhiteboards(ctx context.Context, tutorID domain.UserI
 
 const purgeWhiteboardsBatch = `-- name: PurgeWhiteboardsBatch :many
 DELETE FROM whiteboards
-WHERE whiteboards.tutor_id = $1 AND whiteboards.attachment_id IN (
-    SELECT candidate.attachment_id
+WHERE whiteboards.tutor_id = $1 AND whiteboards.id IN (
+    SELECT candidate.id
     FROM whiteboards AS candidate
     WHERE candidate.tutor_id = $1
-    ORDER BY candidate.attachment_id
+    ORDER BY candidate.id
     LIMIT $2
 )
-RETURNING attachment_id
+RETURNING id, attachment_id
 `
 
 type PurgeWhiteboardsBatchParams struct {
@@ -170,19 +263,24 @@ type PurgeWhiteboardsBatchParams struct {
 	BatchSize int32
 }
 
-func (q *Queries) PurgeWhiteboardsBatch(ctx context.Context, arg PurgeWhiteboardsBatchParams) ([]domain.AttachmentID, error) {
+type PurgeWhiteboardsBatchRow struct {
+	ID           domain.WhiteboardID
+	AttachmentID domain.AttachmentID
+}
+
+func (q *Queries) PurgeWhiteboardsBatch(ctx context.Context, arg PurgeWhiteboardsBatchParams) ([]PurgeWhiteboardsBatchRow, error) {
 	rows, err := q.db.Query(ctx, purgeWhiteboardsBatch, arg.TutorID, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []domain.AttachmentID
+	var items []PurgeWhiteboardsBatchRow
 	for rows.Next() {
-		var attachment_id domain.AttachmentID
-		if err := rows.Scan(&attachment_id); err != nil {
+		var i PurgeWhiteboardsBatchRow
+		if err := rows.Scan(&i.ID, &i.AttachmentID); err != nil {
 			return nil, err
 		}
-		items = append(items, attachment_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -190,14 +288,47 @@ func (q *Queries) PurgeWhiteboardsBatch(ctx context.Context, arg PurgeWhiteboard
 	return items, nil
 }
 
-const removeWhiteboardReferences = `-- name: RemoveWhiteboardReferences :exec
+const removeWhiteboardReference = `-- name: RemoveWhiteboardReference :exec
 DELETE FROM attachment_references
-WHERE ref_kind = 'whiteboard' AND attachment_id = ANY ($1::uuid[])
+WHERE ref_kind = 'whiteboard' AND ref_id = $1 AND attachment_id = $2
 `
 
-func (q *Queries) RemoveWhiteboardReferences(ctx context.Context, attachmentIds []pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, removeWhiteboardReferences, attachmentIds)
+type RemoveWhiteboardReferenceParams struct {
+	RefID        domain.EntityID
+	AttachmentID domain.AttachmentID
+}
+
+func (q *Queries) RemoveWhiteboardReference(ctx context.Context, arg RemoveWhiteboardReferenceParams) error {
+	_, err := q.db.Exec(ctx, removeWhiteboardReference, arg.RefID, arg.AttachmentID)
 	return err
+}
+
+const replaceWhiteboardRevision = `-- name: ReplaceWhiteboardRevision :execrows
+UPDATE whiteboards
+SET attachment_id = $1, title = $2, revision = revision + 1
+WHERE tutor_id = $3 AND id = $4 AND revision = $5
+`
+
+type ReplaceWhiteboardRevisionParams struct {
+	AttachmentID domain.AttachmentID
+	Title        string
+	TutorID      domain.UserID
+	ID           domain.WhiteboardID
+	Revision     int64
+}
+
+func (q *Queries) ReplaceWhiteboardRevision(ctx context.Context, arg ReplaceWhiteboardRevisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replaceWhiteboardRevision,
+		arg.AttachmentID,
+		arg.Title,
+		arg.TutorID,
+		arg.ID,
+		arg.Revision,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const resolveWhiteboardSession = `-- name: ResolveWhiteboardSession :one
@@ -226,4 +357,35 @@ func (q *Queries) ResolveWhiteboardSession(ctx context.Context, arg ResolveWhite
 	var i ResolveWhiteboardSessionRow
 	err := row.Scan(&i.UserID, &i.SessionID, &i.LessonID)
 	return i, err
+}
+
+const whiteboardReplacementCredit = `-- name: WhiteboardReplacementCredit :one
+SELECT COALESCE((
+    SELECT quota_charges.size_bytes
+    FROM whiteboards
+    JOIN quota_charges ON quota_charges.attachment_id = whiteboards.attachment_id
+        AND quota_charges.tutor_id = whiteboards.tutor_id
+    WHERE whiteboards.tutor_id = $1 AND whiteboards.id = $2 AND whiteboards.revision = $3
+        AND EXISTS (
+            SELECT 1 FROM attachment_references
+            WHERE attachment_id = whiteboards.attachment_id AND ref_kind = 'whiteboard' AND ref_id = whiteboards.id
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM attachment_references
+            WHERE attachment_id = whiteboards.attachment_id AND (ref_kind <> 'whiteboard' OR ref_id <> whiteboards.id)
+        )
+), 0)::bigint
+`
+
+type WhiteboardReplacementCreditParams struct {
+	TutorID  domain.UserID
+	ID       domain.WhiteboardID
+	Revision int64
+}
+
+func (q *Queries) WhiteboardReplacementCredit(ctx context.Context, arg WhiteboardReplacementCreditParams) (int64, error) {
+	row := q.db.QueryRow(ctx, whiteboardReplacementCredit, arg.TutorID, arg.ID, arg.Revision)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }

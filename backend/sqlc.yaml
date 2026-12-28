@@ -46,6 +46,15 @@ sql:
             go_type:
               import: ovc/backend/internal/domain
               type: ParticipantID
+          - column: whiteboards.id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: WhiteboardID
+          - column: whiteboards.copied_from_id
+            go_type:
+              import: ovc/backend/internal/domain
+              type: WhiteboardID
+              pointer: true
           - column: whiteboards.attachment_id
             go_type:
               import: ovc/backend/internal/domain

@@ -18,6 +18,7 @@ import (
 	"ovc/backend/internal/adapters/clock"
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
+	"ovc/backend/internal/services/boards"
 )
 
 type echoInput struct {
@@ -193,6 +194,8 @@ func TestEveryRegisteredOperationSetsTheBodyLimits(t *testing.T) {
 			wantBytes = domain.UnsubscribeFormMaxBytes
 		case "push-subscription-put":
 			wantBytes = pushBodyLimit + 1
+		case "library-whiteboards-edit":
+			wantBytes = boards.MaxSnapshotBytes + 4096
 		}
 		if registered.MaxBodyBytes != wantBytes || registered.BodyReadTimeout != wantTimeout {
 			t.Fatalf("%s has limits %d and %s", registered.OperationID, registered.MaxBodyBytes, registered.BodyReadTimeout)
