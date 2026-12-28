@@ -1,3 +1,4 @@
+import { assignmentTitleField, renameAssignment, renameAssignmentButton } from './homework.ts';
 import type { Locator, Page, Request } from '@playwright/test';
 
 import { type TestAccount, signInThroughTheApi } from './accounts.ts';
@@ -698,10 +699,6 @@ test.describe('вариант', () => {
 });
 
 test.describe('сохранение блока в банк', () => {
-  function builderTitle(page: Page): Locator {
-    return page.getByRole('textbox', { name: 'Название', exact: true });
-  }
-
   async function openBuilderOfOneBlock(page: Page, deployment: Deployment, tutor: TestAccount): Promise<void> {
     const [entryId] = await collected(deployment, tutor, 1);
     if (entryId === undefined) {
@@ -710,7 +707,7 @@ test.describe('сохранение блока в банк', () => {
     const templateId = await buildFromBasket(deployment, tutor, [entryId]);
     await signInThroughTheApi(page, tutor);
     await page.goto(`/homework/templates/${templateId}`);
-    await builderTitle(page).waitFor();
+    await renameAssignmentButton(page, 'ru').waitFor();
   }
 
   async function openBlockMenu(page: Page): Promise<void> {
@@ -783,14 +780,14 @@ test.describe('сохранение блока в банк', () => {
     const templateId = await buildFromBasket(deployment, tutor, [entryId]);
     await signInThroughTheApi(page, tutor);
     await page.goto(`/homework/templates/${templateId}`);
-    await builderTitle(page).waitFor();
+    await renameAssignmentButton(page, 'ru').waitFor();
     unpublish(deployment, bank.choice);
     const saved = page.waitForResponse(
       (response) =>
         response.request().method() === 'PUT' &&
         new URL(response.url()).pathname === `/api/v1/library/templates/${templateId}`,
     );
-    await builderTitle(page).fill('Обновлённое задание');
+    await renameAssignment(page, 'Обновлённое задание', 'ru');
     await openBlockMenu(page);
 
     await page.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
@@ -803,18 +800,12 @@ test.describe('сохранение блока в банк', () => {
     await expect(dialog.getByLabel('Тема', { exact: true })).toHaveValue('');
   });
 
-  test('«Сохранить в банк» with a blank title keeps the dialog closed and focuses the title', async ({
-    page,
-    deployment,
-  }) => {
+  test('an empty rename keeps the Save to bank dialog closed', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     await openBuilderOfOneBlock(page, deployment, tutor);
-    await builderTitle(page).fill('');
-    await openBlockMenu(page);
+    await renameAssignment(page, '', 'ru');
 
-    await page.getByRole('button', { name: 'Сохранить в банк', exact: true }).click();
-
-    await expect(builderTitle(page)).toBeFocused();
+    await expect(assignmentTitleField(page, 'ru')).toBeFocused();
     await expect(saveDialog(page)).toHaveCount(0);
   });
 

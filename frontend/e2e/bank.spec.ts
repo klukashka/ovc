@@ -803,21 +803,19 @@ test.describe('мой банк', () => {
     await expect(placeholderOf(page)).toBeHidden();
   });
 
-  test('Move down keeps focus on the pressed button, also when it becomes unavailable at the bottom', async ({
-    page,
-    deployment,
-  }) => {
+  test('Move down returns focus to the moved block menu', async ({ page, deployment }) => {
     const bank = await sharedBank(deployment);
     const tutor = await seedVerifiedUser(deployment, 'Павел');
     const task = await createOwnTask(deployment, tutor, 'Порядок', ownPlace(bank), 2);
     await openBank(page, tutor, `/bank/tasks/${task.id}`, 'Порядок');
-    await editorBlock(page, '1. Инструкция').getByRole('button', { name: 'Ниже', exact: true }).focus();
+    await chooseBlockAction(page, '1. Инструкция', 'Переместить ниже');
 
-    await page.keyboard.press('Enter');
-
-    const atBottom = editorBlock(page, '2. Инструкция').getByRole('button', { name: 'Ниже', exact: true });
-    await expect(atBottom).toBeFocused();
-    await expect(atBottom).toHaveAttribute('aria-disabled', 'true');
+    const moved = editorBlock(page, '2. Инструкция');
+    const menu = moved.getByRole('button', { name: 'Действия с блоком 2. Инструкция', exact: true });
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await expect(moved.getByRole('button', { name: 'Переместить ниже', exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await expect(editorBlock(page, '2. Инструкция').getByRole('textbox', { name: 'Текст', exact: true })).toHaveValue(
       'Шаг 1.',
     );
