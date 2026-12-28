@@ -1,0 +1,40 @@
+[data-card-table] {
+  border-collapse: separate;
+  border-spacing: 0 var(--spacing, 0.25rem);
+}
+
+[data-card-table] tbody tr {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  outline: 1px solid var(--color-border);
+  outline-offset: -1px;
+}
+
+[data-card-table] tbody tr:has(button[aria-expanded='true']) {
+  z-index: 3;
+}
+
+[data-card-table] tbody tr:hover,
+[data-card-table] tbody tr:focus-within {
+  background: var(--color-hover);
+}
+
+[data-card-table] tbody :is(a, button, input, select):not([data-row-link]) {
+  position: relative;
+  z-index: 2;
+}
+
+[data-card-table] tbody [data-row-link]::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  content: '';
+}
+
+[data-card-table] tbody [data-row-link]:focus-visible::after {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 
 import { type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
 import { ActionMenu, type MenuItem } from '../../components/ui/ActionMenu.tsx';
@@ -53,7 +53,15 @@ import { fetchGroup, fetchGroups, groupKey, groupsKey } from '../groups/api.ts';
 import { fetchLesson } from '../schedule/api.ts';
 import { lessonKey } from '../schedule/keys.ts';
 import { fetchStudentCard, studentCardKey } from '../students/api.ts';
-import { type Issue, type IssueItem, type IssuePatch, fetchIssue, issueKey, issuesKey } from './api.ts';
+import {
+  type Issue,
+  type IssueItem,
+  type IssuePatch,
+  fetchIssue,
+  issueKey,
+  issueReturnAddress,
+  issuesKey,
+} from './api.ts';
 import { ConfirmEmailPrompt, homeworkTextLoaders } from './IssueAssignment.tsx';
 import { AudienceLabel, DeadlineText, ReclaimCue, SubmissionState, scoreText } from './IssueParts.tsx';
 
@@ -772,6 +780,7 @@ function IssueContent({
   readonly verified: boolean;
 }): ReactElement {
   const { t } = useTranslation();
+  const location = useLocation();
   const client = useApiClient();
   const queryClient = useQueryClient();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -903,7 +912,13 @@ function IssueContent({
   return (
     <Page
       {...(issue === undefined ? {} : { headingText: issue.title, headingDir: 'auto' as const })}
-      back={<BackButton to="/homework/issued" label={t('homework.issuePage.back')} />}
+      back={
+        <BackButton
+          to={issueReturnAddress(location.state)}
+          state={{ focusAssignment: issueId }}
+          label={t('homework.issuePage.back')}
+        />
+      }
       status={
         issue?.status === 'withdrawn' ? (
           <StatusPill tone="muted" icon={<DashIcon />} label={t('homework.states.withdrawn')} />

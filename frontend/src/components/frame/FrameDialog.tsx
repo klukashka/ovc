@@ -1,4 +1,4 @@
-import { type ReactElement, type RefObject, useEffect, useRef } from 'react';
+import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 
 function focusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(
@@ -10,6 +10,7 @@ export function FrameDialog({
   open,
   onClose,
   returnFocus,
+  navigating,
   label,
   className,
   initialFocus,
@@ -18,6 +19,7 @@ export function FrameDialog({
   readonly open: boolean;
   readonly onClose: () => void;
   readonly returnFocus: RefObject<HTMLButtonElement | null>;
+  readonly navigating?: RefObject<boolean>;
   readonly label: string;
   readonly className: string;
   readonly initialFocus?: RefObject<HTMLElement | null>;
@@ -62,9 +64,12 @@ export function FrameDialog({
       }
     }
     function syncClosed(): void {
+      if (opened.open) {
+        return;
+      }
       onClose();
       const active = document.activeElement;
-      if (active === null || active === document.body || opened.contains(active)) {
+      if (navigating?.current !== true && (active === null || active === document.body || opened.contains(active))) {
         returnFocus.current?.focus();
       }
     }
@@ -78,9 +83,9 @@ export function FrameDialog({
       element.removeEventListener('click', closeOnScrim);
       element.removeEventListener('keydown', keepFocusInside);
     };
-  }, [onClose, returnFocus]);
+  }, [onClose, returnFocus, navigating]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     if (element === null) {
       return;
@@ -95,9 +100,11 @@ export function FrameDialog({
     }
     if (!open && element.open) {
       element.close();
-      returnFocus.current?.focus();
+      if (navigating?.current !== true) {
+        returnFocus.current?.focus();
+      }
     }
-  }, [open, returnFocus, initialFocus]);
+  }, [open, returnFocus, initialFocus, navigating]);
 
   return (
     <dialog ref={dialog} aria-label={label} data-frame-only="" className={className}>

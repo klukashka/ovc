@@ -107,7 +107,7 @@ SELECT issues.id, issues.relationship_id, issues.group_id, issues.lesson_id, iss
 FROM issues
 LEFT JOIN relationships AS card ON card.id = issues.relationship_id
 LEFT JOIN groups AS issue_group ON issue_group.id = issues.group_id
-WHERE issues.tutor_id = @tutor_id AND issues.erase_pending_since IS NULL AND issues.status = @status
+WHERE issues.tutor_id = @tutor_id AND issues.erase_pending_since IS NULL AND (sqlc.narg(status)::text IS NULL OR issues.status = sqlc.narg(status)::text)
     AND (sqlc.narg(group_id)::uuid IS NULL OR issues.group_id = sqlc.narg(group_id)::uuid)
     AND (
         sqlc.narg(relationship_id)::uuid IS NULL
@@ -115,7 +115,11 @@ WHERE issues.tutor_id = @tutor_id AND issues.erase_pending_since IS NULL AND iss
     )
     AND (
         NOT sqlc.arg(needs_checking)::boolean
-        OR (issues.has_manual_questions AND EXISTS (SELECT 1 FROM submissions WHERE submissions.issue_id = issues.id AND submissions.status = 'submitted'))
+        OR (issues.has_manual_questions AND EXISTS (
+            SELECT 1 FROM submissions
+            WHERE submissions.issue_id = issues.id AND submissions.status = 'submitted'
+                AND (sqlc.narg(relationship_id)::uuid IS NULL OR submissions.relationship_id = sqlc.narg(relationship_id)::uuid)
+        ))
     )
     AND (
         sqlc.narg(after_issued_at)::timestamptz IS NULL
@@ -140,7 +144,11 @@ WHERE issues.tutor_id = @tutor_id AND issues.erase_pending_since IS NULL AND iss
     )
     AND (
         NOT sqlc.arg(needs_checking)::boolean
-        OR (issues.has_manual_questions AND EXISTS (SELECT 1 FROM submissions WHERE submissions.issue_id = issues.id AND submissions.status = 'submitted'))
+        OR (issues.has_manual_questions AND EXISTS (
+            SELECT 1 FROM submissions
+            WHERE submissions.issue_id = issues.id AND submissions.status = 'submitted'
+                AND (sqlc.narg(relationship_id)::uuid IS NULL OR submissions.relationship_id = sqlc.narg(relationship_id)::uuid)
+        ))
     )
     AND (
         sqlc.narg(after_deadline_at)::timestamptz IS NULL

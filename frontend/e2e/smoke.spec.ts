@@ -461,6 +461,19 @@ test.describe('below 768 px', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Группы' })).toBeFocused();
   });
 
+  test('choosing the current page closes the sheet and returns focus to More', async ({ signedInPage: page }) => {
+    await page.goto('/groups');
+    await page.getByRole('heading', { level: 1, name: 'Группы' }).waitFor();
+    const more = bottomBar(page).getByRole('button', { name: 'Ещё' });
+    await more.click();
+
+    await moreSheet(page).getByRole('link', { name: 'Группы' }).press('Enter');
+
+    await expect(moreSheet(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/groups$/);
+    await expect(more).toBeFocused();
+  });
+
   test('widening the window past 768 px closes the sheet and moves focus from it to the page heading', async ({
     signedInPage: page,
   }) => {
