@@ -15,8 +15,10 @@ export const librarySummaryKey = [...libraryKey, 'summary'] as const;
 
 export const libraryListsKey = [...libraryKey, 'list'] as const;
 
-export function libraryListKey(folder: string | null, search: string | null): readonly unknown[] {
-  return [...libraryListsKey, folder, search];
+export type LibraryKind = 'material' | 'template';
+
+export function libraryListKey(folder: string | null, search: string | null, kind?: LibraryKind): readonly unknown[] {
+  return kind === undefined ? [...libraryListsKey, folder, search] : [...libraryListsKey, folder, search, kind];
 }
 
 const fromParam = 'from';
@@ -50,6 +52,7 @@ export const libraryPageSize = 30;
 export interface LibraryView {
   readonly folder: string | null;
   readonly search: string | null;
+  readonly kind?: LibraryKind;
 }
 
 export async function fetchLibraryPage(
@@ -63,6 +66,7 @@ export async function fetchLibraryPage(
       query: {
         ...(view.search === null ? {} : { q: view.search }),
         ...(view.search === null && view.folder !== null ? { folder: view.folder } : {}),
+        ...(view.kind === undefined ? {} : { kind: view.kind }),
         ...(cursor === null ? {} : { cursor }),
       },
     },

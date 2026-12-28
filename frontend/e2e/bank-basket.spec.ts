@@ -59,7 +59,7 @@ async function showChoiceTask(page: Page, tutor: TestAccount, bank: SharedBank):
 }
 
 async function filterChoiceTask(page: Page, bank: SharedBank): Promise<void> {
-  await page.getByRole('heading', { level: 1, name: 'Банк заданий' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Библиотека' }).waitFor();
   await page.getByText(/^Найдено \d/).waitFor();
   await choose(page, 'Предмет', bank.subject.name);
   await page

@@ -17,7 +17,8 @@ import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSignedInAccount } from '../../lib/api/session.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { assignmentTextLoaders } from '../assignment/texts.ts';
-import { HomeworkTabs, homeworkTextLoaders } from '../homework/IssueAssignment.tsx';
+import { LibraryTabs } from '../library/LibraryTabs.tsx';
+import { libraryTextLoaders } from '../library/texts.ts';
 import {
   type BankKind,
   type BankNode,
@@ -43,7 +44,7 @@ import { bankRefusalText } from './refusals.ts';
 import { type PictureRecovery, type SearchResults, useAddressRefresh, useBankSearch } from './search.ts';
 import { bankTextLoaders } from './texts.ts';
 
-const banks: readonly BankKind[] = ['shared', 'own'];
+const banks: readonly BankKind[] = ['own', 'shared'];
 
 function HeldEmptyState({
   held,
@@ -471,14 +472,15 @@ export function BankPage(): ReactElement {
   const requested = params.get('bank');
   const bank: BankKind = isBankKind(requested) ? requested : 'shared';
   const bankTexts = useFeatureTexts('bank', bankTextLoaders);
-  const homeworkTexts = useFeatureTexts('homework', homeworkTextLoaders);
+  const libraryTexts = useFeatureTexts('library', libraryTextLoaders);
   const assignmentTexts = useFeatureTexts('assignment', assignmentTextLoaders);
-  const ready = bankTexts.ready && homeworkTexts.ready && assignmentTexts.ready;
-  const failed = bankTexts.failed || homeworkTexts.failed || assignmentTexts.failed;
+  const ready = bankTexts.ready && libraryTexts.ready && assignmentTexts.ready;
+  const failed = bankTexts.failed || libraryTexts.failed || assignmentTexts.failed;
 
   return (
     <Page
       width="fluid"
+      title="page.library"
       action={
         ready && me.email_verified ? (
           <>
@@ -495,7 +497,7 @@ export function BankPage(): ReactElement {
     >
       {ready ? (
         <>
-          <HomeworkTabs current="bank" />
+          <LibraryTabs current="bank" />
           {me.email_verified ? <BankContent bank={bank} /> : <ConfirmBankPrompt />}
         </>
       ) : failed ? (
@@ -503,7 +505,7 @@ export function BankPage(): ReactElement {
           error={asApiError(undefined)}
           onRetry={() => {
             bankTexts.retry();
-            homeworkTexts.retry();
+            libraryTexts.retry();
             assignmentTexts.retry();
           }}
         />

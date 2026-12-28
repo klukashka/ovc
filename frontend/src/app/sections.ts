@@ -24,6 +24,7 @@ export type SectionKey =
   | 'students'
   | 'groups'
   | 'homework'
+  | 'library'
   | 'messages'
   | 'finances'
   | 'programs'
@@ -43,7 +44,18 @@ export const roleSections: Readonly<Record<Role, readonly Section[]>> = {
   tutor: [
     { key: 'today', to: '/today', matches: ['/today'], Icon: SunIcon },
     { key: 'schedule', to: '/schedule', matches: ['/schedule', '/lessons'], Icon: CalendarIcon },
-    { key: 'homework', to: '/homework/library', matches: ['/homework', '/bank'], Icon: TaskIcon },
+    {
+      key: 'library',
+      to: '/homework/library',
+      matches: ['/homework/library', '/homework/templates', '/bank'],
+      Icon: FolderIcon,
+    },
+    {
+      key: 'homework',
+      to: '/homework/issued',
+      matches: ['/homework/issued', '/homework/review', '/homework/new-task', '/homework/issue'],
+      Icon: TaskIcon,
+    },
     { key: 'students', to: '/students', matches: ['/students'], Icon: StudentIcon },
     { key: 'groups', to: '/groups', matches: ['/groups'], Icon: GroupIcon },
     { key: 'messages', to: '/messages', matches: ['/messages'], Icon: ChatIcon },
@@ -81,6 +93,6 @@ export const barSections: Readonly<Record<Role, readonly Section[]>> = {
 };
 
 export const sheetSections: Readonly<Record<Role, readonly Section[]>> = {
-  tutor: sectionsOf('tutor', ['students', 'groups', 'finances']),
+  tutor: sectionsOf('tutor', ['library', 'students', 'groups', 'finances']),
   student: sectionsOf('student', ['programs', 'tutors']),
 };

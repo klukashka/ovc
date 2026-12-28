@@ -52,6 +52,7 @@ interface Destination {
 type LibraryMove = 'folder' | 'material' | 'template';
 
 const libraryPath = '/api/v1/library';
+export const whiteboardsPath = '/api/v1/library/whiteboards';
 const foldersPath = '/api/v1/library/folders';
 const moveRoute = /^\/api\/v1\/library\/(folders|materials|templates)\/([^/]+)$/;
 const cursorPrefix = 'fake-library-cursor-';
@@ -236,7 +237,7 @@ export class FakeLibraryServer {
 
   handles(method: string, path: string): boolean {
     return (
-      (method === 'GET' && (path === libraryPath || path === foldersPath)) ||
+      (method === 'GET' && (path === libraryPath || path === foldersPath || path === whiteboardsPath)) ||
       (method === 'PATCH' && moveRoute.test(path))
     );
   }
@@ -245,6 +246,9 @@ export class FakeLibraryServer {
     const address = new URL(request.url);
     if (address.pathname === libraryPath) {
       return this.listing(tutorId, address.searchParams, extraTemplateCount);
+    }
+    if (address.pathname === whiteboardsPath) {
+      return answer(200, { items: [] });
     }
     if (address.pathname === foldersPath) {
       return answer(200, { folders: this.foldersOf(tutorId) });
@@ -370,6 +374,10 @@ export class FakeLibraryServer {
   private listing(tutorId: string, query: URLSearchParams, extraTemplateCount: number): Response {
     const folderId = query.get('folder') ?? '';
     const search = query.get('q') ?? '';
+    const kind = query.get('kind');
+    if (kind !== null && kind !== 'material' && kind !== 'template') {
+      return fieldRefusal('query.kind', 'invalid');
+    }
     const limitText = query.get('limit');
     const limit = limitText === null ? defaultLimit : decimalDigits.test(limitText) ? Number(limitText) : Number.NaN;
     const cursor = query.get('cursor');
@@ -393,6 +401,7 @@ export class FakeLibraryServer {
     }
     const searching = search !== '';
     const listed = this.itemsOf(tutorId)
+      .filter((entry) => kind === null || entry.kind === kind)
       .filter((entry) => (searching ? entry.title.includes(term) : entry.item.folder_id === (folder?.id ?? null)))
       .sort(listOrder)
       .map((entry) => (searching ? { ...entry.item, path: this.pathOf(tutorId, entry.item.folder_id) } : entry.item));
