@@ -34,7 +34,7 @@ export function audienceOf(value: unknown): Audience | undefined {
 
 export { searchDelayMilliseconds };
 
-type Purpose = 'lesson' | 'assignment';
+type Purpose = 'lesson' | 'assignment' | 'assignment-filter';
 
 function schedulableStudentsKey(purpose: Purpose, search: string): readonly unknown[] {
   return [...studentsKey, 'schedulable', purpose, search];
@@ -49,7 +49,7 @@ async function fetchStudentsPage(
   const { data, error, response } = await client.GET('/api/v1/students', {
     params: {
       query: {
-        state: purpose === 'lesson' ? 'lessons' : 'active',
+        ...(purpose === 'assignment-filter' ? {} : { state: purpose === 'lesson' ? 'lessons' : 'active' }),
         ...(search === '' ? {} : { q: search }),
         ...(cursor === null ? {} : { cursor }),
       },
@@ -65,8 +65,12 @@ function assignmentAudience(card: StudentCardSummary): boolean {
   return card.state === 'active' || card.state === 'provisional';
 }
 
-function matches(group: GroupSummary, search: string, withMembers: boolean): boolean {
-  return group.archived_at === null && (!withMembers || group.member_count > 0) && groupNameMatches(group.name, search);
+function matches(group: GroupSummary, search: string, withMembers: boolean, includeArchived: boolean): boolean {
+  return (
+    (includeArchived || group.archived_at === null) &&
+    (!withMembers || group.member_count > 0) &&
+    groupNameMatches(group.name, search)
+  );
 }
 
 function Choice({
@@ -140,7 +144,7 @@ function Choices({
   });
   const groups = useQuery({ queryKey: groupsKey, queryFn: () => fetchGroups(client), retry: false });
   const listed = students.data?.pages.flatMap((page) => page.items) ?? [];
-  const cards = purpose === 'lesson' ? listed : listed.filter(assignmentAudience);
+  const cards = purpose === 'assignment' ? listed.filter(assignmentAudience) : listed;
   const { listRef, loadingMore } = useFocusOnFirstNewRow<HTMLUListElement>(
     cards.length,
     ':scope > li button',
@@ -161,7 +165,9 @@ function Choices({
       />
     );
   }
-  const shownGroups = groups.data.filter((group) => matches(group, search, groupsWithMembers));
+  const shownGroups = groups.data.filter((group) =>
+    matches(group, search, groupsWithMembers, purpose === 'assignment-filter'),
+  );
   const pinned = preselected !== null && !isListed(preselected, cards, shownGroups) ? preselected : null;
   if (pinned === null && cards.length === 0 && shownGroups.length === 0 && !students.hasNextPage) {
     return <p className="text-small text-text-muted">{t('newLesson.nothingFound')}</p>;

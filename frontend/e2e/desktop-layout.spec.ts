@@ -387,24 +387,18 @@ test('the Teaching blocked-students table keeps Unblock on one line at 360 px wi
   expect(await scrollsSideways(page)).toBe(false);
 });
 
-test('the Homework tabs stay in one row at 360 px with the current tab in view and no sideways page scrolling', async ({
-  page,
-  deployment,
-}) => {
+test('the assignment filters fit at 360 px and keep Needs checking visible', async ({ page, deployment }) => {
   const tutor = await seedVerifiedUser(deployment, 'Репетитор');
   await signInThroughTheApi(page, tutor);
   await page.setViewportSize(phone);
 
-  await page.goto('/homework/review');
+  await page.goto('/homework/issued?status=checking');
 
-  const tabs = page.getByRole('navigation', { name: 'Задания', exact: true }).getByRole('link');
-  await expect(tabs).toHaveCount(4);
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
-  const tops = await tabs.evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
-  expect(new Set(tops).size).toBe(1);
-  await expect(tabs.filter({ hasText: 'На проверке' })).toBeInViewport({ ratio: 0.99 });
+  const filters = page.getByRole('navigation', { name: 'Показать', exact: true }).getByRole('link');
+  await expect(filters).toHaveCount(4);
+  const checking = filters.filter({ hasText: 'На проверке' });
+  await expect(checking).toHaveAttribute('aria-current', 'page');
+  await expect(checking).toBeInViewport({ ratio: 0.99 });
   expect(await scrollsSideways(page)).toBe(false);
 });
 
@@ -1329,7 +1323,10 @@ test.describe('the 360 px sweeps of the homework pages', () => {
         path: `/homework/templates/${scene.templateId}`,
         ready: titleFieldOf,
       },
-      { path: '/homework/issued', ready: firstTableRow },
+      {
+        path: '/homework/issued',
+        ready: (shown) => shown.getByRole('list', { name: 'Issued assignments' }).getByRole('listitem').first(),
+      },
       { path: `/homework/issued/${scene.checkedIssueId}`, ready: firstTableRow },
       { path: '/homework/review', ready: firstTableRow },
       {

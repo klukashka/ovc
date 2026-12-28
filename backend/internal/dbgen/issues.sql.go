@@ -1032,7 +1032,7 @@ SELECT issues.id, issues.relationship_id, issues.group_id, issues.lesson_id, iss
 FROM issues
 LEFT JOIN relationships AS card ON card.id = issues.relationship_id
 LEFT JOIN groups AS issue_group ON issue_group.id = issues.group_id
-WHERE issues.tutor_id = $1 AND issues.erase_pending_since IS NULL AND issues.status = $2
+WHERE issues.tutor_id = $1 AND issues.erase_pending_since IS NULL AND ($2::text IS NULL OR issues.status = $2::text)
     AND ($3::uuid IS NULL OR issues.group_id = $3::uuid)
     AND (
         $4::uuid IS NULL
@@ -1040,7 +1040,11 @@ WHERE issues.tutor_id = $1 AND issues.erase_pending_since IS NULL AND issues.sta
     )
     AND (
         NOT $5::boolean
-        OR (issues.has_manual_questions AND EXISTS (SELECT 1 FROM submissions WHERE submissions.issue_id = issues.id AND submissions.status = 'submitted'))
+        OR (issues.has_manual_questions AND EXISTS (
+            SELECT 1 FROM submissions
+            WHERE submissions.issue_id = issues.id AND submissions.status = 'submitted'
+                AND ($4::uuid IS NULL OR submissions.relationship_id = $4::uuid)
+        ))
     )
     AND (
         $6::timestamptz IS NULL
@@ -1052,7 +1056,7 @@ LIMIT $8
 
 type ListTutorIssuesParams struct {
 	TutorID        domain.UserID
-	Status         domain.IssueStatus
+	Status         *string
 	GroupID        pgtype.UUID
 	RelationshipID pgtype.UUID
 	NeedsChecking  bool
@@ -1142,7 +1146,11 @@ WHERE issues.tutor_id = $1 AND issues.erase_pending_since IS NULL AND issues.sta
     )
     AND (
         NOT $6::boolean
-        OR (issues.has_manual_questions AND EXISTS (SELECT 1 FROM submissions WHERE submissions.issue_id = issues.id AND submissions.status = 'submitted'))
+        OR (issues.has_manual_questions AND EXISTS (
+            SELECT 1 FROM submissions
+            WHERE submissions.issue_id = issues.id AND submissions.status = 'submitted'
+                AND ($5::uuid IS NULL OR submissions.relationship_id = $5::uuid)
+        ))
     )
     AND (
         $7::timestamptz IS NULL

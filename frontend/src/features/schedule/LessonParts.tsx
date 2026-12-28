@@ -414,7 +414,7 @@ export function LessonBlock({
       data-layout={layout}
       data-lesson-id={item.id}
       data-status={item.status}
-      className={`flex min-h-11 min-w-0 flex-col gap-0.5 overflow-hidden rounded-sm border border-l-4 border-border px-2 py-0.5 text-small hover:border-border-strong ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
+      className={`flex min-h-11 min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border border-l-4 border-border px-2 py-0.5 text-small hover:border-border-strong ${surfaceOf(item)} ${edgeOf(item)} ${statusText[item.status]}`}
     >
       <span className="text-label font-medium text-text-muted">{times}</span>
       <span className="text-strong">

@@ -1,5 +1,7 @@
 import type { ReactElement, ReactNode, RefObject } from 'react';
 
+import './object-table.css';
+
 export interface TableColumn {
   readonly key: string;
   readonly label: string;
@@ -38,16 +40,23 @@ export function DataTable({
   columns,
   bodyRef,
   busy = false,
+  cards = false,
   children,
 }: {
   readonly label: string;
   readonly columns: readonly TableColumn[];
   readonly bodyRef?: RefObject<HTMLTableSectionElement | null>;
   readonly busy?: boolean;
+  readonly cards?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   const table = (
-    <table aria-label={label} aria-busy={busy} className="w-full table-fixed border-collapse border-b border-border">
+    <table
+      aria-label={label}
+      aria-busy={busy}
+      data-card-table={cards ? '' : undefined}
+      className={cards ? 'w-full table-fixed' : 'w-full table-fixed border-collapse border-b border-border'}
+    >
       <thead>
         <tr>
           {columns.map((column) => (
