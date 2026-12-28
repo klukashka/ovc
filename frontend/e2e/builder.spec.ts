@@ -21,6 +21,7 @@ import {
   signUpAndConfirmTutor,
 } from './fixtures.ts';
 import { type BuilderRecord, installBuilderRecord } from './builder-record.ts';
+import { assignmentTitleField, renameAssignment, renameAssignmentButton } from './homework.ts';
 import { redactPath } from './diagnostic-redaction.ts';
 import { holdFileDownloads } from './held-files.ts';
 import { holdThePageModule } from './held-module.ts';
@@ -241,11 +242,7 @@ async function openBuilder(page: Page, tutor: TestAccount, id: string, option: P
   await installPageClock(page, option);
   await signInThroughTheApi(page, tutor);
   await page.goto(`/homework/templates/${id}`);
-  await titleField(page).waitFor();
-}
-
-function titleField(page: Page): Locator {
-  return page.getByRole('textbox', { name: 'Title', exact: true });
+  await renameAssignmentButton(page).waitFor();
 }
 
 function block(page: Page, name: string): Locator {
@@ -519,7 +516,7 @@ test.describe('builder heading and readiness', () => {
     await openBuilder(page, tutor, template.id);
     const saved = page.waitForResponse((response) => isTemplateSave(response, template.id));
 
-    await titleField(page).fill('Past simple');
+    await renameAssignment(page, 'Past simple');
 
     await saved;
     await expect(page.getByRole('heading', { level: 1, name: 'Past simple', exact: true })).toBeVisible();
@@ -603,18 +600,30 @@ test.describe('builder heading and readiness', () => {
     await expectNoIssue(page, template.id, requests);
   });
 
-  test('Issue with a blank title reveals nothing and focuses the title field', async ({ page, deployment }) => {
+  test('Escape discards a draft title and returns focus to the rename button', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
     await openBuilder(page, tutor, template.id);
-    await titleField(page).fill('');
+    const rename = renameAssignmentButton(page);
+    await rename.click();
+    await expect(assignmentTitleField(page)).toBeFocused();
+    await assignmentTitleField(page).fill('Draft title');
+    await page.keyboard.press('Escape');
+    await expect(assignmentTitleField(page)).toHaveCount(0);
+    await expect(rename).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'Verbs' })).toBeVisible();
+  });
+
+  test('an empty rename leaves the saved title and never issues the assignment', async ({ page, deployment }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const template = await createTemplate(deployment, tutor, 'Verbs');
+    await openBuilder(page, tutor, template.id);
     const requests = issueRequests(page);
 
-    await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
+    await renameAssignment(page, '');
 
-    await expect(titleField(page)).toBeFocused();
+    await expect(assignmentTitleField(page)).toBeFocused();
     await expect(page.getByText('Enter a title', { exact: true })).toBeVisible();
-    await expect(page.getByText('Add at least one block', { exact: true })).toHaveCount(0);
     await expectNoIssue(page, template.id, requests);
   });
 
@@ -630,10 +639,10 @@ test.describe('builder heading and readiness', () => {
     const traffic = trafficAfterReady(page, [`/api/v1/library/templates/${template.id}`]);
     await traffic.initialize();
     await page.goto(`/homework/templates/${template.id}`);
-    await titleField(page).waitFor();
+    await renameAssignmentButton(page).waitFor();
     await expectRefetchedAfterTheSocketIsReady(traffic);
     await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
-    await titleField(page).fill('Past simple');
+    await renameAssignment(page, 'Past simple');
     const requests = issueRequests(page);
     diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/library/templates/${template.id}`, status: 404 });
 
@@ -655,9 +664,9 @@ test.describe('builder heading and readiness', () => {
     const traffic = trafficAfterReady(page, [`/api/v1/library/templates/${template.id}`, '/api/v1/library/folders']);
     await traffic.initialize();
     await page.goto(`/homework/templates/${template.id}`);
-    await titleField(page).waitFor();
+    await renameAssignmentButton(page).waitFor();
     await expectRefetchedAfterTheSocketIsReady(traffic);
-    await titleField(page).focus();
+    await renameAssignmentButton(page).focus();
     await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
     diagnostics.expectFailure({ method: 'GET', path: `/api/v1/library/templates/${template.id}`, status: 404 });
     const releaseFolders = await holdTheFolderRefetch(page);
@@ -667,7 +676,7 @@ test.describe('builder heading and readiness', () => {
     });
 
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found', exact: true })).toBeFocused();
-    await expect(titleField(page)).toHaveCount(0);
+    await expect(renameAssignmentButton(page)).toHaveCount(0);
     if (await releaseFolders()) diagnostics.expectAbortedRequest(/^\/api\/v1\/library\/folders$/);
   });
 
@@ -1207,7 +1216,7 @@ test.describe('builder blocks', () => {
     const template = await createTemplate(deployment, tutor, 'New assignment');
     await openBuilder(page, tutor, template.id, { pageClock: true });
 
-    await editInItsOwnSaveWindow(control, () => titleField(page).fill('Past simple'));
+    await editInItsOwnSaveWindow(control, () => renameAssignment(page, 'Past simple'));
     await editInItsOwnSaveWindow(control, () => addBlock(page, 'Instruction'));
     await editInItsOwnSaveWindow(control, () =>
       block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true }).fill('Read the **rules**.'),
@@ -1271,7 +1280,7 @@ test.describe('builder blocks', () => {
       long.getByRole('textbox', { name: 'Question', exact: true }).fill('Describe your weekend.'),
     );
     await editInItsOwnSaveWindow(control, () =>
-      long.getByRole('textbox', { name: 'Maximum length in characters', exact: true }).fill('300'),
+      long.getByRole('textbox', { name: 'Character limit', exact: true }).fill('300'),
     );
     await editInItsOwnSaveWindow(control, () => addBlock(page, 'File'));
     const file = block(page, '7. File');
@@ -1314,7 +1323,7 @@ test.describe('builder blocks', () => {
     ]);
     expect(blocks[1]?.optionTexts).toEqual(['goed', 'went']);
     await expect(block(page, '8. Material').getByText('Irregular verbs.pdf')).toBeVisible();
-    await expect(titleField(page)).toHaveValue('Past simple');
+    await expect(page.getByRole('heading', { level: 1, name: 'Past simple', exact: true })).toBeVisible();
   });
 
   test('a save shows Saving… while it is in flight and Saved once it answers', async ({ page, deployment }) => {
@@ -1323,7 +1332,7 @@ test.describe('builder blocks', () => {
     await openBuilder(page, tutor, template.id, { pageClock: true });
     const release = await holdSaves(page, template.id);
 
-    await titleField(page).fill('Verbs, week 2');
+    await renameAssignment(page, 'Verbs, week 2');
     await skipSaveDelay(page);
     await page.getByRole('status').filter({ hasText: 'Saving…' }).waitFor();
     await release();
@@ -1344,11 +1353,11 @@ test.describe('builder blocks', () => {
     await moveTemplate(deployment, tutor, template, folderId);
     diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/library/templates/${template.id}`, status: 409 });
 
-    await titleField(page).fill('Verbs typed here');
+    await renameAssignment(page, 'Verbs typed here');
     await skipSaveDelay(page);
 
     await expect(page.getByRole('status').filter({ hasText: 'This changed elsewhere' })).toBeFocused();
-    await expect(titleField(page)).toHaveValue('Verbs typed here');
+    await expect(page.getByRole('heading', { level: 1, name: 'Verbs typed here', exact: true })).toBeVisible();
   });
 
   test('Reload after a stale save shows the stored template and focuses the title', async ({
@@ -1362,23 +1371,20 @@ test.describe('builder blocks', () => {
     await openBuilder(page, tutor, template.id, { pageClock: true });
     await moveTemplate(deployment, tutor, template, folderId);
     diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/library/templates/${template.id}`, status: 409 });
-    await titleField(page).fill('Verbs typed here');
+    await renameAssignment(page, 'Verbs typed here');
     await skipSaveDelay(page);
     await page.getByRole('status').filter({ hasText: 'This changed elsewhere' }).waitFor();
 
     await page.getByRole('button', { name: 'Reload', exact: true }).click();
 
-    await expect(titleField(page)).toBeFocused();
-    await expect(titleField(page)).toHaveValue('Verbs');
+    await expect(renameAssignmentButton(page)).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'Verbs', exact: true })).toBeVisible();
     await expect(
       page.getByRole('navigation', { name: 'Folder path' }).getByRole('link', { name: 'Archive' }),
     ).toBeVisible();
   });
 
-  test('a blank title shows Untitled in the heading, asks for a title and is not saved', async ({
-    page,
-    deployment,
-  }) => {
+  test('an all-spaces rename shows a validation message and is not saved', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
     await openBuilder(page, tutor, template.id, { pageClock: true });
@@ -1392,12 +1398,11 @@ test.describe('builder blocks', () => {
       }
     });
 
-    await titleField(page).fill('   ');
+    await renameAssignment(page, '   ');
     await skipSaveDelay(page);
 
     await expect(page.getByText('Enter a title', { exact: true })).toBeVisible();
-    await expect(titleField(page)).toHaveAttribute('aria-invalid', 'true');
-    await expect(page.getByRole('heading', { level: 1, name: 'Untitled' })).toBeVisible();
+    await expect(assignmentTitleField(page)).toHaveAttribute('aria-invalid', 'true');
     expect(saves).toEqual([]);
     expect(stringField(await api(deployment, tutor, 'GET', `/library/templates/${template.id}`, 200), 'title')).toBe(
       'Verbs',
@@ -1416,10 +1421,7 @@ test.describe('builder order and focus', () => {
     await expect(block(page, '2. Long text').getByRole('textbox', { name: 'Question', exact: true })).toBeFocused();
   });
 
-  test('Move down keeps focus on the pressed button, also when it becomes unavailable at the bottom', async ({
-    page,
-    deployment,
-  }) => {
+  test('Move down in the menu follows the moved block and disappears at the bottom', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', [
       instruction('First'),
@@ -1427,50 +1429,38 @@ test.describe('builder order and focus', () => {
       instruction('Third'),
     ]);
     await openBuilder(page, tutor, template.id);
-    await block(page, '1. Instruction').getByRole('button', { name: 'Move down', exact: true }).focus();
+    await chooseBlockAction(page, '1. Instruction', 'Move down');
 
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('Enter');
+    await chooseBlockAction(page, '2. Instruction', 'Move down');
 
-    const atBottom = block(page, '3. Instruction').getByRole('button', { name: 'Move down', exact: true });
-    await expect(atBottom).toBeFocused();
-    await expect(atBottom).toHaveAttribute('aria-disabled', 'true');
+    const menu = block(page, '3. Instruction').getByRole('button', { name: 'Actions for block 3. Instruction' });
+    await expect(menu).toBeFocused();
     expect(await textareaValues(page, 'Text')).toEqual(['Second', 'Third', 'First']);
   });
 
-  test('Move up keeps focus on the pressed button, also when it becomes unavailable at the top', async ({
-    page,
-    deployment,
-  }) => {
+  test('Move up in the menu returns focus to the moved block', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
     await openBuilder(page, tutor, template.id);
-    await block(page, '2. Instruction').getByRole('button', { name: 'Move up', exact: true }).focus();
 
-    await page.keyboard.press('Enter');
+    await chooseBlockAction(page, '2. Instruction', 'Move up');
 
-    const atTop = block(page, '1. Instruction').getByRole('button', { name: 'Move up', exact: true });
-    await expect(atTop).toBeFocused();
-    await expect(atTop).toHaveAttribute('aria-disabled', 'true');
+    await expect(
+      block(page, '1. Instruction').getByRole('button', { name: 'Actions for block 1. Instruction' }),
+    ).toBeFocused();
     expect(await textareaValues(page, 'Text')).toEqual(['Second', 'First']);
   });
 
-  test('Move up and Move down are arrow icon buttons named and hinted by their text', async ({ page, deployment }) => {
+  test('the first block offers only the move direction it can perform', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Order', [instruction('First'), instruction('Second')]);
-
     await openBuilder(page, tutor, template.id);
+    const first = block(page, '1. Instruction');
 
-    const moveUp = block(page, '1. Instruction').getByRole('button', { name: 'Move up', exact: true });
-    const moveDown = block(page, '1. Instruction').getByRole('button', { name: 'Move down', exact: true });
-    await expect(moveUp).toHaveAttribute('data-hint', 'Move up');
-    await expect(moveDown).toHaveAttribute('data-hint', 'Move down');
-    await expect(moveUp).toHaveText('');
-    await expect(moveDown).toHaveText('');
-    await expect(moveUp.locator('svg[data-outline-icon]')).toHaveCount(1);
-    await expect(moveDown.locator('svg[data-outline-icon]')).toHaveCount(1);
-    await expect(moveUp).toHaveAttribute('aria-disabled', 'true');
-    await expect(moveDown).toHaveAttribute('aria-disabled', 'false');
+    await first.getByRole('button', { name: 'Actions for block 1. Instruction' }).click();
+
+    await expect(first.getByRole('button', { name: 'Move up', exact: true })).toHaveCount(0);
+    await expect(first.getByRole('button', { name: 'Move down', exact: true })).toBeVisible();
   });
 
   test('dragging block 3 by its handle between blocks 1 and 2 places it second and saves that order', async ({
@@ -1681,7 +1671,7 @@ test.describe('builder order and focus', () => {
     const template = await createTemplate(deployment, tutor, 'Order', threeInstructions());
     await page.setViewportSize(tallViewport);
     await openBuilder(page, tutor, template.id);
-    await titleField(page).focus();
+    await renameAssignmentButton(page).focus();
     const second = await boxOf(block(page, '2. Instruction'));
     const handle = await liftByHandle(page, block(page, '1. Instruction').locator('[data-drag-handle]'));
     await movePointerTo(page, handle, second.y + second.height - liftDistance);
@@ -1691,7 +1681,7 @@ test.describe('builder order and focus', () => {
     await expect(block(page, '2. Instruction').getByRole('textbox', { name: 'Text', exact: true })).toHaveValue(
       'First',
     );
-    await expect(titleField(page)).toBeFocused();
+    await expect(renameAssignmentButton(page)).toBeFocused();
   });
 
   test('a drag of outside text over a block is left to the browser', async ({ page, deployment }) => {
@@ -2211,7 +2201,7 @@ test.describe('builder pictures', () => {
     const tile = await boxOf(add);
     expect(tile.width).toBeGreaterThanOrEqual(44);
     expect(tile.height).toBeGreaterThanOrEqual(44);
-    await expect(add).toHaveText('Add picture to the prompt');
+    await expect(add).toHaveText('Add picture');
 
     await question.getByRole('button', { name: 'Detach picture one.png', exact: true }).press('Space');
 
@@ -2515,8 +2505,7 @@ test.describe('Maria in Russian', () => {
     await chooseFromPageMenu(page, 'Другие действия с библиотекой', 'Пустой шаблон');
     await expect(page.getByRole('heading', { level: 1, name: 'Новое задание' })).toBeFocused();
 
-    const title = page.getByRole('textbox', { name: 'Название', exact: true });
-    await editInItsOwnSaveWindow(control, () => title.fill('Past simple, week 1'));
+    await editInItsOwnSaveWindow(control, () => renameAssignment(page, 'Past simple, week 1', 'ru'));
     await editInItsOwnSaveWindow(control, () => addBlock(page, 'Инструкция', 'Добавить блок'));
     await editInItsOwnSaveWindow(control, () =>
       block(page, '1. Инструкция')

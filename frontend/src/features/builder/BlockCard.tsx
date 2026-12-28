@@ -10,21 +10,19 @@ import {
 } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ActionMenu, menuButtonClass } from '../../components/ui/ActionMenu.tsx';
+import { ActionMenu } from '../../components/ui/ActionMenu.tsx';
 import { backButtonClass } from '../../components/ui/BackButton.tsx';
 import { CloseButton } from '../../components/ui/CloseButton.tsx';
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
   ChevronDownIcon,
   CrossIcon,
   DownloadIcon,
+  ImageIcon,
   MoreIcon,
-  PlusIcon,
   TrashIcon,
 } from '../../components/ui/icons.tsx';
 
-import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
+import { IconButton } from '../../components/ui/Actions.tsx';
 import { Tooltip } from '../../components/ui/Tooltip.tsx';
 import { ComparisonProfile } from './ComparisonProfile.tsx';
 import { ActionButton, fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
@@ -49,6 +47,7 @@ import type { DisplayEntries, ImageInfo, MaterialInfo, PictureUpload, ProblemCod
 import { Group, IntegerField, TextArea, TextInput, Warnings, focusId } from './fields.tsx';
 
 import { StructuredEditor } from './StructuredEditor.tsx';
+import './builder-block-layout.css';
 
 export interface BlockActions {
   readonly change: (block: Block) => void;
@@ -423,8 +422,8 @@ function PicturesEditor({
   }
 
   return (
-    <Group label={t('builder.pictures')}>
-      <ul className="flex flex-wrap items-start gap-3">
+    <div className="builder-question-images" role="group" aria-label={t('builder.pictures')}>
+      <ul className="flex flex-wrap items-start gap-2">
         {block.imageIds.map((attachmentId, index) => {
           const image = context.images.get(attachmentId);
           const filename = image?.filename ?? '';
@@ -475,13 +474,13 @@ function PicturesEditor({
               aria-disabled={full}
               aria-label={t('builder.addPicture')}
               data-hint={t('builder.addPicture')}
-              className="picture-add aria-disabled:opacity-60 inline-flex min-h-11 items-center justify-center gap-2 px-3 rounded-action border border-border-strong text-icon hover:border-accent hover:bg-accent-soft hover:text-accent-text"
+              className="builder-inline-action picture-add aria-disabled:opacity-60"
               onClick={() => {
                 if (!full) fileInput.current?.click();
               }}
             >
-              <PlusIcon size={20} />
-              {t('builder.addPicture')}
+              <ImageIcon size={18} />
+              {t('builder.pictureShort')}
             </button>
           </li>
         ) : null}
@@ -511,7 +510,7 @@ function PicturesEditor({
           ))}
         </ul>
       )}
-    </Group>
+    </div>
   );
 }
 
@@ -528,7 +527,7 @@ function Explanation({
   const [open, setOpen] = useState(false);
   const regionId = useId();
   return (
-    <div className="flex flex-col gap-2">
+    <div className="builder-explanation">
       <div>
         <button
           type="button"
@@ -537,10 +536,10 @@ function Explanation({
           onClick={() => {
             setOpen((value) => !value);
           }}
-          className={actionClass}
+          className="builder-inline-action"
         >
           <span className={`inline-flex shrink-0 text-icon ${open ? 'rotate-180' : ''}`}>
-            <ChevronDownIcon />
+            <ChevronDownIcon size={18} />
           </span>
           {t('builder.explanation')}
         </button>
@@ -672,20 +671,23 @@ function QuestionEditor({
   const id = (part: string): string => focusId(context.prefix, block.id, part);
   return (
     <div className="flex flex-col gap-4">
-      <TextArea
-        id={id('first')}
-        label={t('builder.prompt')}
-        hintOnFocus
-        hint={t('builder.markdownHint')}
-        value={block.prompt}
-        limit={limits.text}
-        warnings={problemText(['prompt_missing'])}
-        onChange={(prompt) => {
-          actions.change({ ...block, prompt });
-        }}
-      />
-      <PicturesEditor block={block} context={context} actions={actions} />
-      <BlockResources block={block} context={context} />
+      <div className="builder-question-prompt">
+        <TextArea
+          id={id('first')}
+          label={t('builder.prompt')}
+          rows={3}
+          hintOnFocus
+          hint={t('builder.markdownHint')}
+          value={block.prompt}
+          limit={limits.text}
+          warnings={problemText(['prompt_missing'])}
+          onChange={(prompt) => {
+            actions.change({ ...block, prompt });
+          }}
+        />
+        <PicturesEditor block={block} context={context} actions={actions} />
+        <BlockResources block={block} context={context} />
+      </div>
       {isChoice(block) ? <OptionsEditor block={block} context={context} actions={actions} /> : null}
       {'structure' in block ? (
         <StructuredEditor
@@ -724,18 +726,6 @@ function QuestionEditor({
           />
         </div>
       ) : null}
-      {block.type === 'long_text' ? (
-        <IntegerField
-          id={id('max-length')}
-          label={t('builder.maxLength')}
-          value={block.maxLength}
-          range={limits.maxLength}
-          rangeMessage={t('builder.maxLengthRange')}
-          onChange={(maxLength) => {
-            actions.change({ ...block, maxLength });
-          }}
-        />
-      ) : null}
       {block.type === 'file' ? (
         <>
           <FileKinds block={block} actions={actions} />
@@ -750,8 +740,33 @@ function QuestionEditor({
               }}
             />
           </label>
+        </>
+      ) : null}
+      <div className="builder-answer-controls">
+        <IntegerField
+          id={id('points')}
+          label={t('builder.points')}
+          value={block.points}
+          range={limits.points}
+          rangeMessage={t('builder.pointsRange')}
+          onChange={(points) => {
+            actions.change(withPoints(block, points));
+          }}
+        />
+        {block.type === 'long_text' ? (
           <IntegerField
-            inline
+            id={id('max-length')}
+            label={t('builder.maxLengthShort')}
+            value={block.maxLength}
+            range={limits.maxLength}
+            rangeMessage={t('builder.maxLengthRange')}
+            onChange={(maxLength) => {
+              actions.change({ ...block, maxLength });
+            }}
+          />
+        ) : null}
+        {block.type === 'file' ? (
+          <IntegerField
             id={id('max-files')}
             label={t('builder.maxFiles')}
             value={block.maxFiles}
@@ -761,19 +776,8 @@ function QuestionEditor({
               actions.change({ ...block, maxFiles });
             }}
           />
-        </>
-      ) : null}
-      <IntegerField
-        inline
-        id={id('points')}
-        label={t('builder.points')}
-        value={block.points}
-        range={limits.points}
-        rangeMessage={t('builder.pointsRange')}
-        onChange={(points) => {
-          actions.change(withPoints(block, points));
-        }}
-      />
+        ) : null}
+      </div>
       <Explanation block={block} context={context} actions={actions} />
     </div>
   );
@@ -869,56 +873,46 @@ export function BlockCard({
     <section
       aria-labelledby={headingId}
       data-reorder-item=""
-      className={`flex flex-col gap-4 rounded-lg p-4 focus-within:bg-surface ${liftedItemClass}`}
+      className={`builder-question-block flex flex-col gap-4 rounded-lg p-4 ${liftedItemClass}`}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          aria-hidden="true"
-          data-hint={t('builder.drag')}
-          data-drag-handle=""
-          onPointerDown={actions.startDrag}
-          className="inline-flex min-h-11 min-w-11 cursor-grab touch-none items-center justify-center text-icon select-none"
-        >
-          ⠿
-        </span>
-        <h2 id={headingId} tabIndex={-1} className="grow font-serif text-strong outline-none">
+      <div className="builder-block-controls">
+        {context.count > 1 && (
+          <span
+            aria-hidden="true"
+            data-hint={t('builder.drag')}
+            data-drag-handle=""
+            onPointerDown={actions.startDrag}
+            className="builder-drag-handle inline-flex min-h-11 cursor-grab touch-none items-center justify-center rounded-lg text-icon select-none hover:bg-hover"
+          >
+            ⠿
+          </span>
+        )}
+        <h2 id={headingId} tabIndex={-1} className="min-w-0 grow font-serif text-strong outline-none">
           {t('builder.blockHeading', { position: context.index + 1, type: t(`builder.types.${block.type}`) })}
         </h2>
-        <div className="flex flex-wrap gap-1">
-          <ActionButton
-            hint
-            busy={false}
-            unavailable={first}
-            onClick={() => {
-              actions.move(-1, 'move-up');
-            }}
-            label={t('builder.moveUp')}
-            title={t('builder.moveUp')}
-            className={menuButtonClass}
-            id={id('move-up')}
-          >
-            <ArrowUpIcon />
-          </ActionButton>
-          <ActionButton
-            hint
-            busy={false}
-            unavailable={last}
-            onClick={() => {
-              actions.move(1, 'move-down');
-            }}
-            label={t('builder.moveDown')}
-            title={t('builder.moveDown')}
-            className={menuButtonClass}
-            id={id('move-down')}
-          >
-            <ArrowDownIcon />
-          </ActionButton>
+        <div className="shrink-0">
           <ActionMenu
             label={t('builder.blockActions', { position: context.index + 1, type: t(`builder.types.${block.type}`) })}
             buttonId={id('actions')}
             unavailable={false}
             align="fit"
             items={[
+              ...(!first
+                ? [
+                    {
+                      label: t('builder.moveBlockUp'),
+                      onChoose: () => actions.move(-1, 'actions'),
+                    },
+                  ]
+                : []),
+              ...(!last
+                ? [
+                    {
+                      label: t('builder.moveBlockDown'),
+                      onChoose: () => actions.move(1, 'actions'),
+                    },
+                  ]
+                : []),
               {
                 label: t('builder.duplicate'),
                 unavailable: context.full,

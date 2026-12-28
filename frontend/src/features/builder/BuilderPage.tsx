@@ -31,7 +31,7 @@ import {
   quietButtonClass,
 } from '../../components/ui/Form.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { ChevronRightIcon, RefreshIcon } from '../../components/ui/icons.tsx';
+import { ChevronRightIcon, PencilIcon, RefreshIcon } from '../../components/ui/icons.tsx';
 import { useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { CheckIcon, DashIcon, WarningIcon } from '../../components/ui/icons.tsx';
 import { LiveNotice } from '../../components/ui/LiveNotice.tsx';
@@ -357,6 +357,15 @@ function Editor({
   const prefix = useId();
   const titleId = `${prefix}-title`;
   const titleHintId = `${prefix}-title-hint`;
+  const renameHeadingId = `${prefix}-rename-title`;
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const renameInput = useRef<HTMLInputElement>(null);
+  const [renameDraft, setRenameDraft] = useState<string | null>(null);
+  const [renameInvalid, setRenameInvalid] = useState(false);
+  function openRename(): void {
+    setRenameInvalid(false);
+    setRenameDraft(titleValue.current);
+  }
   const { request: focus } = useFocusRequests();
   const [title, setTitle] = useState(initial.title);
   useEffect(() => {
@@ -499,9 +508,9 @@ function Editor({
 
   useEffect(() => {
     if (focusTitle) {
-      document.getElementById(titleId)?.focus();
+      renameButton.current?.focus();
     }
-  }, [focusTitle, titleId]);
+  }, [focusTitle]);
 
   useEffect(() => {
     const expiry = earliestExpiry(display);
@@ -718,7 +727,7 @@ function Editor({
         sourceTopicId: source?.source_topic_id ?? null,
       });
     } else if (autosave.snapshot().kind === 'blankTitle') {
-      focus(titleId);
+      openRename();
     }
   }
 
@@ -742,7 +751,7 @@ function Editor({
         setBankVersion(autosave.savedVersion);
         setBankOpen(true);
       } else if (autosave.snapshot().kind === 'blankTitle') {
-        focus(titleId);
+        openRename();
       }
     } catch (error: unknown) {
       console.error('bank_sheet_load_failed', error instanceof Error ? error.name : typeof error);
@@ -788,7 +797,7 @@ function Editor({
             : focusId(prefix, firstProblem.id, 'heading'),
         );
       } else if (autosave.snapshot().kind === 'blankTitle') {
-        focus(titleId);
+        openRename();
       }
     } finally {
       setIssueBusy(false);
@@ -797,7 +806,6 @@ function Editor({
 
   const issueShown = homeworkTexts.ready && me.email_verified;
   const showProblems = revealed || !me.email_verified;
-  const blankTitle = title.trim() === '';
   const shownStatus = statusText(t, status);
   const failure = failureText(t, status);
   const templateProblems = showProblems ? (summary.problems.get(null) ?? []) : [];
@@ -819,33 +827,84 @@ function Editor({
 
   return (
     <div ref={root} data-block-editor="" className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-col gap-3 border-b border-border pb-4">
-        <div className="flex flex-col gap-1">
-          <label htmlFor={titleId} className="text-strong">
-            {t('builder.title')}
-          </label>
-          <input
-            id={titleId}
-            type="text"
-            value={title}
-            dir="auto"
-            aria-invalid={blankTitle}
-            aria-describedby={blankTitle ? titleHintId : undefined}
-            onChange={(event) => {
-              commit(cutToCodePoints(event.target.value, limits.title), blocksValue.current);
-            }}
-            className={`${fieldClass} font-serif text-title`}
-          />
-          {blankTitle ? (
-            <p id={titleHintId} className="text-small text-danger">
-              {t('builder.blankTitle')}
-            </p>
-          ) : null}
-        </div>
+      <ModalDialog
+        open={renameDraft !== null}
+        busy={false}
+        labelledBy={renameHeadingId}
+        returnFocus={renameButton}
+        initialFocus={renameInput}
+        onClose={() => setRenameDraft(null)}
+      >
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (renameDraft === null) return;
+            const next = renameDraft.trim();
+            if (next === '') {
+              setRenameInvalid(true);
+              renameInput.current?.focus();
+              return;
+            }
+            if (next !== titleValue.current) commit(next, blocksValue.current);
+            setRenameDraft(null);
+          }}
+        >
+          <h2 id={renameHeadingId} className="text-heading">
+            {t('builder.renameTitle')}
+          </h2>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={titleId} className="text-label">
+              {t('builder.title')}
+            </label>
+            <input
+              ref={renameInput}
+              onFocus={(event) => {
+                event.currentTarget.select();
+              }}
+              id={titleId}
+              type="text"
+              value={renameDraft ?? ''}
+              dir="auto"
+              aria-invalid={renameInvalid}
+              aria-describedby={renameInvalid ? titleHintId : undefined}
+              onChange={(event) => {
+                setRenameDraft(cutToCodePoints(event.target.value, limits.title));
+                setRenameInvalid(false);
+              }}
+              className={fieldClass}
+            />
+            {renameInvalid && (
+              <p id={titleHintId} role="alert" className="text-small text-danger">
+                {t('builder.blankTitle')}
+              </p>
+            )}
+          </div>
+          <FormActions>
+            <button type="button" className={quietButtonClass} onClick={() => setRenameDraft(null)}>
+              {t('builder.cancel')}
+            </button>
+            <button type="submit" className={primaryButtonClass}>
+              {t('builder.saveTitle')}
+            </button>
+          </FormActions>
+        </form>
+      </ModalDialog>
+      <div className="flex flex-col gap-3 empty:hidden">
         {header.status === null
           ? null
           : createPortal(
               <>
+                <button
+                  type="button"
+                  ref={renameButton}
+                  onClick={openRename}
+                  aria-label={t('builder.renameTitle')}
+                  title={t('builder.renameTitle')}
+                  className="inline-grid size-11 shrink-0 place-items-center rounded-full text-icon hover:bg-hover hover:text-text"
+                >
+                  <PencilIcon size={19} />
+                </button>
                 <SaveState
                   kind={saveStateKind(status)}
                   text={shownStatus}
