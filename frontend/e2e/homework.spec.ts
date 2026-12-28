@@ -9,7 +9,6 @@ import {
   openPageMenu,
   pageMenuButton,
   seedVerifiedUser,
-  tableRows,
 } from './fixtures.ts';
 import { expectDangerConfirmation, expectLastDangerItem, openedMenu } from './dangerActions.ts';
 import {
@@ -308,7 +307,7 @@ test.describe('issuing from the library', () => {
     await rowMenuButton(page, 'Draft').click();
 
     const items = page.locator('main [aria-expanded="true"] + div');
-    await expect(items.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
+    await expect(items.getByRole('button', { name: 'Open', exact: true })).toHaveCount(0);
     await expect(items.getByRole('button', { name: 'Issue assignment', exact: true })).toHaveCount(0);
   });
 
@@ -631,7 +630,7 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     deployment,
   }) => {
     const pavel = await seedVerifiedUser(deployment, 'Pavel', 'en');
-    const { student, cardId: annaCard } = await seedActiveStudent(deployment, pavel, 'Anna');
+    const { cardId: annaCard } = await seedActiveStudent(deployment, pavel, 'Anna');
     await createReadyTemplate(deployment, pavel, 'Fractions');
     await signInThroughTheApi(page, pavel);
     await page.goto(`/students/${annaCard}`);
@@ -646,10 +645,9 @@ test.describe('issuing from the builder, the card and the lesson', () => {
     await expect(open).toHaveCount(1);
     await expect(open).toContainText('Fractions');
     await expect(open).toContainText('Not submitted');
-    const submission = await onlySubmission(deployment, student);
     await expect(open.getByRole('link', { name: 'Fractions', exact: true })).toHaveAttribute(
       'href',
-      `/homework/review/${submission}?student=${annaCard}`,
+      /^\/homework\/issued\//,
     );
     await expect(page.getByRole('link', { name: 'All homework', exact: true })).toHaveCount(0);
   });
@@ -1165,7 +1163,7 @@ test.describe('the lesson page’s assignments', () => {
 });
 
 test.describe('the issued work and the issue page', () => {
-  test('the Issued tab lists active work with its audience and progress', async ({ page, deployment }) => {
+  test('the assignment workspace lists assigned work with its audience and progress', async ({ page, deployment }) => {
     const { pavel, annaCard } = await pavelWithAnna(deployment);
     const template = await createReadyTemplate(deployment, pavel, 'Fractions');
     await issueThroughTheApi(deployment, pavel, template.id, { relationship_id: annaCard });
@@ -1173,8 +1171,10 @@ test.describe('the issued work and the issue page', () => {
 
     await page.goto('/homework/issued');
 
-    await expect(page.getByRole('link', { name: 'Issued', exact: true })).toHaveAttribute('aria-current', 'page');
-    const rows = tableRows(page, 'Issued assignments');
+    await expect(
+      page.getByRole('navigation', { name: 'Show' }).getByRole('link', { name: 'All', exact: true }),
+    ).toHaveAttribute('aria-current', 'page');
+    const rows = page.getByRole('list', { name: 'Issued assignments', exact: true }).getByRole('listitem');
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText('Fractions');
     await expect(rows).toContainText('Anna');
@@ -1642,12 +1642,12 @@ test.describe('homework on the student card and the group page', () => {
       await expectRefetchedAfterTheSocketIsReady(traffic);
       const firstIsFractions = (await rows.first().innerText()).includes('Fractions');
       const remaining = firstIsFractions ? 'Decimals' : 'Fractions';
-      await rows.first().locator('[data-row-focus]').focus();
+      await rows.first().locator('[data-row-link]').focus();
 
       await withdrawThroughTheApi(deployment, pavel, firstIsFractions ? fractions : decimals);
 
       await expect(rows).toHaveCount(1);
-      await expect(rows.filter({ hasText: remaining }).locator('[data-row-focus]')).toBeFocused();
+      await expect(rows.filter({ hasText: remaining }).locator('[data-row-link]')).toBeFocused();
     });
   }
 
@@ -1692,7 +1692,7 @@ test.describe('homework on the student card and the group page', () => {
     await issueManyThroughTheApi(deployment, pavel, template.id, { relationship_id: annaCard }, 21);
     await signInThroughTheApi(page, pavel);
     await page.goto('/homework/issued');
-    const rows = tableRows(page, 'Issued assignments');
+    const rows = page.getByRole('list', { name: 'Issued assignments', exact: true }).getByRole('listitem');
     await rows.nth(19).waitFor();
 
     await page.getByRole('button', { name: 'Show more', exact: true }).click();
@@ -1713,7 +1713,7 @@ test.describe('homework on the student card and the group page', () => {
     await page.getByRole('button', { name: 'Show more', exact: true }).click();
 
     await expect(rows).toHaveCount(21);
-    await expect(rows.nth(20).locator('[data-row-focus]')).toBeFocused();
+    await expect(rows.nth(20).locator('[data-row-link]')).toBeFocused();
     await expect(rows.first()).toContainText('Fractions');
     await expect(rows.first()).toContainText('Not submitted');
   });
@@ -1801,14 +1801,6 @@ test.describe('homework tab names', () => {
     await signInThroughTheApi(page, tutor);
   }
 
-  function homeworkTabs(page: Page): Locator {
-    return page.getByRole('main').getByRole('navigation', { name: 'Задания', exact: true });
-  }
-
-  async function currentTabName(page: Page): Promise<string> {
-    return (await homeworkTabs(page).locator('[aria-current="page"]').textContent()) ?? '';
-  }
-
   for (const key of ['Tab', 'Shift+Tab'] as const) {
     test(`${key} reveals the full homework tab without navigating on a phone`, async ({ page, deployment }) => {
       await page.setViewportSize({ width: 360, height: 800 });
@@ -1830,21 +1822,17 @@ test.describe('homework tab names', () => {
     });
   }
 
-  test('the Issued page’s heading equals its tab name', async ({ page, deployment }) => {
+  test('the checking filter stays in the assignments workspace', async ({ page, deployment }) => {
     await signInRussianTutor(page, deployment);
-
     await page.goto('/homework/issued');
+    const checking = page
+      .getByRole('navigation', { name: 'Показать' })
+      .getByRole('link', { name: 'На проверке', exact: true });
 
-    await expect(homeworkTabs(page).locator('[aria-current="page"]')).toHaveText('Выданные');
-    await expect(page.getByRole('heading', { level: 1, name: await currentTabName(page), exact: true })).toBeVisible();
-  });
+    await checking.click();
 
-  test('the Needs checking page’s heading equals its tab name', async ({ page, deployment }) => {
-    await signInRussianTutor(page, deployment);
-
-    await page.goto('/homework/review');
-
-    await expect(homeworkTabs(page).locator('[aria-current="page"]')).toHaveText('На проверке');
-    await expect(page.getByRole('heading', { level: 1, name: await currentTabName(page), exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/homework\/issued\?status=checking$/);
+    await expect(checking).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', { level: 1, name: 'Задания', exact: true })).toBeVisible();
   });
 });

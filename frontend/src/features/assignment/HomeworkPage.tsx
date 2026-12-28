@@ -246,7 +246,7 @@ function AssignmentList({
   return (
     <div className="flex flex-col items-start gap-4">
       {failure}
-      <DataTable label={t('assignment.list.label')} columns={columns} bodyRef={listRef}>
+      <DataTable cards label={t('assignment.list.label')} columns={columns} bodyRef={listRef}>
         {items.map((item) => (
           <AssignmentRow key={item.submission_id} item={item} status={status} />
         ))}

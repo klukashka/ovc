@@ -194,8 +194,13 @@ func (r Homework) Issues(ctx context.Context, query IssueListQuery) ([]IssueList
 			return IssueListRow(row)
 		})
 	}
+	var status *string
+	if query.Status != "" {
+		value := string(query.Status)
+		status = &value
+	}
 	rows, err := r.queries.ListTutorIssues(ctx, dbgen.ListTutorIssuesParams{
-		TutorID: query.Tutor, Status: query.Status, GroupID: optionalUUID(query.Group), RelationshipID: optionalUUID(query.Relationship),
+		TutorID: query.Tutor, Status: status, GroupID: optionalUUID(query.Group), RelationshipID: optionalUUID(query.Relationship),
 		NeedsChecking: query.NeedsChecking, AfterIssuedAt: query.AfterInstant, AfterID: afterID, PageSize: query.PageSize,
 	})
 	return one(rows, err, "the tutor's issues")

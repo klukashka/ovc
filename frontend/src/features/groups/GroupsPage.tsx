@@ -197,7 +197,7 @@ function GroupList({
           }}
         />
       ) : (
-        <DataTable label={t('groups.list')} columns={columns} bodyRef={listRef}>
+        <DataTable cards label={t('groups.list')} columns={columns} bodyRef={listRef}>
           {shown.map((group) => (
             <GroupRow key={group.id} group={group} />
           ))}

@@ -77,7 +77,10 @@ export function BankTaskSection({
     </div>
   );
   return (
-    <section aria-labelledby={headingId} className="bank-card flex min-w-0 flex-col gap-4 border-t border-border py-6">
+    <section
+      aria-labelledby={headingId}
+      className="bank-card flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4"
+    >
       <div className="flex flex-col gap-1">
         <h2 id={headingId} tabIndex={-1} data-task-anchor="" className="font-serif text-heading outline-none">
           {t('bank.task', { number })}
