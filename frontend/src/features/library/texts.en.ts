@@ -1,4 +1,12 @@
 export const libraryTexts = {
+  navigation: 'Library sections',
+  allTab: 'All',
+  templatesTab: 'Homework templates',
+  filesTab: 'Files',
+  boardsTab: 'Whiteboards',
+  bankTab: 'Task bank',
+  templatesEmpty: 'No homework templates here yet',
+  templatesHint: 'Saved homework you can edit and assign again to students or groups.',
   root: 'Library',
   whiteboards: 'Whiteboards',
   whiteboardsEmpty: 'Save a whiteboard during a video lesson and it will appear here.',

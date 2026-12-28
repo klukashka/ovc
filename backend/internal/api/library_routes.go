@@ -26,6 +26,7 @@ type libraryInput struct {
 	Q      string `query:"q" maxLength:"200"`
 	Limit  int32  `query:"limit" default:"30" minimum:"1" maximum:"100"`
 	Cursor string `query:"cursor" maxLength:"1200"`
+	Kind   string `query:"kind" enum:"material,template"`
 }
 
 type libraryOutput struct {
@@ -119,7 +120,7 @@ func (r *router) registerLibrary() {
 }
 
 func (r *router) libraryListing(ctx context.Context, input *libraryInput) (*libraryOutput, error) {
-	query := library.ListingQuery{Limit: input.Limit, Cursor: input.Cursor, WithTasks: true}
+	query := library.ListingQuery{Limit: input.Limit, Cursor: input.Cursor, WithTasks: input.Kind == "", Kind: domain.LibraryItemKind(input.Kind)}
 	if input.Folder != "" && input.Q != "" {
 		return nil, validationRefusal(ctx, "query.folder", domain.FieldNotAllowed)
 	}

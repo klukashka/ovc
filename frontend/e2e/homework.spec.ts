@@ -1815,7 +1815,7 @@ test.describe('homework tab names', () => {
     test(`${key} reveals the full homework tab without navigating on a phone`, async ({ page, deployment }) => {
       await page.setViewportSize({ width: 360, height: 800 });
       await openRussianLibrary(page, deployment);
-      const links = homeworkTabs(page).getByRole('link');
+      const links = page.getByRole('navigation', { name: 'Разделы библиотеки' }).getByRole('link');
       const destination = key === 'Tab' ? links.last() : links.first();
       const before = page.url();
       if (key === 'Shift+Tab') await links.last().focus();
@@ -1833,7 +1833,7 @@ test.describe('homework tab names', () => {
   test('the Issued page’s heading equals its tab name', async ({ page, deployment }) => {
     await openRussianLibrary(page, deployment);
 
-    await homeworkTabs(page).getByRole('link', { name: 'Выданные', exact: true }).click();
+    await page.goto('/homework/issued');
 
     await expect(homeworkTabs(page).locator('[aria-current="page"]')).toHaveText('Выданные');
     await expect(page.getByRole('heading', { level: 1, name: await currentTabName(page), exact: true })).toBeVisible();
@@ -1842,7 +1842,7 @@ test.describe('homework tab names', () => {
   test('the Needs checking page’s heading equals its tab name', async ({ page, deployment }) => {
     await openRussianLibrary(page, deployment);
 
-    await homeworkTabs(page).getByRole('link', { name: 'На проверке', exact: true }).click();
+    await page.goto('/homework/review');
 
     await expect(homeworkTabs(page).locator('[aria-current="page"]')).toHaveText('На проверке');
     await expect(page.getByRole('heading', { level: 1, name: await currentTabName(page), exact: true })).toBeVisible();

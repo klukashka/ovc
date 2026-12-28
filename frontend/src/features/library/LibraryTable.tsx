@@ -21,6 +21,7 @@ import { formatDate } from '../../lib/format/dates.ts';
 import type { Me } from '../../lib/api/session.ts';
 import { formatStorage } from '../settings/storageAmount.ts';
 import { type LibraryFolder, type LibraryItem, type LibraryPathEntry, libraryTaskAddress } from './api.ts';
+import { type LibraryView, libraryAddress } from './LibraryTabs.tsx';
 import { type LibraryTarget, type RowControl, libraryRowOpener, rowKey } from './LibraryDialogs.tsx';
 
 export type RowCommand = 'open' | 'issue' | 'rename' | 'move' | 'duplicate' | 'delete';
@@ -146,16 +147,18 @@ function visibleCommand(item: LibraryItem, issuable: boolean): VisibleCommand | 
 
 function FolderRow({
   folder,
+  view,
   handlers,
 }: {
   readonly folder: LibraryFolder;
+  readonly view: LibraryView;
   readonly handlers: RowHandlers;
 }): ReactElement {
   const target: LibraryTarget = { kind: 'folder', folder };
   return (
     <tr data-row={rowKey(target)} className={tableRowClass}>
       <th scope="row" className={primaryCellClass}>
-        <Link data-row-link="" to={folderAddress(folder.id)} dir="auto" className={rowLinkClass}>
+        <Link data-row-link="" to={libraryAddress(view, folder.id)} dir="auto" className={rowLinkClass}>
           {folder.name}
         </Link>
       </th>
@@ -325,7 +328,9 @@ export function LibraryTable({
   me,
   bodyRef,
   handlers,
+  view = 'all',
 }: {
+  readonly view?: LibraryView;
   readonly label: string;
   readonly folders: readonly LibraryFolder[];
   readonly items: readonly LibraryItem[];
@@ -362,7 +367,7 @@ export function LibraryTable({
   return (
     <DataTable label={label} columns={columns} bodyRef={bodyRef}>
       {folders.map((folder) => (
-        <FolderRow key={folder.id} folder={folder} handlers={handlers} />
+        <FolderRow key={folder.id} folder={folder} view={view} handlers={handlers} />
       ))}
       {items.map((item) => (
         <ItemRow key={`${item.kind}:${item.id}`} item={item} me={me} handlers={handlers} />
