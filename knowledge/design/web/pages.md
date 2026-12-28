@@ -342,6 +342,12 @@ FR-3.
 - **Phone** (slice 10 change G0, page group G2, pending owner review): the list keeps the Name column and shows the member count and the next lesson under the name; the group page is one column with the header (name, colour dot and actions wrapping onto a second row), the members with "Add students" and Remove, then the next lessons and Assignments.
 - **Phone, interface rework stage** (pending owner review): the desktop rework of the interface rework stage does not change this section; its phone design is deferred by the owner's decision of 2026-11-23.
 
+### Assignments workspace
+
+The tutor opens Homework from the sidebar or bottom bar. The page lists all issued assignments and has Active, Withdrawn and Needs checking filters above the cards. A searchable recipient picker narrows the list to one student or group. Choosing a student includes assignments issued through a group if that student holds a submission. Optional grouping uses the recipient or the account's date of issue. The plus button opens the existing kinds of assignment.
+
+An assignment card opens the assignment itself. On a student's card, a submitted manual assignment also has a separate Check action for that submission. Back from the assignment returns to the same list or student or group tab and restores focus to the assignment link when it is still present. Returning after a withdrawal uses the existing live-row focus rule. Object cards retain separate links or buttons for the actions they expose. Finance tables remain in their comparison layout.
+
 ### Library
 
 - **Sections** (pending owner review): All, Homework templates, Files, Whiteboards and Task bank share one Library tab row. The bank shows My bank and Shared bank below it. The confirmed tutor's saved board titles and dates load on Whiteboards and also take part in a search from All. The board list explains how to reopen an editable copy in a video lesson.

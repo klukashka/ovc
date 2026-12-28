@@ -222,7 +222,7 @@ function ChannelPages({
                 : texts.emptyStudents}
         </p>
       ) : null}
-      <ul ref={list} className="flex flex-col empty:hidden">
+      <ul ref={list} className="flex flex-col gap-2 empty:hidden">
         {channels.map((channel) => {
           const selected = channel.id === openChannelId;
           return (
@@ -230,7 +230,7 @@ function ChannelPages({
               <Link
                 to={`/messages/${encodeURIComponent(channel.id)}${channelFilterSearch(filter)}`}
                 aria-current={selected ? 'page' : undefined}
-                className={`flex min-h-14 min-w-0 items-center gap-2 border-b border-border px-3 py-2 ${selected ? selectedRowClass : channel.writable ? 'hover:bg-hover' : 'bg-hover text-text-muted'}`}
+                className={`flex min-h-14 min-w-0 items-center gap-2 rounded-lg border border-border px-3 py-2 ${selected ? selectedRowClass : channel.writable ? 'bg-surface hover:bg-hover' : 'bg-hover text-text-muted'}`}
               >
                 <span className="relative inline-flex shrink-0">
                   <Avatar

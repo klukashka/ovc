@@ -24,9 +24,8 @@ import { type LibraryFolder, type LibraryItem, type LibraryPathEntry, libraryTas
 import { type LibraryView, libraryAddress } from './LibraryTabs.tsx';
 import { type LibraryTarget, type RowControl, libraryRowOpener, rowKey } from './LibraryDialogs.tsx';
 
-export type RowCommand = 'open' | 'issue' | 'rename' | 'move' | 'duplicate' | 'delete';
-
-type VisibleCommand = 'open' | 'issue';
+type RowMenuCommand = 'issue' | 'rename' | 'move' | 'duplicate' | 'delete';
+export type RowCommand = 'open' | RowMenuCommand;
 
 export interface RowHandlers {
   readonly busyRow: string | null;
@@ -66,7 +65,7 @@ function RowMenu({
 }: {
   readonly target: LibraryTarget;
   readonly label: string;
-  readonly commands: readonly RowCommand[];
+  readonly commands: readonly RowMenuCommand[];
   readonly handlers: RowHandlers;
 }): ReactElement {
   const { t } = useTranslation();
@@ -98,12 +97,10 @@ function RowMenu({
 function VisibleAction({
   target,
   label,
-  command,
   handlers,
 }: {
   readonly target: LibraryTarget;
   readonly label: string;
-  readonly command: VisibleCommand;
   readonly handlers: RowHandlers;
 }): ReactElement {
   const { t } = useTranslation();
@@ -112,20 +109,20 @@ function VisibleAction({
   useReturnFocus(libraryRowOpener(key, 'visible'), button);
   const unavailable = handlers.busyRow !== null;
   return (
-    <span className={command === 'issue' ? 'inline-flex shrink-0' : 'hidden shrink-0 tablet:inline-flex'}>
+    <span className="inline-flex shrink-0">
       <button
         ref={button}
         type="button"
-        data-row-action={command}
+        data-row-action="issue"
         aria-disabled={unavailable ? true : undefined}
         onClick={() => {
           if (!unavailable) {
-            handlers.onCommand(command, target, 'visible');
+            handlers.onCommand('issue', target, 'visible');
           }
         }}
         className={`${quietButtonClass} shrink-0 whitespace-nowrap`}
       >
-        {command === 'issue' ? t('library.issueRow') : t('library.open')}
+        {t('library.issueRow')}
         <span className="sr-only">
           {' '}
           <span dir="auto">{label}</span>
@@ -133,16 +130,6 @@ function VisibleAction({
       </button>
     </span>
   );
-}
-
-function visibleCommand(item: LibraryItem, issuable: boolean): VisibleCommand | null {
-  if (item.kind === 'material' || item.kind === 'task') {
-    return null;
-  }
-  if (item.ready !== true) {
-    return 'open';
-  }
-  return issuable ? 'issue' : null;
 }
 
 function FolderRow({
@@ -184,17 +171,15 @@ function ItemPath({ path }: { readonly path: readonly LibraryPathEntry[] | null 
   );
 }
 
-function commandsOf(item: LibraryItem, handlers: RowHandlers): readonly RowCommand[] {
+function commandsOf(item: LibraryItem, handlers: RowHandlers): readonly RowMenuCommand[] {
   const { issuable, confirmed } = handlers;
   if (item.kind === 'material') {
-    return ['open', 'rename', 'move', 'delete'];
+    return ['rename', 'move', 'delete'];
   }
   if (item.kind === 'task') {
-    return confirmed ? ['open', 'duplicate', 'move', 'delete'] : ['open'];
+    return confirmed ? ['duplicate', 'move', 'delete'] : [];
   }
-  return issuable && item.ready === true
-    ? ['open', 'issue', 'duplicate', 'move', 'delete']
-    : ['open', 'duplicate', 'move', 'delete'];
+  return issuable && item.ready === true ? ['issue', 'duplicate', 'move', 'delete'] : ['duplicate', 'move', 'delete'];
 }
 
 function taskPlace(t: TFunction, item: LibraryItem): string {
@@ -259,7 +244,8 @@ function ItemRow({
   const target: LibraryTarget = { kind: 'item', item };
   const material = item.kind === 'material';
   const task = item.kind === 'task';
-  const visible = visibleCommand(item, handlers.issuable);
+  const issuable = !material && !task && item.ready === true && handlers.issuable;
+  const commands = commandsOf(item, handlers);
   return (
     <tr data-row={rowKey(target)} className={tableRowClass}>
       <th scope="row" className={primaryCellClass}>
@@ -311,10 +297,10 @@ function ItemRow({
       </td>
       <td className={actionsCellClass}>
         <span className="flex flex-wrap items-center justify-end gap-2">
-          {visible === null ? null : (
-            <VisibleAction target={target} label={item.title} command={visible} handlers={handlers} />
+          {issuable ? <VisibleAction target={target} label={item.title} handlers={handlers} /> : null}
+          {commands.length === 0 ? null : (
+            <RowMenu target={target} label={item.title} commands={commands} handlers={handlers} />
           )}
-          <RowMenu target={target} label={item.title} commands={commandsOf(item, handlers)} handlers={handlers} />
         </span>
       </td>
     </tr>
@@ -365,7 +351,7 @@ export function LibraryTable({
     { key: 'actions', label: t('library.columns.actions'), visuallyHidden: true, width: 'w-5/12 tablet:w-40' },
   ];
   return (
-    <DataTable label={label} columns={columns} bodyRef={bodyRef}>
+    <DataTable cards label={label} columns={columns} bodyRef={bodyRef}>
       {folders.map((folder) => (
         <FolderRow key={folder.id} folder={folder} view={view} handlers={handlers} />
       ))}

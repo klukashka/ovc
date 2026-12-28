@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 
@@ -273,11 +273,18 @@ export function MoreSheet({
   const { pathname } = useLocation();
   const initial = Array.from(me.name.trim()).at(0) ?? '';
   const firstRow = useRef<HTMLAnchorElement>(null);
+  const navigating = useRef(false);
+  useLayoutEffect(() => {
+    if (open) {
+      navigating.current = false;
+    }
+  }, [open]);
   return (
     <FrameDialog
       open={open}
       onClose={onClose}
       returnFocus={moreButton}
+      navigating={navigating}
       label={t('frame.more')}
       initialFocus={firstRow}
       className="m-0 mt-auto max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-lg bg-surface p-0 text-text shadow-raised dark:border dark:border-border-strong dark:shadow-none"
@@ -306,7 +313,20 @@ export function MoreSheet({
                 <Link
                   ref={index === 0 ? firstRow : undefined}
                   to={section.to}
-                  onClick={onClose}
+                  onClick={(event) => {
+                    if (
+                      event.defaultPrevented ||
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.altKey ||
+                      event.ctrlKey ||
+                      event.shiftKey
+                    ) {
+                      return;
+                    }
+                    navigating.current = section.to !== pathname;
+                    onClose();
+                  }}
                   aria-current={current ? 'page' : undefined}
                   aria-label={
                     count > 0

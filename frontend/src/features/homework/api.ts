@@ -1,4 +1,5 @@
 import { type ApiClient, apiErrorFrom } from '../../lib/api/client.ts';
+import { safeNext } from '../../lib/navigation/safeNext.ts';
 import { type components, pathsApiV1IssuesGetParametersQueryStatusValues } from '../../lib/api/schema.ts';
 
 export type Issue = components['schemas']['Issue'];
@@ -25,10 +26,12 @@ export interface IssueFilter {
   readonly status: IssueStatus;
   readonly student?: string;
   readonly group?: string;
+  readonly needsChecking?: boolean;
 }
 
 export function issueListKey(filter: IssueFilter): readonly unknown[] {
-  return [...issuesKey, 'list', filter.status, filter.student ?? null, filter.group ?? null];
+  const key = [...issuesKey, 'list', filter.status, filter.student ?? null, filter.group ?? null];
+  return filter.needsChecking === true ? [...key, 'needs-checking'] : key;
 }
 
 export function issueKey(id: string): readonly unknown[] {
@@ -45,6 +48,17 @@ export function isIssueStatus(value: string | null): value is IssueStatus {
 
 export function issueAddress(id: string): string {
   return `/homework/issued/${encodeURIComponent(id)}`;
+}
+
+const issueReturnPath = /^\/(?:homework\/issued|(?:students|groups)\/[a-f0-9-]{36})(?:\?|$)/iu;
+
+export function issueReturnAddress(state: unknown, fallback = '/homework/issued'): string {
+  if (typeof state === 'object' && state !== null && 'assignmentOrigin' in state) {
+    const origin = state.assignmentOrigin;
+    const next = typeof origin === 'string' ? safeNext(origin, window.location.origin) : null;
+    if (next !== null && issueReturnPath.test(next)) return next;
+  }
+  return fallback;
 }
 
 export function issueAssignmentAddress(templateId?: string): string {
@@ -72,6 +86,7 @@ export async function fetchIssuePage(
         limit: issuePageSize,
         ...(filter.student === undefined ? {} : { student: filter.student }),
         ...(filter.group === undefined ? {} : { group: filter.group }),
+        ...(filter.needsChecking === true ? { needs_checking: true } : {}),
         ...(cursor === null ? {} : { cursor }),
       },
     },

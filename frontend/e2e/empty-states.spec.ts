@@ -70,7 +70,7 @@ test.describe('empty states with a next step', () => {
 
     expect(libraryLink).toBe('/homework/library');
     await expect(page.getByRole('heading', { level: 2, name: 'Nothing issued yet' })).toBeVisible();
-    expect(addressOf(page)).toBe('/homework/issued');
+    expect(addressOf(page)).toBe('/homework/issued?status=active');
     await expect(
       page.getByRole('navigation', { name: 'Show' }).getByRole('link', { name: 'Active', exact: true }),
     ).toBeFocused();

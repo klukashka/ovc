@@ -30,7 +30,7 @@ type createIssueInput struct {
 }
 
 type issuesInput struct {
-	Status         domain.IssueStatus `query:"status" default:"active" enum:"active,withdrawn"`
+	Status         domain.IssueStatus `query:"status" default:"active" enum:"active,withdrawn,all"`
 	Group          string             `query:"group" maxLength:"64"`
 	Student        string             `query:"student" maxLength:"64"`
 	NeedsChecking  bool               `query:"needs_checking"`
@@ -150,7 +150,11 @@ func utcInstant(instant *time.Time) *time.Time {
 }
 
 func (r *router) issues(ctx context.Context, input *issuesInput) (*issuePageOutput, error) {
-	query := homework.IssueListQuery{Status: input.Status, NeedsChecking: input.NeedsChecking, Cursor: input.Cursor, Limit: input.Limit}
+	status := input.Status
+	if status == domain.IssueStatus("all") {
+		status = ""
+	}
+	query := homework.IssueListQuery{Status: status, NeedsChecking: input.NeedsChecking, Cursor: input.Cursor, Limit: input.Limit}
 	if input.Group != "" {
 		group, valid := domain.ParseUUID[domain.GroupID](input.Group)
 		if !valid {

@@ -80,12 +80,12 @@ export function TodayLessons({
       ) : remaining.length === 0 ? (
         <p className="text-small text-text-muted">{t('homeworkPanels.noMoreLessons')}</p>
       ) : (
-        <ul data-agenda="" ref={list} aria-labelledby={headingId} className="divide-y divide-border">
+        <ul data-agenda="" ref={list} aria-labelledby={headingId} className="flex flex-col gap-2">
           {remaining.map((item) => (
-            <li key={item.id} data-row={item.id} className="py-2">
+            <li key={item.id} data-row={item.id} className="rounded-lg border border-border px-2 py-1">
               <Link
                 to={`/lessons/${encodeURIComponent(item.id)}`}
-                className="-mx-3 flex min-h-11 items-center gap-3 rounded-action px-3 py-2.5 hover:bg-hover focus-visible:-outline-offset-2"
+                className="flex min-h-11 items-center gap-3 rounded-action px-3 py-2.5 hover:bg-hover focus-visible:-outline-offset-2"
               >
                 <span className="shrink-0 tabular text-small font-semibold">
                   {formatClock(item.starts_at, me.language, me.timezone)}
