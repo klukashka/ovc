@@ -30,7 +30,8 @@ import {
   trafficAfterReady,
 } from './realtime.ts';
 import { visibleLabelLines } from './textLines.ts';
-import { accessToken, callApi, inSeedBatches } from './tutoring.ts';
+import { accessToken, callApi, inSeedBatches, seedActiveStudent } from './tutoring.ts';
+import { addDays, localDate, scheduleLessonsWithIds } from './schedule.ts';
 
 const unknownFolderId = '00000000-0000-4000-8000-00000000f01d';
 const documentBytes = Buffer.from(
@@ -563,20 +564,55 @@ test.describe('library materials', () => {
     await expect(items(page).locator('tbody tr')).toContainText(['Chapter one.pdf']);
   });
 
-  test('opening a material downloads its file and renaming focuses its row', async ({ page, deployment }) => {
+  test('a material card opens its details and renaming focuses its row', async ({ page, deployment }) => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     await createMaterial(deployment, tutor, 'Chapter one', null);
     await openLibrary(page, tutor);
 
-    const downloading = page.waitForEvent('download');
     await items(page).getByRole('button', { name: 'Chapter one', exact: true }).click();
+    await expect(dialog(page).getByRole('heading', { name: 'Chapter one', exact: true })).toBeVisible();
+    const downloading = page.waitForEvent('download');
+    await dialog(page).getByRole('button', { name: 'Download', exact: true }).click();
     const download = await downloading;
+    await page.keyboard.press('Escape');
     await chooseRowAction(page, 'Chapter one', 'Rename');
     await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Chapter 1');
     await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();
 
     expect(download.suggestedFilename()).toBe('Chapter one.pdf');
     await expect(items(page).getByRole('button', { name: 'Chapter 1', exact: true })).toBeFocused();
+  });
+
+  test('a material attaches to a scheduled lesson and returns focus to its card', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
+    const student = await seedActiveStudent(deployment, tutor, 'Anna');
+    const [lesson] = await scheduleLessonsWithIds(deployment, tutor, {
+      relationship_id: student.cardId,
+      title: 'Algebra',
+      date: addDays(localDate(await control.now(), 'Europe/Moscow'), 1),
+      start: '18:00',
+      duration_minutes: 60,
+    });
+    if (lesson === undefined) throw new Error('the fixture did not create a lesson');
+    const material = await createMaterial(deployment, tutor, 'Chapter one', null);
+    await openLibrary(page, tutor);
+    const card = items(page).getByRole('button', { name: 'Chapter one', exact: true });
+    await card.click();
+
+    await dialog(page).getByRole('button', { name: 'To a lesson', exact: true }).click();
+    await expect(dialog(page).getByRole('heading', { name: 'Attach to a lesson' })).toBeFocused();
+    await dialog(page).getByLabel('Choose a lesson', { exact: true }).selectOption(lesson.id);
+    await dialog(page).getByRole('button', { name: 'Attach', exact: true }).click();
+
+    await expect(dialog(page).getByText('The material is attached to the lesson.', { exact: true })).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(card).toBeFocused();
+    const attached = await callApi(deployment, await accessToken(deployment, tutor), 'GET', `/lessons/${lesson.id}`);
+    expect(attached.body).toMatchObject({ materials: [{ material_id: material }] });
   });
 
   test('search finds materials across folders with their path, skips a blank query and clears back', async ({
@@ -718,14 +754,17 @@ test.describe('library templates', () => {
       name: 'Issue Fractions with a rather long title for a narrow table',
       exact: true,
     });
-    const open = items(page).getByRole('button', {
-      name: 'Open Essay with a rather long title for a narrow table',
+    const open = items(page).getByRole('link', {
+      name: 'Essay with a rather long title for a narrow table',
       exact: true,
     });
     await expect(issue).toBeVisible();
     await expect(open).toBeVisible();
     expect(await visibleLabelLines(issue)).toBe(1);
-    expect(await visibleLabelLines(open)).toBe(1);
+    await open.click();
+    await expect(
+      page.getByRole('heading', { name: 'Essay with a rather long title for a narrow table', level: 1 }),
+    ).toBeVisible();
   });
 
   test('the row’s Issue opens the Issue page with the template and Back returns focus to it', async ({

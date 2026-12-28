@@ -6,16 +6,18 @@ import {
 } from '@tanstack/react-query';
 import { type ReactElement, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { useLocation } from 'react-router';
 
 import { useFocusAfterRemovedRow } from '../../components/ui/liveRows.ts';
 import { DelayedLoading, LoadFailed, RefetchFailed } from '../../components/ui/LoadState.tsx';
 import { loadNextPage, useFocusOnFirstNewRow } from '../../components/ui/moreRows.ts';
+import { ObjectCard } from '../../components/ui/ObjectCard.tsx';
 import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { asApiError, useApiClient } from '../../lib/api/client.ts';
 import { type GroupDetail, groupKey } from '../groups/api.ts';
 import { type IssueFilter, type IssuePage, fetchIssuePage, issueAddress, issueListKey } from './api.ts';
 import { IssueAssignmentButton } from './IssueAssignment.tsx';
+import { useIssueReturnFocus } from './useIssueReturnFocus.ts';
 import { DeadlineText, ProgressText, ToCheckBadge } from './IssueParts.tsx';
 
 const groupEmptyIssueOpener = 'group-issues-empty';
@@ -43,6 +45,7 @@ export function GroupMemberNote({ groupId }: { readonly groupId: string }): Reac
 
 export function GroupIssues({ groupId }: { readonly groupId: string }): ReactElement {
   const { t } = useTranslation();
+  const location = useLocation();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const query = useGroupIssues(groupId);
@@ -50,14 +53,15 @@ export function GroupIssues({ groupId }: { readonly groupId: string }): ReactEle
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   const { listRef, loadingMore } = useFocusOnFirstNewRow<HTMLUListElement>(
     items.length,
-    ':scope > li a',
+    ':scope > li [data-row-link]',
     query.isFetching,
     heading,
   );
+  useIssueReturnFocus(listRef, items);
   useFocusAfterRemovedRow(
     listRef,
     items.map((item) => item.id),
-    'a',
+    '[data-row-link]',
     heading,
   );
 
@@ -110,23 +114,22 @@ export function GroupIssues({ groupId }: { readonly groupId: string }): ReactEle
       <ul
         ref={listRef}
         aria-label={t('homework.sections.assignments')}
-        className={items.length === 0 ? 'hidden' : 'flex w-full flex-col divide-y divide-border border-y border-border'}
+        className={items.length === 0 ? 'hidden' : 'flex w-full flex-col gap-2'}
       >
         {items.map((item) => (
-          <li key={item.id} data-row={item.id} className="flex flex-col items-start gap-1 py-3">
-            <Link
-              to={issueAddress(item.id)}
-              dir="auto"
-              className="font-medium text-text underline-offset-2 hover:underline"
-            >
-              {item.title}
-            </Link>
+          <ObjectCard
+            key={item.id}
+            id={item.id}
+            title={item.title}
+            to={issueAddress(item.id)}
+            state={{ assignmentOrigin: location.pathname + location.search }}
+          >
             <span className="text-small text-text-muted">
               <DeadlineText deadline={item.deadline_at} />
             </span>
             <ProgressText progress={item.progress} />
             <ToCheckBadge count={item.progress.needs_checking} />
-          </li>
+          </ObjectCard>
         ))}
       </ul>
       {query.hasNextPage ? (

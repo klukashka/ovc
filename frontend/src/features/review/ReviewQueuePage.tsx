@@ -13,6 +13,7 @@ import {
   tableRowClass,
 } from '../../components/ui/DataTable.tsx';
 import { IconButton, actionClass } from '../../components/ui/Actions.tsx';
+import { BackButton } from '../../components/ui/BackButton.tsx';
 import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { FormAlert, SelectChevron, selectClass } from '../../components/ui/Form.tsx';
 import { FilterOffIcon, TaskIcon } from '../../components/ui/icons.tsx';
@@ -27,7 +28,7 @@ import { formatDate, formatDateTime } from '../../lib/format/dates.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { fetchGroups, groupsKey } from '../groups/api.ts';
 import { fetchIssue, issueKey } from '../homework/api.ts';
-import { ConfirmEmailPrompt, HomeworkTabs, homeworkTextLoaders } from '../homework/IssueAssignment.tsx';
+import { ConfirmEmailPrompt, homeworkTextLoaders } from '../homework/IssueAssignment.tsx';
 import { LatePill, ReclaimCue, ReviewInProgressPill } from '../homework/IssueParts.tsx';
 import { fetchStudentCard, studentCardKey } from '../students/api.ts';
 import { type QueueItem, fetchQueuePage, queueAddress, queuePageSize, reviewAddress } from './api.ts';
@@ -235,7 +236,7 @@ function QueueTable({ filter }: { readonly filter: QueueFilter }): ReactElement 
         </EmptyState>
       ) : null}
       <div className={items.length === 0 ? 'hidden' : 'w-full'}>
-        <DataTable label={t('homework.queue.label')} columns={columns} bodyRef={listRef}>
+        <DataTable cards label={t('homework.queue.label')} columns={columns} bodyRef={listRef}>
           {items.map((item) => (
             <tr key={item.submission_id} data-row={item.submission_id} className={tableRowClass}>
               <th scope="row" className={primaryCellClass}>
@@ -317,15 +318,24 @@ function ReviewQueue(): ReactElement {
 }
 
 export function ReviewQueuePage(): ReactElement {
+  const { t } = useTranslation();
   const texts = useFeatureTexts('homework', homeworkTextLoaders);
   const me = useSignedInAccount();
   return (
-    <Page width="fluid" titleHiddenOnDesktop>
+    <Page
+      width="fluid"
+      back={
+        texts.ready ? (
+          <BackButton to="/homework/issued?status=checking" label={t('homework.review.backToAssignments')} />
+        ) : null
+      }
+    >
       {texts.ready ? (
-        <>
-          <HomeworkTabs current="review" />
-          {me.email_verified ? <ReviewQueue /> : <ConfirmEmailPrompt />}
-        </>
+        me.email_verified ? (
+          <ReviewQueue />
+        ) : (
+          <ConfirmEmailPrompt />
+        )
       ) : texts.failed ? (
         <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} />
       ) : (

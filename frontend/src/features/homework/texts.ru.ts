@@ -118,6 +118,15 @@ export const homeworkTexts: HomeworkTexts = {
     change: 'Изменить',
   },
   list: {
+    all: 'Все',
+    reviewAction: 'Проверить',
+    clearAudience: 'Сбросить получателя',
+    groupBy: 'Группировка',
+    groupNone: 'Без группировки',
+    groupAudience: 'По ученику или группе',
+    groupDate: 'По дате выдачи',
+    noChecking: 'Нет заданий на проверке',
+    noMatches: 'У этого получателя нет таких заданий',
     label: 'Выданные задания',
     filter: 'Показать',
     active: 'Действующие',
@@ -215,6 +224,7 @@ export const homeworkTexts: HomeworkTexts = {
   },
   review: {
     back: 'К очереди',
+    backToAssignments: 'Назад к заданиям',
     next: 'Следующая работа',
     nextShort: 'Следующая',
     question: 'Вопрос {number}',

@@ -27,8 +27,6 @@ import { refusalText } from '../../components/ui/Refusal.tsx';
 import { ShowMoreButton } from '../../components/ui/ShowMoreButton.tsx';
 import { type ApiError, asApiError, useApiClient } from '../../lib/api/client.ts';
 import { useSession, useSignedInAccount } from '../../lib/api/session.ts';
-import { downloadAddress } from '../../lib/files/downloadAddress.ts';
-import { startDownload } from '../../lib/files/startDownload.ts';
 import { useOpenFormRoute } from '../../components/ui/formRoute.ts';
 import { useFeatureTexts } from '../../lib/i18n/featureTexts.ts';
 import { NotFoundContent } from '../../routes/NotFoundPage.tsx';
@@ -71,6 +69,7 @@ import {
 } from './LibraryDialogs.tsx';
 import { type RowCommand, type RowHandlers, LibraryTable, templateAddress } from './LibraryTable.tsx';
 import { LibraryTabs, type LibraryView, libraryAddress, libraryView } from './LibraryTabs.tsx';
+import { MaterialDetails } from './MaterialDetails.tsx';
 import { MovedNotice } from './MovedNotice.tsx';
 import { type Moved, forgetOwnTask } from './moveUndo.ts';
 import { libraryTextLoaders } from './texts.ts';
@@ -84,7 +83,8 @@ type OpenDialog =
   | { readonly kind: 'move'; readonly target: LibraryTarget }
   | { readonly kind: 'delete'; readonly target: LibraryTarget }
   | { readonly kind: 'upload'; readonly upload: LibraryUpload }
-  | { readonly kind: 'uploadPrompt' };
+  | { readonly kind: 'uploadPrompt' }
+  | { readonly kind: 'material'; readonly item: LibraryItem };
 
 interface PendingFocus {
   readonly key: string;
@@ -634,40 +634,6 @@ export function LibraryPage(): ReactElement {
     });
   }
 
-  function openMaterial(item: LibraryItem): void {
-    const attachmentId = item.attachment_id;
-    if (attachmentId === undefined) {
-      showAlert(t('errors.internal'));
-      return;
-    }
-    setBusyRow(rowKey({ kind: 'item', item }));
-    rowAction.run(async (): Promise<ActionState> => {
-      const { data, error, response } = await client.GET('/api/v1/attachments/{id}', {
-        params: {
-          path: { id: attachmentId },
-          query: { ref: `material:${item.id}`, disposition: 'attachment' },
-        },
-      });
-      setBusyRow(null);
-      if (data === undefined) {
-        const refused = refusedBy(response, error);
-        if (response.status === 404) {
-          itemGone();
-        } else {
-          showAlert(actionRefusal(t, refused) ?? '');
-        }
-        return refused;
-      }
-      const address = downloadAddress(attachmentId, data.url, window.location.origin);
-      if (address === null) {
-        showAlert(t('errors.internal'));
-        return done;
-      }
-      startDownload(address);
-      return done;
-    });
-  }
-
   async function sendDuplicate(item: LibraryItem): Promise<DuplicateAnswer> {
     const body = {
       title: cutToCodePoints(t('library.copyTitle', { title: item.title }), titleLimit),
@@ -713,7 +679,8 @@ export function LibraryPage(): ReactElement {
   function onCommand(command: RowCommand, target: LibraryTarget, control: RowControl): void {
     if (command === 'open' && target.kind === 'item') {
       if (target.item.kind === 'material') {
-        openMaterial(target.item);
+        rememberOpener();
+        setDialog({ kind: 'material', item: target.item });
       } else if (target.item.kind === 'task') {
         void navigate(libraryTaskAddress(target.item.id, target.item.folder_id));
       } else {
@@ -877,6 +844,15 @@ export function LibraryPage(): ReactElement {
           </>
         )}
       </div>
+      {dialog?.kind === 'material' ? (
+        <MaterialDetails
+          key={dialog.item.id}
+          item={dialog.item}
+          canAttach={me.state === 'active' && me.email_verified}
+          returnFocus={opener}
+          onClose={closeDialog}
+        />
+      ) : null}
       <NameDialog
         subject={dialog?.kind === 'name' ? dialog.subject : null}
         returnFocus={opener}

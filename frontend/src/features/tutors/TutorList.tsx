@@ -262,7 +262,7 @@ export function CurrentTutorTable({
   return (
     <div className="max-tablet:[&_table]:block max-tablet:[&_thead]:sr-only max-tablet:[&_tbody]:block">
       {balances.isError && <TutorsLoadFailed query={balances} />}
-      <DataTable label={label} columns={columns} bodyRef={bodyRef}>
+      <DataTable cards label={label} columns={columns} bodyRef={bodyRef}>
         {tutors.map((tutor) => (
           <tr
             key={tutor.relationship_id}
@@ -333,7 +333,7 @@ export function PastTutorTable({
     },
   ];
   return (
-    <DataTable label={label} columns={columns} bodyRef={bodyRef}>
+    <DataTable cards label={label} columns={columns} bodyRef={bodyRef}>
       {tutors.map((tutor) => (
         <tr key={tutor.relationship_id} data-row={tutor.relationship_id} className={tableRowClass}>
           <TutorCell tutor={tutor} endedOnNarrow />

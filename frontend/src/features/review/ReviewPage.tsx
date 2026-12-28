@@ -10,7 +10,9 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
+
+import { issueReturnAddress } from '../homework/api.ts';
 
 import { useScheduler } from '../../app/clock.ts';
 import {
@@ -511,6 +513,7 @@ function NextLink({
   readonly filter: QueueFilter;
 }): ReactElement | null {
   const { t } = useTranslation();
+  const location = useLocation();
   const client = useApiClient();
   const first = submission.firstSubmittedAt;
   const next = useQuery({
@@ -524,7 +527,12 @@ function NextLink({
     return null;
   }
   return (
-    <Link to={reviewAddress(next.data, filter)} aria-label={t('homework.review.next')} className={actionClass}>
+    <Link
+      to={reviewAddress(next.data, filter)}
+      state={location.state}
+      aria-label={t('homework.review.next')}
+      className={actionClass}
+    >
       <ChevronRightIcon />
       {t('homework.review.nextShort')}
     </Link>
@@ -1045,6 +1053,9 @@ function ReviewContent({
   readonly filter: QueueFilter;
 }): ReactElement {
   const { t } = useTranslation();
+  const location = useLocation();
+  const queue = queueAddress(filter);
+  const back = issueReturnAddress(location.state, queue);
   const client = useApiClient();
   const query = useQuery({
     queryKey: reviewSubmissionKey(submissionId),
@@ -1088,7 +1099,13 @@ function ReviewContent({
   return (
     <Page
       {...(submission === undefined ? {} : { headingText: submission.title, headingDir: 'auto' as const })}
-      back={<BackButton to={queueAddress(filter)} label={t('homework.review.back')} />}
+      back={
+        <BackButton
+          to={back}
+          state={location.state}
+          label={t(back === queue ? 'homework.review.back' : 'homework.review.backToAssignments')}
+        />
+      }
     >
       {queryError !== null && queryError.status !== 404 && query.data !== undefined ? (
         <RefetchFailed

@@ -621,7 +621,7 @@ function StudentList({
   }
   return (
     <div aria-busy={query.isPlaceholderData} className="flex flex-col items-start gap-4">
-      <DataTable label={t(`studentList.tabs.${view.state}`)} columns={columns} bodyRef={listRef}>
+      <DataTable cards label={t(`studentList.tabs.${view.state}`)} columns={columns} bodyRef={listRef}>
         {cards.map((card) => (
           <StudentRow key={card.id} card={card} />
         ))}

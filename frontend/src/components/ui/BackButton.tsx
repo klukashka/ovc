@@ -17,16 +17,19 @@ function leaveInstead(onLeave: () => void): (event: MouseEvent<HTMLAnchorElement
 export function BackButton({
   to,
   label,
+  state,
   onLeave,
 }: {
   readonly to: string;
   readonly label: string;
+  readonly state?: unknown;
   readonly onLeave?: () => void;
 }): ReactElement {
   return (
     <Tooltip text={label}>
       <Link
         to={to}
+        state={state}
         aria-label={label}
         data-back-button=""
         className={backButtonClass}
