@@ -386,3 +386,14 @@ section p {
     padding-bottom: max(110px, calc(90px + env(safe-area-inset-bottom)));
   }
 }
+#history select {
+  min-height: 44px;
+  font: inherit;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 6px;
+  max-width: 100%;
+  margin: 0 4px 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
