@@ -190,3 +190,13 @@ func (r Lessons) ForChangeEmail(ctx context.Context, ids []domain.LessonID) ([]C
 	rows, err := r.queries.ListLessonsForChangeEmail(ctx, uuids(ids))
 	return one(rows, err, "lessons of a change email")
 }
+
+func (r Lessons) FirstUpcomingOccurrence(ctx context.Context, tutor domain.UserID, series domain.SeriesID, now time.Time) (*domain.LocalDate, error) {
+	row, err := r.queries.FirstUpcomingOccurrence(ctx, dbgen.FirstUpcomingOccurrenceParams{
+		TutorID: tutor, SeriesID: pgtype.UUID{Bytes: series, Valid: true}, AfterTime: now,
+	})
+	if err != nil {
+		return nil, done(err, "find first upcoming occurrence")
+	}
+	return optionalLocalDate(row), nil
+}

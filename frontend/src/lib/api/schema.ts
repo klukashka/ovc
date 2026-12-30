@@ -3918,6 +3918,7 @@ export interface components {
             label_kind: "deleted_account" | "removed_student" | "former_student" | null;
         };
         LessonPatch: {
+            all_upcoming?: boolean;
             allow_overlap?: boolean;
             date?: string;
             description?: string | null;

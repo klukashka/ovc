@@ -15,6 +15,7 @@ import (
 )
 
 type lessonPatch struct {
+	AllUpcoming  bool      `json:"all_upcoming,omitempty"`
 	Scope        string    `json:"scope"`
 	Version      int       `json:"version"`
 	Date         *string   `json:"date,omitempty"`

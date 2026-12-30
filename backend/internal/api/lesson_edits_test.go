@@ -750,3 +750,73 @@ func TestLessonWritesAnswerTheAudienceIdentifier(t *testing.T) {
 		}
 	}
 }
+
+func TestAllUpcomingStartsBeforeTheSelectedLessonAndPreservesExceptions(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	series := h.mondays(t, token, h.linkedCard(t, tutor, 10, domain.RelationshipActive), 6)
+	lessons := series.Lessons
+	h.setStatus(t, lessons[0].ID, "live")
+	decodeChanged(t, h.editLesson(t, token, lessons[2].ID, thisLesson(1).startingAt("19:00")))
+	h.cancelWithRoster(t, lessons[3].ID, domain.UserID{10})
+	patch := following(1).startingAt("20:00")
+	patch.AllUpcoming = true
+
+	split := decodeChanged(t, h.editLesson(t, token, lessons[4].ID, patch))
+
+	if split.Series == nil || split.Series.FirstDate != "2030-03-18" || len(split.Lessons) != 5 {
+		t.Fatalf("unexpected upcoming split: %+v", split)
+	}
+	for i, hour := range []int{15, 17, 16, 15, 17, 17} {
+		stored := h.storedLesson(t, lessons[i].ID)
+		if stored.StartsAt.UTC().Hour() != hour {
+			t.Fatalf("lesson %d starts at %v", i, stored.StartsAt)
+		}
+	}
+}
+
+func TestAllUpcomingRefusesInvalidCombinations(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	lessons := h.mondays(t, token, h.linkedCard(t, tutor, 10, domain.RelationshipActive), 3).Lessons
+	single := thisLesson(1).startingAt("20:00")
+	single.AllUpcoming = true
+	materials := following(1).startingAt("20:00")
+	materials.AllUpcoming = true
+	materials.MaterialIDs = &[]string{}
+
+	one := h.editLesson(t, token, lessons[1].ID, single)
+	many := h.editLesson(t, token, lessons[1].ID, materials)
+
+	for _, got := range []response{one, many} {
+		if got.status != http.StatusUnprocessableEntity || !slices.Equal(fields(t, got), []string{"body.all_upcoming:not_allowed"}) {
+			t.Fatalf("invalid combination answered %d %s", got.status, got.body)
+		}
+	}
+	for _, lesson := range lessons {
+		if h.storedLesson(t, lesson.ID).Version != 1 {
+			t.Fatal("invalid edit changed an occurrence")
+		}
+	}
+}
+
+func TestAllUpcomingRefusesStaleSelections(t *testing.T) {
+	t.Parallel()
+	h := newAuthHarness(t)
+	tutor, token := h.signedInAs(t, domain.RoleTutor, domain.AccountActive, 1, tutorEmail)
+	lessons := h.mondays(t, token, h.linkedCard(t, tutor, 10, domain.RelationshipActive), 3).Lessons
+	decodeChanged(t, h.editLesson(t, token, lessons[1].ID, thisLesson(1).titled(newLessonTitle)))
+	patch := following(1).startingAt("20:00")
+	patch.AllUpcoming = true
+
+	got := h.editLesson(t, token, lessons[1].ID, patch)
+
+	if got.status != http.StatusConflict {
+		t.Fatalf("stale selection: %d", got.status)
+	}
+	if h.storedLesson(t, lessons[0].ID).Version != 1 {
+		t.Fatal("rejected edit changed the first lesson")
+	}
+}

@@ -88,3 +88,9 @@ SELECT EXISTS (
 SELECT id, title, starts_at, timezone, status FROM lessons
 WHERE id = ANY (sqlc.arg(ids)::uuid[])
 ORDER BY starts_at, id;
+
+-- name: FirstUpcomingOccurrence :one
+SELECT min(occurrence_date)::date AS first_date
+FROM lessons
+WHERE tutor_id = @tutor_id AND series_id = sqlc.arg(series_id)::uuid
+  AND status = 'scheduled' AND starts_at > sqlc.arg(after_time)::timestamptz;
