@@ -161,6 +161,16 @@ func viewer(bind, name string, files map[string]asset, data *cache) http.Handler
 			return
 		}
 		a, ok := files[r.URL.Path]
+		if r.URL.Path == "/history" {
+			now := (clock.System{}).Now()
+			p := data.history.Load()
+			if !data.latest.Load().valid(now) || !p.validAt(now.Unix()) || p.body == nil {
+				w.WriteHeader(503)
+				return
+			}
+			h.Set("X-Remaining-Ms", strconv.FormatInt(time.Unix(p.until, 0).Sub(now).Milliseconds(), 10))
+			a, ok = asset{"application/json", p.body}, true
+		}
 		if r.URL.Path == "/snapshot" {
 			s := data.latest.Load()
 			now := (clock.System{}).Now()
@@ -172,6 +182,10 @@ func viewer(bind, name string, files map[string]asset, data *cache) http.Handler
 			if body == nil {
 				w.WriteHeader(503)
 				return
+			}
+			if video := data.current.Load(); video.validAt(now.Unix()) {
+				h.Set("X-OVC-Video", string(video.body))
+				h.Set("X-Video-Remaining-Ms", strconv.FormatInt(time.Unix(video.until, 0).Sub(now).Milliseconds(), 10))
 			}
 			if webRemaining > 0 {
 				h.Set("X-Web-Remaining-Ms", strconv.FormatInt(webRemaining.Milliseconds(), 10))

@@ -1,0 +1,34 @@
+[Unit]
+Description=OVC BBB aggregate telemetry (receive)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+User=ovcbbbreceive
+LoadCredential=cert:/etc/ovc-bbb/cert
+LoadCredential=key:/etc/ovc-bbb/key
+LoadCredential=peer-ca:/etc/ovc-bbb/peer-ca
+Group=ovcmonread
+Slice=ovcmonitor.slice
+IPAddressAllow=@BBB_PRIVATE@/32
+RuntimeDirectory=ovc-monitor-bbb
+StateDirectory=ovc-monitor-bbb
+RuntimeDirectoryMode=0750
+StateDirectoryMode=0750
+ExecStart=/usr/bin/python3 -IB /opt/ovc-monitor/bin/bbb_metrics.py receive @APP_PRIVATE@ @BBB_PRIVATE@
+UMask=0027
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+LimitCORE=0
+Restart=on-failure
+RestartSec=15s
