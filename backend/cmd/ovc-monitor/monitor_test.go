@@ -508,6 +508,10 @@ func TestReadOnlyRoutes(t *testing.T) {
 		code                   int
 	}{
 		{"owner", "10.0.0.1", "/snapshot", "same-origin", 200},
+		{"missing history", "10.0.0.1", "/history", "same-origin", 503},
+		{"history host", "10.0.0.2", "/history", "same-origin", 403},
+		{"history cross site", "10.0.0.1", "/history", "cross-site", 403},
+		{"history query", "10.0.0.1", "/history?refresh=true", "same-origin", 403},
 		{"other host", "10.0.0.2", "/snapshot", "same-origin", 403},
 		{"external", "10.0.0.1", "/snapshot", "cross-site", 403},
 		{"query", "10.0.0.1", "/snapshot?refresh=true", "same-origin", 403},
