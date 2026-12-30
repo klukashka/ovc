@@ -48,7 +48,7 @@ func endsBefore(series *repositories.LockedSeriesForEdit, occurrence domain.Loca
 func (s *Service) cancel(
 	ctx context.Context, repos repositories.Repositories, actor domain.TutorActor, id domain.LessonID, cancellation LessonCancellation,
 ) (writeOutcome, error) {
-	write, err := s.lockWrite(ctx, repos, actor, id, cancellation.Scope)
+	write, err := s.lockWrite(ctx, repos, actor, id, cancellation.Scope, false)
 	if err != nil {
 		return writeOutcome{}, err
 	}

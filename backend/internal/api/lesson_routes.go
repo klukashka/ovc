@@ -257,7 +257,8 @@ func (r *router) editLesson(ctx context.Context, input *editLessonInput) (*creat
 		return nil, NewError(ctx, domain.ErrorNotFound)
 	}
 	edit := schedule.LessonEdit{
-		Scope: input.Body.Scope, Version: input.Body.Version, Date: input.Body.Date, Start: input.Body.Start,
+		AllUpcoming: input.Body.AllUpcoming,
+		Scope:       input.Body.Scope, Version: input.Body.Version, Date: input.Body.Date, Start: input.Body.Start,
 		DurationMinutes: input.Body.DurationMinutes, Title: input.Body.Title, DescriptionSet: input.Body.Description.Set,
 		Description:  input.Body.Description.Value,
 		AllowOverlap: input.Body.AllowOverlap,

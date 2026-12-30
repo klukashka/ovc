@@ -186,6 +186,7 @@ type OverlappingLesson struct {
 }
 
 type LessonPatch struct {
+	AllUpcoming     bool                `json:"all_upcoming,omitempty"`
 	Scope           domain.EditScope    `json:"scope" enum:"this,following"`
 	Version         int32               `json:"version" minimum:"1"`
 	Date            *string             `json:"date,omitempty" pattern:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"`

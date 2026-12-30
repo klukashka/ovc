@@ -24,6 +24,7 @@ var (
 const fieldScope = "body.scope"
 
 type LessonEdit struct {
+	AllUpcoming     bool
 	Scope           domain.EditScope
 	Version         int32
 	Date            *string
@@ -42,6 +43,7 @@ type LessonCancellation struct {
 }
 
 type lessonWrite struct {
+	splitFrom      *domain.LocalDate
 	account        repositories.User
 	target         repositories.EditedLessonTarget
 	audience       jobAudience
@@ -112,7 +114,7 @@ func (s *Service) writeWithAudienceRetry(ctx context.Context, work func(repos re
 }
 
 func (s *Service) lockWrite(
-	ctx context.Context, repos repositories.Repositories, actor domain.TutorActor, id domain.LessonID, scope domain.EditScope,
+	ctx context.Context, repos repositories.Repositories, actor domain.TutorActor, id domain.LessonID, scope domain.EditScope, allUpcoming bool,
 ) (lessonWrite, error) {
 	tutor := actor.UserID
 	account, err := s.lockActingTutor(ctx, repos, actor)
@@ -151,6 +153,21 @@ func (s *Service) lockWrite(
 	from := domain.LocalDate{}
 	if target.OccurrenceDate.Valid {
 		from = domain.DateOf(target.OccurrenceDate.Time)
+	}
+	if allUpcoming && write.series != nil {
+		instant, clockErr := s.deps.Clock.InstantWithin(ctx, repos.TestClock)
+		if clockErr != nil {
+			return lessonWrite{}, clockErr
+		}
+		first, err := repos.Lessons.FirstUpcomingOccurrence(ctx, tutor, write.series.ID, instant)
+		if err != nil {
+			return lessonWrite{}, err
+		}
+		if first == nil {
+			following = nil
+		} else {
+			from = *first
+		}
 	}
 	rows, err := repos.Lessons.LockForEdit(ctx, tutor, id, following, from)
 	if err != nil {
@@ -197,6 +214,9 @@ type editChanges struct {
 }
 
 func shapeProblem(edit LessonEdit) error {
+	if edit.AllUpcoming && (edit.Scope != domain.ScopeFollowing || edit.MaterialIDs != nil) {
+		return invalid("body.all_upcoming", domain.FieldNotAllowed)
+	}
 	if edit.Scope == domain.ScopeThis && edit.MaterialIDs != nil {
 		return invalid(fieldMaterialIDs, domain.FieldNotAllowed)
 	}
@@ -357,19 +377,38 @@ func (s *Service) logEdit(ctx context.Context, tutor domain.UserID, id domain.Le
 	}
 }
 
+func (w *lessonWrite) includeUpcoming(now time.Time) {
+	first := w.occurrenceDate()
+	for _, lesson := range w.covered {
+		if editable(lesson, now) && lesson.OccurrenceDate.Before(first) {
+			first = *lesson.OccurrenceDate
+		}
+	}
+	w.covered = slices.DeleteFunc(w.covered, func(lesson repositories.LockedLesson) bool {
+		return lesson.OccurrenceDate.Before(first)
+	})
+	w.splitFrom = &first
+}
+
 func (s *Service) edit(
 	ctx context.Context, repos repositories.Repositories, actor domain.TutorActor, id domain.LessonID, edit LessonEdit,
 ) (writeOutcome, error) {
 	if err := shapeProblem(edit); err != nil {
 		return writeOutcome{}, err
 	}
-	write, err := s.lockWrite(ctx, repos, actor, id, edit.Scope)
+	write, err := s.lockWrite(ctx, repos, actor, id, edit.Scope, edit.AllUpcoming)
 	if err != nil {
 		return writeOutcome{}, err
 	}
 	now, err := s.deps.Clock.InstantWithin(ctx, repos.TestClock)
 	if err != nil {
 		return writeOutcome{}, err
+	}
+	if edit.AllUpcoming {
+		if err := s.checkState(write, edit.Version, now); err != nil {
+			return writeOutcome{}, err
+		}
+		write.includeUpcoming(now)
 	}
 	var seriesMaterials []domain.MaterialID
 	retired := false
@@ -561,6 +600,9 @@ func (s *Service) editFollowing(
 		return writeOutcome{result: Created{Series: seriesView(original.Series), Lessons: views}}, err
 	}
 	from := write.occurrenceDate()
+	if write.splitFrom != nil {
+		from = *write.splitFrom
+	}
 	if err := repos.Lessons.EndSeriesBefore(ctx, original.ID, from, now); err != nil {
 		return writeOutcome{}, err
 	}

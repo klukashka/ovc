@@ -124,6 +124,26 @@ func (q *Queries) EndSeriesBefore(ctx context.Context, arg EndSeriesBeforeParams
 	return id, err
 }
 
+const firstUpcomingOccurrence = `-- name: FirstUpcomingOccurrence :one
+SELECT min(occurrence_date)::date AS first_date
+FROM lessons
+WHERE tutor_id = $1 AND series_id = $2::uuid
+  AND status = 'scheduled' AND starts_at > $3::timestamptz
+`
+
+type FirstUpcomingOccurrenceParams struct {
+	TutorID   domain.UserID
+	SeriesID  pgtype.UUID
+	AfterTime time.Time
+}
+
+func (q *Queries) FirstUpcomingOccurrence(ctx context.Context, arg FirstUpcomingOccurrenceParams) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, firstUpcomingOccurrence, arg.TutorID, arg.SeriesID, arg.AfterTime)
+	var first_date pgtype.Date
+	err := row.Scan(&first_date)
+	return first_date, err
+}
+
 const getTutorLessonAudience = `-- name: GetTutorLessonAudience :one
 SELECT id, tutor_id, series_id, occurrence_date, relationship_id, group_id FROM lessons WHERE id = $1 AND tutor_id = $2
 `

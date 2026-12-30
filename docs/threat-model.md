@@ -919,3 +919,7 @@ The approved WireGuard design limits public ingress to an independently approved
 ## Minimatch release age exceptions
 
 Wording pending owner review. On 2026-12-30 the owner accepted a shorter observation window under ADR-0017 for `minimatch@11.0.25`, `brace-expansion@5.1.6` and `@isaacs/nonrecursive-glob-match@1.1.13` in the frontend and documentation workspaces. The [release evidence](../knowledge/research/minimatch-advisory-2026-12-30.md) covers GHSA-p9q2-3w37-w9wr and the dependencies required for the fix. Earlier adoption increases the risk that compromised tooling runs before a release is withdrawn (T-39, T-41). The [development guide](development.md) limits the exception to these exact versions. Lockfile integrity, disabled install scripts, OSV scanning, audit and independent review still apply.
+
+## Upcoming series edits
+
+Pending owner review. For T-5, the server resolves the selected lesson and its current series within the acting tutor’s scope. The client cannot nominate an earlier lesson or another series through the all-upcoming flag. The write rechecks the selected lesson’s version and eligibility under lock and refuses material changes in this mode. For T-20, the existing lesson write limit applies. The server finds the earliest upcoming occurrence before locking the affected suffix, avoiding locks on the entire history of a long-running series. The suffix can include past exceptions moved from later occurrence dates. Only editable lessons receive changed values.
