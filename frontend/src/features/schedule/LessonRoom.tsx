@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactElement, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ChevronDownIcon, ChevronRightIcon } from '../../components/ui/icons.tsx';
 import { useScheduler } from '../../app/clock.ts';
 import { useMediaQuery, wideLayoutQuery } from '../../app/context.ts';
 import { type Action, type ActionState, done, refusedBy, useAction } from '../../components/ui/action.ts';
@@ -367,6 +368,13 @@ export function useLiveLessonActions({
   };
 }
 
+function restoreToggleFocus(button: HTMLButtonElement | null): (() => void) | undefined {
+  if (button === null) return undefined;
+  return (): void => {
+    if (document.activeElement === button) queueMicrotask(focusHeadingIfLost);
+  };
+}
+
 export function LessonRoom({
   lesson,
   me,
@@ -388,6 +396,7 @@ export function LessonRoom({
   const [refusal, setRefusal] = useState<RoomRefusal | null>(null);
   const [outOfScope, setOutOfScope] = useState(false);
   const mainButton = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const offer = roomOfferOf(lesson, phase, me.role);
   const viaTab = !lesson.embed_allowed || !wide;
   const [sessionSeen, setSessionSeen] = useState(session.kind);
@@ -433,7 +442,10 @@ export function LessonRoom({
     return null;
   }
   const inTab = session.kind === 'inTab';
-  const lobby = !outOfScope && session.kind === 'outside' && offer.kind !== 'none' ? preview : undefined;
+  const lobby =
+    (phase !== 'before' || expanded) && !outOfScope && session.kind === 'outside' && offer.kind !== 'none'
+      ? preview
+      : undefined;
   const buttonLabel =
     session.kind === 'joining'
       ? t('lesson.joining')
@@ -465,6 +477,21 @@ export function LessonRoom({
         <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-4 dark:border-border-strong">
           {text === null ? null : <p className="text-strong">{text}</p>}
           {inTab ? <p className="text-strong">{t('lesson.openInAnotherTab')}</p> : null}
+          {phase === 'before' && session.kind === 'outside' && !outOfScope && preview !== undefined ? (
+            <button
+              type="button"
+              ref={restoreToggleFocus}
+              aria-expanded={expanded}
+              className="inline-flex min-h-11 items-center gap-2 text-strong"
+              onClick={() => {
+                if (expanded) preview.stop();
+                setExpanded(!expanded);
+              }}
+            >
+              {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+              {t('lessonPage.room')} · {t('lessonPage.checkDevices')}
+            </button>
+          ) : null}
           {lobby === undefined ? null : <LessonLobby preview={lobby} primary={!showsButton} />}
           {showsButton ? (
             <ActionButton

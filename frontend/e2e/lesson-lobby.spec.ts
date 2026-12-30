@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test';
 
+import { addDays, editThisLesson, localDate } from './schedule.ts';
 import { accessToken, callApi } from './tutoring.ts';
 import {
   expect,
@@ -176,6 +177,44 @@ test(
     expect(await trackStates(earlier)).toEqual(['ended']);
     const current = await previewTracks(page);
     expect(await trackStates(current)).toEqual(['live', 'live']);
+  },
+);
+
+test('lesson lobby › focus returns to the heading when the device toggle disappears', async ({
+  page,
+  lobby,
+  control,
+  deployment,
+}): Promise<void> => {
+  const today = localDate((await control.now()) + 300_000, 'Europe/Moscow');
+  await editThisLesson(deployment, lobby.tutor, lobby.lessonId, { date: addDays(today, 1) });
+  await openLobby(page, lobby.tutor, lobby.lessonId, control);
+  const toggle = page.getByRole('button', { name: 'Video room · Check devices', exact: true });
+  await toggle.focus();
+
+  await editThisLesson(deployment, lobby.tutor, lobby.lessonId, { date: today });
+
+  await expect(toggle).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test(
+  'lesson lobby › folding device settings before the join window releases every preview track',
+  { tag: '@synthetic-media' },
+  async ({ page, lobby, control, deployment }): Promise<void> => {
+    const date = addDays(localDate((await control.now()) + 300_000, 'Europe/Moscow'), 1);
+    await editThisLesson(deployment, lobby.tutor, lobby.lessonId, { date });
+    await openLobby(page, lobby.tutor, lobby.lessonId, control);
+    const toggle = page.getByRole('button', { name: 'Video room · Check devices', exact: true });
+    await toggle.click();
+    await startPreview(page);
+    const tracks = await previewTracks(page);
+
+    await toggle.click();
+
+    expect(await trackStates(tracks)).toEqual(['ended', 'ended']);
+    await expect(page.locator('video')).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   },
 );
 

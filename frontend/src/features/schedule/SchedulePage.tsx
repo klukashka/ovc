@@ -1,5 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
+  lazy,
+  Suspense,
   type FocusEvent,
   type ReactElement,
   useEffect,
@@ -26,6 +28,7 @@ import {
   RefetchFailed,
   TextsLoadingPage,
   focusIsLost,
+  focusHeadingIfLost,
   loadingDelayMilliseconds,
 } from '../../components/ui/LoadState.tsx';
 import { Page } from '../../components/ui/Page.tsx';
@@ -217,7 +220,9 @@ function Toolbar({
   );
 }
 
+const LessonCard = lazy(() => import('./LessonCard.tsx'));
 export function CalendarBody({
+  onLesson,
   calendar,
   range,
   me,
@@ -225,6 +230,7 @@ export function CalendarBody({
   onSlot,
   selected,
 }: {
+  readonly onLesson?: ((link: HTMLAnchorElement) => void) | undefined;
   readonly calendar: Calendar;
   readonly range: CalendarRange;
   readonly me: Me;
@@ -256,10 +262,31 @@ export function CalendarBody({
         focusedLesson.current = lesson;
       }}
     >
-      <div ref={container} className="flex flex-col gap-6">
+      <div
+        ref={container}
+        className="flex flex-col gap-6"
+        onClickCapture={(event) => {
+          if (
+            !onLesson ||
+            event.button !== 0 ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.defaultPrevented ||
+            !(event.target instanceof Element)
+          )
+            return;
+          const link = event.target.closest('a[data-lesson-id]');
+          if (link instanceof HTMLAnchorElement) {
+            event.preventDefault();
+            onLesson(link);
+          }
+        }}
+      >
         {calendar.truncated ? <p className="text-small text-text-muted">{t('schedulePage.truncated')}</p> : null}
         {layout === 'grid' ? (
-          <WeekGrid {...shared} onSlot={onSlot} selected={selected} />
+          <WeekGrid onJump={onLesson} {...shared} onSlot={onSlot} selected={selected} />
         ) : layout === 'month' ? (
           <MonthGrid {...shared} />
         ) : (
@@ -305,6 +332,12 @@ function ScheduleContent(): ReactElement {
     readonly slot: SelectedSlot;
     readonly element: HTMLElement;
   } | null>(null);
+  const [card, setCard] = useState<string | null>(null);
+  const opener = useRef<HTMLAnchorElement>(null);
+  function showLesson(link: HTMLAnchorElement): void {
+    opener.current = link;
+    setCard(link.dataset.lessonId ?? null);
+  }
   const newLessonButton = useRef<HTMLButtonElement>(null);
   const today = useLocalToday(me.timezone);
   const requestedDate = params.get('date');
@@ -374,6 +407,23 @@ function ScheduleContent(): ReactElement {
 
   return (
     <Page width="fluid" action={newLesson}>
+      {card !== null && me.role === 'tutor' ? (
+        <Suspense fallback={<DelayedLoading />}>
+          <LessonCard
+            key={card}
+            id={card}
+            me={me}
+            opener={opener}
+            close={() => {
+              setCard(null);
+              requestAnimationFrame(() => {
+                if (opener.current?.isConnected) opener.current.focus();
+                else focusHeadingIfLost();
+              });
+            }}
+          />
+        </Suspense>
+      ) : null}
       {tutorCanSchedule ? <QuickCreateTexts onReady={setTextsReady} /> : null}
       {quick === null ? null : (
         <QuickCreateLesson
@@ -447,6 +497,7 @@ function ScheduleContent(): ReactElement {
           <LiveNotice message={stillLoading ? t('session.loading') : null} />
           <div aria-busy={query.isPlaceholderData} className="transition-opacity aria-busy:opacity-60">
             <CalendarBody
+              onLesson={me.role === 'tutor' && !query.isPlaceholderData ? showLesson : undefined}
               calendar={query.data.calendar}
               range={shownRange(range, query.data.range)}
               me={me}

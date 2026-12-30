@@ -435,11 +435,63 @@ test.describe('lesson page for a tutor in Russian', () => {
     await editButton(page).click();
 
     const scope = editDialog(page).getByRole('group', { name: 'Какие уроки изменить' });
-    await expect(scope.getByRole('radio')).toHaveCount(2);
+    await expect(scope.getByRole('radio')).toHaveCount(3);
     await expect(scope.getByRole('radio', { name: 'Этот урок' })).toBeFocused();
     await expect(scope.getByRole('radio', { name: 'Этот урок' })).toBeChecked();
     await expect(scope.getByRole('radio', { name: 'Этот и следующие уроки' })).not.toBeChecked();
     await expect(editDialog(page).getByLabel('Дата', { exact: true })).toBeVisible();
+  });
+
+  test('lesson › a collision for one occurrence cannot authorize a series move', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const seed = await tutorAndStudent(deployment);
+    const date = await tomorrow(control.now);
+    const [, selected] = await dailySeries(deployment, seed, date, 3);
+    await oneLesson(deployment, seed, addDays(date, 1), '20:00');
+    await signInThroughTheApi(page, seed.maria);
+    await page.goto(lessonAddress(selected));
+    await page.getByRole('button', { name: 'Перенести', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Перенести урок' });
+    await dialog.getByLabel('Время начала').fill('20:00');
+    await dialog.getByRole('button', { name: 'Перенести', exact: true }).click();
+    const warning = dialog.getByRole('button', { name: 'Всё равно запланировать' });
+    await warning.waitFor();
+
+    await dialog.getByRole('radio', { name: /Вся серия/ }).check();
+
+    await expect(warning).toBeHidden();
+    await expect(dialog.getByLabel('Дата', { exact: true })).toHaveCount(0);
+    expect(localClock(Date.parse((await readLesson(deployment, seed.maria, selected.id)).startsAt), moscow)).toBe(
+      '18:00',
+    );
+  });
+
+  test('lesson › rescheduling all upcoming lessons includes earlier future occurrences', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const seed = await tutorAndStudent(deployment);
+    const lessons = await dailySeries(deployment, seed, await tomorrow(control.now), 3);
+    await signInThroughTheApi(page, seed.maria);
+    await page.goto(lessonAddress(lessons[1]));
+    const opener = page.getByRole('button', { name: 'Перенести', exact: true });
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'Перенести урок' });
+
+    await dialog.getByRole('radio', { name: /Вся серия/ }).check();
+    await dialog.getByLabel('Время начала').fill('20:00');
+    await dialog.getByRole('button', { name: 'Перенести', exact: true }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+    const starts = await Promise.all(
+      lessons.map(async (lesson) => (await readLesson(deployment, seed.maria, lesson.id)).startsAt),
+    );
+    expect(starts.map((start) => localClock(Date.parse(start), moscow))).toEqual(['20:00', '20:00', '20:00']);
   });
 
   test('lesson › this and following lessons offers no date and moves the following lessons', async ({
@@ -533,7 +585,7 @@ test.describe('lesson page for a tutor in Russian', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Разговорная практика');
     await expect(page.getByRole('main').getByText('18:00–19:00')).toHaveCount(1);
-    await expect(page.getByRole('complementary', { name: 'Об уроке' }).getByText('18:00–19:00')).toBeVisible();
+    await expect(firstOfTheMainColumn(page).getByText('18:00–19:00')).toBeVisible();
   });
 
   test('lesson › a cancel dialog opened from the lesson actions menu closes onto the notice when the lesson is cancelled elsewhere', async ({
