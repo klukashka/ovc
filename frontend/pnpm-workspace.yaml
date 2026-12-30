@@ -4,5 +4,9 @@ peerDependencyRules:
   allowedVersions:
     openapi-typescript>typescript: '6'
 minimumReleaseAge: 20160
+minimumReleaseAgeExclude:
+  - minimatch@11.0.25
+  - brace-expansion@5.1.6
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
 overrides:
-  minimatch@10: 11.0.10
+  minimatch@10: 11.0.25
