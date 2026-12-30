@@ -1,0 +1,5 @@
+# Frontend js-yaml advisory, 2026-12-30
+
+Checked 2026-12-30. [OSV GHSA-2xrw-5p2q-h55j](https://api.osv.dev/v1/vulns/GHSA-2xrw-5p2q-h55j) reports uncontrolled resource consumption in the 4.x line before 4.3.3. The frontend pinned 4.3.2 directly. Updating only the direct dependency left another 4.3.2 resolution because Redocly pinned that version exactly.
+
+The [js-yaml registry record](https://registry.npmjs.org/js-yaml) dates 4.3.3 to 2026-12-06. The [Redocly registry record](https://registry.npmjs.org/@redocly%2fopenapi-core) dates 1.34.25 to 2026-12-08. This patch is within the existing openapi-typescript range of ^1.34.6. The only change in the declared runtime dependencies from 1.34.20 to 1.34.25 is the exact js-yaml pin. Both releases meet the 14-day age policy. The registry tarballs match the SHA-512 values in the frontend lockfile. No scanner or release-age exception is needed.
