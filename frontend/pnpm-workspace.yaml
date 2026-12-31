@@ -10,3 +10,4 @@ minimumReleaseAgeExclude:
   - '@isaacs/nonrecursive-glob-match@1.1.13'
 overrides:
   minimatch@10: 11.0.25
+  '@redocly/openapi-core@1.34.20>js-yaml': 4.3.3

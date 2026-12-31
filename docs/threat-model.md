@@ -920,6 +920,14 @@ The approved WireGuard design limits public ingress to an independently approved
 
 Wording pending owner review. On 2026-12-30 the owner accepted a shorter observation window under ADR-0017 for `minimatch@11.0.25`, `brace-expansion@5.1.6` and `@isaacs/nonrecursive-glob-match@1.1.13` in the frontend and documentation workspaces. The [release evidence](../knowledge/research/minimatch-advisory-2026-12-30.md) covers GHSA-p9q2-3w37-w9wr and the dependencies required for the fix. Earlier adoption increases the risk that compromised tooling runs before a release is withdrawn (T-39, T-41). The [development guide](development.md) limits the exception to these exact versions. Lockfile integrity, disabled install scripts, OSV scanning, audit and independent review still apply.
 
+## YAML parser in frontend tooling
+
+For T-39 (pending owner review), the frontend tooling pins the patched YAML parser for the release-age check and overrides the exact older parser dependency of the locked Redocly OpenAPI tool. Keep both consumers covered by the frontend lockfile scan. The change uses the normal minimum release age and adds no scanner exception. See the [release evidence](../knowledge/research/js-yaml-advisory-2026-12-30.md).
+
+## WebSocket client in documentation tooling
+
+For T-39 (pending owner review), the owner accepted a shorter observation window for the exact `ws@8.23.4` release in the documentation workspace under ADR-0017. It fixes GHSA-25qv-j4h4-x525 and GHSA-8862-65x6-997w in the WebSocket client used by the documentation browser tooling. In CI the renderer processes repository diagrams. Keep the checked lockfile, disabled dependency install scripts, vulnerability scan and 14-day minimum for versions outside the approved exclusions. Remove the exclusion when the release reaches the minimum age. See the [release evidence](../knowledge/research/ws-advisory-2026-12-31.md).
+
 ## Upcoming series edits
 
 Pending owner review. For T-5, the server resolves the selected lesson and its current series within the acting tutor’s scope. The client cannot nominate an earlier lesson or another series through the all-upcoming flag. The write rechecks the selected lesson’s version and eligibility under lock and refuses material changes in this mode. For T-20, the existing lesson write limit applies. The server finds the earliest upcoming occurrence before locking the affected suffix, avoiding locks on the entire history of a long-running series. The suffix can include past exceptions moved from later occurrence dates. Only editable lessons receive changed values.
