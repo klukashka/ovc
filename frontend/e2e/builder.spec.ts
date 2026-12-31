@@ -642,9 +642,10 @@ test.describe('builder heading and readiness', () => {
     await renameAssignmentButton(page).waitFor();
     await expectRefetchedAfterTheSocketIsReady(traffic);
     await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
-    await renameAssignment(page, 'Past simple');
-    const requests = issueRequests(page);
     diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/library/templates/${template.id}`, status: 404 });
+    await renameAssignment(page, 'Past simple');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    const requests = issueRequests(page);
 
     await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
 
@@ -1368,15 +1369,30 @@ test.describe('builder blocks', () => {
     const tutor = await seedVerifiedUser(deployment, 'Maria', 'en');
     const template = await createTemplate(deployment, tutor, 'Verbs');
     const folderId = await createFolder(deployment, tutor, 'Archive');
-    await openBuilder(page, tutor, template.id, { pageClock: true });
-    await moveTemplate(deployment, tutor, template, folderId);
-    diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/library/templates/${template.id}`, status: 409 });
+    await installPageClock(page, { pageClock: true });
+    await signInThroughTheApi(page, tutor);
+    const path = `/api/v1/library/templates/${template.id}`;
+    const traffic = trafficAfterReady(page, [path]);
+    await traffic.initialize();
+    await page.goto(`/homework/templates/${template.id}`);
+    await renameAssignmentButton(page).waitFor();
+    await expectRefetchedAfterTheSocketIsReady(traffic);
+    const release = await holdSaves(page, template.id);
+    diagnostics.expectFailure({ method: 'PUT', path, status: 409 });
+    const pending = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname === path,
+    );
     await renameAssignment(page, 'Verbs typed here');
     await skipSaveDelay(page);
+    const save = await pending;
+    await moveTemplate(deployment, tutor, template, folderId);
+    await release();
+    const response = await save.response();
     await page.getByRole('status').filter({ hasText: 'This changed elsewhere' }).waitFor();
 
     await page.getByRole('button', { name: 'Reload', exact: true }).click();
 
+    expect(response?.status()).toBe(409);
     await expect(renameAssignmentButton(page)).toBeFocused();
     await expect(page.getByRole('heading', { level: 1, name: 'Verbs', exact: true })).toBeVisible();
     await expect(
