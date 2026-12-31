@@ -642,9 +642,10 @@ test.describe('builder heading and readiness', () => {
     await renameAssignmentButton(page).waitFor();
     await expectRefetchedAfterTheSocketIsReady(traffic);
     await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
-    await renameAssignment(page, 'Past simple');
-    const requests = issueRequests(page);
     diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/library/templates/${template.id}`, status: 404 });
+    await renameAssignment(page, 'Past simple');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    const requests = issueRequests(page);
 
     await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
 
@@ -1216,7 +1217,16 @@ test.describe('builder blocks', () => {
     const template = await createTemplate(deployment, tutor, 'New assignment');
     await openBuilder(page, tutor, template.id, { pageClock: true });
 
-    await editInItsOwnSaveWindow(control, () => renameAssignment(page, 'Past simple'));
+    const renameDialog = page.getByRole('dialog', { name: 'Rename assignment' });
+    await editInItsOwnSaveWindow(control, async () => {
+      await renameAssignmentButton(page).click();
+      const title = assignmentTitleField(page);
+      await title.selectText();
+      await title.pressSequentially('Past simple');
+      await expect(title).toHaveValue('Past simple');
+      await renameDialog.getByRole('button', { name: 'Save', exact: true }).click();
+    });
+    await expect(renameDialog).toBeHidden();
     await editInItsOwnSaveWindow(control, () => addBlock(page, 'Instruction'));
     await editInItsOwnSaveWindow(control, () =>
       block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true }).fill('Read the **rules**.'),

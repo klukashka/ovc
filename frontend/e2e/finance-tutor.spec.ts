@@ -1307,7 +1307,9 @@ async function openRecords(
 }> {
   const tutor = await seedVerifiedUser(deployment, 'Мария');
   const token = await accessToken(deployment, tutor);
-  const occurred_on = localDate(await control.now(), zone);
+  const now = await control.now();
+  await page.clock.install({ time: now });
+  const occurred_on = localDate(now, zone);
   const body = { occurred_on, kind: 'expense', category: recordCategory, amount: 25000 };
   const record = await financeWrite(deployment, token, 'records', 'materials', body);
   const path = `/finance/records/${identifier(record, 'id')}`;
