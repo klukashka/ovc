@@ -642,9 +642,10 @@ test.describe('builder heading and readiness', () => {
     await renameAssignmentButton(page).waitFor();
     await expectRefetchedAfterTheSocketIsReady(traffic);
     await api(deployment, tutor, 'DELETE', `/library/templates/${template.id}`, 204);
-    await renameAssignment(page, 'Past simple');
-    const requests = issueRequests(page);
     diagnostics.expectFailure({ method: 'PUT', path: `/api/v1/library/templates/${template.id}`, status: 404 });
+    await renameAssignment(page, 'Past simple');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    const requests = issueRequests(page);
 
     await page.getByRole('button', { name: 'Issue assignment', exact: true }).click();
 
