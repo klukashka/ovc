@@ -1,0 +1,3 @@
+# ws 8.23.4 release evidence
+
+Checked on 2026-12-31. The documentation workspace resolves `ws` through `puppeteer-core` 25.13.0, which declares `^8.21.3`. The [GitHub advisory GHSA-25qv-j4h4-x525](https://github.com/advisories/GHSA-25qv-j4h4-x525) and [GHSA-8862-65x6-997w](https://github.com/advisories/GHSA-8862-65x6-997w) list 8.23.4 as the patched release. The [npm registry](https://registry.npmjs.org/ws) lists 8.23.4 as published on 2026-12-18 at 17:26:21 UTC. It meets the ordinary 14-day age on 2027-01-01 at 17:26:22 UTC. The release declares no preinstall, install or postinstall script. The published SHA-512 integrity matches the documentation lockfile.
