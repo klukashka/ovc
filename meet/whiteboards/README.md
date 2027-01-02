@@ -8,6 +8,8 @@ Set `OVC_WHITEBOARD_BRIDGE_ADDR`, `OVC_WHITEBOARD_BRIDGE_CERT_FILE`, `OVC_WHITEB
 
 A join opens its normal BBB address without an opener. OVC separately sends the room-scoped board proof to that tab using the exact BBB target origin. The BBB HTML5 client holds it in memory. If the configuration or cross-window policy prevents delivery, a board operation refuses and asks the tutor to join again from OVC. Rejoining rotates the room proof for that OVC session. Prove this exchange with the release response headers before use. Reloading the BBB tab discards its copy of the proof.
 
+For a permanent free-beta deployment, follow the [operator procedure](../../knowledge/specs/whiteboard-beta-operations.md).
+
 Before enabling the overlay, verify two sequential meetings with the same synthetic tutor and student. Include two pages, editable text, a geometric shape and a pen stroke. Check the list in the library, the restored pages, synchronization and unchanged originals. Check that joining by a copied meeting link, joining as the student, logging out of OVC or using a replaced room cannot open a stored board. Confirm the new listener is unreachable from public ingress. Check that withdrawing the overlay hides the control and closing the listener disables board traffic.
 
 Saving across multiple pages navigates the presentation while the operation runs. An interrupted copy reports that some pages may have opened and tracks submitted identifiers and confirmed insertions while the whiteboard remains mounted. A retry checks pending identifiers before continuing, without reinserting those objects. The saved revision remains unchanged.

@@ -29,6 +29,12 @@ For the free beta only, the owner accepts SSH from changing source addresses ins
 
 The operator verifies these controls at cutover and after access changes. If a control fails or a key is suspected compromised, use the provider console to restrict access and revoke affected keys before resuming remote administration. Before this exception expires, test a private management path or named sources and emergency console access before removing the existing route.
 
+### Whiteboard service SSH channel
+
+Owner decision, 2027-01-02, wording pending owner review. For the free beta, permit one dedicated SSH service identity from the conferencing VM's fixed egress address to the application host's existing SSH listener. Permit local forwarding to one exact IPv4 loopback destination for the whiteboard bridge. Restrict both the account and the key to that destination. Refuse shell, exec, subsystems, remote forwards, stream-local forwards, agent and X11 forwarding, TTYs and tunnel devices. Pin the application host's SSH host key on the conferencing VM. Keep the operator's existing access controls and the owner-monitor network independent.
+
+The forwarding process on the conferencing VM listens only on loopback. The application host's loopback relay reaches only the API listener in its existing container network namespace. That listener requires TLS 1.3 and the dedicated BBB client certificate. Keep the SSH and TLS identities independent. Issue the client and server identities for this service and keep signing and private keys out of the repository, browser and logs. Verify access restrictions, certificate expiry monitoring and recovery after the tunnel and API restart before activation. The operator can revoke the channel independently of the ordinary video API. See [whiteboard activation](../../knowledge/specs/whiteboard-beta-operations.md).
+
 ### Mail and logs
 
 Allow Timeweb SMTP with manual handling of authenticated permanent bounces and complaints in place of automated intake. The owner checks delivery failures and support reports daily, confirms source, event time and affected account, and applies the [operator procedure](../../knowledge/specs/accounts.md) once. Reject stale or duplicate reports. Never use a complaint to block login. If reliable receipt or suppression fails, suspend optional mail until resolved. Confirm the reporting channel and provider terms before launch. Domain authentication and delivery checks still apply.
