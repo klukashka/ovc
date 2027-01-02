@@ -19,8 +19,10 @@ class RecordingSocket implements WebSocketLike {
     this.readyState = readyState;
   }
 
-  send(): void {
-    throw new Error('this socket sends nothing');
+  readonly sent: (string | Uint8Array<ArrayBuffer>)[] = [];
+
+  send(data: string | Uint8Array<ArrayBuffer>): void {
+    this.sent.push(data);
   }
 
   close(code?: number): void {
@@ -55,6 +57,7 @@ test('closing an open socket closes it at once', () => {
 
   created.close(clientClose);
 
+  expect(socket.sent).toEqual([]);
   expect(socket.closes).toEqual([clientClose]);
 });
 
@@ -67,6 +70,7 @@ test('closing a connecting socket waits for it to open and never reports the ope
   socket.opened();
 
   expect(closesWhileConnecting).toEqual([]);
+  expect(socket.sent).toEqual([]);
   expect(socket.closes).toEqual([clientClose]);
   expect(created.opens()).toBe(0);
 });
@@ -77,6 +81,7 @@ test('closing a connecting socket drops its message and close handlers', () => {
 
   created.close(clientClose);
 
+  expect(socket.sent).toEqual([]);
   expect(socket.closes).toEqual([]);
   expect(socket.onclose).toBeNull();
   expect(socket.onmessage).toBeNull();
@@ -91,8 +96,36 @@ test('the ready deadline aborts a pending upgrade immediately and ignores a late
   socket.opened();
 
   expect(closesWhileConnecting).toEqual([clientClose]);
+  expect(socket.sent).toEqual([]);
   expect(socket.closes).toEqual([clientClose]);
   expect(created.opens()).toBe(0);
   expect(socket.onclose).toBeNull();
   expect(socket.onmessage).toBeNull();
+});
+
+test.each([connecting, 2, 3])('does not send frames in state %i and still delivers the peer close', (state) => {
+  const socket = new RecordingSocket(open);
+  const codes: number[] = [];
+  const client = webSocketFactory(() => socket)({
+    onOpen: () => undefined,
+    onText: () => undefined,
+    onBinary: () => undefined,
+    onClose: (code) => {
+      codes.push(code);
+    },
+  });
+  const bytes = new Uint8Array([1]);
+
+  const sent = client.send('first');
+  client.sendBinary(bytes);
+  socket.readyState = state;
+  const late = client.send('late');
+  client.sendBinary(bytes);
+  socket.onclose?.(new CloseEvent('close', { code: closeCodes.reconnect }));
+
+  expect(sent).toBe(true);
+  expect(late).toBe(false);
+  expect(socket.sent).toEqual(['first', bytes]);
+  expect(codes).toEqual([closeCodes.reconnect]);
+  expect(socket.closes).toEqual([]);
 });

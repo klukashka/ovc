@@ -169,10 +169,12 @@ export class FakeGateway {
       open();
     });
     const socket: RealtimeSocket = {
-      send: (frame): void => {
+      send: (frame): boolean => {
+        if (connection.closed) return false;
         later(() => {
           this.receive(connection, frame);
         });
+        return true;
       },
       sendBinary: (): void => {
         later(() => {
