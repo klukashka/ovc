@@ -138,6 +138,10 @@ The local environment has:
 
 Automated tests never call a real BigBlueButton server, SMTP provider or production storage.
 
+Worker DKIM (pending owner review). For Timeweb, publish the public TXT record at `ovc1._domainkey` under the sender domain. Give only the worker an encrypted systemd credential via `LoadCredentialEncrypted=DKIM_KEY:<encrypted-file>`. Set `OVC_DKIM_SELECTOR=ovc1` and `OVC_DKIM_PRIVATE_KEY_FILE=%d/DKIM_KEY` in the unit's `Environment=` directives. Use an owner-only RSA PKCS#1 PEM file outside the repository, at least 2048 bits. Keep the private key out of environment values, logs and images. The worker reads it at startup. With both settings absent or off, the provider alone signs. Never disable signing to recover from a key failure.
+
+Before enabling subscriptions, verify a delivered synthetic message against public DNS. Check the worker selector and both unsubscribe headers in the same passing signature. Use a test account for the HTTPS POST with `List-Unsubscribe=One-Click`. Expect 204 twice and only the selected group disabled. For rotation publish a new selector first, wait for DNS, replace the credential and selector together and restart the worker. Retain the old public record through the delivery and DNS cache windows. Roll back with the prior pair only if uncompromised.
+
 ## End-to-end test harness
 
 Started in slice 1 (the clock and tick routes), extended by each slice. The [pilot scenarios](../knowledge/design/web/pilot-scenarios.md) run against local test deployments: the real API, worker, database and storage in local containers, configured with `OVC_TEST_CONTROL=1` and `OVC_CLOCK=test`.

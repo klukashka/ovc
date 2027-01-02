@@ -1,6 +1,7 @@
 package mail_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -39,6 +40,7 @@ func fixtureLogin() string {
 var sentAt = time.Date(2026, time.October, 21, 9, 30, 0, 0, time.UTC)
 
 type received struct {
+	Raw         string
 	To          string
 	Subject     string
 	Text        string
@@ -256,7 +258,12 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 }
 
 func (s *session) Data(reader io.Reader) error {
-	parsed, err := parse(reader)
+	raw, err := io.ReadAll(reader)
+	if err != nil {
+		return err
+	}
+	parsed, err := parse(bytes.NewReader(raw))
+	parsed.Raw = string(raw)
 	if err != nil {
 		return err
 	}
@@ -357,12 +364,16 @@ func portOf(t *testing.T, address net.Addr) int {
 }
 
 func smtpMailer(port int, mode core.SMTPTLSMode, roots *x509.CertPool, timeout time.Duration) *mail.SMTP {
-	return mail.NewSMTP(mail.SMTPConfig{
+	return mail.NewSMTP(testSMTPConfig(port, mode, roots, timeout))
+}
+
+func testSMTPConfig(port int, mode core.SMTPTLSMode, roots *x509.CertPool, timeout time.Duration) mail.SMTPConfig {
+	return mail.SMTPConfig{
 		Host: "127.0.0.1", Port: port, TLS: mode, Username: core.NewSecret("ovc"), Password: core.NewSecret(fixtureLogin()),
 		From: "noreply@ovc.example", PoolSize: 2, Timeout: timeout,
 		TLSConfig: &tls.Config{RootCAs: roots, ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12},
 		Logger:    slog.New(slog.DiscardHandler),
-	})
+	}
 }
 
 func smtpBackend(t *testing.T, mode core.SMTPTLSMode) backend {

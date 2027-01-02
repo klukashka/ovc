@@ -66,7 +66,10 @@ func work(ctx context.Context, settings core.Settings, logging *core.Logging) er
 		return nil
 	}
 	random := core.CryptoRandom()
-	mailer := startup.NewMailer(logging.Logger, settings, database, random)
+	mailer, err := startup.NewMailer(logging.Logger, settings, database, random)
+	if err != nil {
+		return err
+	}
 	background, err := startup.NewWorker(ctx, logging.Logger, settings, database, systemClock, mailer, random, storage.NewS3(settings.Storage))
 	if err != nil {
 		return errors.Join(err, mailer.Close())
