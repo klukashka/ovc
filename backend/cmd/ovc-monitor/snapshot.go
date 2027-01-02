@@ -21,7 +21,7 @@ const sampleLimit = 4096
 const webFreshness = 150 * time.Second
 
 var limits = map[string]int64{
-	"at": 1 << 40, "users": 1e8, "online": 1e8, "rooms": 4, "lessons": 1e7, "apiMs": 600000, "queue": 1e7,
+	"at": 1 << 40, "users": 1e8, "online": 1e8, "rooms": 100000, "lessons": 1e7, "apiMs": 600000, "queue": 1e7,
 	"web": 2, "database": 2, "storage": 2, "meet": 3, "mail": 2,
 	"mainCPU": 100, "mainMemory": 100, "mainDisk": 100, "mainOut": 1e9,
 	"meetCPU": 100, "meetMemory": 100, "meetDisk": 100, "meetOut": 1e9,
@@ -34,6 +34,7 @@ type sample struct {
 	variants   [4][]byte
 }
 type cache struct {
+	videoCache
 	latest      atomic.Pointer[sample]
 	initialized atomic.Bool
 }
@@ -211,6 +212,9 @@ func readSample(path string) *sample {
 	return parse(raw)
 }
 func (c *cache) refresh(path string) {
+	if path == "/run/ovc-monitor/snapshot.json" {
+		c.refreshVideo((clock.System{}).Now())
+	}
 	s := readSample(path)
 	if !s.valid((clock.System{}).Now()) {
 		s = nil

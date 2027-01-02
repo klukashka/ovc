@@ -32,7 +32,63 @@ const levels = [
   local('Спит', 'Asleep'),
 ];
 let current, expiry, webExpiry, apiExpiry, timer, active;
-let samples = [];
+let samples = [],
+  videoSamples = [];
+let videoExpiry,
+  historyRequest,
+  retryAfter = 0;
+let historyRows = [];
+const columns = {
+  meetCPU: local('Загрузка CPU', 'CPU load'),
+  meetCore: local('Самое занятое ядро', 'Busiest core'),
+  meetMemory: local('Память', 'Memory'),
+  meetDisk: local('Диск', 'Disk'),
+  meetIn: local('Входящий, кбит/с', 'Inbound, kbit/s'),
+  meetOut: local('Исходящий, кбит/с', 'Outbound, kbit/s'),
+  meetDrops: local('Потери интерфейса', 'Interface drops'),
+  meetUDP: local('Ошибки UDP', 'UDP errors'),
+  rooms: local('Комнаты', 'Rooms'),
+  people: local('Участники', 'Participants'),
+  cameras: local('Камеры', 'Cameras'),
+  mainCPU: local('Загрузка CPU', 'CPU load'),
+  mainMemory: local('Память', 'Memory'),
+  mainDisk: local('Диск', 'Disk'),
+  mainOut: local('Исходящий, кбит/с', 'Outbound, kbit/s'),
+};
+const keys = Object.keys(columns);
+const videoKeys = keys.slice(0, 11);
+const days = () => (monitoring ? Number(node('period').value) : 0);
+node('period').setAttribute('aria-label', local('Период', 'Period'));
+node('gauge').setAttribute('aria-label', local('Показатель', 'Metric'));
+node('period').onchange = node('gauge').onchange = () => render();
+async function loadHistory() {
+  if (historyRequest || Date.now() < retryAfter) return;
+  const request = new AbortController();
+  historyRequest = request;
+  const timeout = setTimeout(() => request.abort(), 5000);
+  try {
+    const res = await fetch('/history', { cache: 'no-store', redirect: 'error', signal: request.signal });
+    if (!res.ok) throw Error();
+    const rows = await res.json();
+    if (historyRequest !== request) return;
+    historyRows = rows.map(([at, ...values]) => {
+      const row = { at };
+      keys.forEach((key, i) => (row[key] = values[i]));
+      return row;
+    });
+    retryAfter = Date.now() + Math.min(300000, Number(res.headers.get('X-Remaining-Ms')));
+  } catch {
+    if (historyRequest !== request) return;
+    historyRows = [];
+    retryAfter = Date.now() + 10000;
+  } finally {
+    clearTimeout(timeout);
+    if (historyRequest === request) {
+      historyRequest = null;
+      draw();
+    }
+  }
+}
 let host = 'main';
 let monitoring = false;
 function card(label, value, detail) {
@@ -52,18 +108,30 @@ function card(label, value, detail) {
 function draw() {
   if (!current) return;
   const canvas = document.querySelector('canvas');
-  const key = monitoring ? host + 'CPU' : 'online';
+  const period = days();
+  const key = period ? node('gauge').value : monitoring ? host + 'CPU' : 'online';
+  const percent = /CPU|Core|Memory|Disk/.test(key);
+  const series = period
+    ? historyRows.filter((v) => v.at >= Math.floor(current.at / 300) * 300 - period * 86400)
+    : key === 'meetCPU'
+      ? videoSamples
+      : samples;
   const muted = (v) => monitoring && host === 'meet' && v.meet === 3;
   const missing = (v) => v[key] === null || muted(v);
-  if (missing(current)) {
+  const points = series.filter((v) => !missing(v));
+  if (!points.length || (!period && missing(current))) {
     canvas.hidden = true;
-    node('range').textContent = muted(current)
-      ? local('Сервер спит. Нет текущих показателей.', 'Server asleep. No current readings.')
-      : noData;
+    node('range').textContent = period
+      ? historyRequest
+        ? local('Загрузка…', 'Loading…')
+        : noData
+      : muted(current)
+        ? local('Сервер спит. Нет текущих показателей.', 'Server asleep. No current readings.')
+        : noData;
     return;
   }
   canvas.hidden = false;
-  const points = samples.filter((v) => !missing(v));
+
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   const scale = Math.min(devicePixelRatio, 2);
@@ -74,10 +142,10 @@ function draw() {
   const style = getComputedStyle(document.body);
   const peak = Math.max(1, ...points.map((v) => v[key]));
   const step = 10 ** Math.max(0, Math.floor(Math.log10(peak)) - 1);
-  const max = monitoring ? 100 : Math.ceil((peak * 1.08) / step) * step;
+  const max = percent ? 100 : Math.ceil((peak * 1.08) / step) * step;
   const ink = style.getPropertyValue('--accent');
   ctx.font = '12px Golos, sans-serif';
-  const label = (n) => format(n) + (monitoring ? '%' : '');
+  const label = (n) => format(n) + (percent ? '%' : '');
   const left = ctx.measureText(label(max)).width + 12,
     right = w - 8,
     bottom = h - 12;
@@ -92,17 +160,19 @@ function draw() {
     ctx.lineTo(right, y);
     ctx.stroke();
   }
-  const span = Math.max(30, current.at - (points[0]?.at ?? current.at));
+  const endAt = Math.max(current.at, points.at(-1).at);
+  const span = period ? period * 86400 + 300 : Math.max(30, endAt - points[0].at);
   const runs = [];
   let interrupted = true;
-  for (const v of samples) {
+  for (const v of series) {
     if (missing(v)) {
       interrupted = true;
       continue;
     }
-    if (interrupted || v.at - runs.at(-1).at(-1).at > 15) runs.push([]);
+    if (interrupted || v.at - runs.at(-1).at(-1).at > (period ? 300 : 15)) runs.push([]);
     interrupted = false;
-    runs.at(-1).push(v);
+    const run = runs.at(-1);
+    run.push(v);
   }
   ctx.strokeStyle = ink;
   ctx.fillStyle = ink;
@@ -110,18 +180,24 @@ function draw() {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const run of runs) {
-    const line = run.map((v, i) => {
-      const window = run.slice(0, i + 1).filter((t) => v.at - t.at < 60);
+    const line = [];
+    for (const [i, v] of run.entries()) {
+      const window = period ? [v] : run.slice(0, i + 1).filter((t) => v.at - t.at < 60);
       const mean = window.reduce((sum, t) => sum + t[key], 0) / window.length;
-      return { x: right - ((current.at - v.at) * (right - left)) / span, y: bottom - (mean * (bottom - 12)) / max };
-    });
+      const x = right - ((endAt - v.at) * (right - left)) / span;
+      const y = bottom - (mean * (bottom - 12)) / max;
+      if (period && line.length && Math.floor(line.at(-1).x) === Math.floor(x)) {
+        line.at(-1).y = Math.min(line.at(-1).y, y);
+      } else line.push({ x, y });
+    }
     const end = line.at(-1);
     ctx.beginPath();
     ctx.moveTo(line[0].x, line[0].y);
     for (let i = 1; i < line.length - 1; i++) {
       const a = line[i],
         b = line[i + 1];
-      ctx.quadraticCurveTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      if (period) ctx.lineTo(a.x, a.y);
+      else ctx.quadraticCurveTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2);
     }
     ctx.lineTo(end.x, end.y);
     ctx.stroke();
@@ -137,6 +213,22 @@ function draw() {
       ctx.fill();
     }
   }
+  if (period) {
+    const date = new Intl.DateTimeFormat(locale, {
+      timeZone: 'Europe/Moscow',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    node('range').textContent =
+      date.format(points[0].at * 1000) +
+      ' – ' +
+      date.format((points.at(-1).at + 300) * 1000) +
+      local(' МСК · максимум ', ' MSK · peak ') +
+      format(maxValue(points, key), percent ? '%' : '');
+    return;
+  }
   node('range').textContent =
     points.length < 2
       ? local('История появится после следующих замеров', 'Waiting for more readings')
@@ -145,7 +237,7 @@ function draw() {
         clock.format(points.at(-1).at * 1000) +
         local(' МСК · максимум ', ' MSK · peak ') +
         format(maxValue(points, key)) +
-        (monitoring ? '%' : '');
+        (percent ? '%' : '');
 }
 function maxValue(points, key) {
   return Math.max(...points.map((v) => v[key]));
@@ -171,8 +263,9 @@ function apiTiming(label, sample, legacy, through) {
   if (sample.coverageSec < sample.hours * 3600) {
     const hours = Math.floor(sample.coverageSec / 3600);
     const remaining = Math.floor((sample.coverageSec % 3600) / 60);
-    const coverage = hours ? format(hours, local(' ч ', ' h ')) + format(remaining, local(' мин', ' min')) :
-      format(remaining, local(' мин', ' min'));
+    const coverage = hours
+      ? format(hours, local(' ч ', ' h ')) + format(remaining, local(' мин', ' min'))
+      : format(remaining, local(' мин', ' min'));
     parts.push(local('История: ', 'History: ') + coverage);
   }
   if (sample.count >= 20) {
@@ -211,13 +304,27 @@ function render() {
       : [
           card(local('Пользователи', 'Users'), format(s.users), local('Всего аккаунтов', 'Total accounts')),
           card(local('Сейчас онлайн', 'Online now'), format(s.online), local('Пользователей', 'Users')),
-          card(local('Идут уроки', 'Live lessons'), format(s.rooms), local('Видеокомнат', 'Video rooms')),
+          card(local('Видеокомнаты', 'Video rooms'), format(s.rooms), local('С участниками', 'With participants')),
           card(local('Уроков сегодня', 'Lessons today'), format(s.lessons), local('По расписанию', 'Scheduled')),
         ]),
   );
-  node('metric').textContent = monitoring
-    ? local('Загрузка CPU · ', 'CPU load · ') + node(host).textContent
-    : local('Пользователи онлайн', 'Online users');
+  node('history').hidden = !monitoring;
+  node('gauge').hidden = !days();
+  if (node('gauge').dataset.host !== host) {
+    node('gauge').dataset.host = host;
+    node('gauge').replaceChildren(
+      ...(host === 'meet' ? videoKeys : keys.slice(11)).map((key) => new Option(columns[key], key)),
+    );
+  }
+  if (days()) loadHistory();
+  node('method').textContent = days()
+    ? local('Максимумы за 5 минут', '5-minute peaks')
+    : local('До 30 минут · среднее за минуту', 'Up to 30 minutes · 1-minute average');
+  node('metric').textContent = days()
+    ? columns[node('gauge').value] + ' · ' + node(host).textContent
+    : monitoring
+      ? local('Загрузка CPU · ', 'CPU load · ') + node(host).textContent
+      : local('Пользователи онлайн', 'Online users');
   const alerts = [];
   node('services').replaceChildren(
     ...Object.entries(services).map(([k, label]) => {
@@ -227,9 +334,9 @@ function render() {
       item.textContent = label;
       const level = s[k];
       value.className = level === null ? '' : ['ok', 'degraded', 'down', 'sleep'][level];
-      const latency =
-        k === 'web' && level !== 2 && s.apiMs !== null ? format(s.apiMs, local(' мс · ', ' ms · ')) : '';
+      const latency = k === 'web' && level !== 2 && s.apiMs !== null ? format(s.apiMs, local(' мс · ', ' ms · ')) : '';
       value.textContent = latency + (level === null ? noData : levels[level]);
+      if (k === 'meet' && level === null && s.people != null) value.textContent = local('Данные получены', 'Reporting');
       item.append(value);
       if (k === 'web') {
         item.append(
@@ -249,16 +356,33 @@ function render() {
       : s.rooms === null
         ? local('Видеокомнаты: ', 'Video rooms: ') + noData
         : local('Открыто комнат: ', 'Open rooms: ') +
-        format(s.rooms) +
-        local(
-          '. Лимит беты — 4 индивидуальных или 1 групповое занятие.',
-          '. Beta limit is 4 individual lessons or 1 group lesson.',
-        );
+          format(s.rooms) +
+          local(
+            '. Лимит беты — 4 индивидуальных или 1 групповое занятие.',
+            '. Beta limit is 4 individual lessons or 1 group lesson.',
+          );
+  if (s.meet !== 3 && s.people != null) {
+    node('video').textContent = ['rooms', 'people', 'cameras']
+      .map((key) => columns[key] + ' · ' + format(s[key]))
+      .join('  /  ');
+  }
+  if (monitoring && host === 'meet' && s.meet !== 3 && 'meetCore' in s) {
+    node('video').textContent +=
+      '  /  ' +
+      ['meetCore', 'meetIn', 'meetDrops', 'meetUDP']
+        .map((key) => columns[key] + ' · ' + format(s[key], key === 'meetCore' ? '%' : ''))
+        .join('  /  ');
+  }
   node('queue').textContent = local('Писем в очереди: ', 'Queued emails: ') + format(s.queue);
   node('content').hidden = false;
   draw();
 }
 function unavailable() {
+  clearTimeout(videoExpiry);
+  historyRequest?.abort();
+  historyRequest = null;
+  historyRows = [];
+  retryAfter = 0;
   clearTimeout(webExpiry);
   clearTimeout(apiExpiry);
   current = null;
@@ -311,12 +435,31 @@ async function update() {
     expiry = setTimeout(unavailable, left);
     clearTimeout(webExpiry);
     clearTimeout(apiExpiry);
+    clearTimeout(videoExpiry);
+    let videoAt = s.at;
+    if (s.meet !== 3 && res.headers.has('X-OVC-Video')) {
+      const [at, ...values] = JSON.parse(res.headers.get('X-OVC-Video'));
+      videoAt = at;
+      videoKeys.forEach((key, i) => (s[key] = values[i]));
+      videoExpiry = sourceExpiry(res, 'X-Video-Remaining-Ms', elapsed, left, s, videoKeys, true);
+    }
     webExpiry = sourceExpiry(res, 'X-Web-Remaining-Ms', elapsed, left, s, ['web']);
-    apiExpiry = sourceExpiry(res, 'X-API-Remaining-Ms', elapsed, left, s, ['apiLatency', 'apiReadP95Ms', 'apiWriteP95Ms'], true);
+    apiExpiry = sourceExpiry(
+      res,
+      'X-API-Remaining-Ms',
+      elapsed,
+      left,
+      s,
+      ['apiLatency', 'apiReadP95Ms', 'apiWriteP95Ms'],
+      true,
+    );
     if (!hasReadings(s)) throw Error();
     if (samples.length && samples.at(-1).at > s.at) samples = [];
     samples = samples.filter((v) => s.at - v.at < 1800 && v.at !== s.at).slice(-179);
-    samples.push({ at: s.at, online: s.online, mainCPU: s.mainCPU, meetCPU: s.meetCPU, meet: s.meet });
+    samples.push({ at: s.at, online: s.online, mainCPU: s.mainCPU });
+    if (videoSamples.length && videoSamples.at(-1).at > videoAt) videoSamples = [];
+    videoSamples = videoSamples.filter((v) => videoAt - v.at < 1800 && videoAt !== v.at).slice(-179);
+    videoSamples.push({ at: videoAt, meetCPU: s.meetCPU, meet: s.meet });
     current = s;
     render();
   } catch {

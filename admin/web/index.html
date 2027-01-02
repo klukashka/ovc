@@ -41,7 +41,16 @@
         <div class="cols">
           <section>
             <h2 id="metric"></h2>
-            <small data-en="Up to 30 minutes · 1-minute average">До 30 минут · среднее за минуту</small
+            <div id="history" hidden>
+              <select id="period">
+                <option value="0" data-en="30 minutes">30 минут</option>
+                <option value="1" data-en="24 hours">24 часа</option>
+                <option value="7" data-en="7 days">7 дней</option>
+                <option value="30" data-en="30 days">30 дней</option>
+              </select>
+              <select id="gauge" hidden></select>
+            </div>
+            <small id="method" data-en="Up to 30 minutes · 1-minute average">До 30 минут · среднее за минуту</small
             ><canvas aria-hidden="true"></canvas><small id="range"></small>
           </section>
           <section>
