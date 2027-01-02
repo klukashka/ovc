@@ -172,13 +172,155 @@ def rates(before: tuple, after: tuple, seconds: float) -> tuple:
     return overall, max(loads.values(), default=MISSING), *network
 
 
-def send(context: ssl.SSLContext, address: str, interface: str, creds: Path) -> None:
+SFU_LIMITS = (1000000,) * 8 + (100,) * 4
+SFU_ROW = struct.Struct("!13I")
+SFU_TAG = b"SFU1"
+SFU_STORE = STORE.with_name("sfu-v1.bin")
+SFU_NAMES = (
+    "mediasoup_producers",
+    "mediasoup_consumers",
+    "mediasoup_ice_transport_protocol",
+    "mediasoup_transport_ice_errors",
+    "mediasoup_transport_dtls_errors",
+    "mediasoup_rtp_score_bucket",
+    "mediasoup_workers",
+)
+LABEL = re.compile(r'([A-Za-z_]+)="([A-Za-z0-9_.+-]{1,64})"')
+
+
+def sfu_totals(body: bytes) -> tuple:
+    require(0 < len(body) <= 131072 and body.endswith(b"\n") and body.count(b"\n") <= 2048)
+    require(re.search(rb"[^\x20-\x7e\n]", body) is None)
+    workers = 0
+    pairs = {}
+    totals = [0] * 16
+    seen = set()
+    for line in body.decode("ascii").split("\n"):
+        name, _, value = line.partition(" ")
+        metric, brace, suffix = name.partition("{")
+        if metric not in SFU_NAMES:
+            continue
+        require(re.fullmatch("[0-9]{1,15}", value) is not None and len(name) <= 512)
+        labels = {}
+        if brace:
+            require(suffix.endswith("}"))
+            for pair in suffix[:-1].split(","):
+                match = LABEL.fullmatch(pair)
+                require(match is not None and match[1] not in labels)
+                labels[match[1]] = match[2]
+        key = (metric, tuple(sorted(labels.items())))
+        require(key not in seen)
+        seen.add(key)
+        index = SFU_NAMES.index(metric)
+        if index == 6:
+            require(set(labels) == {"pool", "workerUID"})
+            workers += int(value)
+            continue
+        if index in (3, 4):
+            require(not labels)
+            slot = index + 3
+        elif index == 2:
+            require(set(labels) == {"protocol"})
+            slot = 4 + ("udp", "tcp").index(labels["protocol"])
+        else:
+            score = index == 5
+            expected = {"type", "kind", "transport_type"} | ({"le", "mode"} if score else {"workerUID"})
+            require(set(labels) == expected)
+            if labels["transport_type"] != "WebRtcTransport":
+                continue
+            kind = ("audio", "video").index(labels["kind"])
+            if score:
+                pair = pairs.setdefault((labels["type"], labels["kind"], labels["mode"]), {})
+                if labels["le"] not in ("5", "+Inf"):
+                    continue
+                pair[labels["le"]] = int(value)
+                mode = ("producer", "consumer").index(labels["mode"])
+                slot = 8 + mode * 2 + kind + (4 if labels["le"] == "+Inf" else 0)
+            else:
+                slot = index * 2 + kind
+        totals[slot] += int(value)
+        require(totals[slot] < 2**53)
+    require(0 < workers <= 4096)
+    require(all((name, ()) in seen for name in SFU_NAMES[3:5]))
+    require(all(len(pair) == 2 and pair["5"] <= pair["+Inf"] for pair in pairs.values()))
+    return tuple(totals)
+
+
+def sfu_chunks(res: http.client.HTTPResponse) -> bytes:
+    body = bytearray()
+    for _ in range(129):
+        line = res.fp.readline(9)
+        require(re.fullmatch(rb"[0-9a-fA-F]{1,6}\r\n", line) is not None)
+        size = int(line, 16)
+        require(size <= 131072 - len(body))
+        chunk = res.fp.read(size)
+        require(len(chunk) == size and res.fp.read(2) == b"\r\n")
+        if size == 0:
+            return bytes(body)
+        body.extend(chunk)
+    raise ValueError("too many chunks")
+
+
+def sfu_response(res: http.client.HTTPResponse) -> tuple:
+    require(res.status == 200 and res.getheader("Content-Encoding") is None)
+    length = res.getheader("Content-Length")
+    encoding = res.getheader("Transfer-Encoding")
+    if encoding is None:
+        require(length is not None and re.fullmatch("[0-9]{1,6}", length) is not None)
+        require(0 < int(length) <= 131072)
+    else:
+        require(length is None and encoding.lower() == "chunked" and res.chunked)
+        return sfu_totals(sfu_chunks(res))
+    body = res.read(131073)
+    require(len(body) == int(length))
+    return sfu_totals(body)
+
+
+def scrape_sfu() -> tuple:
+    conn = http.client.HTTPConnection("127.0.0.1", 3014, timeout=1)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, 1)
+        conn.request("GET", "/metrics", headers={"Connection": "close"})
+        with conn.getresponse() as res:
+            return sfu_response(res)
+    except (OSError, ValueError, http.client.HTTPException):
+        return ()
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        conn.close()
+
+
+def sfu_values(old: tuple, new: tuple, seconds: int, crowded: bool) -> tuple:
+    if not new or max(new[:4]) > 1000000:
+        return (MISSING,) * 12
+    delta = [b - a for a, b in zip(old[4:], new[4:])]
+    if not delta or not 25 <= seconds <= 35 or min(delta) < 0 or max(delta) > 1000000:
+        return new[:4] + (MISSING,) * 8
+    scores = tuple(
+        low * 100 // total if crowded and total >= 20 and low <= total else MISSING
+        for low, total in zip(delta[4:8], delta[8:12])
+    )
+    return (*new[:4], *delta[:4], *scores)
+
+
+def unpack_sample(raw: bytes) -> tuple:
+    if len(raw) == FRAME.size:
+        return FRAME.unpack(raw), None
+    require(raw.startswith(SFU_TAG) and len(raw) == 4 + FRAME.size + SFU_ROW.size)
+    base = FRAME.unpack_from(raw, 4)
+    at, *quality = SFU_ROW.unpack_from(raw, 4 + FRAME.size)
+    require(at == base[1] and bounded(tuple(quality), SFU_LIMITS))
+    return base, (at, *quality)
+
+
+def send(context: ssl.SSLContext, address: str, interface: str, creds: Path, enabled: bool) -> None:
     checksum = (creds / "checksum").read_text().strip()
     name = (creds / "provider-name").read_text().strip()
     require(re.fullmatch(r"[a-zA-Z0-9.-]{1,253}", name) is not None)
     trust = ssl.create_default_context(cafile=str(creds / "provider-ca"))
     signal.signal(signal.SIGALRM, deadline)
-    listed = sent = None
+    listed = sent = available = None
+    prior, prior_time, crowded = (), 0, False
     require(re.fullmatch("[0-9a-f]{64}", checksum) is not None)
     previous, last = (), 0
     disk_at = rooms_at = 0
@@ -197,9 +339,19 @@ def send(context: ssl.SSLContext, address: str, interface: str, creds: Path) -> 
             fs = os.statvfs("/")
             disk = 100 * (fs.f_blocks - fs.f_bfree) // fs.f_blocks
             disk_at = start
+        extra = b""
         if not rooms_at or now - rooms_at >= 30 or now < rooms_at:
             rooms_at = now
             rooms = meetings(checksum, name, trust)
+            if enabled:
+                current = scrape_sfu()
+                enough = MISSING not in rooms and rooms[0] >= 2 and rooms[1] >= 5
+                quality = sfu_values(prior, current, now - prior_time, crowded and enough)
+                prior, prior_time, crowded = current, now, enough
+                if available != bool(current):
+                    available = bool(current)
+                    event("INFO" if available else "WARN", "sfu.available" if available else "sfu.unavailable")
+                extra = SFU_ROW.pack(now, *quality)
             if listed != (rooms[0] != MISSING):
                 listed = rooms[0] != MISSING
                 event("INFO" if listed else "WARN", "list.available" if listed else "list.unavailable")
@@ -209,7 +361,8 @@ def send(context: ssl.SSLContext, address: str, interface: str, creds: Path) -> 
             try:
                 with socket.create_connection((address, PORT), timeout=2) as sock:
                     with context.wrap_socket(sock, server_hostname=address) as channel:
-                        channel.sendall(FRAME.pack(now, rooms_at, *values))
+                        raw = FRAME.pack(now, rooms_at, *values)
+                        channel.sendall(SFU_TAG + raw + extra if extra else raw)
                         delivered = channel.recv(1) == b"1"
             except OSError:
                 pass
@@ -242,17 +395,19 @@ def read(path: Path, size: int) -> bytes:
 
 class History:
 
-    def __init__(self, now: int, store: Path = STORE, source: Path = SOURCE) -> None:
+    def __init__(self, now: int, store: Path = STORE, source: Path = SOURCE, *, sfu: bool = False) -> None:
         self.store = store
         self.source = source
+        self.row = SFU_ROW if sfu else ROW
+        self.limits = SFU_LIMITS if sfu else LIMITS + (100, 100, 100, 10**9)
         self.pending = None
         self.bucket = now // INTERVAL * INTERVAL
-        self.peaks = [MISSING] * 15
+        self.peaks = [MISSING] * len(self.limits)
         self.rows = []
         try:
-            for row in ROW.iter_unpack(read(self.store, WINDOW * ROW.size)):
+            for row in self.row.iter_unpack(read(self.store, WINDOW * self.row.size)):
                 require(row[0] % INTERVAL == 0 and (not self.rows or row[0] > self.rows[-1][0]))
-                require(bounded(row[1:], LIMITS + (100, 100, 100, 10**9)))
+                require(bounded(row[1:], self.limits))
                 if self.bucket - WINDOW * INTERVAL <= row[0] < self.bucket:
                     self.rows.append(row)
         except FileNotFoundError:
@@ -263,7 +418,7 @@ class History:
         self.save()
 
     def save(self) -> None:
-        publish(self.store, b"".join(ROW.pack(*r) for r in self.rows))
+        publish(self.store, b"".join(self.row.pack(*r) for r in self.rows))
 
     def advance(self, now: int) -> None:
         bucket = now // INTERVAL * INTERVAL
@@ -273,7 +428,7 @@ class History:
                 self.rows.append((self.bucket, *self.peaks))
             self.rows = [r for r in self.rows if bucket - WINDOW * INTERVAL <= r[0] < bucket]
             self.bucket = bucket
-            self.peaks = [MISSING] * 15
+            self.peaks = [MISSING] * len(self.limits)
             self.save()
         if self.pending and now >= bucket + 60:
             at, peaks = self.pending
@@ -304,11 +459,13 @@ class History:
 
 def receive(context: ssl.SSLContext, address: str, peer: str) -> None:
     history = History(int(time.time()))
+    sfu = History(int(time.time()), SFU_STORE, sfu=True)
     last = poll = 0
     with socket.create_server((address, PORT), backlog=2) as listener:
         while True:
             now = int(time.time())
             history.advance(now)
+            sfu.advance(now)
             if time.monotonic() >= poll:
                 history.app(now)
                 poll = time.monotonic() + 5
@@ -321,8 +478,9 @@ def receive(context: ssl.SSLContext, address: str, peer: str) -> None:
                     sock.settimeout(2)
                     with context.wrap_socket(sock, server_side=True) as channel:
                         require(("IP Address", peer) in channel.getpeercert()["subjectAltName"])
-                        raw = channel.recv(FRAME.size + 1)
-                        at, observed, *values = FRAME.unpack(raw)
+                        raw = channel.recv(4 + FRAME.size + SFU_ROW.size + 1)
+                        base, quality = unpack_sample(raw)
+                        at, observed, *values = base
                         now = int(time.time())
                         require(0 <= now - at < 30 and 0 <= at - observed < 30 and at > last)
                         require(bounded(tuple(values), LIMITS))
@@ -330,14 +488,19 @@ def receive(context: ssl.SSLContext, address: str, peer: str) -> None:
                         history.advance(now)
                         history.add(at, 0, values[:8])
                         history.add(observed, 8, values[8:])
-                        publish(RUN / "current.bin", raw)
+                        publish(RUN / "current.bin", FRAME.pack(*base))
+                        if quality is not None:
+                            sfu.advance(now)
+                            sfu.add(observed, 0, quality[1:])
+                            publish(RUN / "sfu-v1.bin", SFU_ROW.pack(*quality))
                         channel.sendall(b"1")
             except (OSError, ValueError, KeyError, struct.error):
                 continue
 
 
 def main() -> None:
-    mode, address, target = sys.argv[1:]
+    mode, address, target, *options = sys.argv[1:]
+    require(not options or (mode == "send" and options == ["--sfu"]))
     creds = Path(os.environ["CREDENTIALS_DIRECTORY"])
     server = mode == "receive"
     require(mode in ("send", "receive"))
@@ -355,7 +518,7 @@ def main() -> None:
     if server:
         receive(context, address, target)
     else:
-        send(context, address, target, creds)
+        send(context, address, target, creds, bool(options))
 
 
 if __name__ == "__main__":

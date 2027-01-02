@@ -161,9 +161,12 @@ func viewer(bind, name string, files map[string]asset, data *cache) http.Handler
 			return
 		}
 		a, ok := files[r.URL.Path]
-		if r.URL.Path == "/history" {
+		if r.URL.Path == "/history" || r.URL.Path == "/sfu-history" {
 			now := (clock.System{}).Now()
 			p := data.history.Load()
+			if r.URL.Path == "/sfu-history" {
+				p = data.sfuHistory.Load()
+			}
 			if !data.latest.Load().valid(now) || !p.validAt(now.Unix()) || p.body == nil {
 				w.WriteHeader(503)
 				return
@@ -186,6 +189,10 @@ func viewer(bind, name string, files map[string]asset, data *cache) http.Handler
 			if video := data.current.Load(); video.validAt(now.Unix()) {
 				h.Set("X-OVC-Video", string(video.body))
 				h.Set("X-Video-Remaining-Ms", strconv.FormatInt(time.Unix(video.until, 0).Sub(now).Milliseconds(), 10))
+			}
+			if quality := data.sfu.Load(); quality.validAt(now.Unix()) {
+				h.Set("X-OVC-SFU", string(quality.body))
+				h.Set("X-SFU-Remaining-Ms", strconv.FormatInt(time.Unix(quality.until, 0).Sub(now).Milliseconds(), 10))
 			}
 			if webRemaining > 0 {
 				h.Set("X-Web-Remaining-Ms", strconv.FormatInt(webRemaining.Milliseconds(), 10))

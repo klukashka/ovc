@@ -17,6 +17,8 @@ const (
 
 var maxima = [...]uint32{100, 100, 100, 100, 1e9, 1e9, 1e9, 1e9, 100000, 1000000, 1000000, 100, 100, 100, 1e9}
 
+var sfuMaxima = [...]uint32{1e6, 1e6, 1e6, 1e6, 1e6, 1e6, 1e6, 1e6, 100, 100, 100, 100}
+
 type projection struct {
 	from, until int64
 	body        []byte
@@ -24,13 +26,14 @@ type projection struct {
 
 type videoCache struct {
 	current, history atomic.Pointer[projection]
+	sfu, sfuHistory  atomic.Pointer[projection]
 }
 
 func (p *projection) validAt(now int64) bool {
 	return p != nil && p.from <= now && now < p.until
 }
 
-func appendValues(dst, raw []byte) []byte {
+func appendValues(dst, raw []byte, limits []uint32) []byte {
 	for i := 0; len(raw) > 0; i++ {
 		n := binary.BigEndian.Uint32(raw)
 		raw = raw[4:]
@@ -38,7 +41,7 @@ func appendValues(dst, raw []byte) []byte {
 		switch {
 		case n == absent:
 			dst = append(dst, "null"...)
-		case n > maxima[i]:
+		case n > limits[i]:
 			return nil
 		default:
 			dst = strconv.AppendUint(dst, uint64(n), 10)
@@ -60,15 +63,31 @@ func videoReading(raw []byte, now int64) *projection {
 	if now >= end {
 		return nil
 	}
-	body := appendValues(strconv.AppendInt([]byte{'['}, at, 10), raw[8:])
+	body := appendValues(strconv.AppendInt([]byte{'['}, at, 10), raw[8:], maxima[:11])
 	if body == nil {
 		return nil
 	}
 	return &projection{at, end, body}
 }
 
-func historyReading(raw []byte, now int64) *projection {
-	if len(raw) == 0 || len(raw) > historySlots*rowSize || len(raw)%rowSize != 0 {
+func sfuReading(raw []byte, now int64) *projection {
+	if len(raw) != 4*(1+len(sfuMaxima)) {
+		return nil
+	}
+	at := int64(binary.BigEndian.Uint32(raw))
+	if at <= 0 || at > now || now-at >= 45 {
+		return nil
+	}
+	body := appendValues(strconv.AppendInt([]byte{'['}, at, 10), raw[4:], sfuMaxima[:])
+	if body == nil {
+		return nil
+	}
+	return &projection{at, at + 45, body}
+}
+
+func historyReading(raw []byte, now int64, limits []uint32) *projection {
+	size := 4 * (1 + len(limits))
+	if len(raw) == 0 || len(raw) > historySlots*size || len(raw)%size != 0 {
 		return nil
 	}
 	bucket := now / bucketSeconds * bucketSeconds
@@ -76,8 +95,8 @@ func historyReading(raw []byte, now int64) *projection {
 	body[0] = '['
 	var previous int64
 	for len(raw) > 0 {
-		row := raw[:rowSize]
-		raw = raw[rowSize:]
+		row := raw[:size]
+		raw = raw[size:]
 		at := int64(binary.BigEndian.Uint32(row))
 		if at%bucketSeconds != 0 || at <= previous || at >= bucket {
 			return nil
@@ -89,7 +108,7 @@ func historyReading(raw []byte, now int64) *projection {
 		if len(body) > 1 {
 			body = append(body, ',')
 		}
-		body = appendValues(strconv.AppendInt(append(body, '['), at, 10), row[4:])
+		body = appendValues(strconv.AppendInt(append(body, '['), at, 10), row[4:], limits)
 		if body == nil {
 			return nil
 		}
@@ -110,18 +129,28 @@ func (c *videoCache) refreshVideo(t time.Time) {
 	if next != nil && previous == nil {
 		slog.Info("monitor.video.available")
 	}
-	if !c.history.Load().validAt(now) {
+	var quality *projection
+	if raw, err := readRegular("/run/ovc-monitor-bbb/sfu-v1.bin", 52); err == nil {
+		quality = sfuReading(raw, now)
+	}
+	c.sfu.Store(quality)
+	refreshHistory(&c.history, "/var/lib/ovc-monitor-bbb/history.bin", maxima[:], now)
+	refreshHistory(&c.sfuHistory, "/var/lib/ovc-monitor-bbb/sfu-v1.bin", sfuMaxima[:], now)
+}
+
+func refreshHistory(cache *atomic.Pointer[projection], path string, limits []uint32, now int64) {
+	if !cache.Load().validAt(now) {
 		var p *projection
-		if rows, err := readRegular("/var/lib/ovc-monitor-bbb/history.bin", historySlots*rowSize); err == nil {
-			p = historyReading(rows, now)
+		if rows, err := readRegular(path, historySlots*rowSize); err == nil {
+			p = historyReading(rows, now, limits)
 		}
 		if p == nil {
-			c.history.Store(&projection{from: now, until: now + 15})
+			cache.Store(&projection{from: now, until: now + 15})
 			return
 		}
 		if now-p.from < 65 {
 			p.until = p.from + 65
 		}
-		c.history.Store(p)
+		cache.Store(p)
 	}
 }
