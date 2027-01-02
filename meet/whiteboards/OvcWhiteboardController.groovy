@@ -5,6 +5,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Semaphore
@@ -117,10 +118,10 @@ class OvcWhiteboardController {
             def pending = transport.client.sendAsync(call, HttpResponse.BodyHandlers.ofByteArray())
             try {
                 def answer = pending.get(42, TimeUnit.SECONDS)
-                if (answer.body().length > LIMIT) {
+                byte[] body = answer.body()
+                if (body.length > LIMIT) {
                     render status: 502
                 } else {
-                    response.status = answer.statusCode()
                     if (action == 'open' && answer.statusCode() == 200) {
                         String copy = answer.headers().firstValue('X-OVC-Board-Id').orElse('')
                         if (copy ==~ /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/) {
@@ -131,8 +132,8 @@ class OvcWhiteboardController {
                             response.setHeader('X-OVC-Board-Retained', retained)
                         }
                     }
-                    response.contentType = 'application/json'
-                    response.outputStream.write(answer.body())
+                    render status: answer.statusCode(), contentType: 'application/json', encoding: 'UTF-8',
+                        text: new String(body, StandardCharsets.UTF_8)
                 }
             } finally {
                 if (!pending.isDone()) {
