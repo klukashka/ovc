@@ -35,9 +35,11 @@ let current, expiry, webExpiry, apiExpiry, timer, active;
 let samples = [],
   videoSamples = [];
 let videoExpiry,
+  sfuExpiry,
   historyRequest,
   retryAfter = 0;
 let historyRows = [];
+let qualityHistory = false;
 const columns = {
   meetCPU: local('Загрузка CPU', 'CPU load'),
   meetCore: local('Самое занятое ядро', 'Busiest core'),
@@ -56,24 +58,52 @@ const columns = {
   mainOut: local('Исходящий, кбит/с', 'Outbound, kbit/s'),
 };
 const keys = Object.keys(columns);
+const sfuColumns = {
+  audioIn: local('Аудиопотоки к BBB', 'Audio streams to BBB'),
+  cameraIn: local('Видеопотоки к BBB', 'Video streams to BBB'),
+  audioOut: local('Аудиопотоки от BBB', 'Audio streams from BBB'),
+  cameraOut: local('Видеопотоки от BBB', 'Video streams from BBB'),
+  iceUDP: local('Подключения UDP за 30 с', 'UDP completions per 30 s'),
+  iceTCP: local('Подключения TCP за 30 с', 'TCP completions per 30 s'),
+  iceErrors: local('Сбои ICE за 30 с', 'ICE failures per 30 s'),
+  dtlsErrors: local('Сбои DTLS за 30 с', 'DTLS failures per 30 s'),
+  lowAudioIn: local('RTP ≤ 5 · аудио к BBB, %', 'RTP ≤ 5 · audio to BBB, %'),
+  lowVideoIn: local('RTP ≤ 5 · видео к BBB, %', 'RTP ≤ 5 · video to BBB, %'),
+  lowAudioOut: local('RTP ≤ 5 · аудио от BBB, %', 'RTP ≤ 5 · audio from BBB, %'),
+  lowVideoOut: local('RTP ≤ 5 · видео от BBB, %', 'RTP ≤ 5 · video from BBB, %'),
+};
+const sfuKeys = Object.keys(sfuColumns);
+Object.assign(columns, sfuColumns);
 const videoKeys = keys.slice(0, 11);
 const days = () => (monitoring ? Number(node('period').value) : 0);
 node('period').setAttribute('aria-label', local('Период', 'Period'));
 node('gauge').setAttribute('aria-label', local('Показатель', 'Metric'));
 node('period').onchange = node('gauge').onchange = () => render();
 async function loadHistory() {
+  const quality = sfuKeys.includes(node('gauge').value);
+  if (quality !== qualityHistory) {
+    historyRequest?.abort();
+    historyRequest = null;
+    historyRows = [];
+    retryAfter = 0;
+    qualityHistory = quality;
+  }
   if (historyRequest || Date.now() < retryAfter) return;
   const request = new AbortController();
   historyRequest = request;
   const timeout = setTimeout(() => request.abort(), 5000);
   try {
-    const res = await fetch('/history', { cache: 'no-store', redirect: 'error', signal: request.signal });
+    const res = await fetch(quality ? '/sfu-history' : '/history', {
+      cache: 'no-store',
+      redirect: 'error',
+      signal: request.signal,
+    });
     if (!res.ok) throw Error();
     const rows = await res.json();
     if (historyRequest !== request) return;
     historyRows = rows.map(([at, ...values]) => {
       const row = { at };
-      keys.forEach((key, i) => (row[key] = values[i]));
+      (quality ? sfuKeys : keys).forEach((key, i) => (row[key] = values[i]));
       return row;
     });
     retryAfter = Date.now() + Math.min(300000, Number(res.headers.get('X-Remaining-Ms')));
@@ -110,7 +140,7 @@ function draw() {
   const canvas = document.querySelector('canvas');
   const period = days();
   const key = period ? node('gauge').value : monitoring ? host + 'CPU' : 'online';
-  const percent = /CPU|Core|Memory|Disk/.test(key);
+  const percent = /CPU|Core|Memory|Disk|^low/.test(key);
   const series = period
     ? historyRows.filter((v) => v.at >= Math.floor(current.at / 300) * 300 - period * 86400)
     : key === 'meetCPU'
@@ -313,7 +343,7 @@ function render() {
   if (node('gauge').dataset.host !== host) {
     node('gauge').dataset.host = host;
     node('gauge').replaceChildren(
-      ...(host === 'meet' ? videoKeys : keys.slice(11)).map((key) => new Option(columns[key], key)),
+      ...(host === 'meet' ? [...videoKeys, ...sfuKeys] : keys.slice(11)).map((key) => new Option(columns[key], key)),
     );
   }
   if (days()) loadHistory();
@@ -373,12 +403,60 @@ function render() {
         .map((key) => columns[key] + ' · ' + format(s[key], key === 'meetCore' ? '%' : ''))
         .join('  /  ');
   }
+  if (monitoring && host === 'meet' && !sleeping) {
+    const line = (text) => {
+      const span = document.createElement('span');
+      span.className = 'webrtc';
+      span.textContent = text;
+      node('video').append(span);
+    };
+    if (s.audioIn == null) line('WebRTC · ' + noData);
+    else {
+      const pair = (from, i = 0) => [from[i], from[i + 1]].map((v) => format(v)).join(' / ');
+      const flows = sfuKeys.map((k) => s[k]);
+      line(
+        local('Потоки к BBB / от BBB', 'Streams to / from BBB') +
+          ' · ' +
+          local('Аудио ', 'Audio ') +
+          pair([s.audioIn, s.audioOut]) +
+          ' · ' +
+          local('Видео ', 'Video ') +
+          pair([s.cameraIn, s.cameraOut]),
+      );
+      line(
+        local('За 30 с · Подключения UDP / TCP ', '30 s · UDP / TCP completions ') +
+          pair(flows, 4) +
+          local(' · Сбои ICE / DTLS ', ' · ICE / DTLS failures ') +
+          pair(flows, 6),
+      );
+      const scores = flows.slice(8).map((v) => format(v, '%'));
+      line(
+        local(
+          'Доля оценок RTP ≤ 5 из 10 за 30 с · к BBB / от BBB',
+          'Share of RTP scores ≤ 5 of 10 in 30 s · to / from BBB',
+        ),
+      );
+      line(
+        scores.every((x) => x === noData)
+          ? noData
+          : local('Аудио ', 'Audio ') +
+              scores[0] +
+              ' / ' +
+              scores[2] +
+              local(' · Видео ', ' · Video ') +
+              scores[1] +
+              ' / ' +
+              scores[3],
+      );
+    }
+  }
   node('queue').textContent = local('Писем в очереди: ', 'Queued emails: ') + format(s.queue);
   node('content').hidden = false;
   draw();
 }
 function unavailable() {
   clearTimeout(videoExpiry);
+  clearTimeout(sfuExpiry);
   historyRequest?.abort();
   historyRequest = null;
   historyRows = [];
@@ -436,12 +514,18 @@ async function update() {
     clearTimeout(webExpiry);
     clearTimeout(apiExpiry);
     clearTimeout(videoExpiry);
+    clearTimeout(sfuExpiry);
     let videoAt = s.at;
     if (s.meet !== 3 && res.headers.has('X-OVC-Video')) {
       const [at, ...values] = JSON.parse(res.headers.get('X-OVC-Video'));
       videoAt = at;
       videoKeys.forEach((key, i) => (s[key] = values[i]));
       videoExpiry = sourceExpiry(res, 'X-Video-Remaining-Ms', elapsed, left, s, videoKeys, true);
+    }
+    if (s.meet !== 3 && res.headers.has('X-OVC-SFU')) {
+      const values = JSON.parse(res.headers.get('X-OVC-SFU'));
+      sfuKeys.forEach((k, i) => (s[k] = values[i + 1]));
+      sfuExpiry = sourceExpiry(res, 'X-SFU-Remaining-Ms', elapsed, left, s, sfuKeys, true);
     }
     webExpiry = sourceExpiry(res, 'X-Web-Remaining-Ms', elapsed, left, s, ['web']);
     apiExpiry = sourceExpiry(

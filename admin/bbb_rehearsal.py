@@ -1,3 +1,5 @@
+import http.client
+import socket
 import tempfile
 from pathlib import Path
 from xml.parsers import expat
@@ -5,7 +7,88 @@ from xml.parsers import expat
 import bbb_metrics as b
 
 
+def read_export(headers: bytes, payload: bytes) -> tuple:
+    reader, writer = socket.socketpair()
+    with reader, writer, http.client.HTTPResponse(reader) as response:
+        writer.sendall(b"HTTP/1.1 200 OK\r\n" + headers + b"\r\n\r\n" + payload)
+        writer.shutdown(socket.SHUT_WR)
+        response.begin()
+        return b.sfu_response(response)
+
+
+def check_sfu() -> None:
+    worker = b'mediasoup_workers{pool="shared",workerUID="shared-0"} 1\n'
+    base = worker + b"mediasoup_transport_ice_errors 2\nmediasoup_transport_dtls_errors 1\n"
+    gauge = b'mediasoup_producers{kind="video",type="simple",transport_type="WebRtcTransport",workerUID="shared-0"} 6\n'
+    protocol = b'mediasoup_ice_transport_protocol{protocol="udp"} 9\n'
+    bucket = b'mediasoup_rtp_score_bucket{kind="video",type="simple",transport_type="WebRtcTransport",mode="consumer",le="'
+    score = bucket + b'5"} 5\n' + bucket + b'+Inf"} 20\n'
+    chunked = b"Transfer-Encoding: chunked"
+    chunks = b"%x\r\n" % len(base) + base + b"\r\n0\r\n\r\n"
+    size = b"Content-Length: %d" % len(base)
+    past = read_export(size, base)
+    assert past == read_export(chunked, chunks)
+    for headers, payload in (
+        (b"Content-Length: 999", base),
+        (chunked, chunks[:-5]),
+        (chunked, chunks[:-2]),
+        (chunked, b"-1\r\n" + chunks),
+        (chunked, b"20001\r\n" + chunks),
+        (size + b"\r\n" + chunked, chunks),
+        (size + b"\r\n" + size, base),
+    ):
+        try:
+            read_export(headers, payload)
+        except (ValueError, http.client.IncompleteRead):
+            continue
+        raise AssertionError("accepted incomplete or ambiguous HTTP framing")
+    now = b.sfu_totals(base + protocol + gauge + gauge.replace(b"WebRtc", b"Plain") + score)
+    sample = b.sfu_values(past, now, 30, True)
+    assert sample == (0, 6, 0, 0, 9, 0, 0, 0, b.MISSING, b.MISSING, b.MISSING, 25)
+    assert b.sfu_values(past, now, 30, False)[-1] == b.MISSING
+    assert b.sfu_values(past, now, 45, True)[4:] == (b.MISSING,) * 8
+    assert b.sfu_values(now, past, 30, True)[4:] == (b.MISSING,) * 8
+    small = b.sfu_totals(base + score.replace(b"20\n", b"19\n"))
+    assert b.sfu_values(past, small, 30, True)[-1] == b.MISSING
+    for bad in (
+        b"",
+        base[len(worker):],
+        base.replace(b" 1\n", b" 0\n"),
+        base + b"\x0b\n",
+        base + bucket + b'+Inf"} 20\n',
+        base * 2,
+        base + gauge * 2,
+        base + score.replace(b"20\n", b"3\n"),
+        base + gauge.replace(b" 6", b" NaN"),
+        base + b"#" * 131072 + b"\n",
+    ):
+        try:
+            b.sfu_totals(bad)
+        except ValueError:
+            continue
+        raise AssertionError("accepted malformed SFU exposition")
+    frame = b.FRAME.pack(305, 300, *([0] * 8), 3, 6, 4)
+    extended = b.SFU_TAG + frame + b.SFU_ROW.pack(300, *sample)
+    assert b.unpack_sample(frame)[1] is None
+    assert b.unpack_sample(extended)[1] == (300, *sample)
+    for bad in (extended[:-1], extended + b"x", b"SFU2" + extended[4:], extended[:-1] + b"\x65"):
+        try:
+            b.unpack_sample(bad)
+        except ValueError:
+            continue
+        raise AssertionError("accepted invalid SFU frame")
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "sfu-v1.bin"
+        history = b.History(300, path, sfu=True)
+        history.add(300, 0, sample)
+        history.advance(660)
+        assert b.History(660, path, sfu=True).rows == [(300, *sample)]
+        assert not b.History((b.WINDOW + 2) * 300, path, sfu=True).rows
+    print("PASS SFU WebRTC filters, reset, sparse scores, malformed data, compatibility, persistence and expiry")
+
+
 def check() -> None:
+    check_sfu()
     start = b"<response><returncode>SUCCESS</returncode><meetings>"
     end = b"</meetings></response>"
     room = (
