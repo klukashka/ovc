@@ -241,9 +241,14 @@ type Mailer struct {
 	Close func() error
 }
 
-func NewMailer(logger *slog.Logger, settings core.Settings, database *core.Database, random core.RandomSource) Mailer {
+func NewMailer(logger *slog.Logger, settings core.Settings, database *core.Database, random core.RandomSource) (Mailer, error) {
 	if settings.MailBackend == core.MailBackendSMTP {
+		signer, err := mail.LoadDKIM(settings.MailFrom, settings.SMTP.DKIMSelector, settings.SMTP.DKIMKeyFile)
+		if err != nil {
+			return Mailer{}, err
+		}
 		smtp := mail.NewSMTP(mail.SMTPConfig{
+			DKIM:     signer,
 			Host:     settings.SMTP.Host,
 			Port:     settings.SMTP.Port,
 			TLS:      settings.SMTP.TLS,
@@ -254,9 +259,9 @@ func NewMailer(logger *slog.Logger, settings core.Settings, database *core.Datab
 			Timeout:  smtpTimeout,
 			Logger:   logger,
 		})
-		return Mailer{Mailer: smtp, Close: smtp.Close}
+		return Mailer{Mailer: smtp, Close: smtp.Close}, nil
 	}
-	return Mailer{Mailer: mail.NewSink(database.Pool, random), Close: func() error { return nil }}
+	return Mailer{Mailer: mail.NewSink(database.Pool, random), Close: func() error { return nil }}, nil
 }
 
 func NewWorker(ctx context.Context, logger *slog.Logger, settings core.Settings, database *core.Database, source clock.Source, mailer mail.Mailer, random core.RandomSource, objects storage.Store) (*worker.Worker, error) {

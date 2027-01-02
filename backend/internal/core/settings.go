@@ -56,11 +56,13 @@ const (
 )
 
 type SMTPSettings struct {
-	Host     string
-	Port     int
-	TLS      SMTPTLSMode
-	Username Secret
-	Password Secret
+	DKIMSelector string
+	DKIMKeyFile  string
+	Host         string
+	Port         int
+	TLS          SMTPTLSMode
+	Username     Secret
+	Password     Secret
 }
 
 type LogFormat string
@@ -94,6 +96,8 @@ const (
 	varMailBackend       = "OVC_MAIL_BACKEND"
 	varPublicURL         = "OVC_PUBLIC_URL"
 	varFakeRoomOrigin    = "OVC_FAKE_ROOM_ORIGIN"
+	varDKIMSelector      = "OVC_DKIM_SELECTOR"
+	varDKIMKeyFile       = "OVC_DKIM_PRIVATE_KEY_FILE"
 	varSMTPHost          = "OVC_SMTP_HOST"
 	varSMTPPort          = "OVC_SMTP_PORT"
 	varSMTPTLS           = "OVC_SMTP_TLS"
@@ -119,7 +123,7 @@ func VariableNames() []string {
 	return append([]string{
 		varHTTPAddr, varDatabaseURL, varDBPoolSize, varLogLevel, varLogFormat, varAPIDocsEnabled, varAPILatencyEnabled, varStudentLowBalance,
 		varTestControl, varWebPush, varWebPushPublicKey, varWebPushKeyFile, varWebPushContact, varClock, varMeetingProvider, varBBBURL, varBBBSecret, varBBBAlgorithm, varBBBEmbed, varMailBackend, varPublicURL, varFakeRoomOrigin, varSMTPHost, varSMTPPort,
-		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varJWTSecret, varAccessTTL, varRefreshTTL,
+		varSMTPTLS, varSMTPUsername, varSMTPPassword, varMailFrom, varDKIMSelector, varDKIMKeyFile, varJWTSecret, varAccessTTL, varRefreshTTL,
 		varTrustedProxies, varTestDatabaseURL, varFileQuota, varRecordingQuota, varFieldKey, varUnsubscribeKey, varPresentationEndpoint, varExportEndpoint,
 		varYandexIDClient, varVKIDClient, varOperatorName, varOperatorEmail, varOperatorAddress, varPublishOperator, varCloudProcessor, varMailProcessor, varBankStorage, varPreviewDirectory, varRendererSocket, varRendererImageID,
 	}, append(storageVariableNames(), whiteboardBridgeVariables()...)...)
@@ -564,6 +568,19 @@ func canonicalHost(raw string) (string, bool) {
 	return host, last != "" && !numeric && !strings.HasPrefix(last, "0x")
 }
 
+func validSelector(label string) bool {
+	if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+	for _, c := range label {
+		allowed := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-'
+		if !allowed {
+			return false
+		}
+	}
+	return true
+}
+
 func mailSettings(lookup Lookup, backend MailBackend) (SMTPSettings, string, []error) {
 	if backend != MailBackendSMTP {
 		return SMTPSettings{}, "", nil
@@ -575,6 +592,24 @@ func mailSettings(lookup Lookup, backend MailBackend) (SMTPSettings, string, []e
 		problems = append(problems, &SettingsError{Variable: varSMTPHost, Problem: "is required with OVC_MAIL_BACKEND=smtp and must be a host name"})
 	}
 	smtp.Host = host
+	selector, hasSelector := lookup(varDKIMSelector)
+	path, hasPath := lookup(varDKIMKeyFile)
+	if !hasSelector {
+		selector = "off"
+	}
+	if !hasPath {
+		path = "off"
+	}
+	if selector != "off" || path != "off" {
+		if selector == "off" || !validSelector(selector) {
+			problems = append(problems, &SettingsError{Variable: varDKIMSelector, Problem: "must be a single DNS label when DKIM is enabled"})
+		}
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+			problems = append(problems, &SettingsError{Variable: varDKIMKeyFile, Problem: "must be a clean absolute path when DKIM is enabled"})
+		}
+		smtp.DKIMSelector = selector
+		smtp.DKIMKeyFile = path
+	}
 	port, err := portOr(lookup, varSMTPPort, 587)
 	if err != nil {
 		problems = append(problems, err)

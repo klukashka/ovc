@@ -3,17 +3,25 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"maps"
 	"mime/multipart"
 	"net/http"
+	netmail "net/mail"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"ovc/backend/internal/adapters/mail"
 	"ovc/backend/internal/core"
 	"ovc/backend/internal/domain"
 )
@@ -739,5 +747,53 @@ func TestPurgeDeletesEmailPreferences(t *testing.T) {
 				t.Fatalf("the purge touched another account's preferences: %v", kept)
 			}
 		})
+	}
+}
+
+func TestSignedMailOneClickUnsubscribe(t *testing.T) {
+	h := newFlowHarness(t)
+	student, token := h.signedInAs(t, domain.RoleStudent, domain.AccountActive, 2, studentEmail)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "signing-key")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const sender = "noreply@ovc.example"
+	signer, err := mail.LoadDKIM(sender, "ovc1", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := h.mintLink(t, student, domain.EmailGroupHomework, authStart)
+	raw, err := signer.Compose(sender, mail.Message{To: studentEmail, Subject: "Homework", Text: "Homework", HTML: "<p>Homework</p>", Date: authStart, MessageID: "test@ovc.example", Unsubscribe: "https://ovc.example" + unsubscribePath + "?token=" + url.QueryEscape(link)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := netmail.ReadMessage(bytes.NewReader(raw))
+	if err != nil || msg.Header.Get("DKIM-Signature") == "" {
+		t.Fatal("missing signed message")
+	}
+	target, err := url.Parse(strings.Trim(msg.Header.Get("List-Unsubscribe"), "<>"))
+	body := msg.Header.Get("List-Unsubscribe-Post")
+	if err != nil || target.Scheme != "https" || target.Host != "ovc.example" || target.Path != unsubscribePath || body != oneClickForm {
+		t.Fatal("invalid one-click headers")
+	}
+
+	first := h.send(t, http.MethodPost, target.RequestURI(), body, map[string]string{"Content-Type": formType})
+	beforeRepeat := h.preferences(t, token)
+	second := h.send(t, http.MethodPost, target.RequestURI(), body, map[string]string{"Content-Type": formType})
+	afterRepeat := h.preferences(t, token)
+
+	for _, result := range []response{first, second} {
+		if result.status != http.StatusNoContent || result.body != "" {
+			t.Fatalf("unsubscribe status %d", result.status)
+		}
+	}
+	for _, state := range []response{beforeRepeat, afterRepeat} {
+		if got := listed(t, state); !slices.Equal(got, []string{"lesson_reminders:on", "lesson_changes:on", "homework:off", "results:on", "message_digest:on", "low_balance:on"}) {
+			t.Fatal("wrong preferences after one-click POST")
+		}
 	}
 }
