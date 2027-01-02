@@ -591,6 +591,12 @@ func TestWorkerSMTPSettingsAreCompleteAndSafe(t *testing.T) {
 	}
 	complete["OVC_SMTP_PASSWORD"] = sentinel("smtp-password")
 	cases := map[string]map[string]string{
+		"empty pair":        {"OVC_DKIM_SELECTOR": "", "OVC_DKIM_PRIVATE_KEY_FILE": ""},
+		"empty key":         {"OVC_DKIM_PRIVATE_KEY_FILE": ""},
+		"selector alone":    {"OVC_DKIM_SELECTOR": "ovc1"},
+		"key alone":         {"OVC_DKIM_PRIVATE_KEY_FILE": "/run/key"},
+		"bad selector":      {"OVC_DKIM_SELECTOR": "bad;selector", "OVC_DKIM_PRIVATE_KEY_FILE": "/run/key"},
+		"relative key":      {"OVC_DKIM_SELECTOR": "ovc1", "OVC_DKIM_PRIVATE_KEY_FILE": "key"},
 		"missing host":      {"OVC_SMTP_HOST": ""},
 		"host with a port":  {"OVC_SMTP_HOST": "smtp.example:25"},
 		"username alone":    {"OVC_SMTP_PASSWORD": ""},
@@ -1055,5 +1061,20 @@ func TestWorkerRequiresPinnedImageOnlyForEnabledPreviews(t *testing.T) {
 				t.Fatalf("expected renderer image refusal, got %v", err)
 			}
 		})
+	}
+}
+
+func TestWorkerDKIMSettings(t *testing.T) {
+	values := validValues()
+	values["OVC_MAIL_BACKEND"] = "smtp"
+	values["OVC_SMTP_HOST"] = "smtp.example"
+	values["OVC_MAIL_FROM"] = "noreply@ovc.example"
+	values["OVC_DKIM_SELECTOR"] = "ovc1"
+	values["OVC_DKIM_PRIVATE_KEY_FILE"] = "/run/key"
+
+	signed, err := core.Load(lookupFrom(values), core.ProcessWorker)
+
+	if err != nil || signed.SMTP.DKIMSelector != "ovc1" || signed.SMTP.DKIMKeyFile != "/run/key" {
+		t.Fatal("worker DKIM settings missing")
 	}
 }

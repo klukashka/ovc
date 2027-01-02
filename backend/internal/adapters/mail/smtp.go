@@ -20,6 +20,7 @@ import (
 )
 
 type SMTPConfig struct {
+	DKIM      *DKIM
 	Host      string
 	Port      int
 	TLS       core.SMTPTLSMode
@@ -85,7 +86,7 @@ func NewSMTP(config SMTPConfig) *SMTP {
 }
 
 func (s *SMTP) Send(ctx context.Context, message Message) error {
-	payload, err := compose(s.config.From, message)
+	payload, err := s.config.DKIM.Compose(s.config.From, message)
 	if err != nil {
 		return err
 	}
