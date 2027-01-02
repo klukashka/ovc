@@ -1413,11 +1413,19 @@ test.describe('адреса картинок', () => {
     await showLine(page, bank, bank.vanishing.line);
     await startPictureWindow(page, deployment);
     const pending = await holdBankPicture(page);
+    let images: Awaited<ReturnType<Locator['elementHandles']>> = [];
     let terminal: ReturnType<typeof removedBankPicture> | undefined;
     let searches: ReturnType<typeof trackBankSearches> | undefined;
     try {
       const id = await showLineOfOneTask(page, bank, bank.choice.line);
-      terminal = removedBankPicture(page, diagnostics, await pending.requested, 'unpublished_picture');
+      const request = await pending.requested;
+      terminal = removedBankPicture(page, diagnostics, request, 'unpublished_picture');
+      const image = taskSection(page, 1).getByRole('img', { name: 'image-1.png', exact: true });
+      images = await image.elementHandles();
+      const [heldImage] = images;
+      if (images.length !== 1 || heldImage === undefined) throw new Error('bank_picture_identity_missing');
+      const source = await heldImage.evaluate((node) => (node instanceof HTMLImageElement ? node.src : ''));
+      expect(source === request.url()).toBe(true);
       await taskSection(page, 1).getByLabel(bank.choice.right).check();
       searches = trackBankSearches(page);
       unpublish(deployment, bank.choice);
@@ -1427,6 +1435,8 @@ test.describe('адреса картинок', () => {
       await checkButton(page).click();
       await notice.waitFor();
       await diagnostics.finishHttpPhase();
+      await expect.poll(() => heldImage.evaluate((node) => node.isConnected)).toBe(false);
+      await expect.poll(() => image.count()).toBe(0);
       await pending.release();
       await terminal.finish();
 
@@ -1440,6 +1450,7 @@ test.describe('адреса картинок', () => {
         await terminal?.finish();
       } finally {
         searches?.dispose();
+        await Promise.all(images.map((handle) => handle.dispose()));
       }
     }
   });
