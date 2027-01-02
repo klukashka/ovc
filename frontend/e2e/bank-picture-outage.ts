@@ -489,12 +489,27 @@ export function removedBankPicture(
 ): { readonly finish: () => Promise<void> } {
   const phase = diagnostics.beginBankRequestPhase(kind, 1);
   phase.expect(request);
+  const engine = page.context().browser()?.browserType().name();
+  let responseSeen = false;
+  const response = (answer: Response): void => {
+    if (answer.request() === request) responseSeen = true;
+  };
+  page.on('response', response);
   let settled = false;
   const observe = (terminal: Request): void => {
     if (terminal === request) settled = true;
   };
   page.on('requestfinished', observe);
   page.on('requestfailed', observe);
+  const closePhase = async (): Promise<void> => {
+    try {
+      await phase.close();
+    } catch {
+      const stage = responseSeen ? 'after_response' : 'before_response';
+      const outcome = settled ? transitionFailure(request, engine) : 'pending';
+      throw new Error(`bank_picture_terminal_${stage}_${outcome}`);
+    }
+  };
   let finished: Promise<void> | undefined;
   return {
     finish: (): Promise<void> => {
@@ -502,9 +517,10 @@ export function removedBankPicture(
         try {
           await expect.poll(() => settled).toBe(true);
         } finally {
+          page.off('response', response);
           page.off('requestfinished', observe);
           page.off('requestfailed', observe);
-          await phase.close();
+          await closePhase();
         }
       })();
       return finished;
