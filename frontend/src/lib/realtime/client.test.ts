@@ -540,6 +540,51 @@ test('chat frames emit refetch hints without making their payload authoritative'
   rig.disconnect();
 });
 
+test('typing rejected before the close event leaves the next socket free to send', async () => {
+  const server = new FakeAuthServer();
+  server.addAccount(tutor);
+  const gateway = new FakeGateway(server);
+  const clock = manualScheduler();
+  const session = new Session({
+    origin,
+    transport: server.transport(),
+    locks: memoryLocks(),
+    scheduler: manualScheduler(),
+  });
+  await session.signIn(tutor.email, tutor.password);
+  const client = new RealtimeClient({
+    sockets: gateway.sockets,
+    tokens: session,
+    epoch: session.currentEpoch(),
+    scheduler: clock,
+    random: (): number => 0.5,
+    connectedBefore: false,
+    onEvent: () => undefined,
+    onFailure: (error): void => {
+      throw error;
+    },
+  });
+  client.start();
+  await eventually(() => {
+    expect(clock.pendingDelays()).toEqual([30_000]);
+  });
+
+  gateway.closeAccount(tutor.id, closeCodes.reconnect);
+  const duringClose = client.sendTyping('channel', true);
+  const delays = await passEveryReconnectDelay(clock, 1);
+  await eventually(() => {
+    expect(clock.pendingDelays()).toEqual([30_000]);
+  });
+  const afterReconnect = client.sendTyping('channel', true);
+  client.stop();
+
+  expect(duringClose).toBe(false);
+  expect(delays).toEqual([1_500]);
+  expect(gateway.socketsOpened).toBe(2);
+  expect(afterReconnect).toBe(true);
+  expect(clock.pendingDelays()).toEqual([]);
+});
+
 test('chat signals use the existing ready socket and typing starts and stops share a two-second window', async () => {
   const server = new FakeAuthServer();
   server.addAccount(tutor);
