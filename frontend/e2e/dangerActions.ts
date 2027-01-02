@@ -20,9 +20,19 @@ export async function expectLastDangerItem(page: Page, item: string, separated: 
   await expect(openedMenu(page).locator(':scope > hr')).toHaveCount(separated ? 1 : 0);
 }
 
-export async function expectDangerConfirmation(dialog: Locator, confirm: string, cancel: string): Promise<void> {
+export async function expectDangerConfirmation(
+  dialog: Locator,
+  confirm: string,
+  cancel: string,
+  close?: string,
+): Promise<void> {
   await expect(dialog.getByRole('button', { name: cancel, exact: true })).toBeFocused();
-  await expect(dialog.getByRole('button')).toHaveText([confirm, cancel]);
+  const buttons = dialog.getByRole('button');
+  if (close !== undefined) {
+    await expect(buttons.first()).toHaveAccessibleName(close);
+    await expect(buttons.first().locator('svg')).toHaveCount(1);
+  }
+  await expect(buttons).toHaveText(close === undefined ? [confirm, cancel] : ['', confirm, cancel]);
   expect(await backgroundOf(dialog.getByRole('button', { name: confirm, exact: true }))).not.toBe(transparent);
   expect(await backgroundOf(dialog.getByRole('button', { name: cancel, exact: true }))).toBe(transparent);
 }

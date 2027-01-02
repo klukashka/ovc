@@ -933,3 +933,9 @@ For T-39 (pending owner review), the owner accepted a shorter observation window
 ## Upcoming series edits
 
 Pending owner review. For T-5, the server resolves the selected lesson and its current series within the acting tutor’s scope. The client cannot nominate an earlier lesson or another series through the all-upcoming flag. The write rechecks the selected lesson’s version and eligibility under lock and refuses material changes in this mode. For T-20, the existing lesson write limit applies. The server finds the earliest upcoming occurrence before locking the affected suffix, avoiding locks on the entire history of a long-running series. The suffix can include past exceptions moved from later occurrence dates. Only editable lessons receive changed values.
+
+## Lesson controls in the calendar and room
+
+Pending owner review. For T-5, the tutor calendar uses the authorized lesson detail. A refused lookup cannot keep a lesson editor visible after access is lost. An overlap acknowledgement applies only to the same version, scope, all-upcoming selection and changed fields that produced the warning. Changing the request requires fresh conflict detection. The server remains responsible for authorization and validation.
+
+At boundary 12 (T-18), folding the pre-join device panel stops the local preview, including tracks obtained after a delayed permission response. Opening the panel does not start capture. Joining and active room controls stay outside the collapsible panel.

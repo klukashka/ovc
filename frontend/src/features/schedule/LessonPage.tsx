@@ -20,15 +20,18 @@ import { useScheduler } from '../../app/clock.ts';
 import { useAction } from '../../components/ui/action.ts';
 import { ActionMenu, type MenuItem } from '../../components/ui/ActionMenu.tsx';
 import { actionClass } from '../../components/ui/Actions.tsx';
-import { fieldClass, quietButtonClass } from '../../components/ui/Form.tsx';
+import { ModalDialog } from '../../components/ui/Dialog.tsx';
+import { fieldClass, primaryButtonClass, quietButtonClass } from '../../components/ui/Form.tsx';
 import {
   CalendarIcon,
   ChatIcon,
   CheckIcon,
+  ChevronRightIcon,
   ClockIcon,
   CrossIcon,
   DashIcon,
   MoreIcon,
+  PencilIcon,
 } from '../../components/ui/icons.tsx';
 import { useFormResult, useFormReturned, useOpenFormRoute, useReturnFocus } from '../../components/ui/formRoute.ts';
 import { FocusedNotice, LiveNotice } from '../../components/ui/LiveNotice.tsx';
@@ -65,7 +68,7 @@ import {
 import type { Audience } from './AudiencePicker.tsx';
 import { formatClock, formatFullDate, formatLongDay, formatWeekdayName } from './calendarFormat.ts';
 import { calendarKey, lessonKey, lessonsKey } from './keys.ts';
-import { CancelLessonDialog, EditLessonDialog } from './LessonDialogs.tsx';
+import { CancelLessonDialog, EditForm, EditLessonDialog } from './LessonDialogs.tsx';
 import { audienceLabel } from './LessonParts.tsx';
 import { LessonWork } from '../assignment/LessonWork.tsx';
 import { IssuedNotice, useIssuedResult } from '../homework/IssueAssignment.tsx';
@@ -85,7 +88,7 @@ import { seriesTimingIn } from './seriesTiming.ts';
 
 const LessonFinance = lazy(() => import('../finance/tutor/lesson/LessonFinance.tsx'));
 
-type DialogKind = 'edit' | 'cancel' | 'endSeries';
+type DialogKind = 'move' | 'edit' | 'cancel' | 'endSeries';
 
 interface OpenDialog {
   readonly kind: DialogKind;
@@ -247,16 +250,12 @@ function AboutLesson({
   const { t } = useTranslation();
   const group = lesson.audience.kind === 'group';
   const audienceDetailShown = me.role === 'tutor' || group;
-  const other = otherZoneTime(t, lesson, me);
+
   const members = lesson.audience.members;
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-heading">{t('lessonPage.about')}</h2>
       <dl className="border-b border-border">
-        <Detail term={t('lessonPage.dateAndTime')}>
-          <span className="block font-semibold">{dateAndTime(t, lesson, me)}</span>
-          {other === null ? null : <span className="block text-small text-text-muted">{other}</span>}
-        </Detail>
         {audienceDetailShown ? (
           <Detail term={t(group ? 'lessonPage.groupName' : 'lessonPage.student')}>
             <span dir="auto" className="font-semibold">
@@ -440,33 +439,55 @@ export function LessonView({
 }): ReactElement {
   const { t } = useTranslation();
   const phase = phaseOf(lesson, now);
+  const other = otherZoneTime(t, lesson, me);
   return (
-    <PageColumns
-      asideLabel={t('lessonPage.about')}
-      main={
-        <>
-          <div data-part="join" className="flex flex-col gap-3">
-            <p role="status" className="flex">
-              <PhaseWord phase={phase} lesson={lesson} me={me} />
-            </p>
-            {room}
-          </div>
-          {lesson.description === null ? null : (
-            <p dir="auto" data-part="description" className="max-w-running-text break-words whitespace-pre-line">
-              {lesson.description}
-            </p>
-          )}
-          {materials}
-          {assignments}
-        </>
-      }
-      aside={
-        <>
-          <AboutLesson lesson={lesson} me={me} finance={finance} />
-          {notes}
-        </>
-      }
-    />
+    <div className="flex flex-col gap-4">
+      <PageColumns
+        asideLabel={t('lessonPage.about')}
+        main={
+          <>
+            <div data-part="join" className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-4">
+                <strong dir="auto" className="min-w-0 break-words">
+                  {me.role === 'student' && lesson.audience.kind === 'one_to_one'
+                    ? lesson.tutor?.name
+                    : audienceLabel(t, lesson.audience)}
+                </strong>
+                <div className="text-small text-text-muted">
+                  <span>{dateAndTime(t, lesson, me)}</span>
+                  {other === null ? null : <span className="block">{other}</span>}
+                </div>
+                <p role="status" className="flex">
+                  <PhaseWord phase={phase} lesson={lesson} me={me} />
+                </p>
+              </div>
+              {room}
+            </div>
+            {lesson.description === null ? null : (
+              <p dir="auto" data-part="description" className="max-w-running-text break-words whitespace-pre-line">
+                {lesson.description}
+              </p>
+            )}
+            {materials == null ? null : (
+              <div className="rounded-lg border border-border bg-surface p-4 empty:hidden">{materials}</div>
+            )}
+            {assignments == null ? null : (
+              <div className="rounded-lg border border-border bg-surface p-4 empty:hidden">{assignments}</div>
+            )}
+          </>
+        }
+        aside={
+          <>
+            {notes == null ? null : (
+              <div className="rounded-lg border border-border bg-surface p-4 empty:hidden">{notes}</div>
+            )}
+            <div className="rounded-lg border border-border bg-surface p-4">
+              <AboutLesson lesson={lesson} me={me} finance={finance} />
+            </div>
+          </>
+        }
+      />
+    </div>
   );
 }
 
@@ -542,8 +563,9 @@ export function LessonEditButton({
       onClick={() => {
         onOpen('edit');
       }}
-      className={quietButtonClass}
+      className={actionClass}
     >
+      <PencilIcon />
       {t('lessonPage.edit')}
     </button>
   );
@@ -624,6 +646,8 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
   const scheduler = useScheduler();
   const { t } = useTranslation();
   const key = lessonKey(lessonId);
+  const moveButton = useRef<HTMLButtonElement>(null);
+  const [fromMove, setFromMove] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -738,6 +762,7 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
     action.reset();
     setAnnouncement(null);
     setNotice(null);
+    setFromMove(kind === 'move');
     setDialog({ kind, lesson });
   }
 
@@ -749,10 +774,10 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
     void queryClient.invalidateQueries({ queryKey: calendarKey });
     void queryClient.invalidateQueries({ queryKey: lessonsKey, refetchType: 'none' });
     setDialog(null);
-    if (kind === 'edit') {
+    if (kind === 'edit' || kind === 'move') {
       setAnnouncement(t('lessonPage.changed'));
     }
-    if (kind !== 'edit') {
+    if (kind !== 'edit' && kind !== 'move') {
       void queryClient.invalidateQueries({
         queryKey: tutorFinanceKey,
         refetchType: kind === 'endSeries' ? 'none' : 'active',
@@ -888,7 +913,22 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
               {t('section.messages')}
             </Link>
           ) : null}
-          {controlsShown ? <LessonEditButton editButton={editButton} onOpen={open} /> : null}
+          {controlsShown ? (
+            <>
+              <button
+                ref={moveButton}
+                type="button"
+                className={actionClass}
+                onClick={() => {
+                  open('move');
+                }}
+              >
+                <CalendarIcon />
+                {t('lessonPage.move')}
+              </button>
+              <LessonEditButton editButton={editButton} onOpen={open} />
+            </>
+          ) : null}
         </>
       }
       menu={
@@ -930,14 +970,15 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
       {tutor ? (
         <>
           <EditLessonDialog
-            lesson={dialog?.kind === 'edit' ? dialog.lesson : null}
+            moving={dialog?.kind === 'move'}
+            lesson={dialog?.kind === 'edit' || dialog?.kind === 'move' ? dialog.lesson : null}
             me={me}
             action={action}
-            returnFocus={editButton}
+            returnFocus={fromMove ? moveButton : editButton}
             handlers={{
               onDismiss: dismissed,
               onSaved: (changed) => {
-                saved('edit', changed);
+                saved(dialog?.kind === 'move' ? 'move' : 'edit', changed);
               },
               onStale: stale,
             }}
@@ -972,5 +1013,182 @@ function LessonPageFor({ lessonId }: { readonly lessonId: string }): ReactElemen
         </>
       ) : null}
     </Page>
+  );
+}
+
+interface CardProps {
+  readonly id: string;
+  readonly me: Me;
+  readonly opener: RefObject<HTMLAnchorElement | null>;
+  readonly close: () => void;
+}
+
+export function LessonCard({ id, me, opener, close }: CardProps): ReactElement {
+  const { t } = useTranslation();
+  const texts = useFeatureTexts('lessonPage', lessonPageTextLoaders);
+  const client = useApiClient();
+  const queries = useQueryClient();
+  const query = useQuery({ queryKey: lessonKey(id), queryFn: () => fetchLesson(client, id), retry: false });
+  const lesson = query.isError ? undefined : query.data;
+  const now = useLessonClock(lesson);
+  const heading = useId();
+  const action = useAction();
+  const [edit, setEdit] = useState<{ readonly lesson: LessonDetail; readonly moving: boolean } | null>(null);
+  const [stale, setStale] = useState(false);
+  const first = useRef<HTMLInputElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
+  if (query.isError && edit !== null) setEdit(null);
+  function refresh(): void {
+    void queries.invalidateQueries({ queryKey: calendarKey });
+    void queries.invalidateQueries({ queryKey: lessonsKey });
+  }
+  function back(): void {
+    action.reset();
+    setEdit(null);
+  }
+  if (!texts.ready)
+    return (
+      <ModalDialog open busy={false} labelledBy={heading} returnFocus={opener} onClose={close}>
+        <h2 id={heading} className="text-heading">
+          {t('section.schedule')}
+        </h2>
+        {texts.failed ? <LoadFailed error={asApiError(undefined)} onRetry={texts.retry} /> : <DelayedLoading />}
+        <button type="button" onClick={close} className={actionClass}>
+          {t('frame.moreClose')}
+        </button>
+      </ModalDialog>
+    );
+  const outdated = edit !== null && !action.busy && dialogOutdated(edit.lesson, lesson, now);
+  const editing = edit !== null && !outdated && lesson !== undefined;
+  return (
+    <ModalDialog
+      key={editing ? 'edit' : 'card'}
+      open
+      busy={action.busy}
+      labelledBy={heading}
+      returnFocus={opener}
+      initialFocus={editing ? first : dismiss}
+      closeOnOutsideClick
+      onClose={close}
+    >
+      {editing ? (
+        <EditForm
+          lesson={edit.lesson}
+          moving={edit.moving}
+          back={back}
+          me={me}
+          headingId={heading}
+          firstField={first}
+          action={action}
+          handlers={{
+            onDismiss: close,
+            onSaved: () => {
+              refresh();
+              close();
+            },
+            onStale: () => {
+              back();
+              setStale(true);
+              refresh();
+            },
+          }}
+        />
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-3">
+              <h2 id={heading} dir="auto" className="break-words text-heading">
+                {!lesson || query.isError ? t('section.schedule') : audienceLabel(t, lesson.audience)}
+              </h2>
+              {lesson && !query.isError ? <PhaseWord phase={phaseOf(lesson, now)} lesson={lesson} me={me} /> : null}
+            </div>
+            <button
+              ref={dismiss}
+              type="button"
+              aria-label={t('lessonPage.closeCard')}
+              onClick={close}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-hover"
+            >
+              <CrossIcon size={20} />
+            </button>
+          </div>
+          {stale || outdated ? <p role="alert">{t('lessonPage.changedMeanwhile')}</p> : null}
+          {query.isError ? (
+            <LoadFailed
+              error={asApiError(query.error)}
+              onRetry={() => {
+                void query.refetch();
+              }}
+            />
+          ) : lesson === undefined ? (
+            <DelayedLoading />
+          ) : (
+            <>
+              <p className="break-words text-small text-text-muted" dir="auto">
+                {lesson.title}
+              </p>
+              <div className="mt-4 grid gap-3 border-y border-border py-4">
+                <div className="flex items-center gap-3 [&>svg]:shrink-0 [&>svg]:text-icon">
+                  <CalendarIcon />
+                  <span>
+                    {dateAndTime(t, lesson, me)} ·{' '}
+                    {me.timezone === 'Europe/Moscow' && me.language === 'ru'
+                      ? t('lessonPage.moscowZone')
+                      : utcOffsetText(Date.parse(lesson.starts_at), me.timezone)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 [&>svg]:shrink-0 [&>svg]:text-icon">
+                  <ClockIcon />
+                  <span>
+                    {lesson.series === null
+                      ? t('lessonPage.once', { minutes: lesson.duration_minutes })
+                      : seriesRule(t, lesson.series, lesson, me)}
+                  </span>
+                </div>
+              </div>
+              <div
+                className={
+                  lessonControlsShown(me, lesson, now)
+                    ? 'mt-5 grid grid-cols-2 gap-2 tablet:flex tablet:flex-wrap tablet:justify-end'
+                    : 'mt-5 flex justify-end'
+                }
+              >
+                <Link className={actionClass} to={`/lessons/${encodeURIComponent(id)}`}>
+                  <ChevronRightIcon />
+                  {t('lessonPage.openCard')}
+                </Link>
+                {lessonControlsShown(me, lesson, now) ? (
+                  <>
+                    <button
+                      className={`${primaryButtonClass} gap-2`}
+                      type="button"
+                      onClick={() => {
+                        action.reset();
+                        setEdit({ lesson, moving: true });
+                      }}
+                    >
+                      <CalendarIcon />
+                      {t('lessonPage.move')}
+                    </button>
+                    <button
+                      className={`${actionClass} col-span-2`}
+                      aria-label={t('lessonPage.edit')}
+                      type="button"
+                      onClick={() => {
+                        action.reset();
+                        setEdit({ lesson, moving: false });
+                      }}
+                    >
+                      <PencilIcon />
+                      {t('lessonPage.editShort')}
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </ModalDialog>
   );
 }
