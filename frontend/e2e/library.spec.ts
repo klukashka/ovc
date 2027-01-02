@@ -574,7 +574,10 @@ test.describe('library materials', () => {
     const downloading = page.waitForEvent('download');
     await dialog(page).getByRole('button', { name: 'Download', exact: true }).click();
     const download = await downloading;
-    await page.keyboard.press('Escape');
+    const close = dialog(page).getByRole('button', { name: 'Close', exact: true });
+    await expect(close).toBeEnabled();
+    await close.press('Escape');
+    await expect(dialog(page)).toBeHidden();
     await chooseRowAction(page, 'Chapter one', 'Rename');
     await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Chapter 1');
     await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();

@@ -1225,7 +1225,16 @@ test.describe('builder blocks', () => {
     const template = await createTemplate(deployment, tutor, 'New assignment');
     await openBuilder(page, tutor, template.id, { pageClock: true });
 
-    await editInItsOwnSaveWindow(control, () => renameAssignment(page, 'Past simple'));
+    const renameDialog = page.getByRole('dialog', { name: 'Rename assignment' });
+    await editInItsOwnSaveWindow(control, async () => {
+      await renameAssignmentButton(page).click();
+      const title = assignmentTitleField(page);
+      await title.selectText();
+      await title.pressSequentially('Past simple');
+      await expect(title).toHaveValue('Past simple');
+      await renameDialog.getByRole('button', { name: 'Save', exact: true }).click();
+    });
+    await expect(renameDialog).toBeHidden();
     await editInItsOwnSaveWindow(control, () => addBlock(page, 'Instruction'));
     await editInItsOwnSaveWindow(control, () =>
       block(page, '1. Instruction').getByRole('textbox', { name: 'Text', exact: true }).fill('Read the **rules**.'),
@@ -1428,14 +1437,12 @@ test.describe('builder blocks', () => {
     await title.pressSequentially('   ');
     await expect(title).toHaveValue('   ');
 
-    await page
-      .getByRole('dialog', { name: 'Rename assignment' })
-      .getByRole('button', { name: 'Save', exact: true })
-      .click();
-    await skipSaveDelay(page);
+    const renameDialog = page.getByRole('dialog', { name: 'Rename assignment' });
+    await renameDialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(renameDialog.getByRole('alert').filter({ hasText: /^Enter a title$/ })).toBeVisible();
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
 
-    await expect(page.getByText('Enter a title', { exact: true })).toBeVisible();
-    await expect(assignmentTitleField(page)).toHaveAttribute('aria-invalid', 'true');
+    await skipSaveDelay(page);
     expect(saves).toEqual([]);
     expect(stringField(await api(deployment, tutor, 'GET', `/library/templates/${template.id}`, 200), 'title')).toBe(
       'Verbs',
