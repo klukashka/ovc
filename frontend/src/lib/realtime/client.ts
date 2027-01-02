@@ -114,8 +114,8 @@ export class RealtimeClient {
     }
     const now = this.deps.scheduler.wallClock();
     if (now - this.lastTypingAt < 2_000) return false;
+    if (!this.connection.socket.send(outgoingTypingFrame(channelId, typing))) return false;
     this.lastTypingAt = now;
-    this.connection.socket.send(outgoingTypingFrame(channelId, typing));
     return true;
   }
 
@@ -280,8 +280,7 @@ export class RealtimeClient {
     this.latestToken = token;
     const connection = this.connection;
     if (connection?.ready === true && connection.sentToken !== token) {
-      connection.sentToken = token;
-      connection.socket.send(authFrame(token));
+      if (connection.socket.send(authFrame(token))) connection.sentToken = token;
     }
   }
 
@@ -299,8 +298,8 @@ export class RealtimeClient {
     }
     this.pings += 1;
     const ref = `ping-${String(this.pings)}`;
+    if (!connection.socket.send(pingFrame(ref))) return;
     this.awaitedPong = ref;
-    connection.socket.send(pingFrame(ref));
     this.cancelPong = this.deps.scheduler.schedule(pongWithinMilliseconds, () => {
       this.cancelPong = null;
       if (this.awaitedPong === ref) {

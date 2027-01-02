@@ -6,7 +6,7 @@ export interface SocketEvents {
 }
 
 export interface RealtimeSocket {
-  readonly send: (frame: string) => void;
+  readonly send: (frame: string) => boolean;
   readonly sendBinary: (bytes: Uint8Array<ArrayBuffer>) => void;
   readonly close: (code: number, abortConnecting?: boolean) => void;
 }
@@ -22,6 +22,7 @@ export function realtimeAddress(origin: string): string {
 }
 
 const connectingState = 0;
+const openState = 1;
 
 export interface WebSocketLike {
   binaryType: BinaryType;
@@ -52,11 +53,13 @@ export function webSocketFactory(open: () => WebSocketLike): SocketFactory {
       events.onClose(event.code);
     };
     return {
-      send: (frame): void => {
+      send: (frame): boolean => {
+        if (socket.readyState !== openState) return false;
         socket.send(frame);
+        return true;
       },
       sendBinary: (bytes): void => {
-        socket.send(bytes);
+        if (socket.readyState === openState) socket.send(bytes);
       },
       close: (code, abortConnecting = false): void => {
         socket.onmessage = null;

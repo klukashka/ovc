@@ -125,6 +125,10 @@ Before enabling the provider, verify the remote host, retention and redaction, c
 
 T-10, T-11, T-12, T-18, T-19 and T-25. Keep recording and embedding disabled, transient LiveKit state isolated from persistent snapshots and presentation cleanup monitored. Restrict the exact ended-hint path at the edge to the conferencing host. Treat every hint as untrusted and monitor declined hints without recording keys. The [free beta exception](decisions/0033-free-beta-exceptions.md) covers missing remote reproduction of unchanged-generation cleanup and revocation conflict only. External recreation or proxy replay could target the wrong generation. Require one Create dispatch, no intermediary retries and blocked admission on uncertain revocation. Revalidate before leaving the free beta.
 
+## WebSocket sends during closure
+
+Added 2027-01-02, pending owner review. Under T-2, T-20 and T-29, the browser sends frames only while its WebSocket is open. A refused send cannot start a pong deadline, consume the typing interval or mark a renewed token as sent. The original close event still drives session checks and reconnect delays. No frame is queued for another connection.
+
 ## WebSocket readiness deadline
 
 Owner decision, 2026-12-21, wording pending owner review. Under T-20 and T-29, a stalled upgrade or a missing authenticated `ready` must not leave a tab indefinitely stale. The [client](../knowledge/specs/realtime-and-video.md) cancels the expired connection after ten seconds, invalidates its callbacks and reconnects with jitter only in the same session epoch. Closing the session cancels both the deadline and pending retries. Browser timer throttling can delay detection in background tabs.
