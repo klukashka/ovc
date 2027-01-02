@@ -246,7 +246,9 @@ export function WeekGrid({
   today,
   onSlot,
   selected,
+  onJump,
 }: {
+  readonly onJump?: ((link: HTMLAnchorElement) => void) | undefined;
   readonly range: CalendarRange;
   readonly items: readonly CalendarItem[];
   readonly timeZone: string;
@@ -268,6 +270,7 @@ export function WeekGrid({
     );
     link?.focus({ preventScroll: true });
     link?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    if (link) onJump?.(link);
   }
   const openedWeek = useRef<LocalDate | null>(null);
   const weekStart = range.days[0] ?? null;
@@ -289,7 +292,7 @@ export function WeekGrid({
         <button
           type="button"
           onClick={jump}
-          className="min-h-11 self-end rounded-action px-3 text-small text-accent-text hover:bg-hover"
+          className="min-h-11 self-end rounded-full px-3 text-small text-accent-text hover:bg-hover"
         >
           {t('schedulePage.jump')}
         </button>

@@ -3,6 +3,7 @@ import { type ReactElement, type RefObject, type SyntheticEvent, useId, useRef, 
 import { useTranslation } from 'react-i18next';
 
 import { type Action, type ActionState, done, refusedBy } from '../../components/ui/action.ts';
+import { ArrowLeftIcon, CheckIcon, CrossIcon } from '../../components/ui/icons.tsx';
 import { ModalDialog } from '../../components/ui/Dialog.tsx';
 import {
   ActionButton,
@@ -113,12 +114,44 @@ function zoneHint(t: TFunction, lesson: LessonDetail, me: Me): string | undefine
     : t('lessonEdit.zoneHint', { city });
 }
 
+function DialogHeading({
+  id,
+  title,
+  close,
+  busy,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly close: () => void;
+  readonly busy: boolean;
+}): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <h2 id={id} className="flex min-h-11 items-center text-heading">
+        {title}
+      </h2>
+      <button
+        type="button"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-hover"
+        onClick={close}
+        disabled={busy}
+        aria-label={t('lessonPage.closeCard')}
+      >
+        <CrossIcon size={20} />
+      </button>
+    </div>
+  );
+}
+
 function ScopeChoice({
+  upcoming,
   legend,
   scope,
   firstField,
   onChange,
 }: {
+  readonly upcoming?: { readonly chosen: boolean; readonly choose: () => void };
   readonly legend: string;
   readonly scope: LessonScope;
   readonly firstField: RefObject<HTMLInputElement | null>;
@@ -143,7 +176,7 @@ function ScopeChoice({
             type="radio"
             name={name}
             value={choice.value}
-            checked={scope === choice.value}
+            checked={scope === choice.value && !upcoming?.chosen}
             onChange={() => {
               onChange(choice.value);
             }}
@@ -152,11 +185,26 @@ function ScopeChoice({
           {choice.label}
         </label>
       ))}
+      {upcoming ? (
+        <label className="inline-flex min-h-11 items-center gap-2 text-small">
+          <input
+            type="radio"
+            name={name}
+            value="upcoming"
+            className="size-4 accent-accent"
+            checked={upcoming.chosen}
+            onChange={upcoming.choose}
+          />
+          {t('lessonPage.upcoming')}
+        </label>
+      ) : null}
     </fieldset>
   );
 }
 
 export function EditForm({
+  moving = false,
+  back,
   lesson,
   me,
   headingId,
@@ -164,6 +212,8 @@ export function EditForm({
   action,
   handlers,
 }: {
+  readonly moving?: boolean;
+  readonly back?: (() => void) | undefined;
   readonly lesson: LessonDetail;
   readonly me: Me;
   readonly headingId: string;
@@ -181,9 +231,11 @@ export function EditForm({
   const descriptionErrorId = useId();
   const form = useRef<HTMLFormElement>(null);
   const [shown] = useState(() => shownValues(lesson));
+  const [upcoming, setUpcoming] = useState(false);
   const [scope, setScope] = useState<LessonScope>('this');
   const [materials, setMaterials] = useState<readonly PickedMaterial[]>(shown.materials);
   const [refusals, setRefusals] = useState(0);
+  const confirmedBody = useRef<string | null>(null);
   const [lastOverlap, setLastOverlap] = useState<ApiError | null>(null);
   const [startedBy, setStartedBy] = useState<'submit' | 'anyway'>('submit');
   const error = action.state.kind === 'refused' && !isStale(action.state) ? action.state.error : null;
@@ -195,21 +247,25 @@ export function EditForm({
   const zoneHintId = useId();
   const hintId = hint === undefined ? undefined : zoneHintId;
 
-  function send(allowOverlap: boolean): void {
+  function send(confirmOverlap: boolean): void {
     const element = form.current;
     if (element === null) {
       return;
     }
-    const changes = changesOf(new FormData(element), shown, scope, materials);
+    const changes = changesOf(new FormData(element), shown, scope, upcoming ? shown.materials : materials);
     if (changes === null) {
       handlers.onDismiss();
       return;
     }
+    const fingerprint = JSON.stringify([scope, upcoming, lesson.version, changes]);
+    const allowOverlap = confirmOverlap && confirmedBody.current === fingerprint;
+    confirmedBody.current = null;
     setStartedBy(allowOverlap ? 'anyway' : 'submit');
     const body: LessonPatch = {
       scope,
       version: lesson.version,
       ...changes,
+      ...(upcoming ? { all_upcoming: true } : {}),
       ...(allowOverlap ? { allow_overlap: true } : {}),
     };
     action.run(async (): Promise<ActionState> => {
@@ -225,6 +281,7 @@ export function EditForm({
           return refused;
         }
         setRefusals((count) => count + 1);
+        if (refused.kind === 'refused' && refused.error.code === 'lesson_overlap') confirmedBody.current = fingerprint;
         setLastOverlap(refused.kind === 'refused' && refused.error.code === 'lesson_overlap' ? refused.error : null);
         return refused;
       }
@@ -240,28 +297,53 @@ export function EditForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 id={headingId} className="font-serif text-title">
-        {t('lessonPage.editDialog.title')}
-      </h2>
-      <form ref={form} id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <DialogHeading
+        id={headingId}
+        title={moving ? t('lessonPage.moveTitle') : t('lessonPage.editDialog.title')}
+        close={handlers.onDismiss}
+        busy={action.busy}
+      />
+      <form
+        onChange={() => {
+          if (overlap !== null) {
+            confirmedBody.current = null;
+            action.reset();
+          }
+        }}
+        ref={form}
+        id={formId}
+        onSubmit={submit}
+        noValidate
+        className="flex flex-col gap-4"
+      >
         {lesson.series_id === null ? null : (
           <ScopeChoice
-            legend={t('lessonPage.editDialog.scope')}
+            legend={moving ? t('lessonPage.moveScope') : t('lessonPage.editDialog.scope')}
+            upcoming={{
+              chosen: upcoming,
+              choose: () => {
+                if (!action.busy) {
+                  setUpcoming(true);
+                  setScope('following');
+                }
+              },
+            }}
             scope={scope}
             firstField={firstField}
             onChange={(chosen) => {
               if (!action.busy) {
+                setUpcoming(false);
                 setScope(chosen);
               }
             }}
           />
         )}
-        <div className="flex flex-col gap-1">
+        <div hidden={moving} className={moving ? undefined : 'flex flex-col gap-1'}>
           <label htmlFor={titleId} className="text-label">
             {t('newLesson.lessonTitle')}
           </label>
           <input
-            ref={lesson.series_id === null ? firstField : undefined}
+            ref={!moving && lesson.series_id === null ? firstField : undefined}
             id={titleId}
             name="title"
             type="text"
@@ -287,13 +369,14 @@ export function EditForm({
           <InputField
             label={t('newLesson.date')}
             name="date"
+            {...(moving && lesson.series_id === null ? { inputRef: firstField } : {})}
             type="date"
             defaultValue={shown.date}
             error={fieldMessage(t, error, 'date')}
             {...(hintId === undefined ? {} : { hintId })}
           />
         ) : null}
-        <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
+        <div className={moving ? 'grid gap-4' : 'grid grid-cols-1 gap-4 tablet:grid-cols-2'}>
           <InputField
             label={t('newLesson.start')}
             alignRows
@@ -304,24 +387,28 @@ export function EditForm({
             error={fieldMessage(t, error, 'start')}
             {...(hintId === undefined ? {} : { hintId })}
           />
-          <InputField
-            label={t('newLesson.duration')}
-            alignRows
-            name="duration_minutes"
-            type="number"
-            defaultValue={String(shown.duration)}
-            min={lessonDurationLimits.minimum}
-            max={lessonDurationLimits.maximum}
-            step={lessonDurationLimits.step}
-            error={fieldMessage(t, error, 'duration_minutes')}
-          />
+          {moving ? (
+            <input type="hidden" name="duration_minutes" value={shown.duration} />
+          ) : (
+            <InputField
+              label={t('newLesson.duration')}
+              alignRows
+              name="duration_minutes"
+              type="number"
+              defaultValue={String(shown.duration)}
+              min={lessonDurationLimits.minimum}
+              max={lessonDurationLimits.maximum}
+              step={lessonDurationLimits.step}
+              error={fieldMessage(t, error, 'duration_minutes')}
+            />
+          )}
         </div>
         {hint === undefined ? null : (
           <p id={zoneHintId} className="text-small text-text-muted">
             {hint}
           </p>
         )}
-        <div className="flex flex-col gap-1">
+        <div hidden={moving} className={moving ? undefined : 'flex flex-col gap-1'}>
           <label htmlFor={descriptionId} className="text-label">
             {t('newLesson.description')}
           </label>
@@ -342,8 +429,18 @@ export function EditForm({
             </p>
           )}
         </div>
-        {scope === 'following' ? (
-          <MaterialsField busy={action.busy} chosen={materials} onChange={setMaterials} />
+        {scope === 'following' && !moving && !upcoming ? (
+          <MaterialsField
+            busy={action.busy}
+            chosen={materials}
+            onChange={(value) => {
+              if (overlap !== null) {
+                confirmedBody.current = null;
+                action.reset();
+              }
+              setMaterials(value);
+            }}
+          />
         ) : null}
       </form>
       {refusal === null ? null : <FormAlert key={refusals}>{refusal}</FormAlert>}
@@ -366,12 +463,25 @@ export function EditForm({
           form={formId}
           busy={action.busy && startedBy === 'submit'}
           unavailable={action.busy}
-          className={primaryButtonClass}
+          className={`${primaryButtonClass} gap-2`}
         >
-          {t('lessonPage.editDialog.save')}
+          <CheckIcon />
+          {moving ? t('lessonPage.move') : t('lessonPage.editDialog.save')}
         </ActionButton>
-        <ActionButton busy={false} unavailable={action.busy} onClick={handlers.onDismiss} className={quietButtonClass}>
-          {t('newLesson.cancel')}
+        <ActionButton
+          busy={false}
+          unavailable={action.busy}
+          onClick={back ?? handlers.onDismiss}
+          className={`${quietButtonClass} gap-2`}
+        >
+          {back ? (
+            <>
+              <ArrowLeftIcon />
+              {t('lessonPage.backCard')}
+            </>
+          ) : (
+            t('newLesson.cancel')
+          )}
         </ActionButton>
       </FormActions>
     </div>
@@ -379,12 +489,16 @@ export function EditForm({
 }
 
 export function EditLessonDialog({
+  moving = false,
+  back,
   lesson,
   me,
   action,
   returnFocus,
   handlers,
 }: {
+  readonly moving?: boolean;
+  readonly back?: (() => void) | undefined;
   readonly lesson: LessonDetail | null;
   readonly me: Me;
   readonly action: Action;
@@ -404,6 +518,8 @@ export function EditLessonDialog({
     >
       {lesson === null ? null : (
         <EditForm
+          moving={moving}
+          back={back}
           lesson={lesson}
           me={me}
           headingId={headingId}
@@ -497,9 +613,7 @@ function CancelForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 id={headingId} className="font-serif text-title">
-        {texts.title}
-      </h2>
+      <DialogHeading id={headingId} title={texts.title} close={handlers.onDismiss} busy={action.busy} />
       {lesson.series_id === null || purpose === 'endSeries' ? null : (
         <ScopeChoice
           legend={t('lessonPage.cancelDialog.scope')}

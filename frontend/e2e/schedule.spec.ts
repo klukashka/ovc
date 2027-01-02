@@ -2183,6 +2183,7 @@ test.describe('schedule for a tutor in Russian', () => {
     await expect(lessonLinks(page).filter({ hasText: '12:00–13:30' })).toHaveCount(1);
     await expect(lessonLinks(page).filter({ hasText: '15:00–16:15' })).toHaveCount(1);
     await lessonLinks(page).filter({ hasText: '12:00–13:30' }).click();
+    await page.getByRole('dialog').getByRole('link', { name: 'Открыть' }).click();
     await expect(page.getByRole('main').getByText('Повторение глаголов')).toBeVisible();
   });
 
@@ -2271,6 +2272,41 @@ test.describe('schedule for a tutor in Russian', () => {
 
     await page.getByRole('button', { name: 'К ближайшему уроку' }).click();
 
+    const card = page.getByRole('dialog');
+    await expect(card.getByText('Ближайший урок')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Перенести' })).toBeVisible();
+    await card.getByRole('button', { name: 'Закрыть' }).click();
+    await expect(lessonLinks(page).filter({ hasText: 'Ближайший урок' })).toBeFocused();
+  });
+
+  test('schedule › returning from rescheduling restores the summary and closing it restores the link', async ({
+    page,
+    deployment,
+    control,
+  }) => {
+    const { maria, cardId } = await tutorWithStudent(deployment);
+    const date = await moscowTomorrow(control.now);
+    await scheduleLessons(deployment, maria, {
+      relationship_id: cardId,
+      title: 'Ближайший урок',
+      date,
+      start: '19:00',
+      duration_minutes: 60,
+    });
+    await signInThroughTheApi(page, maria);
+    await page.goto(weekAddress(date));
+    const card = page.getByRole('dialog');
+    await lessonLinks(page).filter({ hasText: 'Ближайший урок' }).click();
+    await card.getByRole('button', { name: 'Перенести' }).click();
+
+    const timeVisible = await card.getByLabel('Время начала').isVisible();
+    const titleVisible = await card.getByLabel('Название').isVisible();
+    await card.getByRole('button', { name: 'Назад', exact: true }).click();
+    await card.getByText('Ближайший урок').waitFor();
+    await card.getByRole('button', { name: 'Закрыть' }).click();
+
+    expect(timeVisible).toBe(true);
+    expect(titleVisible).toBe(false);
     await expect(lessonLinks(page).filter({ hasText: 'Ближайший урок' })).toBeFocused();
   });
 
